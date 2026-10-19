@@ -6,6 +6,7 @@ decisions themselves are ADRs in [docs/decisions](../decisions/README.md); nothi
 | Document | Holds |
 | --- | --- |
 | [data-flow.md](data-flow.md) | A live update, a read by tier, a chain's tail and an operation, step by step |
+| [data-model.md](data-model.md) | Schemas, tables, roles, row-level security, retention and erasure; a proposal under ADR-0175 |
 | [components/](components) | One spec per app and package: responsibility, interface, invariants (ADR-0161) |
 | [interfaces/](interfaces) | One document per external service: what is used, data exchanged, risks (ADR-0161) |
 | [traceability.md](traceability.md) | Requirements to components and interfaces, and each to its ADRs; generated |

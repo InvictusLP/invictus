@@ -1,0 +1,73 @@
+%% Schema market: state derived from onchain and providers; rebuilt from its sources. ADR-0097, ADR-0105, ADR-0159.
+erDiagram
+  registry_pools ||--|| pool_state : latest
+  registry_pools ||--|| pool_liquidity : depth
+  registry_pools ||--o{ pool_windows : "one per timeframe"
+  registry_pools ||--o{ candles_short : "hypertable, 7 days"
+  registry_pools ||--o{ candles_long : "hypertable, kept"
+  registry_pools ||--o{ pool_stats_daily : "hypertable, kept"
+  registry_tokens ||--|| token_prices : "USD price"
+  pool_state {
+    bigint pool_id PK
+    bigint block_number
+    uint256 sqrt_price
+    integer tick
+    integer active_bin_id
+    uint256 liquidity
+    uint256 reserve0
+    uint256 reserve1
+    bigint revision
+  }
+  pool_liquidity {
+    bigint pool_id PK
+    bigint block_number
+    jsonb distribution "ticks or bins"
+    bigint revision
+  }
+  pool_windows {
+    bigint pool_id PK
+    text timeframe PK "5m to 1d"
+    smallint chain_no
+    numeric volume_usd
+    numeric fees_usd
+    integer price_change_bps
+    integer apr_bps
+    numeric tvl_usd
+    integer distinct_traders
+  }
+  candles_short {
+    bigint pool_id PK
+    text resolution PK "1s to 30m"
+    timestamptz bucket PK
+    numeric open
+    numeric high
+    numeric low
+    numeric close
+    uint256 volume0
+    uint256 volume1
+  }
+  candles_long {
+    bigint pool_id PK
+    text resolution PK "1h, 4h, 1d"
+    timestamptz bucket PK
+    numeric close
+  }
+  pool_stats_daily {
+    bigint pool_id PK
+    date day PK
+    numeric tvl_usd
+    numeric volume_usd
+    numeric fees_usd
+  }
+  token_prices {
+    bigint token_id PK
+    numeric price_usd
+    text state "exact, stale, unavailable, disputed"
+    numeric circulating_supply
+    timestamptz observed_at
+  }
+  fx_rates {
+    text currency PK
+    numeric usd_rate
+    timestamptz observed_at
+  }

@@ -1,0 +1,81 @@
+%% Schema registry: chains, deployments, tokens and pools; slow-changing, public. ADR-0175 (proposed), ADR-0106.
+erDiagram
+  chains ||--o{ deployments : hosts
+  chains ||--o{ tokens : issues
+  deployments ||--o{ pools : creates
+  tokens ||--o{ pools : "token0, token1"
+  tokens ||--o{ token_metadata : "declared by source"
+  tokens ||--o{ token_tags : tagged
+  tokens ||--o{ token_risks : "checked by source"
+  tokens ||--o{ token_list_entries : listed
+  pools ||--|| pool_heat : "read tier"
+  chains {
+    smallint chain_no PK
+    text caip2 UK
+    text vm "evm or svm"
+    boolean enabled
+  }
+  deployments {
+    bigint deployment_id PK
+    smallint chain_no FK
+    text protocol
+    text family
+    text role "factory, position_manager, router, ..."
+    bytea address
+    bytes32 expected_codehash
+    text identity_status
+  }
+  tokens {
+    bigint token_id PK
+    smallint chain_no FK
+    text kind "native, contract, mint"
+    bytea address "null for native"
+    smallint decimals "null when unknown"
+    text trust_tier
+    text issuance "canonical or bridged"
+  }
+  token_metadata {
+    bigint token_id PK
+    text source PK
+    text symbol
+    text name
+    text logo_url
+  }
+  token_tags {
+    bigint token_id PK
+    text tag PK
+    text source PK
+  }
+  token_risks {
+    bigint token_id PK
+    text source PK
+    boolean honeypot
+    integer sell_tax_bps
+    boolean mint_authority
+    boolean freeze_authority
+    timestamptz checked_at
+  }
+  token_list_entries {
+    text list PK
+    bigint token_id PK
+    text tier
+    uuid added_by FK
+  }
+  pools {
+    bigint pool_id PK
+    smallint chain_no
+    bigint deployment_id FK
+    bigint token0_id FK
+    bigint token1_id FK
+    bytea pool_ref "address or v4 pool id"
+    integer fee_pips
+    integer tick_spacing
+    integer bin_step
+    bytes20 hooks_address
+    text status "discovered, verified, disabled"
+  }
+  pool_heat {
+    bigint pool_id PK
+    text tier "hot, warm, cooling, cold"
+    timestamptz last_viewed_at
+  }

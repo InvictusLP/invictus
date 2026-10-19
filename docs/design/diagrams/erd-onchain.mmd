@@ -1,0 +1,77 @@
+%% Schema onchain: raw chain facts written by the indexer; events are hypertables kept 30 days. ADR-0094, ADR-0095, ADR-0097.
+erDiagram
+  registry_chains ||--|| chain_heads : head
+  registry_chains ||--o{ blocks : records
+  registry_chains ||--o{ checkpoints : cursors
+  registry_chains ||--o{ reorgs : logs
+  registry_pools ||--o{ swap_events : "hypertable, no FK into it"
+  registry_deployments ||--o{ position_events : "hypertable, no FK into it"
+  registry_chains ||--o{ day_blocks : "day boundaries"
+  blocks {
+    smallint chain_no PK
+    bigint block_number PK
+    bytes32 block_hash
+    bytes32 parent_hash
+    timestamptz block_time
+  }
+  chain_heads {
+    smallint chain_no PK
+    bigint latest_block
+    bigint safe_block
+    bigint finalized_block
+  }
+  checkpoints {
+    smallint chain_no PK
+    text dataset PK
+    text scope PK
+    bigint cursor_block
+    bytes32 cursor_hash
+    bigint revision "compare-and-swap"
+  }
+  reorgs {
+    bigint reorg_id PK
+    smallint chain_no
+    bigint from_block
+    timestamptz detected_at
+  }
+  swap_events {
+    bytea event_key PK
+    timestamptz block_time PK
+    smallint chain_no
+    bigint pool_id FK
+    bigint block_number
+    bytea tx_hash
+    int256 amount0
+    int256 amount1
+    uint256 sqrt_price
+    integer tick
+    bytea sender "never sent to clients"
+  }
+  position_events {
+    bytea event_key PK
+    timestamptz block_time PK
+    bigint deployment_id FK
+    bigint pool_id FK
+    bytea position_key
+    text kind "transfer, increase, decrease, collect"
+    int256 liquidity_delta
+    uint256 amount0
+    uint256 amount1
+    bytea to_owner
+  }
+  event_conflicts {
+    bigint conflict_id PK
+    smallint chain_no
+    bytea event_key
+    jsonb delivered
+  }
+  tracked_addresses {
+    text vm PK
+    bytea address PK
+    integer holders "accounts that follow it"
+  }
+  day_blocks {
+    smallint chain_no PK
+    date day PK
+    bigint block_number
+  }

@@ -1,0 +1,84 @@
+%% Schema app, accounts: every row carries account_id, checked by row-level security; children reference (id, account_id). ADR-0037, ADR-0175 (proposed).
+erDiagram
+  accounts ||--o{ identities : "signs in with"
+  accounts ||--o{ sessions : has
+  accounts ||--o{ wallets : owns
+  accounts ||--|| settings : has
+  accounts ||--o{ consents : gives
+  accounts ||--o{ rpc_endpoints : adds
+  accounts ||--o{ watchlist_entries : watches
+  accounts ||--o{ saved_views : saves
+  accounts ||--o{ data_requests : asks
+  accounts {
+    uuid id PK
+    text privy_user_id UK
+    text handle UK "referral code"
+    text status "active, suspended, closed, erased"
+    boolean leaderboard_opt_out
+    timestamptz closed_at
+    timestamptz erased_at
+  }
+  identities {
+    uuid id PK
+    uuid account_id FK
+    text provider "google, telegram, wallet"
+    text subject
+    timestamptz unlinked_at
+  }
+  sessions {
+    uuid id PK
+    uuid account_id FK
+    text privy_session_id UK
+    text device
+    timestamptz last_active_at
+    timestamptz revoked_at
+  }
+  wallets {
+    uuid id PK
+    uuid account_id FK
+    text vm
+    bytea address
+    text kind "embedded, linked, imported"
+    text label
+    timestamptz removed_at
+  }
+  settings {
+    uuid account_id PK
+    jsonb trading
+    jsonb liquidity
+    jsonb gas
+    jsonb alerts
+    jsonb network
+    bigint revision
+  }
+  consents {
+    uuid id PK
+    uuid account_id FK
+    text kind "analytics, risk, automation, terms"
+    text text_version
+    timestamptz withdrawn_at
+  }
+  rpc_endpoints {
+    uuid id PK
+    uuid account_id FK
+    smallint chain_no
+    bytea url_encrypted
+  }
+  watchlist_entries {
+    uuid account_id PK
+    bigint pool_id PK
+  }
+  saved_views {
+    uuid id PK
+    uuid account_id FK
+    text name
+    jsonb definition
+    bigint revision
+  }
+  data_requests {
+    uuid id PK
+    uuid account_id FK
+    text kind "export, erasure"
+    text status
+    timestamptz verified_at
+  }

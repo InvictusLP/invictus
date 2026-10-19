@@ -307,3 +307,9 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0172](ADR-0172.md) | Agent guidance lives in AGENTS.md, at the root and in every app and package; CLAUDE.md only imports it | Accepted |
 | [0173](ADR-0173.md) | Maintainers work only through an admin app on the tailnet, and are not user accounts | Accepted |
 | [0174](ADR-0174.md) | The workspace holds six apps and layered packages, with `ui` shared by web and admin | Accepted |
+
+## Data model
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0175](ADR-0175.md) | The schema is grouped by writer and lifetime, owned per account, and keeps foreign keys off hypertables | Proposed |

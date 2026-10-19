@@ -25,13 +25,13 @@ waits for a number only the owner can give; until then the stated default applie
 | NFR-012 | At most five minutes of user data is lost, and service returns within one hour | ADR-0073, ADR-0169 | Quarterly restore drill |
 | NFR-013 | A provider, Redis or Postgres failure degrades the product as designed and it recovers on its own | ADR-0058, ADR-0060, ADR-0077, ADR-0049, ADR-0050, ADR-0059 | Failure drills before launch |
 | NFR-014 | A deploy never interrupts the api or the web app, and a bad deploy returns to the previous digest | ADR-0071, ADR-0067 | Smoke tests after each deploy |
-| NFR-015 | A reorg, halt, restart or provider gap never loses or doubles an event | ADR-0094, ADR-0095, ADR-0089, ADR-0088 | Fork and fault-injection tests |
+| NFR-015 | A reorg, halt, restart or provider gap never loses or doubles an event | ADR-0094, ADR-0095, ADR-0089, ADR-0088, ADR-0175 | Fork and fault-injection tests |
 
 ## Functional correctness
 
 | ID | Requirement | Source | Verified by |
 | --- | --- | --- | --- |
-| NFR-020 | Amounts are exact integers end to end; no value that could not be read is shown as zero | ADR-0024, ADR-0054, ADR-0056 | Property tests; contract tests |
+| NFR-020 | Amounts are exact integers end to end; no value that could not be read is shown as zero | ADR-0024, ADR-0054, ADR-0056, ADR-0175 | Property tests; contract tests |
 | NFR-021 | Local position values and fees equal the contracts' within their rounding; drift is caught within an hour | ADR-0102, ADR-0100 | Golden vectors; hourly production check |
 | NFR-022 | A token's price is within the thresholds of its reference routes, or unavailable | ADR-0105 | Price tests against recorded routes |
 | NFR-023 | Every fee charged equals the fee in the confirmed review, to the last unit | ADR-0142 | Tests per fee class and tier |
