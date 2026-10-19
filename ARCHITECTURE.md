@@ -221,7 +221,7 @@ flowchart LR
   browser -->|TLS| waf -->|Internet → Cloudflare → origin: origin pulls, port 443| web
   waf -->|Browser → api: JWT, schemas, CORS| api
   tgUser --> tgApp -->|Telegram: service credential + linked id| api
-  api -->|role per component, RLS (ADR-0037)| stores
+  api -->|role per component, row-level security, ADR-0037| stores
   worker --> stores
   indexer --> stores
   indexer -->|Server → RPC providers and third parties: pinned reads| rpc
