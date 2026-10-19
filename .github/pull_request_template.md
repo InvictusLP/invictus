@@ -1,5 +1,5 @@
 <!-- markdownlint-disable-file MD041 -->
-<!-- ADR-0152: plan, tier, security impact and evidence. ADR-0153: reviewed by someone who did not write it. -->
+<!-- ADR-0152: plan, tier, security impact, evidence. ADR-0171: CI and the author's check; owner approves complex. -->
 
 ## Goal
 
@@ -27,4 +27,4 @@
 
 ## Review
 
-<!-- Who or which session reviewed it, and what it ran. Complex: the owner's approval. -->
+<!-- The author's self-check: what was checked, commands with output, failure paths tried. Complex: owner's approval. -->

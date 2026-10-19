@@ -36,7 +36,7 @@ Nothing up to 1.0 depends on a requirement after it.
 
 | Milestone | Scope signed off by the owner |
 | --- | --- |
-| 0.1 | pending |
-| 0.2–1.0 | pending |
+| 0.1 | 2026-10-19, on the agent's recommendation |
+| 0.2–1.0 | 2026-10-19, on the agent's recommendation |
 
 Owner inputs that change a target are listed as gaps in [traceability.md](traceability.md).

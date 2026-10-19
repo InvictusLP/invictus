@@ -43,7 +43,7 @@ do not edit by hand. A requirement with no design document is met by its ADRs al
 | FR-051 | [CS-002](components/CS-002-api.md), [CS-015](components/CS-015-transactions.md) |
 | FR-052 | [CS-002](components/CS-002-api.md), [CS-015](components/CS-015-transactions.md) |
 | FR-053 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-015](components/CS-015-transactions.md) |
-| FR-054 | awaits its decision |
+| FR-054 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md), [CS-015](components/CS-015-transactions.md), [CS-016](components/CS-016-wallets.md), [DI-001](interfaces/DI-001-privy.md) |
 | FR-055 | [CS-002](components/CS-002-api.md), [CS-011](components/CS-011-protocols.md), [CS-015](components/CS-015-transactions.md) |
 | FR-060 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md), [CS-004](components/CS-004-indexer.md), [CS-013](components/CS-013-data.md) |
 | FR-061 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-004](components/CS-004-indexer.md), [CS-011](components/CS-011-protocols.md), [CS-013](components/CS-013-data.md) |
@@ -72,7 +72,7 @@ do not edit by hand. A requirement with no design document is met by its ADRs al
 | FR-090 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-015](components/CS-015-transactions.md) |
 | FR-091 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md), [CS-014](components/CS-014-providers.md), [CS-015](components/CS-015-transactions.md), [DI-007](interfaces/DI-007-routing.md) |
 | FR-092 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md) |
-| FR-093 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-013](components/CS-013-data.md) |
+| FR-093 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md), [CS-013](components/CS-013-data.md), [DI-005](interfaces/DI-005-market-data.md) |
 | FR-094 | [CS-002](components/CS-002-api.md), [CS-007](components/CS-007-config.md), [CS-010](components/CS-010-chains.md), [DI-002](interfaces/DI-002-rpc.md) |
 | FR-095 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-012](components/CS-012-db.md), [DI-009](interfaces/DI-009-analytics.md), [DI-010](interfaces/DI-010-hosting.md) |
 | FR-096 | [CS-001](components/CS-001-web.md) |
@@ -82,7 +82,7 @@ do not edit by hand. A requirement with no design document is met by its ADRs al
 | FR-102 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md), [CS-005](components/CS-005-telegram.md) |
 | FR-103 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md), [CS-005](components/CS-005-telegram.md), [CS-013](components/CS-013-data.md) |
 | FR-104 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md) |
-| FR-105 | awaits its decision |
+| FR-105 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-013](components/CS-013-data.md) |
 | FR-106 | [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md), [CS-005](components/CS-005-telegram.md), [DI-004](interfaces/DI-004-telegram-bot-api.md) |
 | FR-107 | [CS-005](components/CS-005-telegram.md), [DI-004](interfaces/DI-004-telegram-bot-api.md) |
 | FR-110 | [CS-002](components/CS-002-api.md), [CS-012](components/CS-012-db.md) |
@@ -100,6 +100,7 @@ do not edit by hand. A requirement with no design document is met by its ADRs al
 | FR-125 | [CS-001](components/CS-001-web.md) |
 | FR-126 | dropped |
 | FR-127 | [CS-001](components/CS-001-web.md) |
+| FR-128 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md), [DI-003](interfaces/DI-003-cloudflare.md) |
 | NFR-001 | [CS-002](components/CS-002-api.md), [DI-003](interfaces/DI-003-cloudflare.md) |
 | NFR-002 | [CS-001](components/CS-001-web.md) |
 | NFR-003 | [CS-001](components/CS-001-web.md) |
@@ -151,27 +152,27 @@ do not edit by hand. A requirement with no design document is met by its ADRs al
 
 | Document | Name | Constrained by |
 | --- | --- | --- |
-| [CS-001](components/CS-001-web.md) | web | ADR-0024, ADR-0034, ADR-0052, ADR-0120, ADR-0121, ADR-0122, ADR-0123, ADR-0124, ADR-0125, ADR-0126, ADR-0127, ADR-0128, ADR-0129, ADR-0130, ADR-0131, ADR-0132, ADR-0133, ADR-0134, ADR-0135, ADR-0136, ADR-0137, ADR-0138, ADR-0139, ADR-0140, ADR-0141 |
-| [CS-002](components/CS-002-api.md) | api | ADR-0029, ADR-0030, ADR-0031, ADR-0034, ADR-0035, ADR-0037, ADR-0044, ADR-0046, ADR-0055, ADR-0060, ADR-0072, ADR-0081, ADR-0083, ADR-0111, ADR-0112, ADR-0117, ADR-0148, ADR-0158, ADR-0159 |
-| [CS-003](components/CS-003-worker.md) | worker | ADR-0049, ADR-0050, ADR-0058, ADR-0059, ADR-0098, ADR-0107, ADR-0109, ADR-0136, ADR-0149, ADR-0158 |
+| [CS-001](components/CS-001-web.md) | web | ADR-0024, ADR-0034, ADR-0052, ADR-0120, ADR-0121, ADR-0122, ADR-0123, ADR-0124, ADR-0125, ADR-0126, ADR-0127, ADR-0128, ADR-0129, ADR-0130, ADR-0131, ADR-0132, ADR-0133, ADR-0134, ADR-0135, ADR-0136, ADR-0137, ADR-0138, ADR-0139, ADR-0140, ADR-0141, ADR-0163, ADR-0164, ADR-0166, ADR-0167 |
+| [CS-002](components/CS-002-api.md) | api | ADR-0029, ADR-0031, ADR-0034, ADR-0035, ADR-0037, ADR-0044, ADR-0046, ADR-0055, ADR-0060, ADR-0072, ADR-0081, ADR-0083, ADR-0111, ADR-0112, ADR-0117, ADR-0148, ADR-0158, ADR-0159, ADR-0165, ADR-0167, ADR-0168 |
+| [CS-003](components/CS-003-worker.md) | worker | ADR-0049, ADR-0050, ADR-0058, ADR-0059, ADR-0098, ADR-0107, ADR-0109, ADR-0136, ADR-0149, ADR-0158, ADR-0164, ADR-0167, ADR-0168, ADR-0169 |
 | [CS-004](components/CS-004-indexer.md) | indexer | ADR-0089, ADR-0091, ADR-0092, ADR-0093, ADR-0094, ADR-0095, ADR-0096, ADR-0097, ADR-0101, ADR-0102, ADR-0158 |
 | [CS-005](components/CS-005-telegram.md) | telegram | ADR-0136, ADR-0149 |
-| [CS-006](components/CS-006-core.md) | core | ADR-0005, ADR-0016, ADR-0024, ADR-0045, ADR-0084 |
+| [CS-006](components/CS-006-core.md) | core | ADR-0170, ADR-0016, ADR-0024, ADR-0045, ADR-0084 |
 | [CS-007](components/CS-007-config.md) | config | ADR-0038, ADR-0042, ADR-0065, ADR-0072 |
 | [CS-008](components/CS-008-observability.md) | observability | ADR-0074, ADR-0075, ADR-0090 |
 | [CS-009](components/CS-009-contracts.md) | contracts | ADR-0044, ADR-0045, ADR-0049, ADR-0083, ADR-0158 |
 | [CS-010](components/CS-010-chains.md) | chains | ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0089, ADR-0090, ADR-0116 |
 | [CS-011](components/CS-011-protocols.md) | protocols | ADR-0016, ADR-0099, ADR-0100, ADR-0102, ADR-0118 |
 | [CS-012](components/CS-012-db.md) | db | ADR-0025, ADR-0047, ADR-0048, ADR-0050, ADR-0053, ADR-0054, ADR-0055, ADR-0056, ADR-0057, ADR-0080 |
-| [CS-013](components/CS-013-data.md) | data | ADR-0091, ADR-0097, ADR-0098, ADR-0101, ADR-0103, ADR-0104, ADR-0105, ADR-0106, ADR-0108, ADR-0109, ADR-0146 |
+| [CS-013](components/CS-013-data.md) | data | ADR-0091, ADR-0097, ADR-0098, ADR-0101, ADR-0103, ADR-0104, ADR-0105, ADR-0106, ADR-0108, ADR-0109, ADR-0146, ADR-0163 |
 | [CS-014](components/CS-014-providers.md) | providers | ADR-0036, ADR-0058, ADR-0107, ADR-0109, ADR-0110 |
-| [CS-015](components/CS-015-transactions.md) | transactions | ADR-0110, ADR-0111, ADR-0112, ADR-0113, ADR-0114, ADR-0115, ADR-0116, ADR-0117, ADR-0118, ADR-0142 |
-| [CS-016](components/CS-016-wallets.md) | wallets | ADR-0026, ADR-0027, ADR-0028, ADR-0029, ADR-0030, ADR-0111, ADR-0147 |
-| [DI-001](interfaces/DI-001-privy.md) | Privy | ADR-0026, ADR-0027, ADR-0028, ADR-0029, ADR-0030, ADR-0147 |
+| [CS-015](components/CS-015-transactions.md) | transactions | ADR-0110, ADR-0111, ADR-0112, ADR-0113, ADR-0114, ADR-0115, ADR-0116, ADR-0117, ADR-0118, ADR-0142, ADR-0167 |
+| [CS-016](components/CS-016-wallets.md) | wallets | ADR-0026, ADR-0027, ADR-0028, ADR-0029, ADR-0111, ADR-0165, ADR-0166, ADR-0167, ADR-0170 |
+| [DI-001](interfaces/DI-001-privy.md) | Privy | ADR-0026, ADR-0027, ADR-0028, ADR-0029, ADR-0165, ADR-0166, ADR-0167, ADR-0168 |
 | [DI-002](interfaces/DI-002-rpc.md) | RPC providers | ADR-0084, ADR-0086, ADR-0087, ADR-0088, ADR-0089, ADR-0090 |
-| [DI-003](interfaces/DI-003-cloudflare.md) | Cloudflare | ADR-0033, ADR-0040, ADR-0046 |
+| [DI-003](interfaces/DI-003-cloudflare.md) | Cloudflare | ADR-0033, ADR-0040, ADR-0046, ADR-0168 |
 | [DI-004](interfaces/DI-004-telegram-bot-api.md) | Telegram Bot API | ADR-0136, ADR-0149 |
-| [DI-005](interfaces/DI-005-market-data.md) | Market data and token facts | ADR-0107, ADR-0109 |
+| [DI-005](interfaces/DI-005-market-data.md) | Market data and token facts | ADR-0107, ADR-0109, ADR-0164 |
 | [DI-006](interfaces/DI-006-security.md) | Token security | ADR-0107, ADR-0110 |
 | [DI-007](interfaces/DI-007-routing.md) | Routing and bridging | ADR-0107, ADR-0112, ADR-0142 |
 | [DI-008](interfaces/DI-008-observability.md) | Telemetry and alerting | ADR-0074, ADR-0075, ADR-0155 |

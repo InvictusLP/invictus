@@ -12,7 +12,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0002](ADR-0002.md) | Research lives in its own repository | Accepted |
 | [0003](ADR-0003.md) | The code is proprietary: all rights reserved, no open-source license | Accepted |
 | [0004](ADR-0004.md) | pnpm workspaces and Turborepo | Accepted |
-| [0005](ADR-0005.md) | The workspace holds five apps and layered domain packages under the `@invictus` scope | Accepted |
+| [0005](ADR-0005.md) | The workspace holds five apps and layered domain packages under the `@invictus` scope | Superseded by ADR-0170 |
 | [0006](ADR-0006.md) | Internal packages are consumed as TypeScript source, with versions from one pnpm catalog | Accepted |
 | [0007](ADR-0007.md) | Node and pnpm are pinned | Accepted |
 | [0008](ADR-0008.md) | One strict TypeScript base | Accepted |
@@ -47,7 +47,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0027](ADR-0027.md) | Users sign in with Google, Telegram or an external wallet, through Privy, behind Turnstile | Accepted |
 | [0028](ADR-0028.md) | A sign-in wallet only signs the sign-in message and is never imported | Accepted |
 | [0029](ADR-0029.md) | Sessions are short-lived tokens verified on every request and end after seven idle days | Accepted |
-| [0030](ADR-0030.md) | Sensitive actions need multi-factor step-up at the moment of the action | Accepted |
+| [0030](ADR-0030.md) | Sensitive actions need multi-factor step-up at the moment of the action | Superseded by ADR-0165 |
 | [0031](ADR-0031.md) | Two roles, user and maintainer, checked on the server; every component has least privilege | Accepted |
 
 ## Security
@@ -257,12 +257,12 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0142](ADR-0142.md) | INVICTUS charges a swap fee, a platform fee and a performance fee, each shown before confirmation | Accepted |
 | [0143](ADR-0143.md) | Rewards are six volume tiers, referral shares, points, quests and a pseudonymous leaderboard | Accepted |
 | [0144](ADR-0144.md) | Claims are payout records paid by a maintainer from the treasury, then proven on chain | Accepted |
-| [0145](ADR-0145.md) | The treasury and the fee address are multisig wallets held by the maintainers | Proposed |
+| [0145](ADR-0145.md) | The treasury and the fee address are multisig wallets held by the maintainers | Accepted |
 | [0146](ADR-0146.md) | Results come from a ledger, with deposits valued at their block and an exact split of the result | Accepted |
-| [0147](ADR-0147.md) | Wallets are created or imported through Privy only, at most five per family | Accepted |
+| [0147](ADR-0147.md) | Wallets are created or imported through Privy only, at most five per family | Superseded by ADR-0166 |
 | [0148](ADR-0148.md) | Access is by invitation at launch, managed through an admin API with its dashboard elsewhere | Accepted |
 | [0149](ADR-0149.md) | The telegram app is a keyless client of the api that pulls its deliveries | Accepted |
-| [0150](ADR-0150.md) | Video result cards are rendered from uploads in an isolated worker and served from another origin | Proposed |
+| [0150](ADR-0150.md) | Video result cards are rendered from uploads in an isolated worker and served from another origin | Superseded by ADR-0163 |
 
 ## Delivery process
 
@@ -270,7 +270,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | --- | --- | --- |
 | [0151](ADR-0151.md) | Requirements live in `docs/requirements` with stable ids, traced to ADRs and tests | Accepted |
 | [0152](ADR-0152.md) | Every pull request carries its plan, tier, security impact and evidence | Accepted |
-| [0153](ADR-0153.md) | No change is merged on its author's review alone | Accepted |
+| [0153](ADR-0153.md) | No change is merged on its author's review alone | Superseded by ADR-0171 |
 | [0154](ADR-0154.md) | Releases follow semantic versions by milestone, tagged on `main` with notes and a rollback plan | Accepted |
 | [0155](ADR-0155.md) | Delivery is measured by the four DORA metrics | Accepted |
 | [0156](ADR-0156.md) | Issues are labelled and triaged weekly; security reports arrive privately | Accepted |
@@ -290,3 +290,17 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0160](ADR-0160.md) | Diagrams are Mermaid sources in `docs/design/diagrams`, shown in Markdown and rendered in CI | Accepted |
 | [0161](ADR-0161.md) | Each app and package has a component spec, and each external service a dependency interface | Accepted |
 | [0162](ADR-0162.md) | A release passes a verification gate shown by verbatim evidence | Accepted |
+
+## Owner decisions and Privy's terms
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0163](ADR-0163.md) | Replay cards are animations drawn in the browser from the position's own data; nothing is uploaded | Accepted |
+| [0164](ADR-0164.md) | Display currencies use CoinGecko's exchange rates, refreshed hourly, labelled with their time | Accepted |
+| [0165](ADR-0165.md) | Step-up is a signed one-time challenge from an embedded wallet enrolled in multi-factor | Accepted |
+| [0166](ADR-0166.md) | A private key is imported on an isolated page, held only in that page's memory and passed to Privy | Accepted |
+| [0167](ADR-0167.md) | Automation acts through a Privy signer bound by a policy the user approves, off until legal review | Accepted |
+| [0168](ADR-0168.md) | Sanctioned jurisdictions are blocked at the edge and sanctioned addresses are refused | Accepted |
+| [0169](ADR-0169.md) | A lost queue is rebuilt from Postgres | Accepted |
+| [0170](ADR-0170.md) | The workspace holds five apps and layered domain packages; `wallets` holds no authority over users' wallets | Accepted |
+| [0171](ADR-0171.md) | A change is checked by CI and its author; complex changes need the owner's approval | Accepted |

@@ -18,7 +18,8 @@ user's erasure request (ADR-0080).
 | IP addresses in security logs and audit | Security | Legitimate interest | Logs; audit side table | 90 days | maintainers |
 | Audit log rows (account UUID only) | Accountability | Legitimate interest; legal claims | Postgres | Two years | maintainers |
 | Consent records | Proof of analytics consent | Legal obligation | Postgres | Kept | api |
-| Uploaded media | Video cards | Consent | Object storage | 30 days (ADR-0150, Proposed) | media worker |
+| Sanctions screening matches (address, list entry) | Sanctions compliance (ADR-0168) | Legal obligation | Audit log | Two years | maintainers |
+| Automation consents (rule, policy, text version) | Proof of what the user allowed (ADR-0167) | Contract | Postgres | Kept | api |
 | Product analytics | Product use, no personal data | Consent | PostHog Cloud EU | PostHog's retention | maintainers |
 | Error reports | Fixing errors, no personal data | Legitimate interest | Sentry | Sentry's retention | maintainers |
 

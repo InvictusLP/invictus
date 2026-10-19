@@ -35,7 +35,7 @@ Tests run on Vitest from the first package with code (ADR-0016); no test suite e
 
 ## Repository map
 
-`apps/` holds web, api, worker, indexer and telegram; `packages/` the layered domain packages (ADR-0005). A package or
+`apps/` holds web, api, worker, indexer and telegram; `packages/` the layered domain packages (ADR-0170). A package or
 app is created when its first code is written. [docs/README.md](docs/README.md) indexes every document by delivery
 phase.
 
@@ -43,8 +43,9 @@ phase.
 
 - Never invent a value: a value is exact, `stale`, `unavailable` or `disputed`, never a placeholder zero. Amounts are
   `bigint` in code and decimal strings on the wire (ADR-0024).
-- INVICTUS holds no user key and signs nothing without the user's confirmation (ADR-0026, ADR-0111). Every transaction
-  is decoded, validated and simulated first (ADR-0112).
+- INVICTUS holds no user key and signs nothing without the user's confirmation (ADR-0026, ADR-0111); the one exception
+  is automation through a signer within the policy the user approved (ADR-0167). Every transaction is decoded,
+  validated and simulated first (ADR-0112).
 - Where a check is not proven, fail closed (ADR-0110, ADR-0113, ADR-0118).
 - The browser never calls an RPC endpoint or a third party (ADR-0123); any URL INVICTUS does not control goes through
   the guarded fetch (ADR-0036).
@@ -59,7 +60,7 @@ phase.
 - Fill the pull request template: goal, ids served, tier, security impact, plan for complex changes, evidence
   (ADR-0152). Keep it near 400 changed lines (ADR-0018).
 - Anything that moves money, signs or authenticates is complex: draft first with its plan, update the threat model if
-  it touches a trust boundary, and wait for the owner's approval (ADR-0153).
+  it touches a trust boundary, and wait for the owner's approval (ADR-0171).
 - A requirement change updates `docs/requirements` and passes `check:traceability` in the same pull request (ADR-0151).
 - A component's code changes with its spec in `docs/design/components` (ADR-0161).
 - Report what was run, with its output; say what was not verified.

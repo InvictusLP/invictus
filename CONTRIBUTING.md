@@ -5,7 +5,7 @@ are in [CLAUDE.md](CLAUDE.md); this page shows the path a change takes.
 
 <!-- diagram: delivery -->
 ```mermaid
-%% How a change reaches main. ADR-0017, ADR-0020, ADR-0023, ADR-0151 to ADR-0153.
+%% How a change reaches main. ADR-0017, ADR-0020, ADR-0023, ADR-0151, ADR-0152, ADR-0171.
 flowchart LR
   req[Requirement or issue] --> branch[Branch from main]
   branch --> tier{Tier}
@@ -15,7 +15,7 @@ flowchart LR
   code --> hooks[Hooks: Biome, gitleaks, markdownlint, commitlint; on push, types and boundaries]
   hooks --> pr[Pull request with goal, ids, tier, security impact, evidence]
   pr --> ci{CI passes}
-  ci --> review{Reviewed by someone other than the author}
+  ci --> review{Author's self-check with evidence}
   review -->|trivial or standard| squash[Squash merge to main]
   review -->|complex| owner{Owner approves on the PR} --> squash
 ```
@@ -27,7 +27,8 @@ flowchart LR
 3. Write the code, its tests and its documents together. Hooks run Biome, gitleaks and markdownlint before a commit,
    commitlint on its message, and the type check and dependency-cruiser before a push (ADR-0020).
 4. Open the pull request with the template filled: goal, ids served, tier, security impact and evidence.
-5. CI must pass and someone other than the author must review it; a complex change also needs the owner's approval on
-   the pull request (ADR-0153). `main` takes it as one squashed commit (ADR-0023).
+5. CI must pass, and the author records a self-check against the plan, the ADRs and the requirements, with the
+   commands run and their output; a complex change also needs the owner's approval on the pull request (ADR-0171).
+   `main` takes it as one squashed commit (ADR-0023).
 
 Security issues are reported privately, as [SECURITY.md](SECURITY.md) says.
