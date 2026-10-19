@@ -12,7 +12,7 @@ flowchart LR
   lp -->|HTTPS and WebSocket, through Cloudflare| invictus
   lp -->|sign-in, signing| privy
   tgUser --> telegramApi --> invictus
-  maint -->|admin API, Tailscale| invictus
+  maint -->|admin app, Tailscale only| invictus
   invictus --> privy
   invictus -->|JSON-RPC, streams| chains
   invictus --> third

@@ -3,7 +3,7 @@
 - Path: `packages/wallets`
 - Status: Planned, no code yet
 - Satisfies: FR-054, FR-080, FR-084, FR-085, FR-086, FR-087; NFR-030, NFR-032
-- Constrained by: ADR-0026, ADR-0027, ADR-0028, ADR-0029, ADR-0111, ADR-0165, ADR-0166, ADR-0167, ADR-0170
+- Constrained by: ADR-0026, ADR-0027, ADR-0028, ADR-0029, ADR-0111, ADR-0165, ADR-0166, ADR-0167, ADR-0174
 
 ## Responsibility
 
@@ -22,5 +22,5 @@ step-up signatures, and the automation signer's authorization key.
 ## Invariants
 
 - INVICTUS holds no user key. The only key here is the automation signer's, bound by each user's approved policy and
-  off until ADR-0167's legal review (ADR-0170).
+  off until ADR-0167's legal review (ADR-0174).
 - At most five wallets per family; import and export only through Privy's own flow, after a step-up.

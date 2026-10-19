@@ -22,14 +22,14 @@ flowchart LR
   lp -->|HTTPS and WebSocket, through Cloudflare| invictus
   lp -->|sign-in, signing| privy
   tgUser --> telegramApi --> invictus
-  maint -->|admin API, Tailscale| invictus
+  maint -->|admin app, Tailscale only| invictus
   invictus --> privy
   invictus -->|JSON-RPC, streams| chains
   invictus --> third
   invictus -->|telemetry, errors, consented analytics| ops
 ```
 
-Five apps run from one image, each as a role on one server (ADR-0064), behind Cloudflare and Caddy (ADR-0033,
+Six apps run from one image, each as a role on one server (ADR-0064), behind Cloudflare and Caddy (ADR-0033,
 ADR-0062). The browser talks only to the api and to Privy (ADR-0123); no browser code reaches an RPC endpoint or a third
 party.
 
@@ -45,6 +45,7 @@ flowchart TB
     worker[worker: BullMQ jobs]
     indexer[indexer: one tail per chain]
     telegram[telegram: grammY]
+    admin[admin: tailnet only]
     bouncer[PgBouncer]
     pg[(Postgres 18 + TimescaleDB)]
     cache[(Cache Redis: state per topic, pub/sub)]
@@ -55,6 +56,7 @@ flowchart TB
   caddy --> api
   web --> api
   telegram --> api
+  admin --> bouncer
   api --> bouncer
   worker --> bouncer
   indexer --> bouncer
@@ -71,19 +73,20 @@ flowchart TB
 | App | Does |
 | --- | --- |
 | `web` | Next.js workstation; public pages rendered on the server, signed-in screens in the browser (ADR-0120, ADR-0122) |
-| `api` | oRPC procedures, the live WebSocket, auth, operations, the admin API (ADR-0044, ADR-0158, ADR-0148) |
+| `api` | oRPC procedures, the live WebSocket, auth, operations (ADR-0044, ADR-0158) |
 | `worker` | Queue jobs: wallet backfill, pool history, enrichment, transaction status, outbox dispatch, deliveries (ADR-0049) |
 | `indexer` | Follows each chain's head for the pools in scope: cursor, gaps, reorgs, candles at ingest (ADR-0094) |
 | `telegram` | A keyless client of the api that pulls its deliveries (ADR-0149) |
+| `admin` | The admin API and its screens, on the tailnet only; maintainers are not user accounts (ADR-0173) |
 
-Packages are layered (ADR-0170): `core` (math, units, identity) at the bottom; `config`, `observability` and
-`contracts` (wire schemas) beside it; `chains` (transport), `protocols` (adapters and position math), `db`, `data`,
-`providers`, `transactions` and `wallets` above. `web` imports only `contracts` and `core`; only `api` imports
-`wallets`. dependency-cruiser enforces this (ADR-0011).
+Packages are layered (ADR-0174): `core` (math, units, identity) at the bottom; `config`, `observability`,
+`contracts` (wire schemas) and `ui` (components shared by `web` and `admin`) beside it; `chains` (transport),
+`protocols` (adapters and position math), `db`, `data`, `providers`, `transactions` and `wallets` above. `web`
+imports only `contracts`, `core` and `ui`; only `api` imports `wallets`. dependency-cruiser enforces this (ADR-0011).
 
 <!-- diagram: packages -->
 ```mermaid
-%% Workspace layers and the import rules dependency-cruiser enforces. ADR-0170, ADR-0011.
+%% Workspace layers and the import rules dependency-cruiser enforces. ADR-0174, ADR-0011.
 flowchart BT
   subgraph base[Base: imports nothing from the workspace]
     core[core: math, units, identity]
@@ -92,6 +95,7 @@ flowchart BT
     config[config]
     observability[observability]
     contracts[contracts: wire schemas]
+    ui[ui: components shared by web and admin]
   end
   subgraph domain[Domain]
     chains[chains: RPC transport]
@@ -110,11 +114,15 @@ flowchart BT
     worker[worker]
     indexer[indexer]
     telegram[telegram]
+    admin[admin: tailnet only]
   end
   beside --> base
   domain --> beside
   signing --> beside
-  web -->|only contracts and core| contracts
+  web -->|only contracts, core and ui| contracts
+  web --> ui
+  admin --> ui
+  admin -->|db and data, never transactions| db
   api -->|the only importer of wallets| wallets
   api --> domain
   worker --> domain
@@ -191,7 +199,7 @@ recorded full cycle (ADR-0118).
 | Browser → api | Privy JWT on every request, CORS and Origin checks, strict schemas, step-up for sensitive actions (ADR-0029, ADR-0165, ADR-0034, ADR-0035) |
 | api → database | A role per component and row-level security (ADR-0037) |
 | Server → RPC and third parties | The transport's tiers and probes; the guarded fetch for any URL INVICTUS does not control (ADR-0036, ADR-0086) |
-| Maintainer → server and admin API | Tailscale, keys, step-up, audit log (ADR-0040, ADR-0081, ADR-0148) |
+| Maintainer → server and admin app | Tailscale only, a passkey per action, audit log (ADR-0040, ADR-0081, ADR-0173) |
 
 <!-- diagram: trust-boundaries -->
 ```mermaid
@@ -210,6 +218,7 @@ flowchart LR
     worker[worker]
     indexer[indexer]
     tgApp[telegram app: no keys, no database]
+    adminApp[admin app: tailnet only]
     stores[(Postgres, Redis: internal network only)]
   end
   subgraph external[Providers: verified, not trusted]
@@ -217,12 +226,14 @@ flowchart LR
     third[(Third parties)]
     privy[(Privy)]
   end
-  maint([Maintainer]) -->|Maintainers: Tailscale, keys, step-up| server
+  maint([Maintainer]) -->|Maintainers: Tailscale, keys| server
+  maint -->|Maintainers: tailnet identity, passkey per action| adminApp
   browser -->|TLS| waf -->|Internet → Cloudflare → origin: origin pulls, port 443| web
   waf -->|Browser → api: JWT, schemas, CORS| api
   tgUser --> tgApp -->|Telegram: service credential + linked id| api
   api -->|role per component, row-level security, ADR-0037| stores
   worker --> stores
+  adminApp -->|role admin: its tables, support views| stores
   indexer --> stores
   indexer -->|Server → RPC providers and third parties: pinned reads| rpc
   worker -->|Server → RPC providers and third parties: guarded fetch| third
@@ -234,7 +245,7 @@ Each boundary's threats are in [docs/security/threat-model.md](docs/security/thr
 ## Deployment
 
 One DigitalOcean Droplet in Singapore runs Postgres, PgBouncer, the cache and queue Redis, the registry, Caddy and the
-five roles (ADR-0062). An approved image is deployed by digest over Tailscale, migrations first, api and web blue-green
+six roles (ADR-0062). An approved image is deployed by digest over Tailscale, migrations first, api and web blue-green
 (ADR-0067, ADR-0071). Backups go to Backblaze B2 (ADR-0073); telemetry to Grafana Cloud and Sentry (ADR-0074). Locally,
 Compose runs the same infrastructure with mainnet forks (ADR-0066).
 
@@ -250,7 +261,7 @@ flowchart LR
   approve -->|deploy workflow over Tailscale and SSH| droplet
   subgraph droplet[Droplet]
     registry[(Registry)] --> migrate[migrate role, to completion]
-    migrate --> bg[api and web blue-green; worker, indexer, telegram restart]
+    migrate --> bg[api and web blue-green; worker, indexer, telegram, admin restart]
     bg --> smoke{Health and smoke tests pass?}
   end
   build -->|push by digest| registry

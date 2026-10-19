@@ -7,22 +7,21 @@
   FR-049, FR-050, FR-051, FR-052, FR-053, FR-054, FR-055, FR-060, FR-061, FR-062, FR-063, FR-064, FR-065, FR-066,
   FR-067, FR-068, FR-069, FR-070, FR-071, FR-072, FR-073, FR-080, FR-082, FR-083, FR-084, FR-085, FR-086, FR-087,
   FR-088, FR-089, FR-090, FR-091, FR-092, FR-093, FR-094, FR-095, FR-097, FR-100, FR-101, FR-102, FR-103, FR-104,
-  FR-105, FR-106, FR-110, FR-111, FR-112, FR-113, FR-115, FR-116, FR-121, FR-122, FR-123, FR-128; NFR-001, NFR-004,
+  FR-105, FR-106, FR-111, FR-112, FR-113, FR-116, FR-121, FR-122, FR-123, FR-128; NFR-001, NFR-004,
   NFR-006, NFR-007, NFR-010, NFR-013, NFR-014, NFR-024, NFR-030, NFR-031, NFR-032, NFR-033, NFR-040, NFR-041
-- Constrained by: ADR-0029, ADR-0031, ADR-0034, ADR-0035, ADR-0037, ADR-0044, ADR-0046, ADR-0055, ADR-0060, ADR-0072,
-  ADR-0081, ADR-0083, ADR-0111, ADR-0112, ADR-0117, ADR-0148, ADR-0158, ADR-0159, ADR-0165, ADR-0167, ADR-0168
+- Constrained by: ADR-0029, ADR-0034, ADR-0035, ADR-0037, ADR-0044, ADR-0046, ADR-0055, ADR-0060, ADR-0072,
+  ADR-0081, ADR-0083, ADR-0111, ADR-0112, ADR-0117, ADR-0158, ADR-0159, ADR-0165, ADR-0167, ADR-0168, ADR-0173
 
 ## Responsibility
 
-The only door into INVICTUS for the web app, the telegram app and maintainers: procedures, the live WebSocket, sessions,
-authorization, operations and the admin API.
+The only door into INVICTUS for the web app and the telegram app: procedures, the live WebSocket, sessions,
+authorization and operations. It has no maintainer procedure; those are in `admin` (ADR-0173).
 
 ## Interface
 
-- oRPC procedures implementing the contract in `contracts`; OpenAPI with Swagger UI at `/docs`.
+- oRPC procedures implementing the contract in `contracts`; OpenAPI, shown with Swagger UI locally and by `admin` in production.
 - One WebSocket per tab: subscribe to topics, receive a snapshot with its revision, then deltas.
 - Operations: build, decode, validate and simulate; store signed bytes; fan out; follow status.
-- Admin API under the maintainer role, with step-up and the audit log.
 
 ## Depends on
 

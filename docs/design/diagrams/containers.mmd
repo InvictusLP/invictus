@@ -8,6 +8,7 @@ flowchart TB
     worker[worker: BullMQ jobs]
     indexer[indexer: one tail per chain]
     telegram[telegram: grammY]
+    admin[admin: tailnet only]
     bouncer[PgBouncer]
     pg[(Postgres 18 + TimescaleDB)]
     cache[(Cache Redis: state per topic, pub/sub)]
@@ -18,6 +19,7 @@ flowchart TB
   caddy --> api
   web --> api
   telegram --> api
+  admin --> bouncer
   api --> bouncer
   worker --> bouncer
   indexer --> bouncer

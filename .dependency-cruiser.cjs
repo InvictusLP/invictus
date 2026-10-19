@@ -1,4 +1,4 @@
-// ADR-0170 and ADR-0011: workspace boundaries, declared dependencies and no cycles.
+// ADR-0174 and ADR-0011: workspace boundaries, declared dependencies and no cycles.
 module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
@@ -24,11 +24,32 @@ module.exports = {
       to: { path: '^packages/', pathNot: '^packages/core/' },
     },
     {
-      name: 'web-only-contracts-and-core',
-      comment: '`web` imports only `contracts` and `core`.',
+      name: 'web-only-contracts-core-and-ui',
+      comment: '`web` imports only `contracts`, `core` and `ui`.',
       severity: 'error',
       from: { path: '^apps/web/' },
-      to: { path: '^packages/', pathNot: '^packages/(contracts|core|typescript-config)/' },
+      to: { path: '^packages/', pathNot: '^packages/(contracts|core|ui|typescript-config)/' },
+    },
+    {
+      name: 'ui-only-core-and-contracts',
+      comment: '`ui` imports only `core` and `contracts`.',
+      severity: 'error',
+      from: { path: '^packages/ui/' },
+      to: { path: '^packages/', pathNot: '^packages/(ui|core|contracts|typescript-config)/' },
+    },
+    {
+      name: 'ui-only-from-web-and-admin',
+      comment: 'Only `web` and `admin` import `ui`.',
+      severity: 'error',
+      from: { path: '^(apps|packages)/', pathNot: '^(apps/web|apps/admin|packages/ui)/' },
+      to: { path: '^packages/ui/' },
+    },
+    {
+      name: 'admin-no-transactions',
+      comment: '`admin` never imports `transactions`.',
+      severity: 'error',
+      from: { path: '^apps/admin/' },
+      to: { path: '^packages/transactions/' },
     },
     {
       name: 'wallets-only-from-api',

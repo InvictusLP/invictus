@@ -35,7 +35,7 @@ Tests run on Vitest from the first package with code (ADR-0016); no test suite e
 
 ## Repository map
 
-`apps/` holds web, api, worker, indexer and telegram; `packages/` the layered domain packages (ADR-0170). A package or
+`apps/` holds web, api, worker, indexer, telegram and admin; `packages/` the layered packages (ADR-0174). A package or
 app is created when its first code is written. [docs/README.md](docs/README.md) indexes every document by delivery
 phase.
 

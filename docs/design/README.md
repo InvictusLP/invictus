@@ -23,6 +23,7 @@ decisions themselves are ADRs in [docs/decisions](../decisions/README.md); nothi
 | [CS-006](components/CS-006-core.md) | core | [CS-014](components/CS-014-providers.md) | providers |
 | [CS-007](components/CS-007-config.md) | config | [CS-015](components/CS-015-transactions.md) | transactions |
 | [CS-008](components/CS-008-observability.md) | observability | [CS-016](components/CS-016-wallets.md) | wallets |
+| [CS-017](components/CS-017-admin.md) | admin | [CS-018](components/CS-018-ui.md) | ui |
 
 ## External services
 

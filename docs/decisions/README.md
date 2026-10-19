@@ -48,7 +48,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0028](ADR-0028.md) | A sign-in wallet only signs the sign-in message and is never imported | Accepted |
 | [0029](ADR-0029.md) | Sessions are short-lived tokens verified on every request and end after seven idle days | Accepted |
 | [0030](ADR-0030.md) | Sensitive actions need multi-factor step-up at the moment of the action | Superseded by ADR-0165 |
-| [0031](ADR-0031.md) | Two roles, user and maintainer, checked on the server; every component has least privilege | Accepted |
+| [0031](ADR-0031.md) | Two roles, user and maintainer, checked on the server; every component has least privilege | Superseded by ADR-0173 |
 
 ## Security
 
@@ -260,7 +260,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0145](ADR-0145.md) | The treasury and the fee address are multisig wallets held by the maintainers | Accepted |
 | [0146](ADR-0146.md) | Results come from a ledger, with deposits valued at their block and an exact split of the result | Accepted |
 | [0147](ADR-0147.md) | Wallets are created or imported through Privy only, at most five per family | Superseded by ADR-0166 |
-| [0148](ADR-0148.md) | Access is by invitation at launch, managed through an admin API with its dashboard elsewhere | Accepted |
+| [0148](ADR-0148.md) | Access is by invitation at launch, managed through an admin API with its dashboard elsewhere | Superseded by ADR-0173 |
 | [0149](ADR-0149.md) | The telegram app is a keyless client of the api that pulls its deliveries | Accepted |
 | [0150](ADR-0150.md) | Video result cards are rendered from uploads in an isolated worker and served from another origin | Superseded by ADR-0163 |
 
@@ -302,6 +302,8 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0167](ADR-0167.md) | Automation acts through a Privy signer bound by a policy the user approves, off until legal review | Accepted |
 | [0168](ADR-0168.md) | Sanctioned jurisdictions are blocked at the edge and sanctioned addresses are refused | Accepted |
 | [0169](ADR-0169.md) | A lost queue is rebuilt from Postgres | Accepted |
-| [0170](ADR-0170.md) | The workspace holds five apps and layered domain packages; `wallets` holds no authority over users' wallets | Accepted |
+| [0170](ADR-0170.md) | The workspace holds five apps and layered domain packages; `wallets` holds no authority over users' wallets | Superseded by ADR-0174 |
 | [0171](ADR-0171.md) | A change is checked by CI and its author; complex changes need the owner's approval | Accepted |
 | [0172](ADR-0172.md) | Agent guidance lives in AGENTS.md, at the root and in every app and package; CLAUDE.md only imports it | Accepted |
+| [0173](ADR-0173.md) | Maintainers work only through an admin app on the tailnet, and are not user accounts | Accepted |
+| [0174](ADR-0174.md) | The workspace holds six apps and layered packages, with `ui` shared by web and admin | Accepted |
