@@ -1,0 +1,132 @@
+%% Schema ops: maintainers, platform settings, delivery plumbing and the audit log. ADR-0050, ADR-0081, ADR-0169, ADR-0173.
+erDiagram
+  maintainers ||--o{ maintainer_passkeys : "signs in with"
+  maintainers ||--o{ maintainer_sessions : has
+  maintainers ||--o{ access_entries : grants
+  reconciliation_runs ||--o{ reconciliation_mismatches : finds
+  audit_log ||--o| audit_ips : "kept 90 days"
+  maintainers {
+    uuid id PK
+    text name
+    text tailnet_login UK
+    timestamptz removed_at
+  }
+  maintainer_passkeys {
+    uuid id PK
+    uuid maintainer_id FK
+    bytea credential_id UK
+    bytea public_key
+    bigint sign_count
+  }
+  maintainer_sessions {
+    uuid id PK
+    uuid maintainer_id FK
+    timestamptz last_active_at
+    timestamptz ended_at
+  }
+  access_entries {
+    uuid id PK
+    text kind "invite, allow, ban"
+    text subject
+    text code UK
+    uuid used_by_account_id
+    timestamptz revoked_at
+  }
+  platform_settings {
+    text key PK
+    timestamptz effective_from PK
+    jsonb value
+    uuid set_by FK
+  }
+  fee_exemptions {
+    uuid id PK
+    uuid account_id
+    text fee_kind
+    timestamptz until
+  }
+  treasury_addresses {
+    uuid id PK
+    smallint chain_no
+    text kind "fee, treasury"
+    bytea address
+    timestamptz effective_from
+  }
+  action_flags {
+    smallint chain_no PK
+    text protocol PK
+    text action PK
+    boolean enabled
+    text cycle_evidence
+  }
+  quests {
+    uuid id PK
+    jsonb goal
+    numeric bonus
+  }
+  suspensions {
+    uuid id PK
+    uuid account_id
+    text reason
+    text decision
+  }
+  sanctioned_addresses {
+    text vm PK
+    bytea address PK
+    text list_entry
+  }
+  reconciliation_runs {
+    bigint run_id PK
+    smallint chain_no
+    text check_name
+    integer mismatches
+  }
+  reconciliation_mismatches {
+    bigint mismatch_id PK
+    bigint run_id FK
+    text subject
+    text stored
+    text onchain
+  }
+  rpc_usage {
+    timestamptz bucket_start PK
+    text provider PK
+    smallint chain_no PK
+    text method PK
+    text purpose PK
+    bigint requests
+  }
+  outbox {
+    bigint id PK
+    text topic
+    jsonb payload
+    timestamptz dispatched_at
+  }
+  processed_events {
+    text consumer PK
+    bigint event_id PK
+  }
+  queue_epoch {
+    boolean singleton PK
+    uuid epoch
+  }
+  inbound_webhooks {
+    text provider PK
+    text event_id PK
+    timestamptz processed_at
+  }
+  audit_log {
+    bigint id PK
+    timestamptz at
+    text actor
+    text action
+    bytes32 prev_hash
+    bytes32 hash
+  }
+  audit_ips {
+    bigint audit_id PK
+    inet ip
+  }
+  erasure_list {
+    uuid account_id PK
+    timestamptz erased_at
+  }
