@@ -28,4 +28,4 @@
 | Action | Prevents or detects | Issue |
 | --- | --- | --- |
 
-Standing rule for `CLAUDE.md` (ADR-0157): {the rule, or "none"}.
+Standing rule for `AGENTS.md` (ADR-0157): {the rule, or "none"}.

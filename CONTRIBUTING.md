@@ -1,7 +1,7 @@
 # Contributing
 
 INVICTUS is proprietary (ADR-0003); contributions come from its maintainers. The working rules for people and agents
-are in [CLAUDE.md](CLAUDE.md); this page shows the path a change takes.
+are in [AGENTS.md](AGENTS.md); this page shows the path a change takes.
 
 <!-- diagram: delivery -->
 ```mermaid

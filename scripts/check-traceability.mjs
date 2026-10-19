@@ -5,7 +5,8 @@
 // malformed or missing a field, names an id that does not exist or an ADR that is superseded or only proposed, when an
 // app or package of ADR-0170 has no spec, when a functional requirement in scope has no component, when one still
 // awaiting its decision is given one, or when docs/design/traceability.md differs; `--write` rewrites it.
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+// ADR-0172: an app or package that exists has an AGENTS.md, and a CLAUDE.md that only imports it.
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const dir = 'docs/decisions';
 const adrs = new Map();
@@ -91,6 +92,16 @@ for (const line of readFileSync(`${dir}/ADR-0170.md`, 'utf8').split('\n')) {
   const folder = /^ {2}([a-z-]+)\/ /.exec(line)?.[1];
   if (area && folder && !design.some((doc) => doc.path === `${area}/${folder}`)) {
     problems.push(`${area}/${folder} has no component spec`);
+  }
+}
+const workspaces = ['apps', 'packages'].flatMap((area) =>
+  existsSync(area) ? readdirSync(area).map((name) => `${area}/${name}`) : [],
+);
+for (const path of workspaces.filter((dir) => existsSync(`${dir}/package.json`))) {
+  if (!existsSync(`${path}/AGENTS.md`)) problems.push(`${path} has no AGENTS.md`);
+  const claude = `${path}/CLAUDE.md`;
+  if (!existsSync(claude) || readFileSync(claude, 'utf8') !== '@AGENTS.md\n') {
+    problems.push(`${claude} must hold only @AGENTS.md`);
   }
 }
 const by = (req) => design.filter((doc) => doc.satisfies.includes(req)).map((doc) => `[${doc.id}](${doc.file})`);

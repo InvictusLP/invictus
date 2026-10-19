@@ -1,6 +1,6 @@
 # Runbooks
 
-One runbook per alert and per operational procedure (ADR-0019). Each starts with when to use it, then numbered steps
+One runbook per alert and per operational procedure (ADR-0172). Each starts with when to use it, then numbered steps
 that a maintainer can follow under pressure, then how to check it worked. Commands are added with the code or
 infrastructure they drive; until then a step names the decision that fixes it.
 
