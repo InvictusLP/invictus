@@ -27,6 +27,8 @@ the milestone that needs it.
 | G-08 | ADR-0107 third-party terms | Answers from the providers it names; a provider without one is not used | 1.0 |
 | G-09 | ADR-0029, ADR-0030, ADR-0147 | Privy facts confirmed in a sandbox: session rotation, multi-factor options, import per family | 0.3 |
 | G-10 | Chain questions parked on `stash/unresolved-decisions` | Measured or decided one by one; each has a fail-closed rule in force | before the action they gate |
+| G-11 | ADR-0049, ADR-0073 queue after a lost server | An ADR for rebuilding queued jobs when the queue Redis is lost with the server; until then the restore runbook records the loss | before launch |
+| G-12 | ADR-0005 wording against ADR-0111 | ADR-0005 calls `wallets` the "signing authority", ADR-0111 gives INVICTUS no authorization key; owner reconciles the wording by a superseding ADR. ADR-0111 holds meanwhile | 0.1 |
 
 ## Resolved during the review
 

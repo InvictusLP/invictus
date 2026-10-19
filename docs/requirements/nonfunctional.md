@@ -77,6 +77,7 @@ waits for a number only the owner can give; until then the stated default applie
 | NFR-062 | Workspace import boundaries hold; no unused code or dependency is merged | ADR-0011, ADR-0018 | dependency-cruiser and knip in CI |
 | NFR-063 | One image, deployed by digest, with migrations that allow a rollback | ADR-0067, ADR-0069, ADR-0062, ADR-0063, ADR-0064, ADR-0065, ADR-0066, ADR-0070, ADR-0154 | Deploy workflow |
 | NFR-064 | Delivery is measured by deployment frequency, lead time, change failure rate and time to restore | ADR-0155 | Monthly DORA review |
+| NFR-065 | A release passes only on a production build, executed tests and validated stories, each shown by its command and output | ADR-0162 | Release pull request or issue |
 
 ## Cost
 
