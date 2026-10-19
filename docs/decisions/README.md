@@ -161,3 +161,25 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0096](ADR-0096.md) | Solana pools with positions, viewers or top volume are followed by a transaction stream | Accepted |
 | [0097](ADR-0097.md) | Candles are computed at ingest; raw events stay 30 days, sub-hour candles 7 days, longer ones for good | Accepted |
 | [0098](ADR-0098.md) | Wallet history comes from daily snapshots priced in the same call; closed-position replays are read once | Accepted |
+
+## Protocols and positions
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0099](ADR-0099.md) | INVICTUS covers 31 deployments of 15 protocol variants on seven chains | Accepted |
+| [0100](ADR-0100.md) | Protocols plug in by math family, with ABIs and IDLs from verified sources, committed | Accepted |
+| [0101](ADR-0101.md) | Pools are registered from creation events and trusted only after their factory is verified | Accepted |
+| [0102](ADR-0102.md) | Positions are computed from pool events and shared pool reads, and checked against the contracts | Accepted |
+| [0103](ADR-0103.md) | Swaps show no trader identity; pools show a distinct-trader count | Accepted |
+
+## Tokens and prices
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0104](ADR-0104.md) | A pair is oriented once on the server and never flipped by a view | Accepted |
+| [0105](ADR-0105.md) | A token's USD price comes from reference routes, not from the pool being viewed | Accepted |
+| [0106](ADR-0106.md) | Tokens carry one of four trust tiers, and canonical and bridged issuance are never added together | Accepted |
+| [0107](ADR-0107.md) | Token facts, security, routing and bridging come from third parties, kept within their terms | Accepted |
+| [0108](ADR-0108.md) | Token creation time, creator and launchpad are derived from the chain | Accepted |
+| [0109](ADR-0109.md) | Token logos, descriptions and socials come from free sources in order, labelled by who declared them | Accepted |
+| [0110](ADR-0110.md) | Every deposit or swap runs our own buy-and-sell simulation, and honeypots and suspect tokens are blocked | Accepted |
