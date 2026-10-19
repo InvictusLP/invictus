@@ -1,3 +1,21 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# Supply chain (ADR-0012): releases must be a week old, trust may not drop between releases, and only direct
+# dependencies may come from git or tarball URLs. Unlisted install scripts fail the install (strictDepBuilds).
+minimumReleaseAge: 10080
+trustPolicy: no-downgrade
+blockExoticSubdeps: true
+strictDepBuilds: true
+
+# ADR-0013: an advisory is ignored only with its reason and a review date at most 30 days ahead, as a comment.
+audit:
+  level: high
+  ignore: []
+
+# Install scripts run only for these packages: lefthook's installs the git hooks (ADR-0020); @swc/core's picks its
+# native binary, the parser dependency-cruiser uses while TypeScript 7 has no compiler API (ADR-0011).
+allowBuilds:
+  lefthook: true
+  '@swc/core': true

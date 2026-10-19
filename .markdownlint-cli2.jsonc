@@ -1,0 +1,12 @@
+// ADR-0010: every Markdown file, lines up to 120 characters outside tables and code.
+{
+  "config": {
+    "default": true,
+    "MD013": { "line_length": 120, "tables": false, "code_blocks": false },
+    "MD060": { "style": "compact" }
+  },
+  // Written and rewritten by turbo itself.
+  "ignores": ["AGENTS.md"],
+  "gitignore": true,
+  "globs": ["**/*.md"]
+}
