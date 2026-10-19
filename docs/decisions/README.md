@@ -99,3 +99,25 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0059](ADR-0059.md) | Jobs are idempotent, bounded in retries and parked in a dead-letter queue when they keep failing | Accepted |
 | [0060](ADR-0060.md) | Processes report liveness and readiness, shed load, and shut down gracefully | Accepted |
 | [0061](ADR-0061.md) | Caches have explicit TTLs, invalidate by revision and coalesce misses | Accepted |
+
+## Deployment and operations
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0062](ADR-0062.md) | Production runs on one DigitalOcean Droplet with dedicated vCPUs, in Singapore | Accepted |
+| [0063](ADR-0063.md) | Infrastructure is code in OpenTofu, with encrypted remote state | Accepted |
+| [0064](ADR-0064.md) | One deployable runs every process, each with a role | Accepted |
+| [0065](ADR-0065.md) | INVICTUS has two environments, local and production, isolated from each other | Accepted |
+| [0066](ADR-0066.md) | Locally, Compose runs the infrastructure and mainnet forks; the apps run from source or the image | Accepted |
+| [0067](ADR-0067.md) | Production runs an image a maintainer approved, with migrations that allow rollback | Accepted |
+| [0068](ADR-0068.md) | Production opens to an allowlist of maintainers, then by invitation | Accepted |
+| [0069](ADR-0069.md) | One image is built in stages from a pruned workspace and deployed by digest | Accepted |
+| [0070](ADR-0070.md) | Images are kept in a registry on the production server | Accepted |
+| [0071](ADR-0071.md) | GitHub Actions deploys over SSH with Docker Compose, migrations first | Accepted |
+| [0072](ADR-0072.md) | Load is bounded by configured limits, set from measurement before launch | Accepted |
+| [0073](ADR-0073.md) | Data loss is at most five minutes and service returns within an hour, from backups off the provider | Accepted |
+| [0074](ADR-0074.md) | Production telemetry goes to Grafana Cloud and Sentry; alerts reach Telegram | Accepted |
+| [0075](ADR-0075.md) | Service level objectives drive alerts and error budgets | Accepted |
+| [0076](ADR-0076.md) | Incidents follow one process: severity, response, communication and a blameless postmortem | Accepted |
+| [0077](ADR-0077.md) | Capacity is planned from load tests, soak tests and failure drills before launch | Accepted |
+| [0078](ADR-0078.md) | Every paid service has a budget alert | Accepted |
