@@ -130,3 +130,9 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0080](ADR-0080.md) | An erasure request removes a user's personal data; closing an account does not | Accepted |
 | [0081](ADR-0081.md) | Security-relevant actions are written to an append-only audit log | Accepted |
 | [0082](ADR-0082.md) | The domain refuses spoofed email even though INVICTUS sends none | Accepted |
+
+## Roadmap
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0083](ADR-0083.md) | The API is closed to third parties at launch but built public- and agent-ready | Accepted |
