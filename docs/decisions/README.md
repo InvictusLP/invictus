@@ -31,3 +31,10 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0021](ADR-0021.md) | Secrets are caught by gitleaks before a commit and in CI | Accepted |
 | [0022](ADR-0022.md) | CI runs on GitHub Actions, pinned by commit, and only for what a change affects | Accepted |
 | [0023](ADR-0023.md) | `main` changes only through pull requests that pass CI, merged by squash | Accepted |
+
+## Principles
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0024](ADR-0024.md) | A value is exact or marked stale, unavailable or disputed; a missing value is never zero | Accepted |
+| [0025](ADR-0025.md) | Closing an account keeps the user's data; only the user's erasure request removes it | Accepted |
