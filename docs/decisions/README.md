@@ -148,3 +148,16 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0088](ADR-0088.md) | Reads at a past block are pinned by block hash, except on HyperEVM by number, and prove their block | Accepted |
 | [0089](ADR-0089.md) | A chain whose head stops is halted, not failed over, and its clocks stop with it | Accepted |
 | [0090](ADR-0090.md) | Every upstream call is counted and compared with the cost model | Accepted |
+
+## Chain data and indexing
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0091](ADR-0091.md) | Chains are indexed selectively, through nine data paths, each with its RPC methods | Accepted |
+| [0092](ADR-0092.md) | Data is refreshed by read temperature; a chain's tail runs only while something on it is hot or warm | Accepted |
+| [0093](ADR-0093.md) | Each EVM chain's head is followed at a cadence set by its block time | Accepted |
+| [0094](ADR-0094.md) | Each tail is our own code with one cursor, advanced by compare-and-swap, and one rule for every gap | Accepted |
+| [0095](ADR-0095.md) | Ingested data above the safe head is provisional and rolled back on a reorg | Accepted |
+| [0096](ADR-0096.md) | Solana pools with positions, viewers or top volume are followed by a transaction stream | Accepted |
+| [0097](ADR-0097.md) | Candles are computed at ingest; raw events stay 30 days, sub-hour candles 7 days, longer ones for good | Accepted |
+| [0098](ADR-0098.md) | Wallet history comes from daily snapshots priced in the same call; closed-position replays are read once | Accepted |
