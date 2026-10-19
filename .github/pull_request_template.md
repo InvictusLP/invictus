@@ -19,11 +19,11 @@
 
 ## Plan
 
-<!-- Complex only: steps, risks, rollback. -->
+<!-- Complex only: steps, risks, rollback; docs/templates/plan.md. -->
 
 ## Evidence
 
-<!-- Each command run and its result, e.g. `pnpm turbo run test --affected` → 42 passed. -->
+<!-- Each command run, its exit code and the runner's own summary lines (ADR-0162); say what was not run. -->
 
 ## Review
 
