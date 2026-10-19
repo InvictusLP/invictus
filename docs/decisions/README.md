@@ -90,3 +90,12 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0055](ADR-0055.md) | Queries are designed with their plans; migrations never lock a busy table | Accepted |
 | [0056](ADR-0056.md) | Concurrent writes are decided by the database: isolation, locks and revisions | Accepted |
 | [0057](ADR-0057.md) | Postgres is tuned and watched on one node; replicas and sharding wait for measured need | Accepted |
+
+## Reliability
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0058](ADR-0058.md) | Every outbound call has a timeout, bounded retries with jitter, a breaker and its own bulkhead | Accepted |
+| [0059](ADR-0059.md) | Jobs are idempotent, bounded in retries and parked in a dead-letter queue when they keep failing | Accepted |
+| [0060](ADR-0060.md) | Processes report liveness and readiness, shed load, and shut down gracefully | Accepted |
+| [0061](ADR-0061.md) | Caches have explicit TTLs, invalidate by revision and coalesce misses | Accepted |
