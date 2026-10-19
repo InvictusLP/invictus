@@ -78,7 +78,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0048](ADR-0048.md) | The server apps reach Postgres through pg and Kysely, with Kysely migrations | Accepted |
 | [0049](ADR-0049.md) | Work one process asks of another goes through BullMQ with its contract in `contracts` | Accepted |
 | [0050](ADR-0050.md) | Events leave Postgres through a transactional outbox | Accepted |
-| [0051](ADR-0051.md) | Live data reaches each browser tab over one WebSocket from an in-process aggregator | Accepted |
+| [0051](ADR-0051.md) | Live data reaches each browser tab over one WebSocket from an in-process aggregator | Superseded by ADR-0158 |
 | [0052](ADR-0052.md) | Product analytics run on PostHog Cloud EU, without personal data and after consent | Accepted |
 
 ## Data
@@ -98,7 +98,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0058](ADR-0058.md) | Every outbound call has a timeout, bounded retries with jitter, a breaker and its own bulkhead | Accepted |
 | [0059](ADR-0059.md) | Jobs are idempotent, bounded in retries and parked in a dead-letter queue when they keep failing | Accepted |
 | [0060](ADR-0060.md) | Processes report liveness and readiness, shed load, and shut down gracefully | Accepted |
-| [0061](ADR-0061.md) | Caches have explicit TTLs, invalidate by revision and coalesce misses | Accepted |
+| [0061](ADR-0061.md) | Caches have explicit TTLs, invalidate by revision and coalesce misses | Superseded by ADR-0159 |
 
 ## Deployment and operations
 
@@ -275,3 +275,10 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0155](ADR-0155.md) | Delivery is measured by the four DORA metrics | Accepted |
 | [0156](ADR-0156.md) | Issues are labelled and triaged weekly; security reports arrive privately | Accepted |
 | [0157](ADR-0157.md) | Failures become standing rules in `CLAUDE.md` | Accepted |
+
+## Serving hot data
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0158](ADR-0158.md) | Live updates cross processes over Redis pub/sub, with the latest state of each topic kept in Redis | Accepted |
+| [0159](ADR-0159.md) | Each read tier is served from its own layer; Postgres serves cold reads and rebuilds | Accepted |

@@ -8,10 +8,10 @@ waits for a number only the owner can give; until then the stated default applie
 
 | ID | Requirement | Source | Verified by |
 | --- | --- | --- | --- |
-| NFR-001 | Reads answer within 500 ms at the 99th percentile, measured at Cloudflare over 30 days | ADR-0075, ADR-0046, ADR-0047, ADR-0048, ADR-0053, ADR-0055, ADR-0057, ADR-0061 | SLO dashboard (ADR-0074) |
+| NFR-001 | Reads answer within 500 ms at the 99th percentile, measured at Cloudflare over 30 days | ADR-0075, ADR-0046, ADR-0047, ADR-0048, ADR-0053, ADR-0055, ADR-0057, ADR-0159 | SLO dashboard (ADR-0074) |
 | NFR-002 | At the 75th percentile of real users: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1 | ADR-0139 | PostHog web vitals; Playwright before release |
 | NFR-003 | Each route's first-load JavaScript stays within its recorded budget, which only falls | ADR-0139 | CI bundle check |
-| NFR-004 | A live update leaves the api within 500 ms of its ingestion, coalesced to at most ten deltas a second per topic and client | ADR-0051 | Load test; telemetry |
+| NFR-004 | A live update leaves the api within 500 ms of its ingestion, coalesced to at most ten deltas a second per topic and client | ADR-0158 | Load test; telemetry |
 | NFR-005 | Upstream calls per block depend on the distinct state read, not on the number of viewers: one viewer and 1,000 viewers of a pool cost the same RPC calls | ADR-0087, ADR-0092 | Load test with call counts (ADR-0090) |
 | NFR-006 | The api and WebSockets hold twice the expected peak with the latencies above, and a 24-hour soak shows no leak. Expected peak: *owner input*; default 1,000 concurrent users and 200 requests a second | ADR-0077 | k6 load and soak tests before launch |
 | NFR-007 | Starting limits hold per user, IP and connection as configured (500 hot pools per chain, 120 public and 300 private requests a minute, 50 subscriptions per connection, export and alert caps) | ADR-0072 | Integration tests; telemetry |
