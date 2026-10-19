@@ -1,0 +1,19 @@
+%% System context (C4 level 1): who uses INVICTUS and what it depends on. ADR-0033, ADR-0123, ADR-0149.
+flowchart LR
+  lp([LP in a browser])
+  tgUser([LP on Telegram])
+  maint([Maintainer])
+  invictus[INVICTUS]
+  privy[(Privy: identity, embedded wallets)]
+  chains[(Seven chains, through RPC providers)]
+  third[(Third parties: market data, security, routing, bridging)]
+  telegramApi[(Telegram Bot API)]
+  ops[(Grafana Cloud, Sentry, PostHog)]
+  lp -->|HTTPS and WebSocket, through Cloudflare| invictus
+  lp -->|sign-in, signing| privy
+  tgUser --> telegramApi --> invictus
+  maint -->|admin API, Tailscale| invictus
+  invictus --> privy
+  invictus -->|JSON-RPC, streams| chains
+  invictus --> third
+  invictus -->|telemetry, errors, consented analytics| ops

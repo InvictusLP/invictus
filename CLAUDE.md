@@ -8,8 +8,8 @@ pools, analyze them and manage positions on seven chains.
 1. [docs/decisions](docs/decisions/README.md): ADRs. An accepted ADR is followed; changing one is a new ADR that
    supersedes it. A `Proposed` ADR is not built on.
 2. [docs/requirements](docs/requirements/README.md): what to build (`FR-`, `NFR-`, `US-`), by milestone.
-3. [ARCHITECTURE.md](ARCHITECTURE.md): the map. The research behind decisions is in the separate `invictus-research`
-   repository (ADR-0002).
+3. [ARCHITECTURE.md](ARCHITECTURE.md): the map; [docs/design](docs/design/README.md) holds the flows and diagrams below
+   it. The research behind decisions is in the separate `invictus-research` repository (ADR-0002).
 
 When code and an ADR disagree, the ADR holds and the code is the bug. When two ADRs seem to disagree, stop and ask.
 
@@ -27,6 +27,8 @@ pnpm exec knip                   # unused files, exports, dependencies
 pnpm run check:licenses
 pnpm run check:audit-ignores
 pnpm run check:traceability      # ADRs ↔ requirements ↔ stories
+pnpm run sync:diagrams           # copy docs/design/diagrams/*.mmd into the Markdown that shows them
+pnpm run check:diagrams          # blocks in sync, every diagram renders (mermaid-cli or Docker)
 ```
 
 Tests run on Vitest from the first package with code (ADR-0016); no test suite exists yet.

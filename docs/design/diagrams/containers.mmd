@@ -1,0 +1,29 @@
+%% Containers (C4 level 2): the processes and stores on the one server. ADR-0062, ADR-0064, ADR-0158.
+flowchart TB
+  cf[Cloudflare] --> caddy
+  subgraph droplet[DigitalOcean Droplet, SGP1]
+    caddy[Caddy: TLS from Cloudflare only]
+    web[web: Next.js]
+    api[api: Fastify, oRPC, WebSocket]
+    worker[worker: BullMQ jobs]
+    indexer[indexer: one tail per chain]
+    telegram[telegram: grammY]
+    bouncer[PgBouncer]
+    pg[(Postgres 18 + TimescaleDB)]
+    cache[(Cache Redis: state per topic, pub/sub)]
+    queue[(Queue Redis: BullMQ)]
+    registry[(Image registry)]
+  end
+  caddy --> web
+  caddy --> api
+  web --> api
+  telegram --> api
+  api --> bouncer
+  worker --> bouncer
+  indexer --> bouncer
+  bouncer --> pg
+  api <--> cache
+  worker --> cache
+  indexer --> cache
+  api --> queue
+  worker <--> queue
