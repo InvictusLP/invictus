@@ -249,3 +249,29 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0139](ADR-0139.md) | The web app keeps Core Web Vitals good and its bundles within a budget that only shrinks | Accepted |
 | [0140](ADR-0140.md) | Public pages carry metadata, preview images and a sitemap | Accepted |
 | [0141](ADR-0141.md) | The web app is tested by components, by browser flows on the mock runtime, and by screenshots | Accepted |
+
+## Product rules
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0142](ADR-0142.md) | INVICTUS charges a swap fee, a platform fee and a performance fee, each shown before confirmation | Accepted |
+| [0143](ADR-0143.md) | Rewards are six volume tiers, referral shares, points, quests and a pseudonymous leaderboard | Accepted |
+| [0144](ADR-0144.md) | Claims are payout records paid by a maintainer from the treasury, then proven on chain | Accepted |
+| [0145](ADR-0145.md) | The treasury and the fee address are multisig wallets held by the maintainers | Proposed |
+| [0146](ADR-0146.md) | Results come from a ledger, with deposits valued at their block and an exact split of the result | Accepted |
+| [0147](ADR-0147.md) | Wallets are created or imported through Privy only, at most five per family | Accepted |
+| [0148](ADR-0148.md) | Access is by invitation at launch, managed through an admin API with its dashboard elsewhere | Accepted |
+| [0149](ADR-0149.md) | The telegram app is a keyless client of the api that pulls its deliveries | Accepted |
+| [0150](ADR-0150.md) | Video result cards are rendered from uploads in an isolated worker and served from another origin | Proposed |
+
+## Delivery process
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0151](ADR-0151.md) | Requirements live in `docs/requirements` with stable ids, traced to ADRs and tests | Accepted |
+| [0152](ADR-0152.md) | Every pull request carries its plan, tier, security impact and evidence | Accepted |
+| [0153](ADR-0153.md) | No change is merged on its author's review alone | Accepted |
+| [0154](ADR-0154.md) | Releases follow semantic versions by milestone, tagged on `main` with notes and a rollback plan | Accepted |
+| [0155](ADR-0155.md) | Delivery is measured by the four DORA metrics | Accepted |
+| [0156](ADR-0156.md) | Issues are labelled and triaged weekly; security reports arrive privately | Accepted |
+| [0157](ADR-0157.md) | Failures become standing rules in `CLAUDE.md` | Accepted |
