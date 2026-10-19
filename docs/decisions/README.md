@@ -183,3 +183,22 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0108](ADR-0108.md) | Token creation time, creator and launchpad are derived from the chain | Accepted |
 | [0109](ADR-0109.md) | Token logos, descriptions and socials come from free sources in order, labelled by who declared them | Accepted |
 | [0110](ADR-0110.md) | Every deposit or swap runs our own buy-and-sell simulation, and honeypots and suspect tokens are blocked | Accepted |
+
+## Operations
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0111](ADR-0111.md) | INVICTUS builds and sends transactions; the wallet signs only after one confirmation in the app | Accepted |
+| [0112](ADR-0112.md) | Every transaction is decoded, validated and simulated from fresh state before it is signed | Accepted |
+| [0113](ADR-0113.md) | An operation's status follows its chain's own finality signals | Accepted |
+| [0114](ADR-0114.md) | The backend keeps its own nonce per chain and address | Accepted |
+| [0115](ADR-0115.md) | Network fees are estimated by each chain's own method, including L1 data | Accepted |
+| [0116](ADR-0116.md) | Signed transactions fan out to several endpoints, privately where the chain has a private path | Accepted |
+| [0117](ADR-0117.md) | An operation is idempotent from signing to finality | Accepted |
+| [0118](ADR-0118.md) | An action on a chain and protocol is enabled only after a recorded full cycle | Accepted |
+
+## Delivery
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0119](ADR-0119.md) | The first vertical slice is Robinhood with Uniswap v3 and v4 | Accepted |
