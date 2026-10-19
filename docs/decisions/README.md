@@ -288,3 +288,4 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [0160](ADR-0160.md) | Diagrams are Mermaid sources in `docs/design/diagrams`, shown in Markdown and rendered in CI | Accepted |
+| [0161](ADR-0161.md) | Each app and package has a component spec, and each external service a dependency interface | Accepted |

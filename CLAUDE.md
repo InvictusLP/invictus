@@ -26,7 +26,7 @@ pnpm run boundaries              # dependency-cruiser
 pnpm exec knip                   # unused files, exports, dependencies
 pnpm run check:licenses
 pnpm run check:audit-ignores
-pnpm run check:traceability      # ADRs ↔ requirements ↔ stories
+pnpm run check:traceability      # ADRs ↔ requirements ↔ stories ↔ component specs; --write regenerates the matrix
 pnpm run sync:diagrams           # copy docs/design/diagrams/*.mmd into the Markdown that shows them
 pnpm run check:diagrams          # blocks in sync, every diagram renders (mermaid-cli or Docker)
 ```
@@ -61,6 +61,7 @@ app is created when its first code is written. `docs/decisions`, `docs/requireme
 - Anything that moves money, signs or authenticates is complex: draft first with its plan, update the threat model if
   it touches a trust boundary, and wait for the owner's approval (ADR-0153).
 - A requirement change updates `docs/requirements` and passes `check:traceability` in the same pull request (ADR-0151).
+- A component's code changes with its spec in `docs/design/components` (ADR-0161).
 - Report what was run, with its output; say what was not verified.
 
 ## Lessons learned

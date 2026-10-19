@@ -6,7 +6,33 @@ decisions themselves are ADRs in [docs/decisions](../decisions/README.md); nothi
 | Document | Holds |
 | --- | --- |
 | [data-flow.md](data-flow.md) | A live update, a read by tier, a chain's tail and an operation, step by step |
+| [components/](components) | One spec per app and package: responsibility, interface, invariants (ADR-0161) |
+| [interfaces/](interfaces) | One document per external service: what is used, data exchanged, risks (ADR-0161) |
+| [traceability.md](traceability.md) | Requirements to components and interfaces, and each to its ADRs; generated |
 | [diagrams/](diagrams) | The Mermaid source of every diagram (ADR-0160) |
+
+## Components
+
+| Spec | Component | Spec | Component |
+| --- | --- | --- | --- |
+| [CS-001](components/CS-001-web.md) | web | [CS-009](components/CS-009-contracts.md) | contracts |
+| [CS-002](components/CS-002-api.md) | api | [CS-010](components/CS-010-chains.md) | chains |
+| [CS-003](components/CS-003-worker.md) | worker | [CS-011](components/CS-011-protocols.md) | protocols |
+| [CS-004](components/CS-004-indexer.md) | indexer | [CS-012](components/CS-012-db.md) | db |
+| [CS-005](components/CS-005-telegram.md) | telegram | [CS-013](components/CS-013-data.md) | data |
+| [CS-006](components/CS-006-core.md) | core | [CS-014](components/CS-014-providers.md) | providers |
+| [CS-007](components/CS-007-config.md) | config | [CS-015](components/CS-015-transactions.md) | transactions |
+| [CS-008](components/CS-008-observability.md) | observability | [CS-016](components/CS-016-wallets.md) | wallets |
+
+## External services
+
+| Interface | Service | Interface | Service |
+| --- | --- | --- | --- |
+| [DI-001](interfaces/DI-001-privy.md) | Privy | [DI-006](interfaces/DI-006-security.md) | Token security |
+| [DI-002](interfaces/DI-002-rpc.md) | RPC providers | [DI-007](interfaces/DI-007-routing.md) | Routing and bridging |
+| [DI-003](interfaces/DI-003-cloudflare.md) | Cloudflare | [DI-008](interfaces/DI-008-observability.md) | Telemetry and alerting |
+| [DI-004](interfaces/DI-004-telegram-bot-api.md) | Telegram Bot API | [DI-009](interfaces/DI-009-analytics.md) | Product analytics |
+| [DI-005](interfaces/DI-005-market-data.md) | Market data and token facts | [DI-010](interfaces/DI-010-hosting.md) | Hosting and backups |
 
 ## Diagrams
 

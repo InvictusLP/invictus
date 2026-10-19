@@ -1,0 +1,29 @@
+# CS-003: worker
+
+- Path: `apps/worker`
+- Status: Planned, no code yet
+- Satisfies: FR-008, FR-009, FR-048, FR-050, FR-060, FR-064, FR-066, FR-069, FR-070, FR-072, FR-088, FR-091, FR-100,
+  FR-101, FR-102, FR-103, FR-104, FR-105, FR-106, FR-112, FR-120; NFR-013, NFR-015, NFR-022, NFR-070
+- Constrained by: ADR-0049, ADR-0050, ADR-0058, ADR-0059, ADR-0098, ADR-0107, ADR-0109, ADR-0136, ADR-0149, ADR-0158
+
+## Responsibility
+
+Work that runs off the request path: jobs from the queue, outbox dispatch, wallet backfill, pool history, enrichment,
+transaction status, alert evaluation and deliveries.
+
+## Interface
+
+- BullMQ consumers, one queue per job kind, each job described in `contracts`.
+- The outbox dispatcher: reads undispatched rows in order, enqueues them, marks them after BullMQ confirms.
+- Producers of warm state: write it to the cache Redis with its revision after commit.
+
+## Depends on
+
+`contracts`, `core`, `config`, `observability`, `db`, `data`, `chains`, `protocols`, `providers`, `transactions`; queue
+Redis, cache Redis.
+
+## Invariants
+
+- Jobs are idempotent, bounded in retries and parked in a dead-letter queue.
+- A consumer records what it processed, so a job delivered twice is applied once.
+- Third-party values carry their source and maximum age.
