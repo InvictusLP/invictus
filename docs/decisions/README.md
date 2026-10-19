@@ -80,3 +80,13 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0050](ADR-0050.md) | Events leave Postgres through a transactional outbox | Accepted |
 | [0051](ADR-0051.md) | Live data reaches each browser tab over one WebSocket from an in-process aggregator | Accepted |
 | [0052](ADR-0052.md) | Product analytics run on PostHog Cloud EU, without personal data and after consent | Accepted |
+
+## Data
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0053](ADR-0053.md) | Connections to Postgres go through PgBouncer within a fixed budget, with timeouts on every session | Accepted |
+| [0054](ADR-0054.md) | Tables use UUIDv7 keys, foreign keys, unique constraints for idempotency and no cascading deletes | Accepted |
+| [0055](ADR-0055.md) | Queries are designed with their plans; migrations never lock a busy table | Accepted |
+| [0056](ADR-0056.md) | Concurrent writes are decided by the database: isolation, locks and revisions | Accepted |
+| [0057](ADR-0057.md) | Postgres is tuned and watched on one node; replicas and sharding wait for measured need | Accepted |
