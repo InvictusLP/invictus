@@ -73,14 +73,17 @@ How the indexer follows one EVM chain without losing or doubling an event (ADR-0
 
 1. Start: start, restart, reconnect, failover and the end of a halt are one event: the tail reads from its cursor to
    the read head, and the chain shows as catching up until it arrives.
-2. Follow: `newHeads` or a range poll at the chain's cadence.
-3. Reorg: a head whose parent hash does not match is re-read by number; if the header differs, events of the orphaned
-   blocks are deleted, the new blocks fetched, and candles and stats recomputed from the fork's time.
-4. Commit: events, candles and stats are written with the cursor in one transaction; the cursor advances by
+2. Follow: a chain whose block time is at or above the latency budget (Ethereum, Base, HyperEVM) takes `newHeads`, then
+   one `eth_getLogs` per block; the others (Robinhood, BSC, Arc), and any chain whose subscription dropped, are
+   range-polled from the cursor once a second.
+3. Reorg, block by block: a head whose parent hash does not match is re-read by number; if the header differs, events
+   of the orphaned blocks are deleted, the new blocks fetched, and candles and stats recomputed from the fork's time.
+4. Reorg, range-polled: every 30 s the logs of blocks that became `safe` are re-read; an event whose block now has
+   another hash is deleted and what is missing is added.
+5. Commit: events, candles and stats are written with the cursor in one transaction; the cursor advances by
    compare-and-swap.
-5. Publish: the latest state goes to the cache Redis and its delta to pub/sub, as in the live update.
-6. Safety: every 30 s the logs of blocks that became `safe` are re-read and what is missing is added. A chain whose
-   head stops is halted, not failed over, and its clocks stop with it (ADR-0089).
+6. Publish: the latest state goes to the cache Redis and its delta to pub/sub, as in the live update.
+7. Halt: a chain whose head stops is halted, not failed over, and its clocks stop with it (ADR-0089).
 
 Solana pools follow the same cursor rules over a transaction stream, at `confirmed`, pruned against `finalized`
 (ADR-0096).
@@ -90,19 +93,22 @@ Solana pools follow the same cursor rules over a transaction stream, at `confirm
 %% One EVM chain's tail: cursor, gaps and reorgs. ADR-0093, ADR-0094, ADR-0095.
 flowchart TD
   start([Start, restart, reconnect, failover or end of a halt]) --> catch[Read from the cursor to the read head; the chain shows catching up]
-  catch --> live[Follow the head: newHeads or a range poll]
-  live --> head{New head's parent hash matches?}
-  head -->|yes| write[Write events, candles, stats; advance the cursor by compare-and-swap, one transaction]
-  head -->|no| reread{Header re-read by number differs?}
+  catch --> mode{Block time against the latency budget}
+  mode -->|at or above: Ethereum, Base, HyperEVM| heads[newHeads, then logs per block]
+  mode -->|below: Robinhood, BSC, Arc; or newHeads dropped| poll[Range poll from the cursor once a second]
+  heads --> parent{Parent hash matches?}
+  parent -->|yes| write
+  parent -->|no| reread{Header re-read by number differs?}
   reread -->|no| write
   reread -->|yes| reorg[Delete orphaned events, fetch the new blocks, recompute candles and stats from the fork]
   reorg --> write
+  poll --> write[Write events, candles, stats; advance the cursor by compare-and-swap, one transaction]
+  poll -->|every 30 s| safe[Re-read logs of blocks that became safe; delete an event whose block hash changed, add what is missing]
+  safe --> write
   write --> publish[Write the latest state to Redis and publish deltas]
-  publish --> live
-  live -->|head stops| halt[Halted, not failed over; clocks stop]
+  publish --> mode
+  mode -->|head stops| halt[Halted, not failed over; clocks stop]
   halt -->|head moves again| start
-  live -->|every 30 s| safe[Re-read logs of blocks that became safe; add what is missing]
-  safe --> live
 ```
 
 ## An operation
@@ -110,14 +116,14 @@ flowchart TD
 From the user's request to finality (ADR-0111 to ADR-0117).
 
 1. Entry: the browser asks the api for an operation with its kind, inputs and an idempotency key.
-2. Build: the api builds the transactions, decodes, validates and simulates them at the latest block (ADR-0112), and
-   returns the review: amounts, fees, gas, route, private or public.
-3. Sign: the user confirms once; the wallet signs each transaction (ADR-0111). INVICTUS holds no key.
-4. Store: the api stores the signed bytes and hash and reserves the nonce before the first broadcast (ADR-0114,
-   ADR-0117).
-5. Send: the bytes fan out to several endpoints, privately where the chain has a path (ADR-0116).
-6. Status: the operation moves by the chain's own signals, never by a timer, and reaches the browser over the
-   WebSocket (ADR-0113).
+2. Reserve: the api creates the operation id and reserves it with its chain, address and nonce (ADR-0114, ADR-0117).
+3. Build: it builds the transactions with that nonce, decodes, validates and simulates them from fresh state
+   (ADR-0112), and returns the review: amounts, fees, gas, route, private or public.
+4. Sign: the user confirms once; the wallet signs each transaction (ADR-0111). INVICTUS holds no key.
+5. Store: the api stores the signed bytes and hash before the first broadcast (ADR-0117).
+6. Send: the bytes fan out to several endpoints, privately where the chain has a path (ADR-0116).
+7. Status: the operation moves by the chain's own signals, never by a timer, and reaches the browser over the
+   WebSocket (ADR-0113). Chains with no confirmed signal (Arc, HyperEVM) go from pending to finalized.
 
 <!-- diagram: operation -->
 ```mermaid
@@ -128,12 +134,13 @@ sequenceDiagram
   participant P as Privy wallet
   participant C as Chain
   B->>A: request (kind, inputs, idempotency key)
-  A->>A: build, decode, validate, simulate at latest block (ADR-0112)
+  A->>A: create the operation id, reserve chain, address and nonce (ADR-0114, ADR-0117)
+  A->>A: build, decode, validate, simulate from fresh state (ADR-0112)
   A-->>B: review: amounts, fees, gas, route, private or public
   B->>P: one confirmation, then sign each transaction (ADR-0111)
   P-->>B: signed bytes
   B->>A: signed bytes
-  A->>A: store bytes and hash, reserve nonce (ADR-0114, ADR-0117)
+  A->>A: store the bytes and hash before the first broadcast (ADR-0117)
   A->>C: fan out, privately where possible (ADR-0116)
   A->>C: follow status by the chain's finality signals (ADR-0113)
   A-->>B: status over the WebSocket
@@ -146,6 +153,7 @@ stateDiagram-v2
   [*] --> submitted: signed bytes stored, then broadcast
   submitted --> pending: a provider finds the hash
   pending --> confirmed: the chain's confirmed signal
+  pending --> finalized: receipt exists, on chains with no confirmed signal (Arc, HyperEVM)
   confirmed --> pending: its block is reorged
   confirmed --> finalized: the chain's finalized signal
   pending --> failed: receipt shows a revert

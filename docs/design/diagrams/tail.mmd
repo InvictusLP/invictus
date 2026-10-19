@@ -1,16 +1,19 @@
 %% One EVM chain's tail: cursor, gaps and reorgs. ADR-0093, ADR-0094, ADR-0095.
 flowchart TD
   start([Start, restart, reconnect, failover or end of a halt]) --> catch[Read from the cursor to the read head; the chain shows catching up]
-  catch --> live[Follow the head: newHeads or a range poll]
-  live --> head{New head's parent hash matches?}
-  head -->|yes| write[Write events, candles, stats; advance the cursor by compare-and-swap, one transaction]
-  head -->|no| reread{Header re-read by number differs?}
+  catch --> mode{Block time against the latency budget}
+  mode -->|at or above: Ethereum, Base, HyperEVM| heads[newHeads, then logs per block]
+  mode -->|below: Robinhood, BSC, Arc; or newHeads dropped| poll[Range poll from the cursor once a second]
+  heads --> parent{Parent hash matches?}
+  parent -->|yes| write
+  parent -->|no| reread{Header re-read by number differs?}
   reread -->|no| write
   reread -->|yes| reorg[Delete orphaned events, fetch the new blocks, recompute candles and stats from the fork]
   reorg --> write
+  poll --> write[Write events, candles, stats; advance the cursor by compare-and-swap, one transaction]
+  poll -->|every 30 s| safe[Re-read logs of blocks that became safe; delete an event whose block hash changed, add what is missing]
+  safe --> write
   write --> publish[Write the latest state to Redis and publish deltas]
-  publish --> live
-  live -->|head stops| halt[Halted, not failed over; clocks stop]
+  publish --> mode
+  mode -->|head stops| halt[Halted, not failed over; clocks stop]
   halt -->|head moves again| start
-  live -->|every 30 s| safe[Re-read logs of blocks that became safe; add what is missing]
-  safe --> live

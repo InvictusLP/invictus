@@ -3,6 +3,7 @@ stateDiagram-v2
   [*] --> submitted: signed bytes stored, then broadcast
   submitted --> pending: a provider finds the hash
   pending --> confirmed: the chain's confirmed signal
+  pending --> finalized: receipt exists, on chains with no confirmed signal (Arc, HyperEVM)
   confirmed --> pending: its block is reorged
   confirmed --> finalized: the chain's finalized signal
   pending --> failed: receipt shows a revert

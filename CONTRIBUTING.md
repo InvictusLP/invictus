@@ -9,23 +9,25 @@ are in [CLAUDE.md](CLAUDE.md); this page shows the path a change takes.
 flowchart LR
   req[Requirement or issue] --> branch[Branch from main]
   branch --> tier{Tier}
-  tier -->|complex: money, signing, auth| plan[Draft PR with its plan; threat model if a boundary moves]
+  tier -->|complex| plan[Draft PR with its plan before code; threat model if a boundary moves]
   tier -->|trivial or standard| code
-  plan --> approval{Owner approves the plan} --> code[Code, tests, docs]
-  code --> hooks[Git hooks: Biome, commitlint, gitleaks]
+  plan --> code[Code, tests, docs]
+  code --> hooks[Hooks: Biome, gitleaks, markdownlint, commitlint; on push, types and boundaries]
   hooks --> pr[Pull request with goal, ids, tier, security impact, evidence]
   pr --> ci{CI passes}
   ci --> review{Reviewed by someone other than the author}
-  review --> squash[Squash merge to main]
+  review -->|trivial or standard| squash[Squash merge to main]
+  review -->|complex| owner{Owner approves on the PR} --> squash
 ```
 
 1. Start from a requirement in [docs/requirements](docs/requirements/README.md) or an issue (ADR-0151, ADR-0156).
-2. Branch from `main`. Anything that moves money, signs or authenticates is complex: open a draft pull request with
-   its plan first, and update [the threat model](docs/security/threat-model.md) if it touches a trust boundary
-   (ADR-0152, ADR-0153).
-3. Write the code, its tests and its documents together. The git hooks run Biome, commitlint and gitleaks on what
-   changed (ADR-0020).
+2. Branch from `main` and choose the tier (ADR-0152). A change across several packages, a migration, a trust boundary,
+   or anything that moves money, signs or authenticates is complex: open a draft pull request with its plan before
+   code, and update [the threat model](docs/security/threat-model.md) if it touches a trust boundary.
+3. Write the code, its tests and its documents together. Hooks run Biome, gitleaks and markdownlint before a commit,
+   commitlint on its message, and the type check and dependency-cruiser before a push (ADR-0020).
 4. Open the pull request with the template filled: goal, ids served, tier, security impact and evidence.
-5. CI must pass and someone other than the author must review it; `main` takes it as one squashed commit (ADR-0023).
+5. CI must pass and someone other than the author must review it; a complex change also needs the owner's approval on
+   the pull request (ADR-0153). `main` takes it as one squashed commit (ADR-0023).
 
 Security issues are reported privately, as [SECURITY.md](SECURITY.md) says.

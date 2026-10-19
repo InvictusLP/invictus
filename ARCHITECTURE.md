@@ -100,6 +100,8 @@ flowchart BT
     data[data: registry, prices, candles]
     providers[providers: third-party clients]
     transactions[transactions: build, simulate, nonce, send]
+  end
+  subgraph signing[Signing authority]
     wallets[wallets: Privy server SDK]
   end
   subgraph apps[Apps: never import each other]
@@ -111,6 +113,7 @@ flowchart BT
   end
   beside --> base
   domain --> beside
+  signing --> beside
   web -->|only contracts and core| contracts
   api -->|the only importer of wallets| wallets
   api --> domain
@@ -164,12 +167,13 @@ sequenceDiagram
   participant P as Privy wallet
   participant C as Chain
   B->>A: request (kind, inputs, idempotency key)
-  A->>A: build, decode, validate, simulate at latest block (ADR-0112)
+  A->>A: create the operation id, reserve chain, address and nonce (ADR-0114, ADR-0117)
+  A->>A: build, decode, validate, simulate from fresh state (ADR-0112)
   A-->>B: review: amounts, fees, gas, route, private or public
   B->>P: one confirmation, then sign each transaction (ADR-0111)
   P-->>B: signed bytes
   B->>A: signed bytes
-  A->>A: store bytes and hash, reserve nonce (ADR-0114, ADR-0117)
+  A->>A: store the bytes and hash before the first broadcast (ADR-0117)
   A->>C: fan out, privately where possible (ADR-0116)
   A->>C: follow status by the chain's finality signals (ADR-0113)
   A-->>B: status over the WebSocket
@@ -191,7 +195,7 @@ recorded full cycle (ADR-0118).
 
 <!-- diagram: trust-boundaries -->
 ```mermaid
-%% Trust zones and the boundaries between them. docs/security/threat-model.md, ADR-0032.
+%% Trust zones and the boundaries between them; labels name the sections of docs/security/threat-model.md. ADR-0032.
 flowchart LR
   subgraph internet[Internet: untrusted]
     browser([Browser])
@@ -213,15 +217,15 @@ flowchart LR
     third[(Third parties)]
     privy[(Privy)]
   end
-  maint([Maintainer]) -->|Tailscale, keys, step-up| server
-  browser -->|B1: TLS| waf -->|B1: origin pulls, port 443| web
-  waf -->|B2: JWT, schemas, CORS| api
-  tgUser --> tgApp -->|service credential + linked id| api
-  api -->|B3: role per component, RLS| stores
+  maint([Maintainer]) -->|Maintainers: Tailscale, keys, step-up| server
+  browser -->|TLS| waf -->|Internet → Cloudflare → origin: origin pulls, port 443| web
+  waf -->|Browser → api: JWT, schemas, CORS| api
+  tgUser --> tgApp -->|Telegram: service credential + linked id| api
+  api -->|Inside the server: role per component, RLS| stores
   worker --> stores
   indexer --> stores
-  indexer -->|B4: pinned reads, proven blocks| rpc
-  worker -->|B4: guarded fetch| third
+  indexer -->|Server → RPC providers and third parties: pinned reads| rpc
+  worker -->|Server → RPC providers and third parties: guarded fetch| third
   api --> privy
 ```
 

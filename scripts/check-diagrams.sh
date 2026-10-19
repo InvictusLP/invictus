@@ -1,12 +1,14 @@
 #!/bin/sh
-# Renders every Mermaid source, so a diagram that does not parse fails (ADR-0160). mmdc from PATH, else its container
-# image pinned by digest. The rendered files are thrown away; the sources are what the repository keeps.
+# Renders every Mermaid source, so a diagram that does not parse fails (ADR-0160). mmdc 11.4.2 from PATH, else its
+# container image pinned by digest. The rendered files are thrown away; the sources are what the repository keeps.
 set -e
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+local=false
+if command -v mmdc >/dev/null 2>&1 && [ "$(mmdc --version)" = "11.4.2" ]; then local=true; fi
 for file in docs/design/diagrams/*.mmd; do
   name=$(basename "$file" .mmd)
-  if command -v mmdc >/dev/null 2>&1; then
+  if $local; then
     mmdc --quiet -i "$file" -o "$out/$name.svg"
   else
     docker run --rm -v "$PWD:/repo:ro" -v "$out:/out" --user "$(id -u):$(id -g)" \

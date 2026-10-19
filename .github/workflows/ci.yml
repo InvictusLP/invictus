@@ -53,10 +53,14 @@ jobs:
       - run: pnpm run check:traceability
       - name: Diagram blocks match their sources
         run: node scripts/sync-diagrams.mjs --check
-      # The renderer's image is large, so it runs only when a diagram changed (ADR-0160).
+      # The renderer's image is large, so it runs only when a diagram or the renderer changed (ADR-0160).
       - name: Diagrams render
         run: |
-          if git diff --quiet "$TURBO_SCM_BASE" HEAD -- '*.mmd'; then echo 'No diagram changed.'; else scripts/check-diagrams.sh; fi
+          if git diff --quiet "$TURBO_SCM_BASE" HEAD -- '*.mmd' scripts/check-diagrams.sh; then
+            echo 'No diagram changed.'
+          else
+            scripts/check-diagrams.sh
+          fi
       - run: pnpm exec knip
       - run: pnpm run boundaries
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
