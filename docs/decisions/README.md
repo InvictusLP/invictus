@@ -70,7 +70,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [0042](ADR-0042.md) | The server apps are TypeScript on Node 24, with Fastify, zod, pino and OpenTelemetry | Accepted |
-| [0043](ADR-0043.md) | The web app is Next.js with React, Tailwind and shadcn, Vela charts and Privy | Accepted |
+| [0043](ADR-0043.md) | The web app is Next.js with React, Tailwind and shadcn, Vela charts and Privy | Superseded by ADR-0120 to ADR-0141 |
 | [0044](ADR-0044.md) | The web app and the telegram app call the API through oRPC procedures defined contract-first | Accepted |
 | [0045](ADR-0045.md) | `contracts` fixes conventions now and grows procedure by procedure | Accepted |
 | [0046](ADR-0046.md) | HTTP follows its semantics: reads are cacheable GETs, writes are POSTs, errors use honest status codes | Accepted |
@@ -202,3 +202,50 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [0119](ADR-0119.md) | The first vertical slice is Robinhood with Uniswap v3 and v4 | Accepted |
+
+## Web app: foundation
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0120](ADR-0120.md) | The web app is Next.js 16 on React 19, served by its own server in the image | Accepted |
+| [0121](ADR-0121.md) | invictus-web moves in with its history and is brought to these decisions in steps | Accepted |
+| [0122](ADR-0122.md) | Public pages render on the server per request; signed-in screens render in the browser | Accepted |
+| [0123](ADR-0123.md) | The web app is organized by feature, with routes thin and no business logic in the browser | Accepted |
+
+## Web app: design
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0124](ADR-0124.md) | Styling is Tailwind CSS 4 over design tokens held as CSS variables | Accepted |
+| [0125](ADR-0125.md) | Components are shadcn on Radix, owned in the repository | Accepted |
+| [0126](ADR-0126.md) | Price charts are Vela, loaded only where a chart is shown | Accepted |
+
+## Web app: data and state
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0127](ADR-0127.md) | Server data lives in TanStack Query, fetched through the oRPC client | Accepted |
+| [0128](ADR-0128.md) | One live client per tab feeds live topics into the query cache | Accepted |
+| [0129](ADR-0129.md) | State that belongs in the address lives in the URL; other client state stays local | Accepted |
+| [0130](ADR-0130.md) | Forms use react-hook-form with the zod schemas of `contracts` | Accepted |
+| [0131](ADR-0131.md) | Long lists are TanStack Table with virtualized rows | Accepted |
+| [0132](ADR-0132.md) | Values are formatted in one place and always show their state | Accepted |
+| [0133](ADR-0133.md) | The browser signs through Privy and wagmi and never builds a transaction | Accepted |
+
+## Web app: interaction
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0134](ADR-0134.md) | An operation moves through review, confirmation, signing and status in one tray | Accepted |
+| [0135](ADR-0135.md) | Every screen handles loading, signed-out, empty, failed and partial states | Accepted |
+| [0136](ADR-0136.md) | Notifications reach users in the app and on Telegram, by their choice per alert | Accepted |
+
+## Web app: quality
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0137](ADR-0137.md) | The web app meets WCAG 2.2 AA | Accepted |
+| [0138](ADR-0138.md) | Every screen works on phone, tablet and desktop | Accepted |
+| [0139](ADR-0139.md) | The web app keeps Core Web Vitals good and its bundles within a budget that only shrinks | Accepted |
+| [0140](ADR-0140.md) | Public pages carry metadata, preview images and a sitemap | Accepted |
+| [0141](ADR-0141.md) | The web app is tested by components, by browser flows on the mock runtime, and by screenshots | Accepted |
