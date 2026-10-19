@@ -1,0 +1,33 @@
+# Decisions
+
+One file per decision, numbered from the foundation of the repository outward and grouped by area. A proposed ADR is
+revised until it is accepted; an accepted one is changed only by a new ADR that supersedes it. Status is `Proposed`,
+`Accepted` or `Superseded by ADR-NNNN`.
+
+## Repository and tooling
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](ADR-0001.md) | Build from scratch on research, after the Invictus MVP | Accepted |
+| [0002](ADR-0002.md) | Research lives in its own repository | Accepted |
+| [0003](ADR-0003.md) | The code is proprietary: all rights reserved, no open-source license | Accepted |
+| [0004](ADR-0004.md) | pnpm workspaces and Turborepo | Accepted |
+| [0005](ADR-0005.md) | The workspace holds five apps and layered domain packages under the `@invictus` scope | Accepted |
+| [0006](ADR-0006.md) | Internal packages are consumed as TypeScript source, with versions from one pnpm catalog | Accepted |
+| [0007](ADR-0007.md) | Node and pnpm are pinned | Accepted |
+| [0008](ADR-0008.md) | One strict TypeScript base | Accepted |
+| [0009](ADR-0009.md) | Biome lints and formats the repository | Accepted |
+| [0010](ADR-0010.md) | Markdown is linted by markdownlint and its links are checked by lychee | Accepted |
+| [0011](ADR-0011.md) | Import boundaries are checked by dependency-cruiser | Accepted |
+| [0012](ADR-0012.md) | A dependency is added when it is first used, under pnpm's supply-chain settings | Accepted |
+| [0013](ADR-0013.md) | CI fails on a high advisory in shipped code and on a license outside the allowed list | Accepted |
+| [0014](ADR-0014.md) | Dependabot proposes updates after a seven-day cooldown | Accepted |
+| [0015](ADR-0015.md) | The supply chain is pinned and scanned from lockfile to image | Accepted |
+| [0016](ADR-0016.md) | Tests run on Vitest, fast-check and Playwright; coverage is a floor that only rises | Accepted |
+| [0017](ADR-0017.md) | Commits explain the code and follow Conventional Commits, checked by commitlint | Accepted |
+| [0018](ADR-0018.md) | Pull requests stay small; dead code and known debt are not left implicit | Accepted |
+| [0019](ADR-0019.md) | Besides ADRs, the repository keeps CLAUDE.md, ARCHITECTURE.md, runbooks and the security documents | Accepted |
+| [0020](ADR-0020.md) | Git hooks give fast feedback on what changed; CI is the gate | Accepted |
+| [0021](ADR-0021.md) | Secrets are caught by gitleaks before a commit and in CI | Accepted |
+| [0022](ADR-0022.md) | CI runs on GitHub Actions, pinned by commit, and only for what a change affects | Accepted |
+| [0023](ADR-0023.md) | `main` changes only through pull requests that pass CI, merged by squash | Accepted |
