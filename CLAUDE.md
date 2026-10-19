@@ -1,0 +1,68 @@
+# CLAUDE.md
+
+Guidance for agents working in this repository. INVICTUS is a multichain terminal for liquidity providers: discover
+pools, analyze them and manage positions on seven chains.
+
+## Sources of truth
+
+1. [docs/decisions](docs/decisions/README.md): ADRs. An accepted ADR is followed; changing one is a new ADR that
+   supersedes it. A `Proposed` ADR is not built on.
+2. [docs/requirements](docs/requirements/README.md): what to build (`FR-`, `NFR-`, `US-`), by milestone.
+3. [ARCHITECTURE.md](ARCHITECTURE.md): the map. The research behind decisions is in the separate `invictus-research`
+   repository (ADR-0002).
+
+When code and an ADR disagree, the ADR holds and the code is the bug. When two ADRs seem to disagree, stop and ask.
+
+## Commands
+
+```sh
+pnpm install                     # also installs the git hooks (lefthook)
+pnpm lint                        # Biome
+pnpm format                      # Biome, applying fixes
+pnpm check-types                 # TypeScript, per workspace
+pnpm build
+pnpm run lint:md                 # markdownlint
+pnpm run boundaries              # dependency-cruiser
+pnpm exec knip                   # unused files, exports, dependencies
+pnpm run check:licenses
+pnpm run check:audit-ignores
+pnpm run check:traceability      # ADRs ↔ requirements ↔ stories
+```
+
+Tests run on Vitest from the first package with code (ADR-0016); no test suite exists yet.
+
+## Repository map
+
+`apps/` holds web, api, worker, indexer and telegram; `packages/` the layered domain packages (ADR-0005). A package or
+app is created when its first code is written. `docs/decisions`, `docs/requirements`, `docs/security` and, later,
+`docs/runbooks` hold the documents (ADR-0019).
+
+## Rules that are easy to break
+
+- Never invent a value: a value is exact, `stale`, `unavailable` or `disputed`, never a placeholder zero. Amounts are
+  `bigint` in code and decimal strings on the wire (ADR-0024).
+- INVICTUS holds no user key and signs nothing without the user's confirmation (ADR-0026, ADR-0111). Every transaction
+  is decoded, validated and simulated first (ADR-0112).
+- Where a check is not proven, fail closed (ADR-0110, ADR-0113, ADR-0118).
+- The browser never calls an RPC endpoint or a third party (ADR-0123); any URL INVICTUS does not control goes through
+  the guarded fetch (ADR-0036).
+- User data is kept; only the user's erasure request removes personal data (ADR-0025, ADR-0080).
+- Dependencies: add one only when its code is written, at least seven days old, license on the allowlist
+  (ADR-0012, ADR-0013); a package name suggested by a model is checked before it is installed (ADR-0015).
+
+## Making a change
+
+- Branch from `main`; `main` takes squash-merged pull requests that pass CI (ADR-0023).
+- Commits: `type(scope): outcome`, the scope an app or package, `decisions`, `deps` or `ci`, or none (ADR-0017).
+- Fill the pull request template: goal, ids served, tier, security impact, plan for complex changes, evidence
+  (ADR-0152). Keep it near 400 changed lines (ADR-0018).
+- Anything that moves money, signs or authenticates is complex: draft first with its plan, update the threat model if
+  it touches a trust boundary, and wait for the owner's approval (ADR-0153).
+- A requirement change updates `docs/requirements` and passes `check:traceability` in the same pull request (ADR-0151).
+- Report what was run, with its output; say what was not verified.
+
+## Lessons learned
+
+Rules added after an incident or a check that failed twice for the same reason, each with its source (ADR-0157).
+
+- None yet.
