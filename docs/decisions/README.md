@@ -49,3 +49,18 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0029](ADR-0029.md) | Sessions are short-lived tokens verified on every request and end after seven idle days | Accepted |
 | [0030](ADR-0030.md) | Sensitive actions need multi-factor step-up at the moment of the action | Accepted |
 | [0031](ADR-0031.md) | Two roles, user and maintainer, checked on the server; every component has least privilege | Accepted |
+
+## Security
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0032](ADR-0032.md) | A threat model is kept per trust boundary and reviewed with every new surface | Accepted |
+| [0033](ADR-0033.md) | Cloudflare fronts every public endpoint: DNS, TLS, WAF, rate limits and Turnstile | Accepted |
+| [0034](ADR-0034.md) | The web app and the api send strict security headers; cookies and origins are locked down | Accepted |
+| [0035](ADR-0035.md) | Every input is parsed by a strict schema; untrusted text is never markup | Accepted |
+| [0036](ADR-0036.md) | Every request to a URL INVICTUS does not control goes through one guarded fetch | Accepted |
+| [0037](ADR-0037.md) | Authorization is checked on the server and enforced again by row-level security | Accepted |
+| [0038](ADR-0038.md) | Secrets live in one place per environment, have an owner and are rotated on a schedule | Accepted |
+| [0039](ADR-0039.md) | Inbound webhooks are verified, deduplicated and compared in constant time | Accepted |
+| [0040](ADR-0040.md) | The server is minimal, patched and reachable for administration only over a private network | Accepted |
+| [0041](ADR-0041.md) | Data is encrypted in transit everywhere and at rest where it leaves the server | Accepted |
