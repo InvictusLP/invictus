@@ -26,4 +26,4 @@ Use when an alert fires, a user reports a failure, or a security report arrives 
 
 1. SEV1 and SEV2: a blameless postmortem within five days, from
    [the template](../templates/postmortem.md), with each action as an issue.
-2. A rule that would have prevented it goes into `CLAUDE.md` under Lessons learned, with its source (ADR-0157).
+2. A rule that would have prevented it goes into `AGENTS.md` under Lessons learned, with its source (ADR-0157).

@@ -26,7 +26,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0016](ADR-0016.md) | Tests run on Vitest, fast-check and Playwright; coverage is a floor that only rises | Accepted |
 | [0017](ADR-0017.md) | Commits explain the code and follow Conventional Commits, checked by commitlint | Accepted |
 | [0018](ADR-0018.md) | Pull requests stay small; dead code and known debt are not left implicit | Accepted |
-| [0019](ADR-0019.md) | Besides ADRs, the repository keeps CLAUDE.md, ARCHITECTURE.md, runbooks and the security documents | Accepted |
+| [0019](ADR-0019.md) | Besides ADRs, the repository keeps CLAUDE.md, ARCHITECTURE.md, runbooks and the security documents | Superseded by ADR-0172 |
 | [0020](ADR-0020.md) | Git hooks give fast feedback on what changed; CI is the gate | Accepted |
 | [0021](ADR-0021.md) | Secrets are caught by gitleaks before a commit and in CI | Accepted |
 | [0022](ADR-0022.md) | CI runs on GitHub Actions, pinned by commit, and only for what a change affects | Accepted |
@@ -304,3 +304,4 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0169](ADR-0169.md) | A lost queue is rebuilt from Postgres | Accepted |
 | [0170](ADR-0170.md) | The workspace holds five apps and layered domain packages; `wallets` holds no authority over users' wallets | Accepted |
 | [0171](ADR-0171.md) | A change is checked by CI and its author; complex changes need the owner's approval | Accepted |
+| [0172](ADR-0172.md) | Agent guidance lives in AGENTS.md, at the root and in every app and package; CLAUDE.md only imports it | Accepted |
