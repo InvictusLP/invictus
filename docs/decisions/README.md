@@ -121,3 +121,12 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0076](ADR-0076.md) | Incidents follow one process: severity, response, communication and a blameless postmortem | Accepted |
 | [0077](ADR-0077.md) | Capacity is planned from load tests, soak tests and failure drills before launch | Accepted |
 | [0078](ADR-0078.md) | Every paid service has a budget alert | Accepted |
+
+## Privacy and compliance
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0079](ADR-0079.md) | Personal data is minimised, inventoried and handled under Indonesian PDP law and the GDPR | Accepted |
+| [0080](ADR-0080.md) | An erasure request removes a user's personal data; closing an account does not | Accepted |
+| [0081](ADR-0081.md) | Security-relevant actions are written to an append-only audit log | Accepted |
+| [0082](ADR-0082.md) | The domain refuses spoofed email even though INVICTUS sends none | Accepted |
