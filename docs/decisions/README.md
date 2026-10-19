@@ -38,3 +38,14 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 |---|---|---|
 | [0024](ADR-0024.md) | A value is exact or marked stale, unavailable or disputed; a missing value is never zero | Accepted |
 | [0025](ADR-0025.md) | Closing an account keeps the user's data; only the user's erasure request removes it | Accepted |
+
+## Auth and accounts
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0026](ADR-0026.md) | Users' keys live in Privy embedded wallets or in the users' own wallets, never with INVICTUS | Accepted |
+| [0027](ADR-0027.md) | Users sign in with Google, Telegram or an external wallet, through Privy, behind Turnstile | Accepted |
+| [0028](ADR-0028.md) | A sign-in wallet only signs the sign-in message and is never imported | Accepted |
+| [0029](ADR-0029.md) | Sessions are short-lived tokens verified on every request and end after seven idle days | Accepted |
+| [0030](ADR-0030.md) | Sensitive actions need multi-factor step-up at the moment of the action | Accepted |
+| [0031](ADR-0031.md) | Two roles, user and maintainer, checked on the server; every component has least privilege | Accepted |
