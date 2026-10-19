@@ -1,0 +1,25 @@
+# ADR-0020: fast checks on what changed. Hooks can be skipped, so CI runs every one of them again.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: biome
+      glob: "*.{js,mjs,cjs,ts,tsx,json,jsonc,css}"
+      run: pnpm biome check --no-errors-on-unmatched {staged_files}
+    - name: markdownlint
+      glob: "*.md"
+      run: pnpm markdownlint-cli2 {staged_files}
+    - name: gitleaks
+      run: scripts/gitleaks.sh git --staged --redact --no-banner
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm commitlint --edit {1}
+
+pre-push:
+  parallel: true
+  jobs:
+    - name: check-types
+      run: pnpm turbo run check-types --affected
+    - name: boundaries
+      run: pnpm boundaries

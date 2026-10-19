@@ -7,7 +7,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 ## Repository and tooling
 
 | ADR | Decision | Status |
-|---|---|---|
+| --- | --- | --- |
 | [0001](ADR-0001.md) | Build from scratch on research, after the Invictus MVP | Accepted |
 | [0002](ADR-0002.md) | Research lives in its own repository | Accepted |
 | [0003](ADR-0003.md) | The code is proprietary: all rights reserved, no open-source license | Accepted |
@@ -35,14 +35,14 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 ## Principles
 
 | ADR | Decision | Status |
-|---|---|---|
+| --- | --- | --- |
 | [0024](ADR-0024.md) | A value is exact or marked stale, unavailable or disputed; a missing value is never zero | Accepted |
 | [0025](ADR-0025.md) | Closing an account keeps the user's data; only the user's erasure request removes it | Accepted |
 
 ## Auth and accounts
 
 | ADR | Decision | Status |
-|---|---|---|
+| --- | --- | --- |
 | [0026](ADR-0026.md) | Users' keys live in Privy embedded wallets or in the users' own wallets, never with INVICTUS | Accepted |
 | [0027](ADR-0027.md) | Users sign in with Google, Telegram or an external wallet, through Privy, behind Turnstile | Accepted |
 | [0028](ADR-0028.md) | A sign-in wallet only signs the sign-in message and is never imported | Accepted |
@@ -53,7 +53,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 ## Security
 
 | ADR | Decision | Status |
-|---|---|---|
+| --- | --- | --- |
 | [0032](ADR-0032.md) | A threat model is kept per trust boundary and reviewed with every new surface | Accepted |
 | [0033](ADR-0033.md) | Cloudflare fronts every public endpoint: DNS, TLS, WAF, rate limits and Turnstile | Accepted |
 | [0034](ADR-0034.md) | The web app and the api send strict security headers; cookies and origins are locked down | Accepted |
@@ -68,7 +68,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 ## Technology stack
 
 | ADR | Decision | Status |
-|---|---|---|
+| --- | --- | --- |
 | [0042](ADR-0042.md) | The server apps are TypeScript on Node 24, with Fastify, zod, pino and OpenTelemetry | Accepted |
 | [0043](ADR-0043.md) | The web app is Next.js with React, Tailwind and shadcn, Vela charts and Privy | Accepted |
 | [0044](ADR-0044.md) | The web app and the telegram app call the API through oRPC procedures defined contract-first | Accepted |
@@ -84,7 +84,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 ## Data
 
 | ADR | Decision | Status |
-|---|---|---|
+| --- | --- | --- |
 | [0053](ADR-0053.md) | Connections to Postgres go through PgBouncer within a fixed budget, with timeouts on every session | Accepted |
 | [0054](ADR-0054.md) | Tables use UUIDv7 keys, foreign keys, unique constraints for idempotency and no cascading deletes | Accepted |
 | [0055](ADR-0055.md) | Queries are designed with their plans; migrations never lock a busy table | Accepted |
@@ -94,7 +94,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 ## Reliability
 
 | ADR | Decision | Status |
-|---|---|---|
+| --- | --- | --- |
 | [0058](ADR-0058.md) | Every outbound call has a timeout, bounded retries with jitter, a breaker and its own bulkhead | Accepted |
 | [0059](ADR-0059.md) | Jobs are idempotent, bounded in retries and parked in a dead-letter queue when they keep failing | Accepted |
 | [0060](ADR-0060.md) | Processes report liveness and readiness, shed load, and shut down gracefully | Accepted |
@@ -103,7 +103,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 ## Deployment and operations
 
 | ADR | Decision | Status |
-|---|---|---|
+| --- | --- | --- |
 | [0062](ADR-0062.md) | Production runs on one DigitalOcean Droplet with dedicated vCPUs, in Singapore | Accepted |
 | [0063](ADR-0063.md) | Infrastructure is code in OpenTofu, with encrypted remote state | Accepted |
 | [0064](ADR-0064.md) | One deployable runs every process, each with a role | Accepted |
@@ -125,7 +125,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 ## Privacy and compliance
 
 | ADR | Decision | Status |
-|---|---|---|
+| --- | --- | --- |
 | [0079](ADR-0079.md) | Personal data is minimised, inventoried and handled under Indonesian PDP law and the GDPR | Accepted |
 | [0080](ADR-0080.md) | An erasure request removes a user's personal data; closing an account does not | Accepted |
 | [0081](ADR-0081.md) | Security-relevant actions are written to an append-only audit log | Accepted |
@@ -134,5 +134,5 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 ## Roadmap
 
 | ADR | Decision | Status |
-|---|---|---|
+| --- | --- | --- |
 | [0083](ADR-0083.md) | The API is closed to third parties at launch but built public- and agent-ready | Accepted |
