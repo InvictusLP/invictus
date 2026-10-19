@@ -19,8 +19,8 @@ Account and linked-account ids, wallet addresses. Private keys never leave Privy
 
 ## Risks and constraints
 
-A Privy outage stops sign-in and signing; positions and data stay readable. Facts about its import flow are confirmed in
-a sandbox before use (ADR-0147).
+A Privy outage stops sign-in and signing with embedded wallets. Facts about its import flow are confirmed in a sandbox
+before use (ADR-0147).
 
 ## Replacing it
 

@@ -1,9 +1,10 @@
 // ADR-0151: requirements trace to ADRs and stories trace to requirements. Fails when an ADR that is not superseded is
 // served by no requirement, when a requirement names an ADR that does not exist, or when a story names a requirement
 // that does not exist. `--print` lists, for each ADR, the requirements it serves.
-// ADR-0161: component specs and dependency interfaces trace to requirements and ADRs. Fails when one names an id that
-// does not exist or an ADR that is superseded, when a functional requirement in scope has no component, or when
-// docs/design/traceability.md differs from what these documents say; `--write` rewrites it.
+// ADR-0161: component specs and dependency interfaces trace to requirements and ADRs. Fails when a document's header is
+// malformed or missing a field, names an id that does not exist or an ADR that is superseded or only proposed, when an
+// app or package of ADR-0005 has no spec, when a functional requirement in scope has no component, when one still
+// awaiting its decision is given one, or when docs/design/traceability.md differs; `--write` rewrites it.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const dir = 'docs/decisions';
@@ -16,6 +17,7 @@ for (const file of readdirSync(dir).filter((name) => /^ADR-\d{4}\.md$/.test(name
 const served = new Map();
 const ids = new Set();
 const dropped = new Set();
+const awaiting = new Set();
 const problems = [];
 for (const file of ['functional.md', 'nonfunctional.md']) {
   for (const line of readFileSync(`docs/requirements/${file}`, 'utf8').split('\n')) {
@@ -24,6 +26,7 @@ for (const file of ['functional.md', 'nonfunctional.md']) {
     if (ids.has(id)) problems.push(`${id} is defined twice`);
     ids.add(id);
     if (line.split('|')[3].trim() === 'dropped') dropped.add(id);
+    if (/needs an? [a-z ]*ADR/.test(line.split('|')[4])) awaiting.add(id);
     for (const adr of line.match(/ADR-\d{4}/g) ?? []) {
       if (!adrs.has(adr)) problems.push(`${id} names ${adr}, which does not exist`);
       served.set(adr, [...(served.get(adr) ?? []), id]);
@@ -40,21 +43,50 @@ for (const id of readFileSync('docs/requirements/user-stories.md', 'utf8').match
 const design = [];
 for (const kind of ['components', 'interfaces']) {
   const folder = `docs/design/${kind}`;
+  const fields =
+    kind === 'components'
+      ? ['Path', 'Status', 'Satisfies', 'Constrained by']
+      : ['Status', 'Satisfies', 'Constrained by'];
   for (const file of readdirSync(folder)
     .filter((name) => /^(?:CS|DI)-\d{3}-[a-z0-9-]+\.md$/.test(name))
     .sort()) {
     const text = readFileSync(`${folder}/${file}`, 'utf8');
     const id = file.slice(0, 6);
     const name = /^# [A-Z]{2}-\d{3}: (.+)$/m.exec(text)?.[1] ?? '';
-    const satisfies = /^- Satisfies: (.+(?:\n {2}.+)*)/m.exec(text)?.[1].match(/\b(?:FR|NFR)-\d{3}\b/g) ?? [];
-    const constrained = /^- Constrained by: (.+(?:\n {2}.+)*)/m.exec(text)?.[1].match(/ADR-\d{4}/g) ?? [];
-    for (const req of satisfies) if (!ids.has(req)) problems.push(`${id} satisfies ${req}, which does not exist`);
-    for (const adr of constrained) {
-      if (!adrs.has(adr)) problems.push(`${id} is constrained by ${adr}, which does not exist`);
-      else if (adrs.get(adr).startsWith('Superseded'))
-        problems.push(`${id} is constrained by ${adr}, which is superseded`);
+    // The header is the list between the title and the first section; a wrapped item continues with two spaces.
+    const header = {};
+    let last = '';
+    for (const line of text.slice(text.indexOf('\n') + 1, text.indexOf('\n## ')).split('\n')) {
+      const item = /^- ([A-Za-z ]+): (.+)$/.exec(line);
+      if (item) {
+        last = item[1];
+        header[last] = item[2];
+      } else if (/^ {2}\S/.test(line) && last) header[last] += ` ${line.trim()}`;
+      else if (line.trim() !== '') problems.push(`${id} has a malformed header line: ${line}`);
     }
-    design.push({ id, name, file: `${kind}/${file}`, satisfies, constrained });
+    for (const field of fields) if (!header[field]) problems.push(`${id} has no ${field}`);
+    const satisfies = header.Satisfies?.match(/\b(?:FR|NFR)-\d{3}\b/g) ?? [];
+    const constrained = header['Constrained by']?.match(/ADR-\d{4}/g) ?? [];
+    for (const req of satisfies) {
+      if (!ids.has(req)) problems.push(`${id} satisfies ${req}, which does not exist`);
+      if (awaiting.has(req)) problems.push(`${id} satisfies ${req}, which still awaits its decision`);
+    }
+    for (const adr of constrained) {
+      const status = adrs.get(adr);
+      if (status === undefined) problems.push(`${id} is constrained by ${adr}, which does not exist`);
+      else if (status !== 'Accepted') problems.push(`${id} is constrained by ${adr}, which is ${status}`);
+    }
+    const path = /^`(.+)`$/.exec(header.Path ?? '')?.[1];
+    design.push({ id, name, path, file: `${kind}/${file}`, satisfies, constrained });
+  }
+}
+// Every app and package that ADR-0005 lists, except the shared TypeScript configuration, has a spec.
+let area = '';
+for (const line of readFileSync(`${dir}/ADR-0005.md`, 'utf8').split('\n')) {
+  if (/^(apps|packages)\/$/.test(line)) area = line.slice(0, -1);
+  const folder = /^ {2}([a-z-]+)\/ /.exec(line)?.[1];
+  if (area && folder && !design.some((doc) => doc.path === `${area}/${folder}`)) {
+    problems.push(`${area}/${folder} has no component spec`);
   }
 }
 const by = (req) => design.filter((doc) => doc.satisfies.includes(req)).map((doc) => `[${doc.id}](${doc.file})`);
@@ -62,6 +94,7 @@ for (const id of ids) {
   if (
     id.startsWith('FR-') &&
     !dropped.has(id) &&
+    !awaiting.has(id) &&
     !design.some((doc) => doc.id.startsWith('CS') && doc.satisfies.includes(id))
   ) {
     problems.push(`${id} has no component`);
@@ -78,7 +111,11 @@ const matrix = [
   '',
   '| Requirement | Met by |',
   '| --- | --- |',
-  ...sorted.map((id) => `| ${id} | ${dropped.has(id) ? 'dropped' : by(id).join(', ') || 'ADRs only'} |`),
+  ...sorted.map((id) => {
+    if (dropped.has(id)) return `| ${id} | dropped |`;
+    if (awaiting.has(id)) return `| ${id} | awaits its decision |`;
+    return `| ${id} | ${by(id).join(', ') || 'ADRs only'} |`;
+  }),
   '',
   '## Design to ADRs',
   '',

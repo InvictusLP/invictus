@@ -10,8 +10,8 @@ Chain data and transaction broadcast.
 
 ## Interface used
 
-JSON-RPC (and Solana streams) on four tiers: dRPC and Helius primary; Alchemy, Triton One secondary; free fallbacks;
-each chain's official endpoint.
+JSON-RPC (and Solana streams) on four tiers: dRPC (EVM) and Helius (Solana) primary; Alchemy, and Triton One then dRPC
+for Solana, secondary; free fallbacks; each chain's official endpoint.
 
 ## Data exchanged
 
