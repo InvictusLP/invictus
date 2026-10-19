@@ -72,7 +72,7 @@ waits for a number only the owner can give; until then the stated default applie
 
 | ID | Requirement | Source | Verified by |
 | --- | --- | --- | --- |
-| NFR-060 | Coverage per package ≥ 90% lines and 85% branches, 100% branches in the critical modules; thresholds only rise | ADR-0016 | CI coverage |
+| NFR-060 | Coverage per package ≥ 90% lines and 85% branches, 100% branches in the critical modules; thresholds only rise | ADR-0016, ADR-0162 | CI coverage |
 | NFR-061 | Pull requests stay near 400 changed lines, with their plan, tier and evidence, reviewed by someone who did not write them | ADR-0018, ADR-0152, ADR-0153 | Pull request review |
 | NFR-062 | Workspace import boundaries hold; no unused code or dependency is merged | ADR-0011, ADR-0018 | dependency-cruiser and knip in CI |
 | NFR-063 | One image, deployed by digest, with migrations that allow a rollback | ADR-0067, ADR-0069, ADR-0062, ADR-0063, ADR-0064, ADR-0065, ADR-0066, ADR-0070, ADR-0154 | Deploy workflow |

@@ -1,0 +1,30 @@
+# Documentation
+
+Every document in the repository, by the phase of delivery it serves. The phases follow the agentic SDLC practice of
+Prepare, Define, Design, Develop, Verify, Release and Operate; the rules for each are ADRs.
+
+| Phase | Documents | State |
+| --- | --- | --- |
+| Prepare | [CLAUDE.md](../CLAUDE.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [README.md](../README.md), tooling (ADR-0004 to ADR-0023) | Done |
+| Define | [requirements](requirements/README.md): FR, NFR, user stories, traceability, open gaps | Written; the owner's scope sign-off is pending |
+| Design | [decisions](decisions/README.md), [ARCHITECTURE.md](../ARCHITECTURE.md), [design](design/README.md), [security](security/threat-model.md) | Written; ADR-0145 and ADR-0150 are Proposed |
+| Develop | [pull request template](../.github/pull_request_template.md), [plan template](templates/plan.md), component specs | Not started; the first slice is ADR-0119 |
+| Verify | [verification](verification/README.md): levels of testing and the release gate | Gate defined; no tests yet |
+| Release | [release and rollback](runbooks/release.md) | Defined; no release yet |
+| Operate | [runbooks](runbooks/README.md), [SECURITY.md](../SECURITY.md), [postmortem template](templates/postmortem.md), [secrets](security/secrets.md), [data inventory](security/data-inventory.md) | Defined; nothing in production |
+
+## Operating rhythm
+
+| When | What | Decided by |
+| --- | --- | --- |
+| Every pull request | Plan for complex changes, independent review, evidence | ADR-0152, ADR-0153 |
+| Weekly | Triage of open issues | ADR-0156 |
+| Monthly | DORA metrics with the error budgets | ADR-0155, ADR-0075 |
+| Every 90 days | Rotation of each secret | ADR-0038 |
+| Quarterly | Restore drill | ADR-0073 |
+| After a SEV1 or SEV2 | Postmortem within five days; a standing rule if one applies | ADR-0076, ADR-0157 |
+
+## Templates
+
+[ADR](templates/adr.md), [plan](templates/plan.md), [component spec](templates/component-spec.md),
+[dependency interface](templates/dependency-interface.md), [postmortem](templates/postmortem.md).
