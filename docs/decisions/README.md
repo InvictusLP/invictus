@@ -64,3 +64,19 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0039](ADR-0039.md) | Inbound webhooks are verified, deduplicated and compared in constant time | Accepted |
 | [0040](ADR-0040.md) | The server is minimal, patched and reachable for administration only over a private network | Accepted |
 | [0041](ADR-0041.md) | Data is encrypted in transit everywhere and at rest where it leaves the server | Accepted |
+
+## Technology stack
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0042](ADR-0042.md) | The server apps are TypeScript on Node 24, with Fastify, zod, pino and OpenTelemetry | Accepted |
+| [0043](ADR-0043.md) | The web app is Next.js with React, Tailwind and shadcn, Vela charts and Privy | Accepted |
+| [0044](ADR-0044.md) | The web app and the telegram app call the API through oRPC procedures defined contract-first | Accepted |
+| [0045](ADR-0045.md) | `contracts` fixes conventions now and grows procedure by procedure | Accepted |
+| [0046](ADR-0046.md) | HTTP follows its semantics: reads are cacheable GETs, writes are POSTs, errors use honest status codes | Accepted |
+| [0047](ADR-0047.md) | One Postgres 18 with TimescaleDB on the server holds chain data and app state | Accepted |
+| [0048](ADR-0048.md) | The server apps reach Postgres through pg and Kysely, with Kysely migrations | Accepted |
+| [0049](ADR-0049.md) | Work one process asks of another goes through BullMQ with its contract in `contracts` | Accepted |
+| [0050](ADR-0050.md) | Events leave Postgres through a transactional outbox | Accepted |
+| [0051](ADR-0051.md) | Live data reaches each browser tab over one WebSocket from an in-process aggregator | Accepted |
+| [0052](ADR-0052.md) | Product analytics run on PostHog Cloud EU, without personal data and after consent | Accepted |
