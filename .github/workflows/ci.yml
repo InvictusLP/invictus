@@ -28,6 +28,8 @@ jobs:
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: --offline --no-progress --include-fragments './**/*.md'
+          # Its report stays out of the workspace, where markdownlint would read it.
+          output: ${{ runner.temp }}/lychee.md
       - name: Secrets
         run: scripts/gitleaks.sh git --redact --no-banner --log-opts="$TURBO_SCM_BASE..HEAD"
       # Reads the pnpm version from packageManager in package.json.
