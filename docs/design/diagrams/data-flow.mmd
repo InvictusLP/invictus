@@ -1,0 +1,12 @@
+%% Chain data from ingestion to the browser. ADR-0050, ADR-0094, ADR-0158, ADR-0159.
+flowchart LR
+  chain[(Chains)] -->|logs, heads, Solana stream| indexer
+  indexer -->|events, candles, stats and cursor in one transaction| pg[(Postgres and TimescaleDB)]
+  indexer -->|latest state and delta per topic| redis[(Cache Redis)]
+  worker -->|warm state, after commit| redis
+  pg -->|outbox| queue[(Queue Redis: BullMQ)]
+  queue --> worker
+  worker --> pg
+  redis -->|pub/sub deltas, snapshots| api
+  pg -->|cooling and cold reads| api
+  api -->|snapshot and deltas per topic| ws([one WebSocket per tab])

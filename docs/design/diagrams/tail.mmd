@@ -1,0 +1,16 @@
+%% One EVM chain's tail: cursor, gaps and reorgs. ADR-0093, ADR-0094, ADR-0095.
+flowchart TD
+  start([Start, restart, reconnect, failover or end of a halt]) --> catch[Read from the cursor to the read head; the chain shows catching up]
+  catch --> live[Follow the head: newHeads or a range poll]
+  live --> head{New head's parent hash matches?}
+  head -->|yes| write[Write events, candles, stats; advance the cursor by compare-and-swap, one transaction]
+  head -->|no| reread{Header re-read by number differs?}
+  reread -->|no| write
+  reread -->|yes| reorg[Delete orphaned events, fetch the new blocks, recompute candles and stats from the fork]
+  reorg --> write
+  write --> publish[Write the latest state to Redis and publish deltas]
+  publish --> live
+  live -->|head stops| halt[Halted, not failed over; clocks stop]
+  halt -->|head moves again| start
+  live -->|every 30 s| safe[Re-read logs of blocks that became safe; add what is missing]
+  safe --> live

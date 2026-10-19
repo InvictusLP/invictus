@@ -13,7 +13,9 @@
     "knip": "knip",
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:audit-ignores": "node scripts/check-audit-ignores.mjs",
-    "check:traceability": "node scripts/check-traceability.mjs"
+    "check:traceability": "node scripts/check-traceability.mjs",
+    "sync:diagrams": "node scripts/sync-diagrams.mjs",
+    "check:diagrams": "node scripts/sync-diagrams.mjs --check && scripts/check-diagrams.sh"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

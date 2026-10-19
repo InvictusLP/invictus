@@ -1,0 +1,12 @@
+%% How a change reaches main. ADR-0017, ADR-0020, ADR-0023, ADR-0151 to ADR-0153.
+flowchart LR
+  req[Requirement or issue] --> branch[Branch from main]
+  branch --> tier{Tier}
+  tier -->|complex: money, signing, auth| plan[Draft PR with its plan; threat model if a boundary moves]
+  tier -->|trivial or standard| code
+  plan --> approval{Owner approves the plan} --> code[Code, tests, docs]
+  code --> hooks[Git hooks: Biome, commitlint, gitleaks]
+  hooks --> pr[Pull request with goal, ids, tier, security impact, evidence]
+  pr --> ci{CI passes}
+  ci --> review{Reviewed by someone other than the author}
+  review --> squash[Squash merge to main]

@@ -282,3 +282,9 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | --- | --- | --- |
 | [0158](ADR-0158.md) | Live updates cross processes over Redis pub/sub, with the latest state of each topic kept in Redis | Accepted |
 | [0159](ADR-0159.md) | Each read tier is served from its own layer; Postgres serves cold reads and rebuilds | Accepted |
+
+## Design documents
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0160](ADR-0160.md) | Diagrams are Mermaid sources in `docs/design/diagrams`, shown in Markdown and rendered in CI | Accepted |

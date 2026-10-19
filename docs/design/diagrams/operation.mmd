@@ -1,0 +1,16 @@
+%% An operation from request to finality. ADR-0111 to ADR-0117.
+sequenceDiagram
+  participant B as Browser
+  participant A as api
+  participant P as Privy wallet
+  participant C as Chain
+  B->>A: request (kind, inputs, idempotency key)
+  A->>A: build, decode, validate, simulate at latest block (ADR-0112)
+  A-->>B: review: amounts, fees, gas, route, private or public
+  B->>P: one confirmation, then sign each transaction (ADR-0111)
+  P-->>B: signed bytes
+  B->>A: signed bytes
+  A->>A: store bytes and hash, reserve nonce (ADR-0114, ADR-0117)
+  A->>C: fan out, privately where possible (ADR-0116)
+  A->>C: follow status by the chain's finality signals (ADR-0113)
+  A-->>B: status over the WebSocket

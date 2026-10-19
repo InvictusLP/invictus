@@ -1,0 +1,16 @@
+%% An operation's status, set only by its chain's signals, never by a timer. ADR-0113, ADR-0117.
+stateDiagram-v2
+  [*] --> submitted: signed bytes stored, then broadcast
+  submitted --> pending: a provider finds the hash
+  pending --> confirmed: the chain's confirmed signal
+  confirmed --> pending: its block is reorged
+  confirmed --> finalized: the chain's finalized signal
+  pending --> failed: receipt shows a revert
+  pending --> dropped: not found on two providers, past the measured deadline, nonce not past ours
+  finalized --> [*]
+  failed --> [*]
+  dropped --> [*]
+  note right of dropped
+    Until a chain's drop deadline is measured,
+    its operations stay pending and their nonce is not reused.
+  end note

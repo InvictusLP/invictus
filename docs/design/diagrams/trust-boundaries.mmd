@@ -1,0 +1,32 @@
+%% Trust zones and the boundaries between them. docs/security/threat-model.md, ADR-0032.
+flowchart LR
+  subgraph internet[Internet: untrusted]
+    browser([Browser])
+    tgUser([Telegram])
+  end
+  subgraph edge[Cloudflare]
+    waf[WAF, Turnstile, rate limits]
+  end
+  subgraph server[Server: trusted]
+    api[api]
+    web[web]
+    worker[worker]
+    indexer[indexer]
+    tgApp[telegram app: no keys, no database]
+    stores[(Postgres, Redis: internal network only)]
+  end
+  subgraph external[Providers: verified, not trusted]
+    rpc[(RPC providers)]
+    third[(Third parties)]
+    privy[(Privy)]
+  end
+  maint([Maintainer]) -->|Tailscale, keys, step-up| server
+  browser -->|B1: TLS| waf -->|B1: origin pulls, port 443| web
+  waf -->|B2: JWT, schemas, CORS| api
+  tgUser --> tgApp -->|service credential + linked id| api
+  api -->|B3: role per component, RLS| stores
+  worker --> stores
+  indexer --> stores
+  indexer -->|B4: pinned reads, proven blocks| rpc
+  worker -->|B4: guarded fetch| third
+  api --> privy

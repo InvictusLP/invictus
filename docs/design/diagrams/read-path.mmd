@@ -1,0 +1,13 @@
+%% Where a read is answered, by its tier. ADR-0092, ADR-0159, ADR-0046.
+flowchart TD
+  req([A read from the api]) --> tier{Tier of the data}
+  tier -->|hot| mem[The api's memory: latest state, recent deltas, forming candles]
+  tier -->|warm| warm[Cache Redis: written by its producer with its revision]
+  tier -->|cooling| cool{In Cache Redis?}
+  tier -->|cold| cold{In Cache Redis?}
+  warm -->|key missing after a Redis restart| through[Read through Postgres, counted]
+  cool -->|yes| hit1[Answer]
+  cool -->|no, one load per key| pg1[(Postgres)] -->|set with the tier's TTL| hit1
+  cold -->|yes| hit2[Answer]
+  cold -->|no, one load per key| pg2[(Postgres)] -->|set with a long TTL| hit2
+  hit2 -.->|immutable public answers| cdn[Cloudflare cache]
