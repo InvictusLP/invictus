@@ -3,7 +3,7 @@
 
 # {name}
 
-{One sentence: what this app or package does.} Spec: [CS-NNN](../../docs/design/components/CS-NNN-{name}.md).
+{One sentence: what this app or package does.} Spec: `docs/design/components/CS-NNN-{name}.md`, linked once it exists.
 
 ## Commands
 
