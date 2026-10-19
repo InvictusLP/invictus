@@ -12,7 +12,8 @@
     "boundaries": "depcruise packages",
     "knip": "knip",
     "check:licenses": "node scripts/check-licenses.mjs",
-    "check:audit-ignores": "node scripts/check-audit-ignores.mjs"
+    "check:audit-ignores": "node scripts/check-audit-ignores.mjs",
+    "check:traceability": "node scripts/check-traceability.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
