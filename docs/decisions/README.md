@@ -136,3 +136,15 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [0083](ADR-0083.md) | The API is closed to third parties at launch but built public- and agent-ready | Accepted |
+
+## Chains and RPC
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0084](ADR-0084.md) | Chains are named by CAIP-2 and enter only after their capability probe passes | Accepted |
+| [0085](ADR-0085.md) | viem reads EVM chains, @solana/kit with Codama decoders reads Solana; protocol SDKs only build transactions | Accepted |
+| [0086](ADR-0086.md) | Chain data is read over JSON-RPC from four provider tiers, in three separated channels | Accepted |
+| [0087](ADR-0087.md) | One RPC transport plans, routes, breaks circuits and coalesces reads; only P0 calls are hedged | Accepted |
+| [0088](ADR-0088.md) | Reads at a past block are pinned by block hash, except on HyperEVM by number, and prove their block | Accepted |
+| [0089](ADR-0089.md) | A chain whose head stops is halted, not failed over, and its clocks stop with it | Accepted |
+| [0090](ADR-0090.md) | Every upstream call is counted and compared with the cost model | Accepted |
