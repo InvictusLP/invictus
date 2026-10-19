@@ -76,14 +76,14 @@ flowchart TB
 | `indexer` | Follows each chain's head for the pools in scope: cursor, gaps, reorgs, candles at ingest (ADR-0094) |
 | `telegram` | A keyless client of the api that pulls its deliveries (ADR-0149) |
 
-Packages are layered (ADR-0005): `core` (math, units, identity) at the bottom; `config`, `observability` and
+Packages are layered (ADR-0170): `core` (math, units, identity) at the bottom; `config`, `observability` and
 `contracts` (wire schemas) beside it; `chains` (transport), `protocols` (adapters and position math), `db`, `data`,
 `providers`, `transactions` and `wallets` above. `web` imports only `contracts` and `core`; only `api` imports
 `wallets`. dependency-cruiser enforces this (ADR-0011).
 
 <!-- diagram: packages -->
 ```mermaid
-%% Workspace layers and the import rules dependency-cruiser enforces. ADR-0005, ADR-0011.
+%% Workspace layers and the import rules dependency-cruiser enforces. ADR-0170, ADR-0011.
 flowchart BT
   subgraph base[Base: imports nothing from the workspace]
     core[core: math, units, identity]
@@ -188,7 +188,7 @@ recorded full cycle (ADR-0118).
 | Boundary | Guarded by |
 | --- | --- |
 | Internet → Cloudflare → origin | WAF, Turnstile, rate limits, authenticated origin pulls, port 443 from Cloudflare only (ADR-0033, ADR-0040) |
-| Browser → api | Privy JWT on every request, CORS and Origin checks, strict schemas, step-up for sensitive actions (ADR-0029, ADR-0030, ADR-0034, ADR-0035) |
+| Browser → api | Privy JWT on every request, CORS and Origin checks, strict schemas, step-up for sensitive actions (ADR-0029, ADR-0165, ADR-0034, ADR-0035) |
 | api → database | A role per component and row-level security (ADR-0037) |
 | Server → RPC and third parties | The transport's tiers and probes; the guarded fetch for any URL INVICTUS does not control (ADR-0036, ADR-0086) |
 | Maintainer → server and admin API | Tailscale, keys, step-up, audit log (ADR-0040, ADR-0081, ADR-0148) |

@@ -7,7 +7,7 @@ Prepare, Define, Design, Develop, Verify, Release and Operate; the rules for eac
 | --- | --- | --- |
 | Prepare | [CLAUDE.md](../CLAUDE.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [README.md](../README.md), tooling (ADR-0004 to ADR-0023) | Done, except test tooling, added with the first package (ADR-0016) |
 | Define | [requirements](requirements/README.md): FR, NFR, user stories, traceability, open gaps | Written; the owner's scope sign-off is pending |
-| Design | [decisions](decisions/README.md), [ARCHITECTURE.md](../ARCHITECTURE.md), [design](design/README.md), [security](security/threat-model.md) | Written; ADR-0145 and ADR-0150 are Proposed |
+| Design | [decisions](decisions/README.md), [ARCHITECTURE.md](../ARCHITECTURE.md), [design](design/README.md), [security](security/threat-model.md) | Written; no ADR is Proposed |
 | Develop | [pull request template](../.github/pull_request_template.md), [plan template](templates/plan.md), component specs | Not started; the first slice is ADR-0119 |
 | Verify | [verification](verification/README.md): levels of testing and the release gate | Gate defined; no tests yet |
 | Release | [release and rollback](runbooks/release.md) | Defined; no release yet |
@@ -17,7 +17,7 @@ Prepare, Define, Design, Develop, Verify, Release and Operate; the rules for eac
 
 | When | What | Decided by |
 | --- | --- | --- |
-| Every pull request | Plan for complex changes, independent review, evidence | ADR-0152, ADR-0153 |
+| Every pull request | Plan for complex changes, the author's self-check with evidence, the owner's approval when complex | ADR-0152, ADR-0171 |
 | Weekly | Triage of open issues | ADR-0156 |
 | Monthly | DORA metrics with the error budgets | ADR-0155, ADR-0075 |
 | Every 90 days | Rotation of each secret | ADR-0038 |

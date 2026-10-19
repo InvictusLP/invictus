@@ -13,7 +13,7 @@ waits for a number only the owner can give; until then the stated default applie
 | NFR-003 | Each route's first-load JavaScript stays within its recorded budget, which only falls | ADR-0139 | CI bundle check |
 | NFR-004 | A live update leaves the api within 500 ms of its ingestion, coalesced to at most ten deltas a second per topic and client | ADR-0158 | Load test; telemetry |
 | NFR-005 | Upstream calls per block depend on the distinct state read, not on the number of viewers: one viewer and 1,000 viewers of a pool cost the same RPC calls | ADR-0087, ADR-0092 | Load test with call counts (ADR-0090) |
-| NFR-006 | The api and WebSockets hold twice the expected peak with the latencies above, and a 24-hour soak shows no leak. Expected peak: *owner input*; default 1,000 concurrent users and 200 requests a second | ADR-0077 | k6 load and soak tests before launch |
+| NFR-006 | The api and WebSockets hold twice the expected peak with the latencies above, and a 24-hour soak shows no leak. Expected peak: 1,000 concurrent users and 200 requests a second, accepted by the owner on 2026-10-19 | ADR-0077 | k6 load and soak tests before launch |
 | NFR-007 | Starting limits hold per user, IP and connection as configured (500 hot pools per chain, 120 public and 300 private requests a minute, 50 subscriptions per connection, export and alert caps) | ADR-0072 | Integration tests; telemetry |
 
 ## Reliability
@@ -22,7 +22,7 @@ waits for a number only the owner can give; until then the stated default applie
 | --- | --- | --- | --- |
 | NFR-010 | The api and the web app answer successfully 99.5% of the time over 30 days | ADR-0075 | SLO burn-rate alerts |
 | NFR-011 | Each chain's tail stays within its head-lag tolerance 99% of the time (k = 1 to 5 blocks, 3 Solana slots) | ADR-0075, ADR-0087 | Head-lag metric |
-| NFR-012 | At most five minutes of user data is lost, and service returns within one hour | ADR-0073 | Quarterly restore drill |
+| NFR-012 | At most five minutes of user data is lost, and service returns within one hour | ADR-0073, ADR-0169 | Quarterly restore drill |
 | NFR-013 | A provider, Redis or Postgres failure degrades the product as designed and it recovers on its own | ADR-0058, ADR-0060, ADR-0077, ADR-0049, ADR-0050, ADR-0059 | Failure drills before launch |
 | NFR-014 | A deploy never interrupts the api or the web app, and a bad deploy returns to the previous digest | ADR-0071, ADR-0067 | Smoke tests after each deploy |
 | NFR-015 | A reorg, halt, restart or provider gap never loses or doubles an event | ADR-0094, ADR-0095, ADR-0089, ADR-0088 | Fork and fault-injection tests |
@@ -41,9 +41,9 @@ waits for a number only the owner can give; until then the stated default applie
 
 | ID | Requirement | Source | Verified by |
 | --- | --- | --- | --- |
-| NFR-030 | INVICTUS stores no user key and signs nothing without the user's confirmation | ADR-0026, ADR-0111, ADR-0133, ADR-0145 | Review of every signing path (ADR-0153) |
+| NFR-030 | INVICTUS stores no user key and signs nothing without the user's confirmation | ADR-0026, ADR-0111, ADR-0133, ADR-0145 | Review of every signing path (ADR-0171) |
 | NFR-031 | Every transaction is decoded, checked and simulated before confirmation; exact approvals only | ADR-0112 | Tests per operation kind |
-| NFR-032 | Sessions are verified on every request and end after seven idle days; sensitive actions need a fresh step-up | ADR-0029, ADR-0030, ADR-0031 | Auth tests |
+| NFR-032 | Sessions are verified on every request and end after seven idle days; sensitive actions need a fresh step-up | ADR-0029, ADR-0165, ADR-0031 | Auth tests |
 | NFR-033 | Public endpoints sit behind Cloudflare with WAF, rate limits and strict headers; the origin accepts only Cloudflare | ADR-0033, ADR-0034, ADR-0040, ADR-0035, ADR-0037, ADR-0039, ADR-0041, ADR-0081, ADR-0082 | External scan before launch |
 | NFR-034 | No high or critical advisory ships; no disallowed license is installed | ADR-0013, ADR-0015 | CI audit, license check, Trivy |
 | NFR-035 | Secrets are rotated at least every 90 days and never committed | ADR-0021, ADR-0038 | gitleaks; secrets inventory |
@@ -64,7 +64,7 @@ waits for a number only the owner can give; until then the stated default applie
 | --- | --- | --- | --- |
 | NFR-050 | Every screen meets WCAG 2.2 AA in both themes | ADR-0137 | axe in Playwright; manual keyboard pass |
 | NFR-051 | Every screen works on phone, tablet and desktop widths, from 360 px | ADR-0138 | Playwright at three widths |
-| NFR-052 | The last two versions of Chrome, Edge, Firefox and Safari, and current iOS Safari and Android Chrome, are supported (*owner input* to confirm) | this document | Playwright on Chromium, Firefox and WebKit |
+| NFR-052 | The last two versions of Chrome, Edge, Firefox and Safari, and current iOS Safari and Android Chrome, are supported, as accepted by the owner on 2026-10-19 | this document | Playwright on Chromium, Firefox and WebKit |
 | NFR-053 | Every screen handles loading, signed-out, empty, failed and partial states without layout shift | ADR-0135 | Component and browser tests |
 | NFR-054 | The interface is in English | ADR-0123 | Review |
 
@@ -73,7 +73,7 @@ waits for a number only the owner can give; until then the stated default applie
 | ID | Requirement | Source | Verified by |
 | --- | --- | --- | --- |
 | NFR-060 | Coverage per package ≥ 90% lines and 85% branches, 100% branches in the critical modules; thresholds only rise | ADR-0016 | CI coverage |
-| NFR-061 | Pull requests stay near 400 changed lines, with their plan, tier and evidence, reviewed by someone who did not write them | ADR-0018, ADR-0152, ADR-0153 | Pull request review |
+| NFR-061 | Pull requests stay near 400 changed lines, with their plan, tier and evidence, checked by CI and their author with recorded evidence, complex ones approved by the owner | ADR-0018, ADR-0152, ADR-0171 | Pull request review |
 | NFR-062 | Workspace import boundaries hold; no unused code or dependency is merged | ADR-0011, ADR-0018 | dependency-cruiser and knip in CI |
 | NFR-063 | One image, deployed by digest, with migrations that allow a rollback | ADR-0067, ADR-0069, ADR-0062, ADR-0063, ADR-0064, ADR-0065, ADR-0066, ADR-0070, ADR-0154 | Deploy workflow |
 | NFR-064 | Delivery is measured by deployment frequency, lead time, change failure rate and time to restore | ADR-0155 | Monthly DORA review |
@@ -93,4 +93,4 @@ waits for a number only the owner can give; until then the stated default applie
 | --- | --- | --- | --- |
 | NFR-080 | The code is proprietary and built from the research in its own repository | ADR-0001, ADR-0002, ADR-0003 | Review |
 | NFR-081 | Every change follows the repository's process: pinned toolchain, one linter and formatter, Markdown and link checks, supply-chain settings, Conventional Commits, hooks, CI on affected packages, squash merges, kept requirements and lessons | ADR-0004, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0012, ADR-0014, ADR-0017, ADR-0019, ADR-0020, ADR-0022, ADR-0023, ADR-0151, ADR-0157, ADR-0160, ADR-0161 | CI and branch protection |
-| NFR-082 | The system is built on the decided stack: TypeScript on Node 24 with Fastify and oRPC contracts, viem and `@solana/kit` with Codama, and a Next.js web app moved in from `invictus-web` with Tailwind, TanStack Query, forms on `contracts`, and browser signing only | ADR-0005, ADR-0042, ADR-0044, ADR-0045, ADR-0085, ADR-0120, ADR-0121, ADR-0124, ADR-0127, ADR-0130, ADR-0141 | Review; dependency-cruiser |
+| NFR-082 | The system is built on the decided stack: TypeScript on Node 24 with Fastify and oRPC contracts, viem and `@solana/kit` with Codama, and a Next.js web app moved in from `invictus-web` with Tailwind, TanStack Query, forms on `contracts`, and browser signing only | ADR-0170, ADR-0042, ADR-0044, ADR-0045, ADR-0085, ADR-0120, ADR-0121, ADR-0124, ADR-0127, ADR-0130, ADR-0141 | Review; dependency-cruiser |

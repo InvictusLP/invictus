@@ -15,7 +15,8 @@ Use when an alert fires, a user reports a failure, or a security report arrives 
 1. Open an issue labelled with the severity, `bug` or `security`, and the area; it is the incident's record.
 2. Contain first. Funds at risk: switch the affected (chain, protocol, action) off, the reverse of its switch-on in
    ADR-0118, so it shows disabled with its reason. A bad release: [roll back](release.md#rollback). A leaked secret:
-   [rotate it](key-rotation.md).
+   [rotate it](key-rotation.md). A wallet or account may be compromised: notify Privy at once, as its terms require.
+   Automation misbehaving: stop it for everyone with the kill switch (ADR-0167).
 3. Tell users through the status message in the app and on Telegram; say what is affected, not the cause.
 4. Keep a timeline in the issue: each finding and action with its time.
 5. Personal data affected: start the breach notice now, in writing to the affected users and the Indonesian authority

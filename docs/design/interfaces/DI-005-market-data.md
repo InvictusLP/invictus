@@ -1,8 +1,8 @@
 # DI-005: Market data and token facts
 
 - Status: Planned, no code yet
-- Satisfies: FR-001, FR-008, FR-009, FR-010; NFR-013
-- Constrained by: ADR-0107, ADR-0109
+- Satisfies: FR-001, FR-008, FR-009, FR-010, FR-093; NFR-013
+- Constrained by: ADR-0107, ADR-0109, ADR-0164
 
 ## Purpose
 

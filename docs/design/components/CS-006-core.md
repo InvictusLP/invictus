@@ -3,7 +3,7 @@
 - Path: `packages/core`
 - Status: Planned, no code yet
 - Satisfies: FR-021, FR-121; NFR-020, NFR-060
-- Constrained by: ADR-0005, ADR-0016, ADR-0024, ADR-0045, ADR-0084
+- Constrained by: ADR-0170, ADR-0016, ADR-0024, ADR-0045, ADR-0084
 
 ## Responsibility
 

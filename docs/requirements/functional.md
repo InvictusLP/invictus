@@ -42,7 +42,7 @@ note in *italics* is a condition on the requirement.
 
 ## Liquidity actions
 
-Every action here is complex (ADR-0152) and needs the owner's approval (ADR-0153).
+Every action here is complex (ADR-0152) and needs the owner's approval (ADR-0171).
 
 | ID | Requirement | M | Decided by |
 | --- | --- | --- | --- |
@@ -60,7 +60,7 @@ Every action here is complex (ADR-0152) and needs the owner's approval (ADR-0153
 | FR-051 | Swap and liquidity actions are sent privately where the chain has a private path | 0.1 | ADR-0116 |
 | FR-052 | Swap, platform and performance fees, shown in the review and charged once; none on a failed action; per-user exemption | 1.0 | ADR-0142 |
 | FR-053 | An action not yet proven on its chain and protocol is shown disabled with the reason | 0.1 | ADR-0118 |
-| FR-054 | Automation by rule: rebalancing, fee compounding, exit rules, bin reshaping, fee collection | 1.1 | — *(needs a signer ADR)* |
+| FR-054 | Automation by rule: rebalancing, fee compounding, exit rules, bin reshaping, fee collection, through a signer the user approves and can remove | 1.1 | ADR-0167 *(off until its legal review, G-07)* |
 | FR-055 | Protocol incentives: stake, unstake, claim rewards | 1.6 | — |
 
 ## Positions and portfolio
@@ -90,16 +90,16 @@ Every action here is complex (ADR-0152) and needs the owner's approval (ADR-0153
 | FR-081 | First run: sign in, wallet, risk notice, then Receive to fund the wallet | 1.0 | ADR-0068, ADR-0079 |
 | FR-082 | Confirm an operation once in the app, with the review popup on by default and a setting to turn it off | 0.1 | ADR-0111 |
 | FR-083 | Sessions: list logged-in devices, revoke one, log out, end all | 0.3 | ADR-0029 |
-| FR-084 | Multi-factor enrolment and step-up for sending out, key export, import and wallet changes | 0.3 | ADR-0030 |
-| FR-085 | Create wallets; several wallets: switch, rename, remove; at most five per family | 0.1 (several: 0.4) | ADR-0026, ADR-0147 |
-| FR-086 | Import a wallet by private key through Privy's own flow, per family once proven | 0.4 | ADR-0147 |
-| FR-087 | Export a private key through Privy's flow | 0.4 | ADR-0026, ADR-0030 |
+| FR-084 | Multi-factor enrolment and step-up for sending out, key export, import and wallet changes | 0.3 | ADR-0165 |
+| FR-085 | Create wallets; several wallets: switch, rename, remove; at most five per family | 0.1 (several: 0.4) | ADR-0026, ADR-0166 |
+| FR-086 | Import a wallet by private key on an isolated page, through Privy, per family once proven | 0.4 | ADR-0166 |
+| FR-087 | Export a private key through Privy's flow | 0.4 | ADR-0026, ADR-0165 |
 | FR-088 | Receive: address, QR code, arrivals shown | 0.3 | ADR-0098 |
-| FR-089 | Send to any address in the token chain's format | 0.4 | ADR-0030, ADR-0111, ADR-0147 |
-| FR-090 | Transfer between my own wallets, distribute from one to my others, consolidate small balances into one asset, within a family | 0.4 | ADR-0111, ADR-0147 |
+| FR-089 | Send to any address in the token chain's format | 0.4 | ADR-0165, ADR-0111, ADR-0166 |
+| FR-090 | Transfer between my own wallets, distribute from one to my others, consolidate small balances into one asset, within a family | 0.4 | ADR-0111, ADR-0166 |
 | FR-091 | Bridge between chains | 1.0 | ADR-0107, ADR-0113 |
 | FR-092 | Settings in five sections: Trading (slippage, swap slippage, maximum swap loss, price impact limit, time limit, abort on tick drift), Liquidity (default zap amount and range, balance my deposit, withdraw as, exit asset, hold to zap, after a zap), Gas (speed, maximum gas, gas reserve, wrap automatically), Alerts, Network (chain, block explorer, display currency, theme) | 0.4 | ADR-0129 |
-| FR-093 | Display currency other than USD | 0.3 | — *(gap G-01)* |
+| FR-093 | Display currency other than USD | 0.3 | ADR-0164 |
 | FR-094 | My own RPC endpoint, only to broadcast my own transactions | 1.1 | ADR-0086 |
 | FR-095 | See and export my personal data, withdraw analytics consent, and ask for erasure | 1.0 | ADR-0079, ADR-0080, ADR-0052 |
 | FR-096 | Command palette and keyboard shortcuts | 1.3 | ADR-0125 |
@@ -114,7 +114,7 @@ Every action here is complex (ADR-0152) and needs the owner's approval (ADR-0153
 | FR-102 | Token, transaction, account and data alerts: risk or tier or peg change; confirmed, failed or unknown outcome; funds in or out, new login, key export; a stale chain or source | 0.5 | ADR-0113, ADR-0136 |
 | FR-103 | Alert controls (threshold, cooldown, quiet hours, mute), a periodic digest, and an in-app inbox; alerts created on the web and in the telegram app, delivered in the app and on Telegram | 0.5 | ADR-0136, ADR-0149 |
 | FR-104 | Share cards as images: position, period, portfolio, calendar | 0.5 | ADR-0140 |
-| FR-105 | Video result and position-playback cards with the user's own video and audio | 0.5 | ADR-0150 *(Proposed; off until accepted)* |
+| FR-105 | Animated replay cards of a position, drawn in the browser from its own data, with the user's referral code | 0.5 | ADR-0163 |
 | FR-106 | The telegram app: start, positions, wallet, settings, result, web, sessions, alerts, help | 0.5 | ADR-0149 |
 | FR-107 | A Telegram Mini App | 1.5 | — |
 
@@ -140,5 +140,6 @@ Every action here is complex (ADR-0152) and needs the owner's approval (ADR-0153
 | FR-123 | Links to explorers, protocols and launchpads, several explorers per chain, only where the link pattern was checked | 0.1 | — *(configuration)* |
 | FR-124 | More protocols beyond Uniswap, as ADR-0099 lists them | 1.0 | ADR-0099, ADR-0118 |
 | FR-125 | A security contact at `/.well-known/security.txt` | 1.0 | ADR-0156 |
+| FR-128 | Access from sanctioned jurisdictions is refused, and sanctioned addresses cannot be linked, imported or paid | 1.0 | ADR-0168 |
 | FR-127 | The main menu is Discover, Positions, Portfolio and Rewards, as on the landing site | 0.1 | ADR-0123 |
 | FR-126 | No demo mode with simulated data is built | dropped | ADR-0024 |

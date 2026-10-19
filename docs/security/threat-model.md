@@ -19,7 +19,9 @@ Residual: a Cloudflare outage takes the product down; accepted at one-server sca
 | | Threat | Answer |
 | --- | --- | --- |
 | S | A stolen or forged session acts as a user | Privy JWT verified on every request, HttpOnly cookies, seven idle days (ADR-0029) |
-| S | A stolen session moves funds or exports a key | Fresh multi-factor step-up for sending out, export, import, wallet changes (ADR-0030) |
+| S | A stolen session moves funds or exports a key | Step-up: a one-time challenge signed by an embedded wallet enrolled in multi-factor (ADR-0165) |
+| I | A private key typed for import is read by a script | Isolated import page: own and Privy's scripts only, no analytics or error reporting, key cleared after use (ADR-0166) |
+| S | A sanctioned person or place uses INVICTUS | Edge blocking by country and region, declaration in the terms, screening of addresses against OFAC's list (ADR-0168) |
 | T | A request changes fields it should not | Strict schemas, no mass assignment (ADR-0035) |
 | T | Cross-site requests or framing | CORS and Origin checks, SameSite cookies, CSP with nonces and Trusted Types (ADR-0034) |
 | R | A user denies an action | Operation records, confirmations bound to their simulated bounds, audit log (ADR-0081, ADR-0111) |
@@ -36,6 +38,7 @@ Residual: a Cloudflare outage takes the product down; accepted at one-server sca
 | T | A malicious token or hook traps funds | Buy-and-sell simulation; honeypots and suspect tokens blocked; before-swap hooks fail closed (ADR-0110) |
 | T | Front-running of exposed operations | Private submission where the chain has a path (ADR-0116) |
 | E | A compromised server signs for users | No authorization key on users' wallets; every signature follows the user's confirmation (ADR-0111) |
+| E | A compromised automation signer drains wallets | Only for users who opted in, within each user's policy: their own protocols' contracts, their own wallets as recipients, caps; removable by the user; a global kill switch (ADR-0167) |
 | E | A fee step pays an attacker | Validation accepts only the configured fee address, for the exact reviewed amount (ADR-0142, ADR-0145) |
 | R | A retry sends twice | Idempotent operations; signed bytes stored before broadcast (ADR-0117) |
 
@@ -67,9 +70,9 @@ by default.
 
 | | Threat | Answer |
 | --- | --- | --- |
-| S | A maintainer account is taken over | Multi-factor before the role is active; step-up per action (ADR-0030) |
+| S | A maintainer account is taken over | Multi-factor before the role is active; step-up per action (ADR-0165) |
 | E | Direct access to the server | Tailscale and keys only, no public SSH, no root login (ADR-0040) |
-| T | One person moves treasury funds | 2-of-3 multisigs (ADR-0145, Proposed); claims proven on chain (ADR-0144) |
+| T | One person moves treasury funds | 2-of-3 multisigs (ADR-0145); claims proven on chain (ADR-0144) |
 
 ## Telegram
 

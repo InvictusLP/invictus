@@ -17,18 +17,9 @@ the milestone that needs it.
 
 | Gap | Affects | Resolution | Needed by |
 | --- | --- | --- | --- |
-| G-01 | FR-093 display currency | An ADR for the exchange-rate source; proposed: CoinGecko's exchange rates, already a provider (ADR-0107), refreshed hourly and labelled with their time | 0.3 |
-| G-02 | FR-054 automation | An ADR for a signer that acts on a rule, with limits and a kill switch; ADR-0111 forbids it until then | 1.1 |
-| G-03 | NFR-006 expected peak load | Owner input; until then load tests use 1,000 concurrent users and 200 requests a second | before launch |
-| G-04 | NFR-052 supported browsers | Owner confirms the proposed list | 0.2 |
-| G-05 | ADR-0145 treasury custody | Owner accepts or changes the 2-of-3 multisigs | 1.0 |
-| G-06 | ADR-0150 media retention | Owner accepts the 30-day deletion as an exception to ADR-0025, or video cards stay off | 0.5 |
-| G-07 | ADR-0142, ADR-0143, ADR-0079 | Legal reading of the performance fee, cashback, points and the public ranking, and the privacy review; until then they stay off | 1.0 |
-| G-08 | ADR-0107 third-party terms | Answers from the providers it names; a provider without one is not used | 1.0 |
-| G-09 | ADR-0029, ADR-0030, ADR-0147 | Privy facts confirmed in a sandbox: session rotation, multi-factor options, import per family | 0.3 |
-| G-10 | Chain questions parked on `stash/unresolved-decisions` | Measured or decided one by one; each has a fail-closed rule in force | before the action they gate |
-| G-11 | ADR-0049, ADR-0073 queue after a lost server | An ADR for rebuilding queued jobs when the queue Redis is lost with the server; until then the restore runbook records the loss | before launch |
-| G-12 | ADR-0005 wording against ADR-0111 | ADR-0005 calls `wallets` the "signing authority", ADR-0111 gives INVICTUS no authorization key; owner reconciles the wording by a superseding ADR. ADR-0111 holds meanwhile | 0.1 |
+| G-07 | ADR-0142, ADR-0143, ADR-0079 | Legal reading of the performance fee, cashback, points and the public ranking, the privacy review, and whether automation (ADR-0167) makes INVICTUS a custodian; until then they stay off | 1.0 |
+| G-08 | ADR-0107 third-party terms | Answers from the providers it names; a provider without one is not used. Privy's terms and acceptable use policy were read on 2026-10-19 (ADR-0165 to ADR-0168) | 1.0 |
+| G-10 | Chain questions parked on `stash/unresolved-decisions` | Measured one by one; each has a fail-closed rule in force. The Solana replay question is closed by ADR-0163 | before the action they gate |
 
 ## Resolved during the review
 
@@ -39,3 +30,13 @@ the milestone that needs it.
 | A user-facing MEV toggle could send an exposed operation publicly | No toggle; ADR-0116 sends privately wherever possible, and the review says how it is sent (FR-040) |
 | Pool analytics and range estimates looked descoped | ADR-0097 now limits them to the series INVICTUS keeps (FR-026, FR-027) |
 | A demo with simulated data would show invented values | Not built (FR-126, ADR-0024) |
+| G-01 display currency | ADR-0164: CoinGecko's exchange rates, hourly |
+| G-02 automation signer | ADR-0167: a Privy signer bound by the user's policy, off until G-07 |
+| G-03 expected peak | 1,000 concurrent users and 200 requests a second, accepted by the owner (NFR-006) |
+| G-04 supported browsers | The proposed list, accepted by the owner (NFR-052) |
+| G-05 treasury custody | ADR-0145 accepted |
+| G-06 media retention | ADR-0163 replaces uploaded media with replays drawn in the browser; nothing is stored |
+| G-09 Privy facts | Read in Privy's documentation: access tokens last an hour, refresh tokens 30 days by default and configurable, multi-factor by passkey, authenticator app or SMS with a 15-minute default window, import takes the key in the app's page (ADR-0165, ADR-0166). Still checked in a sandbox: whether the refresh lifetime slides, the shortest window, import per family |
+| G-11 lost queue | ADR-0169: rebuilt from Postgres |
+| G-12 `wallets` wording | ADR-0170 restates ADR-0005 |
+| Privy's acceptable use policy | ADR-0168: sanctioned places blocked, sanctioned addresses refused |
