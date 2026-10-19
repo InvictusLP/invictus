@@ -2,6 +2,13 @@ packages:
   - "apps/*"
   - "packages/*"
 
+# ADR-0006: a third-party package used by more than one workspace takes its version from here.
+catalog:
+  "@vitest/coverage-v8": 5.0.3
+  fast-check: 4.10.2
+  typescript: 7.0.2
+  vitest: 5.0.3
+
 # Supply chain (ADR-0012): releases must be a week old, trust may not drop between releases, and only direct
 # dependencies may come from git or tarball URLs. Unlisted install scripts fail the install (strictDepBuilds).
 minimumReleaseAge: 10080

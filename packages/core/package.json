@@ -1,0 +1,24 @@
+{
+  "name": "@invictus/core",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check-types": "tsc -p .",
+    "test": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@invictus/typescript-config": "workspace:*",
+    "@vitest/coverage-v8": "catalog:",
+    "fast-check": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@scure/base": "2.4.0"
+  }
+}

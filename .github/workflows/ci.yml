@@ -68,4 +68,4 @@ jobs:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
-      - run: pnpm exec turbo run check-types build --affected
+      - run: pnpm exec turbo run check-types build test --affected

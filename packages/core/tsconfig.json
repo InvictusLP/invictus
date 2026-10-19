@@ -1,0 +1,5 @@
+{
+  "extends": "@invictus/typescript-config/base.json",
+  "compilerOptions": { "lib": ["es2022"], "types": [] },
+  "include": ["src", "vitest.config.ts"]
+}

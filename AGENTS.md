@@ -21,6 +21,7 @@ pnpm lint                        # Biome
 pnpm format                      # Biome, applying fixes
 pnpm check-types                 # TypeScript, per workspace
 pnpm build
+pnpm test                        # Vitest with coverage, per workspace
 pnpm run lint:md                 # markdownlint
 pnpm run boundaries              # dependency-cruiser
 pnpm exec knip                   # unused files, exports, dependencies
@@ -31,7 +32,8 @@ pnpm run sync:diagrams           # copy docs/design/diagrams/*.mmd into the Mark
 pnpm run check:diagrams          # blocks in sync, every diagram renders (mermaid-cli or Docker)
 ```
 
-Tests run on Vitest from the first package with code (ADR-0016); no test suite exists yet.
+Tests run on Vitest with fast-check, with coverage floors per package in its `vitest.config.ts` that only rise
+(ADR-0016): `pnpm test` at the root, or `pnpm --filter @invictus/<name> test`.
 
 ## Repository map
 
