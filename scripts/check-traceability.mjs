@@ -26,7 +26,11 @@ for (const file of ['functional.md', 'nonfunctional.md']) {
     if (ids.has(id)) problems.push(`${id} is defined twice`);
     ids.add(id);
     if (line.split('|')[3].trim() === 'dropped') dropped.add(id);
-    if (/needs an? [a-z ]*ADR/.test(line.split('|')[4])) awaiting.add(id);
+    // Awaiting: the row says it needs an ADR, or every ADR it names is only Proposed.
+    const named = line.split('|')[4].match(/ADR-\d{4}/g) ?? [];
+    if (/needs an? [a-z ]*ADR/.test(line) || (named.length > 0 && named.every((adr) => adrs.get(adr) === 'Proposed'))) {
+      awaiting.add(id);
+    }
     for (const adr of line.match(/ADR-\d{4}/g) ?? []) {
       if (!adrs.has(adr)) problems.push(`${id} names ${adr}, which does not exist`);
       served.set(adr, [...(served.get(adr) ?? []), id]);

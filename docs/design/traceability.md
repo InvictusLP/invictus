@@ -82,7 +82,7 @@ do not edit by hand. A requirement with no design document is met by its ADRs al
 | FR-102 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md), [CS-005](components/CS-005-telegram.md) |
 | FR-103 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md), [CS-005](components/CS-005-telegram.md), [CS-013](components/CS-013-data.md) |
 | FR-104 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md) |
-| FR-105 | [CS-001](components/CS-001-web.md), [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md) |
+| FR-105 | awaits its decision |
 | FR-106 | [CS-002](components/CS-002-api.md), [CS-003](components/CS-003-worker.md), [CS-005](components/CS-005-telegram.md), [DI-004](interfaces/DI-004-telegram-bot-api.md) |
 | FR-107 | [CS-005](components/CS-005-telegram.md), [DI-004](interfaces/DI-004-telegram-bot-api.md) |
 | FR-110 | [CS-002](components/CS-002-api.md), [CS-012](components/CS-012-db.md) |
