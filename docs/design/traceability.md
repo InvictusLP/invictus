@@ -139,6 +139,7 @@ do not edit by hand. A requirement with no design document is met by its ADRs al
 | NFR-062 | ADRs only |
 | NFR-063 | [CS-012](components/CS-012-db.md) |
 | NFR-064 | [DI-008](interfaces/DI-008-observability.md) |
+| NFR-065 | ADRs only |
 | NFR-070 | [CS-003](components/CS-003-worker.md), [CS-008](components/CS-008-observability.md), [CS-014](components/CS-014-providers.md) |
 | NFR-071 | [CS-004](components/CS-004-indexer.md), [CS-010](components/CS-010-chains.md), [DI-002](interfaces/DI-002-rpc.md) |
 | NFR-072 | ADRs only |

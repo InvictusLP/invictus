@@ -1,3 +1,5 @@
+<!-- Saved as docs/design/components/CS-NNN-{name}.md; pnpm run check:traceability --write updates the matrix. -->
+
 # CS-NNN: {app or package}
 
 - Path: `{apps/… or packages/…}`

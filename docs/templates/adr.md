@@ -1,3 +1,5 @@
+<!-- Saved as docs/decisions/ADR-NNNN.md, the next free number, and added to the index there. -->
+
 # ADR-NNNN: {the decision, stated as a sentence}
 
 - Status: Proposed
@@ -13,5 +15,5 @@
 
 ## Consequences
 
-<What becomes easier and what becomes harder. "Supersedes ADR-NNNN" when it replaces one; that ADR's status then
-becomes "Superseded by ADR-NNNN".>
+{What becomes easier and what becomes harder. "Supersedes ADR-NNNN" when it replaces one; that ADR's status then
+becomes "Superseded by ADR-NNNN".}

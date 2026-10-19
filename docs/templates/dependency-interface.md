@@ -1,3 +1,5 @@
+<!-- Saved as docs/design/interfaces/DI-NNN-{name}.md; pnpm run check:traceability --write updates the matrix. -->
+
 # DI-NNN: {external service}
 
 - Status: {Planned, no code yet | In use}

@@ -10,6 +10,3 @@ leaves (ADR-0038).
 4. Verify the component that uses it works: its health check, and one call that needs the secret.
 5. Revoke the old secret at its provider.
 6. Update **Last rotated** in the inventory, by name only.
-
-A leaked secret is revoked at once, even before the new one is deployed, when its blast radius is worse than the
-outage.
