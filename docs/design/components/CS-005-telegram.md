@@ -3,7 +3,7 @@
 - Path: `apps/telegram`
 - Status: Planned, no code yet
 - Satisfies: FR-100, FR-101, FR-102, FR-103, FR-106, FR-107; NFR-030
-- Constrained by: ADR-0136, ADR-0149
+- Constrained by: ADR-0136, ADR-0149, ADR-0183
 
 ## Responsibility
 
@@ -12,7 +12,7 @@ A keyless client of the api for Telegram: commands, and deliveries pulled from t
 ## Interface
 
 - Commands: start, positions, wallet, settings, result, web, sessions, alerts and help.
-- Fetches pending deliveries from one api procedure and acknowledges each.
+- Fetches pending deliveries from `GET /v1/telegram/deliveries` and acknowledges each (ADR-0183).
 
 ## Depends on
 

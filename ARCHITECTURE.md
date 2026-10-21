@@ -148,10 +148,16 @@ flowchart LR
   api -->|snapshot and deltas per topic| ws([one WebSocket per tab])
 ```
 
-- Chains are indexed selectively through nine data paths (ADR-0091), refreshed by read temperature (ADR-0092). Each
-  EVM chain is followed by `newHeads` or a range poll (ADR-0093); Solana by a transaction stream (ADR-0096).
-- Reads go through one transport that plans, coalesces into Multicall, routes across provider tiers and breaks circuits
-  (ADR-0086, ADR-0087), pinned to a block and proven by its timestamp (ADR-0088).
+- Chains are indexed selectively through nine data paths (ADR-0091). Each EVM chain is followed by `newHeads` or a
+  range poll (ADR-0093); Solana by Triton's gRPC transaction stream (ADR-0182).
+- A pool's chain figures are read again only after it has an event, within a bound set by its activity: the next
+  block when busy, 15 s when active, 120 s when slow; attention decides what is pushed and when providers are asked
+  (ADR-0180).
+- Reads go through one transport that plans, coalesces into Multicall, routes across provider tiers (dRPC then
+  Alchemy on EVM, Triton then Helius on Solana) and breaks circuits (ADR-0182, ADR-0087), pinned to a block and proven
+  by its timestamp (ADR-0088).
+- What the chain carries is the record; providers fill only market cap, supply, security and logos, each with its
+  source (ADR-0177). USD candles are valued swap by swap at ingest (ADR-0178).
 - A tail writes its events, candles and stats with its cursor in one transaction (ADR-0094) and rolls back above the
   safe head on a reorg (ADR-0095). Raw events stay 30 days; candles of an hour or more stay (ADR-0097).
 - After each commit, the producer writes the topic's latest state to Redis and publishes the delta; every api process
@@ -161,28 +167,31 @@ flowchart LR
   routes (ADR-0105); every value carries its state (ADR-0024).
 - Live data reaches the browser as a snapshot and deltas per topic into its query cache (ADR-0128).
 
-The live update, the read path by tier, a chain's tail and an operation's states are traced step by step in
-[docs/design/data-flow.md](docs/design/data-flow.md).
+The live update, the read path by tier, the refresh by activity, a search, a chain's tail and an operation's states
+are traced step by step in [docs/design/data-flow.md](docs/design/data-flow.md).
+
+The api serves 53 routes over few resources, with options as parameters and every on-chain action as one operation
+(ADR-0183); a screen opens with at most three calls. They are listed in [docs/design/api.md](docs/design/api.md).
 
 ## An operation
 
 <!-- diagram: operation -->
 ```mermaid
-%% An operation from request to finality. ADR-0111 to ADR-0117.
+%% An operation from request to finality. ADR-0111 to ADR-0117, ADR-0179, ADR-0183.
 sequenceDiagram
   participant B as Browser
   participant A as api
   participant P as Privy wallet
   participant C as Chain
-  B->>A: request (kind, inputs, idempotency key)
+  B->>A: POST /v1/operations (kind, inputs, idempotency key)
   A->>A: create the operation id, reserve chain, address and nonce (ADR-0114, ADR-0117)
   A->>A: build, decode, validate, simulate from fresh state (ADR-0112)
   A-->>B: review: amounts, fees, gas, route, private or public
   B->>P: one confirmation, then sign each transaction (ADR-0111)
   P-->>B: signed bytes
-  B->>A: signed bytes
+  B->>A: POST /v1/operations/{id}/confirm with the signed bytes
   A->>A: store the bytes and hash before the first broadcast (ADR-0117)
-  A->>C: fan out, privately where possible (ADR-0116)
+  A->>C: fan out the same bytes, privately where possible (ADR-0179)
   A->>C: follow status by the chain's finality signals (ADR-0113)
   A-->>B: status over the WebSocket
 ```
@@ -198,7 +207,7 @@ recorded full cycle (ADR-0118).
 | Internet → Cloudflare → origin | WAF, Turnstile, rate limits, authenticated origin pulls, port 443 from Cloudflare only (ADR-0033, ADR-0040) |
 | Browser → api | Privy JWT on every request, CORS and Origin checks, strict schemas, step-up for sensitive actions (ADR-0029, ADR-0165, ADR-0034, ADR-0035) |
 | api → database | A role per component and row-level security (ADR-0037) |
-| Server → RPC and third parties | The transport's tiers and probes; the guarded fetch for any URL INVICTUS does not control (ADR-0036, ADR-0086) |
+| Server → RPC and third parties | The transport's tiers and probes; the guarded fetch for any URL INVICTUS does not control (ADR-0036, ADR-0182) |
 | Maintainer → server and admin app | Tailscale only, a passkey per action, audit log (ADR-0040, ADR-0081, ADR-0173) |
 
 <!-- diagram: trust-boundaries -->

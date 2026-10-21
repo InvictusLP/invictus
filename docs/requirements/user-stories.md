@@ -149,3 +149,15 @@ access. Implements FR-110, FR-115.
 - Given an action of the admin API, when I call it, then a fresh step-up is required and the action is written to the
   audit log.
 - Given a claim, when I enter a transaction hash that pays another amount, then it is not marked paid.
+
+## US-016 Follow and copy a trader
+
+As an LP, I want to find traders whose published results are real and copy them within limits I set, so that I can
+learn from and act on what works. Implements FR-117, FR-118.
+
+- Given a trader whose record counts a wallet they only watch, when the ranking is computed, then that wallet's results
+  are left out.
+- Given a copy limit of $500 per position and a trader who opens a $10,000 position, when I copy them, then my copy is
+  at most $500.
+- Given a price that moved beyond my limit since the trader acted, when the copy is decided, then it is skipped and I
+  see why.

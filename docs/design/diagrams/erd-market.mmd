@@ -1,73 +1,381 @@
-%% Schema market: state derived from onchain and providers; rebuilt from its sources. ADR-0097, ADR-0105, ADR-0159.
+%% Schema market: pairs, pools of every family, incentives, state, depth, list cards and windows, onchain positions; swaps, position events and candles are hypertables. ADR-0097, ADR-0101, ADR-0102.
 erDiagram
-  registry_pools ||--|| pool_state : latest
-  registry_pools ||--|| pool_liquidity : depth
-  registry_pools ||--o{ pool_windows : "one per timeframe"
-  registry_pools ||--o{ candles_short : "hypertable, 7 days"
-  registry_pools ||--o{ candles_long : "hypertable, kept"
-  registry_pools ||--o{ pool_stats_daily : "hypertable, kept"
-  registry_tokens ||--|| token_prices : "USD price"
-  pool_state {
-    bigint pool_id PK
-    bigint block_number
-    uint256 sqrt_price
-    integer tick
-    integer active_bin_id
-    uint256 liquidity
-    uint256 reserve0
-    uint256 reserve1
-    bigint revision
+  pools ||--o{ candle_coverage : "pool_id"
+  pools ||--o{ candles_htf : "pool_id"
+  pools ||--o{ candles_ltf : "pool_id"
+  network_chains |o--o{ directory_counts : "chain_no"
+  pools ||--o{ incentives : "pool_id"
+  asset_tokens |o--o{ incentives : "reward_token_id"
+  limit_orders ||--o{ limit_order_levels : "limit_order_id"
+  asset_tokens ||--o{ limit_orders : "buy_token_id, chain_no"
+  asset_tokens ||--o{ limit_orders : "sell_token_id, chain_no"
+  pools ||--o{ limit_orders : "pool_id, chain_no, variant_id"
+  pairs ||--o{ orientation_changes : "pair_id"
+  asset_tokens ||--o{ pairs : "token_b_id, chain_no"
+  asset_tokens ||--o{ pairs : "token_a_id, chain_no"
+  pools ||--o| pool_cards : "pool_id"
+  pools ||--o{ pool_days : "pool_id"
+  pools ||--o| pool_depth : "pool_id"
+  pools ||--o| pool_state : "pool_id"
+  pools ||--o{ pool_windows : "pool_id"
+  pairs ||--o{ pools : "pair_id"
+  asset_tokens ||--o{ pools : "token1_id, chain_no"
+  asset_tokens ||--o{ pools : "token0_id, chain_no"
+  dex_variants ||--o{ pools : "variant_id, family, pool_model"
+  dex_deployments ||--o{ pools : "deployment_id, chain_no, variant_id"
+  dex_hooks |o--o{ pools : "hook_id"
+  positions ||--o{ position_bins : "position_id"
+  positions ||--o{ position_days : "position_id"
+  pools |o--o{ position_events : "pool_id"
+  dex_deployments ||--o{ position_events : "deployment_id"
+  positions ||--o{ position_ranges : "position_id"
+  positions ||--o| position_values : "position_id"
+  pools ||--o{ positions : "pool_id, chain_no, variant_id"
+  incentives |o--o{ positions : "incentive_id"
+  dex_variants ||--o{ positions : "variant_id, position_model"
+  pools ||--o{ swaps : "pool_id"
+  candle_coverage {
+    bigint pool_id PK, FK
+    text resolution PK
+    timestamptz starts_at PK
+    timestamptz ends_at
+    text basis
   }
-  pool_liquidity {
-    bigint pool_id PK
-    bigint block_number
-    jsonb distribution "ticks or bins"
-    bigint revision
-  }
-  pool_windows {
-    bigint pool_id PK
-    text timeframe PK "5m to 1d"
-    smallint chain_no
-    numeric volume_usd
-    numeric fees_usd
-    integer price_change_bps
-    integer apr_bps
-    numeric tvl_usd
-    integer distinct_traders
-  }
-  candles_short {
-    bigint pool_id PK
-    text resolution PK "1s to 30m"
+  candles_htf {
+    bigint pool_id PK, FK
+    text resolution PK
     timestamptz bucket PK
+    text basis
+    text coverage
     numeric open
     numeric high
     numeric low
     numeric close
     uint256 volume0
     uint256 volume1
+    numeric volume_usd
+    numeric token0_usd_o "each swap valued in USD at its own moment"
+    numeric token0_usd_h
+    numeric token0_usd_l
+    numeric token0_usd_c
+    numeric token1_usd_o "so either side can be the base"
+    numeric token1_usd_h
+    numeric token1_usd_l
+    numeric token1_usd_c
+    text usd_coverage "swaps whose quote had a fresh USD price"
+    integer trades
   }
-  candles_long {
-    bigint pool_id PK
-    text resolution PK "1h, 4h, 1d"
+  candles_ltf {
+    bigint pool_id PK, FK
+    text resolution PK
     timestamptz bucket PK
+    text basis
+    text coverage
+    numeric open "token1 per token0, decimal-adjusted"
+    numeric high
+    numeric low
     numeric close
+    uint256 volume0
+    uint256 volume1
+    numeric volume_usd
+    numeric token0_usd_o "each swap valued in USD at its own moment"
+    numeric token0_usd_h
+    numeric token0_usd_l
+    numeric token0_usd_c
+    numeric token1_usd_o "so either side can be the base"
+    numeric token1_usd_h
+    numeric token1_usd_l
+    numeric token1_usd_c
+    text usd_coverage "swaps whose quote had a fresh USD price"
+    integer trades "a bucket with no trade has no row"
   }
-  pool_stats_daily {
-    bigint pool_id PK
-    date day PK
+  directory_counts {
+    smallint chain_no FK "NULL for all chains (FR-004)"
+    text tab
+    integer total
+    doc facets "per protocol, variant, launchpad and tag: how many pools"
+    timestamptz as_of
+  }
+  incentives {
+    bigint incentive_id PK
+    bigint pool_id FK
+    text kind
+    bytea incentive_ref "gauge address, farm pool id, reward account"
+    bigint reward_token_id FK
+    bool takes_fees "staked Slipstream earns no trading fees (research §4)"
+    timestamptz active_from
+    timestamptz active_until
+  }
+  limit_order_levels {
+    bigint limit_order_id PK, FK
+    integer level PK
+    uint256 amount "placed at this level, in the sell token"
+    uint256 unfilled
+  }
+  limit_orders {
+    bigint limit_order_id PK
+    smallint chain_no FK
+    smallint variant_id FK
+    bigint pool_id FK
+    bytea order_ref "order account, hook order id, or NFT id"
+    address owner
+    bigint sell_token_id FK
+    bigint buy_token_id FK
+    uint256 amount_placed "what was put in, in the sell token"
+    uint256 amount_unfilled "still waiting, in the sell token: counted in the portfolio"
+    uint256 amount_filled_out "received in the buy token, claimed or not"
+    uint256 amount_claimed
+    integer level_lower "the bins or ticks it rests on"
+    integer level_upper
+    text status
+    doc state
+    bigint opened_block
+    timestamptz opened_at
+    bigint closed_block
+    timestamptz closed_at
+    bigint block_number
+    bigint revision
+  }
+  orientation_changes {
+    bigint id PK
+    bigint pair_id FK
+    bigint old_quote_id
+    bigint new_quote_id
+    integer registry_version
+    timestamptz changed_at
+  }
+  pairs {
+    bigint pair_id PK
+    smallint chain_no FK
+    bigint token_a_id FK
+    bigint token_b_id FK
+    bigint quote_token_id "locked once; changed only through orientation_changes"
+    text reason
+    text confidence
+    integer registry_version
+    timestamptz decided_at
+  }
+  pool_cards {
+    bigint pool_id PK, FK
+    smallint chain_no
+    smallint protocol_id
+    smallint variant_id
+    bigint base_token_id
+    bigint quote_token_id
+    ppb fee_ppb
+    integer spacing "tick spacing or bin step"
+    smallint launchpad_id
+    bool has_hook
+    text_array tags
+    timestamptz pool_created_at
+    timestamptz token_created_at
+    numeric price_usd "NULL is unavailable, with its reason in gaps"
+    numeric market_cap_usd
+    numeric fdv_usd
+    numeric circulating_pct
+    numeric tvl_usd
+    numeric volume_1h_usd
+    numeric fee_apr_1d
+    text liquidity
+    timestamptz trading_starts_at "a pool not yet open is listed, never offered for deposit"
+    doc gaps "field: reason, for every NULL figure"
+    doc sources "field: provider and observed time, for figures not read from the chain (ADR-0177)"
+    timestamptz as_of
+  }
+  pool_days {
+    bigint pool_id PK, FK
+    timestamptz day PK
     numeric tvl_usd
     numeric volume_usd
     numeric fees_usd
+    numeric fee_apr
+    numeric volatility_pct "realized, from hourly prices (FR-026)"
+    numeric active_tvl_usd
+    numeric in_range_share "for range estimates (FR-027)"
   }
-  token_prices {
-    bigint token_id PK
-    numeric price_usd
-    text state "exact, stale, unavailable, disputed"
-    numeric circulating_supply
-    timestamptz observed_at
+  pool_depth {
+    bigint pool_id PK, FK
+    text grid
+    bigint block_number
+    jsonb points
+    bigint revision
   }
-  fx_rates {
-    text currency PK
-    numeric usd_rate
-    timestamptz observed_at
+  pool_state {
+    bigint pool_id PK, FK
+    bigint block_number
+    timestamptz block_time
+    uint256 reserve0 "every family: what the pool holds"
+    uint256 reserve1
+    uint256 sqrt_price "as the protocol stores it; Q format in the variant's traits"
+    integer tick
+    uint256 liquidity
+    integer active_bin_id
+    ppb fee_ppb "the fee now, for every fee kind"
+    doc extra "per family: fee growth, kLast, volatility accumulator, ..."
+    bigint revision
+  }
+  pool_windows {
+    bigint pool_id PK, FK
+    text timeframe PK
+    smallint chain_no "copied for filtering without a join"
+    numeric price_change_pct
+    numeric volume_usd "this window and the one before it"
+    numeric volume_prev_usd
+    numeric fees_usd
+    numeric fees_prev_usd
+    numeric tvl_usd
+    numeric tvl_prev_usd
+    numeric fee_apr
+    numeric fee_apr_prev
+    integer swaps
+    integer buys
+    numeric net_flow_usd
+    integer traders_low "distinct traders are a range (ADR-0103)"
+    integer traders_high
+    numeric volatility_pct "spread of the price over the window (FR-003, FR-026)"
+    numeric active_tvl_usd "liquidity within 2% of the price"
+    numeric trending_score "the Trending tab's order (FR-002)"
+    numeric[] trend
+    doc gaps
+    doc sources
+    bigint block_number
+    timestamptz as_of
+  }
+  pools {
+    bigint pool_id PK
+    smallint chain_no FK
+    smallint variant_id FK
+    text family FK "copied from the variant through the FK below"
+    text pool_model FK
+    integer deployment_id FK
+    bytea pool_ref "contract address, singleton pool id, or account"
+    bigint pair_id FK
+    bigint token0_id FK "the protocol's own order; native is the native token"
+    bigint token1_id FK
+    text fee_kind
+    ppb fee_ppb "fixed fee, or the base of the others; current fee is in pool_state"
+    integer tick_spacing
+    integer bin_step "basis points"
+    bigint hook_id FK
+    doc params "per variant: stable curve, fee split, fee scheduler, ..."
+    bigint created_block
+    timestamptz created_on_chain_at "pool age (FR-002)"
+    timestamptz trading_starts_at "activation by time (Meteora, launch pools); NULL when open from creati"
+    bigint trading_starts_block "activation by block or slot"
+    text status
+    text status_reason
+    timestamptz created_at
+  }
+  position_bins {
+    bigint position_id PK, FK
+    integer bin_id PK
+    uint256 shares
+  }
+  position_days {
+    bigint position_id PK, FK
+    timestamptz day PK
+    bigint block_number
+    uint256 amount0
+    uint256 amount1
+    uint256 fees0
+    uint256 fees1
+    numeric value_usd
+    numeric fees_usd
+    numeric in_range_share "of the day, from the pool's prices and the position's ranges"
+  }
+  position_events {
+    smallint chain_no PK
+    timestamptz block_time PK
+    bytes32 block_hash PK
+    hash tx_hash PK "the signature on Solana"
+    integer event_ordinal PK "within its transaction (ADR-0184)"
+    smallint seq PK "one row per bin of a bin event"
+    bigint block_number
+    integer tx_index "order in the block, as read"
+    integer event_index "order in the block, as read"
+    bigint pool_id FK "learnt after the first transfer when unknown"
+    integer deployment_id FK
+    bytea position_ref
+    text kind
+    integer range_lower
+    integer range_upper
+    integer bin_id
+    int256 liquidity_delta
+    uint256 amount0
+    uint256 amount1
+    address from_owner
+    address to_owner
+    smallint decoder_rev
+  }
+  position_ranges {
+    bigint position_id PK, FK
+    bigint from_block PK
+    integer range_lower "ticks or bin ids; NULL across every price"
+    integer range_upper
+    text cause
+    timestamptz at
+  }
+  position_values {
+    bigint position_id PK, FK
+    bigint block_number
+    uint256 amount0 "what a withdrawal would pay now"
+    uint256 amount1
+    uint256 fees0 "uncollected; NULL where fees accrue in reserves or bins"
+    uint256 fees1
+    doc rewards "per reward token: earned and unclaimed"
+    numeric value_usd
+    numeric fees_usd
+    text value_state
+    text method "simulation for hooks that return a delta"
+    bool in_range "NULL across every price"
+    doc gaps
+    timestamptz as_of
+    bigint revision
+  }
+  positions {
+    bigint position_id PK
+    smallint chain_no FK
+    smallint variant_id FK
+    text position_model FK "copied from the variant through the FK below"
+    bigint pool_id FK
+    bytea position_ref
+    address owner "who it belongs to, also while it is staked"
+    address operator "another address allowed to move its liquidity: a risk shown to the use"
+    timestamptz locked_until_at "no withdrawal before this time or block (Meteora lock point, DAMM v2 l"
+    bigint locked_until_block
+    text custody
+    bigint incentive_id FK
+    integer range_lower "ticks or bin ids; NULL across every price"
+    integer range_upper
+    uint256 liquidity "liquidity, or LP tokens held; NULL for bin shares"
+    doc state "per model: fee checkpoints, locked and vested parts, ..."
+    text status
+    bigint opened_block
+    timestamptz opened_at
+    bigint closed_block
+    timestamptz closed_at
+    bigint block_number "state as of this block"
+    bigint revision
+  }
+  swaps {
+    smallint chain_no PK
+    timestamptz block_time PK
+    bytes32 block_hash PK
+    hash tx_hash PK "the signature on Solana"
+    integer event_ordinal PK "within its transaction (ADR-0184)"
+    bigint block_number
+    integer tx_index "order in the block, as read"
+    integer event_index "order in the block, as read"
+    bigint pool_id FK
+    int256 amount0 "signed from the pool's view"
+    int256 amount1
+    uint256 sqrt_price "after the swap: tick and ranged"
+    integer tick
+    uint256 liquidity
+    integer active_bin_id
+    uint256 reserve0
+    uint256 reserve1
+    ppb fee_ppb "when the event carries it (v4, Infinity, Meteora)"
+    address sender "counts traders; never sent to a client"
+    smallint decoder_rev
   }

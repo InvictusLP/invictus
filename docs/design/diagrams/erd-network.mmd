@@ -1,0 +1,99 @@
+%% Schema network: the seven chains with finality, explorers, blocks, heads with gas, provider health, cursors, reorgs and upstream usage. ADR-0094, ADR-0095.
+erDiagram
+  chains ||--o{ blocks : "chain_no"
+  chains ||--o{ checkpoints : "chain_no"
+  chains ||--o{ day_blocks : "chain_no"
+  chains ||--o{ event_conflicts : "chain_no"
+  chains ||--o{ explorers : "chain_no"
+  chains ||--o| heads : "chain_no"
+  chains ||--o{ reorgs : "chain_no"
+  chains ||--o{ rpc_health : "chain_no"
+  chains |o--o{ rpc_usage : "chain_no"
+  blocks {
+    smallint chain_no PK, FK
+    bigint block_number PK "EVM height or Solana slot"
+    bytes32 block_hash
+    bytes32 parent_hash
+    timestamptz block_time
+  }
+  chains {
+    smallint chain_no PK
+    text caip2 UK
+    text slug UK
+    text vm
+    text name
+    smallint confirmations "what an operation waits for (FR-045)"
+    integer reorg_window "blocks or slots kept rewindable"
+    integer block_time_ms
+    doc traits "l1 fee, pending logs, receipts by block, ..."
+    bool enabled
+    timestamptz created_at
+  }
+  checkpoints {
+    smallint chain_no PK, FK
+    text dataset PK
+    text scope PK "'' for a chain, a pool account on Solana"
+    bigint cursor_block
+    hash cursor_hash
+    bigint revision
+    timestamptz updated_at
+  }
+  day_blocks {
+    smallint chain_no PK, FK
+    date day PK
+    bigint block_number
+  }
+  event_conflicts {
+    bigint conflict_id PK
+    smallint chain_no FK
+    text source
+    bigint block_number
+    integer tx_index
+    integer event_index
+    doc delivered
+    timestamptz detected_at
+  }
+  explorers {
+    smallint chain_no PK, FK
+    text name PK
+    smallint rank
+    text tx_url "pattern with {hash}; only checked patterns are used"
+    text address_url
+    timestamptz checked_at
+  }
+  heads {
+    smallint chain_no PK, FK
+    bigint latest_block "Solana: processed, confirmed, finalized"
+    bigint safe_block
+    bigint finalized_block
+    timestamptz latest_time
+    uint256 gas_price "base fee plus tip; lamports per CU on Solana"
+    numeric swap_gas_usd "an ordinary swap, for the status panel (FR-122)"
+    timestamptz updated_at
+  }
+  reorgs {
+    bigint reorg_id PK
+    smallint chain_no FK
+    bigint from_block
+    integer depth
+    bigint rows_removed
+    timestamptz detected_at
+  }
+  rpc_health {
+    smallint chain_no PK, FK
+    text provider PK
+    text name
+    integer latency_ms "NULL when the last check failed"
+    timestamptz checked_at
+  }
+  rpc_usage {
+    timestamptz bucket_start
+    smallint chain_no FK
+    text provider
+    text method
+    text purpose
+    bigint requests
+    bigint errors
+    bigint response_bytes
+    bigint compute_units
+  }
