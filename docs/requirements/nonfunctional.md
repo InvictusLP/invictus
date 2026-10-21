@@ -12,9 +12,10 @@ waits for a number only the owner can give; until then the stated default applie
 | NFR-002 | At the 75th percentile of real users: LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1 | ADR-0139 | PostHog web vitals; Playwright before release |
 | NFR-003 | Each route's first-load JavaScript stays within its recorded budget, which only falls | ADR-0139 | CI bundle check |
 | NFR-004 | A live update leaves the api within 500 ms of its ingestion, coalesced to at most ten deltas a second per topic and client | ADR-0158 | Load test; telemetry |
-| NFR-005 | Upstream calls per block depend on the distinct state read, not on the number of viewers: one viewer and 1,000 viewers of a pool cost the same RPC calls | ADR-0087, ADR-0092 | Load test with call counts (ADR-0090) |
+| NFR-005 | Upstream calls per block depend on the distinct state read, not on the number of viewers: one viewer and 1,000 viewers of a pool cost the same RPC calls | ADR-0087, ADR-0180 | Load test with call counts (ADR-0090) |
 | NFR-006 | The api and WebSockets hold twice the expected peak with the latencies above, and a 24-hour soak shows no leak. Expected peak: 1,000 concurrent users and 200 requests a second, accepted by the owner on 2026-10-19 | ADR-0077 | k6 load and soak tests before launch |
 | NFR-007 | Starting limits hold per user, IP and connection as configured (500 hot pools per chain, 120 public and 300 private requests a minute, 50 subscriptions per connection, export and alert caps) | ADR-0072 | Integration tests; telemetry |
+| NFR-008 | A screen opens with at most three api calls; everything after it arrives over the live connection | ADR-0183 | Browser tests counting requests per screen |
 
 ## Reliability
 
@@ -25,13 +26,14 @@ waits for a number only the owner can give; until then the stated default applie
 | NFR-012 | At most five minutes of user data is lost, and service returns within one hour | ADR-0073, ADR-0169 | Quarterly restore drill |
 | NFR-013 | A provider, Redis or Postgres failure degrades the product as designed and it recovers on its own | ADR-0058, ADR-0060, ADR-0077, ADR-0049, ADR-0050, ADR-0059 | Failure drills before launch |
 | NFR-014 | A deploy never interrupts the api or the web app, and a bad deploy returns to the previous digest | ADR-0071, ADR-0067 | Smoke tests after each deploy |
-| NFR-015 | A reorg, halt, restart or provider gap never loses or doubles an event | ADR-0094, ADR-0095, ADR-0089, ADR-0088 | Fork and fault-injection tests |
+| NFR-015 | A reorg, halt, restart or provider gap never loses or doubles an event | ADR-0094, ADR-0095, ADR-0089, ADR-0088, ADR-0175, ADR-0184 | Fork and fault-injection tests |
+| NFR-016 | A stored chain figure is never older than its pool's activity bound: the next block for a busy pool, 15 s for an active one, 120 s for a slow one; a pool without events is not read | ADR-0180 | Freshness metric per class; drift replay as in `2026-10-etl-e2e` |
 
 ## Functional correctness
 
 | ID | Requirement | Source | Verified by |
 | --- | --- | --- | --- |
-| NFR-020 | Amounts are exact integers end to end; no value that could not be read is shown as zero | ADR-0024, ADR-0054, ADR-0056 | Property tests; contract tests |
+| NFR-020 | Amounts are exact integers end to end; no value that could not be read is shown as zero | ADR-0024, ADR-0054, ADR-0056, ADR-0175 | Property tests; contract tests |
 | NFR-021 | Local position values and fees equal the contracts' within their rounding; drift is caught within an hour | ADR-0102, ADR-0100 | Golden vectors; hourly production check |
 | NFR-022 | A token's price is within the thresholds of its reference routes, or unavailable | ADR-0105 | Price tests against recorded routes |
 | NFR-023 | Every fee charged equals the fee in the confirmed review, to the last unit | ADR-0142 | Tests per fee class and tier |
@@ -84,7 +86,7 @@ waits for a number only the owner can give; until then the stated default applie
 | ID | Requirement | Source | Verified by |
 | --- | --- | --- | --- |
 | NFR-070 | Every upstream call is counted by chain, provider, method and path, and a cost regression alerts within a day | ADR-0090 | Daily cost job |
-| NFR-071 | Live tails of the six EVM chains cost about $3–5 a day at measured cadences; a chain nobody uses costs nothing | ADR-0093, ADR-0092 | Cost dashboard |
+| NFR-071 | Live tails of the six EVM chains cost about $3–5 a day at measured cadences; a chain nobody uses costs nothing | ADR-0093, ADR-0180 | Cost dashboard |
 | NFR-072 | Every paid service alerts at 50%, 80% and 100% of its monthly budget | ADR-0078 | Provider budget alerts |
 
 ## Constraints

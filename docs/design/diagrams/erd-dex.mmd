@@ -1,0 +1,55 @@
+%% Schema dex: protocols, variants by family, pool, position and fee model, deployments with their contracts by role, and hooks. ADR-0099, ADR-0100.
+erDiagram
+  deployments ||--o{ contracts : "deployment_id, vm"
+  variants ||--o{ deployments : "variant_id"
+  network_chains ||--o{ deployments : "chain_no, vm"
+  deployments ||--o{ hooks : "deployment_id"
+  protocols ||--o{ variants : "protocol_id"
+  contracts {
+    integer deployment_id PK, FK
+    text role PK
+    text vm FK
+    address address
+    bigint start_block "creation scans start here (ADR-0101)"
+    bytes32 expected_codehash
+    timestamptz checked_at
+  }
+  deployments {
+    integer deployment_id PK
+    smallint chain_no FK
+    text vm FK
+    smallint variant_id FK
+    text slug
+    text official_source
+    text status
+  }
+  hooks {
+    bigint hook_id PK
+    integer deployment_id FK
+    address address
+    integer permissions "v4: low bits of the address; Infinity: bitmap in parameters"
+    bool returns_delta "valued by simulation when true (research §10)"
+    text review
+    doc findings
+    timestamptz reviewed_at
+  }
+  protocols {
+    smallint protocol_id PK
+    text slug UK
+    text name
+    text website
+  }
+  variants {
+    smallint variant_id PK
+    smallint protocol_id FK
+    text slug
+    text vm
+    text family
+    text pool_model
+    text position_model
+    text fee_kind "the variant's default"
+    text fees_accrue
+    bool has_hooks
+    doc traits "price format, bin id origin, event source, quirks"
+    timestamptz proven_at "positions proven exact on a chain (ADR-0102)"
+  }

@@ -143,7 +143,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | --- | --- | --- |
 | [0084](ADR-0084.md) | Chains are named by CAIP-2 and enter only after their capability probe passes | Accepted |
 | [0085](ADR-0085.md) | viem reads EVM chains, @solana/kit with Codama decoders reads Solana; protocol SDKs only build transactions | Accepted |
-| [0086](ADR-0086.md) | Chain data is read over JSON-RPC from four provider tiers, in three separated channels | Accepted |
+| [0086](ADR-0086.md) | Chain data is read over JSON-RPC from four provider tiers, in three separated channels | Superseded by ADR-0182 |
 | [0087](ADR-0087.md) | One RPC transport plans, routes, breaks circuits and coalesces reads; only P0 calls are hedged | Accepted |
 | [0088](ADR-0088.md) | Reads at a past block are pinned by block hash, except on HyperEVM by number, and prove their block | Accepted |
 | [0089](ADR-0089.md) | A chain whose head stops is halted, not failed over, and its clocks stop with it | Accepted |
@@ -154,11 +154,11 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [0091](ADR-0091.md) | Chains are indexed selectively, through nine data paths, each with its RPC methods | Accepted |
-| [0092](ADR-0092.md) | Data is refreshed by read temperature; a chain's tail runs only while something on it is hot or warm | Accepted |
+| [0092](ADR-0092.md) | Data is refreshed by read temperature; a chain's tail runs only while something on it is hot or warm | Superseded by ADR-0180 |
 | [0093](ADR-0093.md) | Each EVM chain's head is followed at a cadence set by its block time | Accepted |
 | [0094](ADR-0094.md) | Each tail is our own code with one cursor, advanced by compare-and-swap, and one rule for every gap | Accepted |
 | [0095](ADR-0095.md) | Ingested data above the safe head is provisional and rolled back on a reorg | Accepted |
-| [0096](ADR-0096.md) | Solana pools with positions, viewers or top volume are followed by a transaction stream | Accepted |
+| [0096](ADR-0096.md) | Solana pools with positions, viewers or top volume are followed by a transaction stream | Superseded by ADR-0182 |
 | [0097](ADR-0097.md) | Candles are computed at ingest; raw events stay 30 days, sub-hour candles 7 days, longer ones for good | Accepted |
 | [0098](ADR-0098.md) | Wallet history comes from daily snapshots priced in the same call; closed-position replays are read once | Accepted |
 
@@ -193,7 +193,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0113](ADR-0113.md) | An operation's status follows its chain's own finality signals | Accepted |
 | [0114](ADR-0114.md) | The backend keeps its own nonce per chain and address | Accepted |
 | [0115](ADR-0115.md) | Network fees are estimated by each chain's own method, including L1 data | Accepted |
-| [0116](ADR-0116.md) | Signed transactions fan out to several endpoints, privately where the chain has a private path | Accepted |
+| [0116](ADR-0116.md) | Signed transactions fan out to several endpoints, privately where the chain has a private path | Superseded by ADR-0179 |
 | [0117](ADR-0117.md) | An operation is idempotent from signing to finality | Accepted |
 | [0118](ADR-0118.md) | An action on a chain and protocol is enabled only after a recorded full cycle | Accepted |
 
@@ -256,6 +256,7 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | --- | --- | --- |
 | [0142](ADR-0142.md) | INVICTUS charges a swap fee, a platform fee and a performance fee, each shown before confirmation | Accepted |
 | [0143](ADR-0143.md) | Rewards are six volume tiers, referral shares, points, quests and a pseudonymous leaderboard | Accepted |
+| [0176](ADR-0176.md) | Traders publish their record on purpose, and a copy runs only as the follower's own confirmed or automated action | Accepted |
 | [0144](ADR-0144.md) | Claims are payout records paid by a maintainer from the treasury, then proven on chain | Accepted |
 | [0145](ADR-0145.md) | The treasury and the fee address are multisig wallets held by the maintainers | Accepted |
 | [0146](ADR-0146.md) | Results come from a ledger, with deposits valued at their block and an exact split of the result | Accepted |
@@ -307,3 +308,18 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0172](ADR-0172.md) | Agent guidance lives in AGENTS.md, at the root and in every app and package; CLAUDE.md only imports it | Accepted |
 | [0173](ADR-0173.md) | Maintainers work only through an admin app on the tailnet, and are not user accounts | Accepted |
 | [0174](ADR-0174.md) | The workspace holds six apps and layered packages, with `ui` shared by web and admin | Accepted |
+
+## Data model
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0175](ADR-0175.md) | The schema is grouped by domain, owned per principal, and keeps foreign keys off hypertables | Accepted |
+| [0177](ADR-0177.md) | Every figure keeps its source and time; chain data is the record and providers fill what the chain lacks | Accepted |
+| [0178](ADR-0178.md) | USD candles are valued swap by swap at ingest, for both tokens, with their coverage | Accepted |
+| [0179](ADR-0179.md) | Signed transactions fan out with the same bytes; front-runnable ones go private, and on Robinhood to its sequencer | Accepted |
+| [0180](ADR-0180.md) | Chain figures refresh on their pool's events, within a wait bounded by the pool's activity | Accepted |
+| [0181](ADR-0181.md) | Discover ranks pools by stored scores: security gates, an organic score from chain data, and trending growth | Proposed |
+| [0182](ADR-0182.md) | Solana reads go to Triton One first and Helius second; the tiers and the Solana stream are otherwise unchanged | Accepted |
+| [0183](ADR-0183.md) | The api serves 53 routes over few resources; options are parameters and on-chain actions are one operation | Accepted |
+| [0184](ADR-0184.md) | An EVM event's identity and time do not depend on the endpoint that served it | Accepted |
+| [0185](ADR-0185.md) | A value read from a preconfirmation is `provisional` until its block is sealed | Accepted |

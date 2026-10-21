@@ -17,9 +17,13 @@ the milestone that needs it.
 
 | Gap | Affects | Resolution | Needed by |
 | --- | --- | --- | --- |
-| G-07 | ADR-0142, ADR-0143, ADR-0079 | Legal reading of the performance fee, cashback, points and the public ranking, the privacy review, and whether automation (ADR-0167) makes INVICTUS a custodian; until then they stay off | 1.0 |
-| G-08 | ADR-0107 third-party terms | Answers from the providers it names; a provider without one is not used. Privy's terms and acceptable use policy were read on 2026-10-19 (ADR-0165 to ADR-0168) | 1.0 |
-| G-10 | Chain questions parked on `stash/unresolved-decisions` | Measured one by one; each has a fail-closed rule in force. The Solana replay question is closed by ADR-0163 | before the action they gate |
+| G-07 | ADR-0142, ADR-0143, ADR-0079 | Legal reading of cashback, referral credit, points and the public ranking, the privacy review, and whether automation (ADR-0167) makes INVICTUS a custodian; until then they stay off | 1.0 |
+| G-08 | ADR-0107 third-party terms | Answers from the providers it names; a provider without one is not used. Privy's terms and acceptable use policy were read on 2026-10-19 (ADR-0165 to ADR-0168) On 2026-10-21 Relay, KyberSwap, Meteora and Raydium terms still did not load for an automated reader; the questions to send are in `invictus-research/2026-10-third-party-terms`, plus GoPlus's compute units per Token Security call. | 1.0 |
+| G-10 | Chain questions parked on `stash/unresolved-decisions` | Measured one by one; each has a fail-closed rule in force. The Solana replay question is closed by ADR-0163 On 2026-10-21 with funded test wallets: same-nonce replacement on Robinhood and each chain's drop deadline can now be measured (awaiting the owner's go for a few cents of fees); Multicall3 billing waits for dRPC's invoice, price thresholds for production data. | before the action they gate |
+| G-13 | ADR-0181, FR-002 | Weights, caps and thresholds of the organic and trending scores calibrated on recorded tail data and a labelled set of wash-traded and organic pools, then approved by the owner; until then Trending is not built | 0.2 |
+| G-14 | ADR-0107, ADR-0177 | The paid market-data plan, chosen from measured call volume (model: about 372,000 CoinGecko credits a month, which fits Analyst), and GoPlus's compute units per call; until then provider figures are unavailable Measured need fits CoinGecko Analyst ($129 a month, 500,000 credits; Basic at $35 is too small); GoPlus publishes plans (Free 150,000 CU, Test $199 for 6M) but not the units of a call, asked under G-08. | 1.0 |
+| G-15 | ADR-0182 | Triton One probed like every endpoint (latency, the shared gRPC stream, transaction version 1, archive answers against Helius) and a failover drill to Helius; Helius moves to Developer if the degraded mode is too slow Still no Triton token on 2026-10-21; the stream-less fallback was measured instead (Helius, then Alchemy's streaming host, slot to screen 243 ms p50). | before Solana opens (0.2) |
+| G-16 | ADR-0183, NFR-065 | `invictus-research/2026-10-etl-e2e` read back per route as the `api` role: every field of every route classed ok, stale, unavailable or missing; the 20 October run covered extraction and the provider comparison only On 2026-10-21 every read tier was timed end to end on seven chains (hot, warm, cold about 1 ms); the per-route field classification as the `api` role still needs a loader into the draft schema. | 0.1 |
 
 ## Resolved during the review
 
@@ -39,4 +43,7 @@ the milestone that needs it.
 | G-09 Privy facts | Read in Privy's documentation: access tokens last an hour, refresh tokens 30 days by default and configurable, multi-factor by passkey, authenticator app or SMS with a 15-minute default window, import takes the key in the app's page (ADR-0165, ADR-0166). Still checked in a sandbox: whether the refresh lifetime slides, the shortest window, import per family |
 | G-11 lost queue | ADR-0169: rebuilt from Postgres |
 | G-12 `wallets` wording | ADR-0170 restated ADR-0005; ADR-0174 holds the layout now |
+| Refresh by read temperature alone polled pools that had not changed | ADR-0180: chain figures follow their pool's events within a bound set by its activity, measured on 3,799 pools (NFR-016) |
+| 67 routes mapped from the screens and requirements | ADR-0183: 53 routes on the pattern of Meteora, Krystal and LP Agent; three calls at most per screen (NFR-008) |
+| Solana's primary cost $49 a month | ADR-0182: Triton One first on a $125 deposit for 12 months, Helius second |
 | Privy's acceptable use policy | ADR-0168: sanctioned places blocked, sanctioned addresses refused |

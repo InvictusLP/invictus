@@ -2,7 +2,7 @@
 
 - Status: Planned, no code yet
 - Satisfies: FR-001, FR-008, FR-009, FR-010, FR-093; NFR-013
-- Constrained by: ADR-0107, ADR-0109, ADR-0164
+- Constrained by: ADR-0107, ADR-0109, ADR-0164, ADR-0177
 
 ## Purpose
 
@@ -19,8 +19,9 @@ Token and pool addresses; no user data.
 
 ## Risks and constraints
 
-Each used within its terms, with its attribution; a value carries its provider's maximum age. Market data never decides
-a token's tier alone.
+Each used within its terms, with its attribution; a value carries its provider's maximum age and is recorded with its
+source (ADR-0177). Market data never decides a token's tier alone. The paid plan is open (G-14); the model needs about
+372,000 CoinGecko credits a month.
 
 ## Replacing it
 

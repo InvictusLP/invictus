@@ -1,0 +1,28 @@
+%% Schema compliance: sanctioned addresses, screenings and suspensions. ADR-0168.
+erDiagram
+  admin_maintainers |o--o{ suspensions : "decided_by"
+  account_principals ||--o{ suspensions : "principal_id"
+  sanctioned_addresses {
+    text vm PK
+    address address PK
+    text list_entry
+    date listed_at
+    timestamptz refreshed_at
+  }
+  screenings {
+    uuid id PK
+    text vm
+    address address
+    text purpose
+    bool matched
+    timestamptz checked_at
+  }
+  suspensions {
+    uuid id PK
+    uuid principal_id FK
+    text reason
+    timestamptz opened_at
+    text decision
+    uuid decided_by FK
+    timestamptz decided_at
+  }
