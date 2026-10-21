@@ -6,6 +6,7 @@ decisions themselves are ADRs in [docs/decisions](../decisions/README.md); nothi
 | Document | Holds |
 | --- | --- |
 | [data-flow.md](data-flow.md) | A live update, a read by tier, a refresh by activity, a search, a chain's tail and an operation, step by step |
+| [pipeline.md](pipeline.md) | A figure's path from a chain to a screen: stages, data paths and every figure's lineage |
 | [api.md](api.md) | The api's routes with their parameters, the calls per screen and a comparison with published LP APIs (ADR-0183) |
 | [data-model.md](data-model.md) | Schemas, tables, roles, row-level security, retention and erasure (ADR-0175) |
 | [components/](components) | One spec per app and package: responsibility, interface, invariants (ADR-0161) |
@@ -68,6 +69,8 @@ decisions themselves are ADRs in [docs/decisions](../decisions/README.md); nothi
 | [erd-admin](diagrams/erd-admin.mmd) | Schema `admin`: Maintainers, passkeys, sessions | data-model.md |
 | [erd-system](diagrams/erd-system.mmd) | Schema `system`: Outbox, idempotency keys, webhooks, contract checks, settings | data-model.md |
 | [erd-audit](diagrams/erd-audit.mmd) | Schema `audit`: Hash-chained log, erasures | data-model.md |
+| [pipeline](diagrams/pipeline.mmd) | The pipeline by stage: extract, transform, load, serve, render | pipeline.md |
+| [delivery-plan](diagrams/delivery-plan.mmd) | The work packages of the first slice and their order | docs/plan/README.md |
 | [delivery](diagrams/delivery.mmd) | How a change reaches `main` | CONTRIBUTING.md |
 
 To change a diagram, edit its `.mmd` file, run `pnpm run sync:diagrams`, then `pnpm run check:diagrams`.
