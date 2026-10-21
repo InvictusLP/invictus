@@ -50,6 +50,14 @@ Residual: a Cloudflare outage takes the product down; accepted at one-server sca
 | E | A trader baits copiers into a thin pool or a trap token, then sells into their copies | A copy is skipped when the price moved past the follower's limit or the token fails the checks of ADR-0110; copies stay within the follower's caps and filters (ADR-0176) |
 | E | Copies trigger copies in a loop | A trader action that was itself a copy is never copied (ADR-0176) |
 | I | A published record reveals the trader's wallets | Opt-in with a consent that says so; shown by alias or public id; a display delay the trader sets (ADR-0176) |
+| T | A provider's route carries a fee recipient or amount other than the one asked | The router call is decoded and the simulation must show exactly the reviewed fee to the configured fee address; otherwise the route is dropped (ADR-0112, ADR-0186) |
+| T | The provider's own fee grows after the quote, so the user pays more than the rate | The ask is recomputed from the built route's reported fee; a route whose fee is above the rate is not offered (ADR-0186) |
+| E | The automation signer sends more than its share of collected fees to the fee address | The policy allows only the fee address and caps per transaction and day; daily reconciliation checks each automation charge against its collect (ADR-0167, ADR-0186) |
+| R | A fee is charged with no record, or recorded without being paid | Charges matched to transfers into the fee addresses by transaction hash, reconciled daily to the last unit; a difference stops reward credit (ADR-0186) |
+| S | A user refers their own account or wallets to collect referral credit | A code is refused for the same account, a linked wallet or a funding wallet; clusters flagged; cashback is below the fee it comes from (ADR-0143, ADR-0186) |
+| E | A claim is paid twice or to the wrong address | One payout per claim, only to the claimant's own wallet; marked paid only when the on-chain recipient, asset and amount match (ADR-0144, ADR-0187) |
+| E | The payout wallet's server signer is stolen | Its policy allows only USDC transfers under a daily cap, and it holds about a week of claims; revenue stays on the 1-of-1 fee address held by a hardware wallet (ADR-0187) |
+| D | The fee address's single hardware wallet is lost | Its backup is kept apart; weekly sweeps keep unswept fees small; the threshold rises to 2-of-3 when the owner decides (ADR-0187) |
 
 Residual: a compromised page script can still ask for a signature the user confirms (ADR-0133); review popups stay on
 by default. Followers carry the market risk of the traders they copy; the risk notice says so.
@@ -86,7 +94,7 @@ by default. Followers carry the market risk of the traders they copy; the risk n
 | --- | --- | --- |
 | S | A maintainer account is taken over | Multi-factor before the role is active; step-up per action (ADR-0165) |
 | E | Direct access to the server | Tailscale and keys only, no public SSH, no root login (ADR-0040) |
-| T | One person moves treasury funds | 2-of-3 multisigs (ADR-0145); claims proven on chain (ADR-0144) |
+| T | One person moves treasury funds | The fee address is 1-of-1 on the owner's hardware wallet until the owner raises it to 2-of-3 (ADR-0187); the payout wallet can send only USDC under a daily cap; claims proven on chain (ADR-0144) |
 
 ## Telegram
 

@@ -1,4 +1,4 @@
-%% Schema reward: versioned programs, referral overrides, totals, entries, referrals, quests, claims and the leaderboard. ADR-0143, ADR-0144.
+%% Schema reward: versioned programs, referral overrides, totals, entries, referrals, quests, claims and the leaderboard. ADR-0143, ADR-0144, ADR-0187.
 erDiagram
   admin_maintainers |o--o{ claims : "paid_by"
   account_wallets ||--o{ claims : "recipient_wallet_id, principal_id"
@@ -27,7 +27,7 @@ erDiagram
     uuid recipient_wallet_id FK
     text status
     hash tx_hash
-    uuid paid_by FK
+    uuid paid_by FK "a maintainer for a payment by hand; NULL when the worker paid it (ADR-0187)"
     timestamptz requested_at
     timestamptz paid_at
   }

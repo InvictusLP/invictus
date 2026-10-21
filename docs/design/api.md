@@ -82,7 +82,7 @@ A `min_organic` filter on `GET /v1/pools` follows ADR-0181 when it is accepted.
 | `PATCH, DELETE /v1/me/alerts/{id}` | Changes, mutes, deletes | FR-103 | 0.5 |
 | `GET, PATCH /v1/me/inbox` | Notifications and digests; marks them read | FR-103 | 0.5 |
 | `GET /v1/me/rewards` | Tiers, points, quests, referrals, claims | FR-111 to FR-113 | 1.0 |
-| `POST /v1/me/rewards/claims` | Asks for a payout of claimable credit; paid by a maintainer, then proven on chain (ADR-0144) | FR-111, FR-112 | 1.0 |
+| `POST /v1/me/rewards/claims` | Asks for a payout of claimable credit; paid automatically from the payout wallet, then proven on chain (ADR-0144, ADR-0187) | FR-111, FR-112 | 1.0 |
 | `PUT, DELETE /v1/me/follows/{trader}` | Follows or stops following, with the copy settings | FR-118 | 1.2 |
 
 ### Automation, from 1.1

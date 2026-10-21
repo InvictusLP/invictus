@@ -450,6 +450,8 @@ erDiagram
     smallint launchpad_id FK
     text trust_tier
     text tier_reason
+    text fee_category "swap fee category, ADR-0186"
+    timestamptz fee_category_at
     doc traits "Token-2022 extensions, transfer fee schedule, ui multiplier"
     bigint created_block
     timestamptz created_on_chain_at "token age (FR-002)"
@@ -1311,7 +1313,14 @@ erDiagram
     bps rate_bps "the rate applied, copied from the schedule"
     timestamptz schedule_from "which fee schedule it came from"
     text route
+    text category "pegged, high, mid, low, micro or fresh; frozen at review (ADR-0186)"
+    text provider
+    bps provider_fee_bps "the provider's own fee, inside the rate"
+    bps asked_bps "what INVICTUS asked the provider for: rate minus provider fee"
+    text collection "integrator, batched_transfer, fee_step or automation"
+    hash tx_hash
     timestamptz charged_at "NULL until its step is confirmed"
+    timestamptz declined_at "a linked wallet declined the fee step"
   }
   fee_exemptions {
     uuid id PK
@@ -1483,7 +1492,7 @@ erDiagram
 
 <!-- diagram: erd-reward -->
 ```mermaid
-%% Schema reward: versioned programs, referral overrides, totals, entries, referrals, quests, claims and the leaderboard. ADR-0143, ADR-0144.
+%% Schema reward: versioned programs, referral overrides, totals, entries, referrals, quests, claims and the leaderboard. ADR-0143, ADR-0144, ADR-0187.
 erDiagram
   admin_maintainers |o--o{ claims : "paid_by"
   account_wallets ||--o{ claims : "recipient_wallet_id, principal_id"
@@ -1512,7 +1521,7 @@ erDiagram
     uuid recipient_wallet_id FK
     text status
     hash tx_hash
-    uuid paid_by FK
+    uuid paid_by FK "a maintainer for a payment by hand; NULL when the worker paid it (ADR-0187)"
     timestamptz requested_at
     timestamptz paid_at
   }
@@ -1601,7 +1610,8 @@ erDiagram
 ```
 
 - `programs` holds tiers, referral steps, point rules and the claim minimum as one document, as the Rewards page reads
-  it.
+  it; fee rates are in `execution.fee_schedules` ([fees](fees.md)).
+- `treasury_addresses` holds each chain's payout wallet, which the worker pays claims from (ADR-0187).
 - Totals and ranks are stored, never summed per request.
 
 ## social

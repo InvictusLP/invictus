@@ -129,8 +129,8 @@ Implements FR-111, FR-112, FR-113.
 
 - Given fees I paid, when my lifetime volume crosses a tier, then the lower swap fee and higher cashback apply to my
   next review.
-- Given claimable credit of at least $25, when I claim, then a payout record is created and shows paid only after the
-  treasury's transaction is proven on chain.
+- Given claimable credit of at least $10, when I claim, then it is paid from the payout wallet and shows paid only after
+  that transaction is proven on chain (ADR-0187).
 
 ## US-014 Control my personal data
 
