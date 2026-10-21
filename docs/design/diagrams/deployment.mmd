@@ -8,7 +8,7 @@ flowchart LR
   approve -->|deploy workflow over Tailscale and SSH| droplet
   subgraph droplet[Droplet]
     registry[(Registry)] --> migrate[migrate role, to completion]
-    migrate --> bg[api and web blue-green; worker, indexer, telegram restart]
+    migrate --> bg[api and web blue-green; worker, indexer, telegram, admin restart]
     bg --> smoke{Health and smoke tests pass?}
   end
   build -->|push by digest| registry

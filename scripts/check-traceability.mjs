@@ -3,7 +3,7 @@
 // that does not exist. `--print` lists, for each ADR, the requirements it serves.
 // ADR-0161: component specs and dependency interfaces trace to requirements and ADRs. Fails when a document's header is
 // malformed or missing a field, names an id that does not exist or an ADR that is superseded or only proposed, when an
-// app or package of ADR-0170 has no spec, when a functional requirement in scope has no component, when one still
+// app or package of ADR-0174 has no spec, when a functional requirement in scope has no component, when one still
 // awaiting its decision is given one, or when docs/design/traceability.md differs; `--write` rewrites it.
 // ADR-0172: an app or package that exists has an AGENTS.md, and a CLAUDE.md that only imports it.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -85,9 +85,9 @@ for (const kind of ['components', 'interfaces']) {
     design.push({ id, name, path, file: `${kind}/${file}`, satisfies, constrained });
   }
 }
-// Every app and package that ADR-0170 lists, except the shared TypeScript configuration, has a spec.
+// Every app and package that ADR-0174 lists, except the shared TypeScript configuration, has a spec.
 let area = '';
-for (const line of readFileSync(`${dir}/ADR-0170.md`, 'utf8').split('\n')) {
+for (const line of readFileSync(`${dir}/ADR-0174.md`, 'utf8').split('\n')) {
   if (/^(apps|packages)\/$/.test(line)) area = line.slice(0, -1);
   const folder = /^ {2}([a-z-]+)\/ /.exec(line)?.[1];
   if (area && folder && !design.some((doc) => doc.path === `${area}/${folder}`)) {

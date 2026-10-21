@@ -14,7 +14,7 @@ pnpm --filter @invictus/{name} check-types
 
 ## Boundaries
 
-- Imports: {the workspace packages it may use, from ADR-0170}.
+- Imports: {the workspace packages it may use, from ADR-0174}.
 - Imported by: {who uses it}.
 
 ## Rules here

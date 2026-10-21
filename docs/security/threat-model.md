@@ -28,7 +28,7 @@ Residual: a Cloudflare outage takes the product down; accepted at one-server sca
 | I | One user reads another's data | Authorization on the server and row-level security (ADR-0037) |
 | I | Third-party text runs as markup | Untrusted text is never rendered as HTML; names are normalized and lookalikes flagged (ADR-0035) |
 | D | Expensive requests exhaust the api | Limits per user, keyset pagination, load shedding (ADR-0055, ADR-0060, ADR-0072) |
-| E | A user reaches maintainer actions | Two roles checked on the server; maintainer actions need step-up (ADR-0031, ADR-0148) |
+| E | A user reaches maintainer actions | The api has none: they live in the admin app, on the tailnet only, behind a tailnet identity, a passkey per action and the audit log (ADR-0173) |
 
 ## Transactions and signing
 

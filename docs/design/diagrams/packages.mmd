@@ -1,4 +1,4 @@
-%% Workspace layers and the import rules dependency-cruiser enforces. ADR-0170, ADR-0011.
+%% Workspace layers and the import rules dependency-cruiser enforces. ADR-0174, ADR-0011.
 flowchart BT
   subgraph base[Base: imports nothing from the workspace]
     core[core: math, units, identity]
@@ -7,6 +7,7 @@ flowchart BT
     config[config]
     observability[observability]
     contracts[contracts: wire schemas]
+    ui[ui: components shared by web and admin]
   end
   subgraph domain[Domain]
     chains[chains: RPC transport]
@@ -25,11 +26,15 @@ flowchart BT
     worker[worker]
     indexer[indexer]
     telegram[telegram]
+    admin[admin: tailnet only]
   end
   beside --> base
   domain --> beside
   signing --> beside
-  web -->|only contracts and core| contracts
+  web -->|only contracts, core and ui| contracts
+  web --> ui
+  admin --> ui
+  admin -->|db and data, never transactions| db
   api -->|the only importer of wallets| wallets
   api --> domain
   worker --> domain

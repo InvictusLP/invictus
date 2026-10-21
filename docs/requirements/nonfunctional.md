@@ -43,7 +43,7 @@ waits for a number only the owner can give; until then the stated default applie
 | --- | --- | --- | --- |
 | NFR-030 | INVICTUS stores no user key and signs nothing without the user's confirmation | ADR-0026, ADR-0111, ADR-0133, ADR-0145 | Review of every signing path (ADR-0171) |
 | NFR-031 | Every transaction is decoded, checked and simulated before confirmation; exact approvals only | ADR-0112 | Tests per operation kind |
-| NFR-032 | Sessions are verified on every request and end after seven idle days; sensitive actions need a fresh step-up | ADR-0029, ADR-0165, ADR-0031 | Auth tests |
+| NFR-032 | Sessions are verified on every request and end after seven idle days; sensitive actions need a fresh step-up | ADR-0029, ADR-0165, ADR-0173 | Auth tests |
 | NFR-033 | Public endpoints sit behind Cloudflare with WAF, rate limits and strict headers; the origin accepts only Cloudflare | ADR-0033, ADR-0034, ADR-0040, ADR-0035, ADR-0037, ADR-0039, ADR-0041, ADR-0081, ADR-0082 | External scan before launch |
 | NFR-034 | No high or critical advisory ships; no disallowed license is installed | ADR-0013, ADR-0015 | CI audit, license check, Trivy |
 | NFR-035 | Secrets are rotated at least every 90 days and never committed | ADR-0021, ADR-0038 | gitleaks; secrets inventory |
@@ -93,4 +93,4 @@ waits for a number only the owner can give; until then the stated default applie
 | --- | --- | --- | --- |
 | NFR-080 | The code is proprietary and built from the research in its own repository | ADR-0001, ADR-0002, ADR-0003 | Review |
 | NFR-081 | Every change follows the repository's process: pinned toolchain, one linter and formatter, Markdown and link checks, supply-chain settings, Conventional Commits, hooks, CI on affected packages, squash merges, kept requirements and lessons | ADR-0004, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0012, ADR-0014, ADR-0017, ADR-0172, ADR-0020, ADR-0022, ADR-0023, ADR-0151, ADR-0157, ADR-0160, ADR-0161 | CI and branch protection |
-| NFR-082 | The system is built on the decided stack: TypeScript on Node 24 with Fastify and oRPC contracts, viem and `@solana/kit` with Codama, and a Next.js web app moved in from `invictus-web` with Tailwind, TanStack Query, forms on `contracts`, and browser signing only | ADR-0170, ADR-0042, ADR-0044, ADR-0045, ADR-0085, ADR-0120, ADR-0121, ADR-0124, ADR-0127, ADR-0130, ADR-0141 | Review; dependency-cruiser |
+| NFR-082 | The system is built on the decided stack: TypeScript on Node 24 with Fastify and oRPC contracts, viem and `@solana/kit` with Codama, and a Next.js web app moved in from `invictus-web` with Tailwind, TanStack Query, forms on `contracts`, and browser signing only | ADR-0174, ADR-0042, ADR-0044, ADR-0045, ADR-0085, ADR-0120, ADR-0121, ADR-0124, ADR-0127, ADR-0130, ADR-0141 | Review; dependency-cruiser |

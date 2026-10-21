@@ -1,7 +1,7 @@
 # User stories
 
 The journeys a release must carry end to end, each with acceptance criteria that tests name (ADR-0151). "LP" is the
-professional liquidity provider of [functional.md](functional.md); "maintainer" is the role of ADR-0031.
+professional liquidity provider of [functional.md](functional.md); "maintainer" is defined in ADR-0173.
 
 ## US-001 Find pools worth providing to
 

@@ -38,5 +38,5 @@ the milestone that needs it.
 | G-06 media retention | ADR-0163 replaces uploaded media with replays drawn in the browser; nothing is stored |
 | G-09 Privy facts | Read in Privy's documentation: access tokens last an hour, refresh tokens 30 days by default and configurable, multi-factor by passkey, authenticator app or SMS with a 15-minute default window, import takes the key in the app's page (ADR-0165, ADR-0166). Still checked in a sandbox: whether the refresh lifetime slides, the shortest window, import per family |
 | G-11 lost queue | ADR-0169: rebuilt from Postgres |
-| G-12 `wallets` wording | ADR-0170 restates ADR-0005 |
+| G-12 `wallets` wording | ADR-0170 restated ADR-0005; ADR-0174 holds the layout now |
 | Privy's acceptable use policy | ADR-0168: sanctioned places blocked, sanctioned addresses refused |
