@@ -58,7 +58,7 @@ Every action here is complex (ADR-0152) and needs the owner's approval (ADR-0171
 | FR-049 | Review and revoke token approvals | 0.4 | ADR-0112 |
 | FR-050 | No double sends; an unclear outcome is resolved by reading the chain | 0.1 | ADR-0113, ADR-0117 |
 | FR-051 | Swap and liquidity actions are sent privately where the chain has a private path | 0.1 | ADR-0179 |
-| FR-052 | Swap, platform and performance fees, shown in the review and charged once; none on a failed action; per-user exemption | 1.0 | ADR-0142 |
+| FR-052 | Swap, platform and automation fees, shown in the review and charged once; none on a failed action; per-user exemption | 1.0 | ADR-0142, ADR-0186 |
 | FR-053 | An action not yet proven on its chain and protocol is shown disabled with the reason | 0.1 | ADR-0118 |
 | FR-054 | Automation by rule: rebalancing, fee compounding, exit rules, bin reshaping, fee collection, through a signer the user approves and can remove | 1.1 | ADR-0167 *(off until its legal review, G-07)*, ADR-0183 |
 | FR-055 | Protocol incentives: stake, unstake, claim rewards | 1.6 | — |
@@ -123,8 +123,8 @@ Every action here is complex (ADR-0152) and needs the owner's approval (ADR-0171
 | ID | Requirement | M | Decided by |
 | --- | --- | --- | --- |
 | FR-110 | Access gate: invitations, allowlist and bans through the admin API | 1.0 | ADR-0068, ADR-0173 |
-| FR-111 | Referral code (also the handle), attaching a referrer, referral credit and its claim | 1.0 | ADR-0143, ADR-0144 |
-| FR-112 | Reward tiers with their fee benefits and cashback, and claims of cashback | 1.0 | ADR-0143, ADR-0144, ADR-0183 |
+| FR-111 | Referral code (also the handle), attaching a referrer, referral credit and its claim | 1.0 | ADR-0143, ADR-0144, ADR-0187 |
+| FR-112 | Reward tiers with their fee benefits and cashback, and claims of cashback | 1.0 | ADR-0143, ADR-0144, ADR-0183, ADR-0187 |
 | FR-113 | Points, quests and a pseudonymous leaderboard with an opt-out | 1.0 | ADR-0143 *(after legal advice)* |
 | FR-114 | Terms, risk notice, privacy policy and help | 1.0 | ADR-0079 |
 | FR-115 | Maintainers manage fee settings, exemptions, claims and token lists through the admin API | 1.0 | ADR-0144, ADR-0173 |

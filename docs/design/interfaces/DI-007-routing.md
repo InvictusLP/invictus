@@ -14,7 +14,9 @@ LI.FI on a commercial plan; Across.
 
 ## Data exchanged
 
-The user's address in each request, as LI.FI requires; amounts and tokens.
+The user's address in each request, as LI.FI requires; amounts and tokens. Every provider that takes a free-text app
+name gets `invictus`, set once in config: KyberSwap `x-client-id`, LI.FI `integrator`, Velora `partner`, Relay
+`referrer` (owner, 2026-10-22; `invictus-research/2026-10-third-party-endpoints`).
 
 ## Risks and constraints
 
