@@ -8,6 +8,7 @@ decisions themselves are ADRs in [docs/decisions](../decisions/README.md); nothi
 | [data-flow.md](data-flow.md) | A live update, a read by tier, a refresh by activity, a search, a chain's tail and an operation, step by step |
 | [pipeline.md](pipeline.md) | A figure's path from a chain to a screen: stages, data paths and every figure's lineage |
 | [api.md](api.md) | The api's routes with their parameters, the calls per screen and a comparison with published LP APIs (ADR-0183) |
+| [fees.md](fees.md) | How ADR-0186's fees are taken on chain, checked, recorded and paid out as rewards |
 | [data-model.md](data-model.md) | Schemas, tables, roles, row-level security, retention and erasure (ADR-0175) |
 | [components/](components) | One spec per app and package: responsibility, interface, invariants (ADR-0161) |
 | [interfaces/](interfaces) | One document per external service: what is used, data exchanged, risks (ADR-0161) |

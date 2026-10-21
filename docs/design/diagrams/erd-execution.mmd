@@ -126,7 +126,14 @@ erDiagram
     bps rate_bps "the rate applied, copied from the schedule"
     timestamptz schedule_from "which fee schedule it came from"
     text route
+    text category "pegged, high, mid, low, micro or fresh; frozen at review (ADR-0186)"
+    text provider
+    bps provider_fee_bps "the provider's own fee, inside the rate"
+    bps asked_bps "what INVICTUS asked the provider for: rate minus provider fee"
+    text collection "integrator, batched_transfer, fee_step or automation"
+    hash tx_hash
     timestamptz charged_at "NULL until its step is confirmed"
+    timestamptz declined_at "a linked wallet declined the fee step"
   }
   fee_exemptions {
     uuid id PK

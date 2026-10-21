@@ -94,6 +94,8 @@ erDiagram
     smallint launchpad_id FK
     text trust_tier
     text tier_reason
+    text fee_category "swap fee category, ADR-0186"
+    timestamptz fee_category_at
     doc traits "Token-2022 extensions, transfer fee schedule, ui multiplier"
     bigint created_block
     timestamptz created_on_chain_at "token age (FR-002)"

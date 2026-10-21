@@ -1,0 +1,29 @@
+%% A swap with INVICTUS's fee inside the winning route, from quote to reconciliation. ADR-0112, ADR-0142, ADR-0145, ADR-0186.
+sequenceDiagram
+  autonumber
+  participant W as web
+  participant A as api
+  participant T as transactions
+  participant P as providers
+  participant R as RPC simulate
+  participant U as user wallet
+  participant I as indexer
+  participant K as worker
+
+  W->>A: POST review for a swap
+  A->>T: rate from fee schedule, user tier and token category
+  T->>P: quote every provider with ask = rate minus its known fee
+  P-->>T: outputs net of both fees, provider fee reported
+  T->>T: drop providers whose fee is above the rate, rank by user cost, 1 bp tie to our margin
+  T->>P: build the winner with its integrator fee to the fee address
+  T->>T: decode router call: tokens, amount, minimum, recipient, fee recipient and amount
+  T->>R: simulate exact bytes with transfer tracing
+  R-->>T: balance changes
+  T->>T: user pays input, gets at least minimum, fee address gets the exact fee, nothing else leaves
+  T-->>A: review with one fee line, write fee_charges with charged_at empty
+  A-->>W: review
+  W->>U: user confirms and signs
+  U->>I: transaction lands
+  I->>K: transfer to the fee address seen
+  K->>K: match by transaction hash, set charged_at and amount, failed transaction charges nothing
+  K->>K: daily reconciliation of fee_charges against fee address inflows per chain and token

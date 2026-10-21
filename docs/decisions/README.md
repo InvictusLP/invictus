@@ -323,3 +323,5 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0183](ADR-0183.md) | The api serves 53 routes over few resources; options are parameters and on-chain actions are one operation | Accepted |
 | [0184](ADR-0184.md) | An EVM event's identity and time do not depend on the endpoint that served it | Accepted |
 | [0185](ADR-0185.md) | A value read from a preconfirmation is `provisional` until its block is sealed | Accepted |
+| [0186](ADR-0186.md) | Fees by token category in the route, automation from 3%, rewards from the platform fee only | Accepted |
+| [0187](ADR-0187.md) | A 1-of-1 Safe or Squads fee address, and claims paid automatically from a capped payout wallet | Accepted |
