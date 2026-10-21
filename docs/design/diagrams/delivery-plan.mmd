@@ -1,0 +1,15 @@
+%% The work packages of milestone 0.1, the first slice, and what each needs first. ADR-0119.
+flowchart TD
+  wp01[WP-01 Foundations] --> wp02[WP-02 Database]
+  wp01 --> wp03[WP-03 Chain transport]
+  wp01 --> wp04[WP-04 Protocol adapters]
+  wp03 & wp04 --> wp05[WP-05 Indexer tail and registry]
+  wp05 --> wp06[WP-06 Transform]
+  wp02 & wp06 --> wp07[WP-07 Refresh and load]
+  wp07 --> wp08[WP-08 Reads and live]
+  wp01 & wp02 --> wp09[WP-09 Session and wallet]
+  wp04 & wp08 & wp09 --> wp10[WP-10 Operations]
+  wp06 & wp08 --> wp11[WP-11 Positions]
+  wp08 & wp09 & wp10 & wp11 --> wp12[WP-12 Web move-in]
+  wp12 --> wp13[WP-13 Slice gate]
+  wp13 --> m02([0.2 read-only on seven chains])
