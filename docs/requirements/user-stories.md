@@ -129,6 +129,8 @@ Implements FR-111, FR-112, FR-113.
 
 - Given fees I paid, when my lifetime volume crosses a tier, then the lower swap fee and higher cashback apply to my
   next review.
+- Given I joined with a referrer's code, when I open or close a position within 90 days, then the review shows 10% off
+  the platform fee (ADR-0188).
 - Given claimable credit of at least $10, when I claim, then it is paid from the payout wallet and shows paid only after
   that transaction is proven on chain (ADR-0187).
 

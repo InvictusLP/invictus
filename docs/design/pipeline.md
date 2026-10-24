@@ -80,7 +80,7 @@ flowchart LR
 | Workstation | Depth | P2 ticks or bins | `pool_depth` | `…/depth` | On Mint or Burn |
 | Workstation | Recent swaps, distinct traders | P1 swaps, receipts | `swaps`; traders as a range (ADR-0103) | `…/swaps`, live | Every swap |
 | Workstation | Analytics, range estimate | P1, P5 | `pool_windows`, `pool_days`; computed in the browser | `…/history`, `…/candles` | Daily |
-| Workstation | Quote and review | P0: local math, simulation, aggregator | Not stored | `/v1/quotes`, `/v1/operations` | At most one block old |
+| Workstation | Quote and review | P0: local math, simulation, aggregator | Not stored | `/v1/quotes`, `/v1/operations` | On the pool's swaps, 2–15 s; signed within 20 s (ADR-0189) |
 | Token | Facts, security | P6 metadata, P7 verdicts, own simulation | `tokens`, `risks` with source | `/v1/tokens/*` | Daily warm, before every trade |
 | Positions | Value, range state | P1 swaps of the pool | `position_values` | `/v1/me/positions`, live | Every swap |
 | Positions | Fees owed | P2 fee growth, one read per pool | `position_values` | `/v1/me/positions`, live | Every block while open, 1 min for alerts |

@@ -325,3 +325,5 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0185](ADR-0185.md) | A value read from a preconfirmation is `provisional` until its block is sealed | Accepted |
 | [0186](ADR-0186.md) | Fees by token category in the route, automation from 3%, rewards from the platform fee only | Accepted |
 | [0187](ADR-0187.md) | A 1-of-1 Safe or Squads fee address, and claims paid automatically from a capped payout wallet | Accepted |
+| [0188](ADR-0188.md) | A flat 0.10% platform fee; referral levels rise 3 points, a referred user gets 10% off, cashback up to 10% | Accepted |
+| [0189](ADR-0189.md) | A quote refreshes on its pool's swaps, is signed within 20 seconds, with slippage by token category | Accepted |

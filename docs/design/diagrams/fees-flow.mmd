@@ -1,4 +1,4 @@
-%% Where each fee is taken and where it goes: swap, platform, automation, rewards and claims. ADR-0142, ADR-0143, ADR-0144, ADR-0145, ADR-0186, ADR-0187.
+%% Where each fee is taken and where it goes: swap, platform, automation, rewards and claims. ADR-0142, ADR-0143, ADR-0144, ADR-0145, ADR-0186, ADR-0187, ADR-0188.
 flowchart LR
   user[User wallet]
   subgraph route[Winning provider route, one transaction]
@@ -20,7 +20,7 @@ flowchart LR
   pools -->|output minus fees| user
   router -->|swap fee: rate minus provider fee| fee
   router -->|provider fee, if any| provider
-  zap -->|platform fee 0.10 percent, 0.10 to 1 USD, in the swap leg or a batched transfer| fee
+  zap -->|platform fee 0.10 percent, from 0.10 USD, in the swap leg or a batched transfer| fee
   auto -->|3, 5 or 8 percent of collected fees and incentives| fee
   fee -.->|indexer reads the transfer| ledger
   ledger -->|platform fee only| rewards

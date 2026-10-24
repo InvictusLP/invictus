@@ -7,7 +7,7 @@
   [CS-015](../design/components/CS-015-transactions.md)
 - Needs: [WP-24](WP-24-liquidity-actions.md)
 - Delivers: FR-052, FR-111, FR-112, FR-113, NFR-023, US-013
-- Constrained by: ADR-0142, ADR-0143, ADR-0144, ADR-0145, ADR-0187
+- Constrained by: ADR-0142, ADR-0143, ADR-0144, ADR-0145, ADR-0187, ADR-0188
 
 ## Goal
 
@@ -44,8 +44,9 @@ Out:
    or as a fee step after the action is confirmed on a linked wallet (ADR-0142).
 5. Write each charge at review; mark it charged from the indexer's transfer to the fee address; reconcile charges with
    the fee addresses' inflows daily to the last unit; none on a failed action; honour per-user exemptions.
-6. Credit referral, indirect referral and cashback from confirmed platform charges only, within the rewards cap; set
-   referrer levels every 30 days; refuse self-referral; points from every fee (ADR-0143).
+6. Credit referral, indirect referral and cashback from confirmed platform charges only, within the rewards cap with a
+   referred user's 10% discount for 90 days (ADR-0188); set referrer levels every 30 days; refuse self-referral; points
+   from every fee (ADR-0143).
 7. Pay a claim from the schedule's minimum automatically in USDC from the capped payout wallet, and mark it `paid`
    only when the on-chain transfer's recipient, asset and amount match, `unknown` while it cannot (ADR-0144,
    ADR-0187); a claim over the cap or the balance waits for the weekly refill.
