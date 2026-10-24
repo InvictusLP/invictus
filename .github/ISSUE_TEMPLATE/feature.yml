@@ -1,0 +1,52 @@
+name: Feature
+description: New behaviour or a change to a requirement.
+title: "feat: "
+labels: [feature]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        A requirement change lands in `docs/requirements` with `check:traceability` passing (ADR-0151). A choice
+        between designs is an ADR, not an issue (docs/templates/adr.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Who needs this and why; what they do today instead.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What the user sees or the system does. Leave the implementation to the plan.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: |
+        - Given ..., when ..., then ...
+    validations:
+      required: true
+  - type: input
+    id: serves
+    attributes:
+      label: Serves
+      description: Related requirement, story and ADR ids, or "new".
+  - type: dropdown
+    id: milestone
+    attributes:
+      label: Milestone
+      options: ["0.1", "1.0", "1.1", "1.2", "later", "not sure"]
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: tier
+    attributes:
+      label: Tier hint (ADR-0152)
+      options:
+        - label: It moves money, signs or authenticates (complex; needs a plan and the owner's approval)
