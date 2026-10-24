@@ -1,0 +1,12 @@
+// ADR-0010: every Markdown file, lines up to 120 characters outside tables and code.
+{
+  "config": {
+    "default": true,
+    "MD013": { "line_length": 120, "tables": false, "code_blocks": false },
+    "MD060": { "style": "compact" }
+  },
+  // A CLAUDE.md holds only "@AGENTS.md" (ADR-0172); turbo's block in AGENTS.md disables MD013 and MD025 around itself.
+  "ignores": ["**/CLAUDE.md"],
+  "gitignore": true,
+  "globs": ["**/*.md"]
+}

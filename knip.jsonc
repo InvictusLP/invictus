@@ -1,0 +1,8 @@
+// ADR-0018: unused files, exports and dependencies fail CI. Workspaces come from pnpm-workspace.yaml.
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // dependency-cruiser loads @swc/core by name from its `parser` option (ADR-0011).
+  "ignoreDependencies": ["@swc/core"],
+  // Local tool state, never committed: the remember plugin writes scratch files there.
+  "ignoreFiles": [".remember/**"]
+}
