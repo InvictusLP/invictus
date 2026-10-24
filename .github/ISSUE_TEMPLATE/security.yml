@@ -1,0 +1,35 @@
+name: Security (collaborators only)
+description: A vulnerability, reported inside this private repository (SECURITY.md, ADR-0156).
+title: "security: "
+labels: [security, safety]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Only for collaborators of this private repository. Never paste keys, seed phrases, tokens or other users'
+        data. If it is being exploited now, or funds or user data are at risk, open an incident (SEV1, ADR-0076).
+  - type: textarea
+    id: affected
+    attributes:
+      label: What is affected
+      description: Component, endpoint, contract or trust boundary.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: Do not test against production data or other users' accounts.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: What an attacker gains and what it needs first.
+    validations:
+      required: true
+  - type: textarea
+    id: mitigation
+    attributes:
+      label: Suggested fix or mitigation
