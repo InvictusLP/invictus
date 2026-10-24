@@ -6,7 +6,7 @@ routers and INVICTUS's own transactions only; INVICTUS deploys no contract.
 
 <!-- diagram: fees-flow -->
 ```mermaid
-%% Where each fee is taken and where it goes: swap, platform, automation, rewards and claims. ADR-0142, ADR-0143, ADR-0144, ADR-0145, ADR-0186, ADR-0187.
+%% Where each fee is taken and where it goes: swap, platform, automation, rewards and claims. ADR-0142, ADR-0143, ADR-0144, ADR-0145, ADR-0186, ADR-0187, ADR-0188.
 flowchart LR
   user[User wallet]
   subgraph route[Winning provider route, one transaction]
@@ -28,7 +28,7 @@ flowchart LR
   pools -->|output minus fees| user
   router -->|swap fee: rate minus provider fee| fee
   router -->|provider fee, if any| provider
-  zap -->|platform fee 0.10 percent, 0.10 to 1 USD, in the swap leg or a batched transfer| fee
+  zap -->|platform fee 0.10 percent, from 0.10 USD, in the swap leg or a batched transfer| fee
   auto -->|3, 5 or 8 percent of collected fees and incentives| fee
   fee -.->|indexer reads the transfer| ledger
   ledger -->|platform fee only| rewards
@@ -41,8 +41,9 @@ flowchart LR
 
 Every fee rate is one versioned document in `execution.fee_schedules.data` (ADR-0142), edited in the admin app with
 step-up (ADR-0030). Referral levels, cashback, the rewards cap and the claim minimum stay in `reward.programs` with the
-other reward rules ([data model](data-model.md)): `levelShareBps` 20–45%, `levelVolumeUsd`, partner 50%, indirect 2%,
-cashback 0–5% by tier, cap 60%, claims from $10 (ADR-0186). A review reads the schedule once and copies
+other reward rules ([data model](data-model.md)): `levelShareBps` 20–35% in steps of 3, `levelVolumeUsd`, partner 50%,
+indirect 2%, a referred user's 10% discount for 90 days, cashback 0–10% by tier, cap 60%, claims from $10 (ADR-0186,
+ADR-0188). A review reads the schedule once and copies
 `schedule_from` into each charge, so a later change never moves a charge already shown.
 
 ```json
@@ -51,7 +52,7 @@ cashback 0–5% by tier, cap 60%, claims from $10 (ADR-0186). A review reads the
   "categoryUsd": { "high": 500000000, "mid": 20000000, "low": 1000000 },
   "freshDays": 7,
   "volumeTierMultiplierPct": [100, 100, 95, 90, 85, 80],
-  "platform": { "bps": 10, "minUsd": "0.10", "maxUsd": "1.00", "fromTier": 4, "topBps": 5, "topMaxUsd": "0.50" },
+  "platform": { "bps": 10, "minUsd": "0.10" },
   "automationBps": { "basic": 300, "active": 500, "agent": 800 },
   "automationMinUsd": "0.01"
 }
@@ -142,8 +143,8 @@ sequenceDiagram
 
 ## Opening and closing positions
 
-The platform fee is `bps × value` clamped to `[minUsd, maxUsd]` (`topBps`, `topMaxUsd` from `fromTier`), charged when a
-position opens and when it closes, whole or in part. A zap's own swap pays no swap fee.
+The platform fee is `bps × value`, at least `minUsd` and with no maximum, the same at every tier (ADR-0188), charged
+when a position opens and when it closes, whole or in part. A zap's own swap pays no swap fee.
 
 - **With a swap leg**, the platform fee rides in it as the integrator fee: KyberSwap takes the exact amount
   (`isInBps=false`); the others take `floor(fee / swap × 10,000)` bps, and the review shows the amount that yields. A leg
@@ -195,7 +196,10 @@ waits on that chain until a sandbox test settles it ([DI-001](interfaces/DI-001-
   - the referrer: the level's share from `reward.programs`, or a partner or beta share from `referral_overrides`;
   - the referrer's referrer: the indirect share;
   - the user's own cashback by tier;
-  - trimmed so that the three stay within the rewards cap, cashback first.
+  - trimmed so that these and the referred user's discount stay within the rewards cap, cashback first, then the
+    indirect share (ADR-0188).
+- A user who attached a code directly pays 10% less platform fee for 90 days from `referrals.attached_at`; the review
+  shows the discount, and rewards are computed on the fee before it (ADR-0188).
 - Credits are `reward.entries` rows unique on (charge, kind); `reward.totals` moves by `revision`. Swap and automation
   charges credit points only (ADR-0143), never money.
 - Every 30 days a job sets each referrer's level from the USD volume of operations by the users they referred: up to
@@ -244,7 +248,7 @@ waits on that chain until a sandbox test settles it ([DI-001](interfaces/DI-001-
 
 | Test | Level | Proves |
 | --- | --- | --- |
-| Rate, multiplier, rounding, clamp and the rewards cap on edge values | unit | ADR-0186, NFR-023 |
+| Rate, multiplier, rounding, clamp and the rewards cap with the referral discount on edge values | unit | ADR-0186, ADR-0188, NFR-023 |
 | Each router decoder on recorded calls with and without our fee | unit | ADR-0112 |
 | A KyberSwap and a Uniswap route with our fee, executed on a mainnet fork (anvil): the fee address gains exactly the reviewed amount | integration | FR-052 |
 | A Jupiter `/build` swap with our fee on a cloned-mainnet Solana validator: the fee vault account gains exactly the reviewed amount | integration | FR-052 |

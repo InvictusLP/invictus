@@ -53,7 +53,7 @@ Every action here is complex (ADR-0152) and needs the owner's approval (ADR-0171
 | FR-044 | Close a position plainly or into one token (zap out); close all | 0.1 (all: 0.4) | ADR-0111 |
 | FR-045 | Collect fees from one position or all at once | 0.4 | ADR-0111 |
 | FR-046 | Rebalance by hand: a new range in one step (close, swap as needed, reopen) | 0.4 | ADR-0111, ADR-0112 |
-| FR-047 | The best swap route inside a deposit or an exit | 0.1 | ADR-0107 |
+| FR-047 | The best swap route inside a deposit or an exit | 0.1 | ADR-0107, ADR-0189 |
 | FR-048 | A honeypot or `suspect` token blocks a deposit or swap; a sell tax, mint or freeze authority warns and needs an acknowledgement; a pool with a before-swap hook is shown as not checked | 0.4 | ADR-0106, ADR-0110 |
 | FR-049 | Review and revoke token approvals | 0.4 | ADR-0112 |
 | FR-050 | No double sends; an unclear outcome is resolved by reading the chain | 0.1 | ADR-0113, ADR-0117 |
@@ -98,7 +98,7 @@ Every action here is complex (ADR-0152) and needs the owner's approval (ADR-0171
 | FR-089 | Send to any address in the token chain's format | 0.4 | ADR-0165, ADR-0111, ADR-0166 |
 | FR-090 | Transfer between my own wallets, distribute from one to my others, consolidate small balances into one asset, within a family | 0.4 | ADR-0111, ADR-0166 |
 | FR-091 | Bridge between chains | 1.0 | ADR-0107, ADR-0113 |
-| FR-092 | Settings in five sections: Trading (slippage, swap slippage, maximum swap loss, price impact limit, time limit, abort on tick drift), Liquidity (default zap amount and range, balance my deposit, withdraw as, exit asset, hold to zap, after a zap), Gas (speed, maximum gas, gas reserve, wrap automatically), Alerts, Network (chain, block explorer, display currency, theme) | 0.4 | ADR-0129 |
+| FR-092 | Settings in five sections: Trading (slippage, swap slippage, maximum swap loss, price impact limit, time limit, abort on tick drift), Liquidity (default zap amount and range, balance my deposit, withdraw as, exit asset, hold to zap, after a zap), Gas (speed, maximum gas, gas reserve, wrap automatically), Alerts, Network (chain, block explorer, display currency, theme) | 0.4 | ADR-0129, ADR-0189 |
 | FR-093 | Display currency other than USD | 0.3 | ADR-0164 |
 | FR-094 | My own RPC endpoint, only to broadcast my own transactions | 1.1 | ADR-0182 |
 | FR-095 | See and export my personal data, withdraw analytics consent, and ask for erasure | 1.0 | ADR-0079, ADR-0080, ADR-0052, ADR-0183 |
@@ -123,8 +123,8 @@ Every action here is complex (ADR-0152) and needs the owner's approval (ADR-0171
 | ID | Requirement | M | Decided by |
 | --- | --- | --- | --- |
 | FR-110 | Access gate: invitations, allowlist and bans through the admin API | 1.0 | ADR-0068, ADR-0173 |
-| FR-111 | Referral code (also the handle), attaching a referrer, referral credit and its claim | 1.0 | ADR-0143, ADR-0144, ADR-0187 |
-| FR-112 | Reward tiers with their fee benefits and cashback, and claims of cashback | 1.0 | ADR-0143, ADR-0144, ADR-0183, ADR-0187 |
+| FR-111 | Referral code (also the handle), attaching a referrer, a referred user's discount, referral credit and its claim | 1.0 | ADR-0143, ADR-0144, ADR-0187, ADR-0188 |
+| FR-112 | Reward tiers with their fee benefits and cashback, and claims of cashback | 1.0 | ADR-0143, ADR-0144, ADR-0183, ADR-0187, ADR-0188 |
 | FR-113 | Points, quests and a pseudonymous leaderboard with an opt-out | 1.0 | ADR-0143 *(after legal advice)* |
 | FR-114 | Terms, risk notice, privacy policy and help | 1.0 | ADR-0079 |
 | FR-115 | Maintainers manage fee settings, exemptions, claims and token lists through the admin API | 1.0 | ADR-0144, ADR-0173 |
