@@ -1,0 +1,82 @@
+name: Bug
+description: Something behaves differently from its requirement, ADR or spec.
+title: "bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Triage adds the area and severity labels (ADR-0156). If funds or user data are at risk, or the product or a
+        major feature is down, this is SEV1 or SEV2: open an incident instead (ADR-0076).
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity (ADR-0076)
+      options:
+        - SEV3 minor
+        - SEV2 major feature down or degraded
+        - SEV1 funds or user data at risk, or the product down
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - apps/web
+        - apps/api
+        - apps/worker
+        - apps/indexer
+        - apps/telegram
+        - apps/admin
+        - packages/core
+        - packages/config
+        - packages/observability
+        - packages/contracts
+        - packages/ui
+        - packages/chains
+        - packages/protocols
+        - packages/db
+        - packages/data
+        - packages/providers
+        - packages/transactions
+        - packages/wallets
+        - docs
+        - ci
+        - not sure
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Include error text, logs or screenshots. Remove keys, tokens and other users' data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+      description: Cite the requirement, ADR or spec that says so, e.g. FR-012, ADR-0024.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: Environment (local, staging, prod), commit or version, chain, browser and wallet if relevant.
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety
+      options:
+        - label: It can sign, move funds or expose a key or personal data (add the `safety` label)

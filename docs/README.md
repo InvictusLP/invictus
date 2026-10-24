@@ -27,4 +27,5 @@ Prepare, Define, Design, Develop, Verify, Release and Operate; the rules for eac
 ## Templates
 
 [ADR](templates/adr.md), [plan](templates/plan.md), [component spec](templates/component-spec.md),
-[dependency interface](templates/dependency-interface.md), [postmortem](templates/postmortem.md).
+[dependency interface](templates/dependency-interface.md), [postmortem](templates/postmortem.md),
+[pull request](../.github/pull_request_template.md), [issues](../.github/ISSUE_TEMPLATE) (bug, feature, debt, security).
