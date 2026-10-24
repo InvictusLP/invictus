@@ -1,0 +1,174 @@
+%% Schema account: principals, identities, sessions, wallets, preferences, grants for automations, API keys and agents, and the access gate. ADR-0037, ADR-0083, ADR-0173.
+erDiagram
+  admin_maintainers ||--o{ access_rules : "created_by"
+  principals ||--o{ consents : "principal_id"
+  principals ||--o{ shares : "principal_id"
+  principals ||--o{ data_requests : "principal_id"
+  principals ||--o{ grants : "principal_id"
+  wallets |o--o{ grants : "wallet_id, principal_id, wallet_kind"
+  consents |o--o{ grants : "consent_id, principal_id"
+  principals ||--o{ identities : "principal_id"
+  admin_maintainers ||--o{ invitations : "created_by"
+  principals |o--o{ invitations : "used_by"
+  principals ||--o{ liquidity_shapes : "principal_id"
+  principals ||--o{ pair_settings : "principal_id"
+  market_pairs ||--o{ pair_settings : "pair_id"
+  principals ||--o| preferences : "principal_id"
+  network_chains ||--o{ rpc_endpoints : "chain_no"
+  principals ||--o{ rpc_endpoints : "principal_id"
+  principals ||--o{ saved_views : "principal_id"
+  principals ||--o{ sessions : "principal_id"
+  principals ||--o{ wallets : "principal_id"
+  principals ||--o{ watchlist : "principal_id"
+  market_pools ||--o{ watchlist : "pool_id"
+  access_rules {
+    uuid id PK
+    text effect
+    text subject_kind
+    text subject
+    text reason
+    uuid created_by FK
+    timestamptz created_at
+    timestamptz revoked_at
+  }
+  shares {
+    uuid id PK "the public link carries it"
+    uuid principal_id FK
+    text kind "position, period, portfolio, calendar"
+    text subject "position id or period"
+    bool hide_amounts "percentages only"
+    doc card "figures frozen when shared; no address, account id or email"
+    timestamptz created_at
+    timestamptz revoked_at
+  }
+  consents {
+    uuid id PK
+    uuid principal_id FK
+    text kind
+    text text_version
+    timestamptz given_at
+    timestamptz withdrawn_at
+  }
+  data_requests {
+    uuid id PK
+    uuid principal_id FK
+    text kind
+    text status
+    doc params "period, wallets, format"
+    text file_key "in object storage; also sent as a Telegram file"
+    integer rows "ADR-0072: 100,000 rows an export, 5 exports a day"
+    timestamptz requested_at
+    timestamptz verified_at
+    timestamptz done_at
+    timestamptz expires_at "the file is deleted then"
+  }
+  grants {
+    uuid id PK
+    uuid principal_id FK
+    text kind
+    text name
+    text_array scopes "read, alerts.write, prepare, transact, ..."
+    uuid wallet_id FK "the wallet a transacting grant signs with"
+    text wallet_kind FK "copied from the wallet: a signer acts on embedded wallets only (ADR-01"
+    numeric cap_per_tx_usd
+    numeric cap_per_day_usd
+    doc policy "as approved: pools, actions, the signer's policy id"
+    uuid consent_id FK
+    bytea secret_hash UK "api keys only; the key itself is shown once"
+    timestamptz expires_at
+    timestamptz last_used_at
+    timestamptz created_at
+    timestamptz revoked_at
+  }
+  identities {
+    uuid id PK
+    uuid principal_id FK
+    text provider
+    text subject "Privy's id of the linked account; for Telegram an HMAC of the user id"
+    bytea chat_id_encrypted "Telegram chat id, AES-256-GCM with the field key (ADR-0041)"
+    timestamptz linked_at
+    timestamptz unlinked_at
+  }
+  invitations {
+    bytea code_hash PK "only compared, so stored as a hash (ADR-0041)"
+    uuid created_by FK
+    timestamptz expires_at
+    uuid used_by FK, UK
+    timestamptz used_at
+    timestamptz revoked_at
+  }
+  liquidity_shapes {
+    uuid id PK
+    uuid principal_id FK
+    text name
+    text unit "bins of a bin pool, tick spacings, or price percent"
+    numeric step "width of one point in the unit: 1 bin, 1 spacing, 0.5 percent"
+    integer[] offsets "from the active price, in steps"
+    smallint[] weights_x "relative weight per point, base token"
+    smallint[] weights_y "relative weight per point, quote token"
+    timestamptz created_at
+    bigint revision
+  }
+  pair_settings {
+    uuid principal_id PK, FK
+    bigint pair_id PK, FK
+    bool inverted
+    timestamptz updated_at
+  }
+  preferences {
+    uuid principal_id PK, FK
+    doc data "only what the user changed; defaults live in contracts"
+    smallint schema_version
+    bigint revision "optimistic locking (ADR-0056)"
+    timestamptz updated_at
+  }
+  principals {
+    uuid id PK
+    text privy_user_id UK "NULL after erasure"
+    text handle UK
+    text public_id UK
+    text status
+    bool leaderboard_opt_out
+    timestamptz created_at
+    timestamptz closed_at
+    timestamptz erased_at
+  }
+  rpc_endpoints {
+    uuid id PK
+    uuid principal_id FK
+    smallint chain_no FK
+    bytea url_encrypted "AES-256-GCM with the field key"
+    timestamptz removed_at
+  }
+  saved_views {
+    uuid id PK
+    uuid principal_id FK
+    text name
+    doc definition "filters, sort, columns: the list query's own shape"
+    smallint schema_version
+    bigint revision
+  }
+  sessions {
+    uuid id PK
+    uuid principal_id FK
+    text privy_session_id UK
+    text device
+    timestamptz created_at
+    timestamptz last_active_at
+    timestamptz revoked_at
+  }
+  wallets {
+    uuid id PK
+    uuid principal_id FK
+    text vm
+    address address
+    text kind
+    text label
+    timestamptz created_at
+    timestamptz removed_at
+  }
+  watchlist {
+    uuid principal_id PK, FK
+    bigint pool_id PK, FK
+    timestamptz added_at
+  }

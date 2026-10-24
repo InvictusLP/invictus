@@ -1,0 +1,19 @@
+%% A live update crossing processes, and how a lost delta heals. ADR-0158, ADR-0128.
+sequenceDiagram
+  participant I as indexer or worker
+  participant P as Postgres
+  participant R as Cache Redis
+  participant A as api (each process)
+  participant B as Browser tab
+  B->>A: subscribe to a topic
+  A->>R: read the topic's latest state and revision
+  A-->>B: snapshot at revision n
+  I->>P: commit events, candles, stats with the cursor
+  I->>R: write the latest state at revision n+1
+  I->>R: publish the delta on the topic's channel
+  R-->>A: delta n+1
+  A-->>B: delta n+1, coalesced to at most ten a second
+  Note over R,A: a delta lost by pub/sub
+  R-->>A: delta n+3, while n+2 is missing
+  A->>R: read the latest state again
+  A-->>B: new snapshot at revision n+3

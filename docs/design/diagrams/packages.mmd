@@ -1,0 +1,42 @@
+%% Workspace layers and the import rules dependency-cruiser enforces. ADR-0174, ADR-0011.
+flowchart BT
+  subgraph base[Base: imports nothing from the workspace]
+    core[core: math, units, identity]
+  end
+  subgraph beside[Beside core]
+    config[config]
+    observability[observability]
+    contracts[contracts: wire schemas]
+    ui[ui: components shared by web and admin]
+  end
+  subgraph domain[Domain]
+    chains[chains: RPC transport]
+    protocols[protocols: adapters, position math]
+    db[db: Kysely, migrations, outbox]
+    data[data: registry, prices, candles]
+    providers[providers: third-party clients]
+    transactions[transactions: build, simulate, nonce, send]
+  end
+  subgraph signing[Signing authority]
+    wallets[wallets: Privy server SDK]
+  end
+  subgraph apps[Apps: never import each other]
+    web[web]
+    api[api]
+    worker[worker]
+    indexer[indexer]
+    telegram[telegram]
+    admin[admin: tailnet only]
+  end
+  beside --> base
+  domain --> beside
+  signing --> beside
+  web -->|only contracts, core and ui| contracts
+  web --> ui
+  admin --> ui
+  admin -->|db and data, never transactions| db
+  api -->|the only importer of wallets| wallets
+  api --> domain
+  worker --> domain
+  indexer --> domain
+  telegram --> contracts

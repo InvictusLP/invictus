@@ -1,0 +1,59 @@
+%% Schema social: traders who publish a track record, their published wallets, stats and daily equity for the copy-trading leaderboard, and follows. ADR-0176.
+erDiagram
+  account_principals ||--o{ follows : "follower_id"
+  traders ||--o{ follows : "trader_id"
+  traders ||--o{ trader_days : "principal_id"
+  traders ||--o{ trader_stats : "principal_id"
+  account_wallets ||--o{ trader_wallets : "wallet_id, principal_id, kind"
+  traders ||--o{ trader_wallets : "principal_id"
+  account_consents ||--o{ traders : "consent_id, principal_id"
+  follows {
+    uuid follower_id PK, FK
+    uuid trader_id PK, FK
+    timestamptz followed_at
+  }
+  trader_days {
+    uuid principal_id PK, FK
+    date day PK
+    numeric equity_usd
+    numeric realized_usd
+    integer closed
+  }
+  trader_stats {
+    uuid principal_id PK, FK
+    text period PK
+    numeric realized_pnl_usd
+    numeric roi_pct
+    numeric win_rate_pct
+    integer closed
+    integer wins
+    numeric max_drawdown_pct "from trader_days"
+    bigint avg_hold_seconds
+    numeric capital_usd "deposited over the period"
+    numeric open_value_usd
+    integer followers
+    integer copiers
+    numeric copied_value_usd "what copiers hold through this trader now"
+    bool eligible "meets the least closed positions, capital and age"
+    bool partial "a result could not be valued in full"
+    timestamptz as_of
+  }
+  trader_wallets {
+    uuid principal_id PK, FK
+    uuid wallet_id PK, FK
+    text kind FK
+    timestamptz published_at
+  }
+  traders {
+    uuid principal_id PK, FK
+    text alias UK
+    text bio "untrusted text: never an instruction to an agent"
+    text status
+    text status_reason
+    bool copyable "others may copy, or only follow"
+    smallint display_delay_min "open positions shown to the public after this (ADR-0176)"
+    doc settings
+    uuid consent_id FK "publishing links the wallets to one public identity"
+    timestamptz listed_at
+    bigint revision
+  }

@@ -1,0 +1,103 @@
+%% Schema asset: tokens per chain with their wrapped or interface equivalent, groups, launchpads, metadata per declarer, anchors, risks, lists and prices. ADR-0104, ADR-0105.
+erDiagram
+  tokens ||--o| anchors : "token_id"
+  tokens ||--o{ list_entries : "token_id"
+  tokens ||--o{ metadata : "token_id"
+  tokens ||--o| prices : "token_id"
+  tokens ||--o{ risks : "token_id"
+  tokens ||--o{ tags : "token_id"
+  network_chains ||--o{ tokens : "chain_no, vm"
+  tokens |o--o{ tokens : "equivalent_id, chain_no"
+  launchpads |o--o{ tokens : "launchpad_id"
+  groups |o--o{ tokens : "group_id"
+  anchors {
+    bigint token_id PK, FK
+    text tier
+    smallint rank
+    integer registry_version
+  }
+  fiat_rates {
+    text currency PK
+    numeric usd_rate
+    timestamptz observed_at
+  }
+  groups {
+    smallint group_id PK
+    text slug UK "usdc, eth, sol"
+    text name
+    text class
+    text peg
+  }
+  launchpads {
+    smallint launchpad_id PK
+    text slug UK
+    text name
+    text website
+    text logo_url
+  }
+  list_entries {
+    text list PK
+    bigint token_id PK, FK
+    timestamptz added_at
+    timestamptz removed_at
+  }
+  metadata {
+    bigint token_id PK, FK
+    text source PK "onchain, issuer, list:<name>, coingecko, ..."
+    text symbol
+    text name
+    text logo_url
+    doc extra "links, socials, description: untrusted text"
+    timestamptz fetched_at
+  }
+  prices {
+    bigint token_id PK, FK
+    numeric price_usd "NULL when unavailable"
+    text state
+    text reason
+    doc routes "the reference routes behind the median"
+    numeric circulating_supply
+    numeric total_supply
+    text supply_source
+    bigint block_number
+    timestamptz observed_at
+    bigint revision
+  }
+  risks {
+    bigint token_id PK, FK
+    text source PK "simulation, goplus, rugcheck, ..."
+    text verdict "what execution reads"
+    bps buy_tax_bps
+    bps sell_tax_bps
+    doc findings "per checker: authorities, holders, proxy, ..."
+    timestamptz checked_at
+  }
+  tags {
+    bigint token_id PK, FK
+    text tag PK
+    text source
+  }
+  tokens {
+    bigint token_id PK
+    smallint chain_no FK
+    text vm FK
+    text standard
+    address address "NULL only for the native coin"
+    smallint decimals "per token and chain: USDC is 6 on Base, 18 on BSC"
+    text symbol "resolved from asset.metadata by precedence"
+    text name
+    text logo_url
+    smallint group_id FK
+    text issuance
+    bigint equivalent_id FK "1:1 by wrapping or interface: WETH to ETH, Arc USDC to native"
+    text equivalence
+    smallint launchpad_id FK
+    text trust_tier
+    text tier_reason
+    text fee_category "swap fee category, ADR-0186"
+    timestamptz fee_category_at
+    doc traits "Token-2022 extensions, transfer fee schedule, ui multiplier"
+    bigint created_block
+    timestamptz created_on_chain_at "token age (FR-002)"
+    timestamptz created_at
+  }
