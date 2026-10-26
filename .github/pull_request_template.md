@@ -17,7 +17,7 @@ Serves: <!-- requirement and ADR ids, e.g. FR-012, ADR-0112 -->
 - [ ] Breaking change or migration
 
 Tier: <!-- trivial | standard | complex. Moves money, signs or authenticates = complex: open as draft with a plan
-(docs/templates/plan.md) and wait for the owner's approval. -->
+(invictus-specs docs/templates/plan.md) and wait for the owner's approval. -->
 
 ## Security impact
 
@@ -35,7 +35,7 @@ Tier: <!-- trivial | standard | complex. Moves money, signs or authenticates = c
 
 - [ ] Self-reviewed against the plan, ADRs and requirements
 - [ ] Around 400 changed lines or fewer, excluding generated code and lockfiles
-- [ ] Docs, component spec and requirements updated; `pnpm run check:traceability` passes
+- [ ] Tests cover the behaviour changed; the contract changed with its code
 - [ ] No invented values; amounts are `bigint` in code and decimal strings on the wire
 - [ ] New dependencies are at least seven days old with an allowed licence
 - [ ] Deliberate debt has a `debt` issue

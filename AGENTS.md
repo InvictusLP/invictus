@@ -1,17 +1,31 @@
 # AGENTS.md
 
-Guidance for agents and people working in this repository; `CLAUDE.md` only imports this file (ADR-0172). INVICTUS
-is a multichain terminal for liquidity providers: discover pools, analyze them and manage positions on seven chains.
+Guidance for agents and people working in this repository; `CLAUDE.md` only imports this file. INVICTUS is a
+multichain terminal for liquidity providers: discover pools, analyze them and manage positions on seven chains.
 
-## Sources of truth
+## Code is the specification
 
-1. [docs/decisions](docs/decisions/README.md): ADRs. An accepted ADR is followed; changing one is a new ADR that
-   supersedes it. A `Proposed` ADR is not built on.
-2. [docs/requirements](docs/requirements/README.md): what to build (`FR-`, `NFR-`, `US-`), by milestone.
-3. [ARCHITECTURE.md](ARCHITECTURE.md): the map; [docs/design](docs/design/README.md) holds the flows and diagrams below
-   it. The research behind decisions is in the separate `invictus-research` repository (ADR-0002).
+This repository holds code only. The code, its contract (`packages/contracts`, from the web's OpenAPI and zod) and its
+tests say what INVICTUS does. Design records, ADRs, requirements and research live in the private repositories
+[invictus-specs](https://github.com/frzxw/invictus-specs) and `invictus-research`; read them for the reason behind a
+choice, not as a gate. Where they disagree with code and tests, code and tests win, except for the rules below.
 
-When code and an ADR disagree, the ADR holds and the code is the bug. When two ADRs seem to disagree, stop and ask.
+## Rules that are easy to break
+
+These bind; changing one is the owner's decision.
+
+- Never invent a value: a value is exact, `stale`, `unavailable` or `disputed`, never a placeholder zero. Amounts are
+  `bigint` in code; token amounts on the wire are base-unit integer strings with their decimals (ADR-0024).
+- INVICTUS holds no user key and signs nothing without the user's confirmation (ADR-0026, ADR-0111); the one exception
+  is automation through a signer within the policy the user approved (ADR-0167). Every transaction is decoded,
+  validated and simulated first (ADR-0112).
+- Where a check is not proven, fail closed (ADR-0110, ADR-0113, ADR-0118).
+- The browser never calls an RPC endpoint or a third party (ADR-0123); any URL INVICTUS does not control goes through
+  the guarded fetch (ADR-0036).
+- User data is kept; only the user's erasure request removes personal data (ADR-0025, ADR-0080).
+- The console is reachable only on the tailnet, and maintainers are not user accounts (ADR-0173, ADR-0205).
+- Dependencies: add one only when its code is written, at least seven days old, license on the allowlist
+  (ADR-0012, ADR-0013); a package name suggested by a model is checked before it is installed (ADR-0015).
 
 ## Commands
 
@@ -26,56 +40,27 @@ pnpm run boundaries              # dependency-cruiser
 pnpm exec knip                   # unused files, exports, dependencies
 pnpm run check:licenses
 pnpm run check:audit-ignores
-pnpm run check:traceability      # ADRs ↔ requirements ↔ stories ↔ component specs; --write regenerates the matrix
-pnpm run sync:diagrams           # copy docs/design/diagrams/*.mmd into the Markdown that shows them
-pnpm run check:diagrams          # blocks in sync, every diagram renders (mermaid-cli or Docker)
 ```
 
-Tests run on Vitest from the first package with code (ADR-0016); no test suite exists yet.
+Tests run on Vitest from the first package with code (ADR-0016).
 
 ## Repository map
 
-`apps/` holds web, api, worker, indexer, telegram and admin; `packages/` the layered packages (ADR-0174). A package or
-app is created when its first code is written. [docs/README.md](docs/README.md) indexes every document by delivery
-phase.
-
-## Apps and packages
-
-Each app and package has its own `AGENTS.md`, written with its first code from
-[the template](docs/templates/agents.md): what it is, its component spec, its commands and the rules that apply only
-there. Beside it, a `CLAUDE.md` holds only `@AGENTS.md`. `pnpm run check:traceability` fails when either is missing.
-Read the nearest `AGENTS.md` before changing code under it.
-
-## Rules that are easy to break
-
-- Never invent a value: a value is exact, `stale`, `unavailable` or `disputed`, never a placeholder zero. Amounts are
-  `bigint` in code and decimal strings on the wire (ADR-0024).
-- INVICTUS holds no user key and signs nothing without the user's confirmation (ADR-0026, ADR-0111); the one exception
-  is automation through a signer within the policy the user approved (ADR-0167). Every transaction is decoded,
-  validated and simulated first (ADR-0112).
-- Where a check is not proven, fail closed (ADR-0110, ADR-0113, ADR-0118).
-- The browser never calls an RPC endpoint or a third party (ADR-0123); any URL INVICTUS does not control goes through
-  the guarded fetch (ADR-0036).
-- User data is kept; only the user's erasure request removes personal data (ADR-0025, ADR-0080).
-- Dependencies: add one only when its code is written, at least seven days old, license on the allowlist
-  (ADR-0012, ADR-0013); a package name suggested by a model is checked before it is installed (ADR-0015).
+`apps/` holds web, api, worker, indexer, telegram and console; `packages/` the layered packages (ADR-0174). A package
+or app is created when its first code is written, with a short `AGENTS.md` (what it is, its commands, rules that apply
+only there) and a `CLAUDE.md` that holds only `@AGENTS.md`. Read the nearest `AGENTS.md` before changing code under it.
 
 ## Making a change
 
 - Branch from `main`; `main` takes squash-merged pull requests that pass CI (ADR-0023).
-- Commits: `type(scope): outcome`, the scope an app or package, `decisions`, `deps` or `ci`, or none (ADR-0017).
-- Fill the pull request template: goal, ids served, tier, security impact, plan for complex changes, evidence
-  (ADR-0152). Keep it near 400 changed lines (ADR-0018).
-- Anything that moves money, signs or authenticates is complex: draft first with its plan, update the threat model if
-  it touches a trust boundary, and wait for the owner's approval (ADR-0171).
-- A requirement change updates `docs/requirements` and passes `check:traceability` in the same pull request (ADR-0151).
-- A component's code changes with its spec in `docs/design/components` (ADR-0161).
+- Commits: `type(scope): outcome`, the scope an app or package, `deps` or `ci`, or none (ADR-0017).
+- Keep a pull request near 400 changed lines (ADR-0018). Anything that moves money, signs or authenticates waits for
+  the owner's approval (ADR-0171).
 - Report what was run, with its output; say what was not verified.
 
 ## Lessons learned
 
-Rules added after an incident or a check that failed twice for the same reason, each with its source (ADR-0157,
-ADR-0172).
+Rules added after an incident or a check that failed twice for the same reason, each with its source.
 
 - None yet.
 

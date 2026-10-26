@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: >-
-        A requirement change lands in `docs/requirements` with `check:traceability` passing (ADR-0151). A choice
-        between designs is an ADR, not an issue (docs/templates/adr.md).
+        Requirements and design records live in invictus-specs; a choice that is costly to reverse is an ADR there
+        (ADR-0206), not an issue.
   - type: textarea
     id: problem
     attributes:
