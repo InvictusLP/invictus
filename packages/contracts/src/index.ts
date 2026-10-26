@@ -3,4 +3,5 @@
 export * from './common.ts';
 export * from './errors.ts';
 export * from './public/market.ts';
+export * from './public/pool-detail.ts';
 export * from './public/pools.ts';
