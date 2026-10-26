@@ -15,3 +15,4 @@ export * from './public/market.ts';
 export * from './public/pool-detail.ts';
 export * from './public/pools.ts';
 export * from './public/quotes.ts';
+export { type ContractOperation, components, operations } from './registry.ts';
