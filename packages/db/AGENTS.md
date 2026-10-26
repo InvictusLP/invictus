@@ -37,6 +37,13 @@ docker compose down -v                             # removes the container and i
 - Every table with `principal_id` has row-level security enabled and forced, with its policies; a child references
   its parent by `(parent_id, principal_id)`. No foreign key cascades; append-only tables carry the `append_only`
   trigger. The tests check all of this from the catalog, so a new table that breaks a rule fails CI.
+- Names: snake_case, a schema per domain, tables in the plural but for mass nouns (`audit.log`, `system.outbox`). A
+  timestamptz ends in `_at`, `_until` or `_time`; a date in `_on`; a USD figure is `numeric` ending in `_usd`; an
+  interval is `starts_at` and `ends_at`; a closed set is `kind` or `status`, never `type`. No binary float (IEEE 754),
+  `money`, `varchar` or `timestamp` without a time zone. Every foreign key has an index, but one to a small reference
+  table listed in the test.
+- A value the contract also carries is spelled as the contract spells it (`speed-up`, `spl-delegate`); a value only
+  the database knows is snake_case.
 - A closed set is a check, not an enum; a missing figure is NULL, never a placeholder zero (ADR-0024). A seed carries
   only a decided value.
 

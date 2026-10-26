@@ -53,3 +53,36 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
       - run: pnpm exec turbo run check-types build --affected
+
+  db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        # The image of compose.yaml, by digest (ADR-0047).
+        image: timescale/timescaledb:latest-pg18@sha256:e72689191e1c977892c53d6f2c344dbc4a9657a867dc8cc1899229f9d3672b2e
+        env:
+          POSTGRES_DB: invictus
+          POSTGRES_HOST_AUTH_METHOD: trust
+          TIMESCALEDB_TELEMETRY: "off"
+        ports:
+          - 5442:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d invictus"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      DATABASE_URL: postgres://postgres@127.0.0.1:5442/invictus
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Cluster roles, as compose.yaml runs them at init
+        run: >-
+          docker exec -i ${{ job.services.postgres.id }}
+          psql -U postgres -d invictus -v ON_ERROR_STOP=1 -q < packages/db/bootstrap/roles.sql
+      - name: Migrations up, down and up again, roles, RLS and hypertables
+        run: pnpm --filter @invictus/db test
