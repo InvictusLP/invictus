@@ -1,0 +1,127 @@
+// `GET /v1/search`, `/v1/tokens`, `/v1/network` and `/v1/announcements`: the same answer for every user, read from
+// what the API stored. A request never causes an upstream call.
+import { z } from 'zod';
+import { caip2, count, measured, tokenRefSchema, unixSeconds, usd, webUrl } from '../common.ts';
+import { circulatingNeedsReview, poolSummaryObject } from './pools.ts';
+
+const SEARCH_LIMIT = 20;
+export const SEARCH_QUERY_LENGTH = 80;
+
+export const searchQuerySchema = /* @__PURE__ */ z.object({
+  /** What to look for. Empty asks for the pools a search opens with: the largest by liquidity. */
+  q: z.string().max(SEARCH_QUERY_LENGTH).default(''),
+  limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT).default(8),
+});
+
+/** A hit carries only stored figures read by the pool's key: volume of the last hour, fee APR of the last day. */
+const searchHitSchema = /* @__PURE__ */ poolSummaryObject
+  .pick({
+    identity: true,
+    base: true,
+    quote: true,
+    feePercent: true,
+    spacing: true,
+    launchpad: true,
+    hook: true,
+    tags: true,
+    priceUsd: true,
+    createdAt: true,
+    tokenCreatedAt: true,
+    marketCapUsd: true,
+    tvlUsd: true,
+    volumeUsd: true,
+    feeAprPercent: true,
+    sources: true,
+  })
+  .extend({ matched: z.enum(['pair', 'pool', 'token']) })
+  .superRefine(circulatingNeedsReview);
+
+export const searchResultSchema = /* @__PURE__ */ z.object({
+  pools: z.array(searchHitSchema).max(SEARCH_LIMIT),
+  asOf: unixSeconds,
+});
+
+export const TOKEN_LIST_LIMIT = 100;
+export const TOKEN_QUERY_LENGTH = 80;
+/** Why a token is on the registry. A token that is not trusted is not listed at all. */
+export const TOKEN_TIERS = ['native', 'stable', 'trusted'] as const;
+
+export const tokenListQuerySchema = /* @__PURE__ */ z.object({
+  chain: caip2,
+  q: z.string().max(TOKEN_QUERY_LENGTH).default(''),
+  limit: z.coerce.number().int().min(1).max(TOKEN_LIST_LIMIT).default(50),
+});
+
+export const registryTokenSchema = /* @__PURE__ */ tokenRefSchema.extend({ tier: z.enum(TOKEN_TIERS), priceUsd: usd });
+
+export const tokenListSchema = /* @__PURE__ */ z.object({
+  chain: caip2,
+  tokens: z.array(registryTokenSchema).max(TOKEN_LIST_LIMIT),
+  asOf: unixSeconds,
+});
+
+/** `GET /v1/network`: what the frame of the terminal shows about each chain. */
+export const networkStatusSchema = /* @__PURE__ */ z.object({
+  chains: z
+    .array(
+      z.object({
+        chain: caip2,
+        native: z.object({ symbol: z.string().min(1).max(16), priceUsd: usd }),
+        /** What an ordinary swap costs in fees right now, in USD. */
+        gasUsd: usd,
+        rpcs: z
+          .array(
+            z.object({
+              id: z.string().min(1).max(32),
+              name: z.string().min(1).max(32),
+              latencyMs: measured(count),
+            }),
+          )
+          .max(8),
+      }),
+    )
+    .max(32),
+  asOf: unixSeconds,
+});
+
+export const ANNOUNCEMENT_LEVELS = ['info', 'warning', 'critical'] as const;
+const linkSchema = /* @__PURE__ */ z.object({ label: z.string().min(1).max(40), url: webUrl });
+
+/** `GET /v1/announcements`: only what is current. A bar is in the answer while it applies. */
+export const announcementsSchema = /* @__PURE__ */ z.object({
+  version: z.string().min(1).max(64),
+  updates: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(64),
+        title: z.string().min(1).max(80),
+        body: z.string().min(1).max(600),
+        media: z
+          .discriminatedUnion('kind', [
+            z.object({ kind: z.literal('image'), url: webUrl, alt: z.string().max(160) }),
+            z.object({ kind: z.literal('video'), url: webUrl, poster: webUrl, alt: z.string().max(160) }),
+          ])
+          .nullable(),
+        link: linkSchema.nullable(),
+      }),
+    )
+    .max(12),
+  banners: z
+    .array(
+      z.object({
+        /** A new id is a new bar: one a user closed stays closed only while its id is the same. */
+        id: z.string().min(1).max(64),
+        level: z.enum(ANNOUNCEMENT_LEVELS),
+        message: z.string().min(1).max(200),
+        link: linkSchema.nullable(),
+      }),
+    )
+    .max(3),
+  asOf: unixSeconds,
+});
+
+export type SearchResult = z.infer<typeof searchResultSchema>;
+export type TokenList = z.infer<typeof tokenListSchema>;
+export type RegistryToken = z.infer<typeof registryTokenSchema>;
+export type NetworkStatus = z.infer<typeof networkStatusSchema>;
+export type Announcements = z.infer<typeof announcementsSchema>;
