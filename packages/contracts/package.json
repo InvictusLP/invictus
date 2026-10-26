@@ -1,0 +1,26 @@
+{
+  "name": "@invictus/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "check-types": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "generate": "node scripts/generate-openapi.ts",
+    "check:openapi": "node scripts/generate-openapi.ts --check"
+  },
+  "dependencies": {
+    "@invictus/core": "workspace:*",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@invictus/typescript-config": "workspace:*",
+    "@types/node": "26.6.4",
+    "vitest": "5.0.5"
+  }
+}

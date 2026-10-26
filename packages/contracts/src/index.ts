@@ -1,0 +1,4 @@
+// The contract between the web and the API: zod shapes of every request and response, the operation registry, and
+// the OpenAPI 3.1 document generated from it. Imports only `@invictus/core` (ADR-0174).
+export * from './common.ts';
+export * from './errors.ts';

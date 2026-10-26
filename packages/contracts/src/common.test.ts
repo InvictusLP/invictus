@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { decimal, measured, poolIdentitySchema, tokenAmountSchema, units, usd } from './common.ts';
+import { problemSchema, walletBusyProblemSchema } from './errors.ts';
+
+const usdc = {
+  chain: 'eip155:8453',
+  address: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
+  symbol: 'USDC',
+  name: 'USD Coin',
+  logoUrl: null,
+  decimals: 6,
+};
+
+describe('measured()', () => {
+  it('carries a value in exact, stale and provisional', () => {
+    expect(usd.parse({ status: 'exact', value: '1.25', observedAt: 1 })).toEqual({
+      status: 'exact',
+      value: '1.25',
+      observedAt: 1,
+    });
+    expect(usd.safeParse({ status: 'stale', value: '1', observedAt: 1 }).success).toBe(true);
+    expect(usd.safeParse({ status: 'provisional', value: '1', observedAt: 1, source: 'pool' }).success).toBe(true);
+    expect(usd.safeParse({ status: 'provisional', value: '1', observedAt: 1 }).success).toBe(false);
+  });
+
+  it('refuses a number in unavailable, in any form', () => {
+    expect(usd.safeParse({ status: 'unavailable', reason: 'no price route' }).success).toBe(true);
+    for (const value of ['0', 0, null, '12.5'])
+      expect(usd.safeParse({ status: 'unavailable', reason: 'no price route', value }).success).toBe(false);
+    expect(usd.safeParse({ status: 'unavailable', reason: '' }).success).toBe(false);
+  });
+
+  it('needs both values of a dispute, each with a different source', () => {
+    const one = { value: '1.00', source: 'pool' };
+    const other = { value: '1.10', source: 'aggregator' };
+    expect(usd.safeParse({ status: 'disputed', values: [one, other], observedAt: 1 }).success).toBe(true);
+    expect(usd.safeParse({ status: 'disputed', values: [one], observedAt: 1 }).success).toBe(false);
+    expect(usd.safeParse({ status: 'disputed', value: '1', observedAt: 1 }).success).toBe(false);
+    expect(usd.safeParse({ status: 'disputed', values: [one, one], observedAt: 1 }).success).toBe(false);
+  });
+
+  it('refuses the states the web prototype used', () => {
+    expect(usd.safeParse({ status: 'ok', value: '1', observedAt: 1 }).success).toBe(false);
+    expect(usd.safeParse({ status: 'unknown' }).success).toBe(false);
+  });
+
+  it('checks the value with the schema it wraps', () => {
+    const amount = measured(units);
+    expect(amount.safeParse({ status: 'exact', value: '1500000', observedAt: 1 }).success).toBe(true);
+    expect(amount.safeParse({ status: 'exact', value: '1.5', observedAt: 1 }).success).toBe(false);
+  });
+});
+
+describe('numbers on the wire', () => {
+  it('reads token amounts as base-unit integer strings', () => {
+    for (const ok of ['0', '1500000', (2n ** 256n - 1n).toString()]) expect(units.safeParse(ok).success).toBe(true);
+    for (const bad of ['1.5', '-1', '01', '', 1500000, (2n ** 256n).toString()])
+      expect(units.safeParse(bad).success).toBe(false);
+  });
+
+  it('keeps prices, USD and percents as decimal text', () => {
+    expect(decimal.safeParse('-0.0005').success).toBe(true);
+    expect(decimal.safeParse(1.5).success).toBe(false);
+    expect(decimal.safeParse('1e-7').success).toBe(false);
+  });
+
+  it('carries the token decimals beside an amount', () => {
+    const amount = { token: usdc, units: '1500000', valueUsd: { status: 'exact', value: '1.5', observedAt: 1 } };
+    expect(tokenAmountSchema.parse(amount).token.decimals).toBe(6);
+    const { decimals: _, ...withoutDecimals } = usdc;
+    expect(tokenAmountSchema.safeParse({ ...amount, token: withoutDecimals }).success).toBe(false);
+    expect(tokenAmountSchema.safeParse({ ...amount, units: '1.5' }).success).toBe(false);
+  });
+
+  it('refuses a token logo that is not https or local', () => {
+    const token = { ...usdc, logoUrl: 'javascript:alert(1)' };
+    expect(
+      tokenAmountSchema.safeParse({ token, units: '1', valueUsd: { status: 'unavailable', reason: 'x' } }).success,
+    ).toBe(false);
+  });
+});
+
+describe('identities and problems', () => {
+  it('refuses a pool that is not a valid identity', () => {
+    const pool = {
+      chain: 'eip155:1',
+      protocol: 'uniswap',
+      variant: 'v3',
+      deployment: 'mainnet',
+      poolKey: { kind: 'address', value: '0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640' },
+    };
+    expect(poolIdentitySchema.safeParse(pool).success).toBe(true);
+    expect(poolIdentitySchema.safeParse({ ...pool, poolKey: { kind: 'account', value: 'x' } }).success).toBe(false);
+  });
+
+  it('answers errors as problem details with a code', () => {
+    const problem = { type: 'about:blank', title: 'Too many requests', status: 429, code: 'rate_limited' };
+    expect(problemSchema.safeParse({ ...problem, retryAfterSeconds: 5 }).success).toBe(true);
+    expect(problemSchema.safeParse({ error: { code: 'x', message: 'y' } }).success).toBe(false);
+    expect(
+      walletBusyProblemSchema.safeParse({
+        ...problem,
+        status: 409,
+        code: 'wallet_busy',
+        operationId: 'op_12345678',
+        wallet: 'evm:0xabc',
+        chain: 'eip155:1',
+      }).success,
+    ).toBe(true);
+  });
+});
