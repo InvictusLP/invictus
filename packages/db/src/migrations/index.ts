@@ -9,6 +9,7 @@ import marketSeries from './0007_market_series.ts';
 import users from './0008_users.ts';
 import portfolio from './0009_portfolio.ts';
 import social from './0010_social.ts';
+import execution from './0011_execution.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -22,4 +23,5 @@ export const migrations: Record<string, Migration> = {
   '0008_users': users,
   '0009_portfolio': portfolio,
   '0010_social': social,
+  '0011_execution': execution,
 };
