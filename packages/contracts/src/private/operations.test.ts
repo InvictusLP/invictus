@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { inboxReadSchema } from './alerts.ts';
 import {
   isFinal,
   OPERATION_KINDS,
@@ -77,5 +78,12 @@ describe('signing', () => {
     expect(submitTransactionSchema.safeParse({ bytes: '0x02f8' }).success).toBe(true);
     expect(submitTransactionSchema.safeParse({ txHash: '0xabc' }).success).toBe(true);
     expect(submitTransactionSchema.safeParse({ bytes: '0x02f8', txHash: '0xabc' }).success).toBe(false);
+  });
+});
+
+describe('inbox', () => {
+  it('marks some notifications or all', () => {
+    expect(inboxReadSchema.safeParse({ all: true }).success).toBe(true);
+    expect(inboxReadSchema.safeParse({ ids: [] }).success).toBe(false);
   });
 });
