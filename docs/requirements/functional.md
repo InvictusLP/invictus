@@ -122,12 +122,12 @@ Every action here is complex (ADR-0152) and needs the owner's approval (ADR-0171
 
 | ID | Requirement | M | Decided by |
 | --- | --- | --- | --- |
-| FR-110 | Access gate: invitations, allowlist and bans through the admin API | 1.0 | ADR-0068, ADR-0173 |
+| FR-110 | Access gate: invitations, allowlist and bans through the admin API | 1.0 | ADR-0068, ADR-0173, ADR-0205 |
 | FR-111 | Referral code (also the handle), attaching a referrer, a referred user's discount, referral credit and its claim | 1.0 | ADR-0143, ADR-0144, ADR-0187, ADR-0188 |
 | FR-112 | Reward tiers with their fee benefits and cashback, and claims of cashback | 1.0 | ADR-0143, ADR-0144, ADR-0183, ADR-0187, ADR-0188 |
 | FR-113 | Points, quests and a pseudonymous leaderboard with an opt-out | 1.0 | ADR-0143 *(after legal advice)* |
 | FR-114 | Terms, risk notice, privacy policy and help | 1.0 | ADR-0079 |
-| FR-115 | Maintainers manage fee settings, exemptions, claims and token lists through the admin API | 1.0 | ADR-0144, ADR-0173 |
+| FR-115 | Maintainers manage fee settings, exemptions, claims and token lists through the admin API | 1.0 | ADR-0144, ADR-0173, ADR-0205 |
 | FR-116 | Agents: a linked agent with a mandate, an agent toolkit, a hosted agent | 1.4 | ADR-0083 |
 
 ## Copy trading
