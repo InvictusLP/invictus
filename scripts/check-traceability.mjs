@@ -79,7 +79,7 @@ for (const kind of ['components', 'interfaces']) {
     for (const adr of constrained) {
       const status = adrs.get(adr);
       if (status === undefined) problems.push(`${id} is constrained by ${adr}, which does not exist`);
-      else if (status !== 'Accepted') problems.push(`${id} is constrained by ${adr}, which is ${status}`);
+      else if (!status.startsWith('Accepted')) problems.push(`${id} is constrained by ${adr}, which is ${status}`);
     }
     const path = /^`(.+)`$/.exec(header.Path ?? '')?.[1];
     design.push({ id, name, path, file: `${kind}/${file}`, satisfies, constrained });

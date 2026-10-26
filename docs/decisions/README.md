@@ -254,11 +254,11 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 
 | ADR | Decision | Status |
 | --- | --- | --- |
-| [0142](ADR-0142.md) | INVICTUS charges a swap fee, a platform fee and a performance fee, each shown before confirmation | Accepted |
-| [0143](ADR-0143.md) | Rewards are six volume tiers, referral shares, points, quests and a pseudonymous leaderboard | Accepted |
+| [0142](ADR-0142.md) | INVICTUS charges a swap fee, a platform fee and a performance fee, each shown before confirmation | Accepted, partly superseded by ADR-0186 |
+| [0143](ADR-0143.md) | Rewards are six volume tiers, referral shares, points, quests and a pseudonymous leaderboard | Accepted, partly superseded by ADR-0186 |
 | [0176](ADR-0176.md) | Traders publish their record on purpose, and a copy runs only as the follower's own confirmed or automated action | Accepted |
-| [0144](ADR-0144.md) | Claims are payout records paid by a maintainer from the treasury, then proven on chain | Accepted |
-| [0145](ADR-0145.md) | The treasury and the fee address are multisig wallets held by the maintainers | Accepted |
+| [0144](ADR-0144.md) | Claims are payout records paid by a maintainer from the treasury, then proven on chain | Accepted, partly superseded by ADR-0187 |
+| [0145](ADR-0145.md) | The treasury and the fee address are multisig wallets held by the maintainers | Accepted, partly superseded by ADR-0187 |
 | [0146](ADR-0146.md) | Results come from a ledger, with deposits valued at their block and an exact split of the result | Accepted |
 | [0147](ADR-0147.md) | Wallets are created or imported through Privy only, at most five per family | Superseded by ADR-0166 |
 | [0148](ADR-0148.md) | Access is by invitation at launch, managed through an admin API with its dashboard elsewhere | Superseded by ADR-0173 |
@@ -323,7 +323,13 @@ revised until it is accepted; an accepted one is changed only by a new ADR that 
 | [0183](ADR-0183.md) | The api serves 53 routes over few resources; options are parameters and on-chain actions are one operation | Accepted |
 | [0184](ADR-0184.md) | An EVM event's identity and time do not depend on the endpoint that served it | Accepted |
 | [0185](ADR-0185.md) | A value read from a preconfirmation is `provisional` until its block is sealed | Accepted |
-| [0186](ADR-0186.md) | Fees by token category in the route, automation from 3%, rewards from the platform fee only | Accepted |
+| [0186](ADR-0186.md) | Fees by token category in the route, automation from 3%, rewards from the platform fee only | Accepted, partly superseded by ADR-0188 |
 | [0187](ADR-0187.md) | A 1-of-1 Safe or Squads fee address, and claims paid automatically from a capped payout wallet | Accepted |
 | [0188](ADR-0188.md) | A flat 0.10% platform fee; referral levels rise 3 points, a referred user gets 10% off, cashback up to 10% | Accepted |
 | [0189](ADR-0189.md) | A quote refreshes on its pool's swaps, is signed within 20 seconds, with slippage by token category | Accepted |
+
+## Decision records
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0206](ADR-0206.md) | An ADR records only what is costly to reverse; detail lives in config, the contract and tests | Accepted |
