@@ -4,6 +4,7 @@ export * from './common.ts';
 export * from './errors.ts';
 export * from './private/account.ts';
 export * from './private/handles.ts';
+export * from './private/operations.ts';
 export * from './private/portfolio.ts';
 export * from './private/rewards.ts';
 export * from './private/settings.ts';
