@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/next-env.d.ts", "!**/pnpm-lock.yaml", "!**/public"]
+    "includes": ["**", "!**/next-env.d.ts", "!**/pnpm-lock.yaml", "!**/public", "!packages/contracts/openapi.json"]
   },
   "formatter": {
     "enabled": true,

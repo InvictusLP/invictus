@@ -40,6 +40,7 @@ pnpm run boundaries              # dependency-cruiser
 pnpm exec knip                   # unused files, exports, dependencies
 pnpm run check:licenses
 pnpm run check:audit-ignores
+pnpm run check:openapi            # packages/contracts/openapi.json matches the registry
 ```
 
 Tests run on Vitest (ADR-0016): `pnpm test` at the root, or `pnpm --filter <package> test`.
