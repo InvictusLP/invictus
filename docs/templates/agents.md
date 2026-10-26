@@ -5,6 +5,10 @@
 
 {One sentence: what this app or package does.} Spec: `docs/design/components/CS-NNN-{name}.md`, linked once it exists.
 
+## Read first
+
+- {The ADR, FR and spec ids that govern this folder; agents read these instead of searching `docs/`.}
+
 ## Commands
 
 ```sh

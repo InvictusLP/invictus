@@ -60,6 +60,14 @@ Read the nearest `AGENTS.md` before changing code under it.
 - Dependencies: add one only when its code is written, at least seven days old, license on the allowlist
   (ADR-0012, ADR-0013); a package name suggested by a model is checked before it is installed (ADR-0015).
 
+## Keeping context small
+
+`docs/` holds about 280 files; read only what the task names. Start from the nearest `AGENTS.md` and the ids under
+its "Read first", then open those files by path. A question that needs a search across `docs/` ("which ADR covers
+X?") goes to a read-only subagent that returns the ids and the rule, not the files. `docs/plan/` is left out of
+search by `.ignore`; open a work package by its path. A worktree for code only can skip it:
+`git sparse-checkout set --no-cone '/*' '!/docs/plan/'`.
+
 ## Making a change
 
 - Branch from `main`; `main` takes squash-merged pull requests that pass CI (ADR-0023).
