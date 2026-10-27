@@ -4,10 +4,20 @@ import { components, operations } from './registry.ts';
 const named = new Set<unknown>(Object.values(components));
 
 describe('operation registry', () => {
-  it('names every operation once, in camelCase', () => {
+  it('names every operation once, verb first, in camelCase, and describes it', () => {
     const ids = operations.map((operation) => operation.operationId);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ids) expect(id).toMatch(/^[a-z][A-Za-z0-9]+$/);
+    // The verb says what the operation does: an agent picks a tool by this name.
+    const verbs =
+      'list|get|search|estimate|quote|stream|send|create|update|delete|remove|rename|revoke|end|start|finish|' +
+      'accept|sync|check|claim|submit|confirm|replace|abandon|mark';
+    for (const id of ids) expect(id).toMatch(new RegExp(`^(${verbs})[A-Z][A-Za-z0-9]*$`));
+    for (const { operationId, method, summary, description } of operations) {
+      expect(summary.length, operationId).toBeLessThanOrEqual(80);
+      expect(description.length, operationId).toBeGreaterThan(summary.length);
+      // A read is listed, got, searched, estimated, quoted or streamed; a write never is.
+      expect(/^(list|get|search|estimate|quote|stream|check)/.test(operationId), operationId).toBe(method === 'get');
+    }
   });
 
   it('serves only /v1 paths, and no mock-only operation', () => {
@@ -40,13 +50,13 @@ describe('operation registry', () => {
 
   it('keeps the 34 production operations of the web contract and adds the drafted ones', () => {
     const ids = new Set(operations.map((operation) => operation.operationId));
-    for (const id of ['listPools', 'poolSwapQuote', 'liveEvents', 'submitOperation', 'readOperation', 'claims'])
+    for (const id of ['listPools', 'quoteSwap', 'streamLiveEvents', 'submitOperation', 'getOperation', 'listClaims'])
       expect(ids.has(id)).toBe(true);
     for (const id of [
       'createSession',
-      'readMe',
+      'getMe',
       'startStepUp',
-      'patchSettings',
+      'updateSettings',
       'createWallet',
       'listApprovals',
       'confirmOperation',
