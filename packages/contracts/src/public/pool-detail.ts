@@ -32,11 +32,11 @@ export const DEPTH_BIN_LIMIT = 200;
 
 /** The five parts of a pool's path, as the API's routes name them. */
 export const poolPathParamsSchema = /* @__PURE__ */ z.object({
-  chain: caip2,
-  protocol: z.string().min(1).max(32),
-  variant: z.string().min(1).max(32),
-  deployment: z.string().min(1).max(64),
-  poolKey: z.string().min(1).max(96),
+  chain: caip2.meta({ description: 'The pool\'s chain as a CAIP-2 id.' }),
+  protocol: z.string().min(1).max(32).meta({ description: 'The protocol, for example uniswap.' }),
+  variant: z.string().min(1).max(32).meta({ description: 'The protocol version or pool type, for example v3.' }),
+  deployment: z.string().min(1).max(64).meta({ description: 'The deployment of the variant on the chain.' }),
+  poolKey: z.string().min(1).max(96).meta({ description: 'The pool\'s address, id or account within its deployment.' }),
 });
 
 const POOL_KEY = /^(0x[0-9a-fA-F]{40}|0x[0-9a-fA-F]{64}|[1-9A-HJ-NP-Za-km-z]{32,44})$/;
@@ -111,8 +111,8 @@ export const tokenSecuritySchema = /* @__PURE__ */ z.object({
    * What a buy and a sell pay the token itself, in percent. Unavailable reasons: `not-applicable` where the chain
    * has no such tax, `unread` where the measurement was not read.
    */
-  buyTaxPercent: percent,
-  sellTaxPercent: percent,
+  buyTaxPercent: percent.meta({ description: 'What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.' }),
+  sellTaxPercent: percent.meta({ description: 'What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.' }),
   holders: count.nullable(),
   topHoldersPercent: decimal.nullable(),
   lockedLiquidityPercent: decimal.nullable(),
@@ -128,30 +128,31 @@ export const POOL_ACTIONS = ['deposit', 'add', 'remove', 'claim-fees', 'rebalanc
 export const poolDetailSchema = /* @__PURE__ */ z
   .object({
     /** The pool as a list row shows it, for the last day. */
-    pool: poolSummarySchema,
+    pool: poolSummarySchema.meta({ description: 'The pool as a list row shows it, for the last day.' }),
     /** One base token in the quote token. */
-    poolPrice: measured(decimal),
+    poolPrice: measured(decimal).meta({ description: 'One base token in the quote token.' }),
     /** The quote token's price in US dollars, from its reference route (D14). */
-    quotePriceUsd: usd,
+    quotePriceUsd: usd.meta({ description: 'The quote token\'s price in US dollars, from its reference route.' }),
     /** The tokens the pool holds, in base units of each. */
-    reserves: z.object({ base: measured(units), quote: measured(units) }),
+    reserves: z.object({ base: measured(units), quote: measured(units) }).meta({ description: 'The tokens the pool holds, in base units of each.' }),
     /** The base token's supply, in its base units, read on chain (`pool.sources.supply`). */
-    supply: z.object({ total: measured(units), circulating: measured(units) }),
+    supply: z.object({ total: measured(units), circulating: measured(units) }).meta({ description: 'The base token\'s supply, in its base units, read on chain (`pool.sources.supply`).' }),
     liquidity: z.enum(['active', 'none']),
     /** Why the pair is the way round it is. Decided once on the server and never flipped by a view (D48). */
-    orientation: z.object({ reason: z.string().min(1).max(160) }),
+    orientation: z.object({ reason: z.string().min(1).max(160) }).meta({ description: 'Why the pair is the way round it is. Decided once on the server and never flipped by a view.' }),
     trust: z.object({ base: z.enum(TRUST_TIERS), quote: z.enum(TRUST_TIERS) }),
     security: measured(tokenSecuritySchema),
     intervals: z.array(z.enum(CANDLE_INTERVALS)).min(1).max(CANDLE_INTERVALS.length),
     actions: z.record(z.enum(POOL_ACTIONS), actionGate),
     /** The other pools of the base token on this chain, the deepest first. */
-    siblings: z.array(poolSummarySchema).max(SIBLING_LIMIT),
+    siblings: z.array(poolSummarySchema).max(SIBLING_LIMIT).meta({ description: 'The other pools of the base token on this chain, the deepest first.' }),
     asOf: unixSeconds,
   })
   .refine(
     (detail) => detail.pool.sources.supply.exclusions !== null || detail.supply.circulating.status === 'unavailable',
     { message: 'circulating supply has no checked review', path: ['supply', 'circulating'] },
-  );
+  )
+  .meta({ description: 'One pool: its tokens, price, liquidity, checks, and which actions can be prepared on it now.' });
 
 /**
  * One candle. A bucket with trades has its prices; one without trades, or whose data is missing, has none and is drawn
@@ -177,28 +178,28 @@ export const candleSchema = /* @__PURE__ */ z.discriminatedUnion('kind', [
     coverage: z.literal('missing'),
     reason: z.enum(['no-data', 'no-usd-price']),
   }),
-]);
+]).meta({ description: 'One candle. A bucket without trades or data has no prices and is drawn as a gap, never at an invented price.' });
 
 export const candleQuerySchema = /* @__PURE__ */ z.object({
-  interval: z.enum(CANDLE_INTERVALS),
+  interval: z.enum(CANDLE_INTERVALS).meta({ description: 'The candle bucket, from 1s to 1d; a pool lists the ones it offers in intervals.' }),
   /** Candles that open strictly before this time; the newest when it is left out. */
-  before: z.coerce.number().int().nonnegative().optional(),
-  limit: z.coerce.number().int().min(1).max(CANDLE_LIMIT).default(500),
-  unit: z.enum(CANDLE_UNITS).default('quote'),
+  before: z.coerce.number().int().nonnegative().optional().meta({ description: 'Only candles that open strictly before this Unix time in seconds; the newest when left out.' }),
+  limit: z.coerce.number().int().min(1).max(CANDLE_LIMIT).default(500).meta({ description: 'How many candles at most.' }),
+  unit: z.enum(CANDLE_UNITS).default('quote').meta({ description: 'Prices in the pool\'s quote token, or in US dollars.' }),
 });
 
 export const candlePageSchema = /* @__PURE__ */ z
   .object({
     interval: z.enum(CANDLE_INTERVALS),
     /** What the prices are of, and in what: `quote` is `USD` for a page in US dollars. */
-    subject: z.object({ base: z.string().max(64), quote: z.string().max(64) }),
+    subject: z.object({ base: z.string().max(64), quote: z.string().max(64) }).meta({ description: 'What the prices are of, and in what: `quote` is `USD` for a page in US dollars.' }),
     unit: z.enum(CANDLE_UNITS),
     /** For `unit=usd`: how much of the page has a USD price; `none` means every bucket is `missing`. Null in quote. */
-    usdCoverage: z.enum(['complete', 'partial', 'none']).nullable(),
+    usdCoverage: z.enum(['complete', 'partial', 'none']).nullable().meta({ description: 'For `unit=usd`: how much of the page has a USD price; `none` means every bucket is `missing`. Null in quote.' }),
     /** Oldest first. */
-    items: z.array(candleSchema).max(CANDLE_LIMIT),
+    items: z.array(candleSchema).max(CANDLE_LIMIT).meta({ description: 'Oldest first.' }),
     /** The `before` of the page of older candles, or null when the pool's history starts here. */
-    older: unixSeconds.nullable(),
+    older: unixSeconds.nullable().meta({ description: 'The `before` of the page of older candles, or null when the pool\'s history starts here.' }),
     asOf: unixSeconds,
   })
   .refine(
@@ -211,20 +212,21 @@ export const candlePageSchema = /* @__PURE__ */ z
   .refine((page) => (page.unit === 'quote') === (page.usdCoverage === null), {
     message: 'USD coverage must be null exactly for quote candles',
     path: ['usdCoverage'],
-  });
+  })
+  .meta({ description: 'A page of candles of one pool, oldest first.' });
 
 /** `GET /v1/pools/{pool}/depth`: the pool's liquidity in price bins around its price. */
 export const depthSchema = /* @__PURE__ */ z.object({
   grid: z.enum(['ticks', 'bins', 'none']),
   /** The pool price the bins were read at. */
-  price: decimal,
+  price: decimal.meta({ description: 'The pool price the bins were read at.' }),
   bins: z
     .array(z.object({ low: decimal, high: decimal, base: units, quote: units, valueUsd: usd }))
     .max(DEPTH_BIN_LIMIT),
   /** The bin the price is in, or null when the price is outside every bin or there are none. */
-  active: count.nullable(),
+  active: count.nullable().meta({ description: 'The bin the price is in, or null when the price is outside every bin or there are none.' }),
   asOf: unixSeconds,
-});
+}).meta({ description: 'The pool\'s liquidity in price bins around its price.' });
 
 const dayValue = /* @__PURE__ */ z.object({ day: unixSeconds, value: usd });
 
@@ -236,7 +238,7 @@ export const poolAnalyticsSchema = /* @__PURE__ */ z.object({
   feesUsd: z.array(dayValue).max(90),
   volumeUsd: z.array(dayValue).max(90),
   asOf: unixSeconds,
-});
+}).meta({ description: 'The pool\'s daily fees, volume and liquidity; a day without a value is null.' });
 
 /** The windows the trading of a pool is summed over, shortest first. No `6h` in 0.1 (owner). */
 export const STATS_WINDOWS = ['5m', '1h', '24h'] as const;
@@ -257,7 +259,7 @@ export const poolStatsSchema = /* @__PURE__ */ z.object({
         swaps: measured(z.object({ total: count, buys: count })),
         volumeUsd: usd,
         /** What buys took out of the pool less what sells put in, in US dollars: positive when buyers led. */
-        netFlowUsd: usd,
+        netFlowUsd: usd.meta({ description: 'What buys took out of the pool less what sells put in, in US dollars: positive when buyers led.' }),
       }),
     )
     .length(STATS_WINDOWS.length)
@@ -266,16 +268,16 @@ export const poolStatsSchema = /* @__PURE__ */ z.object({
     }),
   volatilityPercent: percent,
   /** The liquidity within 2% of the price, in US dollars. */
-  activeTvlUsd: usd,
+  activeTvlUsd: usd.meta({ description: 'The liquidity within 2% of the price, in US dollars.' }),
   /** Distinct traders of the last day, as a range (C-12); unavailable where the source does not say who swapped. */
-  traders24h: measured(countRange),
+  traders24h: measured(countRange).meta({ description: 'Distinct traders of the last day, as a range; unavailable where the source does not say who swapped.' }),
   asOf: unixSeconds,
-});
+}).meta({ description: 'The pool\'s trading summed over each window, shortest first; a window longer than the pool\'s life is unavailable.' });
 
 export const rangeEstimateQuerySchema = /* @__PURE__ */ z.object({
-  low: decimal,
-  high: decimal,
-  lookbackDays: z.coerce.number().int().min(1).max(90).default(30),
+  low: decimal.meta({ description: 'The lower price of the range: one base token in the quote token.' }),
+  high: decimal.meta({ description: 'The upper price of the range: one base token in the quote token.' }),
+  lookbackDays: z.coerce.number().int().min(1).max(90).default(30).meta({ description: 'How many past days the range is replayed over.' }),
 });
 
 /** `GET /v1/pools/{pool}/range-estimate`: how a range would have done over a past window. Always an estimate. */
@@ -288,7 +290,7 @@ export const rangeEstimateSchema = /* @__PURE__ */ z.object({
   feeAprPercent: percent,
   versusHoldPercent: percent,
   asOf: unixSeconds,
-});
+}).meta({ description: 'How a price range would have done over a past window. An estimate from past data, not a forecast.' });
 
 /** A swap or a liquidity change of the pool. `base` and `quote` are base units of each token. */
 export const swapSchema = /* @__PURE__ */ z.object({
@@ -300,9 +302,9 @@ export const swapSchema = /* @__PURE__ */ z.object({
   quote: units,
   valueUsd: usd,
   /** Who swapped, shortened by the client; null when the chain does not say. */
-  trader: z.string().max(64).nullable(),
+  trader: z.string().max(64).nullable().meta({ description: 'Who swapped, shortened by the client; null when the chain does not say.' }),
   txHash: z.string().min(1).max(128),
-});
+}).meta({ description: 'A swap or a liquidity change of the pool, in base units of each token.' });
 
 export type PoolDetail = z.infer<typeof poolDetailSchema>;
 export type Candle = z.infer<typeof candleSchema>;
