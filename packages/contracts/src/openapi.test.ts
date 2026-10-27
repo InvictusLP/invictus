@@ -28,13 +28,24 @@ const document = buildOpenApi() as {
 };
 const allOperations = Object.values(document.paths).flatMap((methods) => Object.values(methods));
 
-/** Every object in `value`, with the path that leads to it. */
-function objects(value: unknown, path = '', found: [string, Record<string, unknown>][] = []) {
-  if (Array.isArray(value)) for (const [i, item] of value.entries()) objects(item, `${path}[${i}]`, found);
-  else if (value && typeof value === 'object') {
-    found.push([path, value as Record<string, unknown>]);
-    for (const [key, item] of Object.entries(value)) objects(item, `${path}.${key}`, found);
+/** Every object in `value`, following named references when schemas are supplied, with the path that leads to it. */
+function objects(value: unknown, schemas: Record<string, Schema> = {}) {
+  const found: [string, Record<string, unknown>][] = [];
+  const visited = new Set<object>();
+  function visit(value: unknown, path = '') {
+    if (!value || typeof value !== 'object' || visited.has(value)) return;
+    visited.add(value);
+    if (Array.isArray(value)) for (const [i, item] of value.entries()) visit(item, `${path}[${i}]`);
+    else {
+      const node = value as Record<string, unknown>;
+      found.push([path, node]);
+      if (typeof node.$ref === 'string') visit(schemas[node.$ref.split('/').pop() ?? ''], path);
+      for (const [key, item] of Object.entries(node)) visit(item, `${path}.${key}`);
+    }
+    // Only ancestors are visited: a shared schema must still be checked at each request field path.
+    visited.delete(value);
   }
+  visit(value);
   return found;
 }
 /** A property is described on itself, or by the named schema it refers to. */
@@ -53,6 +64,43 @@ function references(value: unknown, found: string[] = []): string[] {
 }
 
 describe('OpenAPI document', () => {
+  it('visits nested request references at every field path, including arrays and alternatives', () => {
+    const nested = { properties: { missing: { type: 'string' } } };
+    const schemas = {
+      Request: {
+        properties: {
+          first: { $ref: '#/components/schemas/Items' },
+          second: { $ref: '#/components/schemas/Items' },
+        },
+      },
+      Items: { type: 'array', items: { anyOf: [{ $ref: '#/components/schemas/Nested' }] } },
+      Nested: nested,
+    };
+    const paths = objects({ $ref: '#/components/schemas/Request' }, schemas)
+      .filter(([, node]) => node === nested)
+      .map(([path]) => path);
+    expect(paths).toEqual(['.properties.first.items.anyOf[0]', '.properties.second.items.anyOf[0]']);
+  });
+
+  it('stops at reference cycles while still visiting the remaining request fields', () => {
+    const schemas = {
+      Request: {
+        properties: {
+          self: { $ref: '#/components/schemas/Request' },
+          child: { $ref: '#/components/schemas/Child' },
+          missing: { type: 'string' },
+        },
+      },
+      Child: { properties: { parent: { $ref: '#/components/schemas/Request' }, missing: { type: 'string' } } },
+    };
+    const fields = objects({ $ref: '#/components/schemas/Request' }, schemas).flatMap(([path, node]) =>
+      Object.keys((node as Schema).properties ?? {})
+        .filter((name) => name === 'missing')
+        .map((name) => `${path}.${name}`),
+    );
+    expect(fields).toEqual(['.missing', '.properties.child.missing']);
+  });
+
   it('validates as OpenAPI 3.1', async () => {
     const validator = new Validator();
     const result = await validator.validate(structuredClone(document));
@@ -95,8 +143,7 @@ describe('OpenAPI document', () => {
     expect(schemas.map(([name]) => name)).toEqual([]);
     const fields = allOperations.flatMap(({ operationId, requestBody }) => {
       const body = requestBody?.content['application/json']?.schema;
-      const root = body?.$ref ? document.components.schemas[body.$ref.split('/').pop() ?? ''] : body;
-      return objects(root).flatMap(([path, node]) =>
+      return objects(body, document.components.schemas).flatMap(([path, node]) =>
         Object.entries((node as Schema).properties ?? {})
           .filter(([, property]) => !described(property))
           .map(([name]) => `${operationId}${path}.${name}`),
