@@ -25,7 +25,8 @@ CREATE TABLE alert.rules (                                      -- api; RLS (FR-
   enabled        boolean NOT NULL DEFAULT true,
   muted_until    timestamptz,
   last_fired_at  timestamptz,
-  revision       bigint NOT NULL DEFAULT 0
+  revision       bigint NOT NULL DEFAULT 0,
+  UNIQUE (id, principal_id)
 );
 CREATE INDEX ON alert.rules (subject) WHERE enabled;           -- the evaluator finds rules by what changed
 CREATE INDEX ON alert.rules (principal_id);
@@ -34,7 +35,7 @@ CREATE TABLE alert.notifications (                              -- worker; RLS; 
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   public_id    text NOT NULL UNIQUE DEFAULT types.new_public_id(),
   principal_id uuid NOT NULL REFERENCES users.principals,
-  rule_id      uuid REFERENCES alert.rules,                   -- NULL for an account-wide alert from preferences
+  rule_id      uuid,                                          -- NULL for an account-wide alert from preferences
   kind         text NOT NULL CHECK (kind IN (${ALERT_KINDS}, 'file', 'info')),
   subject      text,
   title        text NOT NULL CHECK (char_length(title) <= 120),
@@ -42,9 +43,10 @@ CREATE TABLE alert.notifications (                              -- worker; RLS; 
   payload      types.doc NOT NULL DEFAULT '{}',
   created_at   timestamptz NOT NULL DEFAULT now(),
   read_at      timestamptz,
-  UNIQUE (id, principal_id)
+  UNIQUE (id, principal_id),
+  FOREIGN KEY (rule_id, principal_id) REFERENCES alert.rules (id, principal_id)
 );
-CREATE INDEX ON alert.notifications (rule_id);
+CREATE INDEX ON alert.notifications (rule_id, principal_id);
 CREATE INDEX ON alert.notifications (principal_id, created_at DESC);
 CREATE INDEX ON alert.notifications (principal_id) WHERE read_at IS NULL;
 
@@ -101,7 +103,7 @@ CREATE TABLE reward.totals (                                    -- worker; RLS; 
   referral_volume_usd  numeric,
   referral_earned_usd  numeric,
   referred_count       integer NOT NULL DEFAULT 0,
-  as_of                timestamptz,
+  computed_at          timestamptz,
   revision             bigint NOT NULL DEFAULT 0,
   FOREIGN KEY (payout_wallet_id, principal_id) REFERENCES wallet.wallets (id, principal_id)
 );

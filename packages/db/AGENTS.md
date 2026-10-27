@@ -21,7 +21,10 @@ migrations and tests here, the migrations and tests win.
 docker compose up -d --wait                        # from the repository root
 export DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus
 pnpm --filter @invictus/db migrate                 # latest; also up, down (one step) and reset (all)
-pnpm --filter @invictus/db test                    # skipped, with a message, when DATABASE_URL is unset
+export TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus_test
+docker compose exec -T postgres createdb -U postgres invictus_test
+docker compose exec -T postgres psql -U postgres -d invictus_test -f /docker-entrypoint-initdb.d/100_roles.sql
+pnpm --filter @invictus/db test                    # skipped, with a message, when TEST_DATABASE_URL is unset
 docker compose down -v                             # removes the container and its volume
 ```
 

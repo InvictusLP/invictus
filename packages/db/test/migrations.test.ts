@@ -7,9 +7,9 @@ import { SCHEMAS } from '../src/migrations/0001_foundation.ts';
 import { migrations } from '../src/migrations/index.ts';
 
 // Runs against a real Postgres 18 with TimescaleDB whose roles come from bootstrap/roles.sql (compose.yaml).
-const url = process.env.DATABASE_URL;
+const url = process.env.TEST_DATABASE_URL;
 if (!url)
-  process.stderr.write('DATABASE_URL is not set: the database tests are skipped (see packages/db/AGENTS.md).\n');
+  process.stderr.write('TEST_DATABASE_URL is not set: the database tests are skipped (see packages/db/AGENTS.md).\n');
 
 const SLOW = 120_000;
 const TABLES: Record<string, number> = {
@@ -347,6 +347,82 @@ describe.skipIf(!url)('migrations', () => {
     expect(result.updated).toBe(0);
     expect(result.foreign).toBe('42501');
     expect(result.anonymous.rowCount).toBe(0);
+  });
+
+  it('requires notification rules to belong to the same principal, allowing account-wide notifications', async () => {
+    await inTransaction(async (c) => {
+      await c.query('INSERT INTO users.principals (id) VALUES ($1), ($2)', [ALICE, BOB]);
+      await c.query(
+        `INSERT INTO alert.rules (id, principal_id, kind, condition, schema_version)
+         VALUES ($1, $1, 'new-login', '{}', 1)`,
+        [ALICE],
+      );
+      await c.query('SET LOCAL ROLE worker');
+      const inserted = await c.query<{ principal_id: string; rule_id: string | null }>(
+        `INSERT INTO alert.notifications (principal_id, rule_id, kind, title)
+         VALUES ($1, $1, 'new-login', 'Rule alert'), ($2, NULL, 'info', 'Account alert')
+         RETURNING principal_id, rule_id`,
+        [ALICE, BOB],
+      );
+      expect(inserted.rows).toEqual([
+        { principal_id: ALICE, rule_id: ALICE },
+        { principal_id: BOB, rule_id: null },
+      ]);
+      expect(
+        await failsWith(
+          c,
+          'worker',
+          `INSERT INTO alert.notifications (principal_id, rule_id, kind, title)
+           VALUES ('${BOB}', '${ALICE}', 'new-login', 'Foreign rule')`,
+        ),
+      ).toBe('23503');
+      expect(
+        await failsWith(
+          c,
+          'worker',
+          `UPDATE alert.notifications SET principal_id = '${BOB}' WHERE rule_id = '${ALICE}'`,
+        ),
+      ).toBe('23503');
+    });
+  });
+
+  it.each(['listed', 'paused', 'delisted'])('limits social stats and days for a %s trader', async (status) => {
+    await inTransaction(async (c) => {
+      await c.query('INSERT INTO users.principals (id) VALUES ($1), ($2)', [ALICE, BOB]);
+      await c.query(
+        `INSERT INTO users.consents (id, principal_id, kind, text_version)
+         VALUES ($1, $1, 'public_profile', 'v1'), ($2, $2, 'public_profile', 'v1')`,
+        [ALICE, BOB],
+      );
+      await c.query(
+        `INSERT INTO social.traders (principal_id, consent_id, status, status_reason)
+         VALUES ($1, $1, 'listed', NULL), ($2, $2, $3, $4)`,
+        [ALICE, BOB, status, status === 'delisted' ? 'test' : null],
+      );
+      await c.query(
+        `INSERT INTO social.trader_stats (principal_id, period, eligible, as_of)
+         VALUES ($1, 'all', true, now()), ($2, 'all', true, now())`,
+        [ALICE, BOB],
+      );
+      await c.query(
+        'INSERT INTO social.trader_days (principal_id, day) VALUES ($1, CURRENT_DATE), ($2, CURRENT_DATE)',
+        [ALICE, BOB],
+      );
+      for (const table of ['social.trader_stats', 'social.trader_days']) {
+        await c.query('SET LOCAL ROLE worker');
+        expect((await c.query(`SELECT 1 FROM ${table}`)).rowCount).toBe(2);
+        await c.query('SET LOCAL ROLE api');
+        for (const principal of ['', ALICE, BOB]) {
+          await c.query("SELECT set_config('app.principal_id', $1, true)", [principal]);
+          const visible = await c.query<{ principal_id: string }>(`SELECT principal_id FROM ${table} ORDER BY 1`);
+          const expected = status === 'listed' || principal === BOB ? [ALICE, BOB] : [ALICE];
+          expect(
+            visible.rows.map((row) => row.principal_id),
+            `${table}: ${principal || 'anonymous'}`,
+          ).toEqual(expected);
+        }
+      }
+    });
   });
 
   it('opens and resumes a session only through the definer functions', async () => {

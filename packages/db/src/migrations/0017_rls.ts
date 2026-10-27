@@ -5,8 +5,8 @@ import { asMigrator } from './as-migrator.ts';
 
 const ME = "nullif(current_setting('app.principal_id', true), '')::uuid";
 
-// Row-level security, enabled and forced on every table of user data. RLS compares only the row's own columns with the
-// session's principal, in USING and WITH CHECK. The api sees the session's principal only; the worker acts across
+// Row-level security, enabled and forced on every table of user data. Ownership compares the row's columns with the
+// session's principal, in USING and WITH CHECK. Public social stats inherit the trader's visibility. The worker acts across
 // accounts through its named policy; console only where a policy names it. No policy means no rows. Forcing RLS
 // binds the owner too, so the few definer functions and public views below act through named `definer` policies.
 async function up(db: Kysely<unknown>): Promise<void> {
@@ -46,8 +46,11 @@ CREATE POLICY listed_or_own ON social.traders FOR SELECT TO api USING (status = 
 CREATE POLICY own_insert ON social.traders FOR INSERT TO api WITH CHECK (principal_id = ${ME});
 CREATE POLICY own_update ON social.traders FOR UPDATE TO api
   USING (principal_id = ${ME}) WITH CHECK (principal_id = ${ME} AND status <> 'delisted');
-CREATE POLICY public_read ON social.trader_stats FOR SELECT TO api USING (true);   -- published traders only
-CREATE POLICY public_read ON social.trader_days FOR SELECT TO api USING (true);
+-- The subqueries use social.traders' listed_or_own policy under the api role.
+CREATE POLICY public_read ON social.trader_stats FOR SELECT TO api
+  USING (EXISTS (SELECT 1 FROM social.traders t WHERE t.principal_id = trader_stats.principal_id));
+CREATE POLICY public_read ON social.trader_days FOR SELECT TO api
+  USING (EXISTS (SELECT 1 FROM social.traders t WHERE t.principal_id = trader_days.principal_id));
 
 -- Maintainers act on these through named policies, with step-up in the console.
 CREATE POLICY maintainer ON social.traders TO console USING (true) WITH CHECK (true);
