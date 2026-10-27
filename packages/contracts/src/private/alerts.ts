@@ -69,7 +69,7 @@ export const alertRuleUpdateSchema = /* @__PURE__ */ z.object({
 export const alertRuleQuerySchema = /* @__PURE__ */ z.object({
   subject: z
     .string()
-    .max(200)
+    .max('position:'.length + 200)
     .regex(/^(pool|position|token|trader|account):.+$/)
     .optional(),
   cursor: z.string().min(1).max(64).optional(),

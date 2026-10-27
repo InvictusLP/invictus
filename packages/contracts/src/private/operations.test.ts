@@ -4,6 +4,8 @@ import {
   isFinal,
   OPERATION_KINDS,
   operationRequestSchema,
+  operationReviewSchema,
+  signingPlanSchema,
   submitTransactionSchema,
   toSignSchema,
 } from './operations.ts';
@@ -48,6 +50,66 @@ describe('operation request', () => {
 describe('signing', () => {
   const base = { index: 0, step: 'swap', chain: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', from: 'x', signBy: 10 };
 
+  const evmTx = {
+    chainId: 8453,
+    nonce: 0,
+    to: `0x${'2'.repeat(40)}`,
+    data: '0x',
+    value: '0',
+    gas: '21000',
+  };
+  const item = (transaction: object) => ({
+    ...base,
+    chain: 'eip155:8453',
+    sendAfter: null,
+    format: 'evm-tx',
+    evmTx: transaction,
+    unsignedHash: '1'.repeat(64),
+  });
+  const operation = {
+    id: 'op_12345678',
+    kind: 'swap',
+    subjects: [],
+    chain: 'eip155:8453',
+    wallet: 'evm:0xabc',
+    status: 'review',
+    review: null,
+    awaiting: null,
+    txHash: null,
+    confirmations: null,
+    includedAt: null,
+    summary: 'Swap',
+    detail: null,
+    steps: [],
+    order: null,
+    error: null,
+    source: 'chain',
+    createdAt: 1,
+    submittedAt: null,
+    updatedAt: 1,
+  };
+
+  it('requires the fee fields for the transaction type, including within a signing plan', () => {
+    const cases = [
+      { type: 0, fees: { gasPrice: '0' }, missing: [{}] },
+      {
+        type: 2,
+        fees: { maxFeePerGas: '10', maxPriorityFeePerGas: '0' },
+        missing: [{}, { maxFeePerGas: '10' }, { maxPriorityFeePerGas: '0' }, { gasPrice: '10' }],
+      },
+    ];
+    for (const { type, fees, missing } of cases) {
+      const valid = item({ ...evmTx, type, ...fees });
+      expect(toSignSchema.safeParse(valid).success).toBe(true);
+      expect(signingPlanSchema.safeParse({ operation, toSign: [valid], signBy: 10 }).success).toBe(true);
+      for (const partialFees of missing) {
+        const invalid = item({ ...evmTx, type, ...partialFees });
+        expect(toSignSchema.safeParse(invalid).success).toBe(false);
+        expect(signingPlanSchema.safeParse({ operation, toSign: [invalid], signBy: 10 }).success).toBe(false);
+      }
+    }
+  });
+
   it('gives a Solana step its serialized transaction and a sign-by time', () => {
     const item = {
       ...base,
@@ -78,6 +140,31 @@ describe('signing', () => {
     expect(submitTransactionSchema.safeParse({ bytes: '0x02f8' }).success).toBe(true);
     expect(submitTransactionSchema.safeParse({ txHash: '0xabc' }).success).toBe(true);
     expect(submitTransactionSchema.safeParse({ bytes: '0x02f8', txHash: '0xabc' }).success).toBe(false);
+  });
+});
+
+describe('decoded calls', () => {
+  const token = { chain: 'eip155:1', address: null, symbol: 'ETH', name: 'Ether', logoUrl: null, decimals: 18 };
+  const transactions = (token: object | null, units: string | null) => [
+    { index: 0, step: 'swap', chain: 'eip155:1', decoded: [{ label: 'Call', token, units, to: null }] },
+  ];
+
+  it('keeps any amount beside its token decimals, including zero', () => {
+    const schema = operationReviewSchema.shape.transactions;
+    expect(schema.parse(transactions(token, '1500000000000000000'))[0]?.decoded[0]?.token?.decimals).toBe(18);
+    for (const amount of ['0', '1']) {
+      const result = schema.safeParse(transactions(null, amount));
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.path).toEqual([0, 'decoded', 0, 'token']);
+    }
+    const { decimals: _, ...withoutDecimals } = token;
+    expect(schema.safeParse(transactions(withoutDecimals, '1')).success).toBe(false);
+    expect(schema.safeParse(transactions(token, '1.5')).success).toBe(false);
+  });
+
+  it('allows calls without an amount, with or without a token', () => {
+    for (const ref of [null, token])
+      expect(operationReviewSchema.shape.transactions.safeParse(transactions(ref, null)).success).toBe(true);
   });
 });
 

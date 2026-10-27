@@ -187,21 +187,26 @@ export const portfolioCalendarSchema = /* @__PURE__ */ z.object({
 });
 
 /** `GET /v1/me/positions/{id}/replay`: the price of a closed position's pool around the time it was open. */
-export const positionReplaySchema = /* @__PURE__ */ z.object({
-  id: positionId,
-  prices: z.array(decimal).min(2).max(96),
-  lead: count,
-  rangeLow: decimal,
-  rangeHigh: decimal,
-  candles: z
-    .array(z.object({ at: unixSeconds, open: decimal, high: decimal, low: decimal, close: decimal }))
-    .min(2)
-    .max(96),
-  /** The position's net result in USD at the close of each candle; null before it was opened or where unvalued. */
-  pnlUsd: z.array(decimal.nullable()).min(2).max(96),
-  events: z.array(z.object({ candle: count, kind: z.enum(['add', 'claim']), usd: decimal })).max(32),
-  asOf: unixSeconds,
-});
+export const positionReplaySchema = /* @__PURE__ */ z
+  .object({
+    id: positionId,
+    prices: z.array(decimal).min(2).max(96),
+    lead: count,
+    rangeLow: decimal,
+    rangeHigh: decimal,
+    candles: z
+      .array(z.object({ at: unixSeconds, open: decimal, high: decimal, low: decimal, close: decimal }))
+      .min(2)
+      .max(96),
+    /** The position's net result in USD at each candle's close; null only before it was opened, measured otherwise. */
+    pnlUsd: z.array(usd.nullable()).min(2).max(96),
+    events: z.array(z.object({ candle: count, kind: z.enum(['add', 'claim']), usd: decimal })).max(32),
+    asOf: unixSeconds,
+  })
+  .refine((replay) => replay.pnlUsd.length === replay.candles.length, {
+    message: 'P&L samples must match the candle count',
+    path: ['pnlUsd'],
+  });
 
 /** A position's liquidity over the pool's, for the Shape column; bars run from low price to high. */
 const positionLiquidity = /* @__PURE__ */ z.object({
@@ -220,7 +225,7 @@ export const positionListSchema = /* @__PURE__ */ z.object({
         wallet: z.string().min(1).max(40),
         openedAt: unixSeconds,
         state: z.enum(RANGE_STATES),
-        price: decimal,
+        price: usd,
         /** Null for a position across every price, on a pool with no price grid. */
         rangeLow: decimal.nullable(),
         rangeHigh: decimal.nullable(),

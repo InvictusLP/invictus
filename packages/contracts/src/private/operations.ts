@@ -285,12 +285,17 @@ export const operationReviewSchema = /* @__PURE__ */ z.object({
         chain: caip2,
         decoded: z
           .array(
-            z.object({
-              label: z.string().max(120),
-              token: tokenRefSchema.nullable(),
-              units: units.nullable(),
-              to: z.string().max(64).nullable(),
-            }),
+            z
+              .object({
+                label: z.string().max(120),
+                token: tokenRefSchema.nullable(),
+                units: units.nullable(),
+                to: z.string().max(64).nullable(),
+              })
+              .refine((call) => call.units === null || call.token !== null, {
+                message: 'a token amount requires its token reference and decimals',
+                path: ['token'],
+              }),
           )
           .max(12),
       }),
@@ -391,18 +396,31 @@ const unsignedHash = /* @__PURE__ */ z.string().regex(/^(0x)?[0-9a-fA-F]{64}$/);
 export const toSignSchema = /* @__PURE__ */ z.discriminatedUnion('format', [
   toSignBase.extend({
     format: z.literal('evm-tx'),
-    evmTx: z.object({
-      chainId: z.number().int().positive(),
-      type: z.literal([0, 2]),
-      nonce: z.number().int().nonnegative(),
-      to: evmAddress,
-      data: hex,
-      value: units,
-      gas: units,
-      maxFeePerGas: units.optional(),
-      maxPriorityFeePerGas: units.optional(),
-      gasPrice: units.optional(),
-    }),
+    evmTx: z
+      .object({
+        chainId: z.number().int().positive(),
+        type: z.literal([0, 2]),
+        nonce: z.number().int().nonnegative(),
+        to: evmAddress,
+        data: hex,
+        value: units,
+        gas: units,
+        maxFeePerGas: units.optional(),
+        maxPriorityFeePerGas: units.optional(),
+        gasPrice: units.optional(),
+      })
+      .refine((tx) => tx.type !== 0 || tx.gasPrice !== undefined, {
+        message: 'a type 0 transaction requires gasPrice',
+        path: ['gasPrice'],
+      })
+      .refine((tx) => tx.type !== 2 || tx.maxFeePerGas !== undefined, {
+        message: 'a type 2 transaction requires maxFeePerGas',
+        path: ['maxFeePerGas'],
+      })
+      .refine((tx) => tx.type !== 2 || tx.maxPriorityFeePerGas !== undefined, {
+        message: 'a type 2 transaction requires maxPriorityFeePerGas',
+        path: ['maxPriorityFeePerGas'],
+      }),
     /** Compared with the hash the API recomputes from the returned bytes. */
     unsignedHash,
   }),

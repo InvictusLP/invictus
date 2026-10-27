@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { stepUpRequestSchema } from './account.ts';
+import { accountWalletSchema, stepUpRequestSchema } from './account.ts';
 import { settingsChangeSchema } from './settings.ts';
 import { walletCreateSchema, walletListSchema } from './wallets.ts';
+
+describe('account wallets', () => {
+  const wallet = { id: 'evm:0xabc', family: 'evm', address: '0xabc', name: 'Main' };
+
+  it('requires a null Privy identifier for linked wallets', () => {
+    expect(accountWalletSchema.safeParse({ ...wallet, kind: 'linked', privyWalletId: null }).success).toBe(true);
+    const result = accountWalletSchema.safeParse({ ...wallet, kind: 'linked', privyWalletId: 'pw_1' });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(['privyWalletId']);
+  });
+
+  it('preserves embedded wallet identifier validation', () => {
+    for (const privyWalletId of [null, 'pw_1'])
+      expect(accountWalletSchema.safeParse({ ...wallet, kind: 'embedded', privyWalletId }).success).toBe(true);
+    for (const privyWalletId of ['', 'x'.repeat(129), undefined])
+      expect(accountWalletSchema.safeParse({ ...wallet, kind: 'embedded', privyWalletId }).success).toBe(false);
+  });
+});
 
 describe('account writes', () => {
   it('steps up a send for its operation only', () => {

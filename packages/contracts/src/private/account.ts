@@ -13,14 +13,19 @@ export const sessionRequestSchema = /* @__PURE__ */ z.object({
 export const CONSENT_KINDS = ['terms', 'risk'] as const;
 
 /** A wallet of the account. `privyWalletId` is checked against Privy on the server; null for a linked wallet. */
-export const accountWalletSchema = /* @__PURE__ */ z.object({
-  id: walletRef,
-  family,
-  address: z.string().min(1).max(64),
-  kind: z.enum(['embedded', 'linked']),
-  name: z.string().min(1).max(40),
-  privyWalletId: z.string().min(1).max(128).nullable(),
-});
+export const accountWalletSchema = /* @__PURE__ */ z
+  .object({
+    id: walletRef,
+    family,
+    address: z.string().min(1).max(64),
+    kind: z.enum(['embedded', 'linked']),
+    name: z.string().min(1).max(40),
+    privyWalletId: z.string().min(1).max(128).nullable(),
+  })
+  .refine((wallet) => wallet.kind !== 'linked' || wallet.privyWalletId === null, {
+    message: 'a linked wallet has no Privy wallet identifier',
+    path: ['privyWalletId'],
+  });
 
 export const accountSchema = /* @__PURE__ */ z.object({
   id: publicId,
