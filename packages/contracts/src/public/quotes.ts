@@ -94,7 +94,7 @@ export const zapQuoteSchema = /* @__PURE__ */ z.object({
     platformDiscountUsd: usd,
     platformOpenUsd: usd,
     discountEndsAt: unixSeconds.nullable(),
-    takenBy: z.enum(['swap', 'fee-step']).meta({ description: 'What opening the position costs: the network and the platform fee.' }),
+    takenBy: z.enum(['swap', 'fee-step']).meta({ description: 'Which step takes the cost: the swap or the fee step.' }),
   }),
   warnings: z.array(z.string().min(1).max(200)).max(5),
   expiresAt: unixSeconds,

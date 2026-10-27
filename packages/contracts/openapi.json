@@ -658,7 +658,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Text to find tokens by; every token when empty.",
+            "description": "Text to find tokens by; empty applies no text filter. Results remain capped by limit.",
             "required": false,
             "schema": {
               "default": "",
@@ -1300,7 +1300,7 @@
           "Market"
         ],
         "summary": "Daily fees and volume.",
-        "description": "Answers the pool's daily fees, volume and liquidity; a day without a value is null.",
+        "description": "Answers the pool's daily fees and volume; a day without a value is null.",
         "security": [],
         "parameters": [
           {
@@ -12754,7 +12754,7 @@
           "volumeUsd",
           "asOf"
         ],
-        "description": "The pool's daily fees, volume and liquidity; a day without a value is null."
+        "description": "The pool's daily fees and volume; a day without a value is null."
       },
       "PoolStats": {
         "type": "object",
@@ -13697,7 +13697,7 @@
                   "swap",
                   "fee-step"
                 ],
-                "description": "What opening the position costs: the network and the platform fee."
+                "description": "Which step takes the cost: the swap or the fee step."
               }
             },
             "required": [

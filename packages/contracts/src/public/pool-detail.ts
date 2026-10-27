@@ -238,7 +238,7 @@ export const poolAnalyticsSchema = /* @__PURE__ */ z.object({
   feesUsd: z.array(dayValue).max(90),
   volumeUsd: z.array(dayValue).max(90),
   asOf: unixSeconds,
-}).meta({ description: 'The pool\'s daily fees, volume and liquidity; a day without a value is null.' });
+}).meta({ description: 'The pool\'s daily fees and volume; a day without a value is null.' });
 
 /** The windows the trading of a pool is summed over, shortest first. No `6h` in 0.1 (owner). */
 export const STATS_WINDOWS = ['5m', '1h', '24h'] as const;

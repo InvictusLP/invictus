@@ -48,7 +48,7 @@ export const TOKEN_TIERS = ['native', 'stable', 'trusted'] as const;
 
 export const tokenListQuerySchema = /* @__PURE__ */ z.object({
   chain: caip2.meta({ description: 'The chain whose registry is listed.' }),
-  q: z.string().max(TOKEN_QUERY_LENGTH).default('').meta({ description: 'Text to find tokens by; every token when empty.' }),
+  q: z.string().max(TOKEN_QUERY_LENGTH).default('').meta({ description: 'Text to find tokens by; empty applies no text filter. Results remain capped by limit.' }),
   limit: z.coerce.number().int().min(1).max(TOKEN_LIST_LIMIT).default(50).meta({ description: 'How many tokens at most.' }),
 });
 
