@@ -6,5 +6,5 @@ import { type Kysely, sql } from 'kysely';
  * `SET LOCAL` ends with it even when the SQL fails.
  */
 export const asMigrator = async (db: Kysely<unknown>, statements: string): Promise<void> => {
-  await sql.raw(`SET LOCAL ROLE migrator;\n${statements}\nRESET ROLE;`).execute(db);
+  await sql.raw(`SET LOCAL ROLE migrator;\nSET LOCAL lock_timeout = '10s';\n${statements}\nRESET ROLE;`).execute(db);
 };

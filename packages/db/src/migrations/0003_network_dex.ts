@@ -140,6 +140,7 @@ CREATE TABLE dex.variants (                                     -- migrate; one 
   capabilities   types.doc NOT NULL DEFAULT '{}',             -- grid, rangeKind, hardMaxBins, binsPerTx, ... (zod)
   proven_at      timestamptz,                                 -- positions proven exact on a chain (ADR-0102)
   UNIQUE (protocol_id, slug),
+  UNIQUE (variant_id, vm),
   UNIQUE (variant_id, family, pool_model),                    -- target of pools' composite FK
   UNIQUE (variant_id, position_model),                        -- target of positions' composite FK
   CHECK ((pool_model = 'account') = (vm = 'svm')),
@@ -150,7 +151,7 @@ CREATE TABLE dex.deployments (                                  -- migrate (ADR-
   deployment_id   integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   chain_no        smallint NOT NULL,
   vm              text NOT NULL,
-  variant_id      smallint NOT NULL REFERENCES dex.variants,
+  variant_id      smallint NOT NULL,
   slug            text NOT NULL CHECK (slug ~ '^[a-z0-9][a-z0-9._-]{0,63}$'), -- the deployment part of a pool link
   official_source text NOT NULL,
   status          text NOT NULL DEFAULT 'documented'
@@ -158,7 +159,8 @@ CREATE TABLE dex.deployments (                                  -- migrate (ADR-
   UNIQUE (chain_no, variant_id, slug),
   UNIQUE (deployment_id, chain_no, variant_id),               -- target of pools' composite FK
   UNIQUE (deployment_id, vm),
-  FOREIGN KEY (chain_no, vm) REFERENCES network.chains (chain_no, vm)
+  FOREIGN KEY (chain_no, vm) REFERENCES network.chains (chain_no, vm),
+  FOREIGN KEY (variant_id, vm) REFERENCES dex.variants (variant_id, vm)
 );
 
 CREATE TABLE dex.contracts (                                    -- migrate; the addresses of a deployment by role

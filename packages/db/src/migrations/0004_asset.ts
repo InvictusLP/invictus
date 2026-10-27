@@ -54,7 +54,8 @@ CREATE TABLE asset.tokens (                                     -- indexer, work
   FOREIGN KEY (chain_no, vm) REFERENCES network.chains (chain_no, vm),
   FOREIGN KEY (equivalent_id, chain_no) REFERENCES asset.tokens (token_id, chain_no),
   CHECK ((standard = 'native') = (address IS NULL)),
-  CHECK (standard IN ('native', 'erc20') OR vm = 'svm'),
+  CHECK (standard = 'native' OR (standard = 'erc20' AND vm = 'evm')
+    OR (standard = 'spl' AND vm = 'svm') OR (standard = 'spl_2022' AND vm = 'svm')),
   CHECK (address IS NULL OR octet_length(address) = CASE vm WHEN 'evm' THEN 20 ELSE 32 END),
   CHECK ((equivalent_id IS NULL) = (equivalence IS NULL)),
   CHECK (equivalent_id <> token_id),
@@ -130,7 +131,7 @@ CREATE TABLE asset.prices (                                     -- worker; lates
   revision           bigint NOT NULL DEFAULT 0,
   CHECK ((state = 'unavailable') = (price_usd IS NULL)),
   CHECK ((total_supply IS NULL) = (supply_source IS NULL)),
-  CHECK (circulating_supply IS NULL OR circulating_supply <= total_supply)
+  CHECK (circulating_supply IS NULL OR (total_supply IS NOT NULL AND circulating_supply <= total_supply))
 );
 
 CREATE TABLE asset.fiat_rates (                                 -- worker; hourly (ADR-0164)
@@ -143,7 +144,7 @@ CREATE TABLE asset.fiat_rates (                                 -- worker; hourl
 -- of the chain. Versioned: a change closes a row and adds one.
 CREATE TABLE asset.supply_exclusions (                          -- console, audited
   id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  token_id       bigint REFERENCES asset.tokens,
+  token_id       bigint,
   chain_no       smallint NOT NULL REFERENCES network.chains,
   address        types.address NOT NULL,
   kind           text NOT NULL CHECK (kind IN ('burn', 'lock', 'vesting', 'treasury_locked')),
@@ -152,6 +153,7 @@ CREATE TABLE asset.supply_exclusions (                          -- console, audi
   starts_at      timestamptz NOT NULL DEFAULT now(),
   ends_at        timestamptz,
   set_by         uuid NOT NULL REFERENCES console.maintainers,
+  FOREIGN KEY (token_id, chain_no) REFERENCES asset.tokens (token_id, chain_no),
   CHECK (ends_at IS NULL OR starts_at < ends_at)
 );
 CREATE INDEX ON asset.supply_exclusions (token_id);
@@ -163,7 +165,8 @@ CREATE TABLE asset.supply_reviews (                             -- console, audi
   token_id   bigint NOT NULL REFERENCES asset.tokens,
   evidence   text NOT NULL,
   checked_at timestamptz NOT NULL DEFAULT now(),
-  set_by     uuid NOT NULL REFERENCES console.maintainers
+  set_by     uuid NOT NULL REFERENCES console.maintainers,
+  UNIQUE (id, token_id)
 );
 CREATE INDEX ON asset.supply_reviews (token_id, checked_at DESC);
 CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON asset.supply_reviews
@@ -176,11 +179,12 @@ CREATE TABLE asset.supply_snapshots (                           -- worker; hyper
   total_supply types.uint256 NOT NULL,
   excluded     types.uint256,                                 -- the excluded balances at the block
   circulating  types.uint256,                                 -- NULL is unavailable: no checked review
-  review_id    bigint REFERENCES asset.supply_reviews,        -- the review the exclusion set was taken under
+  review_id    bigint,                                       -- the review the exclusion set was taken under
   method       text NOT NULL CHECK (method IN ('erc20_total_supply', 'spl_mint_supply', 'token2022_supply',
                  'native_issuance')),
   inputs       types.doc NOT NULL DEFAULT '{}',               -- excluded addresses and their balances at the block
   PRIMARY KEY (token_id, observed_at),
+  FOREIGN KEY (review_id, token_id) REFERENCES asset.supply_reviews (id, token_id),
   CHECK ((review_id IS NULL) = (circulating IS NULL)),
   CHECK ((excluded IS NULL) = (circulating IS NULL)),
   CHECK (circulating IS NULL OR circulating = total_supply - excluded)
