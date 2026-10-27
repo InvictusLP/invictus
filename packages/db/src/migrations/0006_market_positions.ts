@@ -20,7 +20,7 @@ CREATE TABLE market.positions (                                 -- indexer, work
   locked_until_at    timestamptz,                             -- no withdrawal before this time or block
   locked_until_block bigint,
   custody        text NOT NULL DEFAULT 'wallet' CHECK (custody IN ('wallet', 'incentive', 'locker')),
-  incentive_id   bigint REFERENCES market.incentives,
+  incentive_id   bigint,
   range_lower    integer,                                     -- ticks or bin ids; NULL across every price
   range_upper    integer,
   liquidity      types.uint256,                               -- liquidity, or LP tokens held; NULL for bin shares
@@ -35,7 +35,9 @@ CREATE TABLE market.positions (                                 -- indexer, work
   UNIQUE (pool_id, position_ref),
   FOREIGN KEY (pool_id, chain_no, variant_id) REFERENCES market.pools (pool_id, chain_no, variant_id),
   FOREIGN KEY (variant_id, position_model) REFERENCES dex.variants (variant_id, position_model),
-  CHECK (range_lower IS NULL OR range_lower < range_upper),
+  FOREIGN KEY (incentive_id, pool_id) REFERENCES market.incentives (incentive_id, pool_id),
+  CHECK ((range_lower IS NULL AND range_upper IS NULL) OR
+    (range_lower IS NOT NULL AND range_upper IS NOT NULL AND range_lower < range_upper)),
   CHECK ((custody = 'incentive') = (incentive_id IS NOT NULL)),
   CHECK ((status = 'closed') = (closed_at IS NOT NULL)),
   CHECK (position_model <> 'bin_shares' OR liquidity IS NULL),
@@ -71,7 +73,8 @@ CREATE TABLE market.position_ranges (                           -- indexer, work
   cause        text NOT NULL CHECK (cause IN ('open', 'resize', 'rebalance', 'modify')),
   occurred_at  timestamptz NOT NULL,
   PRIMARY KEY (position_id, from_block),
-  CHECK (range_lower IS NULL OR range_lower < range_upper)
+  CHECK ((range_lower IS NULL AND range_upper IS NULL) OR
+    (range_lower IS NOT NULL AND range_upper IS NOT NULL AND range_lower < range_upper))
 );
 CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON market.position_ranges
   FOR EACH ROW EXECUTE FUNCTION types.reject_change();

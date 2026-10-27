@@ -79,6 +79,8 @@ CREATE TABLE market.pools (                                     -- indexer, from
   status_reason   text,
   created_at      timestamptz NOT NULL DEFAULT now(),
   UNIQUE (deployment_id, pool_ref),
+  UNIQUE (pool_id, chain_no),                                 -- target of swaps' same-chain FK
+  UNIQUE (pool_id, chain_no, deployment_id),                  -- target of position events' composite FK
   UNIQUE (pool_id, chain_no, variant_id),                     -- target of positions' composite FK
   FOREIGN KEY (deployment_id, chain_no, variant_id) REFERENCES dex.deployments (deployment_id, chain_no, variant_id),
   FOREIGN KEY (variant_id, family, pool_model) REFERENCES dex.variants (variant_id, family, pool_model),
@@ -127,7 +129,8 @@ CREATE TABLE market.incentives (                                -- indexer, work
   takes_fees      boolean NOT NULL,                           -- staked Slipstream earns no trading fees
   starts_at       timestamptz,
   ends_at         timestamptz,
-  UNIQUE (pool_id, kind, incentive_ref)
+  UNIQUE (pool_id, kind, incentive_ref),
+  UNIQUE (incentive_id, pool_id)                              -- target of positions' same-pool FK
 );
 CREATE INDEX ON market.incentives (reward_token_id);
 

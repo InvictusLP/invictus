@@ -1,0 +1,181 @@
+import { randomUUID } from 'node:crypto';
+import { Kysely, PostgresDialect } from 'kysely';
+import { NO_MIGRATIONS } from 'kysely/migration';
+import pg from 'pg';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createMigrator } from '../src/index.ts';
+
+const url = process.env.DATABASE_URL;
+if (!url) console.warn('Skipping market integrity tests: DATABASE_URL is unset');
+
+describe.skipIf(!url)('market integrity', () => {
+  const database = `market_integrity_${randomUUID().replaceAll('-', '')}`;
+  let admin: pg.Client;
+  let db: Kysely<unknown> | undefined;
+  let client: pg.PoolClient | undefined;
+  let created = false;
+
+  beforeAll(async () => {
+    if (!url) throw new Error('DATABASE_URL is required');
+    // Use an isolated database so migration round trips never remove the caller's data.
+    admin = new pg.Client({ connectionString: url });
+    await admin.connect();
+    await admin.query(`CREATE DATABASE "${database}"`);
+    created = true;
+    await admin.query(`GRANT CONNECT, CREATE ON DATABASE "${database}" TO migrator`);
+    const testUrl = new URL(url);
+    testUrl.pathname = `/${database}`;
+    const pool = new pg.Pool({ connectionString: testUrl.toString(), max: 1 });
+    db = new Kysely<unknown>({ dialect: new PostgresDialect({ pool }) });
+    const migrator = createMigrator(db);
+    for (const target of [undefined, NO_MIGRATIONS, undefined]) {
+      const result = target ? await migrator.migrateTo(target) : await migrator.migrateToLatest();
+      if (result.error) throw result.error;
+      expect(result.results).toHaveLength(7);
+      expect(result.results?.every((r) => r.status === 'Success')).toBe(true);
+    }
+    client = await pool.connect();
+    await client.query(`
+      BEGIN;
+      INSERT INTO network.chains
+        (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
+      VALUES (1, 'eip155:1', 'chain-one', 'evm', 'Chain One', 1, 1, 1000),
+             (2, 'eip155:2', 'chain-two', 'evm', 'Chain Two', 1, 1, 1000);
+      INSERT INTO dex.protocols (slug, name) VALUES ('test', 'Test');
+      INSERT INTO dex.variants
+        (protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue)
+      VALUES (1, 'test', 'evm', 'tick', 'contract', 'nft', 'fixed', 'claimable');
+      INSERT INTO dex.deployments (chain_no, vm, variant_id, slug, official_source)
+      VALUES (1, 'evm', 1, 'first', 'test'), (2, 'evm', 1, 'second', 'test'),
+             (1, 'evm', 1, 'third', 'test');
+      INSERT INTO asset.tokens (chain_no, vm, standard, address)
+      VALUES (1, 'evm', 'erc20', decode(repeat('11', 20), 'hex')),
+             (1, 'evm', 'erc20', decode(repeat('22', 20), 'hex'));
+      INSERT INTO market.pairs
+        (chain_no, token_a_id, token_b_id, quote_token_id, reason, confidence, registry_version)
+      VALUES (1, 1, 2, 2, 'address_order', 'high', 1);
+      INSERT INTO market.pools
+        (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id,
+         token0_id, token1_id, fee_kind, fee_ppb, tick_spacing)
+      VALUES (1, 1, 'tick', 'contract', 1, decode(repeat('11', 20), 'hex'), 1, 1, 2, 'fixed', 3000000, 60),
+             (1, 1, 'tick', 'contract', 1, decode(repeat('22', 20), 'hex'), 1, 1, 2, 'fixed', 3000000, 60);
+      INSERT INTO market.incentives (pool_id, kind, incentive_ref, takes_fees)
+      VALUES (1, 'gauge', decode('01', 'hex'), false), (2, 'gauge', decode('02', 'hex'), false);
+      INSERT INTO market.positions
+        (chain_no, variant_id, position_model, pool_id, position_ref, owner, status, block_number)
+      VALUES (1, 1, 'nft', 1, decode('01', 'hex'), decode(repeat('11', 20), 'hex'), 'open', 1);
+    `);
+  }, 30_000);
+
+  beforeEach(async () => {
+    await client?.query('SAVEPOINT test');
+  });
+  afterEach(async () => {
+    await client?.query('ROLLBACK TO SAVEPOINT test');
+  });
+  afterAll(async () => {
+    try {
+      if (client) {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+      await db?.destroy();
+      if (created) await admin.query(`DROP DATABASE "${database}"`);
+    } finally {
+      await admin?.end();
+    }
+  });
+
+  const insertPosition = (lower: number | null, upper: number | null, incentive: number | null = null) =>
+    client?.query(
+      `INSERT INTO market.positions
+        (chain_no, variant_id, position_model, pool_id, position_ref, owner, custody, incentive_id,
+         range_lower, range_upper, status, block_number)
+       VALUES (1, 1, 'nft', 1, decode('02', 'hex'), decode(repeat('11', 20), 'hex'),
+               $1, $2, $3, $4, 'open', 1)`,
+      [incentive === null ? 'wallet' : 'incentive', incentive, lower, upper],
+    );
+
+  it('accepts an incentive from the position pool', async () => {
+    await expect(insertPosition(null, null, 1)).resolves.toMatchObject({ rowCount: 1 });
+  });
+  it('rejects an incentive from another pool', async () => {
+    await expect(insertPosition(null, null, 2)).rejects.toMatchObject({ code: '23503' });
+  });
+  it('rejects moving a referenced incentive to another pool', async () => {
+    await insertPosition(null, null, 1);
+    await expect(
+      client?.query('UPDATE market.incentives SET pool_id = 2 WHERE incentive_id = 1'),
+    ).rejects.toMatchObject({
+      code: '23503',
+    });
+  });
+
+  for (const table of ['positions', 'position_ranges']) {
+    describe(table, () => {
+      const insertRange = (lower: number | null, upper: number | null) =>
+        table === 'positions'
+          ? insertPosition(lower, upper)
+          : client?.query(
+              `INSERT INTO market.position_ranges
+                (position_id, from_block, range_lower, range_upper, cause, occurred_at)
+               VALUES (1, 1, $1, $2, 'open', now())`,
+              [lower, upper],
+            );
+      it.each([
+        [null, null],
+        [-10, 10],
+      ])('accepts range (%s, %s)', async (lower, upper) => {
+        await expect(insertRange(lower, upper)).resolves.toMatchObject({ rowCount: 1 });
+      });
+      it.each([
+        [null, 10],
+        [-10, null],
+        [10, 10],
+        [10, -10],
+      ])('rejects range (%s, %s)', async (lower, upper) => {
+        await expect(insertRange(lower, upper)).rejects.toMatchObject({ code: '23514' });
+      });
+    });
+  }
+
+  const insertSwap = (chain: number) =>
+    client?.query(
+      `INSERT INTO market.swaps
+        (chain_no, block_time, block_hash, tx_hash, event_ordinal, block_number, tx_index,
+         event_index, pool_id, amount0, amount1, decoder_rev)
+       VALUES ($1, now(), decode(repeat('11', 32), 'hex'), decode(repeat('22', 32), 'hex'),
+               0, 1, 0, 0, 1, 1, -1, 1)`,
+      [chain],
+    );
+  it('accepts a swap on its pool chain', async () => {
+    await expect(insertSwap(1)).resolves.toMatchObject({ rowCount: 1 });
+  });
+  it('rejects a swap on another chain', async () => {
+    await expect(insertSwap(2)).rejects.toMatchObject({ code: '23503' });
+  });
+
+  const insertEvent = (chain: number, pool: number | null, deployment: number) =>
+    client?.query(
+      `INSERT INTO market.position_events
+        (chain_no, block_time, block_hash, tx_hash, event_ordinal, block_number, tx_index,
+         event_index, pool_id, deployment_id, position_ref, kind, decoder_rev)
+       VALUES ($1, now(), decode(repeat('11', 32), 'hex'), decode(repeat('22', 32), 'hex'),
+               0, 1, 0, 0, $2, $3, decode('01', 'hex'), 'transfer', 1)`,
+      [chain, pool, deployment],
+    );
+  it.each([
+    [1, 1, 1],
+    [1, null, 1],
+    [2, null, 2],
+  ])('accepts event chain %s, pool %s, deployment %s', async (chain, pool, deployment) => {
+    await expect(insertEvent(chain, pool, deployment)).resolves.toMatchObject({ rowCount: 1 });
+  });
+  it.each([
+    [2, 1, 2], // Deployment agrees with the event chain, but the pool does not.
+    [1, 1, 3], // Another deployment on the same chain.
+    [2, null, 1], // An unknown pool still requires a deployment on the event chain.
+  ])('rejects event chain %s, pool %s, deployment %s', async (chain, pool, deployment) => {
+    await expect(insertEvent(chain, pool, deployment)).rejects.toMatchObject({ code: '23503' });
+  });
+});

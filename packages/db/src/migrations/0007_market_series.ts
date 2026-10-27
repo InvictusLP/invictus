@@ -43,7 +43,7 @@ CREATE TABLE market.swaps (                                     -- indexer; 30 d
   block_number   bigint NOT NULL,
   tx_index       integer NOT NULL,                            -- order in the block, as read
   event_index    integer NOT NULL,
-  pool_id        bigint NOT NULL REFERENCES market.pools,
+  pool_id        bigint NOT NULL,
   amount0        types.int256 NOT NULL,                       -- signed from the pool's view
   amount1        types.int256 NOT NULL,
   sqrt_price     types.uint256,                               -- after the swap: tick and ranged
@@ -55,7 +55,8 @@ CREATE TABLE market.swaps (                                     -- indexer; 30 d
   fee_ppb        types.ppb,                                   -- when the event carries it
   sender         types.address,                               -- counts traders; never sent to a client
   decoder_rev    smallint NOT NULL,
-  PRIMARY KEY (chain_no, block_time, block_hash, tx_hash, event_ordinal)
+  PRIMARY KEY (chain_no, block_time, block_hash, tx_hash, event_ordinal),
+  FOREIGN KEY (pool_id, chain_no) REFERENCES market.pools (pool_id, chain_no)
 );
 CREATE INDEX ON market.swaps (pool_id, block_time DESC);
 CREATE INDEX ON market.swaps (chain_no, block_number, tx_index, event_index);
@@ -70,8 +71,8 @@ CREATE TABLE market.position_events (                           -- indexer; 30 d
   block_number    bigint NOT NULL,
   tx_index        integer NOT NULL,
   event_index     integer NOT NULL,
-  pool_id         bigint REFERENCES market.pools,             -- learnt after the first transfer when unknown
-  deployment_id   integer NOT NULL REFERENCES dex.deployments,
+  pool_id         bigint,                                    -- learnt after the first transfer when unknown
+  deployment_id   integer NOT NULL,
   position_ref    bytea NOT NULL,
   kind            text NOT NULL CHECK (kind IN ('mint', 'increase', 'decrease', 'collect', 'transfer', 'stake',
                     'unstake', 'reward', 'lock', 'vest', 'resize', 'rebalance', 'operator', 'close',
@@ -85,7 +86,9 @@ CREATE TABLE market.position_events (                           -- indexer; 30 d
   from_owner      types.address,
   to_owner        types.address,
   decoder_rev     smallint NOT NULL,
-  PRIMARY KEY (chain_no, block_time, block_hash, tx_hash, event_ordinal, seq)
+  PRIMARY KEY (chain_no, block_time, block_hash, tx_hash, event_ordinal, seq),
+  FOREIGN KEY (deployment_id, chain_no) REFERENCES dex.deployments (deployment_id, chain_no),
+  FOREIGN KEY (pool_id, chain_no, deployment_id) REFERENCES market.pools (pool_id, chain_no, deployment_id)
 );
 CREATE INDEX ON market.position_events (deployment_id, position_ref, block_time);
 CREATE INDEX ON market.position_events (to_owner, block_time) WHERE kind = 'transfer';
