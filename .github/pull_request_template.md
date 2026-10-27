@@ -12,7 +12,7 @@ Closes #
 - [ ] Bug fix
 - [ ] Feature
 - [ ] Refactor or chore
-- [ ] Docs or decisions
+- [ ] Docs
 - [ ] Breaking change or migration
 
 Tier: <!-- trivial | standard | complex. Moves money, signs or authenticates = complex: open as draft with a plan
@@ -35,6 +35,6 @@ and wait for the owner's approval. -->
 - [ ] Self-reviewed against the rules in AGENTS.md
 - [ ] Around 400 changed lines or fewer, excluding generated code and lockfiles
 - [ ] Tests cover the behaviour changed; the contract changed with its code
-- [ ] No invented values; amounts are `bigint` in code and decimal strings on the wire
+- [ ] No invented values; amounts are `bigint` in code, base-unit integer strings on the wire
 - [ ] New dependencies are at least seven days old with an allowed licence
 - [ ] Deliberate debt has a `debt` issue
