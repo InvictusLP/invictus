@@ -89,16 +89,18 @@ CREATE TABLE execution.attempts (                               -- api, worker; 
   private           boolean NOT NULL,                         -- sent through a private path (FR-051)
   outcome           text CHECK (outcome IN ('included', 'failed', 'dropped', 'replaced')),
   included_block    bigint,
-  replaces_id       uuid REFERENCES execution.attempts,
+  replaces_id       uuid,
   first_sent_at     timestamptz,
   UNIQUE (chain_no, tx_hash),
   UNIQUE (step_id, signed_bytes_hash),                        -- a resubmitted transaction is the same attempt
+  UNIQUE (id, principal_id),
   FOREIGN KEY (step_id, principal_id) REFERENCES execution.steps (id, principal_id),
+  FOREIGN KEY (replaces_id, principal_id) REFERENCES execution.attempts (id, principal_id),
   CHECK ((cause = 'first') = (replaces_id IS NULL)),
   CHECK (format <> 'solana-tx' OR nonce IS NULL),
   CHECK (format = 'solana-tx' OR blockhash IS NULL)
 );
-CREATE INDEX ON execution.attempts (replaces_id);
+CREATE INDEX ON execution.attempts (replaces_id, principal_id);
 CREATE INDEX ON execution.attempts (step_id, principal_id);
 
 CREATE TABLE execution.nonces (                                 -- api; RLS; locked FOR UPDATE at confirm (ADR-0114)

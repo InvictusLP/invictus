@@ -99,13 +99,15 @@ CREATE TABLE portfolio.ledger (                                 -- worker, api; 
   tx_hash      types.hash,
   event_index  integer,
   occurred_at  timestamptz NOT NULL,
-  corrects_id  uuid REFERENCES portfolio.ledger,
+  corrects_id  uuid,
   note         text,
-  UNIQUE NULLS NOT DISTINCT (holding_id, kind, token_id, tx_hash, event_index),
+  UNIQUE (id, principal_id),
   FOREIGN KEY (holding_id, principal_id) REFERENCES portfolio.holdings (id, principal_id),
+  FOREIGN KEY (corrects_id, principal_id) REFERENCES portfolio.ledger (id, principal_id),
   CHECK ((kind = 'correction') = (corrects_id IS NOT NULL)),
   CHECK ((value_state = 'unavailable') = (value_usd IS NULL))
 );
+CREATE UNIQUE INDEX ON portfolio.ledger (holding_id, kind, token_id, tx_hash, event_index) WHERE tx_hash IS NOT NULL;
 CREATE INDEX ON portfolio.ledger (corrects_id);
 CREATE INDEX ON portfolio.ledger (token_id);
 CREATE INDEX ON portfolio.ledger (holding_id, occurred_at);
