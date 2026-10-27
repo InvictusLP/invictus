@@ -2952,7 +2952,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "An opaque id made by the API.",
+            "description": "The operation's id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3155,7 +3155,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "An opaque id made by the API.",
+            "description": "The operation's id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3538,6 +3538,7 @@
           {
             "name": "kind",
             "in": "query",
+            "description": "A username or a referral code.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3550,6 +3551,7 @@
           {
             "name": "value",
             "in": "query",
+            "description": "The value to check.",
             "required": true,
             "schema": {
               "type": "string",
@@ -3931,7 +3933,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "A wallet of the account as family:address.",
+            "description": "The wallet as family:address.",
             "required": true,
             "schema": {
               "type": "string",
@@ -4051,7 +4053,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "A wallet of the account as family:address.",
+            "description": "The wallet as family:address.",
             "required": true,
             "schema": {
               "type": "string",
@@ -4155,7 +4157,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "A wallet of the account as family:address.",
+            "description": "The wallet as family:address.",
             "required": true,
             "schema": {
               "type": "string",
@@ -4168,7 +4170,7 @@
           {
             "name": "chain",
             "in": "query",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "Only approvals on this chain.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4182,6 +4184,7 @@
           {
             "name": "cursor",
             "in": "query",
+            "description": "The nextCursor of the previous page.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4192,6 +4195,7 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "How many approvals per page.",
             "required": false,
             "schema": {
               "default": 50,
@@ -4457,7 +4461,7 @@
           {
             "name": "chain",
             "in": "query",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "Only this chain; every chain when left out.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4471,6 +4475,7 @@
           {
             "name": "period",
             "in": "query",
+            "description": "The period results are over: 7, 14 or 30 days.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4484,6 +4489,7 @@
           {
             "name": "group",
             "in": "query",
+            "description": "How results are grouped: by token, pair, pool or position.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4498,6 +4504,7 @@
           {
             "name": "month",
             "in": "query",
+            "description": "The month of the calendar, as YYYY-MM in UTC.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4585,7 +4592,7 @@
           {
             "name": "chain",
             "in": "query",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "Only this chain; every chain when left out.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4599,6 +4606,7 @@
           {
             "name": "period",
             "in": "query",
+            "description": "The period results are over: 7, 14 or 30 days.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4612,6 +4620,7 @@
           {
             "name": "group",
             "in": "query",
+            "description": "How results are grouped: by token, pair, pool or position.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4626,6 +4635,7 @@
           {
             "name": "month",
             "in": "query",
+            "description": "The month of the calendar, as YYYY-MM in UTC.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4713,7 +4723,7 @@
           {
             "name": "chain",
             "in": "query",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "Only this chain; every chain when left out.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4727,6 +4737,7 @@
           {
             "name": "period",
             "in": "query",
+            "description": "The period results are over: 7, 14 or 30 days.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4740,6 +4751,7 @@
           {
             "name": "group",
             "in": "query",
+            "description": "How results are grouped: by token, pair, pool or position.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4754,7 +4766,7 @@
           {
             "name": "cursor",
             "in": "query",
-            "description": "Opaque paging text from a previous page; sent back unchanged.",
+            "description": "The cursor of the page to read.",
             "required": true,
             "schema": {
               "type": "string",
@@ -4843,7 +4855,7 @@
           {
             "name": "chain",
             "in": "query",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "Only this chain; every chain when left out.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4857,6 +4869,7 @@
           {
             "name": "period",
             "in": "query",
+            "description": "The period results are over: 7, 14 or 30 days.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4870,6 +4883,7 @@
           {
             "name": "group",
             "in": "query",
+            "description": "How results are grouped: by token, pair, pool or position.",
             "required": false,
             "schema": {
               "type": "string",
@@ -4884,6 +4898,7 @@
           {
             "name": "month",
             "in": "query",
+            "description": "The month of the calendar, as YYYY-MM in UTC.",
             "required": false,
             "schema": {
               "type": "string",
@@ -5648,6 +5663,7 @@
           {
             "name": "kind",
             "in": "query",
+            "description": "Only operations of this kind.",
             "required": false,
             "schema": {
               "type": "string",
@@ -5675,6 +5691,7 @@
           {
             "name": "subject",
             "in": "query",
+            "description": "Only operations about this subject, as type:id, for example `wallet:evm:0xabc` or a pool's path.",
             "required": false,
             "schema": {
               "type": "string",
@@ -5686,6 +5703,7 @@
           {
             "name": "status",
             "in": "query",
+            "description": "Only open operations, or only final ones.",
             "required": false,
             "schema": {
               "type": "string",
@@ -5698,6 +5716,7 @@
           {
             "name": "cursor",
             "in": "query",
+            "description": "The nextCursor of the previous page.",
             "required": false,
             "schema": {
               "type": "string",
@@ -5708,6 +5727,7 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "How many operations per page.",
             "required": false,
             "schema": {
               "default": 20,
@@ -5797,7 +5817,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "An opaque id made by the API.",
+            "description": "The operation's id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -5896,7 +5916,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "An opaque id made by the API.",
+            "description": "The operation's id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6000,7 +6020,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "An opaque id made by the API.",
+            "description": "The operation's id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6162,7 +6182,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "An opaque id made by the API.",
+            "description": "The operation's id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6175,9 +6195,12 @@
           {
             "name": "index",
             "in": "path",
+            "description": "The step's place in the operation, from 0.",
             "required": true,
             "schema": {
-              "type": "number"
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
             }
           },
           {
@@ -6312,7 +6335,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "An opaque id made by the API.",
+            "description": "The operation's id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6444,6 +6467,7 @@
           {
             "name": "subject",
             "in": "query",
+            "description": "Only rules about this subject, as type:id.",
             "required": false,
             "schema": {
               "type": "string",
@@ -6454,6 +6478,7 @@
           {
             "name": "cursor",
             "in": "query",
+            "description": "The nextCursor of the previous page.",
             "required": false,
             "schema": {
               "type": "string",
@@ -6464,6 +6489,7 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "How many rules per page.",
             "required": false,
             "schema": {
               "default": 50,
@@ -6660,7 +6686,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "An opaque id made by the API.",
+            "description": "The operation's id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6790,7 +6816,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "An opaque id made by the API.",
+            "description": "The operation's id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -6884,6 +6910,7 @@
           {
             "name": "unread",
             "in": "query",
+            "description": "Only unread notifications, when `true`.",
             "required": false,
             "schema": {
               "type": "string",
@@ -6895,6 +6922,7 @@
           {
             "name": "cursor",
             "in": "query",
+            "description": "The nextCursor of the previous page.",
             "required": false,
             "schema": {
               "type": "string",
@@ -6905,6 +6933,7 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "How many notifications per page.",
             "required": false,
             "schema": {
               "default": 20,
@@ -8773,6 +8802,7 @@
             }
           },
           "review": {
+            "description": "The new review to show and confirm.",
             "$ref": "#/components/schemas/OperationReview"
           }
         },
@@ -8782,7 +8812,8 @@
           "status",
           "code",
           "review"
-        ]
+        ],
+        "description": "409 review_superseded: the fresh build left the confirmed bounds; the new review is attached."
       },
       "SignWindowProblem": {
         "type": "object",
@@ -8855,6 +8886,7 @@
             }
           },
           "plan": {
+            "description": "A fresh plan inside the confirmed bounds, to sign now.",
             "$ref": "#/components/schemas/SigningPlan"
           }
         },
@@ -8864,7 +8896,8 @@
           "status",
           "code",
           "plan"
-        ]
+        ],
+        "description": "409 sign_window_passed: signBy passed; a fresh plan inside the confirmed bounds is attached."
       },
       "ConfirmConflict": {
         "anyOf": [
@@ -14734,14 +14767,17 @@
           "privyToken": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4096
+            "maxLength": 4096,
+            "description": "The Privy access token of the signed-in user; the API verifies it with Privy."
           },
           "turnstileToken": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 2048
+            "maxLength": 2048,
+            "description": "The Cloudflare Turnstile token of the sign-in form."
           },
           "inviteCode": {
+            "description": "An invitation code, while sign-up is by invitation.",
             "type": "string",
             "minLength": 1,
             "maxLength": 64
@@ -14750,7 +14786,8 @@
         "required": [
           "privyToken",
           "turnstileToken"
-        ]
+        ],
+        "description": "A sign-in: the Privy token to verify and the Turnstile token of the form."
       },
       "Account": {
         "type": "object",
@@ -14758,7 +14795,7 @@
           "id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{8,64}$",
-            "description": "An opaque id made by the API.",
+            "description": "The account's id.",
             "examples": [
               "Xq3v9Kp2LmN8RtY4"
             ]
@@ -14772,7 +14809,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The account's username; null until claimed."
           },
           "picture": {
             "anyOf": [
@@ -14786,7 +14824,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The account's picture, or null."
           },
           "identities": {
             "maxItems": 10,
@@ -14800,17 +14839,19 @@
                     "google",
                     "telegram",
                     "wallet"
-                  ]
+                  ],
+                  "description": "How the user logs in."
                 },
                 "label": {
                   "type": "string",
-                  "maxLength": 80
+                  "maxLength": 80,
+                  "description": "What identifies the login: an email, a handle, an address."
                 },
                 "linkedAt": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991,
-                  "description": "A point in time: Unix time in whole seconds, UTC.",
+                  "description": "When it was linked, in Unix seconds.",
                   "examples": [
                     1793145600
                   ]
@@ -14821,14 +14862,16 @@
                 "label",
                 "linkedAt"
               ]
-            }
+            },
+            "description": "The login methods linked to the account."
           },
           "wallets": {
             "maxItems": 10,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AccountWallet"
-            }
+            },
+            "description": "The account's wallets."
           },
           "consents": {
             "maxItems": 20,
@@ -14862,7 +14905,8 @@
                 "version",
                 "acceptedAt"
               ]
-            }
+            },
+            "description": "The consent texts the account accepted, by version."
           },
           "requiredConsents": {
             "maxItems": 5,
@@ -14891,7 +14935,8 @@
                 "version",
                 "url"
               ]
-            }
+            },
+            "description": "Consents still to accept; the app stays gated until this is empty."
           },
           "mfa": {
             "type": "object",
@@ -14914,13 +14959,14 @@
             "required": [
               "enrolled",
               "methods"
-            ]
+            ],
+            "description": "Whether the user enrolled a second factor at Privy, and which methods."
           },
           "createdAt": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the account was created, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -14929,7 +14975,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When this answer was read, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -14946,7 +14992,8 @@
           "mfa",
           "createdAt",
           "asOf"
-        ]
+        ],
+        "description": "The signed-in account."
       },
       "AccountWallet": {
         "type": "object",
@@ -14954,7 +15001,7 @@
           "id": {
             "type": "string",
             "pattern": "^(evm|solana):[A-Za-z0-9]{1,57}$",
-            "description": "A wallet of the account as family:address.",
+            "description": "The wallet as family:address.",
             "examples": [
               "evm:0x4200000000000000000000000000000000000006"
             ]
@@ -14970,19 +15017,22 @@
           "address": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 64
+            "maxLength": 64,
+            "description": "The wallet's address on its family's chains."
           },
           "kind": {
             "type": "string",
             "enum": [
               "embedded",
               "linked"
-            ]
+            ],
+            "description": "`embedded` is made and held through Privy; `linked` is the user's own wallet, which signs and sends itself."
           },
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 40
+            "maxLength": 40,
+            "description": "The name the user gave the wallet."
           },
           "privyWalletId": {
             "anyOf": [
@@ -14994,7 +15044,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The wallet's id at Privy, checked by the API; null for a linked wallet."
           }
         },
         "required": [
@@ -15004,7 +15055,8 @@
           "kind",
           "name",
           "privyWalletId"
-        ]
+        ],
+        "description": "A wallet of the account."
       },
       "IdentitiesRequest": {
         "type": "object",
@@ -15012,12 +15064,14 @@
           "privyToken": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4096
+            "maxLength": 4096,
+            "description": "A fresh Privy access token of the signed-in user."
           }
         },
         "required": [
           "privyToken"
-        ]
+        ],
+        "description": "A fresh Privy token, to read the linked login methods again."
       },
       "ConsentRequest": {
         "type": "object",
@@ -15027,18 +15081,21 @@
             "enum": [
               "terms",
               "risk"
-            ]
+            ],
+            "description": "The consent text accepted."
           },
           "version": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 32
+            "maxLength": 32,
+            "description": "The version of the text the user read."
           }
         },
         "required": [
           "kind",
           "version"
-        ]
+        ],
+        "description": "The acceptance of one version of a consent text."
       },
       "SessionPage": {
         "type": "object",
@@ -15102,7 +15159,8 @@
                 "lastSeenAt",
                 "current"
               ]
-            }
+            },
+            "description": "The account's sessions, the current one marked."
           },
           "nextCursor": {
             "anyOf": [
@@ -15122,7 +15180,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When this answer was read, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -15132,7 +15190,8 @@
           "sessions",
           "nextCursor",
           "asOf"
-        ]
+        ],
+        "description": "The account's signed-in devices."
       },
       "StepUpRequest": {
         "type": "object",
@@ -15144,12 +15203,13 @@
               "export-key",
               "import-wallet",
               "change-signer"
-            ]
+            ],
+            "description": "The action the step-up allows once."
           },
           "operationId": {
+            "description": "The operation a send is for; required for a send.",
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{8,64}$",
-            "description": "An opaque id made by the API.",
             "examples": [
               "Xq3v9Kp2LmN8RtY4"
             ]
@@ -15157,7 +15217,8 @@
         },
         "required": [
           "action"
-        ]
+        ],
+        "description": "The action a step-up is for; a send names its operation."
       },
       "StepUpChallenge": {
         "type": "object",
@@ -15165,20 +15226,21 @@
           "challengeId": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{8,64}$",
-            "description": "An opaque id made by the API.",
+            "description": "The challenge's id, used to answer it.",
             "examples": [
               "Xq3v9Kp2LmN8RtY4"
             ]
           },
           "challenge": {
             "type": "string",
-            "maxLength": 512
+            "maxLength": 512,
+            "description": "The text to sign with an embedded wallet of the account."
           },
           "expiresAt": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the challenge expires, in Unix seconds: 60 seconds after it was made.",
             "examples": [
               1793145600
             ]
@@ -15188,7 +15250,8 @@
           "challengeId",
           "challenge",
           "expiresAt"
-        ]
+        ],
+        "description": "A one-time challenge bound to the action."
       },
       "StepUpAnswer": {
         "type": "object",
@@ -15196,18 +15259,21 @@
           "address": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 64
+            "maxLength": 64,
+            "description": "The embedded wallet that signed the challenge."
           },
           "signature": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 1024
+            "maxLength": 1024,
+            "description": "The wallet's signature of the challenge."
           }
         },
         "required": [
           "address",
           "signature"
-        ]
+        ],
+        "description": "The challenge signed with an embedded wallet of the account."
       },
       "StepUpGrant": {
         "type": "object",
@@ -15215,7 +15281,7 @@
           "stepUpId": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{8,64}$",
-            "description": "An opaque id made by the API.",
+            "description": "The proof, sent with the action it allows.",
             "examples": [
               "Xq3v9Kp2LmN8RtY4"
             ]
@@ -15224,7 +15290,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the proof expires, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -15233,7 +15299,8 @@
         "required": [
           "stepUpId",
           "validUntil"
-        ]
+        ],
+        "description": "A proof of the step-up, usable once until validUntil."
       },
       "Settings": {
         "type": "object",
@@ -15248,7 +15315,7 @@
                 "$ref": "#/components/schemas/Decimal"
               }
             ],
-            "description": "Slippage in percent, or `auto` for the default of the token's category; never widened by the API."
+            "description": "The most a price may move against a deposit, zap or withdrawal before it is refused, in percent, or auto by the token's category."
           },
           "swapSlippagePercent": {
             "anyOf": [
@@ -15260,12 +15327,14 @@
                 "$ref": "#/components/schemas/Decimal"
               }
             ],
-            "description": "Slippage in percent, or `auto` for the default of the token's category; never widened by the API."
+            "description": "The same for a swap, in percent, or auto by the token's category."
           },
           "maxSwapLossPercent": {
+            "description": "The most a fallback route may pay below the best route when that one fails, in percent.",
             "$ref": "#/components/schemas/Decimal"
           },
           "priceImpactPercent": {
+            "description": "The most a trade may move the price before it is refused, in percent.",
             "$ref": "#/components/schemas/Decimal"
           },
           "deadlineSeconds": {
@@ -15275,10 +15344,12 @@
               60,
               120,
               300
-            ]
+            ],
+            "description": "How long a transaction may wait to be included before it is dropped, in seconds."
           },
           "abortOnTickDrift": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Call off a deposit when the pool's price leaves the tick it was quoted at before it lands."
           },
           "priority": {
             "type": "string",
@@ -15286,7 +15357,8 @@
               "standard",
               "fast",
               "turbo"
-            ]
+            ],
+            "description": "How much is paid for a transaction to be included sooner."
           },
           "maxGasUsd": {
             "anyOf": [
@@ -15296,7 +15368,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The most one transaction may cost in network fees, in US dollars; null for no limit."
           },
           "gasReserve": {
             "anyOf": [
@@ -15319,13 +15392,16 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Native coin kept for gas per chain, in base units; null takes the server's value."
           },
           "autoWrapNative": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Wrap and unwrap the native coin when a pool needs the wrapped token."
           },
           "zapAutoBalance": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Swap a deposit to the ratio the pool needs before adding liquidity."
           },
           "exitAsset": {
             "type": "string",
@@ -15333,14 +15409,17 @@
               "auto",
               "native",
               "stable"
-            ]
+            ],
+            "description": "What a position is paid out in when it is closed."
           },
           "confirmTransactions": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Show each transaction for a last look before it is sent; the checks run either way."
           },
           "displayCurrency": {
             "type": "string",
-            "pattern": "^[A-Z]{3}$"
+            "pattern": "^[A-Z]{3}$",
+            "description": "The fiat currency figures are shown in, as an ISO 4217 code."
           },
           "explorers": {
             "type": "object",
@@ -15358,22 +15437,27 @@
               "minLength": 1,
               "maxLength": 40
             },
-            "maxProperties": 10
+            "maxProperties": 10,
+            "description": "The block explorer chosen per chain; a chain left out uses its default."
           },
           "alerts": {
             "type": "object",
             "properties": {
               "outOfRange": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "When a position leaves its range."
               },
               "nearEdge": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "When a position's price nears an end of its range."
               },
               "feesReady": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "When a position's fees are ready to collect."
               },
               "transactions": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "When a transaction of the account is included or fails."
               }
             },
             "required": [
@@ -15381,7 +15465,8 @@
               "nearEdge",
               "feesReady",
               "transactions"
-            ]
+            ],
+            "description": "Account-wide notifications to receive."
           },
           "pairInversions": {
             "type": "object",
@@ -15393,7 +15478,8 @@
             "additionalProperties": {
               "type": "boolean"
             },
-            "maxProperties": 200
+            "maxProperties": 200,
+            "description": "Pairs the user shows the other way round, by pair key."
           }
         },
         "required": [
@@ -15414,15 +15500,18 @@
           "explorers",
           "alerts",
           "pairInversions"
-        ]
+        ],
+        "description": "The account's settings the server applies."
       },
       "SettingsDocument": {
         "type": "object",
         "properties": {
           "settings": {
+            "description": "The account's settings, defaults filled in.",
             "$ref": "#/components/schemas/Settings"
           },
           "defaults": {
+            "description": "Every setting's default.",
             "$ref": "#/components/schemas/Settings"
           },
           "bounds": {
@@ -15465,18 +15554,20 @@
                   ]
                 }
               ]
-            }
+            },
+            "description": "Per setting, its allowed range or options."
           },
           "revision": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "The revision to send with a change."
           },
           "asOf": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When this answer was read, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -15488,7 +15579,8 @@
           "bounds",
           "revision",
           "asOf"
-        ]
+        ],
+        "description": "The account's settings with their defaults, bounds and revision."
       },
       "SettingsChange": {
         "type": "object",
@@ -15496,12 +15588,14 @@
           "revision": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "The revision the change was made on; a stale one is 409 stale_revision."
           },
           "changes": {
             "type": "object",
             "properties": {
               "slippagePercent": {
+                "description": "The most a price may move against a deposit, zap or withdrawal before it is refused, in percent, or auto by the token's category.",
                 "anyOf": [
                   {
                     "anyOf": [
@@ -15513,7 +15607,7 @@
                         "$ref": "#/components/schemas/Decimal"
                       }
                     ],
-                    "description": "Slippage in percent, or `auto` for the default of the token's category; never widened by the API."
+                    "description": "The most a price may move against a deposit, zap or withdrawal before it is refused, in percent, or auto by the token's category."
                   },
                   {
                     "type": "null"
@@ -15521,6 +15615,7 @@
                 ]
               },
               "swapSlippagePercent": {
+                "description": "The same for a swap, in percent, or auto by the token's category.",
                 "anyOf": [
                   {
                     "anyOf": [
@@ -15532,7 +15627,7 @@
                         "$ref": "#/components/schemas/Decimal"
                       }
                     ],
-                    "description": "Slippage in percent, or `auto` for the default of the token's category; never widened by the API."
+                    "description": "The same for a swap, in percent, or auto by the token's category."
                   },
                   {
                     "type": "null"
@@ -15540,8 +15635,10 @@
                 ]
               },
               "maxSwapLossPercent": {
+                "description": "The most a fallback route may pay below the best route when that one fails, in percent.",
                 "anyOf": [
                   {
+                    "description": "The most a fallback route may pay below the best route when that one fails, in percent.",
                     "$ref": "#/components/schemas/Decimal"
                   },
                   {
@@ -15550,8 +15647,10 @@
                 ]
               },
               "priceImpactPercent": {
+                "description": "The most a trade may move the price before it is refused, in percent.",
                 "anyOf": [
                   {
+                    "description": "The most a trade may move the price before it is refused, in percent.",
                     "$ref": "#/components/schemas/Decimal"
                   },
                   {
@@ -15560,6 +15659,7 @@
                 ]
               },
               "deadlineSeconds": {
+                "description": "How long a transaction may wait to be included before it is dropped, in seconds.",
                 "anyOf": [
                   {
                     "type": "number",
@@ -15568,7 +15668,8 @@
                       60,
                       120,
                       300
-                    ]
+                    ],
+                    "description": "How long a transaction may wait to be included before it is dropped, in seconds."
                   },
                   {
                     "type": "null"
@@ -15576,12 +15677,19 @@
                 ]
               },
               "abortOnTickDrift": {
-                "type": [
-                  "boolean",
-                  "null"
+                "description": "Call off a deposit when the pool's price leaves the tick it was quoted at before it lands.",
+                "anyOf": [
+                  {
+                    "type": "boolean",
+                    "description": "Call off a deposit when the pool's price leaves the tick it was quoted at before it lands."
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               },
               "priority": {
+                "description": "How much is paid for a transaction to be included sooner.",
                 "anyOf": [
                   {
                     "type": "string",
@@ -15589,7 +15697,8 @@
                       "standard",
                       "fast",
                       "turbo"
-                    ]
+                    ],
+                    "description": "How much is paid for a transaction to be included sooner."
                   },
                   {
                     "type": "null"
@@ -15597,6 +15706,7 @@
                 ]
               },
               "maxGasUsd": {
+                "description": "The most one transaction may cost in network fees, in US dollars; null for no limit.",
                 "anyOf": [
                   {
                     "anyOf": [
@@ -15606,7 +15716,8 @@
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "description": "The most one transaction may cost in network fees, in US dollars; null for no limit."
                   },
                   {
                     "type": "null"
@@ -15614,6 +15725,7 @@
                 ]
               },
               "gasReserve": {
+                "description": "Native coin kept for gas per chain, in base units; null takes the server's value.",
                 "anyOf": [
                   {
                     "anyOf": [
@@ -15636,7 +15748,8 @@
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "description": "Native coin kept for gas per chain, in base units; null takes the server's value."
                   },
                   {
                     "type": "null"
@@ -15644,18 +15757,31 @@
                 ]
               },
               "autoWrapNative": {
-                "type": [
-                  "boolean",
-                  "null"
+                "description": "Wrap and unwrap the native coin when a pool needs the wrapped token.",
+                "anyOf": [
+                  {
+                    "type": "boolean",
+                    "description": "Wrap and unwrap the native coin when a pool needs the wrapped token."
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               },
               "zapAutoBalance": {
-                "type": [
-                  "boolean",
-                  "null"
+                "description": "Swap a deposit to the ratio the pool needs before adding liquidity.",
+                "anyOf": [
+                  {
+                    "type": "boolean",
+                    "description": "Swap a deposit to the ratio the pool needs before adding liquidity."
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               },
               "exitAsset": {
+                "description": "What a position is paid out in when it is closed.",
                 "anyOf": [
                   {
                     "type": "string",
@@ -15663,7 +15789,8 @@
                       "auto",
                       "native",
                       "stable"
-                    ]
+                    ],
+                    "description": "What a position is paid out in when it is closed."
                   },
                   {
                     "type": "null"
@@ -15671,16 +15798,24 @@
                 ]
               },
               "confirmTransactions": {
-                "type": [
-                  "boolean",
-                  "null"
+                "description": "Show each transaction for a last look before it is sent; the checks run either way.",
+                "anyOf": [
+                  {
+                    "type": "boolean",
+                    "description": "Show each transaction for a last look before it is sent; the checks run either way."
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               },
               "displayCurrency": {
+                "description": "The fiat currency figures are shown in, as an ISO 4217 code.",
                 "anyOf": [
                   {
                     "type": "string",
-                    "pattern": "^[A-Z]{3}$"
+                    "pattern": "^[A-Z]{3}$",
+                    "description": "The fiat currency figures are shown in, as an ISO 4217 code."
                   },
                   {
                     "type": "null"
@@ -15688,6 +15823,7 @@
                 ]
               },
               "explorers": {
+                "description": "The block explorer chosen per chain; a chain left out uses its default.",
                 "anyOf": [
                   {
                     "type": "object",
@@ -15705,7 +15841,8 @@
                       "minLength": 1,
                       "maxLength": 40
                     },
-                    "maxProperties": 10
+                    "maxProperties": 10,
+                    "description": "The block explorer chosen per chain; a chain left out uses its default."
                   },
                   {
                     "type": "null"
@@ -15713,21 +15850,26 @@
                 ]
               },
               "alerts": {
+                "description": "Account-wide notifications to receive.",
                 "anyOf": [
                   {
                     "type": "object",
                     "properties": {
                       "outOfRange": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "When a position leaves its range."
                       },
                       "nearEdge": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "When a position's price nears an end of its range."
                       },
                       "feesReady": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "When a position's fees are ready to collect."
                       },
                       "transactions": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "When a transaction of the account is included or fails."
                       }
                     },
                     "required": [
@@ -15735,7 +15877,8 @@
                       "nearEdge",
                       "feesReady",
                       "transactions"
-                    ]
+                    ],
+                    "description": "Account-wide notifications to receive."
                   },
                   {
                     "type": "null"
@@ -15743,6 +15886,7 @@
                 ]
               },
               "pairInversions": {
+                "description": "Pairs the user shows the other way round, by pair key.",
                 "anyOf": [
                   {
                     "type": "object",
@@ -15754,7 +15898,8 @@
                     "additionalProperties": {
                       "type": "boolean"
                     },
-                    "maxProperties": 200
+                    "maxProperties": 200,
+                    "description": "Pairs the user shows the other way round, by pair key."
                   },
                   {
                     "type": "null"
@@ -15762,13 +15907,15 @@
                 ]
               }
             },
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "The settings to change; null resets one to its default."
           }
         },
         "required": [
           "revision",
           "changes"
-        ]
+        ],
+        "description": "A change of some settings, made on the current revision."
       },
       "Profile": {
         "type": "object",
@@ -15777,12 +15924,17 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[a-z0-9_]{3,20}$"
+                "pattern": "^[a-z0-9_]{3,20}$",
+                "description": "A username: 3 to 20 lowercase letters, digits and _.",
+                "examples": [
+                  "lp_maxi"
+                ]
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The account's username; null until claimed."
           },
           "usernameChangeableAt": {
             "anyOf": [
@@ -15798,13 +15950,15 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "When the username can next be changed, in Unix seconds; null when it can be now."
           }
         },
         "required": [
           "username",
           "usernameChangeableAt"
-        ]
+        ],
+        "description": "The account's username and when it can next change."
       },
       "HandleCheck": {
         "type": "object",
@@ -15814,11 +15968,13 @@
             "enum": [
               "username",
               "code"
-            ]
+            ],
+            "description": "A username or a referral code."
           },
           "value": {
             "type": "string",
-            "maxLength": 32
+            "maxLength": 32,
+            "description": "The value checked."
           },
           "state": {
             "type": "string",
@@ -15828,26 +15984,33 @@
               "taken",
               "reserved",
               "invalid"
-            ]
+            ],
+            "description": "What a claim would meet now: available, already yours, taken, reserved, or invalid."
           }
         },
         "required": [
           "kind",
           "value",
           "state"
-        ]
+        ],
+        "description": "What claiming a username or code would meet now."
       },
       "UsernameRequest": {
         "type": "object",
         "properties": {
           "username": {
             "type": "string",
-            "pattern": "^[a-z0-9_]{3,20}$"
+            "pattern": "^[a-z0-9_]{3,20}$",
+            "description": "The username to claim.",
+            "examples": [
+              "lp_maxi"
+            ]
           }
         },
         "required": [
           "username"
-        ]
+        ],
+        "description": "The username to claim."
       },
       "WalletList": {
         "type": "object",
@@ -15928,18 +16091,22 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "Of a stable coin or a wrapped asset: issued on this chain, or a bridge's token. Never added up as one."
                       },
                       "amount": {
                         "$ref": "#/components/schemas/Units"
                       },
                       "reserved": {
+                        "description": "The part of `amount` held for an operation in flight: in the wallet, not spendable until it ends.",
                         "$ref": "#/components/schemas/Units"
                       },
                       "available": {
+                        "description": "`amount` less `reserved`, given by the API and never worked out in the browser.",
                         "$ref": "#/components/schemas/Units"
                       },
                       "inTransit": {
+                        "description": "On its way to this wallet by a bridge: not in `amount`, not in `valueUsd`, not spendable.",
                         "$ref": "#/components/schemas/Units"
                       },
                       "priceUsd": {
@@ -15956,7 +16123,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "The holding's part of its wallet, in percent; null while the wallet's value is unavailable."
                       }
                     },
                     "required": [
@@ -16000,7 +16168,8 @@
           "totalUsd",
           "wallets",
           "asOf"
-        ]
+        ],
+        "description": "The account's wallets and the registry tokens each holds."
       },
       "WalletCreate": {
         "type": "object",
@@ -16016,24 +16185,27 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 40
+            "maxLength": 40,
+            "description": "The name to show for the wallet."
           },
           "privyWalletId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "The wallet's id at Privy; the API checks it belongs to the session's user."
           },
           "origin": {
             "type": "string",
             "enum": [
               "created",
               "imported"
-            ]
+            ],
+            "description": "Made in Privy, or imported from a key."
           },
           "stepUpId": {
+            "description": "The step-up proof an import needs.",
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{8,64}$",
-            "description": "An opaque id made by the API.",
             "examples": [
               "Xq3v9Kp2LmN8RtY4"
             ]
@@ -16044,7 +16216,8 @@
           "name",
           "privyWalletId",
           "origin"
-        ]
+        ],
+        "description": "A wallet made or imported through Privy, to register with the account."
       },
       "WalletRename": {
         "type": "object",
@@ -16052,12 +16225,14 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 40
+            "maxLength": 40,
+            "description": "The name to show for the wallet."
           }
         },
         "required": [
           "name"
-        ]
+        ],
+        "description": "The wallet's new name."
       },
       "Approval": {
         "type": "object",
@@ -16065,13 +16240,14 @@
           "chain": {
             "type": "string",
             "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "The chain of the approval.",
             "examples": [
               "eip155:8453",
               "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
             ]
           },
           "token": {
+            "description": "The token that may be spent.",
             "$ref": "#/components/schemas/TokenRef"
           },
           "spender": {
@@ -16080,7 +16256,8 @@
               "address": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 64,
+                "description": "The spender's address."
               },
               "label": {
                 "anyOf": [
@@ -16091,13 +16268,15 @@
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "A known router or position manager; null when unknown."
               }
             },
             "required": [
               "address",
               "label"
-            ]
+            ],
+            "description": "Who may spend it."
           },
           "via": {
             "type": "string",
@@ -16105,13 +16284,16 @@
               "direct",
               "permit2",
               "spl-delegate"
-            ]
+            ],
+            "description": "A direct allowance, a Permit2 sub-allowance, or an SPL delegate."
           },
           "allowance": {
+            "description": "How much may be spent, in the token's base units.",
             "$ref": "#/components/schemas/Units"
           },
           "unlimited": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True when the allowance has no practical limit."
           },
           "expiresAt": {
             "anyOf": [
@@ -16127,16 +16309,18 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "When a Permit2 sub-allowance expires, in Unix seconds; null when it does not."
           },
           "valueAtRiskUsd": {
+            "description": "What the spender could take now, in US dollars.",
             "$ref": "#/components/schemas/UsdValue"
           },
           "since": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the approval was granted, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -16152,7 +16336,8 @@
           "expiresAt",
           "valueAtRiskUsd",
           "since"
-        ]
+        ],
+        "description": "What may spend a token of the wallet."
       },
       "ApprovalPage": {
         "type": "object",
@@ -16192,7 +16377,8 @@
           "items",
           "nextCursor",
           "asOf"
-        ]
+        ],
+        "description": "A page of what may spend the wallet's tokens, the largest value at risk first."
       },
       "PositionList": {
         "type": "object",
@@ -16299,7 +16485,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "Null for a position across every price, on a pool with no price grid."
                 },
                 "rangeHigh": {
                   "anyOf": [
@@ -16585,7 +16772,7 @@
                       "additionalProperties": false
                     }
                   ],
-                  "description": "A value with its state: exact, stale (older than its freshness bound), provisional (one source), disputed (two sources disagree) or unavailable (no value, with a reason)."
+                  "description": "The fees earned and not yet claimed, in base units of each token; unavailable until read."
                 },
                 "aprPercent": {
                   "$ref": "#/components/schemas/PercentValue"
@@ -16685,7 +16872,8 @@
         "required": [
           "positions",
           "asOf"
-        ]
+        ],
+        "description": "The account's open positions, the largest deposit first."
       },
       "PositionReplay": {
         "type": "object",
@@ -16767,7 +16955,8 @@
                   "type": "null"
                 }
               ]
-            }
+            },
+            "description": "The position's net result in USD at each candle's close; null only before it was opened, measured otherwise."
           },
           "events": {
             "maxItems": 32,
@@ -16819,7 +17008,8 @@
           "pnlUsd",
           "events",
           "asOf"
-        ]
+        ],
+        "description": "A closed position replayed: its pool's price around the time it was open, and its net result."
       },
       "PortfolioSummary": {
         "type": "object",
@@ -17383,7 +17573,8 @@
           "allocation",
           "pools",
           "asOf"
-        ]
+        ],
+        "description": "The portfolio summary for a chain and period."
       },
       "PortfolioPerformance": {
         "type": "object",
@@ -18433,6 +18624,7 @@
                   "$ref": "#/components/schemas/UsdValue"
                 },
                 "realizedUsd": {
+                  "description": "Fees plus price effect, before gas.",
                   "$ref": "#/components/schemas/UsdValue"
                 },
                 "gasUsd": {
@@ -18460,7 +18652,8 @@
                   "description": "A count of items."
                 },
                 "partial": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "An exit that could not be valued in full: the row's result is incomplete."
                 }
               },
               "required": [
@@ -18503,6 +18696,7 @@
                 "$ref": "#/components/schemas/UsdValue"
               },
               "realizedUsd": {
+                "description": "Fees plus price effect, before gas.",
                 "$ref": "#/components/schemas/UsdValue"
               },
               "netUsd": {
@@ -18560,7 +18754,8 @@
           "nextCursor",
           "total",
           "asOf"
-        ]
+        ],
+        "description": "The results of a period: totals, results by day, and the best and worst day."
       },
       "PortfolioHistoryPage": {
         "type": "object",
@@ -18815,6 +19010,7 @@
                   "$ref": "#/components/schemas/UsdValue"
                 },
                 "realizedUsd": {
+                  "description": "Fees plus price effect, before gas.",
                   "$ref": "#/components/schemas/UsdValue"
                 },
                 "gasUsd": {
@@ -18842,7 +19038,8 @@
                   "description": "A count of items."
                 },
                 "partial": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "An exit that could not be valued in full: the row's result is incomplete."
                 }
               },
               "required": [
@@ -18889,7 +19086,8 @@
           "rows",
           "nextCursor",
           "asOf"
-        ]
+        ],
+        "description": "A further page of closed results."
       },
       "PortfolioCalendar": {
         "type": "object",
@@ -19506,6 +19704,7 @@
                   "$ref": "#/components/schemas/UsdValue"
                 },
                 "realizedUsd": {
+                  "description": "Fees plus price effect, before gas.",
                   "$ref": "#/components/schemas/UsdValue"
                 },
                 "gasUsd": {
@@ -19533,7 +19732,8 @@
                   "description": "A count of items."
                 },
                 "partial": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "An exit that could not be valued in full: the row's result is incomplete."
                 }
               },
               "required": [
@@ -19582,7 +19782,8 @@
           "closed",
           "firstMonth",
           "asOf"
-        ]
+        ],
+        "description": "Results by UTC day of one month."
       },
       "Rewards": {
         "type": "object",
@@ -19869,7 +20070,11 @@
             "properties": {
               "code": {
                 "type": "string",
-                "pattern": "^[A-Za-z0-9]{3,24}$"
+                "pattern": "^[A-Za-z0-9]{3,24}$",
+                "description": "A referral code: 3 to 24 letters and digits.",
+                "examples": [
+                  "LPMAXI"
+                ]
               },
               "link": {
                 "type": "string",
@@ -20052,7 +20257,8 @@
           "claimable",
           "quests",
           "asOf"
-        ]
+        ],
+        "description": "The account's rewards: points, tiers, referral earnings, quests and what is claimable, with every rate as stored."
       },
       "ReferredPage": {
         "type": "object",
@@ -20078,7 +20284,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "Null while the user has no username."
                 },
                 "joinedAt": {
                   "type": "integer",
@@ -20132,7 +20339,8 @@
         "required": [
           "rows",
           "nextCursor"
-        ]
+        ],
+        "description": "A page of the users the account referred, newest first, masked."
       },
       "Claim": {
         "type": "object",
@@ -20201,7 +20409,8 @@
           "wallet",
           "state",
           "txHash"
-        ]
+        ],
+        "description": "A reward claim: a payout record, paid from the capped payout wallet."
       },
       "ClaimPage": {
         "type": "object",
@@ -20231,7 +20440,8 @@
         "required": [
           "rows",
           "nextCursor"
-        ]
+        ],
+        "description": "A page of the account's claims, newest first."
       },
       "ClaimRequest": {
         "type": "object",
@@ -20239,7 +20449,7 @@
           "chain": {
             "type": "string",
             "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "The chain the claim is paid on.",
             "examples": [
               "eip155:8453",
               "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
@@ -20248,7 +20458,8 @@
         },
         "required": [
           "chain"
-        ]
+        ],
+        "description": "A claim of the whole claimable amount, paid on the asked chain."
       },
       "LeaderboardPage": {
         "type": "object",
@@ -20365,30 +20576,41 @@
           "nextCursor",
           "asOf",
           "me"
-        ]
+        ],
+        "description": "A page of the stored ranking by pseudonymous id, with the account's own place."
       },
       "ReferralCodeRequest": {
         "type": "object",
         "properties": {
           "code": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9]{3,24}$"
+            "pattern": "^[A-Za-z0-9]{3,24}$",
+            "description": "The referral code to claim.",
+            "examples": [
+              "LPMAXI"
+            ]
           }
         },
         "required": [
           "code"
-        ]
+        ],
+        "description": "The referral code to claim."
       },
       "ReferralCodeClaim": {
         "type": "object",
         "properties": {
           "code": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9]{3,24}$"
+            "pattern": "^[A-Za-z0-9]{3,24}$",
+            "description": "The account's referral code.",
+            "examples": [
+              "LPMAXI"
+            ]
           },
           "link": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "description": "The referral link that ends with the code."
           },
           "changeableAt": {
             "anyOf": [
@@ -20404,14 +20626,16 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "When the code can next be changed, in Unix seconds; null when it can be now."
           }
         },
         "required": [
           "code",
           "link",
           "changeableAt"
-        ]
+        ],
+        "description": "The account's referral code and link."
       },
       "OperationRequest": {
         "oneOf": [
@@ -20420,7 +20644,8 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "zap"
+                "const": "zap",
+                "description": "Deposit into a pool, swapping to the mix it needs."
               },
               "pool": {
                 "$ref": "#/components/schemas/PoolIdentity"
@@ -20434,6 +20659,7 @@
                 ]
               },
               "quoteId": {
+                "description": "The quote the user saw, when there was one; the server builds afresh either way.",
                 "anyOf": [
                   {
                     "type": "string",
@@ -20456,10 +20682,12 @@
                   "tokens",
                   "native",
                   "stable"
-                ]
+                ],
+                "description": "What the deposit is paid with: the two tokens, or all of it from the chain's native or stable coin."
               },
               "balance": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "Swap to the mix of tokens the pool needs before adding."
               },
               "range": {
                 "oneOf": [
@@ -20468,7 +20696,8 @@
                     "properties": {
                       "mode": {
                         "type": "string",
-                        "const": "full"
+                        "const": "full",
+                        "description": "Every price."
                       }
                     },
                     "required": [
@@ -20480,12 +20709,15 @@
                     "properties": {
                       "mode": {
                         "type": "string",
-                        "const": "custom"
+                        "const": "custom",
+                        "description": "From low to high."
                       },
                       "low": {
+                        "description": "The lower price of the range: one base token in the quote token.",
                         "$ref": "#/components/schemas/Decimal"
                       },
                       "high": {
+                        "description": "The upper price of the range: one base token in the quote token.",
                         "$ref": "#/components/schemas/Decimal"
                       }
                     },
@@ -20495,7 +20727,8 @@
                       "high"
                     ]
                   }
-                ]
+                ],
+                "description": "The price range of the position."
               },
               "strategy": {
                 "type": "string",
@@ -20504,12 +20737,14 @@
                   "curve",
                   "bid-ask",
                   "custom"
-                ]
+                ],
+                "description": "How a bin pool deposit spreads over its bins; a pool on ticks ignores it."
               },
               "weights": {
                 "type": "string",
                 "maxLength": 4200,
-                "pattern": "^\\d{1,2}(,\\d{1,2})*$"
+                "pattern": "^\\d{1,2}(,\\d{1,2})*$",
+                "description": "The share of each bin from the lowest up, 0 to 99, comma-separated; required by strategy=custom."
               },
               "slippage": {
                 "anyOf": [
@@ -20529,7 +20764,8 @@
                   "standard",
                   "fast",
                   "turbo"
-                ]
+                ],
+                "description": "How much is paid for the transactions to be included sooner."
               }
             },
             "required": [
@@ -20551,7 +20787,8 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "create-position"
+                "const": "create-position",
+                "description": "Open a position with both tokens."
               },
               "pool": {
                 "$ref": "#/components/schemas/PoolIdentity"
@@ -20565,6 +20802,7 @@
                 ]
               },
               "quoteId": {
+                "description": "The quote the user saw, when there was one; the server builds afresh either way.",
                 "anyOf": [
                   {
                     "type": "string",
@@ -20588,7 +20826,8 @@
                     "properties": {
                       "mode": {
                         "type": "string",
-                        "const": "full"
+                        "const": "full",
+                        "description": "Every price."
                       }
                     },
                     "required": [
@@ -20600,12 +20839,15 @@
                     "properties": {
                       "mode": {
                         "type": "string",
-                        "const": "custom"
+                        "const": "custom",
+                        "description": "From low to high."
                       },
                       "low": {
+                        "description": "The lower price of the range: one base token in the quote token.",
                         "$ref": "#/components/schemas/Decimal"
                       },
                       "high": {
+                        "description": "The upper price of the range: one base token in the quote token.",
                         "$ref": "#/components/schemas/Decimal"
                       }
                     },
@@ -20615,7 +20857,8 @@
                       "high"
                     ]
                   }
-                ]
+                ],
+                "description": "The price range of the position."
               },
               "strategy": {
                 "type": "string",
@@ -20624,12 +20867,14 @@
                   "curve",
                   "bid-ask",
                   "custom"
-                ]
+                ],
+                "description": "How a bin pool deposit spreads over its bins; a pool on ticks ignores it."
               },
               "weights": {
                 "type": "string",
                 "maxLength": 4200,
-                "pattern": "^\\d{1,2}(,\\d{1,2})*$"
+                "pattern": "^\\d{1,2}(,\\d{1,2})*$",
+                "description": "The share of each bin from the lowest up, 0 to 99, comma-separated; required by strategy=custom."
               },
               "slippage": {
                 "anyOf": [
@@ -20649,7 +20894,8 @@
                   "standard",
                   "fast",
                   "turbo"
-                ]
+                ],
+                "description": "How much is paid for the transactions to be included sooner."
               }
             },
             "required": [
@@ -20669,7 +20915,8 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "add"
+                "const": "add",
+                "description": "Add liquidity to a position."
               },
               "positionId": {
                 "type": "string",
@@ -20689,10 +20936,12 @@
                   "tokens",
                   "native",
                   "stable"
-                ]
+                ],
+                "description": "What the deposit is paid with: the two tokens, or all of it from the chain's native or stable coin."
               },
               "balance": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "Swap to the mix of tokens the pool needs before adding."
               },
               "slippage": {
                 "anyOf": [
@@ -20712,7 +20961,8 @@
                   "standard",
                   "fast",
                   "turbo"
-                ]
+                ],
+                "description": "How much is paid for the transactions to be included sooner."
               }
             },
             "required": [
@@ -20731,7 +20981,8 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "remove"
+                "const": "remove",
+                "description": "Take part of a position's liquidity out."
               },
               "positionId": {
                 "type": "string",
@@ -20740,6 +20991,7 @@
                 "description": "A position by its pool and its reference in the pool."
               },
               "percent": {
+                "description": "How much of the position's liquidity to take out, in percent.",
                 "$ref": "#/components/schemas/Decimal"
               },
               "exitAsset": {
@@ -20749,7 +21001,8 @@
                   "native",
                   "stable",
                   "both"
-                ]
+                ],
+                "description": "What the liquidity taken out is paid in."
               },
               "slippage": {
                 "anyOf": [
@@ -20769,7 +21022,8 @@
                   "standard",
                   "fast",
                   "turbo"
-                ]
+                ],
+                "description": "How much is paid for the transactions to be included sooner."
               }
             },
             "required": [
@@ -20786,7 +21040,8 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "close"
+                "const": "close",
+                "description": "Close positions: take all liquidity and fees out."
               },
               "positionIds": {
                 "minItems": 1,
@@ -20797,7 +21052,8 @@
                   "minLength": 1,
                   "maxLength": 200,
                   "description": "A position by its pool and its reference in the pool."
-                }
+                },
+                "description": "The positions the operation acts on."
               },
               "exitAsset": {
                 "type": "string",
@@ -20806,7 +21062,8 @@
                   "native",
                   "stable",
                   "both"
-                ]
+                ],
+                "description": "What the liquidity taken out is paid in."
               },
               "slippage": {
                 "anyOf": [
@@ -20826,7 +21083,8 @@
                   "standard",
                   "fast",
                   "turbo"
-                ]
+                ],
+                "description": "How much is paid for the transactions to be included sooner."
               }
             },
             "required": [
@@ -20842,7 +21100,8 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "claim-fees"
+                "const": "claim-fees",
+                "description": "Collect the unclaimed fees of positions."
               },
               "target": {
                 "anyOf": [
@@ -20858,7 +21117,8 @@
                           "minLength": 1,
                           "maxLength": 200,
                           "description": "A position by its pool and its reference in the pool."
-                        }
+                        },
+                        "description": "The positions the operation acts on."
                       }
                     },
                     "required": [
@@ -20870,14 +21130,16 @@
                     "properties": {
                       "scope": {
                         "type": "string",
-                        "const": "all"
+                        "const": "all",
+                        "description": "Every position of the account."
                       }
                     },
                     "required": [
                       "scope"
                     ]
                   }
-                ]
+                ],
+                "description": "The positions to collect from, or all of them."
               },
               "speed": {
                 "type": "string",
@@ -20885,7 +21147,8 @@
                   "standard",
                   "fast",
                   "turbo"
-                ]
+                ],
+                "description": "How much is paid for the transactions to be included sooner."
               }
             },
             "required": [
@@ -20899,7 +21162,8 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "rebalance"
+                "const": "rebalance",
+                "description": "Move a position to a new range."
               },
               "positionId": {
                 "type": "string",
@@ -20911,16 +21175,19 @@
                 "type": "object",
                 "properties": {
                   "low": {
+                    "description": "The lower price of the range: one base token in the quote token.",
                     "$ref": "#/components/schemas/Decimal"
                   },
                   "high": {
+                    "description": "The upper price of the range: one base token in the quote token.",
                     "$ref": "#/components/schemas/Decimal"
                   }
                 },
                 "required": [
                   "low",
                   "high"
-                ]
+                ],
+                "description": "The new price range."
               },
               "strategy": {
                 "type": "string",
@@ -20929,12 +21196,14 @@
                   "curve",
                   "bid-ask",
                   "custom"
-                ]
+                ],
+                "description": "How a bin pool deposit spreads over its bins; a pool on ticks ignores it."
               },
               "weights": {
                 "type": "string",
                 "maxLength": 4200,
-                "pattern": "^\\d{1,2}(,\\d{1,2})*$"
+                "pattern": "^\\d{1,2}(,\\d{1,2})*$",
+                "description": "The share of each bin from the lowest up, 0 to 99, comma-separated; required by strategy=custom."
               },
               "slippage": {
                 "anyOf": [
@@ -20954,7 +21223,8 @@
                   "standard",
                   "fast",
                   "turbo"
-                ]
+                ],
+                "description": "How much is paid for the transactions to be included sooner."
               }
             },
             "required": [
@@ -20971,7 +21241,8 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "swap"
+                "const": "swap",
+                "description": "Swap one token for another through the pool's market."
               },
               "pool": {
                 "$ref": "#/components/schemas/PoolIdentity"
@@ -20985,6 +21256,7 @@
                 ]
               },
               "quoteId": {
+                "description": "The quote the user saw, when there was one; the server builds afresh either way.",
                 "anyOf": [
                   {
                     "type": "string",
@@ -21000,14 +21272,17 @@
                 "enum": [
                   "base",
                   "quote"
-                ]
+                ],
+                "description": "Which of the pool's tokens is sold."
               },
               "pay": {
+                "description": "The token paid, by address or `native`; with receive, any two registry tokens make the swap.",
                 "anyOf": [
                   {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 64
+                    "maxLength": 64,
+                    "description": "A token by its address on the operation's chain, or `native`."
                   },
                   {
                     "type": "null"
@@ -21015,11 +21290,13 @@
                 ]
               },
               "receive": {
+                "description": "The token received, by address or `native`.",
                 "anyOf": [
                   {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 64
+                    "maxLength": 64,
+                    "description": "A token by its address on the operation's chain, or `native`."
                   },
                   {
                     "type": "null"
@@ -21047,7 +21324,8 @@
                   "standard",
                   "fast",
                   "turbo"
-                ]
+                ],
+                "description": "How much is paid for the transactions to be included sooner."
               }
             },
             "required": [
@@ -21065,7 +21343,8 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "limit-order"
+                "const": "limit-order",
+                "description": "Place a resting order on chain."
               },
               "pool": {
                 "$ref": "#/components/schemas/PoolIdentity"
@@ -21083,7 +21362,8 @@
                 "enum": [
                   "buy",
                   "sell"
-                ]
+                ],
+                "description": "Buy or sell the pool's base token."
               },
               "amount": {
                 "$ref": "#/components/schemas/Units"
@@ -21093,23 +21373,27 @@
                 "properties": {
                   "basis": {
                     "type": "string",
-                    "const": "price"
+                    "const": "price",
+                    "description": "The order is stored as a price."
                   },
                   "atUsd": {
+                    "description": "The base token's price the order fills at, in US dollars.",
                     "$ref": "#/components/schemas/Decimal"
                   }
                 },
                 "required": [
                   "basis",
                   "atUsd"
-                ]
+                ],
+                "description": "Where the order fills, stored as a price."
               },
               "inputBasis": {
                 "type": "string",
                 "enum": [
                   "price",
                   "market-cap"
-                ]
+                ],
+                "description": "What the user typed the target as; the server stores a price either way."
               },
               "expiresAt": {
                 "anyOf": [
@@ -21125,7 +21409,8 @@
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "When the order expires, in Unix seconds; null for never."
               }
             },
             "required": [
@@ -21144,12 +21429,13 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "cancel-order"
+                "const": "cancel-order",
+                "description": "Cancel a limit order."
               },
               "operationId": {
                 "type": "string",
                 "pattern": "^[A-Za-z0-9_-]{8,64}$",
-                "description": "An opaque id made by the API.",
+                "description": "The limit-order operation to cancel.",
                 "examples": [
                   "Xq3v9Kp2LmN8RtY4"
                 ]
@@ -21165,7 +21451,8 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "create-pool"
+                "const": "create-pool",
+                "description": "Create a pool and seed its first liquidity."
               },
               "pool": {
                 "type": "object",
@@ -21182,17 +21469,20 @@
                   "protocol": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 32
+                    "maxLength": 32,
+                    "description": "The protocol, for example uniswap."
                   },
                   "variant": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 32
+                    "maxLength": 32,
+                    "description": "The protocol version or pool type, for example v3."
                   },
                   "deployment": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 64
+                    "maxLength": 64,
+                    "description": "The deployment of the variant on the chain."
                   }
                 },
                 "required": [
@@ -21200,7 +21490,8 @@
                   "protocol",
                   "variant",
                   "deployment"
-                ]
+                ],
+                "description": "Where the pool is created."
               },
               "wallet": {
                 "type": "string",
@@ -21213,32 +21504,39 @@
               "base": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 64,
+                "description": "The pool's base token."
               },
               "quote": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 64,
+                "description": "The pool's quote token."
               },
               "fee": {
                 "type": "object",
                 "properties": {
                   "feePercent": {
+                    "description": "The swap fee in percent.",
                     "$ref": "#/components/schemas/Decimal"
                   },
                   "spacing": {
+                    "description": "The tick spacing, on a pool with ticks.",
                     "type": "integer",
                     "exclusiveMinimum": 0,
                     "maximum": 9007199254740991
                   },
                   "binStep": {
+                    "description": "The bin step, on a pool with bins.",
                     "type": "integer",
                     "exclusiveMinimum": 0,
                     "maximum": 9007199254740991
                   }
-                }
+                },
+                "description": "The new pool's fee and price grid, as its protocol takes them."
               },
               "startPriceUsd": {
+                "description": "The base token's starting price in US dollars.",
                 "$ref": "#/components/schemas/Decimal"
               },
               "hook": {
@@ -21250,7 +21548,8 @@
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "The hook contract of the pool; null for none."
               },
               "amountBase": {
                 "$ref": "#/components/schemas/Units"
@@ -21277,7 +21576,8 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "send"
+                "const": "send",
+                "description": "Send a token to an outside address; embedded wallets only, after a step-up."
               },
               "wallet": {
                 "type": "string",
@@ -21299,7 +21599,8 @@
               "token": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 64,
+                "description": "A token by its address on the operation's chain, or `native`."
               },
               "amount": {
                 "$ref": "#/components/schemas/Units"
@@ -21307,7 +21608,8 @@
               "to": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 100
+                "maxLength": 100,
+                "description": "The outside address to send to."
               }
             },
             "required": [
@@ -21324,12 +21626,13 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "transfer"
+                "const": "transfer",
+                "description": "Move a token between two wallets of the account."
               },
               "fromWallet": {
                 "type": "string",
                 "pattern": "^(evm|solana):[A-Za-z0-9]{1,57}$",
-                "description": "A wallet of the account as family:address.",
+                "description": "The wallet of the account the token leaves.",
                 "examples": [
                   "evm:0x4200000000000000000000000000000000000006"
                 ]
@@ -21337,7 +21640,7 @@
               "toWallet": {
                 "type": "string",
                 "pattern": "^(evm|solana):[A-Za-z0-9]{1,57}$",
-                "description": "A wallet of the account as family:address.",
+                "description": "The wallet of the account the token arrives in.",
                 "examples": [
                   "evm:0x4200000000000000000000000000000000000006"
                 ]
@@ -21354,7 +21657,8 @@
               "token": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 64,
+                "description": "A token by its address on the operation's chain, or `native`."
               },
               "amount": {
                 "$ref": "#/components/schemas/Units"
@@ -21374,12 +21678,13 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "distribute"
+                "const": "distribute",
+                "description": "Split a token from one wallet to several of the account."
               },
               "fromWallet": {
                 "type": "string",
                 "pattern": "^(evm|solana):[A-Za-z0-9]{1,57}$",
-                "description": "A wallet of the account as family:address.",
+                "description": "The wallet of the account the token leaves.",
                 "examples": [
                   "evm:0x4200000000000000000000000000000000000006"
                 ]
@@ -21395,7 +21700,8 @@
                   "examples": [
                     "evm:0x4200000000000000000000000000000000000006"
                   ]
-                }
+                },
+                "description": "The wallets of the account to split to."
               },
               "chain": {
                 "type": "string",
@@ -21409,7 +21715,8 @@
               "token": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 64,
+                "description": "A token by its address on the operation's chain, or `native`."
               },
               "amount": {
                 "$ref": "#/components/schemas/Units"
@@ -21429,7 +21736,8 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "consolidate"
+                "const": "consolidate",
+                "description": "Gather the native or stable coin of several wallets into one."
               },
               "wallets": {
                 "minItems": 1,
@@ -21442,12 +21750,13 @@
                   "examples": [
                     "evm:0x4200000000000000000000000000000000000006"
                   ]
-                }
+                },
+                "description": "The wallets of the account to gather from."
               },
               "toWallet": {
                 "type": "string",
                 "pattern": "^(evm|solana):[A-Za-z0-9]{1,57}$",
-                "description": "A wallet of the account as family:address.",
+                "description": "The wallet of the account the token arrives in.",
                 "examples": [
                   "evm:0x4200000000000000000000000000000000000006"
                 ]
@@ -21466,7 +21775,8 @@
                 "enum": [
                   "native",
                   "stable"
-                ]
+                ],
+                "description": "Gather the native coin or the stable coin."
               }
             },
             "required": [
@@ -21482,12 +21792,13 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "bridge"
+                "const": "bridge",
+                "description": "Move a token to another chain."
               },
               "fromChain": {
                 "type": "string",
                 "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                "description": "A chain as a CAIP-2 id.",
+                "description": "The chain the token leaves.",
                 "examples": [
                   "eip155:8453",
                   "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
@@ -21496,7 +21807,7 @@
               "toChain": {
                 "type": "string",
                 "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                "description": "A chain as a CAIP-2 id.",
+                "description": "The chain the token arrives on.",
                 "examples": [
                   "eip155:8453",
                   "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
@@ -21513,7 +21824,7 @@
               "toWallet": {
                 "type": "string",
                 "pattern": "^(evm|solana):[A-Za-z0-9]{1,57}$",
-                "description": "A wallet of the account as family:address.",
+                "description": "The wallet of the account the token arrives in.",
                 "examples": [
                   "evm:0x4200000000000000000000000000000000000006"
                 ]
@@ -21521,7 +21832,8 @@
               "token": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 64,
+                "description": "A token by its address on the operation's chain, or `native`."
               },
               "amount": {
                 "$ref": "#/components/schemas/Units"
@@ -21542,7 +21854,8 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "const": "revoke"
+                "const": "revoke",
+                "description": "Revoke what a spender may take from the wallet."
               },
               "wallet": {
                 "type": "string",
@@ -21564,12 +21877,14 @@
               "token": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 64,
+                "description": "A token by its address on the operation's chain, or `native`."
               },
               "spender": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 64
+                "maxLength": 64,
+                "description": "The address whose approval is revoked."
               },
               "via": {
                 "type": "string",
@@ -21577,7 +21892,8 @@
                   "direct",
                   "permit2",
                   "spl-delegate"
-                ]
+                ],
+                "description": "The kind of approval revoked."
               }
             },
             "required": [
@@ -21589,20 +21905,22 @@
               "via"
             ]
           }
-        ]
+        ],
+        "description": "What the user asks for, per kind. Token amounts are base units; the summary of the review is the server's."
       },
       "OperationReview": {
         "type": "object",
         "properties": {
           "hash": {
             "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The digest of the decoded calls and bounds; confirm echoes it."
           },
           "builtAt": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the review was built, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -21611,7 +21929,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the review expires, in Unix seconds; past it the server rebuilds and the status stays `review`.",
             "examples": [
               1793145600
             ]
@@ -21621,16 +21939,20 @@
             "enum": [
               "embedded",
               "linked"
-            ]
+            ],
+            "description": "Who signs: an embedded wallet through Privy, or the user's linked wallet."
           },
           "private": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "False for linked EVM wallets and on Arc and HyperEVM, where no private route exists."
           },
           "stepUpRequired": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True when confirm needs a step-up proof."
           },
           "mfaRequired": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "The web asks Privy for MFA before confirming."
           },
           "walletBusy": {
             "anyOf": [
@@ -21653,7 +21975,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The operation that holds the wallet now; null when it is free."
           },
           "transactions": {
             "minItems": 1,
@@ -21665,7 +21988,8 @@
                 "index": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 15
+                  "maximum": 15,
+                  "description": "The step's place in the operation, from 0."
                 },
                 "step": {
                   "type": "string",
@@ -21755,21 +22079,24 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TokenAmount"
-            }
+            },
+            "description": "What the wallet pays."
           },
           "receives": {
             "maxItems": 4,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TokenAmount"
-            }
+            },
+            "description": "What the wallet receives, as built."
           },
           "minimum": {
             "maxItems": 4,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TokenAmount"
-            }
+            },
+            "description": "The least each token may come to; a mint's amounts come from the swap's minimum."
           },
           "approvals": {
             "maxItems": 8,
@@ -21802,7 +22129,8 @@
                 "units",
                 "via"
               ]
-            }
+            },
+            "description": "Exact approvals only."
           },
           "bounds": {
             "type": "object",
@@ -21821,7 +22149,8 @@
               "slippagePercent",
               "priceImpactPercent",
               "maxLossPercent"
-            ]
+            ],
+            "description": "The bounds confirm holds the rebuild to; outside them it answers review_superseded."
           },
           "fees": {
             "type": "object",
@@ -21839,6 +22168,7 @@
                 "$ref": "#/components/schemas/UsdValue"
               },
               "tipUsd": {
+                "description": "The Solana tip, sized by trade.",
                 "$ref": "#/components/schemas/UsdValue"
               },
               "discountUsd": {
@@ -21873,7 +22203,8 @@
                 "code",
                 "reason"
               ]
-            }
+            },
+            "description": "Non-empty: confirm answers 422 `blocked`, and no setting lifts it."
           },
           "acknowledgements": {
             "maxItems": 8,
@@ -21894,7 +22225,8 @@
                 "id",
                 "text"
               ]
-            }
+            },
+            "description": "Every one must be acknowledged at confirm."
           },
           "warnings": {
             "maxItems": 8,
@@ -21902,7 +22234,8 @@
             "items": {
               "type": "string",
               "maxLength": 200
-            }
+            },
+            "description": "Warnings to show; they do not block."
           },
           "dustNote": {
             "anyOf": [
@@ -21913,7 +22246,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What may stay in the wallet up to the slippage."
           }
         },
         "required": [
@@ -21936,7 +22270,8 @@
           "acknowledgements",
           "warnings",
           "dustNote"
-        ]
+        ],
+        "description": "What the user confirms once. Display only: nothing in it is signed."
       },
       "Operation": {
         "type": "object",
@@ -21944,7 +22279,7 @@
           "id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{8,64}$",
-            "description": "An opaque id made by the API.",
+            "description": "The operation's id.",
             "examples": [
               "Xq3v9Kp2LmN8RtY4"
             ]
@@ -21969,7 +22304,8 @@
               "consolidate",
               "bridge",
               "revoke"
-            ]
+            ],
+            "description": "What the operation does."
           },
           "subjects": {
             "maxItems": 8,
@@ -22002,7 +22338,8 @@
                 "id"
               ],
               "description": "What an operation, an alert or a notification is about."
-            }
+            },
+            "description": "What the operation is about."
           },
           "chain": {
             "anyOf": [
@@ -22018,7 +22355,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The chain it runs on; null for one across chains."
           },
           "wallet": {
             "anyOf": [
@@ -22033,7 +22371,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The wallet that signs."
           },
           "status": {
             "type": "string",
@@ -22047,7 +22386,8 @@
               "finalized",
               "failed",
               "dropped"
-            ]
+            ],
+            "description": "review until confirmed; then the chain's signals only; confirmed returns to pending on a reorg."
           },
           "review": {
             "anyOf": [
@@ -22057,7 +22397,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Present while the status is `review`."
           },
           "awaiting": {
             "anyOf": [
@@ -22067,7 +22408,8 @@
                   "index": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 15
+                    "maximum": 15,
+                    "description": "The step's place in the operation, from 0."
                   }
                 },
                 "required": [
@@ -22077,7 +22419,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The next step whose signed bytes are missing."
           },
           "txHash": {
             "anyOf": [
@@ -22088,7 +22431,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The latest attempt of the last step started."
           },
           "confirmations": {
             "anyOf": [
@@ -22100,7 +22444,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Display depth only; null on chains without a confirmed signal."
           },
           "includedAt": {
             "anyOf": [
@@ -22111,12 +22456,14 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The block the last step was included in, as text; null before."
           },
           "summary": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "Composed by the server from the decoded review."
           },
           "detail": {
             "anyOf": [
@@ -22170,7 +22517,8 @@
                 "index": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 15
+                  "maximum": 15,
+                  "description": "The step's place in the operation, from 0."
                 },
                 "step": {
                   "type": "string",
@@ -22243,7 +22591,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Limit orders only; `status` stays the placement's lifecycle."
           },
           "error": {
             "anyOf": [
@@ -22271,13 +22620,14 @@
           },
           "source": {
             "type": "string",
-            "const": "chain"
+            "const": "chain",
+            "description": "Statuses after signing come from the chain only."
           },
           "createdAt": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the operation was created, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -22296,13 +22646,14 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "When the first signed bytes were stored."
           },
           "updatedAt": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the operation last changed, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -22329,7 +22680,8 @@
           "createdAt",
           "submittedAt",
           "updatedAt"
-        ]
+        ],
+        "description": "An operation: its kind, status, review while open, and steps."
       },
       "OperationPage": {
         "type": "object",
@@ -22339,7 +22691,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Operation"
-            }
+            },
+            "description": "Operations, newest first."
           },
           "nextCursor": {
             "anyOf": [
@@ -22359,7 +22712,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When this answer was read, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -22369,14 +22722,16 @@
           "items",
           "nextCursor",
           "asOf"
-        ]
+        ],
+        "description": "A page of the account's operations, newest first."
       },
       "ConfirmRequest": {
         "type": "object",
         "properties": {
           "reviewHash": {
             "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The hash of the review the user confirms; a changed review is refused."
           },
           "acknowledged": {
             "maxItems": 8,
@@ -22384,21 +22739,24 @@
             "items": {
               "type": "string",
               "maxLength": 64
-            }
+            },
+            "description": "Every acknowledgement id of the review."
           },
           "stepUpId": {
+            "description": "The step-up proof a review with stepUpRequired needs.",
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{8,64}$",
-            "description": "An opaque id made by the API.",
             "examples": [
               "Xq3v9Kp2LmN8RtY4"
             ]
           },
           "capabilities": {
+            "description": "Linked EVM wallets only, from the client's EIP-5792 check.",
             "type": "object",
             "properties": {
               "atomic": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "Whether the wallet can send the steps as one atomic batch."
               }
             },
             "required": [
@@ -22409,7 +22767,8 @@
         "required": [
           "reviewHash",
           "acknowledged"
-        ]
+        ],
+        "description": "The user's one confirmation of a review."
       },
       "ToSign": {
         "oneOf": [
@@ -22419,7 +22778,8 @@
               "index": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 15
+                "maximum": 15,
+                "description": "The step's place in the operation, from 0."
               },
               "step": {
                 "type": "string",
@@ -22453,7 +22813,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991,
-                "description": "A point in time: Unix time in whole seconds, UTC.",
+                "description": "When the signed bytes must be in, in Unix seconds: 20 s after confirm, sooner on Solana (about 8 s).",
                 "examples": [
                   1793145600
                 ]
@@ -22463,12 +22823,14 @@
                   {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 15
+                    "maximum": 15,
+                    "description": "The step's place in the operation, from 0."
                   },
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "Broadcast only after this index is included: steps go one after another."
               },
               "format": {
                 "type": "string",
@@ -22501,7 +22863,8 @@
                   "data": {
                     "type": "string",
                     "maxLength": 262144,
-                    "pattern": "^0x[0-9a-f]*$"
+                    "pattern": "^0x[0-9a-f]*$",
+                    "description": "Bytes as lowercase hex with 0x."
                   },
                   "value": {
                     "$ref": "#/components/schemas/Units"
@@ -22552,7 +22915,8 @@
               "index": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 15
+                "maximum": 15,
+                "description": "The step's place in the operation, from 0."
               },
               "step": {
                 "type": "string",
@@ -22586,7 +22950,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991,
-                "description": "A point in time: Unix time in whole seconds, UTC.",
+                "description": "When the signed bytes must be in, in Unix seconds: 20 s after confirm, sooner on Solana (about 8 s).",
                 "examples": [
                   1793145600
                 ]
@@ -22596,12 +22960,14 @@
                   {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 15
+                    "maximum": 15,
+                    "description": "The step's place in the operation, from 0."
                   },
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "Broadcast only after this index is included: steps go one after another."
               },
               "format": {
                 "type": "string",
@@ -22622,7 +22988,8 @@
                   "data": {
                     "type": "string",
                     "maxLength": 262144,
-                    "pattern": "^0x[0-9a-f]*$"
+                    "pattern": "^0x[0-9a-f]*$",
+                    "description": "Bytes as lowercase hex with 0x."
                   },
                   "value": {
                     "$ref": "#/components/schemas/Units"
@@ -22653,7 +23020,8 @@
               "index": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 15
+                "maximum": 15,
+                "description": "The step's place in the operation, from 0."
               },
               "step": {
                 "type": "string",
@@ -22687,7 +23055,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991,
-                "description": "A point in time: Unix time in whole seconds, UTC.",
+                "description": "When the signed bytes must be in, in Unix seconds: 20 s after confirm, sooner on Solana (about 8 s).",
                 "examples": [
                   1793145600
                 ]
@@ -22697,12 +23065,14 @@
                   {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 15
+                    "maximum": 15,
+                    "description": "The step's place in the operation, from 0."
                   },
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "Broadcast only after this index is included: steps go one after another."
               },
               "format": {
                 "type": "string",
@@ -22738,7 +23108,8 @@
               "index": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 15
+                "maximum": 15,
+                "description": "The step's place in the operation, from 0."
               },
               "step": {
                 "type": "string",
@@ -22772,7 +23143,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991,
-                "description": "A point in time: Unix time in whole seconds, UTC.",
+                "description": "When the signed bytes must be in, in Unix seconds: 20 s after confirm, sooner on Solana (about 8 s).",
                 "examples": [
                   1793145600
                 ]
@@ -22782,12 +23153,14 @@
                   {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 15
+                    "maximum": 15,
+                    "description": "The step's place in the operation, from 0."
                   },
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "Broadcast only after this index is included: steps go one after another."
               },
               "format": {
                 "type": "string",
@@ -22838,7 +23211,8 @@
               "unsignedHash"
             ]
           }
-        ]
+        ],
+        "description": "One thing to sign. An embedded wallet gets every field fixed by the server; a linked EVM wallet signs and sends itself."
       },
       "SigningPlan": {
         "type": "object",
@@ -22852,13 +23226,14 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ToSign"
-            }
+            },
+            "description": "The steps to sign, one after another."
           },
           "signBy": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "The earliest `signBy` of the items.",
             "examples": [
               1793145600
             ]
@@ -22868,7 +23243,8 @@
           "operation",
           "toSign",
           "signBy"
-        ]
+        ],
+        "description": "What to sign, in order, and by when."
       },
       "SubmitTransaction": {
         "anyOf": [
@@ -22878,7 +23254,8 @@
               "bytes": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 262144
+                "maxLength": 262144,
+                "description": "The signed transaction of an embedded wallet, serialized."
               }
             },
             "required": [
@@ -22892,7 +23269,8 @@
               "txHash": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "The hash of the transaction a linked wallet sent itself."
               }
             },
             "required": [
@@ -22900,7 +23278,8 @@
             ],
             "additionalProperties": false
           }
-        ]
+        ],
+        "description": "The signed bytes of a step, or the hash a linked wallet sent."
       },
       "AttemptRequest": {
         "type": "object",
@@ -22910,18 +23289,21 @@
             "enum": [
               "speed-up",
               "cancel"
-            ]
+            ],
+            "description": "Speed the step up, or cancel it with a zero-value transaction at the same nonce."
           },
           "index": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 15
+            "maximum": 15,
+            "description": "The step's place in the operation, from 0."
           }
         },
         "required": [
           "action",
           "index"
-        ]
+        ],
+        "description": "A speed-up or cancel of a stuck step, at the same nonce."
       },
       "AlertRuleInput": {
         "type": "object",
@@ -22945,7 +23327,8 @@
               "new-login",
               "key-export",
               "source-stale"
-            ]
+            ],
+            "description": "What the rule watches."
           },
           "subject": {
             "anyOf": [
@@ -22981,18 +23364,22 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What the rule is about; null for an account-wide rule."
           },
           "condition": {
             "type": "object",
             "properties": {
               "thresholdPercent": {
+                "description": "The change that fires the rule, in percent.",
                 "$ref": "#/components/schemas/Decimal"
               },
               "levelUsd": {
+                "description": "The price level that fires the rule, in US dollars.",
                 "$ref": "#/components/schemas/Decimal"
               },
               "direction": {
+                "description": "Fire on a move up, down, or either way.",
                 "type": "string",
                 "enum": [
                   "up",
@@ -23001,6 +23388,7 @@
                 ]
               },
               "windowSeconds": {
+                "description": "The window a change is measured over, in seconds.",
                 "type": "number",
                 "enum": [
                   300,
@@ -23009,6 +23397,7 @@
                 ]
               },
               "metric": {
+                "description": "The pool figure a pool-metric rule watches.",
                 "type": "string",
                 "enum": [
                   "fee-apr",
@@ -23018,7 +23407,8 @@
                 ]
               }
             },
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "When the rule fires; the fields its kind needs."
           },
           "delivery": {
             "type": "object",
@@ -23033,12 +23423,14 @@
                     "inbox",
                     "telegram"
                   ]
-                }
+                },
+                "description": "Where a notification is delivered: the inbox, Telegram, or both."
               },
               "cooldownSeconds": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 86400
+                "maximum": 86400,
+                "description": "The least time between two notifications of the rule, in seconds."
               },
               "quietHours": {
                 "anyOf": [
@@ -23047,16 +23439,22 @@
                     "properties": {
                       "from": {
                         "type": "string",
-                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                        "description": "When quiet hours start, as HH:MM."
                       },
                       "to": {
                         "type": "string",
-                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                        "description": "When quiet hours end, as HH:MM."
                       },
                       "timeZone": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 64
+                        "maxLength": 64,
+                        "description": "The IANA time zone of from and to.",
+                        "examples": [
+                          "Asia/Jakarta"
+                        ]
                       }
                     },
                     "required": [
@@ -23068,14 +23466,16 @@
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "Hours in which no notification is sent; null for none."
               },
               "digest": {
                 "type": "string",
                 "enum": [
                   "off",
                   "daily"
-                ]
+                ],
+                "description": "Send each notification at once, or a daily digest."
               }
             },
             "required": [
@@ -23083,7 +23483,8 @@
               "cooldownSeconds",
               "quietHours",
               "digest"
-            ]
+            ],
+            "description": "How its notifications are delivered."
           }
         },
         "required": [
@@ -23091,7 +23492,8 @@
           "subject",
           "condition",
           "delivery"
-        ]
+        ],
+        "description": "A new alert rule."
       },
       "AlertRule": {
         "type": "object",
@@ -23115,7 +23517,8 @@
               "new-login",
               "key-export",
               "source-stale"
-            ]
+            ],
+            "description": "What the rule watches."
           },
           "subject": {
             "anyOf": [
@@ -23151,18 +23554,22 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What the rule is about; null for an account-wide rule."
           },
           "condition": {
             "type": "object",
             "properties": {
               "thresholdPercent": {
+                "description": "The change that fires the rule, in percent.",
                 "$ref": "#/components/schemas/Decimal"
               },
               "levelUsd": {
+                "description": "The price level that fires the rule, in US dollars.",
                 "$ref": "#/components/schemas/Decimal"
               },
               "direction": {
+                "description": "Fire on a move up, down, or either way.",
                 "type": "string",
                 "enum": [
                   "up",
@@ -23171,6 +23578,7 @@
                 ]
               },
               "windowSeconds": {
+                "description": "The window a change is measured over, in seconds.",
                 "type": "number",
                 "enum": [
                   300,
@@ -23179,6 +23587,7 @@
                 ]
               },
               "metric": {
+                "description": "The pool figure a pool-metric rule watches.",
                 "type": "string",
                 "enum": [
                   "fee-apr",
@@ -23188,7 +23597,8 @@
                 ]
               }
             },
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "When the rule fires; the fields its kind needs."
           },
           "delivery": {
             "type": "object",
@@ -23203,12 +23613,14 @@
                     "inbox",
                     "telegram"
                   ]
-                }
+                },
+                "description": "Where a notification is delivered: the inbox, Telegram, or both."
               },
               "cooldownSeconds": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 86400
+                "maximum": 86400,
+                "description": "The least time between two notifications of the rule, in seconds."
               },
               "quietHours": {
                 "anyOf": [
@@ -23217,16 +23629,22 @@
                     "properties": {
                       "from": {
                         "type": "string",
-                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                        "description": "When quiet hours start, as HH:MM."
                       },
                       "to": {
                         "type": "string",
-                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                        "description": "When quiet hours end, as HH:MM."
                       },
                       "timeZone": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 64
+                        "maxLength": 64,
+                        "description": "The IANA time zone of from and to.",
+                        "examples": [
+                          "Asia/Jakarta"
+                        ]
                       }
                     },
                     "required": [
@@ -23238,14 +23656,16 @@
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "Hours in which no notification is sent; null for none."
               },
               "digest": {
                 "type": "string",
                 "enum": [
                   "off",
                   "daily"
-                ]
+                ],
+                "description": "Send each notification at once, or a daily digest."
               }
             },
             "required": [
@@ -23253,18 +23673,20 @@
               "cooldownSeconds",
               "quietHours",
               "digest"
-            ]
+            ],
+            "description": "How its notifications are delivered."
           },
           "id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{8,64}$",
-            "description": "An opaque id made by the API.",
+            "description": "The rule's id.",
             "examples": [
               "Xq3v9Kp2LmN8RtY4"
             ]
           },
           "enabled": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "False while the rule is switched off."
           },
           "mutedUntil": {
             "anyOf": [
@@ -23280,7 +23702,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Until when the rule is muted, in Unix seconds; null when it is not."
           },
           "lastFiredAt": {
             "anyOf": [
@@ -23296,12 +23719,14 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "When the rule last fired, in Unix seconds; null if never."
           },
           "revision": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "The revision to send with a change."
           }
         },
         "required": [
@@ -23314,7 +23739,8 @@
           "mutedUntil",
           "lastFiredAt",
           "revision"
-        ]
+        ],
+        "description": "An alert rule of the account."
       },
       "AlertRuleUpdate": {
         "type": "object",
@@ -23322,12 +23748,15 @@
           "revision": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "The revision the change was made on; a stale one is 409 stale_revision."
           },
           "enabled": {
+            "description": "Switch the rule on or off.",
             "type": "boolean"
           },
           "mutedUntil": {
+            "description": "Mute the rule until this Unix time in seconds; null unmutes it.",
             "anyOf": [
               {
                 "type": "integer",
@@ -23344,15 +23773,19 @@
             ]
           },
           "condition": {
+            "description": "The new condition.",
             "type": "object",
             "properties": {
               "thresholdPercent": {
+                "description": "The change that fires the rule, in percent.",
                 "$ref": "#/components/schemas/Decimal"
               },
               "levelUsd": {
+                "description": "The price level that fires the rule, in US dollars.",
                 "$ref": "#/components/schemas/Decimal"
               },
               "direction": {
+                "description": "Fire on a move up, down, or either way.",
                 "type": "string",
                 "enum": [
                   "up",
@@ -23361,6 +23794,7 @@
                 ]
               },
               "windowSeconds": {
+                "description": "The window a change is measured over, in seconds.",
                 "type": "number",
                 "enum": [
                   300,
@@ -23369,6 +23803,7 @@
                 ]
               },
               "metric": {
+                "description": "The pool figure a pool-metric rule watches.",
                 "type": "string",
                 "enum": [
                   "fee-apr",
@@ -23381,6 +23816,7 @@
             "additionalProperties": false
           },
           "delivery": {
+            "description": "The new delivery.",
             "type": "object",
             "properties": {
               "channels": {
@@ -23393,12 +23829,14 @@
                     "inbox",
                     "telegram"
                   ]
-                }
+                },
+                "description": "Where a notification is delivered: the inbox, Telegram, or both."
               },
               "cooldownSeconds": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 86400
+                "maximum": 86400,
+                "description": "The least time between two notifications of the rule, in seconds."
               },
               "quietHours": {
                 "anyOf": [
@@ -23407,16 +23845,22 @@
                     "properties": {
                       "from": {
                         "type": "string",
-                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                        "description": "When quiet hours start, as HH:MM."
                       },
                       "to": {
                         "type": "string",
-                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                        "description": "When quiet hours end, as HH:MM."
                       },
                       "timeZone": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 64
+                        "maxLength": 64,
+                        "description": "The IANA time zone of from and to.",
+                        "examples": [
+                          "Asia/Jakarta"
+                        ]
                       }
                     },
                     "required": [
@@ -23428,14 +23872,16 @@
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "Hours in which no notification is sent; null for none."
               },
               "digest": {
                 "type": "string",
                 "enum": [
                   "off",
                   "daily"
-                ]
+                ],
+                "description": "Send each notification at once, or a daily digest."
               }
             },
             "required": [
@@ -23448,7 +23894,8 @@
         },
         "required": [
           "revision"
-        ]
+        ],
+        "description": "A change of an alert rule, made on its current revision."
       },
       "AlertRulePage": {
         "type": "object",
@@ -23458,7 +23905,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AlertRule"
-            }
+            },
+            "description": "The account's alert rules."
           },
           "nextCursor": {
             "anyOf": [
@@ -23478,7 +23926,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When this answer was read, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -23488,7 +23936,8 @@
           "rules",
           "nextCursor",
           "asOf"
-        ]
+        ],
+        "description": "A page of the account's alert rules."
       },
       "InboxPage": {
         "type": "object",
@@ -23528,11 +23977,13 @@
                     "source-stale",
                     "file",
                     "info"
-                  ]
+                  ],
+                  "description": "What the notification is: an alert kind, a file ready, or information."
                 },
                 "title": {
                   "type": "string",
-                  "maxLength": 120
+                  "maxLength": 120,
+                  "description": "The notification text."
                 },
                 "subject": {
                   "anyOf": [
@@ -23579,13 +24030,14 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991,
-                  "description": "A point in time: Unix time in whole seconds, UTC.",
+                  "description": "When it was sent, in Unix seconds.",
                   "examples": [
                     1793145600
                   ]
                 },
                 "read": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "True once read."
                 }
               },
               "required": [
@@ -23597,12 +24049,14 @@
                 "at",
                 "read"
               ]
-            }
+            },
+            "description": "Notifications, newest first."
           },
           "unread": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "How many notifications are unread."
           },
           "nextCursor": {
             "anyOf": [
@@ -23622,7 +24076,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When this answer was read, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -23633,7 +24087,8 @@
           "unread",
           "nextCursor",
           "asOf"
-        ]
+        ],
+        "description": "A page of the account's notifications, newest first."
       },
       "InboxRead": {
         "anyOf": [
@@ -23651,7 +24106,8 @@
                   "examples": [
                     "Xq3v9Kp2LmN8RtY4"
                   ]
-                }
+                },
+                "description": "The notifications to mark read."
               }
             },
             "required": [
@@ -23664,7 +24120,8 @@
             "properties": {
               "all": {
                 "type": "boolean",
-                "const": true
+                "const": true,
+                "description": "Mark every notification read."
               }
             },
             "required": [
@@ -23672,7 +24129,8 @@
             ],
             "additionalProperties": false
           }
-        ]
+        ],
+        "description": "The notifications to mark read: some by id, or all."
       },
       "InboxUnread": {
         "type": "object",
@@ -23680,12 +24138,14 @@
           "unread": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "How many notifications are unread."
           }
         },
         "required": [
           "unread"
-        ]
+        ],
+        "description": "How many notifications are unread."
       }
     },
     "securitySchemes": {

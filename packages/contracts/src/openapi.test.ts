@@ -4,11 +4,43 @@ import { describe, expect, it } from 'vitest';
 import { buildOpenApi } from './openapi.ts';
 import { operations } from './registry.ts';
 
+type Schema = {
+  $ref?: string;
+  description?: string;
+  type?: string | string[];
+  enum?: unknown[];
+  properties?: Record<string, Schema>;
+};
+type Operation = {
+  operationId: string;
+  summary?: string;
+  description?: string;
+  tags?: string[];
+  parameters: { name: string; description?: string }[];
+  requestBody?: { content: Record<string, { schema: Schema }> };
+  responses: Record<string, unknown>;
+};
 const document = buildOpenApi() as {
   openapi: string;
-  paths: Record<string, Record<string, { operationId: string; responses: Record<string, unknown> }>>;
-  components: { schemas: Record<string, unknown> };
+  tags: { name: string; description?: string }[];
+  paths: Record<string, Record<string, Operation>>;
+  components: { schemas: Record<string, Schema> };
 };
+const allOperations = Object.values(document.paths).flatMap((methods) => Object.values(methods));
+
+/** Every object in `value`, with the path that leads to it. */
+function objects(value: unknown, path = '', found: [string, Record<string, unknown>][] = []) {
+  if (Array.isArray(value)) for (const [i, item] of value.entries()) objects(item, `${path}[${i}]`, found);
+  else if (value && typeof value === 'object') {
+    found.push([path, value as Record<string, unknown>]);
+    for (const [key, item] of Object.entries(value)) objects(item, `${path}.${key}`, found);
+  }
+  return found;
+}
+/** A property is described on itself, or by the named schema it refers to. */
+const described = (schema: Schema) =>
+  Boolean(schema.description) ||
+  Boolean(schema.$ref && document.components.schemas[schema.$ref.split('/').pop() ?? '']?.description);
 
 function references(value: unknown, found: string[] = []): string[] {
   if (Array.isArray(value)) for (const item of value) references(item, found);
@@ -44,6 +76,41 @@ describe('OpenAPI document', () => {
     );
     for (const operation of found)
       expect(Object.keys(operation.responses).some((status) => status.startsWith('2'))).toBe(true);
+  });
+
+  // What an agent needs to choose and call an operation without reading the code (agent-ready). Response fields
+  // whose name says what they are may go without a description; everything a caller sends may not.
+  it('describes every operation, tag, parameter, named schema and request field', () => {
+    for (const { operationId, summary, description, tags } of allOperations) {
+      expect(summary, operationId).toBeTruthy();
+      expect(description, operationId).toBeTruthy();
+      expect(tags, operationId).toHaveLength(1);
+    }
+    expect(document.tags.filter((tag) => !tag.description)).toEqual([]);
+    const parameters = allOperations.flatMap(({ operationId, parameters }) =>
+      parameters.filter((parameter) => !parameter.description).map(({ name }) => `${operationId}?${name}`),
+    );
+    expect(parameters).toEqual([]);
+    const schemas = Object.entries(document.components.schemas).filter(([, schema]) => !schema.description);
+    expect(schemas.map(([name]) => name)).toEqual([]);
+    const fields = allOperations.flatMap(({ operationId, requestBody }) => {
+      const body = requestBody?.content['application/json']?.schema;
+      const root = body?.$ref ? document.components.schemas[body.$ref.split('/').pop() ?? ''] : body;
+      return objects(root).flatMap(([path, node]) =>
+        Object.entries((node as Schema).properties ?? {})
+          .filter(([, property]) => !described(property))
+          .map(([name]) => `${operationId}${path}.${name}`),
+      );
+    });
+    expect(fields).toEqual([]);
+  });
+
+  it('carries no binary float: a fractional figure is decimal text (IEEE 754 is never on the wire)', () => {
+    const floats = objects(document)
+      .filter(([, node]) => node.type === 'number' || (Array.isArray(node.type) && node.type.includes('number')))
+      .filter(([, node]) => !(Array.isArray(node.enum) && node.enum.every(Number.isInteger)))
+      .map(([path]) => path);
+    expect(floats).toEqual([]);
   });
 
   it('is the committed openapi.json', async () => {
