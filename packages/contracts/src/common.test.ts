@@ -97,15 +97,22 @@ describe('identities and problems', () => {
     const problem = { type: 'about:blank', title: 'Too many requests', status: 429, code: 'rate_limited' };
     expect(problemSchema.safeParse({ ...problem, retryAfterSeconds: 5 }).success).toBe(true);
     expect(problemSchema.safeParse({ error: { code: 'x', message: 'y' } }).success).toBe(false);
-    expect(
-      walletBusyProblemSchema.safeParse({
-        ...problem,
-        status: 409,
-        code: 'wallet_busy',
-        operationId: 'op_12345678',
-        wallet: 'evm:0xabc',
-        chain: 'eip155:1',
-      }).success,
-    ).toBe(true);
+  });
+
+  it('requires HTTP 409 for wallet_busy problems', () => {
+    const problem = {
+      type: 'about:blank',
+      title: 'Wallet busy',
+      status: 409,
+      code: 'wallet_busy',
+      operationId: 'op_12345678',
+      wallet: 'evm:0xabc',
+      chain: 'eip155:1',
+    };
+    expect(walletBusyProblemSchema.safeParse(problem).success).toBe(true);
+    for (const status of [400, 404, 429, 500, 503, 599]) {
+      expect(problemSchema.safeParse({ ...problem, status }).success).toBe(true);
+      expect(walletBusyProblemSchema.safeParse({ ...problem, status }).success).toBe(false);
+    }
   });
 });

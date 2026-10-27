@@ -10,9 +10,7 @@
   "sideEffects": false,
   "scripts": {
     "check-types": "tsc --noEmit -p .",
-    "test": "vitest run",
-    "generate": "node scripts/generate-openapi.ts",
-    "check:openapi": "node scripts/generate-openapi.ts --check"
+    "test": "vitest run"
   },
   "dependencies": {
     "@invictus/core": "workspace:*",

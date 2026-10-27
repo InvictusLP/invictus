@@ -22,6 +22,7 @@ export type Problem = z.infer<typeof problemSchema>;
 
 /** 409 `wallet_busy`: an operation in flight holds the wallet on this chain until it ends (H2). */
 export const walletBusyProblemSchema = /* @__PURE__ */ problemSchema.extend({
+  status: z.literal(409),
   code: z.literal('wallet_busy'),
   operationId: publicId,
   wallet: walletRef,
