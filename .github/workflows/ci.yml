@@ -1,6 +1,8 @@
 name: ci
 on:
   pull_request:
+    # edited: a corrected title is checked again.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
