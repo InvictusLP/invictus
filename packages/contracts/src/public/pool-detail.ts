@@ -3,7 +3,7 @@
 // in US dollars says so in its name. Token amounts are base units at the decimals of `pool.base` and `pool.quote`.
 import { createPoolIdentity } from '@invictus/core';
 import { z } from 'zod';
-import { caip2, count, decimal, measured, percent, unixSeconds, units, usd } from '../common.ts';
+import { caip2, count, decimal, measured, percent, units, unixSeconds, usd } from '../common.ts';
 import { poolSummarySchema } from './pools.ts';
 
 /** Candle buckets. No `1w` in 0.1 (owner). A pool advertises the ones its coverage offers in `intervals`. */
@@ -122,28 +122,33 @@ const actionGate = /* @__PURE__ */ z.discriminatedUnion('enabled', [
 ]);
 export const POOL_ACTIONS = ['deposit', 'add', 'remove', 'claim-fees', 'rebalance', 'swap', 'limit-order'] as const;
 
-export const poolDetailSchema = /* @__PURE__ */ z.object({
-  /** The pool as a list row shows it, for the last day. */
-  pool: poolSummarySchema,
-  /** One base token in the quote token. */
-  poolPrice: measured(decimal),
-  /** The quote token's price in US dollars, from its reference route (D14). */
-  quotePriceUsd: usd,
-  /** The tokens the pool holds, in base units of each. */
-  reserves: z.object({ base: measured(units), quote: measured(units) }),
-  /** The base token's supply, in its base units, read on chain (`pool.sources.supply`). */
-  supply: z.object({ total: measured(units), circulating: measured(units) }),
-  liquidity: z.enum(['active', 'none']),
-  /** Why the pair is the way round it is. Decided once on the server and never flipped by a view (D48). */
-  orientation: z.object({ reason: z.string().min(1).max(160) }),
-  trust: z.object({ base: z.enum(TRUST_TIERS), quote: z.enum(TRUST_TIERS) }),
-  security: measured(tokenSecuritySchema),
-  intervals: z.array(z.enum(CANDLE_INTERVALS)).min(1).max(CANDLE_INTERVALS.length),
-  actions: z.record(z.enum(POOL_ACTIONS), actionGate),
-  /** The other pools of the base token on this chain, the deepest first. */
-  siblings: z.array(poolSummarySchema).max(SIBLING_LIMIT),
-  asOf: unixSeconds,
-});
+export const poolDetailSchema = /* @__PURE__ */ z
+  .object({
+    /** The pool as a list row shows it, for the last day. */
+    pool: poolSummarySchema,
+    /** One base token in the quote token. */
+    poolPrice: measured(decimal),
+    /** The quote token's price in US dollars, from its reference route (D14). */
+    quotePriceUsd: usd,
+    /** The tokens the pool holds, in base units of each. */
+    reserves: z.object({ base: measured(units), quote: measured(units) }),
+    /** The base token's supply, in its base units, read on chain (`pool.sources.supply`). */
+    supply: z.object({ total: measured(units), circulating: measured(units) }),
+    liquidity: z.enum(['active', 'none']),
+    /** Why the pair is the way round it is. Decided once on the server and never flipped by a view (D48). */
+    orientation: z.object({ reason: z.string().min(1).max(160) }),
+    trust: z.object({ base: z.enum(TRUST_TIERS), quote: z.enum(TRUST_TIERS) }),
+    security: measured(tokenSecuritySchema),
+    intervals: z.array(z.enum(CANDLE_INTERVALS)).min(1).max(CANDLE_INTERVALS.length),
+    actions: z.record(z.enum(POOL_ACTIONS), actionGate),
+    /** The other pools of the base token on this chain, the deepest first. */
+    siblings: z.array(poolSummarySchema).max(SIBLING_LIMIT),
+    asOf: unixSeconds,
+  })
+  .refine(
+    (detail) => detail.pool.sources.supply.exclusions !== null || detail.supply.circulating.status === 'unavailable',
+    { message: 'circulating supply has no checked review', path: ['supply', 'circulating'] },
+  );
 
 /**
  * One candle. A bucket with trades has its prices; one without trades, or whose data is missing, has none and is drawn
@@ -179,19 +184,31 @@ export const candleQuerySchema = /* @__PURE__ */ z.object({
   unit: z.enum(CANDLE_UNITS).default('quote'),
 });
 
-export const candlePageSchema = /* @__PURE__ */ z.object({
-  interval: z.enum(CANDLE_INTERVALS),
-  /** What the prices are of, and in what: `quote` is `USD` for a page in US dollars. */
-  subject: z.object({ base: z.string().max(64), quote: z.string().max(64) }),
-  unit: z.enum(CANDLE_UNITS),
-  /** For `unit=usd`: how much of the page has a USD price; `none` means every bucket is `missing`. Null in quote. */
-  usdCoverage: z.enum(['complete', 'partial', 'none']).nullable(),
-  /** Oldest first. */
-  items: z.array(candleSchema).max(CANDLE_LIMIT),
-  /** The `before` of the page of older candles, or null when the pool's history starts here. */
-  older: unixSeconds.nullable(),
-  asOf: unixSeconds,
-});
+export const candlePageSchema = /* @__PURE__ */ z
+  .object({
+    interval: z.enum(CANDLE_INTERVALS),
+    /** What the prices are of, and in what: `quote` is `USD` for a page in US dollars. */
+    subject: z.object({ base: z.string().max(64), quote: z.string().max(64) }),
+    unit: z.enum(CANDLE_UNITS),
+    /** For `unit=usd`: how much of the page has a USD price; `none` means every bucket is `missing`. Null in quote. */
+    usdCoverage: z.enum(['complete', 'partial', 'none']).nullable(),
+    /** Oldest first. */
+    items: z.array(candleSchema).max(CANDLE_LIMIT),
+    /** The `before` of the page of older candles, or null when the pool's history starts here. */
+    older: unixSeconds.nullable(),
+    asOf: unixSeconds,
+  })
+  .refine(
+    (page) => page.unit !== 'usd' || page.usdCoverage !== 'none' || page.items.every((item) => item.kind !== 'traded'),
+    {
+      message: 'USD candles cannot have prices without USD coverage',
+      path: ['items'],
+    },
+  )
+  .refine((page) => page.unit !== 'quote' || page.usdCoverage === null, {
+    message: 'USD coverage must be null for quote candles',
+    path: ['usdCoverage'],
+  });
 
 /** `GET /v1/pools/{pool}/depth`: the pool's liquidity in price bins around its price. */
 export const depthSchema = /* @__PURE__ */ z.object({
@@ -206,9 +223,9 @@ export const depthSchema = /* @__PURE__ */ z.object({
   asOf: unixSeconds,
 });
 
-const dayValue = /* @__PURE__ */ z.object({ day: unixSeconds, value: decimal.nullable() });
+const dayValue = /* @__PURE__ */ z.object({ day: unixSeconds, value: usd });
 
-/** `GET /v1/pools/{pool}/analytics`, read only when its panel opens. A day with no value is null, drawn as a gap. */
+/** `GET /v1/pools/{pool}/analytics`, read only when its panel opens. An unavailable day is drawn as a gap. */
 export const poolAnalyticsSchema = /* @__PURE__ */ z.object({
   windowDays: z.number().int().positive().max(90),
   feeAprPercent: percent,
@@ -240,7 +257,10 @@ export const poolStatsSchema = /* @__PURE__ */ z.object({
         netFlowUsd: usd,
       }),
     )
-    .length(STATS_WINDOWS.length),
+    .length(STATS_WINDOWS.length)
+    .refine((windows) => windows.every((window, index) => window.window === STATS_WINDOWS[index]), {
+      message: 'statistics windows must match STATS_WINDOWS in order',
+    }),
   volatilityPercent: percent,
   /** The liquidity within 2% of the price, in US dollars. */
   activeTvlUsd: usd,

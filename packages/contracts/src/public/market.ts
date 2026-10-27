@@ -54,11 +54,16 @@ export const tokenListQuerySchema = /* @__PURE__ */ z.object({
 
 export const registryTokenSchema = /* @__PURE__ */ tokenRefSchema.extend({ tier: z.enum(TOKEN_TIERS), priceUsd: usd });
 
-export const tokenListSchema = /* @__PURE__ */ z.object({
-  chain: caip2,
-  tokens: z.array(registryTokenSchema).max(TOKEN_LIST_LIMIT),
-  asOf: unixSeconds,
-});
+export const tokenListSchema = /* @__PURE__ */ z
+  .object({
+    chain: caip2,
+    tokens: z.array(registryTokenSchema).max(TOKEN_LIST_LIMIT),
+    asOf: unixSeconds,
+  })
+  .refine((list) => list.tokens.every((token) => token.chain === list.chain), {
+    message: 'tokens must belong to the response chain',
+    path: ['tokens'],
+  });
 
 /** `GET /v1/network`: what the frame of the terminal shows about each chain. */
 export const networkStatusSchema = /* @__PURE__ */ z.object({

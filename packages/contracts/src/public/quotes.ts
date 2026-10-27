@@ -1,7 +1,7 @@
 // `GET /v1/pools/{pool}/zap-quote` and `/swap-quote`: what a deposit or a swap would do now. A quote is shown, never
 // signed: the operation's confirm re-quotes (ADR-0189). Token amounts are base units with their token's decimals.
 import { z } from 'zod';
-import { decimal, percent, SPEEDS, slippage, tokenAmountSchema, unixSeconds, units, usd } from '../common.ts';
+import { decimal, percent, SPEEDS, slippage, tokenAmountSchema, units, unixSeconds, usd } from '../common.ts';
 import { TOKEN_CATEGORIES } from './pool-detail.ts';
 
 /** How a bin pool deposit spreads over its bins; a pool on ticks or with no grid takes none. */
@@ -18,21 +18,30 @@ export const SWAP_COUNTERS = ['quote', 'native', 'stable'] as const;
 
 const weights = /* @__PURE__ */ z.string().regex(/^\d{1,2}(,\d{1,2}){0,1399}$/);
 
-export const zapQuoteQuerySchema = /* @__PURE__ */ z.object({
-  /** Base units of the pool's base and quote token. */
-  amountBase: units.default('0'),
-  amountQuote: units.default('0'),
-  fund: z.enum(DEPOSIT_FUNDS).default('tokens'),
-  balance: z.enum(['on', 'off']).default('on'),
-  range: z.enum(['full', 'custom']),
-  low: decimal.optional(),
-  high: decimal.optional(),
-  strategy: z.enum(ZAP_STRATEGIES).default('spot'),
-  /** The share of each bin of the range, from the lowest bin up, 0 to 99. Required by `strategy=custom`. */
-  weights: weights.optional(),
-  slippage: slippage.default('auto'),
-  speed: z.enum(SPEEDS).default('standard'),
-});
+export const zapQuoteQuerySchema = /* @__PURE__ */ z
+  .object({
+    /** Base units of the pool's base and quote token. */
+    amountBase: units.default('0'),
+    amountQuote: units.default('0'),
+    fund: z.enum(DEPOSIT_FUNDS).default('tokens'),
+    balance: z.enum(['on', 'off']).default('on'),
+    range: z.enum(['full', 'custom']),
+    low: decimal.optional(),
+    high: decimal.optional(),
+    strategy: z.enum(ZAP_STRATEGIES).default('spot'),
+    /** The share of each bin of the range, from the lowest bin up, 0 to 99. Required by `strategy=custom`. */
+    weights: weights.optional(),
+    slippage: slippage.default('auto'),
+    speed: z.enum(SPEEDS).default('standard'),
+  })
+  .superRefine((query, context) => {
+    if (query.range === 'custom')
+      for (const field of ['low', 'high'] as const)
+        if (query[field] === undefined)
+          context.addIssue({ code: 'custom', path: [field], message: 'required for a custom range' });
+    if (query.strategy === 'custom' && query.weights === undefined)
+      context.addIssue({ code: 'custom', path: ['weights'], message: 'required for a custom strategy' });
+  });
 
 /** The route a swap takes and what the other sources offered; `receives` is base units of the bought token. */
 export const swapRouteSchema = /* @__PURE__ */ z.object({

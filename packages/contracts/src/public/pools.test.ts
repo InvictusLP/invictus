@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { candlePageSchema, poolStatsSchema, STATS_WINDOWS } from './pool-detail.ts';
+import {
+  candlePageSchema,
+  POOL_ACTIONS,
+  poolAnalyticsSchema,
+  poolDetailSchema,
+  poolStatsSchema,
+  STATS_WINDOWS,
+} from './pool-detail.ts';
 import { poolFacetsQuerySchema, poolListQuerySchema, poolSummarySchema } from './pools.ts';
 
 const exact = (value: string) => ({ status: 'exact', value, observedAt: 1 });
@@ -73,6 +80,49 @@ describe('Discover queries', () => {
 });
 
 describe('pool detail figures', () => {
+  it('requires unavailable circulating supply until exclusions are checked', () => {
+    const detail = {
+      pool: row(null, unavailable),
+      poolPrice: exact('3000'),
+      quotePriceUsd: exact('1'),
+      reserves: { base: exact('100'), quote: exact('100') },
+      supply: { total: exact('1000'), circulating: unavailable },
+      liquidity: 'active',
+      orientation: { reason: 'stable quote' },
+      trust: { base: 'trusted', quote: 'trusted' },
+      security: unavailable,
+      intervals: ['1h'],
+      actions: Object.fromEntries(POOL_ACTIONS.map((action) => [action, { enabled: true }])),
+      siblings: [],
+      asOf: 1,
+    };
+    expect(poolDetailSchema.safeParse(detail).success).toBe(true);
+    for (const circulating of [
+      exact('900'),
+      { status: 'stale', value: '900', observedAt: 1 },
+      { status: 'provisional', value: '900', observedAt: 1, source: 'chain' },
+      {
+        status: 'disputed',
+        values: [
+          { value: '900', source: 'chain' },
+          { value: '800', source: 'indexer' },
+        ],
+        observedAt: 1,
+      },
+      unavailable,
+    ]) {
+      const supply = { ...detail.supply, circulating };
+      expect(poolDetailSchema.safeParse({ ...detail, supply }).success).toBe(circulating.status === 'unavailable');
+      expect(poolDetailSchema.safeParse({ ...detail, pool: row('2026-10-26', exact('1000')), supply }).success).toBe(
+        true,
+      );
+    }
+    expect(poolDetailSchema.safeParse({ ...detail, pool: row(null, exact('1000')) }).success).toBe(false);
+    expect(poolDetailSchema.safeParse({ ...detail, supply: { ...detail.supply, total: exact('1.5') } }).success).toBe(
+      false,
+    );
+  });
+
   it('has no 6h window and gives traders as a range', () => {
     expect(STATS_WINDOWS).not.toContain('6h');
     const window = (name: string) => ({
@@ -93,6 +143,15 @@ describe('pool detail figures', () => {
     expect(poolStatsSchema.safeParse({ ...stats, traders24h: exact('11') }).success).toBe(false);
     const inverted = { status: 'exact', value: { low: 12, high: 10 }, observedAt: 1 };
     expect(poolStatsSchema.safeParse({ ...stats, traders24h: inverted }).success).toBe(false);
+    for (const names of [
+      ['5m', '5m', '24h'],
+      ['1h', '5m', '24h'],
+      ['24h', '1h', '5m'],
+      ['5m', '1h'],
+      ['5m', '1h', '24h', '24h'],
+      ['5m', '6h', '24h'],
+    ])
+      expect(poolStatsSchema.safeParse({ ...stats, windows: names.map(window) }).success).toBe(false);
   });
 
   it('says when a USD candle has no USD price instead of inventing one', () => {
@@ -107,5 +166,60 @@ describe('pool detail figures', () => {
     };
     expect(candlePageSchema.safeParse(page).success).toBe(true);
     expect(candlePageSchema.safeParse({ ...page, interval: '1w' }).success).toBe(false);
+    const traded = {
+      time: 0,
+      kind: 'traded',
+      coverage: 'complete',
+      basis: 'swap',
+      open: '1',
+      high: '2',
+      low: '1',
+      close: '2',
+      volumeUsd: exact('1'),
+    };
+    expect(candlePageSchema.safeParse({ ...page, items: [traded] }).success).toBe(false);
+    expect(candlePageSchema.safeParse({ ...page, items: [...page.items, traded] }).success).toBe(false);
+    for (const usdCoverage of ['complete', 'partial']) {
+      expect(candlePageSchema.safeParse({ ...page, usdCoverage, items: [traded] }).success).toBe(true);
+      expect(candlePageSchema.safeParse({ ...page, unit: 'quote', usdCoverage }).success).toBe(false);
+    }
+    expect(candlePageSchema.safeParse({ ...page, unit: 'quote' }).success).toBe(false);
+    expect(candlePageSchema.safeParse({ ...page, unit: 'quote', usdCoverage: null, items: [traded] }).success).toBe(
+      true,
+    );
+    expect(candlePageSchema.safeParse({ ...page, items: [] }).success).toBe(true);
+    expect(
+      candlePageSchema.safeParse({ ...page, items: [{ time: 0, kind: 'no_trades', coverage: 'complete' }] }).success,
+    ).toBe(true);
+  });
+
+  it('preserves measurement status and unavailable reasons for daily USD figures', () => {
+    const analytics = { windowDays: 1, feeAprPercent: exact('1'), volumeToTvl: exact('1'), asOf: 1 };
+    for (const value of [
+      exact('0'),
+      { status: 'stale', value: '1', observedAt: 1 },
+      { status: 'provisional', value: '1', observedAt: 1, source: 'chain' },
+      {
+        status: 'disputed',
+        values: [
+          { value: '1', source: 'chain' },
+          { value: '2', source: 'indexer' },
+        ],
+        observedAt: 1,
+      },
+      { status: 'unavailable', reason: 'no USD price' },
+    ]) {
+      const series = [{ day: 0, value }];
+      const result = { ...analytics, feesUsd: series, volumeUsd: series };
+      expect(poolAnalyticsSchema.parse(result)).toEqual(result);
+    }
+    for (const field of ['feesUsd', 'volumeUsd']) {
+      const result = { ...analytics, feesUsd: [], volumeUsd: [] };
+      for (const value of [null, '1', 1, { status: 'unavailable' }, { status: 'exact', value: '1' }])
+        expect(poolAnalyticsSchema.safeParse({ ...result, [field]: [{ day: 0, value }] }).success).toBe(false);
+      const series = Array(90).fill({ day: 0, value: unavailable });
+      expect(poolAnalyticsSchema.safeParse({ ...result, [field]: series }).success).toBe(true);
+      expect(poolAnalyticsSchema.safeParse({ ...result, [field]: [...series, series[0]] }).success).toBe(false);
+    }
   });
 });
