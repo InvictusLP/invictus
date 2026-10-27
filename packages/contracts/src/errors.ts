@@ -3,6 +3,36 @@
 import { z } from 'zod';
 import { caip2, publicId, walletRef } from './common.ts';
 
+// RFC 3986 Appendix A: validate the generic syntax without URL parsing's normalization or scheme restrictions.
+const uriReferencePattern = /* @__PURE__ */ (() => {
+  const unreservedOrSubDelim = "[-a-z0-9._~!$&'()*+,;=]";
+  const character = `(?:${unreservedOrSubDelim}|%[0-9a-f]{2})`;
+  const pchar = `(?:${character}|[:@])`;
+  const h16 = '[0-9a-f]{1,4}';
+  const octet = '(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])';
+  const ls32 = `(?:${h16}:${h16}|${octet}(?:\\.${octet}){3})`;
+  const ipv6 = [
+    `(?:${h16}:){6}${ls32}`,
+    `::(?:${h16}:){5}${ls32}`,
+    `(?:${h16})?::(?:${h16}:){4}${ls32}`,
+    `(?:(?:${h16}:){0,1}${h16})?::(?:${h16}:){3}${ls32}`,
+    `(?:(?:${h16}:){0,2}${h16})?::(?:${h16}:){2}${ls32}`,
+    `(?:(?:${h16}:){0,3}${h16})?::${h16}:${ls32}`,
+    `(?:(?:${h16}:){0,4}${h16})?::${ls32}`,
+    `(?:(?:${h16}:){0,5}${h16})?::${h16}`,
+    `(?:(?:${h16}:){0,6}${h16})?::`,
+  ].join('|');
+  const ipLiteral = `\\[(?:${ipv6}|v[0-9a-f]+\\.(?:${unreservedOrSubDelim}|:)+)\\]`;
+  const authority = `(?:(?:${character}|:)*@)?(?:${ipLiteral}|${character}*)(?::[0-9]*)?`;
+  const path = `(?:/${pchar}*)*`;
+  const hierPart = `(?://${authority}${path}|/?(?:${pchar}+${path})?)`;
+  // Without a scheme, the first path segment cannot contain a colon; the empty reference is valid.
+  return new RegExp(
+    `^(?:[a-z][a-z0-9+.-]*:|(?![^/?#]*:))${hierPart}(?:\\?(?:${pchar}|[/?])*)?(?:#(?:${pchar}|[/?])*)?(?![\\s\\S])`,
+    'i',
+  );
+})();
+
 export const problemSchema = /* @__PURE__ */ z
   .object({
     type: z.string().max(200).meta({
@@ -18,6 +48,7 @@ export const problemSchema = /* @__PURE__ */ z
     instance: z
       .string()
       .max(200)
+      .refine((value) => uriReferencePattern.test(value), 'not a URI reference')
       .optional()
       .meta({ description: 'A URI reference of this occurrence, quoted to support.', format: 'uri-reference' }),
     code: z
