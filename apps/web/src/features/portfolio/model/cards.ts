@@ -22,12 +22,24 @@ import {
 import type { Money } from '@/lib/fx';
 import { exactValue, isExact } from '@/lib/measured';
 
-/** The writers of a card's amounts, in the currency of `money`, and the code its result is labelled with. */
-const writers = (money: Money) => ({
-  signed: (value: string) => formatResult(value, money) ?? '',
-  usd: (value: string) => formatUsd(value, money) ?? '',
-  currency: money.currency.toUpperCase(),
-});
+/**
+ * The writers of a card's amounts, in the currency of `money`, and the code its result is labelled with. A card is a
+ * picture that is kept and passed on, so it writes only exact figures: any other figure is a dash.
+ */
+const writers = (money: Money) => {
+  const signed = (value: string) => formatResult(value, money) ?? '';
+  const usd = (value: string) => formatUsd(value, money) ?? '';
+  return {
+    signed,
+    usd,
+    exactUsd: (measured: MeasuredUsd) => {
+      const value = exactValue(measured);
+      return value === null ? '—' : usd(value);
+    },
+    currency: money.currency.toUpperCase(),
+  };
+};
+type MeasuredUsd = PortfolioSummary['portfolioValueUsd'];
 const dayOf = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
 
 /** The realized result of each day added up, as numbers for the line of a card. A day not valued is a gap. */
@@ -98,10 +110,12 @@ export const performanceCard = (data: PortfolioPerformance, money: Money): CardC
 };
 
 /** The card of a month: its realized result, and the month itself as a grid of days. */
-export const calendarCard = (data: PortfolioCalendar, money: Money): CardContent => {
-  const { signed, usd, currency } = writers(money);
+export const calendarCard = (data: PortfolioCalendar, money: Money): CardContent | null => {
+  const { signed, exactUsd, currency } = writers(money);
   const { totals } = data;
-  const value = signed(totals.realizedUsd);
+  const realized = exactValue(totals.realizedUsd);
+  if (realized === null) return null;
+  const value = signed(realized);
   const month = formatMonth(data.month) ?? data.month;
   const [year, at] = data.month.split('-').map(Number) as [number, number];
   const byDay = new Map(data.days.map((entry) => [entry.day, entry]));
@@ -121,8 +135,8 @@ export const calendarCard = (data: PortfolioCalendar, money: Money): CardContent
     // Five figures under the month (owner, 2026-10-15): what it moved and earned, how many days ended either way, and
     // its best day, when a day ended in profit.
     stats: [
-      { label: 'Volume', value: usd(totals.volumeUsd) },
-      { label: 'Fees', value: usd(totals.feesUsd) },
+      { label: 'Volume', value: exactUsd(totals.volumeUsd) },
+      { label: 'Fees', value: exactUsd(totals.feesUsd) },
       { label: 'Profit days', value: String(totals.profitDays) },
       { label: 'Loss days', value: String(totals.lossDays) },
       ...(best ? [{ label: 'Best day', value: signed(best) }] : []),
@@ -154,10 +168,10 @@ export const dayCard = (data: PortfolioCalendar, day: string, money: Money): Car
   const label = formatDay(day) ?? day;
   // Oldest first, so the line runs the way the day did.
   const rows = closedOn(data, day).reverse();
-  const best = rows.reduce<string | null>(
-    (top, row) => (Number(row.netUsd) > 0 && (top === null || Number(row.netUsd) > Number(top)) ? row.netUsd : top),
-    null,
-  );
+  const best = rows.reduce<string | null>((top, row) => {
+    const net = exactValue(row.netUsd);
+    return net !== null && Number(net) > 0 && (top === null || Number(net) > Number(top)) ? net : top;
+  }, null);
   return {
     currency,
     name: `Realized PnL (${label})`,
@@ -174,7 +188,7 @@ export const dayCard = (data: PortfolioCalendar, day: string, money: Money): Car
     ],
     stamp: formatMoment(data.asOf),
     ...(rows.length > 1
-      ? { chart: { kind: 'line' as const, values: runningTotal(rows.map((row) => row.netUsd)) } }
+      ? { chart: { kind: 'line' as const, values: runningTotal(rows.map((row) => exactValue(row.netUsd))) } }
       : {}),
   };
 };
@@ -212,7 +226,12 @@ const replayChart = (replay: PositionReplay, signed: (value: string) => string):
     low: Number(replay.rangeLow),
     high: Number(replay.rangeHigh),
     seconds: candles.map((candle, index) => (index < lead ? 0 : candle.at - openedAt)),
-    results: replay.pnlUsd.slice(from).map((value, index) => signed(index < lead || value === null ? '0' : value)),
+    // Before the opening the result is the zero of the currency; after it, a result that is not exact is left blank.
+    results: replay.pnlUsd.slice(from).map((value, index) => {
+      if (index < lead || value === null) return signed('0');
+      const exact = exactValue(value);
+      return exact === null ? '' : signed(exact);
+    }),
     events: replay.events
       .filter((event) => event.candle >= replay.lead && event.candle - from < candles.length)
       .map((event) => ({
@@ -227,15 +246,18 @@ const replayChart = (replay: PositionReplay, signed: (value: string) => string):
  * The card of one row of the history: a token, a pair, a pool or a single position, with its result. A position's
  * card has the line of its price once its replay has arrived.
  */
-export const rowCard = (row: ResultRow, asOf: number, money: Money, replay?: PositionReplay): CardContent => {
-  const { signed, usd, currency } = writers(money);
+export const rowCard = (row: ResultRow, asOf: number, money: Money, replay?: PositionReplay): CardContent | null => {
+  const { signed, exactUsd, currency } = writers(money);
   const { subject } = row;
-  const value = signed(row.netUsd);
+  const net = exactValue(row.netUsd);
+  if (net === null) return null;
+  const value = signed(net);
+  const percent = exactValue(row.netPercent);
   const stats = [
-    { label: 'Capital', value: usd(row.capitalUsd) },
-    { label: 'Exit value', value: usd(row.exitUsd) },
-    { label: 'Fees', value: usd(row.feesUsd) },
-    { label: 'Return', value: formatChange(row.netPercent) ?? '' },
+    { label: 'Capital', value: exactUsd(row.capitalUsd) },
+    { label: 'Exit value', value: exactUsd(row.exitUsd) },
+    { label: 'Fees', value: exactUsd(row.feesUsd) },
+    { label: 'Return', value: percent === null ? '—' : (formatChange(percent) ?? '') },
   ];
   const common = { value, loss: value.startsWith('-'), stats, stamp: formatMoment(asOf), currency };
   const closed = `${row.closed} closed ${row.closed === 1 ? 'position' : 'positions'} · ${row.wins} won`;

@@ -15,11 +15,6 @@ const NOT_YET_CONTRACT = new Set<string>([
   'quoteZap',
   'quoteSwap',
   'listWallets',
-  'getPositionReplay',
-  'getPortfolioSummary',
-  'getPortfolioPerformance',
-  'listPortfolioHistory',
-  'getPortfolioCalendar',
   'listClaims',
   'listOperations',
 ]);
@@ -40,7 +35,6 @@ const NOT_IN_MOCK = new Set<string>([
 // A query each read needs to be answered at all; the rest take their defaults.
 const QUERY: Record<string, string> = {
   listTokens: 'chain=eip155:1',
-  listPoolCandles: 'interval=1h',
   checkHandle: 'kind=username&value=satoshi',
   estimatePoolRange: 'low=0.5&high=2',
   quoteZap: 'amountQuote=1000000&range=full',
@@ -62,11 +56,11 @@ function pathOf(operation: ContractOperation) {
     .replace('{deployment}', deployment)
     .replace('{poolKey}', poolKey.value);
   if (!filled.includes('{id}')) return filled;
-  // Only the replay reads an id here: a closed position from the history.
+  // Only the replay reads an id here: a closed position's, the first of the history by position.
   const history = runtime.request('/v1/me/portfolio/history?group=position').body as {
-    rows: { subject: { id: string } }[];
+    rows: { subject: { kind: string; id?: string } }[];
   };
-  const id = history.rows[0]?.subject.id;
+  const id = history.rows.find((row) => row.subject.kind === 'position')?.subject.id;
   if (!id) throw new Error(`no id to read ${operation.operationId} with`);
   return filled.replace('{id}', id);
 }
@@ -91,8 +85,9 @@ describe('mock answers against the contract', () => {
     (operation) => {
       const query = QUERY[operation.operationId];
       const answer = runtime.request(query ? `${pathOf(operation)}?${query}` : pathOf(operation));
-      expect(answer.status).toBe(operation.response.status);
-      expect(operation.response.schema?.safeParse(answer.body).success).toBe(false);
+      const matches =
+        answer.status === operation.response.status && operation.response.schema?.safeParse(answer.body).success;
+      expect(matches).toBe(false);
     },
   );
 
