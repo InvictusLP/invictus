@@ -80,8 +80,6 @@ const hash = (text: string, alphabet: string, length: number) => {
   }).join('');
 };
 
-/** An operation names at most 8 subjects (contract); a larger batch is named by its first 8. */
-const SUBJECT_LIMIT = 8;
 type Order = NonNullable<Operation['order']>;
 /**
  * An operation as the mock builds it, its kind and order not yet tied together: each answer is checked by
@@ -102,7 +100,7 @@ const baseOf = (entry: Entry, now: number, state: Order['state'] = 'resting') =>
   return {
     id: entry.id,
     kind: request.kind,
-    subjects: request.subjects.slice(0, SUBJECT_LIMIT),
+    subjects: request.subjects,
     chain: request.chain,
     wallet: null,
     review: null,

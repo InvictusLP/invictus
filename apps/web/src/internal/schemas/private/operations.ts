@@ -28,11 +28,8 @@ export const subjectKey = (subject: Subject) => `${subject.type}:${subject.id}`;
 /** INTERIM: what the web sends to `POST /v1/operations` until it sends the contract's request (see above). */
 export const draftOperationRequestSchema = /* @__PURE__ */ z.object({
   kind: z.enum(OPERATION_KINDS),
-  /**
-   * What it acts on; up to 100, as the largest batch a page offers. An operation names at most 8 (contract), so a
-   * larger batch is named by its first 8 there: an open question for the contract (a batch's subjects).
-   */
-  subjects: z.array(subjectSchema).min(1).max(100),
+  /** What it acts on; at most 8, matching the operation's subjects in the contract. */
+  subjects: z.array(subjectSchema).min(1).max(8),
   /** The chain it is sent on (CAIP-2), or null when its subjects span several. */
   chain: z.string().min(3).max(64).nullable(),
   /** What the user confirmed, in words; the contract has the server compose it from the decoded review. */
