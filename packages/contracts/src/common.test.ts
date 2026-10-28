@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { decimal, measured, poolIdentitySchema, tokenAmountSchema, units, usd } from './common.ts';
+import type { z } from 'zod';
+import {
+  caip2,
+  decimal,
+  measured,
+  poolIdentitySchema,
+  publicId,
+  signedUnits,
+  tokenAmountSchema,
+  units,
+  unixSeconds,
+  usd,
+  walletRef,
+} from './common.ts';
 import { problemSchema, walletBusyProblemSchema } from './errors.ts';
+import { referralCode, username } from './private/handles.ts';
 
 const usdc = {
   chain: 'eip155:8453',
@@ -159,5 +173,16 @@ describe('identities and problems', () => {
     ]) {
       expect(problemSchema.safeParse({ ...problem, instance }).success, instance).toBe(false);
     }
+  });
+});
+
+describe('examples', () => {
+  // An example in the document is one an agent may copy: each must pass its own schema.
+  it.each(
+    Object.entries({ caip2, decimal, publicId, referralCode, signedUnits, units, unixSeconds, username, walletRef }),
+  )('%s', (_, schema: z.ZodType) => {
+    const examples = (schema.meta()?.examples ?? []) as unknown[];
+    expect(examples.length).toBeGreaterThan(0);
+    for (const example of examples) expect(schema.safeParse(example).success, String(example)).toBe(true);
   });
 });
