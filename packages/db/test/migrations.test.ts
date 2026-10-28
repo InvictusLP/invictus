@@ -1,0 +1,460 @@
+import { Kysely, PostgresDialect } from 'kysely';
+import { NO_MIGRATIONS } from 'kysely/migration';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createMigrator } from '../src/index.ts';
+import { SCHEMAS } from '../src/migrations/0001_foundation.ts';
+import { migrations } from '../src/migrations/index.ts';
+
+// Runs against a real Postgres 18 with TimescaleDB whose roles come from bootstrap/roles.sql (compose.yaml).
+const url = process.env.TEST_DATABASE_URL;
+if (!url)
+  process.stderr.write('TEST_DATABASE_URL is not set: the database tests are skipped (see packages/db/AGENTS.md).\n');
+
+const SLOW = 120_000;
+const TABLES: Record<string, number> = {
+  network: 10,
+  dex: 5,
+  asset: 13,
+  market: 23,
+  console: 3,
+  users: 9,
+  wallet: 2,
+  settings: 6,
+  portfolio: 8,
+  social: 6,
+  execution: 14,
+  alert: 3,
+  reward: 12,
+  compliance: 3,
+  system: 8,
+  content: 3,
+  audit: 3,
+};
+const COMPRESSED = [
+  'asset.supply_snapshots',
+  'market.candles_htf',
+  'market.candles_ltf',
+  'market.pool_days',
+  'market.position_days',
+  'market.position_events',
+  'market.swaps',
+];
+const APPEND_ONLY = [
+  'asset.supply_reviews',
+  'audit.log',
+  'compliance.screenings',
+  'market.orientation_changes',
+  'market.position_ranges',
+  'network.event_conflicts',
+  'network.reorgs',
+  'portfolio.ledger',
+  'reward.entries',
+  'system.check_mismatches',
+  'system.checks',
+];
+// Small reference tables, written by migrations or maintainers and never deleted from: a foreign key to one needs no
+// index. Every other foreign key has an index led by its first column.
+const REFERENCE_TABLES = [
+  'asset.groups',
+  'asset.launchpads',
+  'console.maintainers',
+  'dex.deployments',
+  'dex.variants',
+  'network.chains',
+];
+// A timestamptz is named for what happened (_at), a deadline (_until) or a block's time (_time); these few are
+// series keys. A date is named _on or day.
+const TIME_NAME = /_(at|until|time)$|^(as_of|bucket|day|sign_by)$/;
+const DATE_NAME = /_on$|^day$/;
+const APP_ROLES = ['api', 'worker', 'indexer', 'console', 'readonly'];
+const ALICE = '01900000-0000-7000-8000-00000000000a';
+const BOB = '01900000-0000-7000-8000-00000000000b';
+
+// One row in every append-only table, with what it references. Run as the superuser, inside a rolled-back transaction.
+const FIXTURE = `
+INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
+  VALUES (1, 'eip155:8453', 'base', 'evm', 'Base', 1, 64, 20000);
+INSERT INTO dex.protocols (protocol_id, slug, name) OVERRIDING SYSTEM VALUE VALUES (1, 'uniswap', 'Uniswap');
+INSERT INTO dex.variants (variant_id, protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue)
+  OVERRIDING SYSTEM VALUE VALUES (1, 1, 'v3', 'evm', 'tick', 'contract', 'nft', 'fixed', 'claimable');
+INSERT INTO dex.deployments (deployment_id, chain_no, vm, variant_id, slug, official_source)
+  OVERRIDING SYSTEM VALUE VALUES (1, 1, 'evm', 1, 'base', 'docs');
+INSERT INTO asset.tokens (token_id, chain_no, vm, standard, address, decimals) OVERRIDING SYSTEM VALUE VALUES
+  (1, 1, 'evm', 'erc20', decode(repeat('01', 20), 'hex'), 18), (2, 1, 'evm', 'erc20', decode(repeat('02', 20), 'hex'), 6);
+INSERT INTO market.pairs (pair_id, chain_no, token_a_id, token_b_id, quote_token_id, reason, confidence,
+  registry_version) OVERRIDING SYSTEM VALUE VALUES (1, 1, 1, 2, 2, 'address_order', 'low', 1);
+INSERT INTO market.pools (pool_id, chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id,
+  token0_id, token1_id, fee_kind, fee_ppb, tick_spacing) OVERRIDING SYSTEM VALUE
+  VALUES (1, 1, 1, 'tick', 'contract', 1, decode(repeat('03', 20), 'hex'), 1, 1, 2, 'fixed', 3000000, 60);
+INSERT INTO market.positions (position_id, chain_no, variant_id, position_model, pool_id, position_ref, owner, status,
+  block_number) OVERRIDING SYSTEM VALUE VALUES (1, 1, 1, 'nft', 1, '\\x01', decode(repeat('04', 20), 'hex'), 'open', 1);
+INSERT INTO console.maintainers (id, name, tailnet_login) VALUES ('${ALICE}', 'Ops', 'ops@example');
+INSERT INTO users.principals (id) VALUES ('${ALICE}');
+INSERT INTO wallet.wallets (id, principal_id, vm, address, kind, origin)
+  VALUES ('${ALICE}', '${ALICE}', 'evm', decode(repeat('04', 20), 'hex'), 'embedded', 'created');
+INSERT INTO portfolio.holdings (id, principal_id, wallet_id, position_id, status, opened_at)
+  VALUES ('${ALICE}', '${ALICE}', '${ALICE}', 1, 'open', now());
+INSERT INTO portfolio.ledger (principal_id, holding_id, kind, token_id, amount, value_state, chain_no, occurred_at)
+  VALUES ('${ALICE}', '${ALICE}', 'open', 1, 1, 'unavailable', 1, now());
+INSERT INTO market.position_ranges (position_id, from_block, range_lower, range_upper, cause, occurred_at)
+  VALUES (1, 1, -60, 60, 'open', now());
+INSERT INTO market.orientation_changes (pair_id, old_quote_id, new_quote_id, registry_version) VALUES (1, 1, 2, 2);
+INSERT INTO network.reorgs (chain_no, from_block, depth, rows_removed) VALUES (1, 10, 2, 0);
+INSERT INTO network.event_conflicts (chain_no, source, block_number, tx_index, event_index, delivered)
+  VALUES (1, 'rpc', 10, 0, 0, '{}');
+INSERT INTO asset.supply_reviews (token_id, evidence, set_by) VALUES (1, 'no locks', '${ALICE}');
+INSERT INTO compliance.screenings (vm, address, purpose, matched)
+  VALUES ('evm', decode(repeat('04', 20), 'hex'), 'link', false);
+INSERT INTO reward.entries (principal_id, kind, amount) VALUES ('${ALICE}', 'points_trading', 1);
+INSERT INTO system.checks (deployment_id, name, at_block, checked, mismatches) VALUES (1, 'pool_state', 1, 1, 1);
+INSERT INTO system.check_mismatches (check_id, subject, field) SELECT id, 'pool:1', 'tick' FROM system.checks;
+INSERT INTO audit.log (actor_kind, action, prev_hash, hash)
+  VALUES ('system', 'test', decode(repeat('00', 32), 'hex'), decode(repeat('01', 32), 'hex'));
+`;
+
+describe.skipIf(!url)('migrations', () => {
+  const pool = new pg.Pool({ connectionString: url, max: 2 });
+  const db = new Kysely<unknown>({
+    dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: url, max: 1 }) }),
+  });
+  const migrator = createMigrator(db);
+  const ours = [...SCHEMAS];
+
+  const schemaCount = async () =>
+    (
+      await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM pg_namespace WHERE nspname = ANY ($1)', [
+        [...ours, 'types'],
+      ])
+    ).rows[0]?.n;
+
+  /** Runs `body` on one connection in a transaction that is always rolled back. */
+  const inTransaction = async <T>(body: (c: pg.PoolClient) => Promise<T>): Promise<T> => {
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      return await body(c);
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
+  };
+
+  /** The SQLSTATE a statement fails with as `role`, or null when it succeeds; the statement's effects are undone. */
+  const failsWith = async (c: pg.PoolClient, role: string, statement: string, principal = ALICE) => {
+    await c.query('SAVEPOINT attempt');
+    try {
+      await c.query(`SET LOCAL ROLE ${role}`);
+      await c.query("SELECT set_config('app.principal_id', $1, true)", [principal]);
+      await c.query(statement);
+      return null;
+    } catch (error) {
+      return (error as { code?: string }).code ?? 'unknown';
+    } finally {
+      await c.query('ROLLBACK TO SAVEPOINT attempt');
+    }
+  };
+
+  beforeAll(async () => {
+    const reset = await migrator.migrateTo(NO_MIGRATIONS);
+    expect(reset.error).toBeUndefined();
+    expect(await schemaCount()).toBe(0);
+    const up = await migrator.migrateToLatest();
+    expect(up.error).toBeUndefined();
+  }, SLOW);
+
+  afterAll(async () => {
+    await db.destroy();
+    await pool.end();
+  });
+
+  it('creates every schema and table', async () => {
+    expect(await schemaCount()).toBe(ours.length + 1);
+    const { rows } = await pool.query<{ schema: string; n: number }>(
+      `SELECT n.nspname AS schema, count(*)::int AS n FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE c.relkind IN ('r', 'p') AND n.nspname = ANY ($1) GROUP BY 1`,
+      [ours],
+    );
+    expect(Object.fromEntries(rows.map((r) => [r.schema, r.n]))).toEqual(TABLES);
+  });
+
+  it('enables and forces row-level security on every table carrying principal_id', async () => {
+    const { rows } = await pool.query<{ name: string; enabled: boolean; forced: boolean; policies: number }>(
+      `SELECT n.nspname || '.' || c.relname AS name, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced,
+         (SELECT count(*)::int FROM pg_policy p WHERE p.polrelid = c.oid) AS policies
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'principal_id' AND NOT a.attisdropped
+       WHERE c.relkind IN ('r', 'p') AND n.nspname = ANY ($1)`,
+      [ours],
+    );
+    expect(rows.length).toBeGreaterThan(40);
+    expect(rows.filter((r) => !r.enabled || !r.forced || r.policies === 0)).toEqual([]);
+  });
+
+  it('has no cascading foreign key', async () => {
+    const { rows } = await pool.query(
+      `SELECT conrelid::regclass::text AS name, conname FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+       WHERE c.contype = 'f' AND n.nspname = ANY ($1) AND 'c' IN (c.confdeltype, c.confupdtype)`,
+      [ours],
+    );
+    expect(rows).toEqual([]);
+  });
+
+  /** The columns of our tables, with their type as Postgres prints it. */
+  const columns = async () =>
+    (
+      await pool.query<{ name: string; type: string; base: string }>(
+        `SELECT n.nspname || '.' || c.relname || '.' || a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type,
+           format_type(coalesce(nullif(t.typbasetype, 0), a.atttypid), NULL) AS base
+         FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_type t ON t.oid = a.atttypid
+         WHERE c.relkind IN ('r', 'p') AND n.nspname = ANY ($1) AND a.attnum > 0 AND NOT a.attisdropped`,
+        [ours],
+      )
+    ).rows;
+
+  it('names schemas, tables and columns in snake_case, none of them an SQL keyword', async () => {
+    const bad = (await columns()).filter((c) => !/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(c.name));
+    expect(bad).toEqual([]);
+    const keywords = await pool.query(
+      `SELECT c.relname, a.attname FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+       JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_get_keywords() k ON k.word IN (a.attname, c.relname)
+       WHERE n.nspname = ANY ($1) AND a.attnum > 0 AND (k.catcode <> 'U' OR k.word = 'type')`,
+      [ours],
+    );
+    expect(keywords.rows).toEqual([]);
+  });
+
+  it('keeps to the agreed types and names a column by its type', async () => {
+    const all = await columns();
+    // No binary floating point (IEEE 754) for amounts or figures, no money, no length-capped strings, no timestamp
+    // without a time zone, no json: numeric or a types domain, text with a check, timestamptz, jsonb.
+    const banned = /^(real|double precision|money|character varying|character|timestamp without time zone|json)\b/;
+    expect(all.filter((c) => banned.test(c.base)).map((c) => c.name)).toEqual([]);
+    const column = (c: { name: string }) => c.name.split('.')[2] ?? '';
+    expect(
+      all.filter((c) => c.base === 'timestamp with time zone' && !TIME_NAME.test(column(c))).map((c) => c.name),
+    ).toEqual([]);
+    expect(all.filter((c) => c.base === 'date' && !DATE_NAME.test(column(c))).map((c) => c.name)).toEqual([]);
+    expect(
+      all.filter((c) => column(c).endsWith('_at') && c.base !== 'timestamp with time zone').map((c) => c.name),
+    ).toEqual([]);
+    // A USD figure is numeric and ends in _usd.
+    const numeric = (c: { base: string }) => c.base === 'numeric' || c.base === 'numeric[]';
+    expect(
+      all
+        .filter((c) => (numeric(c) && /(^|_)usd_/.test(column(c))) || (column(c).endsWith('_usd') && !numeric(c)))
+        .map((c) => c.name),
+    ).toEqual([]);
+  });
+
+  it('indexes every foreign key but those to small reference tables', async () => {
+    const { rows } = await pool.query<{ name: string }>(
+      `SELECT k.conname AS name FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE k.contype = 'f' AND n.nspname = ANY ($1) AND NOT k.confrelid::regclass::text = ANY ($2)
+         AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid AND i.indkey[0] = k.conkey[1])`,
+      [ours, REFERENCE_TABLES],
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it('makes hypertables with compression and retention', async () => {
+    const tables = await pool.query<{ name: string; compressed: boolean }>(
+      `SELECT hypertable_schema || '.' || hypertable_name AS name, compression_enabled AS compressed
+       FROM timescaledb_information.hypertables ORDER BY 1`,
+    );
+    expect(tables.rows.filter((r) => r.compressed).map((r) => r.name)).toEqual(COMPRESSED);
+    expect(tables.rows.map((r) => r.name)).toEqual([...COMPRESSED.slice(0, 1), 'audit.log', ...COMPRESSED.slice(1)]);
+    const retention = await pool.query<{ name: string; drop_after: string }>(
+      `SELECT hypertable_schema || '.' || hypertable_name AS name, config ->> 'drop_after' AS drop_after
+       FROM timescaledb_information.jobs WHERE proc_name = 'policy_retention' ORDER BY 1`,
+    );
+    expect(retention.rows).toEqual([
+      { name: 'audit.log', drop_after: '2 years' },
+      { name: 'market.candles_ltf', drop_after: '7 days' },
+      { name: 'market.position_events', drop_after: '30 days' },
+      { name: 'market.swaps', drop_after: '30 days' },
+    ]);
+  });
+
+  it(
+    'refuses UPDATE and DELETE on append-only tables to every app role',
+    async () => {
+      const triggers = await pool.query<{ name: string }>(
+        `SELECT DISTINCT tgrelid::regclass::text AS name FROM pg_trigger WHERE tgname = 'append_only' ORDER BY 1`,
+      );
+      expect(triggers.rows.map((r) => r.name)).toEqual(APPEND_ONLY);
+      const allowed = await inTransaction(async (c) => {
+        await c.query(FIXTURE);
+        const passed: string[] = [];
+        for (const table of APPEND_ONLY) {
+          const [schema, name] = table.split('.');
+          const column = await c.query<{ column_name: string }>(
+            `SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2
+           AND is_identity = 'NO' AND is_generated = 'NEVER' ORDER BY ordinal_position LIMIT 1`,
+            [schema, name],
+          );
+          const set = column.rows[0]?.column_name;
+          const rows = await c.query(`SELECT 1 FROM ${table}`);
+          expect(rows.rowCount, table).toBeGreaterThan(0);
+          for (const role of APP_ROLES) {
+            // Whether the role lacks the privilege or the trigger refuses, the answer is insufficient_privilege.
+            for (const statement of [`UPDATE ${table} SET ${set} = ${set}`, `DELETE FROM ${table}`]) {
+              const code = await failsWith(c, role, statement);
+              if (code !== '42501') passed.push(`${role}: ${statement} -> ${code}`);
+            }
+          }
+        }
+        return passed;
+      });
+      expect(allowed).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it('shows the api only the rows of its principal', async () => {
+    const result = await inTransaction(async (c) => {
+      await c.query('SET LOCAL ROLE api');
+      for (const [id, byte] of [
+        [ALICE, '0a'],
+        [BOB, '0b'],
+      ] as const) {
+        await c.query("SELECT set_config('app.principal_id', $1, true)", [id]);
+        await c.query('INSERT INTO users.principals (id) VALUES ($1)', [id]);
+        await c.query(
+          `INSERT INTO wallet.wallets (principal_id, vm, address, kind, origin)
+           VALUES ($1, 'evm', decode(repeat($2, 20), 'hex'), 'embedded', 'created')`,
+          [id, byte],
+        );
+      }
+      await c.query("SELECT set_config('app.principal_id', $1, true)", [ALICE]);
+      const wallets = await c.query<{ principal_id: string }>('SELECT principal_id FROM wallet.wallets');
+      const principals = await c.query<{ id: string }>('SELECT id FROM users.principals');
+      const updated = await c.query('UPDATE wallet.wallets SET label = $1 WHERE principal_id = $2', ['x', BOB]);
+      const foreign = await failsWith(
+        c,
+        'api',
+        `INSERT INTO wallet.wallets (principal_id, vm, address, kind, origin)
+         VALUES ('${BOB}', 'evm', decode(repeat('0c', 20), 'hex'), 'embedded', 'created')`,
+      );
+      await c.query("SELECT set_config('app.principal_id', '', true)");
+      const anonymous = await c.query('SELECT 1 FROM wallet.wallets');
+      return { wallets: wallets.rows, principals: principals.rows, updated: updated.rowCount, foreign, anonymous };
+    });
+    expect(result.wallets).toEqual([{ principal_id: ALICE }]);
+    expect(result.principals).toEqual([{ id: ALICE }]);
+    expect(result.updated).toBe(0);
+    expect(result.foreign).toBe('42501');
+    expect(result.anonymous.rowCount).toBe(0);
+  });
+
+  it('requires notification rules to belong to the same principal, allowing account-wide notifications', async () => {
+    await inTransaction(async (c) => {
+      await c.query('INSERT INTO users.principals (id) VALUES ($1), ($2)', [ALICE, BOB]);
+      await c.query(
+        `INSERT INTO alert.rules (id, principal_id, kind, condition, schema_version)
+         VALUES ($1, $1, 'new-login', '{}', 1)`,
+        [ALICE],
+      );
+      await c.query('SET LOCAL ROLE worker');
+      const inserted = await c.query<{ principal_id: string; rule_id: string | null }>(
+        `INSERT INTO alert.notifications (principal_id, rule_id, kind, title)
+         VALUES ($1, $1, 'new-login', 'Rule alert'), ($2, NULL, 'info', 'Account alert')
+         RETURNING principal_id, rule_id`,
+        [ALICE, BOB],
+      );
+      expect(inserted.rows).toEqual([
+        { principal_id: ALICE, rule_id: ALICE },
+        { principal_id: BOB, rule_id: null },
+      ]);
+      expect(
+        await failsWith(
+          c,
+          'worker',
+          `INSERT INTO alert.notifications (principal_id, rule_id, kind, title)
+           VALUES ('${BOB}', '${ALICE}', 'new-login', 'Foreign rule')`,
+        ),
+      ).toBe('23503');
+      expect(
+        await failsWith(
+          c,
+          'worker',
+          `UPDATE alert.notifications SET principal_id = '${BOB}' WHERE rule_id = '${ALICE}'`,
+        ),
+      ).toBe('23503');
+    });
+  });
+
+  it.each(['listed', 'paused', 'delisted'])('limits social stats and days for a %s trader', async (status) => {
+    await inTransaction(async (c) => {
+      await c.query('INSERT INTO users.principals (id) VALUES ($1), ($2)', [ALICE, BOB]);
+      await c.query(
+        `INSERT INTO users.consents (id, principal_id, kind, text_version)
+         VALUES ($1, $1, 'public_profile', 'v1'), ($2, $2, 'public_profile', 'v1')`,
+        [ALICE, BOB],
+      );
+      await c.query(
+        `INSERT INTO social.traders (principal_id, consent_id, status, status_reason)
+         VALUES ($1, $1, 'listed', NULL), ($2, $2, $3, $4)`,
+        [ALICE, BOB, status, status === 'delisted' ? 'test' : null],
+      );
+      await c.query(
+        `INSERT INTO social.trader_stats (principal_id, period, eligible, as_of)
+         VALUES ($1, 'all', true, now()), ($2, 'all', true, now())`,
+        [ALICE, BOB],
+      );
+      await c.query(
+        'INSERT INTO social.trader_days (principal_id, day) VALUES ($1, CURRENT_DATE), ($2, CURRENT_DATE)',
+        [ALICE, BOB],
+      );
+      for (const table of ['social.trader_stats', 'social.trader_days']) {
+        await c.query('SET LOCAL ROLE worker');
+        expect((await c.query(`SELECT 1 FROM ${table}`)).rowCount).toBe(2);
+        await c.query('SET LOCAL ROLE api');
+        for (const principal of ['', ALICE, BOB]) {
+          await c.query("SELECT set_config('app.principal_id', $1, true)", [principal]);
+          const visible = await c.query<{ principal_id: string }>(`SELECT principal_id FROM ${table} ORDER BY 1`);
+          const expected = status === 'listed' || principal === BOB ? [ALICE, BOB] : [ALICE];
+          expect(
+            visible.rows.map((row) => row.principal_id),
+            `${table}: ${principal || 'anonymous'}`,
+          ).toEqual(expected);
+        }
+      }
+    });
+  });
+
+  it('opens and resumes a session only through the definer functions', async () => {
+    const result = await inTransaction(async (c) => {
+      await c.query('SET LOCAL ROLE api');
+      const opened = await c.query<{ principal_id: string; principal_status: string }>(
+        "SELECT * FROM users.open_session('did:privy:test', sha256('token'), 'test device', NULL)",
+      );
+      const own = await c.query('SELECT 1 FROM users.sessions');
+      await c.query("SELECT set_config('app.principal_id', '', true)");
+      const hidden = await c.query('SELECT 1 FROM users.sessions');
+      const resumed = await c.query<{ principal_id: string }>("SELECT * FROM users.resume_session(sha256('token'))");
+      const unknown = await c.query("SELECT * FROM users.resume_session(sha256('other'))");
+      return { opened: opened.rows[0], own: own.rowCount, hidden: hidden.rowCount, resumed, unknown };
+    });
+    expect(result.opened?.principal_status).toBe('active');
+    expect(result.own).toBe(1);
+    expect(result.hidden).toBe(0);
+    expect(result.resumed.rows[0]?.principal_id).toBe(result.opened?.principal_id);
+    expect(result.unknown.rowCount).toBe(0);
+  });
+
+  it(
+    'migrates down to empty and up again',
+    async () => {
+      const down = await migrator.migrateTo(NO_MIGRATIONS);
+      expect(down.error).toBeUndefined();
+      expect(await schemaCount()).toBe(0);
+      const up = await migrator.migrateToLatest();
+      expect(up.error).toBeUndefined();
+      expect(up.results?.length).toBe(Object.keys(migrations).length);
+    },
+    SLOW,
+  );
+});

@@ -175,6 +175,7 @@ CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON asset.supply_reviews
   FOR EACH ROW EXECUTE FUNCTION types.reject_change();
 
 ALTER TABLE asset.prices ADD FOREIGN KEY (review_id, token_id) REFERENCES asset.supply_reviews (id, token_id);
+CREATE INDEX ON asset.prices (review_id, token_id);
 
 CREATE TABLE asset.supply_snapshots (                           -- worker; hypertable, kept
   token_id     bigint NOT NULL REFERENCES asset.tokens,

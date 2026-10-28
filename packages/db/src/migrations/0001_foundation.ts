@@ -5,7 +5,7 @@ import { asMigrator } from './as-migrator.ts';
 // Extensions, the schemas of every domain, the shared types and the append-only guard. The extensions need a
 // superuser or the database owner, so they run before the role switch; everything else is owned by migrator. Down
 // keeps the extensions: they belong to the database, and dropping timescaledb breaks every session that loaded it.
-const SCHEMAS = [
+export const SCHEMAS = [
   'network',
   'dex',
   'asset',
