@@ -1,65 +1,68 @@
 'use client';
 
+import { claimSchema } from '@invictus/contracts';
+import { useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
+import { useState } from 'react';
+import { ApiError, post } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/ui/pill';
-import { useBusy, useSendOperation } from '@/features/actions';
-import { useHidden } from '@/features/portfolio';
-import type { RewardClaim, Rewards } from '@/internal/schemas/private';
+import { notices } from '@/components/ui/toast';
+import { useHidden, useWallets } from '@/features/portfolio';
+import type { Rewards } from '@/internal/schemas/private';
 import { formatUsdCents, shortAddress } from '@/lib/format';
+import { useAccountId } from '@/providers/auth';
 import { claimOf } from '../model/tiers';
 import { Card, Row } from './card';
 
-/** What a claim acts on: the account's rewards as a whole. */
-const REWARDS = 'account:rewards';
+/** Rewards are paid on Solana only (owner, 2026-10-28), to a Solana wallet of the account. */
+const PAYOUT_CHAIN = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
 
 /**
  * The claim of everything earned at once, cashback and referral credit together (decision D7: from $25), sent with
  * one click and no preview (owner, 2026-10-15): it moves nothing the user could lose, only asks the treasury for a
- * payout (D51). The button turns into a turning ring with "Claiming", with no amount (owner, 2026-10-15), as is the
- * pending toast, until the API says how it ended; the confirmation then names the amount, and the payout shows as
- * pending until the chain proves it.
+ * payout (D51), through `POST /v1/me/rewards/claims`. The button turns into a turning ring with "Claiming" until the
+ * API answers; the balance and the claims are then read again, so they show what the API holds.
  */
-function useClaim(data: Rewards, onClaimed: (claim: RewardClaim) => void) {
-  const send = useSendOperation();
-  const busy = useBusy(REWARDS, 'claim-rewards') !== null;
+function useClaim(data: Rewards) {
+  const account = useAccountId();
+  const client = useQueryClient();
+  const wallets = useWallets();
+  const [busy, setBusy] = useState(false);
+  const receiver = wallets.data?.wallets.find((wallet) => wallet.family === 'solana') ?? null;
   const claim = claimOf(data.claimable, data.claimMinimumUsd);
   const total = formatUsdCents(claim.totalUsd) ?? '';
-  const start = () => {
-    if (busy || !claim.ready) return;
-    void send({
-      kind: 'claim-rewards',
-      subjects: [REWARDS],
-      chain: null,
-      summary: `Claim ${total}`,
-      progress: 'Claiming rewards',
-      done: `Claimed ${total}, payout pending`,
-      onConfirmed: () =>
-        onClaimed({
-          id: `claim-local-${Date.now()}`,
-          at: Math.floor(Date.now() / 1000),
-          amountUsd: claim.totalUsd,
-          wallet: data.profile.wallet,
-          state: 'pending',
-          txHash: null,
-        }),
-    });
+  const start = async () => {
+    if (busy || !claim.ready || receiver === null) return;
+    const id = `claim-${crypto.randomUUID()}`;
+    setBusy(true);
+    notices.actionPending('Claiming rewards', id);
+    try {
+      const made = await post('/v1/me/rewards/claims', { chain: PAYOUT_CHAIN }, claimSchema, { idempotencyKey: id });
+      notices.actionConfirmed(`Claimed ${formatUsdCents(made.amountUsd) ?? total}, payout pending`, id);
+      if (account !== null) void client.invalidateQueries({ queryKey: ['me', account, 'rewards'] });
+    } catch (cause) {
+      const reason = cause instanceof ApiError ? (cause.reason ?? cause.message) : 'The claim did not go through.';
+      notices.actionFailed('Rewards were not claimed', reason, id);
+    } finally {
+      setBusy(false);
+    }
   };
-  return { ...claim, total, busy, start };
+  return { ...claim, total, busy, receiver, start };
 }
 
 /** The sign of an amount the user receives: a plus before what is more than nothing, and none before nothing. */
 const plus = (usd: string) => (/^0*(\.0*)?$/.test(usd) ? '' : '+');
 
-type ClaimProps = { data: Rewards; onClaimed: (claim: RewardClaim) => void };
+type ClaimProps = { data: Rewards };
 
 /**
  * The claim, as a card of rows (owner, 2026-10-15): the two balances and their total, each in a pill, and one wide red
  * button. Below the minimum (D7) the button rests and says how much is missing.
  */
-export function ClaimCard({ data, onClaimed }: ClaimProps) {
+export function ClaimCard({ data }: ClaimProps) {
   const { mask } = useHidden();
-  const claim = useClaim(data, onClaimed);
+  const claim = useClaim(data);
   return (
     <Card title="Claim" className="h-full">
       <div className="flex flex-1 flex-col">
@@ -75,7 +78,14 @@ export function ClaimCard({ data, onClaimed }: ClaimProps) {
             {mask(formatUsdCents(data.claimable.referralUsd))}
           </Pill>
         </Row>
-        <Row label="Total" under={<span className="num">To {shortAddress(data.profile.wallet)}</span>}>
+        <Row
+          label="Total"
+          under={
+            <span className="num">
+              {claim.receiver ? `On Solana to ${shortAddress(claim.receiver.address)}` : 'Paid on Solana'}
+            </span>
+          }
+        >
           <Pill tone="accent" strong>
             {plus(claim.totalUsd)}
             {mask(formatUsdCents(claim.totalUsd))}
@@ -83,8 +93,18 @@ export function ClaimCard({ data, onClaimed }: ClaimProps) {
         </Row>
       </div>
       <div className="p-4">
-        {claim.ready || claim.busy ? (
-          <Button variant="commit" size="full" aria-busy={claim.busy} aria-disabled={claim.busy} onClick={claim.start}>
+        {claim.receiver === null ? (
+          <span className="flex h-10 items-center justify-center rounded-full bg-fill-2 text-fg-soft">
+            A Solana wallet receives the claim
+          </span>
+        ) : claim.ready || claim.busy ? (
+          <Button
+            variant="commit"
+            size="full"
+            aria-busy={claim.busy}
+            aria-disabled={claim.busy}
+            onClick={() => void claim.start()}
+          >
             {claim.busy ? (
               <>
                 <LoaderCircle aria-hidden className="animate-spin" />

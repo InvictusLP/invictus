@@ -3,6 +3,7 @@
 // thresholds are the starting values of those decisions, which the real API reads from its settings. The account's own
 // figures are generated from a fixed seed, so a screenshot reads the same every time; the named scenarios change who
 // the account is (a new user, the top tier, a rank past 10,000, not listed, a claim below the minimum).
+import { type Claim, claimRequestSchema, claimSchema } from '@invictus/contracts';
 import {
   type ClaimPage,
   claimPageSchema,
@@ -73,6 +74,9 @@ const REFERRAL_TIERS: Rewards['referralTiers'] = [
 ];
 
 const WALLET = '0x7a4e19c3b5d2f8a6e0c4b7d9f1a3e5c7b9d13f2c';
+/** Rewards are paid on Solana only (owner, 2026-10-28), to the account's Solana wallet. */
+export const PAYOUT_CHAIN = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
+const PAYOUT_WALLET = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
 /** How many accounts the leaderboard snapshot ranks. */
 const RANKED = 80_000;
 /** Rows of a page: the leaderboard, and the two lists of the Rewards view. */
@@ -249,6 +253,7 @@ export const rewards = (
   scenario: Scenario,
   now: number,
   handle: { code: string; changeableAt: number | null },
+  claimed = false,
 ): MockResponse => {
   const failure = failed(scenario, 'The rewards');
   if (failure) return failure;
@@ -257,7 +262,8 @@ export const rewards = (
   const points = pointsOf(account);
   const referred = referredOf(account, now);
   const referralEarned = referred.reduce((sum, row) => sum + BigInt(row.earnedUsd.replace('.', '')), 0n);
-  const [cashback, referral] = account.claimable;
+  // Once claimed in this session, nothing is left to claim until more is earned.
+  const [cashback, referral] = claimed ? [0n, 0n] : account.claimable;
   const body: Rewards = {
     tiers: TIERS,
     swapFees: TOKEN_CATEGORIES.map((category) => ({ category, bps: SWAP_FEE_BPS[category] })),
@@ -350,7 +356,12 @@ export const referredPage = (scenario: Scenario, params: URLSearchParams, now: n
 
 const STATES = ['paid', 'paid', 'paid', 'unknown', 'paid'] as const;
 
-export const claimPage = (scenario: Scenario, params: URLSearchParams, now: number): MockResponse => {
+export const claimPage = (
+  scenario: Scenario,
+  params: URLSearchParams,
+  now: number,
+  made: readonly Claim[] = [],
+): MockResponse => {
   const failure = failed(scenario, 'The claims');
   if (failure) return failure;
   const random = createRandom(SEED + 13);
@@ -361,12 +372,13 @@ export const claimPage = (scenario: Scenario, params: URLSearchParams, now: numb
       id: `claim-${String(index + 1).padStart(3, '0')}`,
       at: now - (3 + index * 29) * DAY,
       amountUsd: decimal(BigInt(random.int(2_500, 9_800)), 2),
-      wallet: WALLET,
+      chain: PAYOUT_CHAIN,
+      wallet: PAYOUT_WALLET,
       state,
       txHash: state === 'paid' ? hash : null,
     };
   });
-  const page = pageAfter(claims, (row) => row.at, params.get('cursor'));
+  const page = pageAfter([...made, ...claims], (row) => row.at, params.get('cursor'));
   if (!page) return error(400, 'bad_request', 'The cursor is not valid.');
   const body: ClaimPage = page;
   return { status: 200, body: claimPageSchema.parse(body), delayMs: delayOf(scenario) };
@@ -418,3 +430,33 @@ export const leaderboardPage = (scenario: Scenario, params: URLSearchParams, now
   };
   return { status: 200, body: leaderboardPageSchema.parse(body), delayMs: delayOf(scenario) };
 };
+
+/**
+ * `POST /v1/me/rewards/claims`: the whole claimable amount, paid on Solana to the account's Solana wallet. The mock
+ * keeps the claims of the session, so the list and the balance show them on the next read.
+ */
+export function createClaims(scenario: Scenario) {
+  const made: Claim[] = [];
+  return {
+    made: () => made,
+    claimed: () => made.length > 0,
+    create(body: unknown, now: number): MockResponse {
+      const parsed = claimRequestSchema.safeParse(body);
+      if (!parsed.success) return error(400, 'bad_request', 'The claim request is not valid.');
+      if (parsed.data.chain !== PAYOUT_CHAIN) return error(409, 'payout_chain', 'Rewards are paid on Solana.');
+      const [cashback, referral] = made.length > 0 ? [0n, 0n] : accountOf(scenario).claimable;
+      if (cashback + referral === 0n) return error(409, 'nothing_to_claim', 'There is nothing to claim now.');
+      const claim = claimSchema.parse({
+        id: `claim-new-${made.length + 1}`,
+        at: Math.floor(now),
+        amountUsd: decimal(cashback + referral, 2),
+        chain: PAYOUT_CHAIN,
+        wallet: PAYOUT_WALLET,
+        state: 'pending',
+        txHash: null,
+      });
+      made.unshift(claim);
+      return { status: 201, body: claim };
+    },
+  };
+}

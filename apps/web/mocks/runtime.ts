@@ -15,7 +15,7 @@ import {
   positionReplay,
 } from './handlers/portfolio.ts';
 import { positionList } from './handlers/positions.ts';
-import { claimPage, leaderboardPage, referredPage, rewards } from './handlers/rewards.ts';
+import { claimPage, createClaims, leaderboardPage, referredPage, rewards } from './handlers/rewards.ts';
 import { searchPools } from './handlers/search.ts';
 import { tokenList } from './handlers/tokens.ts';
 import { createWallets } from './handlers/wallets.ts';
@@ -31,6 +31,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
   const now = () => (configuration.frozen ? epoch : epoch + (Date.now() - start) / 1000);
   const handles = createHandles(scenario);
   const wallets = createWallets(scenario);
+  const claims = createClaims(scenario);
   const manifest = () => ({
     seed: MOCK_SEED,
     epoch,
@@ -58,6 +59,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
     if (url.pathname === '/v1/me/rewards/code' && method === 'POST')
       return handles.claimCode(init.body, init.idempotencyKey, at);
     if (url.pathname === '/v1/me/wallets' && method === 'POST') return wallets.create(init.body);
+    if (url.pathname === '/v1/me/rewards/claims' && method === 'POST') return claims.create(init.body, at);
     const wallet = /^\/v1\/me\/wallets\/((?:evm|solana):[A-Za-z0-9]{1,57})$/.exec(url.pathname);
     if (wallet?.[1] && method === 'PATCH') return wallets.rename(wallet[1], init.body);
     if (wallet?.[1] && method === 'DELETE') return wallets.remove(wallet[1]);
@@ -74,11 +76,11 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       '/v1/announcements': () => announcements(scenario, seconds),
       '/v1/me/positions': () => positionList(positions(), scenario, seconds),
       '/v1/me/wallets': () => wallets.list(seconds),
-      '/v1/me/rewards': () => rewards(scenario, seconds, handles.code(seconds)),
+      '/v1/me/rewards': () => rewards(scenario, seconds, handles.code(seconds), claims.claimed()),
       '/v1/me/profile': () => handles.profile(seconds),
       '/v1/me/handles/check': () => handles.check(url.searchParams),
       '/v1/me/rewards/referred': () => referredPage(scenario, url.searchParams, seconds),
-      '/v1/me/rewards/claims': () => claimPage(scenario, url.searchParams, seconds),
+      '/v1/me/rewards/claims': () => claimPage(scenario, url.searchParams, seconds, claims.made()),
       '/v1/me/rewards/leaderboard': () => leaderboardPage(scenario, url.searchParams, seconds),
       '/v1/me/portfolio/summary': () =>
         portfolioSummary(positions(), scenario, url.searchParams, seconds, wallets.all()),
