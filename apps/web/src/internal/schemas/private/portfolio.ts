@@ -4,7 +4,7 @@
 // API may rely on it until then. Every figure is one the API has stored (docs/positions.md, Rollups): a request reads
 // rows by key and computes nothing over history.
 import { z } from 'zod';
-import { decimal, measured, poolSummarySchema, unixSeconds, ZAP_STRATEGIES } from '../public/index.ts';
+import { decimal, measured, poolSummaryObject, unixSeconds, ZAP_STRATEGIES } from '../public/index.ts';
 
 export const PORTFOLIO_PERIODS = ['7d', '14d', '30d'] as const;
 export const PORTFOLIO_GROUPS = ['token', 'pair', 'pool', 'position'] as const;
@@ -17,9 +17,9 @@ const count = /* @__PURE__ */ z.number().int().nonnegative();
 const cursor = /* @__PURE__ */ z.string().min(1).max(64);
 /** A day in UTC, `2026-10-14`. Days are UTC for every user. */
 const day = /* @__PURE__ */ z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const token = /* @__PURE__ */ poolSummarySchema.shape.base;
+const token = /* @__PURE__ */ poolSummaryObject.shape.base;
 /** What identifies a pool on screen: enough for the pool cell and for the link to its page. */
-const pool = /* @__PURE__ */ poolSummarySchema.pick({
+const pool = /* @__PURE__ */ poolSummaryObject.pick({
   identity: true,
   base: true,
   quote: true,

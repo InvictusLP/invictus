@@ -753,7 +753,14 @@ export const walletList = (scenario: Scenario, now: number): MockResponse => {
       percent: share(worth(wallet), everything) ?? '0.00',
       holdings: wallet.holdings.map((holding) => ({
         percent: share(holdingCents(holding), worth(wallet)) ?? '0.00',
-        token: { symbol: holding.symbol, name: holding.name, address: holding.address, logoUrl: null },
+        token: {
+          chain: holding.chain,
+          address: holding.address,
+          symbol: holding.symbol,
+          name: holding.name,
+          logoUrl: null,
+          decimals: DECIMALS[holding.symbol] ?? 18,
+        },
         chain: holding.chain,
         decimals: DECIMALS[holding.symbol] ?? 18,
         issuance: issuanceOf(holding.symbol),

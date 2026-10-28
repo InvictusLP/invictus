@@ -65,11 +65,14 @@ const holdersOf = (
   security: PoolDetail['security'],
   pick: (value: TokenSecurity) => number | string | null,
 ): Measured<string> => {
+  if (security.status === 'disputed') return { status: 'unavailable', reason: 'The security sources disagree.' };
   if (!hasValue(security)) return security;
   const value = pick(security.value);
-  return value === null
-    ? { status: 'unavailable', reason: 'GoPlus did not give this figure.' }
-    : { status: security.status, value: String(value), observedAt: security.observedAt };
+  if (value === null) return { status: 'unavailable', reason: 'GoPlus did not give this figure.' };
+  const { observedAt } = security;
+  return security.status === 'provisional'
+    ? { status: 'provisional', value: String(value), observedAt, source: security.source }
+    : { status: security.status, value: String(value), observedAt };
 };
 
 /** A figure and, beside it, its change over the last day in green or red; a change that is missing is left out. */
