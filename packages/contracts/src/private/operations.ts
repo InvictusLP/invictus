@@ -470,64 +470,85 @@ export const operationReviewSchema = /* @__PURE__ */ z
   })
   .meta({ description: 'What the user confirms once. Display only: nothing in it is signed.' });
 
+const limitOrderOperationSchema = /* @__PURE__ */ z.object({
+  id: publicId.meta({ description: "The operation's id." }),
+  kind: z.literal('limit-order').meta({ description: 'What the operation does.' }),
+  subjects: z.array(subjectSchema).max(100).meta({
+    description:
+      'What the operation is about: every position, wallet or pool its request names, up to the 100 positions one request may close or claim from.',
+  }),
+  chain: caip2.nullable().meta({ description: 'The chain it runs on; null for one across chains.' }),
+  wallet: walletRef.nullable().meta({ description: 'The wallet that signs.' }),
+  status: z.enum(OPERATION_STATUSES).meta({
+    description: "review until confirmed; then the chain's signals only; confirmed returns to pending on a reorg.",
+  }),
+  /** Present while the status is `review`. */
+  review: operationReviewSchema.nullable().meta({ description: 'Present while the status is `review`.' }),
+  /** The next step whose signed bytes are missing. */
+  awaiting: z.object({ index }).nullable().meta({ description: 'The next step whose signed bytes are missing.' }),
+  /** The latest attempt of the last step started (GAP-038). */
+  txHash: z.string().max(128).nullable().meta({ description: 'The latest attempt of the last step started.' }),
+  /** Display depth only; null on chains without a confirmed signal (ADR-0113). */
+  confirmations: z
+    .number()
+    .int()
+    .nonnegative()
+    .nullable()
+    .meta({ description: 'Display depth only; null on chains without a confirmed signal.' }),
+  includedAt: z
+    .string()
+    .regex(/^\d+$/)
+    .nullable()
+    .meta({ description: 'The block the last step was included in, as text; null before.' }),
+  /** Composed by the server from the decoded review. */
+  summary: z.string().min(1).max(200).meta({ description: 'Composed by the server from the decoded review.' }),
+  detail: z
+    .object({ amounts: z.array(z.object({ token: tokenRefSchema, units: signedUnits })).max(8), valueUsd: usd })
+    .nullable(),
+  steps: z
+    .array(
+      z.object({
+        index,
+        step: z.enum(OPERATION_STEPS),
+        status: z.enum(STEP_STATUSES),
+        txHash: z.string().max(128).nullable(),
+      }),
+    )
+    .max(STEP_LIMIT),
+  /**
+   * Limit orders only; `status` stays the placement's lifecycle (GAP-027). The side and the stored price are what
+   * the request asked for, so a history shows the order without parsing the summary; `inputBasis` labels what the
+   * user typed (GAP-028).
+   */
+  order: z
+    .object({
+      state: z.enum(['unplaced', 'resting', 'filled', 'cancelled', 'expired']).meta({
+        description: 'unplaced until placement succeeds, including review and failures before an order exists.',
+      }),
+      filledPercent: decimal,
+      side: z.enum(['buy', 'sell']).meta({ description: 'Whether the order buys or sells the base token.' }),
+      atUsd: decimal.meta({ description: 'The price it fills at, in US dollars per base token.' }),
+      inputBasis: z
+        .enum(['price', 'market-cap'])
+        .meta({ description: 'What the user typed the target as; the stored target is always a price.' }),
+    })
+    .meta({ description: "Limit orders only; `status` stays the placement's lifecycle." }),
+  error: z.object({ code: z.string().max(64), message: z.string().max(300) }).nullable(),
+  source: z.literal('chain').meta({ description: 'Statuses after signing come from the chain only.' }),
+  createdAt: unixSeconds.meta({ description: 'When the operation was created, in Unix seconds.' }),
+  /** When the first signed bytes were stored. */
+  submittedAt: unixSeconds.nullable().meta({ description: 'When the first signed bytes were stored.' }),
+  updatedAt: unixSeconds.meta({ description: 'When the operation last changed, in Unix seconds.' }),
+});
+
 export const operationSchema = /* @__PURE__ */ z
-  .object({
-    id: publicId.meta({ description: "The operation's id." }),
-    kind: z.enum(OPERATION_KINDS).meta({ description: 'What the operation does.' }),
-    subjects: z.array(subjectSchema).max(100).meta({
-      description:
-        'What the operation is about: every position, wallet or pool its request names, up to the 100 positions one request may close or claim from.',
+  .discriminatedUnion('kind', [
+    limitOrderOperationSchema,
+    limitOrderOperationSchema.extend({
+      kind: z.enum(OPERATION_KINDS).exclude(['limit-order']).meta({ description: 'What the operation does.' }),
+      order: z.null().meta({ description: 'Null for every kind except limit-order.' }),
     }),
-    chain: caip2.nullable().meta({ description: 'The chain it runs on; null for one across chains.' }),
-    wallet: walletRef.nullable().meta({ description: 'The wallet that signs.' }),
-    status: z.enum(OPERATION_STATUSES).meta({
-      description: "review until confirmed; then the chain's signals only; confirmed returns to pending on a reorg.",
-    }),
-    /** Present while the status is `review`. */
-    review: operationReviewSchema.nullable().meta({ description: 'Present while the status is `review`.' }),
-    /** The next step whose signed bytes are missing. */
-    awaiting: z.object({ index }).nullable().meta({ description: 'The next step whose signed bytes are missing.' }),
-    /** The latest attempt of the last step started (GAP-038). */
-    txHash: z.string().max(128).nullable().meta({ description: 'The latest attempt of the last step started.' }),
-    /** Display depth only; null on chains without a confirmed signal (ADR-0113). */
-    confirmations: z
-      .number()
-      .int()
-      .nonnegative()
-      .nullable()
-      .meta({ description: 'Display depth only; null on chains without a confirmed signal.' }),
-    includedAt: z
-      .string()
-      .regex(/^\d+$/)
-      .nullable()
-      .meta({ description: 'The block the last step was included in, as text; null before.' }),
-    /** Composed by the server from the decoded review. */
-    summary: z.string().min(1).max(200).meta({ description: 'Composed by the server from the decoded review.' }),
-    detail: z
-      .object({ amounts: z.array(z.object({ token: tokenRefSchema, units: signedUnits })).max(8), valueUsd: usd })
-      .nullable(),
-    steps: z
-      .array(
-        z.object({
-          index,
-          step: z.enum(OPERATION_STEPS),
-          status: z.enum(STEP_STATUSES),
-          txHash: z.string().max(128).nullable(),
-        }),
-      )
-      .max(STEP_LIMIT),
-    /** Limit orders only; `status` stays the placement's lifecycle (GAP-027). */
-    order: z
-      .object({ state: z.enum(['resting', 'filled', 'cancelled', 'expired']), filledPercent: decimal })
-      .nullable()
-      .meta({ description: "Limit orders only; `status` stays the placement's lifecycle." }),
-    error: z.object({ code: z.string().max(64), message: z.string().max(300) }).nullable(),
-    source: z.literal('chain').meta({ description: 'Statuses after signing come from the chain only.' }),
-    createdAt: unixSeconds.meta({ description: 'When the operation was created, in Unix seconds.' }),
-    /** When the first signed bytes were stored. */
-    submittedAt: unixSeconds.nullable().meta({ description: 'When the first signed bytes were stored.' }),
-    updatedAt: unixSeconds.meta({ description: 'When the operation last changed, in Unix seconds.' }),
-  })
+  ])
   .meta({ description: 'An operation: its kind, status, review while open, and steps.' });
 
 export const confirmRequestSchema = /* @__PURE__ */ z
@@ -696,7 +717,8 @@ export const operationListQuerySchema = /* @__PURE__ */ z.object({
     .regex(/^(pool|position|wallet|token|operation|account):.+$/)
     .optional()
     .meta({
-      description: "Only operations about this subject, as type:id, for example `wallet:evm:0xabc` or a pool's path.",
+      description:
+        "Only operations about this subject, as type:id, for example `wallet:evm:0xabc` or a pool's path. A pool also matches the account's positions in it.",
     }),
   status: z.enum(['open', 'final']).optional().meta({ description: 'Only open operations, or only final ones.' }),
   cursor: z.string().min(1).max(64).optional().meta({ description: 'The nextCursor of the previous page.' }),
