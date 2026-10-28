@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { Validator } from '@seriousme/openapi-schema-validator';
 import { describe, expect, it } from 'vitest';
 import { buildOpenApi } from './openapi.ts';
+import { OPERATION_KINDS } from './private/operations.ts';
 import { operations } from './registry.ts';
 
 type Schema = {
@@ -11,6 +12,7 @@ type Schema = {
   enum?: unknown[];
   const?: unknown;
   properties?: Record<string, Schema>;
+  required?: string[];
   items?: Schema | boolean;
   additionalProperties?: Schema | boolean;
   anyOf?: Schema[];
@@ -222,6 +224,22 @@ describe('OpenAPI document', () => {
       .map(([path]) => path);
     expect(floats).toEqual([]);
     expect(untypedSchemas(document.components.schemas.ToSign ?? {}, document.components.schemas)).toEqual([]);
+  });
+
+  it('describes the order requirement for both operation branches, including pre-placement', () => {
+    const branches = document.components.schemas.Operation?.oneOf;
+    expect(branches).toHaveLength(2);
+    const limitOrder = branches?.find((branch) => branch.properties?.kind?.const === 'limit-order');
+    const other = branches?.find((branch) => branch.properties?.kind?.enum);
+    expect(other?.properties?.kind?.enum).toEqual(OPERATION_KINDS.filter((kind) => kind !== 'limit-order'));
+    expect(limitOrder?.required).toContain('order');
+    expect(other?.required).toContain('order');
+    expect(other?.properties?.order?.type).toBe('null');
+    const order = limitOrder?.properties?.order;
+    expect(order?.type).toBe('object');
+    expect(order?.required).toEqual(['state', 'filledPercent', 'side', 'atUsd', 'inputBasis']);
+    expect(order?.properties?.state?.enum).toEqual(['unplaced', 'resting', 'filled', 'cancelled', 'expired']);
+    expect(order?.properties?.state?.description).toContain('unplaced');
   });
 
   it('is the committed openapi.json', async () => {
