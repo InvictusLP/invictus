@@ -10,6 +10,7 @@ import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/
 import type { PoolDetail, PoolPathIdentity, SwapQuote } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';
+import { isExact, shownNumber } from '@/lib/measured';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { useBalances } from '../hooks/use-balances';
@@ -38,12 +39,11 @@ const tokens = (amount: string, symbol: string) => `${formatPrice(amount) ?? amo
 /** Why the settings stop a swap from being sent, in words, or null (Settings: fee limit and price impact). */
 const blockedBy = (quote: SwapQuote, preferences: ReturnType<typeof usePreferences>): string | null => {
   const network = quote.fees.networkUsd;
-  if (
-    preferences.maxGasUsd !== 'off' &&
-    network.status === 'ok' &&
-    Number(network.value) > Number(preferences.maxGasUsd)
-  )
-    return `The network fee of ${cents(network.value)} is above your limit of $${preferences.maxGasUsd} (Settings, Gas)`;
+  if (preferences.maxGasUsd !== 'off') {
+    if (!isExact(network)) return 'The network fee is not exact, so your gas limit cannot be checked (Settings, Gas)';
+    if (Number(network.value) > Number(preferences.maxGasUsd))
+      return `The network fee of ${cents(network.value)} is above your limit of $${preferences.maxGasUsd} (Settings, Gas)`;
+  }
   const impact = Number(quote.priceImpactPercent);
   if (impact > Number(preferences.priceImpactPercent))
     return `The swap moves the price ${impact.toFixed(2)}%, above your limit of ${preferences.priceImpactPercent}% (Settings, Trading)`;
@@ -94,12 +94,10 @@ export function SwapPanel({
   const { pool } = detail;
   const chain = pool.identity.chain;
   const balances = useBalances(chain);
-  const usdOf = (value: { status: string; value?: string }) =>
-    value.status === 'ok' || value.status === 'stale' ? Number(value.value) : null;
   // The registry of the chain, for the token paid by default.
   const registry = useTokenList(chain, '');
-  const baseToken = fromPool(pool.base, usdOf(pool.priceUsd));
-  const quoteToken = fromPool(pool.quote, usdOf(detail.quotePriceUsd));
+  const baseToken = fromPool(pool.base, shownNumber(pool.priceUsd));
+  const quoteToken = fromPool(pool.quote, shownNumber(detail.quotePriceUsd));
   const [payPick, setPayPick] = useState<SwapToken | null>(draft?.pay ?? null);
   const [receivePick, setReceivePick] = useState<SwapToken | null>(draft?.receive ?? null);
   const [amount, setAmount] = useState(draft?.amount ?? '');
@@ -181,10 +179,9 @@ export function SwapPanel({
         { label: 'Best route', value: `Saves ${cents(fresh.savedUsd)} over ${fresh.routes} routes` },
         {
           label: 'Fees',
-          value:
-            fresh.fees.networkUsd.status === 'ok'
-              ? cents(String(Number(fresh.fees.networkUsd.value) + Number(fresh.fees.swapFeeUsd)))
-              : 'Unknown',
+          value: isExact(fresh.fees.networkUsd)
+            ? cents(String(Number(fresh.fees.networkUsd.value) + Number(fresh.fees.swapFeeUsd)))
+            : 'Unknown',
         },
       ],
       blocked: () => blockedBy(fresh, preferences),
@@ -194,6 +191,7 @@ export function SwapPanel({
       operation: () => ({ kind: 'swap', subjects: [poolKeyOf(identity)], chain: pool.identity.chain }),
     };
     if (preferences.confirmTransactions) return onReview ? onReview(spec) : setReview(spec);
+    if (blockedBy(fresh, preferences)) return;
     void sendSpec(spec);
   };
 

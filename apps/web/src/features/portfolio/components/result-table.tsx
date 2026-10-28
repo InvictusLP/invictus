@@ -11,6 +11,7 @@ import { useCopied, useMoney } from '@/hooks';
 import type { ResultRow } from '@/internal/schemas/private';
 import { copyText } from '@/lib/copy';
 import { formatAge, formatAgePair, formatChange, formatFee, formatUsd, shortAddress } from '@/lib/format';
+import { isExact } from '@/lib/measured';
 import { type Group, usePositionReplay } from '../hooks/use-portfolio';
 import { rowCard } from '../model/cards';
 import { Subject, TwoLines } from './card';
@@ -95,7 +96,7 @@ function RowSubject({ row }: { row: ResultRow }) {
     );
   const { pool } = subject;
   const protocol = protocolOf(pool.identity.protocol);
-  const fee = pool.feePercent.status === 'ok' ? formatFee(pool.feePercent.value) : null;
+  const fee = isExact(pool.feePercent) ? formatFee(pool.feePercent.value) : null;
   return (
     <Subject
       tokens={[pool.base, pool.quote]}

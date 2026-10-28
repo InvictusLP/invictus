@@ -10,6 +10,7 @@ import { useMoney } from '@/hooks';
 import type { PortfolioPerformance } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatApr, formatChange, formatDay, formatUsd } from '@/lib/format';
+import { exactValue, isExact } from '@/lib/measured';
 import { type Period, usePortfolioHistory, usePortfolioPerformance } from '../hooks/use-portfolio';
 import { Card, CardHead, Figure, Figures, Meter, Region, ShareBar } from './card';
 import { Chart, ReadoutDay, ReadoutItem } from './chart';
@@ -23,7 +24,7 @@ const GROUP_LABEL = { token: 'Token', pool: 'Pool', position: 'Position' } as co
 
 /** The figures of the period as cards of one size (owner, 2026-10-15), the realized result first. */
 function Top({ data }: { data: PortfolioPerformance }) {
-  const roi = data.roiPercent.status === 'ok' ? formatChange(data.roiPercent.value) : null;
+  const roi = isExact(data.roiPercent) ? formatChange(data.roiPercent.value) : null;
   const none = <span className="text-fg-dim">—</span>;
   return (
     <Figures columns="grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
@@ -60,10 +61,7 @@ function Results({ data }: { data: PortfolioPerformance }) {
   const { hidden } = useHidden();
   const [mode, setMode] = useState<(typeof MODES)[number]['value']>('daily');
   const days = useMemo(() => data.days.map((entry) => entry.day), [data.days]);
-  const figures = useMemo(
-    () => data.days.map(({ result }) => (result.status === 'ok' ? result.value : null)),
-    [data.days],
-  );
+  const figures = useMemo(() => data.days.map(({ result }) => exactValue(result)), [data.days]);
   const daily = mode === 'daily';
   return (
     <Card label="Realized PnL chart">
@@ -128,7 +126,7 @@ function Results({ data }: { data: PortfolioPerformance }) {
 
 /** The win rate, and a row each for the positions won, lost and opened in the period. */
 function Wins({ data }: { data: PortfolioPerformance }) {
-  const won = data.winRate.status === 'ok' ? data.winRate.value : null;
+  const won = exactValue(data.winRate);
   const closed = won?.closed ?? 0;
   const part = (count: number) => (closed === 0 ? 0 : (count / closed) * 100);
   const figure = (count: number | undefined) => <span className="num font-medium text-white">{count ?? '—'}</span>;
@@ -178,7 +176,7 @@ function Returns({ data }: { data: PortfolioPerformance }) {
     counts[band] = (counts[band] ?? 0) + 1;
   }
   const most = Math.max(...counts, 1);
-  const roi = data.roiPercent.status === 'ok' ? formatChange(data.roiPercent.value) : null;
+  const roi = isExact(data.roiPercent) ? formatChange(data.roiPercent.value) : null;
   return (
     <Region
       title="Returns"

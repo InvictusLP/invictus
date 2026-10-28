@@ -223,6 +223,9 @@ importers:
       '@invictus/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@invictus/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@luxalgo/vela':
         specifier: 0.8.3
         version: 0.8.3(patch_hash=4aa67aee0c632f54b973111c6f4ae55220c19636268597816259e68915c09cdb)

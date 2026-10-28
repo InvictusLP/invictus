@@ -1,6 +1,7 @@
 import type { ActionSpec } from '@/features/actions';
 import type { PoolDetail, PoolPathIdentity, ZapQuote } from '@/internal/schemas/public';
 import { formatPrice } from '@/lib/format';
+import { isExact } from '@/lib/measured';
 import type { Preferences } from '@/lib/preference-values';
 import { cents } from '../components/quote-view.tsx';
 import { type PriceRange, priceText } from './deposit.ts';
@@ -9,12 +10,11 @@ import { poolKeyOf } from './listed.ts';
 /** Why the settings stop a quote from being sent, in words, or null (Settings: fee limit and price impact). */
 export const depositBlocked = (quote: ZapQuote, preferences: Preferences): string | null => {
   const network = quote.fees.networkUsd;
-  if (
-    preferences.maxGasUsd !== 'off' &&
-    network.status === 'ok' &&
-    Number(network.value) > Number(preferences.maxGasUsd)
-  )
-    return `The network fee of ${cents(network.value)} is above your limit of $${preferences.maxGasUsd} (Settings, Gas)`;
+  if (preferences.maxGasUsd !== 'off') {
+    if (!isExact(network)) return 'The network fee is not exact, so your gas limit cannot be checked (Settings, Gas)';
+    if (Number(network.value) > Number(preferences.maxGasUsd))
+      return `The network fee of ${cents(network.value)} is above your limit of $${preferences.maxGasUsd} (Settings, Gas)`;
+  }
   const impact = Number(quote.swap?.priceImpactPercent ?? 0);
   if (impact > Number(preferences.priceImpactPercent))
     return `The swap moves the price ${impact.toFixed(2)}%, above your limit of ${preferences.priceImpactPercent}% (Settings, Trading)`;
@@ -34,7 +34,7 @@ export function depositPreview(
   const pair = `${pool.base.symbol} / ${pool.quote.symbol}`;
   const chain = pool.identity.chain;
   const { deposit, fees, swap } = current;
-  const network = fees.networkUsd.status === 'ok' ? Number(fees.networkUsd.value) : null;
+  const network = isExact(fees.networkUsd) ? Number(fees.networkUsd.value) : null;
   return {
     title: `Create a position in ${pair}`,
     fields: () => [],

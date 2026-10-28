@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import { ApiError, get, pollEvery, queryKeys } from '@/api';
 import { useAttention, useSettled } from '@/hooks';
 import type { PoolPathIdentity } from '@/internal/schemas/public';
+import { shownNumber } from '@/lib/measured';
 import { poolKeyOf, poolPath } from '../model/listed';
 import type { PoolLive } from '../model/live';
 
@@ -32,8 +33,7 @@ export function useLivePrice(identity: PoolPathIdentity) {
     queryFn: () => client.getQueryData<PoolLive>(key) ?? null,
     enabled: false,
     staleTime: Number.POSITIVE_INFINITY,
-    select: (state) =>
-      state && (state.price.status === 'ok' || state.price.status === 'stale') ? Number(state.price.value) : null,
+    select: (state) => shownNumber(state?.price),
   });
   return data ?? null;
 }

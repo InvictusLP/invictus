@@ -36,6 +36,7 @@ import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
 import { formatApr, formatUsd, shortAddress } from '@/lib/format';
 import type { Money } from '@/lib/fx';
+import { hasValue, shownNumber } from '@/lib/measured';
 import { usePreferences } from '@/providers/preferences';
 import { useWallets } from '../hooks/use-portfolio';
 import { useWalletChain } from '../hooks/use-wallet-chain';
@@ -128,10 +129,7 @@ const moveSpec = (
       logo: item.token.logoUrl,
       chain: item.chain,
       amount: amountText(item.available),
-      usd:
-        item.valueUsd.status === 'ok' || item.valueUsd.status === 'stale'
-          ? formatUsd(item.valueUsd.value, money)
-          : null,
+      usd: hasValue(item.valueUsd) ? formatUsd(item.valueUsd.value, money) : null,
     })),
   };
   /** The amount field: at most what may be spent, shared out by `shares` wallets. */
@@ -145,10 +143,7 @@ const moveSpec = (
       max: chosen ? spendable(chosen, keepReserve, shares) : '0',
       // What may be spent, which is less than the balance when gas is kept back or the amount is shared out.
       maxLabel: shares > 1 ? 'Each at most' : 'Available',
-      priceUsd:
-        chosen && (chosen.priceUsd.status === 'ok' || chosen.priceUsd.status === 'stale')
-          ? Number(chosen.priceUsd.value)
-          : null,
+      priceUsd: shownNumber(chosen?.priceUsd),
     };
   };
   /** The gas kept back of a native token, as a row, when there is any. */

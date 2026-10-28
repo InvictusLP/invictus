@@ -1,5 +1,6 @@
 import { useWallets } from '@/features/portfolio';
 import type { WalletList } from '@/internal/schemas/private';
+import { hasValue, shownNumber } from '@/lib/measured';
 import { useAuth } from '@/providers/auth';
 
 export type Balances = {
@@ -32,9 +33,7 @@ export function useBalances(chain: string): Balances {
   const family = chain.startsWith('solana:') ? 'solana' : 'evm';
   const worth = (wallet: WalletList['wallets'][number]) =>
     holdingsOn(wallet, chain).reduce(
-      (sum, holding) =>
-        sum +
-        (holding.valueUsd.status === 'ok' || holding.valueUsd.status === 'stale' ? Number(holding.valueUsd.value) : 0),
+      (sum, holding) => sum + (hasValue(holding.valueUsd) ? Number(holding.valueUsd.value) : 0),
       0,
     );
   const chosen = wallets.data.wallets
@@ -48,13 +47,11 @@ export function useBalances(chain: string): Balances {
       const held = holdingsOn(chosen, chain).filter(
         (holding) => holding.token.symbol.toUpperCase() === symbol.toUpperCase(),
       );
-      const price = held.find(
-        (holding) => holding.priceUsd.status === 'ok' || holding.priceUsd.status === 'stale',
-      )?.priceUsd;
+      const price = held.find((holding) => hasValue(holding.priceUsd))?.priceUsd;
       return {
         // What may be spent: an operation in flight holds the rest, and a bridge still arriving is not here yet.
         amount: held.reduce((sum, holding) => sum + Number(holding.available), 0),
-        priceUsd: price && (price.status === 'ok' || price.status === 'stale') ? Number(price.value) : null,
+        priceUsd: shownNumber(price),
       };
     },
   };

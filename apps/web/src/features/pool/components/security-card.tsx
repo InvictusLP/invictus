@@ -3,7 +3,8 @@
 import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { Tooltip } from '@/components/ui/tooltip';
-import type { PoolDetail, SecurityCheck, TokenSecurity } from '@/internal/schemas/public';
+import type { SecurityCheck, TokenSecurity } from '@/internal/schemas/public';
+import { type AnyMeasured, hasValue } from '@/lib/measured';
 
 /**
  * Each check as the grid names it, and what it means (owner, 2026-10-22). A check named by a risk (a honeypot, an
@@ -90,8 +91,8 @@ function Grid({ security }: { security: TokenSecurity }) {
  * answer is left out, never shown as Yes, and no answer at all says so: the simulation, not this card, decides a
  * trade.
  */
-export function SecurityCard({ security }: { security: PoolDetail['security'] }) {
-  const answered = security.status === 'ok' || security.status === 'stale';
+export function SecurityCard({ security }: { security: AnyMeasured<TokenSecurity> }) {
+  const answered = hasValue(security) && security.status !== 'provisional';
   return (
     <section aria-label="Security" className="flex flex-col">
       <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
@@ -100,6 +101,10 @@ export function SecurityCard({ security }: { security: PoolDetail['security'] })
       </div>
       {answered ? (
         <Grid security={security.value} />
+      ) : security.status === 'provisional' ? (
+        <p className="px-4 pb-3 text-fg-soft text-meta">
+          Security data is provisional ({security.source}). A trade is still simulated first.
+        </p>
       ) : (
         <p className="px-4 pb-3 text-fg-soft text-meta">
           {security.status === 'unavailable' ? security.reason : 'GoPlus did not answer.'} A trade is still simulated

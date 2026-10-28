@@ -20,6 +20,7 @@ import {
   formatUsd,
 } from '@/lib/format';
 import type { Money } from '@/lib/fx';
+import { exactValue, isExact } from '@/lib/measured';
 
 /** The writers of a card's amounts, in the currency of `money`, and the code its result is labelled with. */
 const writers = (money: Money) => ({
@@ -42,11 +43,11 @@ const runningTotal = (values: readonly (string | null)[]) => {
 /** The card of the whole portfolio: its total result, and what it holds. */
 export const summaryCard = (data: PortfolioSummary, money: Money): CardContent | null => {
   const { signed, usd, currency } = writers(money);
-  if (data.totalPnlUsd.status !== 'ok') return null;
+  if (!isExact(data.totalPnlUsd)) return null;
   const value = signed(data.totalPnlUsd.value);
-  const days = data.realized.map((day) => (day.valueUsd.status === 'ok' ? day.valueUsd.value : null));
+  const days = data.realized.map((day) => exactValue(day.valueUsd));
   const figure = (label: string, measured: PortfolioSummary['portfolioValueUsd']) =>
-    measured.status === 'ok' ? [{ label, value: usd(measured.value) }] : [];
+    isExact(measured) ? [{ label, value: usd(measured.value) }] : [];
   return {
     currency,
     name: 'Portfolio',
@@ -58,7 +59,7 @@ export const summaryCard = (data: PortfolioSummary, money: Money): CardContent |
     stats: [
       ...figure('Value', data.portfolioValueUsd),
       ...figure('Liquidity', data.activeLiquidityUsd),
-      ...(data.realizedUsd.status === 'ok'
+      ...(isExact(data.realizedUsd)
         ? [{ label: `Realized ${data.period.toUpperCase()}`, value: signed(data.realizedUsd.value) }]
         : []),
       ...figure('Unclaimed', data.unclaimedFeesUsd),
@@ -71,9 +72,9 @@ export const summaryCard = (data: PortfolioSummary, money: Money): CardContent |
 /** The card of a period: its realized result, how it was made, and the line it ran along. */
 export const performanceCard = (data: PortfolioPerformance, money: Money): CardContent | null => {
   const { signed, usd, currency } = writers(money);
-  if (data.netPnlUsd.status !== 'ok') return null;
+  if (!isExact(data.netPnlUsd)) return null;
   const value = signed(data.netPnlUsd.value);
-  const days = data.days.map((day) => (day.result.status === 'ok' ? day.result.value : null));
+  const days = data.days.map((day) => exactValue(day.result));
   return {
     currency,
     name: `Realized PnL (${data.period.toUpperCase()})`,
@@ -83,10 +84,8 @@ export const performanceCard = (data: PortfolioPerformance, money: Money): CardC
     value,
     loss: value.startsWith('-'),
     stats: [
-      ...(data.totalVolumeUsd.status === 'ok' ? [{ label: 'Volume', value: usd(data.totalVolumeUsd.value) }] : []),
-      ...(data.winRate.status === 'ok'
-        ? [{ label: 'Win rate', value: formatApr(data.winRate.value.percent) ?? '' }]
-        : []),
+      ...(isExact(data.totalVolumeUsd) ? [{ label: 'Volume', value: usd(data.totalVolumeUsd.value) }] : []),
+      ...(isExact(data.winRate) ? [{ label: 'Win rate', value: formatApr(data.winRate.value.percent) ?? '' }] : []),
       { label: 'Positions', value: String(data.closedPositions) },
       ...(data.bestDay ? [{ label: 'Best day', value: signed(data.bestDay.valueUsd) }] : []),
     ],
@@ -108,8 +107,7 @@ export const calendarCard = (data: PortfolioCalendar, money: Money): CardContent
   const byDay = new Map(data.days.map((entry) => [entry.day, entry]));
   // The day that made the most. The figures are compared as numbers only to choose it; the card writes its text.
   const best = data.days.reduce<string | null>((top, entry) => {
-    const result =
-      entry.result.status === 'ok' && entry.result.value.closed > 0 ? entry.result.value.realizedUsd : null;
+    const result = isExact(entry.result) && entry.result.value.closed > 0 ? entry.result.value.realizedUsd : null;
     return result !== null && Number(result) > 0 && (top === null || Number(result) > Number(top)) ? result : top;
   }, null);
   return {
@@ -134,7 +132,7 @@ export const calendarCard = (data: PortfolioCalendar, money: Money): CardContent
       lead: (new Date(Date.UTC(year, at - 1, 1)).getUTCDay() + 6) % 7,
       days: Array.from({ length: new Date(Date.UTC(year, at, 0)).getUTCDate() }, (_, index) => {
         const entry = byDay.get(`${data.month}-${String(index + 1).padStart(2, '0')}`);
-        const result = entry?.result.status === 'ok' && entry.result.value.closed > 0 ? entry.result.value : null;
+        const result = isExact(entry?.result) && entry.result.value.closed > 0 ? entry.result.value : null;
         const text = result ? signed(result.realizedUsd) : '';
         return { day: index + 1, text, tone: !result ? 'none' : text.startsWith('-') ? 'loss' : 'gain' };
       }),
@@ -150,7 +148,7 @@ export const closedOn = (data: PortfolioCalendar, day: string) =>
 export const dayCard = (data: PortfolioCalendar, day: string, money: Money): CardContent | null => {
   const { signed, usd, currency } = writers(money);
   const entry = data.days.find((item) => item.day === day);
-  if (entry?.result.status !== 'ok' || entry.result.value.closed === 0) return null;
+  if (!isExact(entry?.result) || entry.result.value.closed === 0) return null;
   const result = entry.result.value;
   const value = signed(result.realizedUsd);
   const label = formatDay(day) ?? day;

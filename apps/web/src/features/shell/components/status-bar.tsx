@@ -7,10 +7,10 @@ import { CHAINS, chainOf } from '@/components/identity/registry';
 import { notices } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
 import { openUpdates } from '@/features/announcements';
-import type { NetworkStatus } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { links } from '@/lib/env';
 import { formatPrice, formatUsd } from '@/lib/format';
+import { shownValue } from '@/lib/measured';
 import { useChainChoice } from '../hooks/use-chain-scope';
 import { useFps, useNetworkStatus } from '../hooks/use-network-status';
 
@@ -26,9 +26,6 @@ const BARS = { good: 4, fair: 2, poor: 1 } as const;
 /** A swap that costs less than this is not worth a place in the footer (owner, 2026-10-24). */
 const GAS_WORTH_SHOWING_USD = 0.1;
 const STABLECOINS = new Set(['USDC', 'USDT', 'USDG', 'DAI']);
-
-const exact = (value: NetworkStatus['chains'][number]['gasUsd']) =>
-  value.status === 'ok' || value.status === 'stale' ? value.value : null;
 
 function Divider() {
   return <span aria-hidden className="h-3 w-px shrink-0 bg-edge" />;
@@ -119,7 +116,7 @@ function Market() {
   return (
     <span className="flex items-center gap-3.5">
       {natives.map((native) => {
-        const price = exact(native.priceUsd);
+        const price = shownValue(native.priceUsd);
         const text = price === null ? null : formatPrice(price);
         return (
           <Tooltip key={native.symbol} content={`${native.symbol} price`}>
@@ -150,7 +147,7 @@ function Gas() {
   const costly = status.data.chains
     .filter((entry) => shown(entry.chain))
     .flatMap((entry) => {
-      const usd = exact(entry.gasUsd);
+      const usd = shownValue(entry.gasUsd);
       const chain = chainOf(entry.chain);
       return usd !== null && chain && Number(usd) >= GAS_WORTH_SHOWING_USD ? [{ chain, usd }] : [];
     })

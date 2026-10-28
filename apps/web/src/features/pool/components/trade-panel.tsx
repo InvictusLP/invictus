@@ -25,6 +25,7 @@ import {
   type PoolPathIdentity,
 } from '@/internal/schemas/public';
 import { formatUsdWhole } from '@/lib/format';
+import { hasValue, shownNumber } from '@/lib/measured';
 import type { Preferences } from '@/lib/preference-values';
 import { isZapRange } from '@/lib/setting-values';
 import { useAuth } from '@/providers/auth';
@@ -194,10 +195,8 @@ export function TradePanel({
     (): Grid => (depth.data ? gridOf(depth.data, pool.spacing) : { kind: 'none' }),
     [depth.data, pool.spacing],
   );
-  const known = (value: { status: string; value?: string }) =>
-    value.status === 'ok' || value.status === 'stale' ? Number(value.value) : null;
-  const baseUsd = known(pool.priceUsd) ?? 0;
-  const quoteUsd = known(detail.quotePriceUsd) ?? 0;
+  const baseUsd = shownNumber(pool.priceUsd) ?? 0;
+  const quoteUsd = shownNumber(detail.quotePriceUsd) ?? 0;
   const prices = useMemo(() => ({ base: baseUsd, quote: quoteUsd }), [baseUsd, quoteUsd]);
   const priced = prices.base > 0 && prices.quote > 0;
 
@@ -469,7 +468,7 @@ export function TradePanel({
   const nativeUsd = balances.of(native)?.priceUsd || poolPriceOf(native) || null;
   const feeUsd = (() => {
     const fee = quote.data?.fees.networkUsd;
-    return fee && (fee.status === 'ok' || fee.status === 'stale') ? Number(fee.value) : GAS_RESERVE_USD;
+    return fee && hasValue(fee) ? Number(fee.value) : GAS_RESERVE_USD;
   })();
   const gas = nativeUsd ? feeUsd / nativeUsd : 0;
   const held = fundCoin ? balances.of(fundCoin) : null;
@@ -717,7 +716,7 @@ export function TradePanel({
               }
               baseSymbol={pool.base.symbol}
               quoteSymbol={pool.quote.symbol}
-              marketCap={known(pool.marketCapUsd)}
+              marketCap={shownNumber(pool.marketCapUsd)}
               worth={worth}
               prices={prices}
               setting={

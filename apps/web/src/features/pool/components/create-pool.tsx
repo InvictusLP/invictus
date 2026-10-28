@@ -21,6 +21,7 @@ import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/
 import type { PoolDetail } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice, shortAddress } from '@/lib/format';
+import { isExact } from '@/lib/measured';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { useTokenList } from '../hooks/use-token-list';
@@ -154,7 +155,7 @@ function CreatePoolForm({
     const { pool } = detail;
     const origin: Origin = {
       chain: pool.identity.chain,
-      base: tokenOf(pool.base, pool.priceUsd.status === 'ok' ? Number(pool.priceUsd.value) : null),
+      base: tokenOf(pool.base, isExact(pool.priceUsd) ? Number(pool.priceUsd.value) : null),
       quote: tokenOf(pool.quote, null),
       known: [pool, ...detail.siblings],
     };
@@ -350,7 +351,7 @@ function CreatePoolSteps({
             item.quote.symbol === quote.symbol &&
             item.identity.protocol === recipe.protocol &&
             item.identity.variant === recipe.variant &&
-            item.feePercent.status === 'ok' &&
+            isExact(item.feePercent) &&
             Number(item.feePercent.value) === chosenFee.percent &&
             (chosenFee.spacing === undefined || item.spacing?.value === chosenFee.spacing) &&
             !hook,

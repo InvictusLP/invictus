@@ -1,6 +1,7 @@
 import { base58 } from '@scure/base';
 import { isAddress, zeroAddress } from 'viem';
 import type { WalletList } from '@/internal/schemas/private';
+import { hasValue, isExact } from '@/lib/measured';
 
 // The rules every wallet action is held to, in one place, so no action can leave one out (owner, 2026-10-14: strict
 // and secure validation, nothing that slips). Pure, so each rule has a test.
@@ -50,8 +51,7 @@ type Measured = Wallet['valueUsd'];
 export const worthOf = (holdings: readonly Pick<Holding, 'valueUsd'>[], asOf: number): Measured => {
   const values: string[] = [];
   for (const holding of holdings) {
-    if (holding.valueUsd.status !== 'ok' && holding.valueUsd.status !== 'stale')
-      return { status: 'unavailable', reason: 'A token of these wallets has no price.' };
+    if (!hasValue(holding.valueUsd)) return { status: 'unavailable', reason: 'A token of these wallets has no price.' };
     values.push(holding.valueUsd.value);
   }
   return { status: 'ok', value: sumDecimals(values), observedAt: asOf };
@@ -73,11 +73,11 @@ export const scopedWallets = <T extends Wallet>(
     const kept = wallet.holdings.filter((holding) => scope.caips.has(holding.chain));
     const valueUsd = worthOf(kept, asOf);
     // Each holding's share is of what is shown, so the shares of the chains chosen add up to 100.
-    const whole = valueUsd.status === 'ok' ? Number(valueUsd.value) : 0;
+    const whole = isExact(valueUsd) ? Number(valueUsd.value) : 0;
     const holdings =
       whole > 0
         ? kept.map((holding) =>
-            holding.valueUsd.status === 'ok' || holding.valueUsd.status === 'stale'
+            hasValue(holding.valueUsd)
               ? { ...holding, percent: ((Number(holding.valueUsd.value) / whole) * 100).toFixed(2) }
               : holding,
           )
