@@ -47,6 +47,7 @@ import {
 import {
   attemptRequestSchema,
   confirmRequestSchema,
+  evmTypedDataValueSchema,
   operationListQuerySchema,
   operationPageSchema,
   operationPathSchema,
@@ -209,6 +210,7 @@ export const components = {
   Operation: operationSchema,
   OperationPage: operationPageSchema,
   ConfirmRequest: confirmRequestSchema,
+  EvmTypedDataValue: evmTypedDataValueSchema,
   ToSign: toSignSchema,
   SigningPlan: signingPlanSchema,
   SubmitTransaction: submitTransactionSchema,
@@ -412,7 +414,10 @@ export const operations: readonly ContractOperation[] = [
     'getPoolAnalytics',
     `${pool}/analytics`,
     'Market',
-    ['Daily fees and volume.', "Answers the pool's daily fees, volume and liquidity; a day without a value is null."],
+    [
+      'Daily fees and volume.',
+      "Answers the pool's daily fees and volume; a day without a value has measured status unavailable with a reason.",
+    ],
     poolAnalyticsSchema,
     {
       request: poolPath,
