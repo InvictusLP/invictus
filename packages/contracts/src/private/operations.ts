@@ -213,11 +213,18 @@ export const operationRequestSchema = /* @__PURE__ */ z
       positionId,
       range: z
         .object({
-          lowPercent: decimal.meta({ description: 'The lower edge, in percent from the pool price: -5 is 5% below.' }),
-          highPercent: decimal.meta({ description: 'The upper edge, in percent from the pool price: 5 is 5% above.' }),
+          lowPercent: decimal.meta({
+            description:
+              'The lower edge, in percent from the pool price: -5 is 5% below; must exceed -100 and be less than highPercent.',
+          }),
+          highPercent: decimal.meta({
+            description:
+              'The upper edge, in percent from the pool price: 5 is 5% above; must be greater than lowPercent.',
+          }),
         })
         .refine(
           ({ lowPercent, highPercent }) => {
+            if (!decimal.safeParse(lowPercent).success || !decimal.safeParse(highPercent).success) return false;
             try {
               const low = parseRatio(lowPercent);
               const high = parseRatio(highPercent);
@@ -230,7 +237,8 @@ export const operationRequestSchema = /* @__PURE__ */ z
         )
         .meta({
           description:
-            'The new range around the pool price the server builds at, so a price that moves before confirm moves the range with it.',
+            'The new range around the pool price the server builds at, so a price that moves before confirm moves the range with it. ' +
+            'lowPercent must exceed -100 and be less than highPercent.',
         }),
       strategy,
       weights: weights.optional(),
@@ -470,7 +478,10 @@ export const operationReviewSchema = /* @__PURE__ */ z
 const limitOrderOperationSchema = /* @__PURE__ */ z.object({
   id: publicId.meta({ description: "The operation's id." }),
   kind: z.literal('limit-order').meta({ description: 'What the operation does.' }),
-  subjects: z.array(subjectSchema).max(8).meta({ description: 'What the operation is about.' }),
+  subjects: z.array(subjectSchema).max(100).meta({
+    description:
+      'What the operation is about: every position, wallet or pool its request names, up to the 100 positions one request may close or claim from.',
+  }),
   chain: caip2.nullable().meta({ description: 'The chain it runs on; null for one across chains.' }),
   wallet: walletRef.nullable().meta({ description: 'The wallet that signs.' }),
   status: z.enum(OPERATION_STATUSES).meta({

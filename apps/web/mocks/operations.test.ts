@@ -56,6 +56,19 @@ describe('the mock operations, in the contract shape', () => {
     expect(send({ kind: 'swap', subjects: [pool], chain, summary: 'Swap' }, 'op-test-swap-3').status).toBe(400);
   });
 
+  it.each([0, 9, 100])('rejects an operation with %i subjects', (count) => {
+    const subjects = Array.from({ length: count }, (_, index) => ({ type: 'position', id: `position-${index}` }));
+    expect(send({ kind: 'close', subjects, chain, summary: 'Close' }, `op-test-subjects-${count}`).status).toBe(400);
+  });
+
+  it('names every position of a batch on its operation', () => {
+    const positionIds = Array.from({ length: 20 }, (_, index) => `position-${index}`);
+    const close = { kind: 'close', positionIds, exitAsset: 'auto', slippage: 'auto', speed: 'standard' };
+    const response = send(close, 'op-test-subjects-20');
+    expect(response.status).toBe(202);
+    expect(operationSchema.parse(response.body).subjects).toEqual(positionIds.map((id) => ({ type: 'position', id })));
+  });
+
   it('lists a pool subject with its own operations, and filters open from final', () => {
     const sent = operationSchema.parse(send(zap, 'op-test-zap-1').body);
     const later = BUILD_EPOCH + 600;
