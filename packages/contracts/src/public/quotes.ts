@@ -21,18 +21,18 @@ const weights = /* @__PURE__ */ z.string().regex(/^\d{1,2}(,\d{1,2}){0,1399}$/);
 export const zapQuoteQuerySchema = /* @__PURE__ */ z
   .object({
     /** Base units of the pool's base and quote token. */
-    amountBase: units.default('0'),
-    amountQuote: units.default('0'),
-    fund: z.enum(DEPOSIT_FUNDS).default('tokens'),
-    balance: z.enum(['on', 'off']).default('on'),
-    range: z.enum(['full', 'custom']),
-    low: decimal.optional(),
-    high: decimal.optional(),
-    strategy: z.enum(ZAP_STRATEGIES).default('spot'),
+    amountBase: units.default('0').meta({ description: 'The deposit\'s amount of the pool\'s base token, in base units.' }),
+    amountQuote: units.default('0').meta({ description: 'The deposit\'s amount of the pool\'s quote token, in base units.' }),
+    fund: z.enum(DEPOSIT_FUNDS).default('tokens').meta({ description: 'What the deposit is paid with: the two tokens, or all of it from the chain\'s native or stable coin.' }),
+    balance: z.enum(['on', 'off']).default('on').meta({ description: '`on` swaps part of the deposit so it fits the range; `off` deposits the amounts as given.' }),
+    range: z.enum(['full', 'custom']).meta({ description: 'The whole price range, or the custom range of low and high.' }),
+    low: decimal.optional().meta({ description: 'The lower price of a custom range: one base token in the quote token.' }),
+    high: decimal.optional().meta({ description: 'The upper price of a custom range: one base token in the quote token.' }),
+    strategy: z.enum(ZAP_STRATEGIES).default('spot').meta({ description: 'How a bin pool deposit spreads over its bins; a pool on ticks takes none.' }),
     /** The share of each bin of the range, from the lowest bin up, 0 to 99. Required by `strategy=custom`. */
-    weights: weights.optional(),
-    slippage: slippage.default('auto'),
-    speed: z.enum(SPEEDS).default('standard'),
+    weights: weights.optional().meta({ description: 'The share of each bin of the range from the lowest bin up, 0 to 99; required by strategy=custom.' }),
+    slippage: slippage.default('auto').meta({ description: 'Slippage in percent, or auto for the default of the token\'s category.' }),
+    speed: z.enum(SPEEDS).default('standard').meta({ description: 'How fast the transaction should be included; a faster speed pays a higher priority fee.' }),
   })
   .superRefine((query, context) => {
     if (query.range === 'custom')
@@ -73,14 +73,14 @@ export const zapQuoteSchema = /* @__PURE__ */ z.object({
       from: tokenAmountSchema,
       to: z.array(tokenAmountSchema).min(1).max(2),
       /** An unavailable impact blocks the deposit (F fix 3). */
-      priceImpactPercent: percent,
+      priceImpactPercent: percent.meta({ description: 'An unavailable impact blocks the deposit.' }),
       routes: z.number().int().positive().max(10),
       savedUsd: usd,
       route: swapRouteSchema,
     })
     .nullable(),
   /** The least of each token the deposit may receive at the slippage asked for, in base units. */
-  minimum: z.object({ base: units, quote: units }),
+  minimum: z.object({ base: units, quote: units }).meta({ description: 'The least of each token the deposit may receive at the slippage asked for, in base units.' }),
   slippagePercent: decimal,
   slippageAuto: z.boolean(),
   category: z.enum(TOKEN_CATEGORIES),
@@ -94,32 +94,32 @@ export const zapQuoteSchema = /* @__PURE__ */ z.object({
     platformDiscountUsd: usd,
     platformOpenUsd: usd,
     discountEndsAt: unixSeconds.nullable(),
-    takenBy: z.enum(['swap', 'fee-step']),
+    takenBy: z.enum(['swap', 'fee-step']).meta({ description: 'Which step takes the cost: the swap or the fee step.' }),
   }),
   warnings: z.array(z.string().min(1).max(200)).max(5),
   expiresAt: unixSeconds,
   asOf: unixSeconds,
-});
+}).meta({ description: 'What a deposit would do now. Shown, never signed: confirming the operation quotes again.' });
 
 export const swapQuoteQuerySchema = /* @__PURE__ */ z.object({
-  sell: z.enum(['base', 'quote']).default('quote'),
+  sell: z.enum(['base', 'quote']).default('quote').meta({ description: 'Which of the pool\'s tokens is sold.' }),
   /** Any two registry tokens, each by address or `native`; when both are given they are the swap. */
-  pay: z.string().min(1).max(64).optional(),
-  receive: z.string().min(1).max(64).optional(),
-  counter: z.enum(SWAP_COUNTERS).default('quote'),
+  pay: z.string().min(1).max(64).optional().meta({ description: 'The token paid, by address or `native`; with receive, any two registry tokens make the swap.' }),
+  receive: z.string().min(1).max(64).optional().meta({ description: 'The token received, by address or `native`.' }),
+  counter: z.enum(SWAP_COUNTERS).default('quote').meta({ description: 'What stands on the other side of the swap: the pool\'s quote token, or the chain\'s native or stable coin.' }),
   /** Base units of the token sold. */
-  amount: units,
-  slippage: slippage.default('auto'),
-  speed: z.enum(SPEEDS).default('standard'),
+  amount: units.meta({ description: 'The amount of the token sold, in its base units.' }),
+  slippage: slippage.default('auto').meta({ description: 'Slippage in percent, or auto for the default of the token\'s category.' }),
+  speed: z.enum(SPEEDS).default('standard').meta({ description: 'How fast the transaction should be included; a faster speed pays a higher priority fee.' }),
 });
 
 export const swapQuoteSchema = /* @__PURE__ */ z.object({
   pays: tokenAmountSchema,
   receives: tokenAmountSchema,
   /** The least of the bought token the swap may give, in its base units. */
-  minimum: units,
+  minimum: units.meta({ description: 'The least of the bought token the swap may give, in its base units.' }),
   /** What one base token costs in the quote side's token at this swap, impact and fee included. */
-  price: decimal,
+  price: decimal.meta({ description: 'What one base token costs in the quote side\'s token at this swap, impact and fee included.' }),
   priceImpactPercent: percent,
   routes: z.number().int().positive().max(10),
   savedUsd: usd,
@@ -136,7 +136,7 @@ export const swapQuoteSchema = /* @__PURE__ */ z.object({
   warnings: z.array(z.string().min(1).max(200)).max(5),
   expiresAt: unixSeconds,
   asOf: unixSeconds,
-});
+}).meta({ description: 'What a swap would do now, the best of the asked sources. Shown, never signed: confirming the operation quotes again.' });
 
 export type ZapQuote = z.infer<typeof zapQuoteSchema>;
 export type ZapQuoteQuery = z.infer<typeof zapQuoteQuerySchema>;
