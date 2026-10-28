@@ -1300,7 +1300,7 @@
           "Market"
         ],
         "summary": "Daily fees and volume.",
-        "description": "Answers the pool's daily fees and volume; a day without a value is null.",
+        "description": "Answers the pool's daily fees and volume; a day without a value has measured status unavailable with a reason.",
         "security": [],
         "parameters": [
           {
@@ -12754,7 +12754,7 @@
           "volumeUsd",
           "asOf"
         ],
-        "description": "The pool's daily fees and volume; a day without a value is null."
+        "description": "The pool's daily fees and volume; a day without a value has measured status unavailable with a reason."
       },
       "PoolStats": {
         "type": "object",
