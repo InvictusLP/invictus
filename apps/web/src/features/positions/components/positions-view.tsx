@@ -18,15 +18,9 @@ import { cn } from '@/lib/cn';
 import { routes } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { usePositions } from '../hooks/use-positions';
-import {
-  addSpec,
-  applyOutcomes,
-  claimSpec,
-  closeSpec,
-  type Outcome,
-  rebalanceSpec,
-  sendsAtOnce,
-} from '../model/actions';
+import { useRefreshHoldings } from '../hooks/use-refresh-holdings';
+import { addSpec, claimSpec, closeSpec, rebalanceSpec, sendsAtOnce } from '../model/actions';
+import { hasFees, isFullRange } from '../model/read';
 import { COLUMNS, PositionRow, type RowAction } from './position-row';
 
 const FILTERS = ['all', ...RANGE_STATES] as const;
@@ -45,21 +39,20 @@ function List({ query }: { query: ReturnType<typeof usePositions> }) {
   const preferences = usePreferences();
   const [filter, setFilter] = useQueryState('state', parseAsStringLiteral(FILTERS).withDefault('all'));
   useRememberTab(routes.positions, filter);
-  const [outcomes, setOutcomes] = useState<Outcome[]>([]);
   const [action, setAction] = useState<ActionSpec | null>(null);
   const sendSpec = useSendSpec();
 
   const scope = useChainScope();
   // Only the chains the top bar's selector chose (owner, 2026-10-15), as on Discover.
   const positions = useMemo(
-    () => applyOutcomes(rows, outcomes).filter((position) => scope.caips.has(position.pool.identity.chain)),
-    [rows, outcomes, scope.caips],
+    () => rows.filter((position) => scope.caips.has(position.pool.identity.chain)),
+    [rows, scope.caips],
   );
   const shown = filter === 'all' ? positions : positions.filter((position) => position.state === filter);
   // The tools act on every position of the tab shown: the tab is how several positions are chosen at once.
-  const withFees = shown.filter((position) => Number(position.unclaimedUsd) > 0);
+  const withFees = shown.filter(hasFees);
   // A full range has no range to move, so it is never one to rebalance.
-  const stray = shown.filter((position) => position.state !== 'in-range' && position.rangeLow !== null);
+  const stray = shown.filter((position) => position.state !== 'in-range' && !isFullRange(position));
 
   // A tool of the whole list turns while its batch is in flight; one row's action turns only that row.
   const ids = useMemo(() => shown.map((position) => position.id), [shown]);
@@ -68,9 +61,7 @@ function List({ query }: { query: ReturnType<typeof usePositions> }) {
   const claiming = batch(useBusyAny(ids, ['claim-fees']));
   const closing = batch(useBusyAny(ids, ['close']));
 
-  const done = (outcome: Outcome) => {
-    setOutcomes((before) => [...before, outcome]);
-  };
+  const done = useRefreshHoldings();
 
   /**
    * Opens the preview of an action. With "Review before sending" off in the settings, an action that asks for

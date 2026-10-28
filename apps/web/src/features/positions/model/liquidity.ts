@@ -1,4 +1,6 @@
 import type { OpenPosition } from '@/internal/schemas/private';
+import { shownNumber } from '@/lib/measured';
+import { isFullRange, priceOf, rangeOf } from './read';
 
 // How a position's range is drawn as bars, the same way for every kind of pool (DESIGN.md 7, Positions). Its shape on
 // the pool's depth is a column of its own (`shapeOf`, owner 2026-10-23).
@@ -41,8 +43,9 @@ export type Liquidity = {
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
-export const liquidityOf = (position: OpenPosition): Liquidity => {
-  if (position.rangeLow === null || position.rangeHigh === null)
+/** The position's range and the price in it, or null while the range or the price is not known. */
+export const liquidityOf = (position: OpenPosition): Liquidity | null => {
+  if (isFullRange(position))
     return {
       bars: Array.from({ length: SLICES }, (_, index) => ({ quote: index < SLICES / 2 ? 1 : 0, inside: true })),
       at: 0.5,
@@ -52,14 +55,15 @@ export const liquidityOf = (position: OpenPosition): Liquidity => {
       distance: null,
       full: true,
     };
-  const low = Number(position.rangeLow);
-  const high = Number(position.rangeHigh);
+  const edges = rangeOf(position);
+  const price = priceOf(position);
+  if (edges === null || price === null) return null;
+  const { low, high } = edges;
   const { spacing } = position.pool;
   const count =
     spacing?.kind === 'bin-step' && low > 0
       ? clamp(Math.round(Math.log(high / low) / Math.log(1 + spacing.value / 10_000)), 1, MOST_BINS)
       : SLICES;
-  const price = Number(position.price);
   const crossed = (price - low) / (high - low);
   const range = Array.from({ length: count }, (_, index) => ({
     quote: clamp(crossed * count - index, 0, 1),
@@ -102,17 +106,21 @@ export type Shape = {
  * liquidity in each bar as a part of the fullest, and the position's own as a part of its fullest. A bar below the
  * price holds the quote token, one above it the base token, and the bar of the price both.
  */
-export const shapeOf = (position: OpenPosition): Shape => {
+export const shapeOf = (position: OpenPosition): Shape | null => {
   const { grid, strategy, bars } = position.liquidity;
-  const kind = grid === 'none' || position.rangeLow === null ? 'full' : (strategy ?? 'uniform');
-  const price = Math.log(Number(position.price));
-  const fullest = Math.max(...bars.map((bar) => Number(bar.poolUsd)), 1e-12);
+  const kind = grid === 'none' || isFullRange(position) ? 'full' : (strategy ?? 'uniform');
+  const now = priceOf(position);
+  const depths = bars.map((bar) => shownNumber(bar.poolUsd));
+  // A bar whose pool value is not known would be drawn as empty: the shape is then not drawn at all.
+  if (now === null || depths.some((depth) => depth === null)) return null;
+  const price = Math.log(now);
+  const fullest = Math.max(...depths.map((depth) => depth ?? 0), 1e-12);
   return {
     kind,
-    bars: bars.map((bar) => {
+    bars: bars.map((bar, index) => {
       const [low, high] = [Math.log(Number(bar.low)), Math.log(Number(bar.high))];
       return {
-        pool: Number(bar.poolUsd) / fullest,
+        pool: (depths[index] ?? 0) / fullest,
         mine: Number(bar.mine),
         quote: clamp((price - low) / (high - low), 0, 1),
       };

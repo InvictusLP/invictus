@@ -16,11 +16,12 @@ import { Money, Subject, useHidden } from '@/features/portfolio';
 import type { OpenPosition } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatAgePair, formatApr, formatFee, formatMoment, formatPrice, formatUsd } from '@/lib/format';
-import { exactValue, isExact } from '@/lib/measured';
+import { exactValue, isExact, shownNumber } from '@/lib/measured';
 import { poolRoute } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { rangeText } from '../model/actions';
 import { liquidityOf, shapeOf } from '../model/liquidity';
+import { amountsOf, hasFees, isFullRange, priceOf, unclaimedOf, unclaimedUsdOf } from '../model/read';
 
 export type RowAction = 'claim' | 'close' | 'rebalance' | 'add';
 
@@ -31,6 +32,21 @@ const STATE_WORD = { 'in-range': 'In range', 'near-edge': 'Near edge', 'out-of-r
 const STATE_TONE = { 'in-range': 'pos', 'near-edge': 'caution', 'out-of-range': 'neg' } as const;
 
 const price = (value: number) => formatPrice(String(value)) ?? '—';
+
+/** The base token's part of a value, for the bar of the two tokens; even when the price or the value is not known. */
+const baseShareOf = (base: string, price: number | null, total: number | null) =>
+  price === null || total === null || total <= 0 ? 0.5 : (Number(base) * price) / total;
+
+/** A cell whose figures are not known yet: a dash with the reason, never a zero. */
+function NotKnown({ what }: { what: string }) {
+  return (
+    <Tooltip content={what}>
+      <span className="num text-fg-dim" role="img" aria-label={`Not known: ${what}`}>
+        —
+      </span>
+    </Tooltip>
+  );
+}
 /** How tall the position's fullest bar stands in the Shape column, of its 24, so the pool's depth shows above. */
 const MINE = 18;
 /** A range taking less than this part of the field has its edge prices read outward, where there is room. */
@@ -63,14 +79,22 @@ const tokens = (value: string) =>
  * earns nothing, and show the one token the position now holds.
  */
 export function PositionRange({ position }: { position: OpenPosition }) {
-  const { bars, at, start, end, outside, distance, full } = liquidityOf(position);
+  const liquidity = liquidityOf(position);
+  if (liquidity === null) return <NotKnown what="The range or the price is not known yet." />;
+  const { bars, at, start, end, outside, distance, full } = liquidity;
   const slot = 100 / bars.length;
   // The gap is a quarter of a slot, so few bins read as wide bars and many as a fine comb.
   const gap = Math.min(slot * 0.28, 0.7);
   const x = `${at * 100}%`;
   const state = position.state;
   const mark = outside ? 'stroke-neg' : state === 'near-edge' ? 'stroke-caution' : 'stroke-white';
-  const edge = (value: string | null, fallback: string) => (value === null ? fallback : price(Number(value)));
+  const edge = (value: OpenPosition['rangeLow'], fallback: string) => {
+    if (value === null) return fallback;
+    const at = shownNumber(value);
+    return at === null ? '—' : price(at);
+  };
+  const now = priceOf(position);
+  const nowText = now === null ? 'not known' : price(now);
   const word = full ? 'Full range' : STATE_WORD[state];
   // The edges' prices read inward from them; on a range that leaves part of the field to the price, outward where
   // there is room, so the two do not meet.
@@ -85,10 +109,10 @@ export function PositionRange({ position }: { position: OpenPosition }) {
         ? '<0.1%'
         : `${outside === 'below' ? '−' : '+'}${distance < 10 ? distance.toFixed(1) : Math.round(distance)}%`;
   return (
-    <Tooltip content={`${word}${away ? ` by ${away}` : ''} · ${price(Number(position.price))}`}>
+    <Tooltip content={`${word}${away ? ` by ${away}` : ''} · ${nowText}`}>
       <svg
         role="img"
-        aria-label={`${word}${away ? ` by ${away}` : ''}: price ${price(Number(position.price))}, range ${rangeText(position)}`}
+        aria-label={`${word}${away ? ` by ${away}` : ''}: price ${nowText}, range ${rangeText(position)}`}
         className="block h-12 w-full overflow-visible"
       >
         <svg aria-hidden viewBox="0 0 100 28" preserveAspectRatio="none" height="28" className="overflow-visible">
@@ -172,7 +196,9 @@ export function PositionRange({ position }: { position: OpenPosition }) {
  * is the quote token, one above it the base token, as on the range.
  */
 export function PositionShape({ position, className }: { position: OpenPosition; className?: string }) {
-  const { bars, kind } = shapeOf(position);
+  const shape = shapeOf(position);
+  if (shape === null) return <NotKnown what="The pool's liquidity or the price is not known yet." />;
+  const { bars, kind } = shape;
   const word = SHAPE_WORD[kind];
   const slot = 100 / Math.max(bars.length, 1);
   const gap = Math.min(slot * 0.28, 0.7);
@@ -325,13 +351,13 @@ export function PositionAge({ position, asOf }: { position: OpenPosition; asOf: 
 export function PositionValue({ position }: { position: OpenPosition }) {
   const { pool } = position;
   const value = exactValue(position.valueUsd);
-  const share = (base: string, total: number) => (total > 0 ? (Number(base) * Number(position.price)) / total : 0.5);
+  const amounts = amountsOf(position);
   return (
     <Composition
       pool={pool}
-      base={position.amounts.base}
-      quote={position.amounts.quote}
-      baseShare={share(position.amounts.base, value === null ? 0 : Number(value))}
+      base={amounts.base}
+      quote={amounts.quote}
+      baseShare={baseShareOf(amounts.base, priceOf(position), value === null ? null : Number(value))}
       head={
         <>
           {value === null ? <span className="text-fg-dim">Not valued</span> : <LiveMoney value={value} />}
@@ -349,17 +375,19 @@ export function PositionValue({ position }: { position: OpenPosition }) {
 export function PositionFees({ position }: { position: OpenPosition }) {
   const { pool } = position;
   const apr = isExact(position.aprPercent) ? formatApr(position.aprPercent.value) : null;
-  const fees = Number(position.unclaimedUsd) > 0;
-  const share = (base: string, total: number) => (total > 0 ? (Number(base) * Number(position.price)) / total : 0.5);
+  const fees = hasFees(position);
+  const unclaimed = unclaimedOf(position);
+  const unclaimedUsd = unclaimedUsdOf(position);
+  if (unclaimed === null || unclaimedUsd === null) return <NotKnown what="The unclaimed fees are not read yet." />;
   return (
     <Composition
       pool={pool}
-      base={position.unclaimed.base}
-      quote={position.unclaimed.quote}
-      baseShare={share(position.unclaimed.base, Number(position.unclaimedUsd))}
+      base={unclaimed.base}
+      quote={unclaimed.quote}
+      baseShare={baseShareOf(unclaimed.base, priceOf(position), Number(unclaimedUsd))}
       head={
         <>
-          <LiveMoney value={position.unclaimedUsd} className={fees ? 'text-pos' : 'text-fg-dim'} />
+          <LiveMoney value={unclaimedUsd} className={fees ? 'text-pos' : 'text-fg-dim'} />
           {/* Out of range a position earns nothing, so it is idle rather than at its last rate. */}
           {position.state === 'out-of-range' ? (
             <span className="text-fg-dim text-meta">Idle</span>
@@ -374,12 +402,12 @@ export function PositionFees({ position }: { position: OpenPosition }) {
 
 export function PositionActions({ position, onAction }: PositionRowProps) {
   const busy = useBusy(position.id);
-  const fees = Number(position.unclaimedUsd) > 0;
+  const fees = hasFees(position);
   const label = `${position.pool.base.symbol} / ${position.pool.quote.symbol}`;
   return (
     <div className="flex items-center justify-end gap-1.5">
       {/* Rebalance leads; a full range has no range to move, so it has no Rebalance at all. */}
-      {ACTIONS.filter(({ kind }) => kind !== 'rebalance' || position.rangeLow !== null).map(
+      {ACTIONS.filter(({ kind }) => kind !== 'rebalance' || !isFullRange(position)).map(
         ({ kind, label: name, Icon, sent }) => {
           const mine = busy !== null && (sent as readonly string[]).includes(busy.kind);
           return (
@@ -391,7 +419,7 @@ export function PositionActions({ position, onAction }: PositionRowProps) {
                 aria-busy={mine}
                 // A full range has no range to move; nothing else starts while an action on it is in flight.
                 disabled={
-                  busy !== null || (kind === 'claim' && !fees) || (kind === 'rebalance' && position.rangeLow === null)
+                  busy !== null || (kind === 'claim' && !fees) || (kind === 'rebalance' && isFullRange(position))
                 }
                 onClick={() => onAction(kind)}
               >
