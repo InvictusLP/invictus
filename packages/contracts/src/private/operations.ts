@@ -482,9 +482,21 @@ export const operationSchema = /* @__PURE__ */ z
         }),
       )
       .max(STEP_LIMIT),
-    /** Limit orders only; `status` stays the placement's lifecycle (GAP-027). */
+    /**
+     * Limit orders only; `status` stays the placement's lifecycle (GAP-027). The side and the stored price are what
+     * the request asked for, so a history shows the order without parsing the summary; `inputBasis` labels what the
+     * user typed (GAP-028).
+     */
     order: z
-      .object({ state: z.enum(['resting', 'filled', 'cancelled', 'expired']), filledPercent: decimal })
+      .object({
+        state: z.enum(['resting', 'filled', 'cancelled', 'expired']),
+        filledPercent: decimal,
+        side: z.enum(['buy', 'sell']).meta({ description: 'Whether the order buys or sells the base token.' }),
+        atUsd: decimal.meta({ description: 'The price it fills at, in US dollars per base token.' }),
+        inputBasis: z
+          .enum(['price', 'market-cap'])
+          .meta({ description: 'What the user typed the target as; the stored target is always a price.' }),
+      })
       .nullable()
       .meta({ description: "Limit orders only; `status` stays the placement's lifecycle." }),
     error: z.object({ code: z.string().max(64), message: z.string().max(300) }).nullable(),
@@ -493,6 +505,10 @@ export const operationSchema = /* @__PURE__ */ z
     /** When the first signed bytes were stored. */
     submittedAt: unixSeconds.nullable().meta({ description: 'When the first signed bytes were stored.' }),
     updatedAt: unixSeconds.meta({ description: 'When the operation last changed, in Unix seconds.' }),
+  })
+  .refine((operation) => (operation.kind === 'limit-order') === (operation.order !== null), {
+    message: 'a limit order has its order, and no other kind has one',
+    path: ['order'],
   })
   .meta({ description: 'An operation: its kind, status, review while open, and steps.' });
 
@@ -662,7 +678,8 @@ export const operationListQuerySchema = /* @__PURE__ */ z.object({
     .regex(/^(pool|position|wallet|token|operation|account):.+$/)
     .optional()
     .meta({
-      description: "Only operations about this subject, as type:id, for example `wallet:evm:0xabc` or a pool's path.",
+      description:
+        "Only operations about this subject, as type:id, for example `wallet:evm:0xabc` or a pool's path. A pool also matches the account's positions in it.",
     }),
   status: z.enum(['open', 'final']).optional().meta({ description: 'Only open operations, or only final ones.' }),
   cursor: z.string().min(1).max(64).optional().meta({ description: 'The nextCursor of the previous page.' }),

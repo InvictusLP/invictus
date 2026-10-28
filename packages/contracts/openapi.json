@@ -5691,7 +5691,7 @@
           {
             "name": "subject",
             "in": "query",
-            "description": "Only operations about this subject, as type:id, for example `wallet:evm:0xabc` or a pool's path.",
+            "description": "Only operations about this subject, as type:id, for example `wallet:evm:0xabc` or a pool's path. A pool also matches the account's positions in it.",
             "required": false,
             "schema": {
               "type": "string",
@@ -22581,11 +22581,34 @@
                   },
                   "filledPercent": {
                     "$ref": "#/components/schemas/Decimal"
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": [
+                      "buy",
+                      "sell"
+                    ],
+                    "description": "Whether the order buys or sells the base token."
+                  },
+                  "atUsd": {
+                    "description": "The price it fills at, in US dollars per base token.",
+                    "$ref": "#/components/schemas/Decimal"
+                  },
+                  "inputBasis": {
+                    "type": "string",
+                    "enum": [
+                      "price",
+                      "market-cap"
+                    ],
+                    "description": "What the user typed the target as; the stored target is always a price."
                   }
                 },
                 "required": [
                   "state",
-                  "filledPercent"
+                  "filledPercent",
+                  "side",
+                  "atUsd",
+                  "inputBasis"
                 ]
               },
               {

@@ -7,6 +7,7 @@ import {
   operationPageSchema,
   operationRequestSchema,
   operationReviewSchema,
+  operationSchema,
   signingPlanSchema,
   submitTransactionSchema,
   toSignSchema,
@@ -115,6 +116,15 @@ describe('signing', () => {
     submittedAt: null,
     updatedAt: 1,
   };
+
+  it('carries a limit order with its side and price, and an order on no other kind', () => {
+    const order = { state: 'resting', filledPercent: '0', side: 'buy', atUsd: '0.95', inputBasis: 'market-cap' };
+    expect(operationSchema.safeParse({ ...operation, kind: 'limit-order', order }).success).toBe(true);
+    expect(operationSchema.safeParse({ ...operation, kind: 'limit-order', order: null }).success).toBe(false);
+    expect(operationSchema.safeParse({ ...operation, order }).success).toBe(false);
+    const { side: _side, ...sideless } = order;
+    expect(operationSchema.safeParse({ ...operation, kind: 'limit-order', order: sideless }).success).toBe(false);
+  });
 
   it('requires the fee fields for the transaction type, including within a signing plan', () => {
     const cases = [
