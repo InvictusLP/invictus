@@ -121,6 +121,18 @@ END $$;
 CREATE CONSTRAINT TRIGGER pool_pair AFTER INSERT OR UPDATE ON market.pools
   DEFERRABLE INITIALLY IMMEDIATE FOR EACH ROW EXECUTE FUNCTION market.check_pool_pair();
 
+-- A pool's resolved tokens must keep matching its pair after pair updates too.
+CREATE FUNCTION market.guard_pair_members() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM market.pools WHERE pair_id = OLD.pair_id) THEN
+    RAISE EXCEPTION 'cannot change members of a pair referenced by a pool' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER guard_pair_members BEFORE UPDATE OF token_a_id, token_b_id ON market.pairs
+  FOR EACH ROW WHEN (OLD.token_a_id IS DISTINCT FROM NEW.token_a_id OR OLD.token_b_id IS DISTINCT FROM NEW.token_b_id)
+  EXECUTE FUNCTION market.guard_pair_members();
+
 CREATE TABLE market.incentives (                                -- indexer, worker (FR-055): gauges, farms, rewards
   incentive_id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   pool_id         bigint NOT NULL REFERENCES market.pools,
@@ -256,7 +268,7 @@ async function down(db: Kysely<unknown>): Promise<void> {
     `
 DROP TABLE market.directory_counts, market.pool_windows, market.pool_cards, market.pool_risks, market.pool_depth,
   market.pool_state, market.incentives, market.pools, market.orientation_changes, market.pairs;
-DROP FUNCTION market.check_pool_pair(), market.check_pair_members();
+DROP FUNCTION market.guard_pair_members(), market.check_pool_pair(), market.check_pair_members();
 `,
   );
 }

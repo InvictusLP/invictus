@@ -90,6 +90,61 @@ describe.skipIf(!url)('market integrity', () => {
     }
   });
 
+  describe('pair membership', () => {
+    let pair: string;
+    beforeEach(async () => {
+      await client?.query(`
+        INSERT INTO asset.tokens (token_id, chain_no, vm, standard, address) OVERRIDING SYSTEM VALUE
+        VALUES (3, 1, 'evm', 'erc20', decode(repeat('33', 20), 'hex')),
+               (4, 1, 'evm', 'erc20', decode(repeat('44', 20), 'hex'));
+      `);
+      const result = await client?.query<{ pair_id: string }>(`
+        INSERT INTO market.pairs
+          (chain_no, token_a_id, token_b_id, quote_token_id, reason, confidence, registry_version)
+        VALUES (1, 1, 3, 1, 'address_order', 'high', 1) RETURNING pair_id;
+      `);
+      pair = result?.rows[0]?.pair_id as string;
+    });
+
+    for (const referenced of [false, true]) {
+      it.each([
+        [2, 3, 3], // Change token_a_id only, with a valid quote.
+        [1, 4, 1], // Change token_b_id only.
+        [2, 4, 4], // Change both members.
+      ])(`updates pair members to (%i, %i), quote %i (referenced=${referenced})`, async (a, b, quote) => {
+        if (referenced) {
+          await client?.query(
+            `INSERT INTO market.pools
+              (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id,
+               token0_id, token1_id, fee_kind, fee_ppb, tick_spacing)
+             VALUES (1, 1, 'tick', 'contract', 1, decode(repeat('33', 20), 'hex'), $1,
+                     1, 3, 'fixed', 3000000, 60)`,
+            [pair],
+          );
+        }
+        const update = client?.query(
+          'UPDATE market.pairs SET token_a_id = $1, token_b_id = $2, quote_token_id = $3 WHERE pair_id = $4',
+          [a, b, quote, pair],
+        );
+        if (referenced) {
+          await expect(update).rejects.toMatchObject({
+            code: '23514',
+            message: 'cannot change members of a pair referenced by a pool',
+          });
+        } else {
+          await expect(update).resolves.toMatchObject({ rowCount: 1 });
+        }
+      });
+    }
+  });
+
+  it('accepts unchanged members and metadata updates for a referenced pair', async () => {
+    await expect(
+      client?.query(`UPDATE market.pairs SET token_a_id = token_a_id, token_b_id = token_b_id,
+        confidence = 'medium' WHERE pair_id = 1`),
+    ).resolves.toMatchObject({ rowCount: 1 });
+  });
+
   it.each([null, 1])('accepts pool hook %s from its deployment or no hook', async (hook) => {
     await expect(
       client?.query('UPDATE market.pools SET hook_id = $1 WHERE pool_id = 1', [hook]),
