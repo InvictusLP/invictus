@@ -22319,7 +22319,7 @@
             "description": "What the operation does."
           },
           "subjects": {
-            "maxItems": 8,
+            "maxItems": 100,
             "type": "array",
             "items": {
               "type": "object",
@@ -22350,7 +22350,7 @@
               ],
               "description": "What an operation, an alert or a notification is about."
             },
-            "description": "What the operation is about."
+            "description": "What the operation is about: every position, wallet or pool its request names, up to the 100 positions one request may close or claim from."
           },
           "chain": {
             "anyOf": [

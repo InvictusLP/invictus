@@ -7,6 +7,7 @@ import {
   operationPageSchema,
   operationRequestSchema,
   operationReviewSchema,
+  operationSchema,
   signingPlanSchema,
   submitTransactionSchema,
   toSignSchema,
@@ -174,6 +175,12 @@ describe('signing', () => {
     expect(operationRequestSchema.safeParse({ ...create, startPrice: undefined, startPriceUsd: '1' }).success).toBe(
       false,
     );
+  });
+
+  it('names every position a batch acts on, up to the 100 one request may take', () => {
+    const subjects = (count: number) => Array.from({ length: count }, (_, at) => ({ type: 'position', id: `p-${at}` }));
+    expect(operationSchema.safeParse({ ...operation, subjects: subjects(100) }).success).toBe(true);
+    expect(operationSchema.safeParse({ ...operation, subjects: subjects(101) }).success).toBe(false);
   });
 
   it('requires the fee fields for the transaction type, including within a signing plan', () => {

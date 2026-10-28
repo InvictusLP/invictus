@@ -474,7 +474,10 @@ export const operationSchema = /* @__PURE__ */ z
   .object({
     id: publicId.meta({ description: "The operation's id." }),
     kind: z.enum(OPERATION_KINDS).meta({ description: 'What the operation does.' }),
-    subjects: z.array(subjectSchema).max(8).meta({ description: 'What the operation is about.' }),
+    subjects: z.array(subjectSchema).max(100).meta({
+      description:
+        'What the operation is about: every position, wallet or pool its request names, up to the 100 positions one request may close or claim from.',
+    }),
     chain: caip2.nullable().meta({ description: 'The chain it runs on; null for one across chains.' }),
     wallet: walletRef.nullable().meta({ description: 'The wallet that signs.' }),
     status: z.enum(OPERATION_STATUSES).meta({
