@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { createLiveHub } from './handlers/live-hub.ts';
 import { openStream, postMessage } from './handlers/pool-live.ts';
-import { type MockResponse, SCENARIOS } from './handlers/pools.ts';
+import { error, type MockResponse, SCENARIOS } from './handlers/pools.ts';
 import { createMockRuntime } from './runtime.ts';
 
 const epoch = process.env.MOCK_EPOCH ? Number(process.env.MOCK_EPOCH) : undefined;
@@ -55,17 +55,14 @@ const server = createServer(async (request, response) => {
   for await (const chunk of request) {
     text += chunk;
     if (Buffer.byteLength(text) > 16_384) {
-      send(response, {
-        status: 413,
-        body: { error: { code: 'body_too_large', message: 'At most 16 KB per request.' } },
-      });
+      send(response, error(413, 'body_too_large', 'At most 16 KB per request.'));
       return;
     }
   }
   if (url.pathname === '/__mock/scenario' && request.method === 'POST') {
     const scenario = new URLSearchParams(text).get('scenario');
     if (!SCENARIOS.some((value) => value === scenario)) {
-      send(response, { status: 400, body: { error: { code: 'bad_request', message: 'Unknown scenario' } } });
+      send(response, error(400, 'bad_request', 'Unknown scenario'));
       return;
     }
     for (const connection of live.connections.values()) connection.end();
@@ -79,7 +76,7 @@ const server = createServer(async (request, response) => {
   try {
     body = text ? JSON.parse(text) : undefined;
   } catch {
-    send(response, { status: 400, body: { error: { code: 'bad_request', message: 'Invalid JSON body.' } } });
+    send(response, error(400, 'bad_request', 'Invalid JSON body.'));
     return;
   }
   const key = request.headers['idempotency-key'];
@@ -92,10 +89,7 @@ const server = createServer(async (request, response) => {
     if (answer.delayMs) await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
     send(response, answer);
   } catch {
-    send(response, {
-      status: 500,
-      body: { error: { code: 'internal', message: 'The mock could not produce a valid response.' } },
-    });
+    send(response, error(500, 'internal', 'The mock could not produce a valid response.'));
   }
 });
 server.on('close', () => clearInterval(tick));

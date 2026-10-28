@@ -1,12 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { LiveHub } from './live-hub.ts';
+import { error } from './pools.ts';
 
 export { createLiveHub, DROP_EVERY, type LiveHub } from './live-hub.ts';
 /** `GET /v1/live`: holds the response open and writes each message as one event. */
 export const openStream = (hub: LiveHub, request: IncomingMessage, response: ServerResponse) => {
   if (!hub.accepting()) {
-    response.writeHead(503, { 'content-type': 'application/json' });
-    response.end(JSON.stringify({ error: { code: 'unavailable', message: 'The live stream is down.' } }));
+    const answer = error(503, 'unavailable', 'The live stream is down.');
+    response.writeHead(answer.status, answer.headers);
+    response.end(JSON.stringify(answer.body));
     return;
   }
   // The headers go first, so the hello is not held behind them.
