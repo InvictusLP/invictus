@@ -27,8 +27,9 @@ docker compose down -v                             # removes the container and i
 
 ## Rules here
 
-- A migration is never edited once merged: a change is a new migration. Every migration has a working `down`, and the
-  test runs up, down to empty and up again (ADR-0067).
+- A migration is never edited once a deployed database has run it: a change is then a new migration. Until the first
+  deployment no database keeps these migrations, so one on main is still edited in place (owner, 2026-10-28). Every
+  migration has a working `down`, and the test runs up, down to empty and up again (ADR-0067).
 - Never lock a busy table (ADR-0055): add a column without a volatile default, build an index `CONCURRENTLY` in a
   migration of its own, add a constraint `NOT VALID` and validate it in a later one.
 - Hypertables only gain columns: a type change goes through a new column. No foreign key points at a hypertable.
