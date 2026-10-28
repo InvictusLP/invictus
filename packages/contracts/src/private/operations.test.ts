@@ -7,6 +7,7 @@ import {
   operationPageSchema,
   operationRequestSchema,
   operationReviewSchema,
+  operationSchema,
   signingPlanSchema,
   submitTransactionSchema,
   toSignSchema,
@@ -116,6 +117,15 @@ describe('signing', () => {
     updatedAt: 1,
   };
 
+  it('carries a limit order with its side and price, and an order on no other kind', () => {
+    const order = { state: 'resting', filledPercent: '0', side: 'buy', atUsd: '0.95', inputBasis: 'market-cap' };
+    expect(operationSchema.safeParse({ ...operation, kind: 'limit-order', order }).success).toBe(true);
+    expect(operationSchema.safeParse({ ...operation, kind: 'limit-order', order: null }).success).toBe(false);
+    expect(operationSchema.safeParse({ ...operation, order }).success).toBe(false);
+    const { side: _side, ...sideless } = order;
+    expect(operationSchema.safeParse({ ...operation, kind: 'limit-order', order: sideless }).success).toBe(false);
+  });
+
   it('requires the fee fields for the transaction type, including within a signing plan', () => {
     const cases = [
       { type: 0, fees: { gasPrice: '0' }, missing: [{}] },
@@ -161,6 +171,34 @@ describe('signing', () => {
     };
     expect(toSignSchema.parse(evm).sendAfter).toBe(0);
     expect(toSignSchema.safeParse({ ...evm, evmRequest: { ...evm.evmRequest, value: '0.1' } }).success).toBe(false);
+  });
+
+  it('keeps typed-data amounts in base-unit text through nested details and batches', () => {
+    const typedData = {
+      domain: { name: 'Permit2', chainId: 8453, verifyingContract: evmTx.to },
+      types: { PermitDetails: [{ name: 'amount', type: 'uint160' }] },
+      primaryType: 'PermitSingle',
+      message: { details: { token: evmTx.to, amount: '1500000', expiration: 10, nonce: 0 } },
+    };
+    const typedItem = (data: object) => ({
+      ...item({}),
+      format: 'evm-typed-data',
+      typedData: data,
+    });
+    for (const details of [typedData.message.details, [typedData.message.details]]) {
+      const valid = typedItem({ ...typedData, message: { details } });
+      expect(toSignSchema.parse(valid)).toMatchObject({ typedData: valid.typedData });
+      expect(signingPlanSchema.safeParse({ operation, toSign: [valid], signBy: 10 }).success).toBe(true);
+    }
+    for (const amount of [0, 1.5, '1.5', '1e6', '-1', '', null, {}, [], (2n ** 256n).toString()]) {
+      const details = { ...typedData.message.details, amount };
+      for (const nested of [details, [typedData.message.details, details]]) {
+        const invalid = typedItem({ ...typedData, message: { details: nested } });
+        expect(toSignSchema.safeParse(invalid).success).toBe(false);
+        expect(signingPlanSchema.safeParse({ operation, toSign: [invalid], signBy: 10 }).success).toBe(false);
+      }
+    }
+    expect(toSignSchema.safeParse(typedItem({ ...typedData, domain: { chainId: 8453.5 } })).success).toBe(false);
   });
 
   it('takes signed bytes or a sent hash, never both', () => {
