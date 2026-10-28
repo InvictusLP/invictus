@@ -378,10 +378,12 @@ export const rebalanceSpec = (
         ...send.rows,
       ];
     },
-    blocked: () =>
+    blocked: (values) =>
       positions.some((position) => priceOf(position) === null)
         ? 'The price of a position is not known, so its new range cannot be set.'
-        : sending(positions, settings, true).blocked(),
+        : positions.some((position) => swapFor(position, values.width ?? 'settings', settings) === null)
+          ? 'The swap for a position is not valued, so it cannot be rebalanced.'
+          : sending(positions, settings, true).blocked(),
     commit: () => (single ? 'Rebalance' : `Rebalance ${plural(positions.length, 'position')}`),
     progress: () => (single ? `Rebalancing ${pairOf(single)}` : `Rebalancing ${plural(positions.length, 'position')}`),
     done: () => (single ? `Rebalanced ${pairOf(single)}` : `Rebalanced ${plural(positions.length, 'position')}`),
