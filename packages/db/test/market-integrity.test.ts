@@ -6,8 +6,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { createMigrator } from '../src/index.ts';
 import { migrations } from '../src/migrations/index.ts';
 
-const url = process.env.DATABASE_URL;
-if (!url) console.warn('Skipping market integrity tests: DATABASE_URL is unset');
+const url = process.env.TEST_DATABASE_URL;
+if (!url) console.warn('Skipping market integrity tests: TEST_DATABASE_URL is unset');
 
 describe.skipIf(!url)('market integrity', () => {
   const database = `market_integrity_${randomUUID().replaceAll('-', '')}`;
@@ -17,7 +17,7 @@ describe.skipIf(!url)('market integrity', () => {
   let created = false;
 
   beforeAll(async () => {
-    if (!url) throw new Error('DATABASE_URL is required');
+    if (!url) throw new Error('TEST_DATABASE_URL is required');
     // Use an isolated database so migration round trips never remove the caller's data.
     admin = new pg.Client({ connectionString: url });
     await admin.connect();

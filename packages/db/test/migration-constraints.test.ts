@@ -6,8 +6,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { createMigrator } from '../src/index.ts';
 import { asMigrator } from '../src/migrations/as-migrator.ts';
 
-const url = process.env.DATABASE_URL;
-if (!url) console.warn('Skipping database integration tests: DATABASE_URL is unset');
+const url = process.env.TEST_DATABASE_URL;
+if (!url) console.warn('Skipping database integration tests: TEST_DATABASE_URL is unset');
 
 describe.skipIf(!url)('migration constraints', () => {
   const database = `constraints_${randomUUID().replaceAll('-', '')}`;
