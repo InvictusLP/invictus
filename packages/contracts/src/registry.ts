@@ -122,16 +122,16 @@ import {
 import { swapQuoteQuerySchema, swapQuoteSchema, zapQuoteQuerySchema, zapQuoteSchema } from './public/quotes.ts';
 
 /** 409 on confirm: the wallet is held, the review was superseded, or the action is disabled. */
-const confirmConflictSchema = /* @__PURE__ */ z.union([
-  walletBusyProblemSchema,
-  reviewSupersededProblemSchema,
-  problemSchema,
-]);
+const confirmConflictSchema = /* @__PURE__ */ z
+  .union([walletBusyProblemSchema, reviewSupersededProblemSchema, problemSchema])
+  .meta({ description: 'A 409 on confirm: the wallet is held, the review was superseded, or the action is disabled.' });
 /** 409 on a signed step: the sign window passed (a fresh plan), or the review was superseded. */
-const signWindowConflictSchema = /* @__PURE__ */ z.union([signWindowProblemSchema, reviewSupersededProblemSchema]);
+const signWindowConflictSchema = /* @__PURE__ */ z
+  .union([signWindowProblemSchema, reviewSupersededProblemSchema])
+  .meta({ description: 'A 409 on a signed step: the sign window passed, or the review was superseded.' });
 const pageQuerySchema = /* @__PURE__ */ z.object({
   cursor: cursor.optional(),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
+  limit: z.coerce.number().int().min(1).max(50).default(20).meta({ description: 'How many items per page.' }),
 });
 const idPathSchema = /* @__PURE__ */ z.object({ id: operationPathSchema.shape.id });
 
@@ -225,6 +225,16 @@ export const components = {
 const ERROR_STATUSES = [400, 401, 403, 404, 409, 410, 422, 429, 500] as const;
 export type ErrorStatus = (typeof ERROR_STATUSES)[number];
 export const TAGS = ['Market', 'Live', 'Account', 'Wallets', 'Portfolio', 'Rewards', 'Operations', 'Alerts'] as const;
+export const TAG_DESCRIPTIONS: Record<(typeof TAGS)[number], string> = {
+  Market: 'Pools, tokens, quotes and chain status: the same answer for everyone, read from stored data.',
+  Live: 'The live stream of pool and account changes, as Server-Sent Events.',
+  Account: 'Sessions, the signed-in account, consents, step-ups, settings and handles.',
+  Wallets: "The account's wallets, what they hold and what may spend from them.",
+  Portfolio: 'Open positions and the results of the portfolio.',
+  Rewards: 'Points, tiers, referrals, the leaderboard and claims.',
+  Operations: 'Transactions in two phases: a review nothing signs, then one confirmation and the signed steps.',
+  Alerts: 'Alert rules and the inbox their notifications land in.',
+};
 
 export type ContractOperation = {
   operationId: string;
@@ -232,6 +242,8 @@ export type ContractOperation = {
   path: `/v1/${string}`;
   tag: (typeof TAGS)[number];
   summary: string;
+  /** What the operation does, its effects and its notable errors, for a person or an agent choosing it. */
+  description: string;
   /** `session`: the INVICTUS session cookie; `none`: open to anyone. */
   auth: 'none' | 'session';
   /** A write repeated with the same `Idempotency-Key` is one write. */
@@ -249,7 +261,7 @@ const get = (
   operationId: string,
   path: ContractOperation['path'],
   tag: ContractOperation['tag'],
-  summary: string,
+  [summary, description]: readonly [string, string],
   schema: z.ZodType,
   more: Partial<ContractOperation> = {},
 ): ContractOperation => ({
@@ -258,6 +270,7 @@ const get = (
   path,
   tag,
   summary,
+  description,
   auth: tag === 'Market' || tag === 'Live' ? 'none' : 'session',
   idempotent: false,
   request: {},
@@ -269,7 +282,7 @@ const write = (
   operationId: string,
   path: ContractOperation['path'],
   tag: ContractOperation['tag'],
-  summary: string,
+  [summary, description]: readonly [string, string],
   request: ContractOperation['request'],
   response: ContractOperation['response'],
   errors: ContractOperation['errors'] = {},
@@ -279,6 +292,7 @@ const write = (
   path,
   tag,
   summary,
+  description,
   auth: 'session',
   idempotent: method !== 'delete',
   request,
@@ -289,59 +303,201 @@ const poolPath = { path: poolPathParamsSchema };
 const notFound = { 404: p };
 
 export const operations: readonly ContractOperation[] = [
-  get('listPools', '/v1/pools', 'Market', 'The Discover list.', poolPageSchema, {
-    request: { query: poolListQuerySchema },
-  }),
-  get('poolFacets', '/v1/pools/facets', 'Market', 'Stored counts per filter choice.', poolFacetsSchema, {
-    request: { query: poolFacetsQuerySchema },
-  }),
-  get('search', '/v1/search', 'Market', 'Pools by pair symbols or address.', searchResultSchema, {
-    request: { query: searchQuerySchema },
-  }),
-  get('tokenList', '/v1/tokens', 'Market', 'The token registry of one chain.', tokenListSchema, {
-    request: { query: tokenListQuerySchema },
-  }),
-  get('networkStatus', '/v1/network', 'Market', 'Chain prices, gas and provider health.', networkStatusSchema),
-  get('announcements', '/v1/announcements', 'Market', 'Current updates and banners.', announcementsSchema),
-  get('poolPoolDetail', pool, 'Market', 'One pool.', poolDetailSchema, { request: poolPath, errors: notFound }),
-  get('poolCandlePage', `${pool}/candles`, 'Market', 'A page of candles.', candlePageSchema, {
-    request: { ...poolPath, query: candleQuerySchema },
-    errors: notFound,
-  }),
-  get('poolDepth', `${pool}/depth`, 'Market', 'Liquidity by price bin.', depthSchema, {
-    request: poolPath,
-    errors: notFound,
-  }),
-  get('poolPoolAnalytics', `${pool}/analytics`, 'Market', 'Daily fees and volume.', poolAnalyticsSchema, {
-    request: poolPath,
-    errors: notFound,
-  }),
-  get('poolPoolStats', `${pool}/stats`, 'Market', 'Trading by window.', poolStatsSchema, {
-    request: poolPath,
-    errors: notFound,
-  }),
-  get('poolRangeEstimate', `${pool}/range-estimate`, 'Market', 'A range over past data.', rangeEstimateSchema, {
-    request: { ...poolPath, query: rangeEstimateQuerySchema },
-    errors: notFound,
-  }),
-  get('poolZapQuote', `${pool}/zap-quote`, 'Market', 'What a deposit would do now.', zapQuoteSchema, {
-    request: { ...poolPath, query: zapQuoteQuerySchema },
-    errors: notFound,
-  }),
-  get('poolSwapQuote', `${pool}/swap-quote`, 'Market', 'What a swap would do now.', swapQuoteSchema, {
-    request: { ...poolPath, query: swapQuoteQuerySchema },
-    errors: notFound,
-  }),
-  get('liveEvents', '/v1/live', 'Live', 'Server-Sent Events of the subscribed topics.', liveServerMessageSchema, {
-    response: { status: 200, schema: liveServerMessageSchema, stream: 'sse' },
-  }),
+  get(
+    'listPools',
+    '/v1/pools',
+    'Market',
+    [
+      'The Discover list.',
+      'Lists pools with their stored figures over a timeframe, sorted and filtered, a page at a time. Figures the API cannot vouch for are `unavailable`, never zero.',
+    ],
+    poolPageSchema,
+    {
+      request: { query: poolListQuerySchema },
+    },
+  ),
+  get(
+    'getPoolFacets',
+    '/v1/pools/facets',
+    'Market',
+    [
+      'Stored counts per filter choice.',
+      'Counts how many pools each filter choice has on a chain and tab, before any filter. The counts are stored, never counted per request.',
+    ],
+    poolFacetsSchema,
+    {
+      request: { query: poolFacetsQuerySchema },
+    },
+  ),
+  get(
+    'searchPools',
+    '/v1/search',
+    'Market',
+    [
+      'Pools by pair symbols or address.',
+      'Finds pools by pair symbols or a token or pool address. An empty query answers the deepest pools.',
+    ],
+    searchResultSchema,
+    {
+      request: { query: searchQuerySchema },
+    },
+  ),
+  get(
+    'listTokens',
+    '/v1/tokens',
+    'Market',
+    [
+      'The token registry of one chain.',
+      'Lists the trusted token registry of one chain, with why each token is listed.',
+    ],
+    tokenListSchema,
+    {
+      request: { query: tokenListQuerySchema },
+    },
+  ),
+  get(
+    'getNetworkStatus',
+    '/v1/network',
+    'Market',
+    [
+      'Chain prices, gas and provider health.',
+      "Answers, per chain, the native coin's price, what an ordinary swap costs in gas now, and each RPC provider's latency.",
+    ],
+    networkStatusSchema,
+  ),
+  get(
+    'listAnnouncements',
+    '/v1/announcements',
+    'Market',
+    ['Current updates and banners.', 'Answers the release notes and banners that apply now.'],
+    announcementsSchema,
+  ),
+  get(
+    'getPool',
+    pool,
+    'Market',
+    [
+      'One pool.',
+      'Answers one pool by the five parts of its path: its tokens, price, liquidity, checks and which actions can be prepared on it now. An invalid identity is 404, never a guess.',
+    ],
+    poolDetailSchema,
+    { request: poolPath, errors: notFound },
+  ),
+  get(
+    'listPoolCandles',
+    `${pool}/candles`,
+    'Market',
+    [
+      'A page of candles.',
+      'Answers a page of candles of one pool, oldest first, in the quote token or in US dollars. A bucket without trades or data is a gap, never an invented price.',
+    ],
+    candlePageSchema,
+    {
+      request: { ...poolPath, query: candleQuerySchema },
+      errors: notFound,
+    },
+  ),
+  get(
+    'getPoolDepth',
+    `${pool}/depth`,
+    'Market',
+    ['Liquidity by price bin.', "Answers the pool's liquidity in price bins around its current price."],
+    depthSchema,
+    {
+      request: poolPath,
+      errors: notFound,
+    },
+  ),
+  get(
+    'getPoolAnalytics',
+    `${pool}/analytics`,
+    'Market',
+    ['Daily fees and volume.', "Answers the pool's daily fees, volume and liquidity; a day without a value is null."],
+    poolAnalyticsSchema,
+    {
+      request: poolPath,
+      errors: notFound,
+    },
+  ),
+  get(
+    'getPoolStats',
+    `${pool}/stats`,
+    'Market',
+    [
+      'Trading by window.',
+      "Answers the pool's trading summed over each window, shortest first. A window longer than the pool's life is unavailable.",
+    ],
+    poolStatsSchema,
+    {
+      request: poolPath,
+      errors: notFound,
+    },
+  ),
+  get(
+    'estimatePoolRange',
+    `${pool}/range-estimate`,
+    'Market',
+    [
+      'A range over past data.',
+      'Estimates how a price range would have done over a past window. Always an estimate, never a forecast.',
+    ],
+    rangeEstimateSchema,
+    {
+      request: { ...poolPath, query: rangeEstimateQuerySchema },
+      errors: notFound,
+    },
+  ),
+  get(
+    'quoteZap',
+    `${pool}/zap-quote`,
+    'Market',
+    [
+      'What a deposit would do now.',
+      'Quotes what a deposit into the pool would do now: the swap it needs, the least of each token it may receive and what it costs. A quote is never signed; confirming an operation quotes again.',
+    ],
+    zapQuoteSchema,
+    {
+      request: { ...poolPath, query: zapQuoteQuerySchema },
+      errors: notFound,
+    },
+  ),
+  get(
+    'quoteSwap',
+    `${pool}/swap-quote`,
+    'Market',
+    [
+      'What a swap would do now.',
+      'Quotes what a swap would do now across the asked sources, the best taken. A quote is never signed; confirming an operation quotes again.',
+    ],
+    swapQuoteSchema,
+    {
+      request: { ...poolPath, query: swapQuoteQuerySchema },
+      errors: notFound,
+    },
+  ),
+  get(
+    'streamLiveEvents',
+    '/v1/live',
+    'Live',
+    [
+      'Server-Sent Events of the subscribed topics.',
+      'Opens a Server-Sent Events stream. The first event names the connection; each subscribed topic starts with a snapshot and continues with deltas in revision order. A gap in revisions means the client asks for a resync.',
+    ],
+    liveServerMessageSchema,
+    {
+      response: { status: 200, schema: liveServerMessageSchema, stream: 'sse' },
+    },
+  ),
   {
     ...write(
       'post',
       'sendLiveMessage',
       '/v1/live/{connection}',
       'Live',
-      'Subscribe, unsubscribe or resync a topic.',
+      [
+        'Subscribe, unsubscribe or resync a topic.',
+        "Subscribes the connection to a topic, unsubscribes it, or asks a topic's resync. Answers 202 at once; the result arrives on the stream.",
+      ],
       { path: z.object({ connection: liveConnection }), body: liveClientMessageSchema },
       { status: 202, schema: null },
       notFound,
@@ -355,21 +511,44 @@ export const operations: readonly ContractOperation[] = [
       'createSession',
       '/v1/session',
       'Account',
-      'Exchange a verified Privy token for a revocable session cookie.',
+      [
+        'Exchange a verified Privy token for a revocable session cookie.',
+        'Exchanges a Privy access token, verified by the API, for an INVICTUS session in an HttpOnly cookie, and answers the account. 403 when the account may not sign in.',
+      ],
       { body: sessionRequestSchema },
       { status: 201, schema: accountSchema },
       { 403: p },
     ),
     auth: 'none',
   },
-  write('delete', 'deleteSession', '/v1/session', 'Account', 'End this session.', {}, { status: 204, schema: null }),
-  get('readMe', '/v1/me', 'Account', 'The signed-in account.', accountSchema),
+  write(
+    'delete',
+    'deleteSession',
+    '/v1/session',
+    'Account',
+    ['End this session.', 'Ends the session of this request and clears its cookie.'],
+    {},
+    { status: 204, schema: null },
+  ),
+  get(
+    'getMe',
+    '/v1/me',
+    'Account',
+    [
+      'The signed-in account.',
+      'Answers the signed-in account: its wallets, linked logins and the consents still required before the app opens.',
+    ],
+    accountSchema,
+  ),
   write(
     'post',
     'syncIdentities',
     '/v1/me/identities',
     'Account',
-    'Re-read linked login methods from Privy.',
+    [
+      'Re-read linked login methods from Privy.',
+      "Reads the account's linked login methods again from Privy after a link or unlink, and answers the account.",
+    ],
     { body: identitiesRequestSchema },
     { status: 200, schema: accountSchema },
   ),
@@ -378,19 +557,29 @@ export const operations: readonly ContractOperation[] = [
     'acceptConsent',
     '/v1/me/consents',
     'Account',
-    'Accept one version of a consent text.',
+    [
+      'Accept one version of a consent text.',
+      'Records the acceptance of one version of a consent text, and answers the account.',
+    ],
     { body: consentRequestSchema },
     { status: 200, schema: accountSchema },
   ),
-  get('listSessions', '/v1/me/sessions', 'Account', 'Logged-in devices.', sessionPageSchema, {
-    request: { query: pageQuerySchema },
-  }),
+  get(
+    'listSessions',
+    '/v1/me/sessions',
+    'Account',
+    ['Logged-in devices.', "Lists the account's signed-in devices, the current one marked."],
+    sessionPageSchema,
+    {
+      request: { query: pageQuerySchema },
+    },
+  ),
   write(
     'delete',
     'endOtherSessions',
     '/v1/me/sessions',
     'Account',
-    'End every other session.',
+    ['End every other session.', 'Ends every session of the account but this one.'],
     {},
     {
       status: 204,
@@ -402,7 +591,7 @@ export const operations: readonly ContractOperation[] = [
     'revokeSession',
     '/v1/me/sessions/{id}',
     'Account',
-    'End one session.',
+    ['End one session.', 'Ends one session of the account by its id.'],
     { path: idPathSchema },
     { status: 204, schema: null },
     notFound,
@@ -412,7 +601,10 @@ export const operations: readonly ContractOperation[] = [
     'startStepUp',
     '/v1/me/step-up',
     'Account',
-    'A one-time challenge bound to an action.',
+    [
+      'A one-time challenge bound to an action.',
+      'Starts a step-up: a one-time challenge of 60 seconds bound to one action, such as sending funds out or exporting a key.',
+    ],
     { body: stepUpRequestSchema },
     { status: 200, schema: stepUpChallengeSchema },
     { 403: p },
@@ -422,43 +614,86 @@ export const operations: readonly ContractOperation[] = [
     'finishStepUp',
     '/v1/me/step-up/{id}',
     'Account',
-    'Answer a challenge for a single-use proof.',
+    [
+      'Answer a challenge for a single-use proof.',
+      'Answers a step-up challenge with a signature of an embedded wallet, and answers a proof usable once. An expired challenge is 410.',
+    ],
     { path: idPathSchema, body: stepUpAnswerSchema },
     { status: 200, schema: stepUpGrantSchema },
     { 403: p, 404: p, 410: p },
   ),
-  get('readSettings', '/v1/me/settings', 'Account', 'Settings with defaults and bounds.', settingsDocumentSchema),
-  write(
-    'patch',
-    'patchSettings',
+  get(
+    'getSettings',
     '/v1/me/settings',
     'Account',
-    'Change settings by revision.',
+    ['Settings with defaults and bounds.', "Answers the account's settings with their defaults, bounds and revision."],
+    settingsDocumentSchema,
+  ),
+  write(
+    'patch',
+    'updateSettings',
+    '/v1/me/settings',
+    'Account',
+    [
+      'Change settings by revision.',
+      'Changes some settings; null resets a field to its default. The revision must be the current one, or the answer is 409 `stale_revision`.',
+    ],
     { body: settingsChangeSchema },
     { status: 200, schema: settingsDocumentSchema },
     { 409: p },
   ),
-  get('profile', '/v1/me/profile', 'Account', 'The username.', profileSchema),
-  get('checkHandle', '/v1/me/handles/check', 'Account', 'What a claim would meet now.', handleCheckSchema, {
-    request: { query: handleCheckQuerySchema },
-  }),
+  get(
+    'getProfile',
+    '/v1/me/profile',
+    'Account',
+    ['The username.', "Answers the account's username and when it can next be changed."],
+    profileSchema,
+  ),
+  get(
+    'checkHandle',
+    '/v1/me/handles/check',
+    'Account',
+    [
+      'What a claim would meet now.',
+      'Says whether a username or referral code could be claimed now. It holds nothing back for the caller.',
+    ],
+    handleCheckSchema,
+    {
+      request: { query: handleCheckQuerySchema },
+    },
+  ),
   write(
     'post',
     'claimUsername',
     '/v1/me/profile/username',
     'Account',
-    'Claim a username, first come, first served.',
+    [
+      'Claim a username, first come, first served.',
+      'Claims a username, first come, first served: 409 `taken`, `reserved` or `change_cooldown` when it cannot be.',
+    ],
     { body: usernameRequestSchema },
     { status: 200, schema: profileSchema },
     { 409: p },
   ),
-  get('wallets', '/v1/me/wallets', 'Wallets', 'The wallets and what each holds.', walletListSchema),
+  get(
+    'listWallets',
+    '/v1/me/wallets',
+    'Wallets',
+    [
+      'The wallets and what each holds.',
+      "Lists the account's wallets and the registry tokens each holds, with what is held for operations in flight.",
+    ],
+    walletListSchema,
+  ),
   write(
     'post',
     'createWallet',
     '/v1/me/wallets',
     'Wallets',
-    'Register a wallet made or imported through Privy.',
+    [
+      'Register a wallet made or imported through Privy.',
+      "Registers a wallet made or imported through Privy in the browser, after the API checks it belongs to the session's user. An import needs a step-up; at most five per family.",
+    ],
     { body: walletCreateSchema },
     { status: 201, schema: accountWalletSchema },
     { 403: p, 409: p },
@@ -468,7 +703,7 @@ export const operations: readonly ContractOperation[] = [
     'renameWallet',
     '/v1/me/wallets/{id}',
     'Wallets',
-    'Rename a wallet.',
+    ['Rename a wallet.', 'Renames a wallet of the account.'],
     { path: walletPathSchema, body: walletRenameSchema },
     { status: 200, schema: accountWalletSchema },
     notFound,
@@ -478,84 +713,161 @@ export const operations: readonly ContractOperation[] = [
     'removeWallet',
     '/v1/me/wallets/{id}',
     'Wallets',
-    'Stop showing a wallet; its history stays.',
+    [
+      'Stop showing a wallet; its history stays.',
+      'Stops showing a wallet; its history stays. A wallet held by an operation in flight is 409 `wallet_busy`.',
+    ],
     { path: walletPathSchema },
     { status: 204, schema: null },
     { 404: p, 409: walletBusyProblemSchema },
   ),
-  get('listApprovals', '/v1/me/wallets/{id}/approvals', 'Wallets', 'What may spend this wallet.', approvalPageSchema, {
-    request: { path: walletPathSchema, query: approvalQuerySchema },
-    errors: notFound,
-  }),
-  get('positions', '/v1/me/positions', 'Portfolio', 'The open positions.', positionListSchema),
   get(
-    'positionReplay',
+    'listApprovals',
+    '/v1/me/wallets/{id}/approvals',
+    'Wallets',
+    [
+      'What may spend this wallet.',
+      "Lists what may spend the wallet's tokens: allowances, Permit2 sub-allowances and SPL delegates, the largest value at risk first.",
+    ],
+    approvalPageSchema,
+    {
+      request: { path: walletPathSchema, query: approvalQuerySchema },
+      errors: notFound,
+    },
+  ),
+  get(
+    'listPositions',
+    '/v1/me/positions',
+    'Portfolio',
+    [
+      'The open positions.',
+      "Lists the account's open positions, the largest deposit first, with their range, value and unclaimed fees.",
+    ],
+    positionListSchema,
+  ),
+  get(
+    'getPositionReplay',
     '/v1/me/positions/{id}/replay',
     'Portfolio',
-    'A closed position replayed.',
+    [
+      'A closed position replayed.',
+      "Replays a closed position: its pool's price around the time it was open and its net result at each candle.",
+    ],
     positionReplaySchema,
     {
       request: { path: positionPathSchema },
       errors: notFound,
     },
   ),
-  get('portfolioSummary', '/v1/me/portfolio/summary', 'Portfolio', 'The portfolio summary.', portfolioSummarySchema, {
-    request: { query: portfolioQuerySchema },
-  }),
   get(
-    'portfolioPerformance',
+    'getPortfolioSummary',
+    '/v1/me/portfolio/summary',
+    'Portfolio',
+    [
+      'The portfolio summary.',
+      'Answers the portfolio summary for a chain and period: value, active liquidity, results, unclaimed fees, allocation and health.',
+    ],
+    portfolioSummarySchema,
+    {
+      request: { query: portfolioQuerySchema },
+    },
+  ),
+  get(
+    'getPortfolioPerformance',
     '/v1/me/portfolio/performance',
     'Portfolio',
-    'Results of the period.',
+    [
+      'Results of the period.',
+      'Answers the results of a period: net result, return, fees, volume, win rate, results by day, and the best and worst day.',
+    ],
     portfolioPerformanceSchema,
     { request: { query: portfolioQuerySchema } },
   ),
   get(
-    'portfolioHistory',
+    'listPortfolioHistory',
     '/v1/me/portfolio/history',
     'Portfolio',
-    'A further page of results.',
+    [
+      'A further page of results.',
+      'Answers a further page of closed results, after the first page of the performance.',
+    ],
     portfolioHistoryPageSchema,
     {
       request: { query: portfolioHistoryQuerySchema },
     },
   ),
   get(
-    'portfolioCalendar',
+    'getPortfolioCalendar',
     '/v1/me/portfolio/calendar',
     'Portfolio',
-    'Results by day of a month.',
+    ['Results by day of a month.', 'Answers the results by UTC day of one month.'],
     portfolioCalendarSchema,
     {
       request: { query: portfolioQuerySchema },
     },
   ),
-  get('rewards', '/v1/me/rewards', 'Rewards', 'The rewards summary.', rewardsSchema),
-  get('referred', '/v1/me/rewards/referred', 'Rewards', 'Referred users.', referredPageSchema, {
-    request: { query: cursorQuerySchema },
-  }),
-  get('claims', '/v1/me/rewards/claims', 'Rewards', 'Claims, newest first.', claimPageSchema, {
-    request: { query: cursorQuerySchema },
-  }),
+  get(
+    'getRewards',
+    '/v1/me/rewards',
+    'Rewards',
+    [
+      'The rewards summary.',
+      "Answers the account's points, tiers, referral earnings, quests and what is claimable; every rate and threshold is the stored setting, sent in the answer.",
+    ],
+    rewardsSchema,
+  ),
+  get(
+    'listReferred',
+    '/v1/me/rewards/referred',
+    'Rewards',
+    ['Referred users.', 'Lists the users the account referred, newest first, masked.'],
+    referredPageSchema,
+    {
+      request: { query: cursorQuerySchema },
+    },
+  ),
+  get(
+    'listClaims',
+    '/v1/me/rewards/claims',
+    'Rewards',
+    ['Claims, newest first.', "Lists the account's reward claims, newest first, with their payout state."],
+    claimPageSchema,
+    {
+      request: { query: cursorQuerySchema },
+    },
+  ),
   write(
     'post',
     'createClaim',
     '/v1/me/rewards/claims',
     'Rewards',
-    'Claim the whole claimable amount.',
+    [
+      'Claim the whole claimable amount.',
+      'Claims the whole claimable amount, paid on the asked chain. 409 when it cannot be claimed now.',
+    ],
     { body: claimRequestSchema },
     { status: 201, schema: claimSchema },
     { 409: p },
   ),
-  get('leaderboard', '/v1/me/rewards/leaderboard', 'Rewards', 'The stored ranking.', leaderboardPageSchema, {
-    request: { query: cursorQuerySchema },
-  }),
+  get(
+    'listLeaderboard',
+    '/v1/me/rewards/leaderboard',
+    'Rewards',
+    ['The stored ranking.', "Answers a page of the stored ranking by pseudonymous id, with the account's own place."],
+    leaderboardPageSchema,
+    {
+      request: { query: cursorQuerySchema },
+    },
+  ),
   write(
     'post',
     'claimReferralCode',
     '/v1/me/rewards/code',
     'Rewards',
-    'Claim a referral code, first come, first served.',
+    [
+      'Claim a referral code, first come, first served.',
+      'Claims a referral code, first come, first served: 409 `taken`, `reserved` or `change_cooldown` when it cannot be.',
+    ],
     { body: referralCodeRequestSchema },
     { status: 200, schema: referralCodeClaimSchema },
     { 409: p },
@@ -565,24 +877,47 @@ export const operations: readonly ContractOperation[] = [
     'submitOperation',
     '/v1/operations',
     'Operations',
-    'Build, simulate and review an operation. Nothing is signable yet.',
+    [
+      'Build, simulate and review an operation. Nothing is signable yet.',
+      'Builds, decodes, validates and simulates an operation and answers its review. Nothing is signable yet: `confirmOperation` is the one confirmation.',
+    ],
     { body: operationRequestSchema },
     { status: 202, schema: operationSchema },
     { 403: p, 409: p, 422: p },
   ),
-  get('listOperations', '/v1/operations', 'Operations', 'Operations, newest first.', operationPageSchema, {
-    request: { query: operationListQuerySchema },
-  }),
-  get('readOperation', '/v1/operations/{id}', 'Operations', 'One operation; polled while open.', operationSchema, {
-    request: { path: operationPathSchema },
-    errors: notFound,
-  }),
+  get(
+    'listOperations',
+    '/v1/operations',
+    'Operations',
+    [
+      'Operations, newest first.',
+      "Lists the account's operations, newest first, by kind, subject, or open or final status.",
+    ],
+    operationPageSchema,
+    {
+      request: { query: operationListQuerySchema },
+    },
+  ),
+  get(
+    'getOperation',
+    '/v1/operations/{id}',
+    'Operations',
+    [
+      'One operation; polled while open.',
+      'Answers one operation with its steps and their attempts; polled while it is open.',
+    ],
+    operationSchema,
+    {
+      request: { path: operationPathSchema },
+      errors: notFound,
+    },
+  ),
   write(
     'delete',
     'abandonOperation',
     '/v1/operations/{id}',
     'Operations',
-    'Close a review that was never signed.',
+    ['Close a review that was never signed.', 'Ends a review that was never signed. 409 once a step was signed.'],
     { path: operationPathSchema },
     { status: 204, schema: null },
     { 404: p, 409: p },
@@ -592,7 +927,10 @@ export const operations: readonly ContractOperation[] = [
     'confirmOperation',
     '/v1/operations/{id}/confirm',
     'Operations',
-    'The one confirmation: rebuild, simulate, lock the wallet, answer what to sign by when.',
+    [
+      'The one confirmation: rebuild, hold the wallet, answer what to sign by when.',
+      "The user's one confirmation: rebuilds and simulates within the reviewed bounds, holds the wallet, and answers what to sign and by when. A fresh build outside the bounds is 409 `review_superseded` with the new review; a blocked review is 422.",
+    ],
     { path: operationPathSchema, body: confirmRequestSchema },
     { status: 200, schema: signingPlanSchema },
     { 403: p, 404: p, 409: confirmConflictSchema, 410: p, 422: p },
@@ -602,7 +940,10 @@ export const operations: readonly ContractOperation[] = [
     'submitTransaction',
     '/v1/operations/{id}/transactions/{index}',
     'Operations',
-    'Hand over one signed step, or the hash a linked wallet sent.',
+    [
+      'Hand over one signed step, or the hash a linked wallet sent.',
+      'Hands over the signed bytes of one step, or the hash a linked wallet sent. Repeating the same bytes is one submission; past `signBy` the answer is 409 `sign_window_passed` with a fresh plan.',
+    ],
     { path: transactionPathSchema, body: submitTransactionSchema },
     { status: 202, schema: operationSchema },
     { 404: p, 409: signWindowConflictSchema, 422: p },
@@ -612,20 +953,30 @@ export const operations: readonly ContractOperation[] = [
     'replaceTransaction',
     '/v1/operations/{id}/attempts',
     'Operations',
-    'Speed up or cancel a stuck step with the same nonce.',
+    [
+      'Speed up or cancel a stuck step with the same nonce.',
+      'Speeds up or cancels a stuck step with a new attempt at the same nonce, and answers a one-item plan to sign.',
+    ],
     { path: operationPathSchema, body: attemptRequestSchema },
     { status: 200, schema: signingPlanSchema },
     { 404: p, 409: p },
   ),
-  get('listAlertRules', '/v1/me/alerts', 'Alerts', 'The alert rules.', alertRulePageSchema, {
-    request: { query: alertRuleQuerySchema },
-  }),
+  get(
+    'listAlertRules',
+    '/v1/me/alerts',
+    'Alerts',
+    ['The alert rules.', "Lists the account's alert rules."],
+    alertRulePageSchema,
+    {
+      request: { query: alertRuleQuerySchema },
+    },
+  ),
   write(
     'post',
     'createAlertRule',
     '/v1/me/alerts',
     'Alerts',
-    'Create an alert rule.',
+    ['Create an alert rule.', 'Creates an alert rule of one kind; the API checks the fields that kind needs.'],
     { body: alertRuleInputSchema },
     { status: 201, schema: alertRuleSchema },
     { 409: p },
@@ -635,7 +986,10 @@ export const operations: readonly ContractOperation[] = [
     'updateAlertRule',
     '/v1/me/alerts/{id}',
     'Alerts',
-    'Change an alert rule by revision.',
+    [
+      'Change an alert rule by revision.',
+      'Changes an alert rule; the revision must be the current one, or the answer is 409 `stale_revision`.',
+    ],
     { path: idPathSchema, body: alertRuleUpdateSchema },
     { status: 200, schema: alertRuleSchema },
     { 404: p, 409: p },
@@ -645,20 +999,27 @@ export const operations: readonly ContractOperation[] = [
     'deleteAlertRule',
     '/v1/me/alerts/{id}',
     'Alerts',
-    'Delete an alert rule; its notifications stay.',
+    ['Delete an alert rule; its notifications stay.', 'Deletes an alert rule; its notifications stay.'],
     { path: idPathSchema },
     { status: 204, schema: null },
     notFound,
   ),
-  get('listInbox', '/v1/me/inbox', 'Alerts', 'Notifications, newest first.', inboxPageSchema, {
-    request: { query: inboxQuerySchema },
-  }),
+  get(
+    'listInbox',
+    '/v1/me/inbox',
+    'Alerts',
+    ['Notifications, newest first.', "Lists the account's notifications, newest first."],
+    inboxPageSchema,
+    {
+      request: { query: inboxQuerySchema },
+    },
+  ),
   write(
     'patch',
     'markInboxRead',
     '/v1/me/inbox',
     'Alerts',
-    'Mark notifications read.',
+    ['Mark notifications read.', 'Marks some notifications read, or all of them, and answers the unread count.'],
     { body: inboxReadSchema },
     { status: 200, schema: inboxUnreadSchema },
   ),

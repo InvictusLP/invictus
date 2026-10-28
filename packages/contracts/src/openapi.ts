@@ -1,10 +1,18 @@
 // Builds the OpenAPI 3.1 document from the operation registry. Pure and deterministic: the same registry gives the
 // same document, so `scripts/generate-openapi.ts --check` can compare it with the committed file.
 import { z } from 'zod';
-import { type ContractOperation, components, type ErrorStatus, operations, TAGS } from './registry.ts';
+import {
+  type ContractOperation,
+  components,
+  type ErrorStatus,
+  operations,
+  TAG_DESCRIPTIONS,
+  TAGS,
+} from './registry.ts';
 
 type Json = Record<string, unknown>;
 const COMPONENTS = '#/components/schemas/';
+const INLINE = '__inline';
 const ERROR_DESCRIPTIONS: Record<ErrorStatus, string> = {
   400: 'Invalid input; `errors` names the fields.',
   401: 'No session, or it ended.',
@@ -24,34 +32,56 @@ export function buildOpenApi(): Json {
     registry.add(schema, { id: name });
     names.set(schema, name);
   }
+  // Path and query objects are written inline. They are converted with the components in one registry, so their
+  // named parts become references and every description is kept (a `metadata` registry would replace the global one).
+  const inline = new Map<z.ZodType, string>();
+  for (const { request, response, errors } of operations)
+    for (const schema of [request.path, request.query, request.body, response.schema, ...Object.values(errors ?? {})])
+      if (schema && !names.has(schema) && !inline.has(schema)) {
+        inline.set(schema, `${INLINE}${inline.size}`);
+        registry.add(schema, { id: `${INLINE}${inline.size - 1}` });
+      }
   const options = { target: 'draft-2020-12', io: 'input' } as const;
-  const named = z.toJSONSchema(registry, { ...options, uri: (id) => `${COMPONENTS}${id}` }).schemas;
-  const schemas = Object.fromEntries(
-    Object.entries(named).map(([name, { $schema: _, $id: __, ...schema }]) => [name, schema]),
-  );
+  const converted = z.toJSONSchema(registry, { ...options, uri: (id) => `${COMPONENTS}${id}` }).schemas;
+  const strip = ({ $schema: _, $id: __, ...schema }: Json): Json => schema;
+  const stripped = Object.fromEntries(Object.entries(converted).map(([id, schema]) => [id, strip(schema)]));
+  if (JSON.stringify(stripped).includes(`"${COMPONENTS}${INLINE}`))
+    throw new Error('An inline schema is shared: add it to components');
+  const schemas = Object.fromEntries(Object.entries(stripped).filter(([id]) => !id.startsWith(INLINE)));
 
   /** A named schema by reference; any other written inline, its named parts by reference. */
   const schemaOf = (schema: z.ZodType): Json => {
     const name = names.get(schema);
     if (name) return { $ref: `${COMPONENTS}${name}` };
-    const { $schema: _, $defs, ...inline } = z.toJSONSchema(schema, { ...options, metadata: registry });
-    for (const id of Object.keys($defs ?? {}))
-      if (!(id in schemas)) throw new Error(`Unnamed shared schema ${id}: add it to components`);
-    return JSON.parse(JSON.stringify(inline).replaceAll('"#/$defs/', `"${COMPONENTS}`)) as Json;
+    const id = inline.get(schema);
+    const json = id ? stripped[id] : undefined;
+    if (!json) throw new Error('A schema outside the registry: add it to an operation or to components');
+    return json;
   };
   const parameters = (schema: z.ZodObject | undefined, location: 'path' | 'query') => {
     if (!schema) return [];
     const json = schemaOf(schema) as { properties?: Record<string, Json>; required?: string[] };
-    return Object.entries(json.properties ?? {}).map(([name, property]) => ({
+    // OpenAPI reads a parameter's description from the parameter, not from its schema.
+    return Object.entries(json.properties ?? {}).map(([name, { description, ...property }]) => ({
       name,
       in: location,
+      ...(description ? { description } : {}),
       required: location === 'path' || (json.required ?? []).includes(name),
       schema: property,
     }));
   };
   const problem = (status: ErrorStatus, schema: z.ZodType) => ({
     description: ERROR_DESCRIPTIONS[status],
-    ...(status === 429 ? { headers: { 'Retry-After': { schema: { type: 'integer', minimum: 1 } } } } : {}),
+    ...(status === 429
+      ? {
+          headers: {
+            'Retry-After': {
+              description: 'Seconds to wait before asking again (RFC 9110).',
+              schema: { type: 'integer', minimum: 1 },
+            },
+          },
+        }
+      : {}),
     content: { 'application/problem+json': { schema: schemaOf(schema) } },
   });
   const success = ({ schema, stream }: ContractOperation['response']) => {
@@ -87,6 +117,9 @@ export function buildOpenApi(): Json {
             name: 'Idempotency-Key',
             in: 'header',
             required: true,
+            description:
+              'A key the client makes per intended write; a repeat with the same key and body is answered as the ' +
+              'first, never applied twice.',
             schema: { type: 'string', minLength: 1, maxLength: 200 },
           },
         ]
@@ -97,6 +130,7 @@ export function buildOpenApi(): Json {
       operationId: operation.operationId,
       tags: [operation.tag],
       summary: operation.summary,
+      description: operation.description,
       security: operation.auth === 'session' ? [{ session: [] }] : [],
       parameters: [...parameters(request.path, 'path'), ...parameters(request.query, 'query'), ...header],
       ...(request.body
@@ -116,7 +150,7 @@ export function buildOpenApi(): Json {
         'units with the token decimals; prices, USD and percents are decimal text; a value carries its state ' +
         '(exact, stale, provisional, disputed, unavailable). Errors are RFC 9457 problem details.',
     },
-    tags: TAGS.map((name) => ({ name })),
+    tags: TAGS.map((name) => ({ name, description: TAG_DESCRIPTIONS[name] })),
     paths,
     components: {
       schemas,

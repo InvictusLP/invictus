@@ -115,4 +115,49 @@ describe('identities and problems', () => {
       expect(walletBusyProblemSchema.safeParse({ ...problem, status }).success).toBe(false);
     }
   });
+
+  it('accepts absolute and relative URI references for a problem instance', () => {
+    const problem = { type: 'about:blank', title: 'Too many requests', status: 429, code: 'rate_limited' };
+    for (const instance of [
+      undefined,
+      '',
+      'https://example.com/problems/123',
+      'urn:problem:123',
+      '/problems/123',
+      'problems/123',
+      '../problems/123',
+      '//example.com/problems/123',
+      '?request=123',
+      '#request-123',
+      '/problems/request%20123?detail=a/b?c#occurrence',
+      'https://user:pass@[::1]:443/problems/123',
+      'http://[::ffff:192.0.2.1]/123',
+      'http://[v1.example:address]/123',
+    ]) {
+      expect(problemSchema.safeParse({ ...problem, instance }).success, String(instance)).toBe(true);
+    }
+  });
+
+  it('rejects invalid URI references for a problem instance', () => {
+    const problem = { type: 'about:blank', title: 'Too many requests', status: 429, code: 'rate_limited' };
+    for (const instance of [
+      'not a uri reference',
+      '/problems/123\n',
+      '/problems/\t123',
+      '/problems/\\123',
+      '/problems/%',
+      '/problems/%GG',
+      '/problems/[123]',
+      '/problems/é',
+      '1invalid:scheme',
+      'https://example.com:port/123',
+      'http://[invalid]/123',
+      'http://[1:2:3]/123',
+      'http://[::ffff:192.0.2.999]/123',
+      '/problems/123#one#two',
+      `/${'x'.repeat(200)}`,
+    ]) {
+      expect(problemSchema.safeParse({ ...problem, instance }).success, instance).toBe(false);
+    }
+  });
 });
