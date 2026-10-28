@@ -46,6 +46,7 @@ const NOT_IN_MOCK = new Set<string>([
 // A query each read needs to be answered at all; the rest take their defaults.
 const QUERY: Record<string, string> = {
   listTokens: 'chain=eip155:1',
+  listPoolCandles: 'interval=1h',
   checkHandle: 'kind=username&value=satoshi',
   estimatePoolRange: 'low=0.5&high=2',
   quoteZap: 'amountQuote=1000000&range=full',
@@ -67,9 +68,11 @@ function pathOf(operation: ContractOperation) {
     .replace('{deployment}', deployment)
     .replace('{poolKey}', poolKey.value);
   if (!filled.includes('{id}')) return filled;
-  // Only the replay reads an id here: the first position of the list, in either shape until positions move.
-  const list = runtime.request('/v1/me/positions').body as { items?: { id: string }[]; positions?: { id: string }[] };
-  const id = (list.items ?? list.positions ?? [])[0]?.id;
+  // Only the replay reads an id here: a closed position from the history.
+  const history = runtime.request('/v1/me/portfolio/history?group=position').body as {
+    rows: { subject: { id: string } }[];
+  };
+  const id = history.rows[0]?.subject.id;
   if (!id) throw new Error(`no id to read ${operation.operationId} with`);
   return filled.replace('{id}', id);
 }
@@ -94,9 +97,8 @@ describe('mock answers against the contract', () => {
     (operation) => {
       const query = QUERY[operation.operationId];
       const answer = runtime.request(query ? `${pathOf(operation)}?${query}` : pathOf(operation));
-      const matches =
-        answer.status === operation.response.status && operation.response.schema?.safeParse(answer.body).success;
-      expect(matches).toBe(false);
+      expect(answer.status).toBe(operation.response.status);
+      expect(operation.response.schema?.safeParse(answer.body).success).toBe(false);
     },
   );
 
