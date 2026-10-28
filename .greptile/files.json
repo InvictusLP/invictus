@@ -1,0 +1,16 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "description": "Repository rules, commands and the workspace map; the rules section binds every change."
+    },
+    {
+      "path": ".dependency-cruiser.cjs",
+      "description": "Which app or package may import which (ADR-0174)."
+    },
+    {
+      "path": "commitlint.config.mjs",
+      "description": "Commit and pull request title format: type(scope): outcome, the scope an app or package, deps or ci."
+    }
+  ]
+}

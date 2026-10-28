@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews every pull request against AGENTS.md; Biome, markdownlint and CI cover style and format.
+language: en-US
+reviews:
+  profile: chill
+  high_level_summary: true
+  review_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+    # Stacked pull requests target their parent branch, not main.
+    base_branches: ['.*']
+    ignore_usernames: ['dependabot[bot]']
+  path_filters:
+    - '!pnpm-lock.yaml'
+    - '!packages/contracts/openapi.json'
+  path_instructions:
+    - path: '**'
+      instructions: >-
+        Review against AGENTS.md and the nearest AGENTS.md of each file; the rules section binds. Flag an invented
+        value (a placeholder zero standing in for missing data), a JavaScript number, float, real, double or money type
+        used for an amount, price, USD or percent, signing without the user's confirmation, a failed check turned into
+        a pass, a browser call to an RPC or third party, and deletion of user data outside an erasure request. Do not
+        comment on formatting or import order.
+    - path: 'packages/db/**'
+      instructions: >-
+        One schema per domain. Columns are named by type: _at timestamptz, _on date, _usd numeric, kind rather than
+        type. Every foreign key has an index except on small reference tables. A value the contract carries is spelled
+        as the contract spells it.
+    - path: 'packages/contracts/**'
+      instructions: >-
+        Operation ids start with a verb and a read never uses a write verb. Every operation, tag, parameter, named
+        schema and request field is described from its source. Errors are RFC 9457 problem details. openapi.json is
+        generated, never edited by hand.
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns: ['**/AGENTS.md']
+chat:
+  auto_reply: true
