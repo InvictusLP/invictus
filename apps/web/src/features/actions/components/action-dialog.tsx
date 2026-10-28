@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input';
 import { PanelLabel } from '@/components/ui/panel';
 import { RadioList } from '@/components/ui/radio-list';
 import { StatusPill } from '@/components/ui/status-pill';
-import type { OperationDetail, OperationKind } from '@/internal/schemas/private';
+import type { DraftOperationRequest } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { useOperation, useSendOperation } from '../hooks/use-operations';
 import { phaseOf } from '../model/operations';
@@ -91,15 +91,10 @@ export type ActionSpec = {
   /** What changes on screen once it went through, when something does. */
   onConfirmed?: (values: Values) => void;
   /**
-   * What is sent (`POST /v1/operations`): its kind, what it acts on and the chain, by the values chosen, and what it
-   * moves for the history when the action knows it.
+   * What is sent (`POST /v1/operations`): its kind, what it acts on and the chain, by the values chosen, and a limit
+   * order's side and price. What it moved is the server's to say, from the decoded transaction.
    */
-  operation: (values: Values) => {
-    kind: OperationKind;
-    subjects: readonly string[];
-    chain: string | null;
-    detail?: OperationDetail;
-  };
+  operation: (values: Values) => Omit<DraftOperationRequest, 'summary'>;
 };
 
 /**
@@ -109,12 +104,8 @@ export type ActionSpec = {
 export function useSendSpec() {
   const send = useSendOperation();
   return (spec: ActionSpec, values: Values = spec.initial ?? {}) => {
-    const { kind, subjects, chain, detail } = spec.operation(values);
     return send({
-      kind,
-      subjects: [...subjects],
-      chain,
-      ...(detail ? { detail } : {}),
+      ...spec.operation(values),
       summary: (spec.summary ?? spec.commit)(values).slice(0, 200),
       progress: spec.progress(values),
       done: spec.done(values),
@@ -360,9 +351,10 @@ export function ActionContent({
               <dt className="text-fg-soft">Status</dt>
               <dd>
                 <span className="flex items-center gap-2">
-                  {operation.data && operation.data.status === 'confirmed' ? (
+                  {operation.data?.status === 'confirmed' && operation.data.confirmations !== null ? (
                     <span className="num text-fg-dim text-meta">
-                      {operation.data.confirmations} of {operation.data.required}
+                      {operation.data.confirmations}{' '}
+                      {operation.data.confirmations === 1 ? 'confirmation' : 'confirmations'}
                     </span>
                   ) : null}
                   <StatusPill tone={step === 'Confirmed' ? 'pos' : failed ? 'neg' : 'neutral'} live={busy}>

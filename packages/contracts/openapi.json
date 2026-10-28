@@ -21960,11 +21960,31 @@
                   },
                   "filledPercent": {
                     "$ref": "#/components/schemas/Decimal"
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": [
+                      "buy",
+                      "sell"
+                    ]
+                  },
+                  "atUsd": {
+                    "$ref": "#/components/schemas/Decimal"
+                  },
+                  "inputBasis": {
+                    "type": "string",
+                    "enum": [
+                      "price",
+                      "market-cap"
+                    ]
                   }
                 },
                 "required": [
                   "state",
-                  "filledPercent"
+                  "filledPercent",
+                  "side",
+                  "atUsd",
+                  "inputBasis"
                 ]
               },
               {

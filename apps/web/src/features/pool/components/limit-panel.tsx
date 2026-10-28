@@ -15,7 +15,7 @@ import { usePreferences } from '@/providers/preferences';
 import { useBalances } from '../hooks/use-balances';
 import { amountText } from '../model/deposit';
 import { limitAmounts } from '../model/limit';
-import { poolKeyOf } from '../model/listed';
+import { poolSubject } from '../model/listed';
 import { AmountRow, CHIP, decimalText, FIELD, FIELD_INPUT, FieldFoot, FieldHead, TokenBadge } from './deposit-fields';
 
 type Side = 'buy' | 'sell';
@@ -62,7 +62,7 @@ export function LimitPanel({
   const preferences = usePreferences();
   const auth = useAuth();
   const sendSpec = useSendSpec();
-  const sending = useBusy(poolKeyOf(identity), 'limit-order');
+  const sending = useBusy(poolSubject(identity), 'limit-order');
   const { pool } = detail;
   const balances = useBalances(pool.identity.chain);
   const [side, setSide] = useState<Side>('buy');
@@ -122,13 +122,10 @@ export function LimitPanel({
       done: () => `${verb} order placed at ${where}`,
       operation: () => ({
         kind: 'limit-order',
-        subjects: [poolKeyOf(identity)],
+        subjects: [poolSubject(identity)],
         chain: pool.identity.chain,
-        detail: {
-          amounts: [{ symbol: pays.symbol, amount }],
-          valueUsd,
-          order: { side, target, atUsd: at },
-        },
+        // The stored target is a price: a market cap typed is sent as the price it means (GAP-028).
+        order: { side, atUsd: fillPrice, inputBasis: target },
       }),
     };
     if (preferences.confirmTransactions) return onReview ? onReview(spec) : setReview(spec);

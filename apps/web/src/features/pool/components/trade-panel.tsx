@@ -58,7 +58,7 @@ import {
   worthOf,
 } from '../model/deposit';
 import { depositBlocked, depositPreview } from '../model/deposit-preview.ts';
-import { poolKeyOf } from '../model/listed';
+import { poolSubject } from '../model/listed';
 import { amountsProblem, NATIVE_SYMBOL, quoteQuery, rangeProblem, STABLE_SYMBOL, speedOf } from '../model/zap';
 import { AmountRow, CHIP, TokenBadge, type ZapCoin } from './deposit-fields';
 import { QuoteView } from './quote-view';
@@ -149,7 +149,7 @@ export function TradePanel({
   const preferences = usePreferences();
   const auth = useAuth();
   const sendSpec = useSendSpec();
-  const sending = useBusy(poolKeyOf(identity), 'create-position');
+  const sending = useBusy(poolSubject(identity), 'create-position');
   const depth = useDepth(identity, liquidityRevision);
   const { pool } = detail;
   const chain = pool.identity.chain;

@@ -401,7 +401,7 @@ export function PositionFees({ position }: { position: OpenPosition }) {
 }
 
 export function PositionActions({ position, onAction }: PositionRowProps) {
-  const busy = useBusy(position.id);
+  const busy = useBusy({ type: 'position', id: position.id });
   const fees = hasFees(position);
   const label = `${position.pool.base.symbol} / ${position.pool.quote.symbol}`;
   return (

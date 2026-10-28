@@ -329,46 +329,62 @@ export const operationReviewSchema = /* @__PURE__ */ z.object({
   dustNote: z.string().max(200).nullable(),
 });
 
-export const operationSchema = /* @__PURE__ */ z.object({
-  id: publicId,
-  kind: z.enum(OPERATION_KINDS),
-  subjects: z.array(subjectSchema).max(8),
-  chain: caip2.nullable(),
-  wallet: walletRef.nullable(),
-  status: z.enum(OPERATION_STATUSES),
-  /** Present while the status is `review`. */
-  review: operationReviewSchema.nullable(),
-  /** The next step whose signed bytes are missing. */
-  awaiting: z.object({ index }).nullable(),
-  /** The latest attempt of the last step started (GAP-038). */
-  txHash: z.string().max(128).nullable(),
-  /** Display depth only; null on chains without a confirmed signal (ADR-0113). */
-  confirmations: z.number().int().nonnegative().nullable(),
-  includedAt: z.string().regex(/^\d+$/).nullable(),
-  /** Composed by the server from the decoded review. */
-  summary: z.string().min(1).max(200),
-  detail: z
-    .object({ amounts: z.array(z.object({ token: tokenRefSchema, units: signedUnits })).max(8), valueUsd: usd })
-    .nullable(),
-  steps: z
-    .array(
-      z.object({
-        index,
-        step: z.enum(OPERATION_STEPS),
-        status: z.enum(STEP_STATUSES),
-        txHash: z.string().max(128).nullable(),
-      }),
-    )
-    .max(STEP_LIMIT),
-  /** Limit orders only; `status` stays the placement's lifecycle (GAP-027). */
-  order: z.object({ state: z.enum(['resting', 'filled', 'cancelled', 'expired']), filledPercent: decimal }).nullable(),
-  error: z.object({ code: z.string().max(64), message: z.string().max(300) }).nullable(),
-  source: z.literal('chain'),
-  createdAt: unixSeconds,
-  /** When the first signed bytes were stored. */
-  submittedAt: unixSeconds.nullable(),
-  updatedAt: unixSeconds,
-});
+export const operationSchema = /* @__PURE__ */ z
+  .object({
+    id: publicId,
+    kind: z.enum(OPERATION_KINDS),
+    subjects: z.array(subjectSchema).max(8),
+    chain: caip2.nullable(),
+    wallet: walletRef.nullable(),
+    status: z.enum(OPERATION_STATUSES),
+    /** Present while the status is `review`. */
+    review: operationReviewSchema.nullable(),
+    /** The next step whose signed bytes are missing. */
+    awaiting: z.object({ index }).nullable(),
+    /** The latest attempt of the last step started (GAP-038). */
+    txHash: z.string().max(128).nullable(),
+    /** Display depth only; null on chains without a confirmed signal (ADR-0113). */
+    confirmations: z.number().int().nonnegative().nullable(),
+    includedAt: z.string().regex(/^\d+$/).nullable(),
+    /** Composed by the server from the decoded review. */
+    summary: z.string().min(1).max(200),
+    detail: z
+      .object({ amounts: z.array(z.object({ token: tokenRefSchema, units: signedUnits })).max(8), valueUsd: usd })
+      .nullable(),
+    steps: z
+      .array(
+        z.object({
+          index,
+          step: z.enum(OPERATION_STEPS),
+          status: z.enum(STEP_STATUSES),
+          txHash: z.string().max(128).nullable(),
+        }),
+      )
+      .max(STEP_LIMIT),
+    /**
+     * Limit orders only; `status` stays the placement's lifecycle (GAP-027). The side and the stored price are what the
+     * request asked for; `inputBasis` labels what the user typed (GAP-028). Mirrors #60 until the stack is on main.
+     */
+    order: z
+      .object({
+        state: z.enum(['resting', 'filled', 'cancelled', 'expired']),
+        filledPercent: decimal,
+        side: z.enum(['buy', 'sell']),
+        atUsd: decimal,
+        inputBasis: z.enum(['price', 'market-cap']),
+      })
+      .nullable(),
+    error: z.object({ code: z.string().max(64), message: z.string().max(300) }).nullable(),
+    source: z.literal('chain'),
+    createdAt: unixSeconds,
+    /** When the first signed bytes were stored. */
+    submittedAt: unixSeconds.nullable(),
+    updatedAt: unixSeconds,
+  })
+  .refine((operation) => (operation.kind === 'limit-order') === (operation.order !== null), {
+    message: 'a limit order has its order, and no other kind has one',
+    path: ['order'],
+  });
 
 export const confirmRequestSchema = /* @__PURE__ */ z.object({
   reviewHash: z.string().regex(/^[0-9a-f]{64}$/),

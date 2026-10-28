@@ -21,8 +21,9 @@ import { useMediaQuery, useRememberedQuery } from '@/hooks';
 import { FINAL_STATUSES } from '@/internal/schemas/private';
 import { CANDLE_INTERVALS, type PoolDetail, type PoolPathIdentity, poolPathSchema } from '@/internal/schemas/public';
 import { chainFromRoute } from '@/lib/chain-routes.ts';
-import { formatTokenAmount, shortAddress } from '@/lib/format';
+import { shortAddress } from '@/lib/format';
 import { hasValue, isExact } from '@/lib/measured';
+import { tokensText } from '@/lib/units';
 import { usePreferences } from '@/providers/preferences';
 import { useDepth, usePoolDetail, usePoolLive } from '../hooks/use-pool';
 import { moveEdge } from '../model/deposit';
@@ -100,23 +101,16 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
     [owned.data, key, quotePrice],
   );
 
-  // The user's open limit orders in this pool, for the chart: each at the price it fills at, in the quote token. An
-  // order set at a market cap fills when the price is that share of the market cap now.
-  const orderList = useOperationList({ pool: key, kind: 'limit-order' });
-  const priceUsd = isExact(detail.pool.priceUsd) ? Number(detail.pool.priceUsd.value) : null;
-  const marketCap = isExact(detail.pool.marketCapUsd) ? Number(detail.pool.marketCapUsd.value) : null;
+  // The user's open limit orders in this pool, for the chart: each at the price it fills at, in the quote token. The
+  // order stores a price whatever the user typed it as (GAP-028).
+  const orderList = useOperationList({ subject: `pool:${key}`, kind: 'limit-order' });
   const orders = useMemo(
     () =>
       (orderList.data?.items ?? []).flatMap((operation) => {
-        const order = operation.detail?.order;
+        const order = operation.order;
         if (!order || (FINAL_STATUSES as readonly string[]).includes(operation.status)) return [];
-        const atUsd =
-          order.target === 'price'
-            ? Number(order.atUsd)
-            : priceUsd !== null && marketCap !== null && marketCap > 0
-              ? (Number(order.atUsd) / marketCap) * priceUsd
-              : null;
-        if (atUsd === null || quotePrice === null || quotePrice <= 0 || !(atUsd > 0)) return [];
+        const atUsd = Number(order.atUsd);
+        if (quotePrice === null || quotePrice <= 0 || !(atUsd > 0)) return [];
         // What the order pays (a buy) or sells (a sell), for its label on the chart.
         const paid = operation.detail?.amounts[0];
         return [
@@ -124,11 +118,11 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
             id: operation.id,
             price: atUsd / quotePrice,
             side: order.side,
-            amount: paid ? `${formatTokenAmount(paid.amount) ?? paid.amount} ${paid.symbol}` : null,
+            amount: paid ? tokensText(paid.units.replace(/^-/, ''), paid.token) : null,
           },
         ];
       }),
-    [orderList.data, priceUsd, marketCap, quotePrice],
+    [orderList.data, quotePrice],
   );
 
   const pool = (

@@ -55,7 +55,7 @@ function List({ query }: { query: ReturnType<typeof usePositions> }) {
   const stray = shown.filter((position) => position.state !== 'in-range' && !isFullRange(position));
 
   // A tool of the whole list turns while its batch is in flight; one row's action turns only that row.
-  const ids = useMemo(() => shown.map((position) => position.id), [shown]);
+  const ids = useMemo(() => shown.map((position) => ({ type: 'position' as const, id: position.id })), [shown]);
   const batch = (busy: ReturnType<typeof useBusyAny>) => (busy && busy.subjects.length > 1 ? busy : null);
   const rebalancing = batch(useBusyAny(ids, ['rebalance']));
   const claiming = batch(useBusyAny(ids, ['claim-fees']));

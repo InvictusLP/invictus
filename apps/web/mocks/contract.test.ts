@@ -4,9 +4,7 @@ import { BUILD_EPOCH } from './config.ts';
 import { createMockRuntime } from './runtime.ts';
 
 // Every read the mock answers must match the contract (packages/contracts), because the web checks each answer with
-// the contract's schema and shows nothing it rejects. The mock still answers some routes in the shape of the web's
-// old schemas (src/internal); those are listed here and leave the list as their domain moves to the contract.
-const NOT_YET_CONTRACT = new Set<string>(['listOperations']);
+// the contract's schema and shows nothing it rejects.
 
 // Reads of the contract the mock does not serve yet; their screens are not built (alerts, settings, session, wallet).
 const NOT_IN_MOCK = new Set<string>([
@@ -58,28 +56,13 @@ function pathOf(operation: ContractOperation) {
 const reads = operations.filter((operation) => operation.method === 'get' && !NOT_IN_MOCK.has(operation.operationId));
 
 describe('mock answers against the contract', () => {
-  it.each(reads.filter((operation) => !NOT_YET_CONTRACT.has(operation.operationId)))(
-    '$operationId answers its contract shape',
-    (operation) => {
-      const query = QUERY[operation.operationId];
-      const answer = runtime.request(query ? `${pathOf(operation)}?${query}` : pathOf(operation));
-      expect(answer.status).toBe(operation.response.status);
-      const parsed = operation.response.schema?.safeParse(answer.body);
-      expect(parsed?.error?.issues ?? []).toEqual([]);
-    },
-  );
-
-  // Keeps the list honest: a read that already matches must leave it.
-  it.each(reads.filter((operation) => NOT_YET_CONTRACT.has(operation.operationId)))(
-    '$operationId is still listed because it does not match yet',
-    (operation) => {
-      const query = QUERY[operation.operationId];
-      const answer = runtime.request(query ? `${pathOf(operation)}?${query}` : pathOf(operation));
-      const matches =
-        answer.status === operation.response.status && operation.response.schema?.safeParse(answer.body).success;
-      expect(matches).toBe(false);
-    },
-  );
+  it.each(reads)('$operationId answers its contract shape', (operation) => {
+    const query = QUERY[operation.operationId];
+    const answer = runtime.request(query ? `${pathOf(operation)}?${query}` : pathOf(operation));
+    expect(answer.status).toBe(operation.response.status);
+    const parsed = operation.response.schema?.safeParse(answer.body);
+    expect(parsed?.error?.issues ?? []).toEqual([]);
+  });
 
   it('answers an unknown route with a problem', () => {
     const answer = runtime.request('/v1/no-such-route');
@@ -89,6 +72,6 @@ describe('mock answers against the contract', () => {
 
   it('covers every read of the contract or names why not', () => {
     const known = new Set(operations.map((operation) => operation.operationId));
-    for (const id of [...NOT_YET_CONTRACT, ...NOT_IN_MOCK]) expect(known.has(id)).toBe(true);
+    for (const id of NOT_IN_MOCK) expect(known.has(id)).toBe(true);
   });
 });

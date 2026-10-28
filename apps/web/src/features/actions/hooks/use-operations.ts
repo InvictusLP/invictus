@@ -5,11 +5,13 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { ApiError, get, LANES, laneOptions, post, queryKeys } from '@/api';
 import { notices } from '@/components/ui/toast';
 import {
+  type DraftOperationRequest,
   isFinal,
   type OperationKind,
-  type OperationRequest,
-  operationListSchema,
+  operationPageSchema,
   operationSchema,
+  type Subject,
+  subjectKey,
 } from '@/internal/schemas/private';
 import { useAccountId, useAuth } from '@/providers/auth';
 import { operations, type Tracked } from '../model/operations';
@@ -19,9 +21,7 @@ const WATCH_MS = LANES.critical.everyMs;
 const NONE: readonly Tracked[] = [];
 
 /** What a caller sends: the operation as the API takes it, and the words and effect of its progress. */
-/** A request as sent: its `detail` (what it moves, for the history) may be left out, as nothing to show. */
-export type SendRequest = Omit<OperationRequest, 'detail'> & {
-  detail?: OperationRequest['detail'];
+export type SendRequest = DraftOperationRequest & {
   progress: string;
   done: string;
   onConfirmed?: () => void;
@@ -64,7 +64,7 @@ export function useSendOperation() {
         accepted: false,
         key,
         kind: request.kind,
-        subjects: request.subjects,
+        subjects: request.subjects.map(subjectKey),
         account,
         progress,
         done,
@@ -89,11 +89,11 @@ export function useSendOperation() {
 }
 
 /**
- * The account's operations, newest first (`GET /v1/operations`), of a kind, a subject or a pool: a pool's history of
- * zaps, position actions and limit orders. Read with the rows of a page (`visible`), and every second while one sent
- * from this tab is still going, so its row moves with its toast.
+ * The account's operations, newest first (`GET /v1/operations`), of a kind or a subject (`type:id`): a pool's subject
+ * also brings its zaps, the actions on the account's positions in it and its limit orders. Read with the rows of a
+ * page (`visible`), and every second while one sent from this tab is still going, so its row moves with its toast.
  */
-export function useOperationList(params: { kind?: OperationKind; subject?: string; pool?: string }) {
+export function useOperationList(params: { kind?: OperationKind; subject?: string }) {
   const account = useAccountId();
   const going = useTracked().some((item) => !item.told);
   const query = Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined)) as Record<
@@ -102,7 +102,7 @@ export function useOperationList(params: { kind?: OperationKind; subject?: strin
   >;
   return useQuery({
     queryKey: queryKeys.operations(account ?? '', query),
-    queryFn: ({ signal }) => get('/v1/operations', operationListSchema, { params: query, signal }),
+    queryFn: ({ signal }) => get('/v1/operations', operationPageSchema, { params: query, signal }),
     enabled: account !== null,
     ...laneOptions('visible'),
     ...(going ? { refetchInterval: WATCH_MS } : {}),
@@ -111,13 +111,13 @@ export function useOperationList(params: { kind?: OperationKind; subject?: strin
   });
 }
 
-/** The operation in flight that acts on `subject` (a position, a pool, a wallet), for its button, or null. */
-export function useBusy(subject: string, kind?: OperationKind) {
+/** The operation in flight that acts on `subject` (`type:id`: a position, a pool, a wallet), for its button, or null. */
+export function useBusy(subject: Subject, kind?: OperationKind) {
   const tracked = useTracked();
+  const key = subjectKey(subject);
   return (
-    tracked.find(
-      (item) => !item.told && item.subjects.includes(subject) && (kind === undefined || item.kind === kind),
-    ) ?? null
+    tracked.find((item) => !item.told && item.subjects.includes(key) && (kind === undefined || item.kind === kind)) ??
+    null
   );
 }
 
@@ -125,11 +125,12 @@ export function useBusy(subject: string, kind?: OperationKind) {
  * The operation in flight of one of `kinds` that acts on any of `subjects`, for a button that acts on several at once
  * (Claim all, Close all), or null.
  */
-export function useBusyAny(subjects: readonly string[], kinds: readonly OperationKind[]) {
+export function useBusyAny(subjects: readonly Subject[], kinds: readonly OperationKind[]) {
   const tracked = useTracked();
+  const keys = new Set(subjects.map(subjectKey));
   return (
     tracked.find(
-      (item) => !item.told && kinds.includes(item.kind) && item.subjects.some((subject) => subjects.includes(subject)),
+      (item) => !item.told && kinds.includes(item.kind) && item.subjects.some((subject) => keys.has(subject)),
     ) ?? null
   );
 }
