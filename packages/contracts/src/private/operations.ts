@@ -218,8 +218,13 @@ export const operationRequestSchema = /* @__PURE__ */ z
         })
         .refine(
           ({ lowPercent, highPercent }) => {
-            const low = parseRatio(lowPercent);
-            return compareRatios(low, parseRatio('-100')) > 0 && compareRatios(low, parseRatio(highPercent)) < 0;
+            try {
+              const low = parseRatio(lowPercent);
+              const high = parseRatio(highPercent);
+              return compareRatios(low, parseRatio('-100')) > 0 && compareRatios(low, high) < 0;
+            } catch {
+              return false;
+            }
           },
           { message: 'the lower edge is above -100% and below the upper edge' },
         )

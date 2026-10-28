@@ -109,7 +109,7 @@ const chainName = (chain: string) => chainOf(chain)?.name ?? 'an unknown chain';
  * by the rules of the token's chain, and an amount is never more than can be spent. Each rule is applied twice:
  * by what a field offers, and again by `blocked`, so a value that got past a field still cannot be sent.
  */
-const moveSpec = (
+export const moveSpec = (
   kind: Move,
   wallet: Wallet,
   wallets: readonly Wallet[],
@@ -187,7 +187,13 @@ const moveSpec = (
     return what ? build(what) : [];
   };
   /** The checks every move shares: a token of this wallet is chosen. */
-  const held = (values: Record<string, string>) => (holding(values) ? null : 'Choose a token this wallet holds');
+  const held = (values: Record<string, string>) => {
+    const chosen = holding(values);
+    if (!chosen) return 'Choose a token this wallet holds';
+    if ((values.amount?.trim().split('.')[1]?.length ?? 0) > chosen.token.decimals)
+      return `${chosen.token.symbol} supports at most ${chosen.token.decimals} decimal places`;
+    return null;
+  };
 
   if (kind === 'send')
     return {
@@ -325,7 +331,8 @@ const moveSpec = (
       ],
       blocked: (values) => {
         const chosen = holding(values);
-        if (!chosen) return held(values);
+        const problem = held(values);
+        if (problem || !chosen) return problem;
         if (!bridgeTargets(chosen, CHAINS, wallets).some((chain) => chain.caip2 === values.to))
           return 'Choose a chain a wallet of yours can receive on';
         // The receiving wallet must be of the destination chain's family.

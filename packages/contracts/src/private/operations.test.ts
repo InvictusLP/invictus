@@ -182,6 +182,12 @@ describe('signing', () => {
     expect(rebalance('-5', '5')).toBe(true);
     expect(rebalance('-100', '5')).toBe(false);
     expect(rebalance('5', '5')).toBe(false);
+    expect(rebalance('-99.999999999999999999', '0')).toBe(true);
+    expect(rebalance('5', '5.000000000000000001')).toBe(true);
+    for (const invalid of ['', 'abc', '1e2', '1.', '1\n', '1'.repeat(1025)]) {
+      expect(rebalance(invalid, '5')).toBe(false);
+      expect(rebalance('-5', invalid)).toBe(false);
+    }
   });
 
   it('pays claimed fees in the asset asked for, and starts a pool at a price in its quote token', () => {
