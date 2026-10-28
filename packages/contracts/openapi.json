@@ -53,6 +53,7 @@
           {
             "name": "tab",
             "in": "query",
+            "description": "The list to show; only `all` in this version.",
             "required": false,
             "schema": {
               "default": "all",
@@ -65,7 +66,7 @@
           {
             "name": "chain",
             "in": "query",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "Only pools on this chain; every chain when left out.",
             "required": false,
             "schema": {
               "type": "string",
@@ -79,6 +80,7 @@
           {
             "name": "timeframe",
             "in": "query",
+            "description": "The timeframe volume, fees, changes and the trend are over.",
             "required": false,
             "schema": {
               "default": "1d",
@@ -96,6 +98,7 @@
           {
             "name": "sort",
             "in": "query",
+            "description": "The figure the list is ordered by.",
             "required": false,
             "schema": {
               "default": "tvl",
@@ -115,6 +118,7 @@
           {
             "name": "direction",
             "in": "query",
+            "description": "Ascending or descending order.",
             "required": false,
             "schema": {
               "default": "desc",
@@ -128,6 +132,7 @@
           {
             "name": "cursor",
             "in": "query",
+            "description": "The nextCursor of the previous page.",
             "required": false,
             "schema": {
               "type": "string",
@@ -137,6 +142,7 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "How many pools per page.",
             "required": false,
             "schema": {
               "default": 25,
@@ -148,6 +154,7 @@
           {
             "name": "minMarketCapUsd",
             "in": "query",
+            "description": "Lowest market cap in US dollars.",
             "required": false,
             "schema": {
               "type": "string",
@@ -157,6 +164,7 @@
           {
             "name": "maxMarketCapUsd",
             "in": "query",
+            "description": "Highest market cap in US dollars.",
             "required": false,
             "schema": {
               "type": "string",
@@ -166,6 +174,7 @@
           {
             "name": "minTvlUsd",
             "in": "query",
+            "description": "Lowest liquidity in US dollars.",
             "required": false,
             "schema": {
               "type": "string",
@@ -175,6 +184,7 @@
           {
             "name": "maxTvlUsd",
             "in": "query",
+            "description": "Highest liquidity in US dollars.",
             "required": false,
             "schema": {
               "type": "string",
@@ -184,6 +194,7 @@
           {
             "name": "minVolumeUsd",
             "in": "query",
+            "description": "Lowest volume over the timeframe in US dollars.",
             "required": false,
             "schema": {
               "type": "string",
@@ -193,6 +204,7 @@
           {
             "name": "maxVolumeUsd",
             "in": "query",
+            "description": "Highest volume over the timeframe in US dollars.",
             "required": false,
             "schema": {
               "type": "string",
@@ -202,6 +214,7 @@
           {
             "name": "minFeesUsd",
             "in": "query",
+            "description": "Lowest fees over the timeframe in US dollars.",
             "required": false,
             "schema": {
               "type": "string",
@@ -211,6 +224,7 @@
           {
             "name": "maxFeesUsd",
             "in": "query",
+            "description": "Highest fees over the timeframe in US dollars.",
             "required": false,
             "schema": {
               "type": "string",
@@ -220,6 +234,7 @@
           {
             "name": "minAprPercent",
             "in": "query",
+            "description": "Lowest fee APR in percent.",
             "required": false,
             "schema": {
               "type": "string",
@@ -229,6 +244,7 @@
           {
             "name": "maxAprPercent",
             "in": "query",
+            "description": "Highest fee APR in percent.",
             "required": false,
             "schema": {
               "type": "string",
@@ -238,6 +254,7 @@
           {
             "name": "minFeePercent",
             "in": "query",
+            "description": "Lowest swap fee in percent.",
             "required": false,
             "schema": {
               "type": "string",
@@ -247,6 +264,7 @@
           {
             "name": "maxFeePercent",
             "in": "query",
+            "description": "Highest swap fee in percent.",
             "required": false,
             "schema": {
               "type": "string",
@@ -256,6 +274,7 @@
           {
             "name": "minPriceChangePercent",
             "in": "query",
+            "description": "Lowest price change over the timeframe in percent; may be negative.",
             "required": false,
             "schema": {
               "type": "string",
@@ -265,6 +284,7 @@
           {
             "name": "maxPriceChangePercent",
             "in": "query",
+            "description": "Highest price change over the timeframe in percent; may be negative.",
             "required": false,
             "schema": {
               "type": "string",
@@ -274,6 +294,7 @@
           {
             "name": "minPoolAgeMinutes",
             "in": "query",
+            "description": "Youngest pool age in minutes.",
             "required": false,
             "schema": {
               "type": "string",
@@ -283,6 +304,7 @@
           {
             "name": "maxPoolAgeMinutes",
             "in": "query",
+            "description": "Oldest pool age in minutes.",
             "required": false,
             "schema": {
               "type": "string",
@@ -292,6 +314,7 @@
           {
             "name": "minTokenAgeHours",
             "in": "query",
+            "description": "Youngest base token age in hours.",
             "required": false,
             "schema": {
               "type": "string",
@@ -301,6 +324,7 @@
           {
             "name": "maxTokenAgeHours",
             "in": "query",
+            "description": "Oldest base token age in hours.",
             "required": false,
             "schema": {
               "type": "string",
@@ -310,6 +334,7 @@
           {
             "name": "minSpacing",
             "in": "query",
+            "description": "Smallest tick spacing or bin step.",
             "required": false,
             "schema": {
               "type": "string",
@@ -319,6 +344,7 @@
           {
             "name": "maxSpacing",
             "in": "query",
+            "description": "Largest tick spacing or bin step.",
             "required": false,
             "schema": {
               "type": "string",
@@ -328,6 +354,7 @@
           {
             "name": "protocols",
             "in": "query",
+            "description": "Only these protocols, comma-separated.",
             "required": false,
             "schema": {
               "type": "string"
@@ -336,6 +363,7 @@
           {
             "name": "variants",
             "in": "query",
+            "description": "Only these pool versions or types, comma-separated, for example v3,dlmm.",
             "required": false,
             "schema": {
               "type": "string"
@@ -344,6 +372,7 @@
           {
             "name": "launchpads",
             "in": "query",
+            "description": "Only base tokens from these launchpads, comma-separated.",
             "required": false,
             "schema": {
               "type": "string"
@@ -352,6 +381,7 @@
           {
             "name": "tags",
             "in": "query",
+            "description": "Only pools with these labels, comma-separated.",
             "required": false,
             "schema": {
               "type": "string"
@@ -360,6 +390,7 @@
           {
             "name": "hasHook",
             "in": "query",
+            "description": "Only pools with a hook, when `true`.",
             "required": false,
             "schema": {
               "type": "string",
@@ -435,6 +466,7 @@
           {
             "name": "tab",
             "in": "query",
+            "description": "The list to show; only `all` in this version.",
             "required": false,
             "schema": {
               "default": "all",
@@ -447,7 +479,7 @@
           {
             "name": "chain",
             "in": "query",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "Only pools on this chain; every chain when left out.",
             "required": false,
             "schema": {
               "type": "string",
@@ -525,6 +557,7 @@
           {
             "name": "q",
             "in": "query",
+            "description": "Pair symbols, a token or a pool address; empty asks for the deepest pools.",
             "required": false,
             "schema": {
               "default": "",
@@ -535,6 +568,7 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "How many hits at most.",
             "required": false,
             "schema": {
               "default": 8,
@@ -610,7 +644,7 @@
           {
             "name": "chain",
             "in": "query",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "The chain whose registry is listed.",
             "required": true,
             "schema": {
               "type": "string",
@@ -624,6 +658,7 @@
           {
             "name": "q",
             "in": "query",
+            "description": "Text to find tokens by; empty applies no text filter. Results remain capped by limit.",
             "required": false,
             "schema": {
               "default": "",
@@ -634,6 +669,7 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "How many tokens at most.",
             "required": false,
             "schema": {
               "default": 50,
@@ -815,7 +851,7 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "The pool's chain as a CAIP-2 id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -829,6 +865,7 @@
           {
             "name": "protocol",
             "in": "path",
+            "description": "The protocol, for example uniswap.",
             "required": true,
             "schema": {
               "type": "string",
@@ -839,6 +876,7 @@
           {
             "name": "variant",
             "in": "path",
+            "description": "The protocol version or pool type, for example v3.",
             "required": true,
             "schema": {
               "type": "string",
@@ -849,6 +887,7 @@
           {
             "name": "deployment",
             "in": "path",
+            "description": "The deployment of the variant on the chain.",
             "required": true,
             "schema": {
               "type": "string",
@@ -859,6 +898,7 @@
           {
             "name": "poolKey",
             "in": "path",
+            "description": "The pool's address, id or account within its deployment.",
             "required": true,
             "schema": {
               "type": "string",
@@ -943,7 +983,7 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "The pool's chain as a CAIP-2 id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -957,6 +997,7 @@
           {
             "name": "protocol",
             "in": "path",
+            "description": "The protocol, for example uniswap.",
             "required": true,
             "schema": {
               "type": "string",
@@ -967,6 +1008,7 @@
           {
             "name": "variant",
             "in": "path",
+            "description": "The protocol version or pool type, for example v3.",
             "required": true,
             "schema": {
               "type": "string",
@@ -977,6 +1019,7 @@
           {
             "name": "deployment",
             "in": "path",
+            "description": "The deployment of the variant on the chain.",
             "required": true,
             "schema": {
               "type": "string",
@@ -987,6 +1030,7 @@
           {
             "name": "poolKey",
             "in": "path",
+            "description": "The pool's address, id or account within its deployment.",
             "required": true,
             "schema": {
               "type": "string",
@@ -997,6 +1041,7 @@
           {
             "name": "interval",
             "in": "query",
+            "description": "The candle bucket, from 1s to 1d; a pool lists the ones it offers in intervals.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1018,6 +1063,7 @@
           {
             "name": "before",
             "in": "query",
+            "description": "Only candles that open strictly before this Unix time in seconds; the newest when left out.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -1028,6 +1074,7 @@
           {
             "name": "limit",
             "in": "query",
+            "description": "How many candles at most.",
             "required": false,
             "schema": {
               "default": 500,
@@ -1039,6 +1086,7 @@
           {
             "name": "unit",
             "in": "query",
+            "description": "Prices in the pool's quote token, or in US dollars.",
             "required": false,
             "schema": {
               "default": "quote",
@@ -1126,7 +1174,7 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "The pool's chain as a CAIP-2 id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1140,6 +1188,7 @@
           {
             "name": "protocol",
             "in": "path",
+            "description": "The protocol, for example uniswap.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1150,6 +1199,7 @@
           {
             "name": "variant",
             "in": "path",
+            "description": "The protocol version or pool type, for example v3.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1160,6 +1210,7 @@
           {
             "name": "deployment",
             "in": "path",
+            "description": "The deployment of the variant on the chain.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1170,6 +1221,7 @@
           {
             "name": "poolKey",
             "in": "path",
+            "description": "The pool's address, id or account within its deployment.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1248,13 +1300,13 @@
           "Market"
         ],
         "summary": "Daily fees and volume.",
-        "description": "Answers the pool's daily fees, volume and liquidity; a day without a value is null.",
+        "description": "Answers the pool's daily fees and volume; a day without a value has measured status unavailable with a reason.",
         "security": [],
         "parameters": [
           {
             "name": "chain",
             "in": "path",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "The pool's chain as a CAIP-2 id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1268,6 +1320,7 @@
           {
             "name": "protocol",
             "in": "path",
+            "description": "The protocol, for example uniswap.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1278,6 +1331,7 @@
           {
             "name": "variant",
             "in": "path",
+            "description": "The protocol version or pool type, for example v3.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1288,6 +1342,7 @@
           {
             "name": "deployment",
             "in": "path",
+            "description": "The deployment of the variant on the chain.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1298,6 +1353,7 @@
           {
             "name": "poolKey",
             "in": "path",
+            "description": "The pool's address, id or account within its deployment.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1382,7 +1438,7 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "The pool's chain as a CAIP-2 id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1396,6 +1452,7 @@
           {
             "name": "protocol",
             "in": "path",
+            "description": "The protocol, for example uniswap.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1406,6 +1463,7 @@
           {
             "name": "variant",
             "in": "path",
+            "description": "The protocol version or pool type, for example v3.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1416,6 +1474,7 @@
           {
             "name": "deployment",
             "in": "path",
+            "description": "The deployment of the variant on the chain.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1426,6 +1485,7 @@
           {
             "name": "poolKey",
             "in": "path",
+            "description": "The pool's address, id or account within its deployment.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1510,7 +1570,7 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "The pool's chain as a CAIP-2 id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1524,6 +1584,7 @@
           {
             "name": "protocol",
             "in": "path",
+            "description": "The protocol, for example uniswap.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1534,6 +1595,7 @@
           {
             "name": "variant",
             "in": "path",
+            "description": "The protocol version or pool type, for example v3.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1544,6 +1606,7 @@
           {
             "name": "deployment",
             "in": "path",
+            "description": "The deployment of the variant on the chain.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1554,6 +1617,7 @@
           {
             "name": "poolKey",
             "in": "path",
+            "description": "The pool's address, id or account within its deployment.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1564,6 +1628,7 @@
           {
             "name": "low",
             "in": "query",
+            "description": "The lower price of the range: one base token in the quote token.",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/Decimal"
@@ -1572,6 +1637,7 @@
           {
             "name": "high",
             "in": "query",
+            "description": "The upper price of the range: one base token in the quote token.",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/Decimal"
@@ -1580,6 +1646,7 @@
           {
             "name": "lookbackDays",
             "in": "query",
+            "description": "How many past days the range is replayed over.",
             "required": false,
             "schema": {
               "default": 30,
@@ -1665,7 +1732,7 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "The pool's chain as a CAIP-2 id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1679,6 +1746,7 @@
           {
             "name": "protocol",
             "in": "path",
+            "description": "The protocol, for example uniswap.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1689,6 +1757,7 @@
           {
             "name": "variant",
             "in": "path",
+            "description": "The protocol version or pool type, for example v3.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1699,6 +1768,7 @@
           {
             "name": "deployment",
             "in": "path",
+            "description": "The deployment of the variant on the chain.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1709,6 +1779,7 @@
           {
             "name": "poolKey",
             "in": "path",
+            "description": "The pool's address, id or account within its deployment.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1719,6 +1790,7 @@
           {
             "name": "amountBase",
             "in": "query",
+            "description": "The deposit's amount of the pool's base token, in base units.",
             "required": false,
             "schema": {
               "default": "0",
@@ -1728,6 +1800,7 @@
           {
             "name": "amountQuote",
             "in": "query",
+            "description": "The deposit's amount of the pool's quote token, in base units.",
             "required": false,
             "schema": {
               "default": "0",
@@ -1737,6 +1810,7 @@
           {
             "name": "fund",
             "in": "query",
+            "description": "What the deposit is paid with: the two tokens, or all of it from the chain's native or stable coin.",
             "required": false,
             "schema": {
               "default": "tokens",
@@ -1751,6 +1825,7 @@
           {
             "name": "balance",
             "in": "query",
+            "description": "`on` swaps part of the deposit so it fits the range; `off` deposits the amounts as given.",
             "required": false,
             "schema": {
               "default": "on",
@@ -1764,6 +1839,7 @@
           {
             "name": "range",
             "in": "query",
+            "description": "The whole price range, or the custom range of low and high.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1776,6 +1852,7 @@
           {
             "name": "low",
             "in": "query",
+            "description": "The lower price of a custom range: one base token in the quote token.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Decimal"
@@ -1784,6 +1861,7 @@
           {
             "name": "high",
             "in": "query",
+            "description": "The upper price of a custom range: one base token in the quote token.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Decimal"
@@ -1792,6 +1870,7 @@
           {
             "name": "strategy",
             "in": "query",
+            "description": "How a bin pool deposit spreads over its bins; a pool on ticks takes none.",
             "required": false,
             "schema": {
               "default": "spot",
@@ -1807,6 +1886,7 @@
           {
             "name": "weights",
             "in": "query",
+            "description": "The share of each bin of the range from the lowest bin up, 0 to 99; required by strategy=custom.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1816,7 +1896,7 @@
           {
             "name": "slippage",
             "in": "query",
-            "description": "Slippage in percent, or `auto` for the default of the token's category; never widened by the API.",
+            "description": "Slippage in percent, or auto for the default of the token's category.",
             "required": false,
             "schema": {
               "default": "auto",
@@ -1834,6 +1914,7 @@
           {
             "name": "speed",
             "in": "query",
+            "description": "How fast the transaction should be included; a faster speed pays a higher priority fee.",
             "required": false,
             "schema": {
               "default": "standard",
@@ -1922,7 +2003,7 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "A chain as a CAIP-2 id.",
+            "description": "The pool's chain as a CAIP-2 id.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1936,6 +2017,7 @@
           {
             "name": "protocol",
             "in": "path",
+            "description": "The protocol, for example uniswap.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1946,6 +2028,7 @@
           {
             "name": "variant",
             "in": "path",
+            "description": "The protocol version or pool type, for example v3.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1956,6 +2039,7 @@
           {
             "name": "deployment",
             "in": "path",
+            "description": "The deployment of the variant on the chain.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1966,6 +2050,7 @@
           {
             "name": "poolKey",
             "in": "path",
+            "description": "The pool's address, id or account within its deployment.",
             "required": true,
             "schema": {
               "type": "string",
@@ -1976,6 +2061,7 @@
           {
             "name": "sell",
             "in": "query",
+            "description": "Which of the pool's tokens is sold.",
             "required": false,
             "schema": {
               "default": "quote",
@@ -1989,6 +2075,7 @@
           {
             "name": "pay",
             "in": "query",
+            "description": "The token paid, by address or `native`; with receive, any two registry tokens make the swap.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1999,6 +2086,7 @@
           {
             "name": "receive",
             "in": "query",
+            "description": "The token received, by address or `native`.",
             "required": false,
             "schema": {
               "type": "string",
@@ -2009,6 +2097,7 @@
           {
             "name": "counter",
             "in": "query",
+            "description": "What stands on the other side of the swap: the pool's quote token, or the chain's native or stable coin.",
             "required": false,
             "schema": {
               "default": "quote",
@@ -2023,6 +2112,7 @@
           {
             "name": "amount",
             "in": "query",
+            "description": "The amount of the token sold, in its base units.",
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/Units"
@@ -2031,7 +2121,7 @@
           {
             "name": "slippage",
             "in": "query",
-            "description": "Slippage in percent, or `auto` for the default of the token's category; never widened by the API.",
+            "description": "Slippage in percent, or auto for the default of the token's category.",
             "required": false,
             "schema": {
               "default": "auto",
@@ -2049,6 +2139,7 @@
           {
             "name": "speed",
             "in": "query",
+            "description": "How fast the transaction should be included; a faster speed pays a higher priority fee.",
             "required": false,
             "schema": {
               "default": "standard",
@@ -2193,6 +2284,7 @@
           {
             "name": "connection",
             "in": "path",
+            "description": "The live connection, as the hello message of the stream named it.",
             "required": true,
             "schema": {
               "type": "string",
@@ -7538,15 +7630,19 @@
         "type": "object",
         "properties": {
           "identity": {
+            "description": "The pool's identity: the five parts of its path.",
             "$ref": "#/components/schemas/PoolIdentity"
           },
           "base": {
+            "description": "The token the pool's price is of.",
             "$ref": "#/components/schemas/TokenRef"
           },
           "quote": {
+            "description": "The token the pool's price is in.",
             "$ref": "#/components/schemas/TokenRef"
           },
           "feePercent": {
+            "description": "The pool's swap fee in percent, for example 0.05.",
             "$ref": "#/components/schemas/PercentValue"
           },
           "spacing": {
@@ -7575,7 +7671,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The step of the pool's price grid, a tick spacing or a bin step; null for a pool without a grid."
           },
           "launchpad": {
             "anyOf": [
@@ -7601,7 +7698,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The launchpad the base token came from; null when unknown."
           },
           "hook": {
             "anyOf": [
@@ -7621,7 +7719,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The pool's hook contract; null when it has none."
           },
           "tags": {
             "maxItems": 4,
@@ -7633,7 +7732,8 @@
                 "dynamic-fee",
                 "rwa"
               ]
-            }
+            },
+            "description": "Labels of the pool: new, dynamic fee, real-world asset."
           },
           "createdAt": {
             "oneOf": [
@@ -7852,7 +7952,7 @@
                 "additionalProperties": false
               }
             ],
-            "description": "A value with its state: exact, stale (older than its freshness bound), provisional (one source), disputed (two sources disagree) or unavailable (no value, with a reason)."
+            "description": "When the pool was created, in Unix seconds."
           },
           "tokenCreatedAt": {
             "oneOf": [
@@ -8071,48 +8171,62 @@
                 "additionalProperties": false
               }
             ],
-            "description": "A value with its state: exact, stale (older than its freshness bound), provisional (one source), disputed (two sources disagree) or unavailable (no value, with a reason)."
+            "description": "When the base token was created, in Unix seconds; at or before the pool's creation."
           },
           "priceUsd": {
+            "description": "The base token's price in US dollars.",
             "$ref": "#/components/schemas/UsdValue"
           },
           "priceChangePercent": {
+            "description": "The change of the price over the timeframe, in percent.",
             "$ref": "#/components/schemas/PercentValue"
           },
           "marketCapUsd": {
+            "description": "Circulating supply at the price, in US dollars; unavailable until the supply was reviewed.",
             "$ref": "#/components/schemas/UsdValue"
           },
           "marketCapChangePercent": {
+            "description": "The change of the market cap over the timeframe, in percent.",
             "$ref": "#/components/schemas/PercentValue"
           },
           "fdvUsd": {
+            "description": "Total supply at the price (fully diluted value), in US dollars.",
             "$ref": "#/components/schemas/UsdValue"
           },
           "circulatingPercent": {
+            "description": "Circulating supply as a part of total supply, in percent.",
             "$ref": "#/components/schemas/PercentValue"
           },
           "tvlUsd": {
+            "description": "The liquidity the pool holds, in US dollars.",
             "$ref": "#/components/schemas/UsdValue"
           },
           "tvlChangePercent": {
+            "description": "The change of the liquidity over the timeframe, in percent.",
             "$ref": "#/components/schemas/PercentValue"
           },
           "volumeUsd": {
+            "description": "Swap volume over the timeframe, in US dollars.",
             "$ref": "#/components/schemas/UsdValue"
           },
           "volumeChangePercent": {
+            "description": "Volume against the timeframe before it, in percent.",
             "$ref": "#/components/schemas/PercentValue"
           },
           "feesUsd": {
+            "description": "Swap fees over the timeframe, in US dollars.",
             "$ref": "#/components/schemas/UsdValue"
           },
           "feesChangePercent": {
+            "description": "Fees against the timeframe before it, in percent.",
             "$ref": "#/components/schemas/PercentValue"
           },
           "feeAprPercent": {
+            "description": "Fees over the liquidity as a yearly rate, in percent.",
             "$ref": "#/components/schemas/PercentValue"
           },
           "feeAprChangePercent": {
+            "description": "The fee APR against the timeframe before it, in percent.",
             "$ref": "#/components/schemas/PercentValue"
           },
           "trend": {
@@ -8327,7 +8441,7 @@
                 "additionalProperties": false
               }
             ],
-            "description": "A value with its state: exact, stale (older than its freshness bound), provisional (one source), disputed (two sources disagree) or unavailable (no value, with a reason)."
+            "description": "Prices over the timeframe, oldest first, for a sparkline; the last is priceUsd."
           },
           "sources": {
             "type": "object",
@@ -8340,7 +8454,8 @@
                     "enum": [
                       "erc20-total-supply",
                       "spl-mint-supply"
-                    ]
+                    ],
+                    "description": "How total supply is read on chain: the ERC-20 totalSupply or the SPL mint supply."
                   },
                   "exclusions": {
                     "anyOf": [
@@ -8352,7 +8467,8 @@
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "description": "The version of the reviewed lock and vesting registry circulating supply was computed with; null until the token was reviewed, and circulating figures are unavailable until then."
                   }
                 },
                 "required": [
@@ -8363,7 +8479,8 @@
             },
             "required": [
               "supply"
-            ]
+            ],
+            "description": "How figures of the row were obtained."
           }
         },
         "required": [
@@ -8393,7 +8510,8 @@
           "feeAprChangePercent",
           "trend",
           "sources"
-        ]
+        ],
+        "description": "A pool as a row of the list shows it, over the asked timeframe. A circulating figure is unavailable until the base token supply was reviewed."
       },
       "Problem": {
         "type": "object",
@@ -8781,7 +8899,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PoolSummary"
-            }
+            },
+            "description": "The pools of this page, in the asked order."
           },
           "nextCursor": {
             "anyOf": [
@@ -8792,10 +8911,12 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The cursor of the next page, or null on the last page."
           },
           "truncated": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True when the query stopped at its cap on rows scanned; the cursor continues it."
           },
           "total": {
             "anyOf": [
@@ -8808,13 +8929,14 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "How many pools match, when that figure is stored; null otherwise. Never counted per request."
           },
           "asOf": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the stored figures were computed, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -8826,7 +8948,8 @@
           "truncated",
           "total",
           "asOf"
-        ]
+        ],
+        "description": "A page of the pool list."
       },
       "PoolFacets": {
         "type": "object",
@@ -8859,7 +8982,8 @@
                 "id",
                 "count"
               ]
-            }
+            },
+            "description": "Each protocol with its number of pools."
           },
           "variants": {
             "maxItems": 64,
@@ -8882,7 +9006,8 @@
                 "id",
                 "count"
               ]
-            }
+            },
+            "description": "Each pool version or type with its number of pools."
           },
           "launchpads": {
             "maxItems": 64,
@@ -8910,7 +9035,8 @@
                 "name",
                 "count"
               ]
-            }
+            },
+            "description": "Each launchpad with its number of pools."
           },
           "tags": {
             "maxItems": 3,
@@ -8937,25 +9063,26 @@
                 "id",
                 "count"
               ]
-            }
+            },
+            "description": "Each label with its number of pools."
           },
           "hooked": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A count of items."
+            "description": "The number of pools with a hook."
           },
           "total": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A count of items."
+            "description": "The number of pools on the chain and tab."
           },
           "asOf": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the counts were stored, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -8969,7 +9096,8 @@
           "hooked",
           "total",
           "asOf"
-        ]
+        ],
+        "description": "What each filter of the pool list can be set to, with how many pools each choice has, before any filter."
       },
       "SearchResult": {
         "type": "object",
@@ -8981,15 +9109,19 @@
               "type": "object",
               "properties": {
                 "identity": {
+                  "description": "The pool's identity: the five parts of its path.",
                   "$ref": "#/components/schemas/PoolIdentity"
                 },
                 "base": {
+                  "description": "The token the pool's price is of.",
                   "$ref": "#/components/schemas/TokenRef"
                 },
                 "quote": {
+                  "description": "The token the pool's price is in.",
                   "$ref": "#/components/schemas/TokenRef"
                 },
                 "feePercent": {
+                  "description": "The pool's swap fee in percent, for example 0.05.",
                   "$ref": "#/components/schemas/PercentValue"
                 },
                 "spacing": {
@@ -9018,7 +9150,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "The step of the pool's price grid, a tick spacing or a bin step; null for a pool without a grid."
                 },
                 "launchpad": {
                   "anyOf": [
@@ -9044,7 +9177,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "The launchpad the base token came from; null when unknown."
                 },
                 "hook": {
                   "anyOf": [
@@ -9064,7 +9198,8 @@
                     {
                       "type": "null"
                     }
-                  ]
+                  ],
+                  "description": "The pool's hook contract; null when it has none."
                 },
                 "tags": {
                   "maxItems": 4,
@@ -9076,9 +9211,11 @@
                       "dynamic-fee",
                       "rwa"
                     ]
-                  }
+                  },
+                  "description": "Labels of the pool: new, dynamic fee, real-world asset."
                 },
                 "priceUsd": {
+                  "description": "The base token's price in US dollars.",
                   "$ref": "#/components/schemas/UsdValue"
                 },
                 "createdAt": {
@@ -9298,7 +9435,7 @@
                       "additionalProperties": false
                     }
                   ],
-                  "description": "A value with its state: exact, stale (older than its freshness bound), provisional (one source), disputed (two sources disagree) or unavailable (no value, with a reason)."
+                  "description": "When the pool was created, in Unix seconds."
                 },
                 "tokenCreatedAt": {
                   "oneOf": [
@@ -9517,18 +9654,22 @@
                       "additionalProperties": false
                     }
                   ],
-                  "description": "A value with its state: exact, stale (older than its freshness bound), provisional (one source), disputed (two sources disagree) or unavailable (no value, with a reason)."
+                  "description": "When the base token was created, in Unix seconds; at or before the pool's creation."
                 },
                 "marketCapUsd": {
+                  "description": "Circulating supply at the price, in US dollars; unavailable until the supply was reviewed.",
                   "$ref": "#/components/schemas/UsdValue"
                 },
                 "tvlUsd": {
+                  "description": "The liquidity the pool holds, in US dollars.",
                   "$ref": "#/components/schemas/UsdValue"
                 },
                 "volumeUsd": {
+                  "description": "Swap volume over the timeframe, in US dollars.",
                   "$ref": "#/components/schemas/UsdValue"
                 },
                 "feeAprPercent": {
+                  "description": "Fees over the liquidity as a yearly rate, in percent.",
                   "$ref": "#/components/schemas/PercentValue"
                 },
                 "sources": {
@@ -9542,7 +9683,8 @@
                           "enum": [
                             "erc20-total-supply",
                             "spl-mint-supply"
-                          ]
+                          ],
+                          "description": "How total supply is read on chain: the ERC-20 totalSupply or the SPL mint supply."
                         },
                         "exclusions": {
                           "anyOf": [
@@ -9554,7 +9696,8 @@
                             {
                               "type": "null"
                             }
-                          ]
+                          ],
+                          "description": "The version of the reviewed lock and vesting registry circulating supply was computed with; null until the token was reviewed, and circulating figures are unavailable until then."
                         }
                       },
                       "required": [
@@ -9565,7 +9708,8 @@
                   },
                   "required": [
                     "supply"
-                  ]
+                  ],
+                  "description": "How figures of the row were obtained."
                 },
                 "matched": {
                   "type": "string",
@@ -9610,7 +9754,8 @@
         "required": [
           "pools",
           "asOf"
-        ]
+        ],
+        "description": "Pools found, with stored figures only."
       },
       "TokenList": {
         "type": "object",
@@ -9723,7 +9868,8 @@
           "chain",
           "tokens",
           "asOf"
-        ]
+        ],
+        "description": "The trusted token registry of one chain."
       },
       "NetworkStatus": {
         "type": "object",
@@ -9761,6 +9907,7 @@
                   ]
                 },
                 "gasUsd": {
+                  "description": "What an ordinary swap costs in fees right now, in USD.",
                   "$ref": "#/components/schemas/UsdValue"
                 },
                 "rpcs": {
@@ -10013,7 +10160,8 @@
         "required": [
           "chains",
           "asOf"
-        ]
+        ],
+        "description": "Per chain: the native coin's price, what an ordinary swap costs in gas, and each RPC provider's latency."
       },
       "Announcements": {
         "type": "object",
@@ -10160,7 +10308,8 @@
                 "id": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 64
+                  "maxLength": 64,
+                  "description": "A new id is a new bar: one a user closed stays closed only while its id is the same."
                 },
                 "level": {
                   "type": "string",
@@ -10227,12 +10376,14 @@
           "updates",
           "banners",
           "asOf"
-        ]
+        ],
+        "description": "Release notes and banners that apply now."
       },
       "PoolDetail": {
         "type": "object",
         "properties": {
           "pool": {
+            "description": "The pool as a list row shows it, for the last day.",
             "$ref": "#/components/schemas/PoolSummary"
           },
           "poolPrice": {
@@ -10422,9 +10573,10 @@
                 "additionalProperties": false
               }
             ],
-            "description": "A value with its state: exact, stale (older than its freshness bound), provisional (one source), disputed (two sources disagree) or unavailable (no value, with a reason)."
+            "description": "One base token in the quote token."
           },
           "quotePriceUsd": {
+            "description": "The quote token's price in US dollars, from its reference route.",
             "$ref": "#/components/schemas/UsdValue"
           },
           "reserves": {
@@ -10812,7 +10964,8 @@
             "required": [
               "base",
               "quote"
-            ]
+            ],
+            "description": "The tokens the pool holds, in base units of each."
           },
           "supply": {
             "type": "object",
@@ -11199,7 +11352,8 @@
             "required": [
               "total",
               "circulating"
-            ]
+            ],
+            "description": "The base token's supply, in its base units, read on chain (`pool.sources.supply`)."
           },
           "liquidity": {
             "type": "string",
@@ -11219,7 +11373,8 @@
             },
             "required": [
               "reason"
-            ]
+            ],
+            "description": "Why the pair is the way round it is. Decided once on the server and never flipped by a view."
           },
           "trust": {
             "type": "object",
@@ -11304,9 +11459,11 @@
                         }
                       },
                       "buyTaxPercent": {
+                        "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
                         "$ref": "#/components/schemas/PercentValue"
                       },
                       "sellTaxPercent": {
+                        "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
                         "$ref": "#/components/schemas/PercentValue"
                       },
                       "holders": {
@@ -11424,9 +11581,11 @@
                         }
                       },
                       "buyTaxPercent": {
+                        "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
                         "$ref": "#/components/schemas/PercentValue"
                       },
                       "sellTaxPercent": {
+                        "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
                         "$ref": "#/components/schemas/PercentValue"
                       },
                       "holders": {
@@ -11544,9 +11703,11 @@
                         }
                       },
                       "buyTaxPercent": {
+                        "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
                         "$ref": "#/components/schemas/PercentValue"
                       },
                       "sellTaxPercent": {
+                        "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
                         "$ref": "#/components/schemas/PercentValue"
                       },
                       "holders": {
@@ -11677,9 +11838,11 @@
                                 }
                               },
                               "buyTaxPercent": {
+                                "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
                                 "$ref": "#/components/schemas/PercentValue"
                               },
                               "sellTaxPercent": {
+                                "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
                                 "$ref": "#/components/schemas/PercentValue"
                               },
                               "holders": {
@@ -11788,9 +11951,11 @@
                                 }
                               },
                               "buyTaxPercent": {
+                                "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
                                 "$ref": "#/components/schemas/PercentValue"
                               },
                               "sellTaxPercent": {
+                                "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
                                 "$ref": "#/components/schemas/PercentValue"
                               },
                               "holders": {
@@ -11981,7 +12146,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PoolSummary"
-            }
+            },
+            "description": "The other pools of the base token on this chain, the deepest first."
           },
           "asOf": {
             "type": "integer",
@@ -12007,7 +12173,8 @@
           "actions",
           "siblings",
           "asOf"
-        ]
+        ],
+        "description": "One pool: its tokens, price, liquidity, checks, and which actions can be prepared on it now."
       },
       "Candle": {
         "oneOf": [
@@ -12131,7 +12298,8 @@
               "reason"
             ]
           }
-        ]
+        ],
+        "description": "One candle. A bucket without trades or data has no prices and is drawn as a gap, never at an invented price."
       },
       "CandlePage": {
         "type": "object",
@@ -12167,7 +12335,8 @@
             "required": [
               "base",
               "quote"
-            ]
+            ],
+            "description": "What the prices are of, and in what: `quote` is `USD` for a page in US dollars."
           },
           "unit": {
             "type": "string",
@@ -12189,14 +12358,16 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "For `unit=usd`: how much of the page has a USD price; `none` means every bucket is `missing`. Null in quote."
           },
           "items": {
             "maxItems": 1000,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Candle"
-            }
+            },
+            "description": "Oldest first."
           },
           "older": {
             "anyOf": [
@@ -12212,7 +12383,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The `before` of the page of older candles, or null when the pool's history starts here."
           },
           "asOf": {
             "type": "integer",
@@ -12232,7 +12404,8 @@
           "items",
           "older",
           "asOf"
-        ]
+        ],
+        "description": "A page of candles of one pool, oldest first."
       },
       "Depth": {
         "type": "object",
@@ -12246,6 +12419,7 @@
             ]
           },
           "price": {
+            "description": "The pool price the bins were read at.",
             "$ref": "#/components/schemas/Decimal"
           },
           "bins": {
@@ -12290,7 +12464,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The bin the price is in, or null when the price is outside every bin or there are none."
           },
           "asOf": {
             "type": "integer",
@@ -12308,7 +12483,8 @@
           "bins",
           "active",
           "asOf"
-        ]
+        ],
+        "description": "The pool's liquidity in price bins around its price."
       },
       "PoolAnalytics": {
         "type": "object",
@@ -12577,7 +12753,8 @@
           "feesUsd",
           "volumeUsd",
           "asOf"
-        ]
+        ],
+        "description": "The pool's daily fees and volume; a day without a value has measured status unavailable with a reason."
       },
       "PoolStats": {
         "type": "object",
@@ -12883,6 +13060,7 @@
                   "$ref": "#/components/schemas/UsdValue"
                 },
                 "netFlowUsd": {
+                  "description": "What buys took out of the pool less what sells put in, in US dollars: positive when buyers led.",
                   "$ref": "#/components/schemas/UsdValue"
                 }
               },
@@ -12899,6 +13077,7 @@
             "$ref": "#/components/schemas/PercentValue"
           },
           "activeTvlUsd": {
+            "description": "The liquidity within 2% of the price, in US dollars.",
             "$ref": "#/components/schemas/UsdValue"
           },
           "traders24h": {
@@ -13178,7 +13357,7 @@
                 "additionalProperties": false
               }
             ],
-            "description": "A value with its state: exact, stale (older than its freshness bound), provisional (one source), disputed (two sources disagree) or unavailable (no value, with a reason)."
+            "description": "Distinct traders of the last day, as a range; unavailable where the source does not say who swapped."
           },
           "asOf": {
             "type": "integer",
@@ -13196,7 +13375,8 @@
           "activeTvlUsd",
           "traders24h",
           "asOf"
-        ]
+        ],
+        "description": "The pool's trading summed over each window, shortest first; a window longer than the pool's life is unavailable."
       },
       "RangeEstimate": {
         "type": "object",
@@ -13244,7 +13424,8 @@
           "feeAprPercent",
           "versusHoldPercent",
           "asOf"
-        ]
+        ],
+        "description": "How a price range would have done over a past window. An estimate from past data, not a forecast."
       },
       "ZapQuote": {
         "type": "object",
@@ -13298,6 +13479,7 @@
                     }
                   },
                   "priceImpactPercent": {
+                    "description": "An unavailable impact blocks the deposit.",
                     "$ref": "#/components/schemas/PercentValue"
                   },
                   "routes": {
@@ -13438,7 +13620,8 @@
             "required": [
               "base",
               "quote"
-            ]
+            ],
+            "description": "The least of each token the deposit may receive at the slippage asked for, in base units."
           },
           "slippagePercent": {
             "$ref": "#/components/schemas/Decimal"
@@ -13513,7 +13696,8 @@
                 "enum": [
                   "swap",
                   "fee-step"
-                ]
+                ],
+                "description": "Which step takes the cost: the swap or the fee step."
               }
             },
             "required": [
@@ -13569,7 +13753,8 @@
           "warnings",
           "expiresAt",
           "asOf"
-        ]
+        ],
+        "description": "What a deposit would do now. Shown, never signed: confirming the operation quotes again."
       },
       "SwapQuote": {
         "type": "object",
@@ -13581,9 +13766,11 @@
             "$ref": "#/components/schemas/TokenAmount"
           },
           "minimum": {
+            "description": "The least of the bought token the swap may give, in its base units.",
             "$ref": "#/components/schemas/Units"
           },
           "price": {
+            "description": "What one base token costs in the quote side's token at this swap, impact and fee included.",
             "$ref": "#/components/schemas/Decimal"
           },
           "priceImpactPercent": {
@@ -13785,7 +13972,8 @@
           "warnings",
           "expiresAt",
           "asOf"
-        ]
+        ],
+        "description": "What a swap would do now, the best of the asked sources. Shown, never signed: confirming the operation quotes again."
       },
       "Swap": {
         "type": "object",
@@ -13834,7 +14022,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Who swapped, shortened by the client; null when the chain does not say."
           },
           "txHash": {
             "type": "string",
@@ -13852,7 +14041,8 @@
           "valueUsd",
           "trader",
           "txHash"
-        ]
+        ],
+        "description": "A swap or a liquidity change of the pool, in base units of each token."
       },
       "LiveClientMessage": {
         "oneOf": [
@@ -13861,12 +14051,17 @@
             "properties": {
               "type": {
                 "type": "string",
-                "const": "subscribe"
+                "const": "subscribe",
+                "description": "Start the topic: a snapshot, then deltas."
               },
               "topic": {
                 "type": "string",
                 "maxLength": 400,
-                "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$"
+                "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$",
+                "description": "A live item: `pool/` and the five parts of the pool's path.",
+                "examples": [
+                  "pool/eip155:8453/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
+                ]
               },
               "interval": {
                 "type": "string",
@@ -13882,16 +14077,19 @@
                   "1h",
                   "4h",
                   "1d"
-                ]
+                ],
+                "description": "The candle interval the deltas carry."
               },
               "screen": {
                 "type": "string",
                 "enum": [
                   "workstation"
-                ]
+                ],
+                "description": "The screen the topic is shown on."
               },
               "visible": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "False while the tab is hidden; the server sends less."
               }
             },
             "required": [
@@ -13907,12 +14105,17 @@
             "properties": {
               "type": {
                 "type": "string",
-                "const": "unsubscribe"
+                "const": "unsubscribe",
+                "description": "Stop the topic."
               },
               "topic": {
                 "type": "string",
                 "maxLength": 400,
-                "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$"
+                "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$",
+                "description": "A live item: `pool/` and the five parts of the pool's path.",
+                "examples": [
+                  "pool/eip155:8453/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
+                ]
               }
             },
             "required": [
@@ -13925,12 +14128,17 @@
             "properties": {
               "type": {
                 "type": "string",
-                "const": "resync"
+                "const": "resync",
+                "description": "Send the topic's snapshot again."
               },
               "topic": {
                 "type": "string",
                 "maxLength": 400,
-                "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$"
+                "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$",
+                "description": "A live item: `pool/` and the five parts of the pool's path.",
+                "examples": [
+                  "pool/eip155:8453/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
+                ]
               }
             },
             "required": [
@@ -13938,7 +14146,8 @@
               "topic"
             ]
           }
-        ]
+        ],
+        "description": "A message to the live stream: subscribe to a topic, unsubscribe, or ask its resync."
       },
       "LiveServerMessage": {
         "oneOf": [
@@ -13951,7 +14160,8 @@
               },
               "connection": {
                 "type": "string",
-                "pattern": "^[\\w-]{8,64}$"
+                "pattern": "^[\\w-]{8,64}$",
+                "description": "The live connection, as the hello message of the stream named it."
               }
             },
             "required": [
@@ -13969,12 +14179,17 @@
               "topic": {
                 "type": "string",
                 "maxLength": 400,
-                "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$"
+                "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$",
+                "description": "A live item: `pool/` and the five parts of the pool's path.",
+                "examples": [
+                  "pool/eip155:8453/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
+                ]
               },
               "revision": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "The topic's revision; each delta is the next one, and a gap asks for a resync."
               },
               "state": {
                 "type": "object",
@@ -14195,12 +14410,14 @@
                     "type": "array",
                     "items": {
                       "$ref": "#/components/schemas/Swap"
-                    }
+                    },
+                    "description": "Newest first."
                   },
                   "liquidityRevision": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 9007199254740991
+                    "maximum": 9007199254740991,
+                    "description": "Bumped when the pool's liquidity map changed, so a depth read before it is read again."
                   }
                 },
                 "required": [
@@ -14240,12 +14457,17 @@
               "topic": {
                 "type": "string",
                 "maxLength": 400,
-                "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$"
+                "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$",
+                "description": "A live item: `pool/` and the five parts of the pool's path.",
+                "examples": [
+                  "pool/eip155:8453/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
+                ]
               },
               "revision": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "The topic's revision; each delta is the next one, and a gap asks for a resync."
               },
               "asOf": {
                 "type": "integer",
@@ -14257,6 +14479,7 @@
                 ]
               },
               "price": {
+                "description": "A field left out is unchanged; a value that became unavailable says so.",
                 "oneOf": [
                   {
                     "type": "object",
@@ -14442,8 +14665,7 @@
                     ],
                     "additionalProperties": false
                   }
-                ],
-                "description": "A value with its state: exact, stale (older than its freshness bound), provisional (one source), disputed (two sources disagree) or unavailable (no value, with a reason)."
+                ]
               },
               "priceUsd": {
                 "$ref": "#/components/schemas/UsdValue"
@@ -14461,7 +14683,8 @@
               "liquidityRevision": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991
+                "maximum": 9007199254740991,
+                "description": "The topic's revision; each delta is the next one, and a gap asks for a resync."
               }
             },
             "required": [
@@ -14481,7 +14704,11 @@
               "topic": {
                 "type": "string",
                 "maxLength": 400,
-                "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$"
+                "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$",
+                "description": "A live item: `pool/` and the five parts of the pool's path.",
+                "examples": [
+                  "pool/eip155:8453/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
+                ]
               },
               "code": {
                 "type": "string",
@@ -14498,7 +14725,8 @@
               "message"
             ]
           }
-        ]
+        ],
+        "description": "A message of the live stream: hello names the connection; a topic starts with a snapshot and continues with deltas in revision order; error ends a topic or the connection."
       },
       "SessionRequest": {
         "type": "object",
@@ -15985,15 +16213,19 @@
                   "type": "object",
                   "properties": {
                     "identity": {
+                      "description": "The pool's identity: the five parts of its path.",
                       "$ref": "#/components/schemas/PoolIdentity"
                     },
                     "base": {
+                      "description": "The token the pool's price is of.",
                       "$ref": "#/components/schemas/TokenRef"
                     },
                     "quote": {
+                      "description": "The token the pool's price is in.",
                       "$ref": "#/components/schemas/TokenRef"
                     },
                     "feePercent": {
+                      "description": "The pool's swap fee in percent, for example 0.05.",
                       "$ref": "#/components/schemas/PercentValue"
                     },
                     "spacing": {
@@ -16022,7 +16254,8 @@
                         {
                           "type": "null"
                         }
-                      ]
+                      ],
+                      "description": "The step of the pool's price grid, a tick spacing or a bin step; null for a pool without a grid."
                     }
                   },
                   "required": [
@@ -16737,15 +16970,19 @@
                         "type": "object",
                         "properties": {
                           "identity": {
+                            "description": "The pool's identity: the five parts of its path.",
                             "$ref": "#/components/schemas/PoolIdentity"
                           },
                           "base": {
+                            "description": "The token the pool's price is of.",
                             "$ref": "#/components/schemas/TokenRef"
                           },
                           "quote": {
+                            "description": "The token the pool's price is in.",
                             "$ref": "#/components/schemas/TokenRef"
                           },
                           "feePercent": {
+                            "description": "The pool's swap fee in percent, for example 0.05.",
                             "$ref": "#/components/schemas/PercentValue"
                           },
                           "spacing": {
@@ -16774,7 +17011,8 @@
                               {
                                 "type": "null"
                               }
-                            ]
+                            ],
+                            "description": "The step of the pool's price grid, a tick spacing or a bin step; null for a pool without a grid."
                           }
                         },
                         "required": [
@@ -17036,15 +17274,19 @@
                   "type": "object",
                   "properties": {
                     "identity": {
+                      "description": "The pool's identity: the five parts of its path.",
                       "$ref": "#/components/schemas/PoolIdentity"
                     },
                     "base": {
+                      "description": "The token the pool's price is of.",
                       "$ref": "#/components/schemas/TokenRef"
                     },
                     "quote": {
+                      "description": "The token the pool's price is in.",
                       "$ref": "#/components/schemas/TokenRef"
                     },
                     "feePercent": {
+                      "description": "The pool's swap fee in percent, for example 0.05.",
                       "$ref": "#/components/schemas/PercentValue"
                     },
                     "spacing": {
@@ -17073,7 +17315,8 @@
                         {
                           "type": "null"
                         }
-                      ]
+                      ],
+                      "description": "The step of the pool's price grid, a tick spacing or a bin step; null for a pool without a grid."
                     }
                   },
                   "required": [
@@ -18015,15 +18258,19 @@
                           "type": "object",
                           "properties": {
                             "identity": {
+                              "description": "The pool's identity: the five parts of its path.",
                               "$ref": "#/components/schemas/PoolIdentity"
                             },
                             "base": {
+                              "description": "The token the pool's price is of.",
                               "$ref": "#/components/schemas/TokenRef"
                             },
                             "quote": {
+                              "description": "The token the pool's price is in.",
                               "$ref": "#/components/schemas/TokenRef"
                             },
                             "feePercent": {
+                              "description": "The pool's swap fee in percent, for example 0.05.",
                               "$ref": "#/components/schemas/PercentValue"
                             },
                             "spacing": {
@@ -18052,7 +18299,8 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "description": "The step of the pool's price grid, a tick spacing or a bin step; null for a pool without a grid."
                             }
                           },
                           "required": [
@@ -18086,15 +18334,19 @@
                           "type": "object",
                           "properties": {
                             "identity": {
+                              "description": "The pool's identity: the five parts of its path.",
                               "$ref": "#/components/schemas/PoolIdentity"
                             },
                             "base": {
+                              "description": "The token the pool's price is of.",
                               "$ref": "#/components/schemas/TokenRef"
                             },
                             "quote": {
+                              "description": "The token the pool's price is in.",
                               "$ref": "#/components/schemas/TokenRef"
                             },
                             "feePercent": {
+                              "description": "The pool's swap fee in percent, for example 0.05.",
                               "$ref": "#/components/schemas/PercentValue"
                             },
                             "spacing": {
@@ -18123,7 +18375,8 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "description": "The step of the pool's price grid, a tick spacing or a bin step; null for a pool without a grid."
                             }
                           },
                           "required": [
@@ -18387,15 +18640,19 @@
                           "type": "object",
                           "properties": {
                             "identity": {
+                              "description": "The pool's identity: the five parts of its path.",
                               "$ref": "#/components/schemas/PoolIdentity"
                             },
                             "base": {
+                              "description": "The token the pool's price is of.",
                               "$ref": "#/components/schemas/TokenRef"
                             },
                             "quote": {
+                              "description": "The token the pool's price is in.",
                               "$ref": "#/components/schemas/TokenRef"
                             },
                             "feePercent": {
+                              "description": "The pool's swap fee in percent, for example 0.05.",
                               "$ref": "#/components/schemas/PercentValue"
                             },
                             "spacing": {
@@ -18424,7 +18681,8 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "description": "The step of the pool's price grid, a tick spacing or a bin step; null for a pool without a grid."
                             }
                           },
                           "required": [
@@ -18458,15 +18716,19 @@
                           "type": "object",
                           "properties": {
                             "identity": {
+                              "description": "The pool's identity: the five parts of its path.",
                               "$ref": "#/components/schemas/PoolIdentity"
                             },
                             "base": {
+                              "description": "The token the pool's price is of.",
                               "$ref": "#/components/schemas/TokenRef"
                             },
                             "quote": {
+                              "description": "The token the pool's price is in.",
                               "$ref": "#/components/schemas/TokenRef"
                             },
                             "feePercent": {
+                              "description": "The pool's swap fee in percent, for example 0.05.",
                               "$ref": "#/components/schemas/PercentValue"
                             },
                             "spacing": {
@@ -18495,7 +18757,8 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "description": "The step of the pool's price grid, a tick spacing or a bin step; null for a pool without a grid."
                             }
                           },
                           "required": [
@@ -19068,15 +19331,19 @@
                           "type": "object",
                           "properties": {
                             "identity": {
+                              "description": "The pool's identity: the five parts of its path.",
                               "$ref": "#/components/schemas/PoolIdentity"
                             },
                             "base": {
+                              "description": "The token the pool's price is of.",
                               "$ref": "#/components/schemas/TokenRef"
                             },
                             "quote": {
+                              "description": "The token the pool's price is in.",
                               "$ref": "#/components/schemas/TokenRef"
                             },
                             "feePercent": {
+                              "description": "The pool's swap fee in percent, for example 0.05.",
                               "$ref": "#/components/schemas/PercentValue"
                             },
                             "spacing": {
@@ -19105,7 +19372,8 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "description": "The step of the pool's price grid, a tick spacing or a bin step; null for a pool without a grid."
                             }
                           },
                           "required": [
@@ -19139,15 +19407,19 @@
                           "type": "object",
                           "properties": {
                             "identity": {
+                              "description": "The pool's identity: the five parts of its path.",
                               "$ref": "#/components/schemas/PoolIdentity"
                             },
                             "base": {
+                              "description": "The token the pool's price is of.",
                               "$ref": "#/components/schemas/TokenRef"
                             },
                             "quote": {
+                              "description": "The token the pool's price is in.",
                               "$ref": "#/components/schemas/TokenRef"
                             },
                             "feePercent": {
+                              "description": "The pool's swap fee in percent, for example 0.05.",
                               "$ref": "#/components/schemas/PercentValue"
                             },
                             "spacing": {
@@ -19176,7 +19448,8 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "description": "The step of the pool's price grid, a tick spacing or a bin step; null for a pool without a grid."
                             }
                           },
                           "required": [
