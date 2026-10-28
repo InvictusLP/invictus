@@ -9,8 +9,8 @@ export const SEARCH_QUERY_LENGTH = 80;
 
 export const searchQuerySchema = /* @__PURE__ */ z.object({
   /** What to look for. Empty asks for the pools a search opens with: the largest by liquidity. */
-  q: z.string().max(SEARCH_QUERY_LENGTH).default(''),
-  limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT).default(8),
+  q: z.string().max(SEARCH_QUERY_LENGTH).default('').meta({ description: 'Pair symbols, a token or a pool address; empty asks for the deepest pools.' }),
+  limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT).default(8).meta({ description: 'How many hits at most.' }),
 });
 
 /** A hit carries only stored figures read by the pool's key: volume of the last hour, fee APR of the last day. */
@@ -39,7 +39,7 @@ const searchHitSchema = /* @__PURE__ */ poolSummaryObject
 export const searchResultSchema = /* @__PURE__ */ z.object({
   pools: z.array(searchHitSchema).max(SEARCH_LIMIT),
   asOf: unixSeconds,
-});
+}).meta({ description: 'Pools found, with stored figures only.' });
 
 export const TOKEN_LIST_LIMIT = 100;
 export const TOKEN_QUERY_LENGTH = 80;
@@ -47,9 +47,9 @@ export const TOKEN_QUERY_LENGTH = 80;
 export const TOKEN_TIERS = ['native', 'stable', 'trusted'] as const;
 
 export const tokenListQuerySchema = /* @__PURE__ */ z.object({
-  chain: caip2,
-  q: z.string().max(TOKEN_QUERY_LENGTH).default(''),
-  limit: z.coerce.number().int().min(1).max(TOKEN_LIST_LIMIT).default(50),
+  chain: caip2.meta({ description: 'The chain whose registry is listed.' }),
+  q: z.string().max(TOKEN_QUERY_LENGTH).default('').meta({ description: 'Text to find tokens by; empty applies no text filter. Results remain capped by limit.' }),
+  limit: z.coerce.number().int().min(1).max(TOKEN_LIST_LIMIT).default(50).meta({ description: 'How many tokens at most.' }),
 });
 
 export const registryTokenSchema = /* @__PURE__ */ tokenRefSchema.extend({ tier: z.enum(TOKEN_TIERS), priceUsd: usd });
@@ -63,7 +63,8 @@ export const tokenListSchema = /* @__PURE__ */ z
   .refine((list) => list.tokens.every((token) => token.chain === list.chain), {
     message: 'tokens must belong to the response chain',
     path: ['tokens'],
-  });
+  })
+  .meta({ description: 'The trusted token registry of one chain.' });
 
 /** `GET /v1/network`: what the frame of the terminal shows about each chain. */
 export const networkStatusSchema = /* @__PURE__ */ z.object({
@@ -73,7 +74,7 @@ export const networkStatusSchema = /* @__PURE__ */ z.object({
         chain: caip2,
         native: z.object({ symbol: z.string().min(1).max(16), priceUsd: usd }),
         /** What an ordinary swap costs in fees right now, in USD. */
-        gasUsd: usd,
+        gasUsd: usd.meta({ description: 'What an ordinary swap costs in fees right now, in USD.' }),
         rpcs: z
           .array(
             z.object({
@@ -87,7 +88,7 @@ export const networkStatusSchema = /* @__PURE__ */ z.object({
     )
     .max(32),
   asOf: unixSeconds,
-});
+}).meta({ description: 'Per chain: the native coin\'s price, what an ordinary swap costs in gas, and each RPC provider\'s latency.' });
 
 export const ANNOUNCEMENT_LEVELS = ['info', 'warning', 'critical'] as const;
 const linkSchema = /* @__PURE__ */ z.object({ label: z.string().min(1).max(40), url: webUrl });
@@ -115,7 +116,7 @@ export const announcementsSchema = /* @__PURE__ */ z.object({
     .array(
       z.object({
         /** A new id is a new bar: one a user closed stays closed only while its id is the same. */
-        id: z.string().min(1).max(64),
+        id: z.string().min(1).max(64).meta({ description: 'A new id is a new bar: one a user closed stays closed only while its id is the same.' }),
         level: z.enum(ANNOUNCEMENT_LEVELS),
         message: z.string().min(1).max(200),
         link: linkSchema.nullable(),
@@ -123,7 +124,7 @@ export const announcementsSchema = /* @__PURE__ */ z.object({
     )
     .max(3),
   asOf: unixSeconds,
-});
+}).meta({ description: 'Release notes and banners that apply now.' });
 
 export type SearchResult = z.infer<typeof searchResultSchema>;
 export type TokenList = z.infer<typeof tokenListSchema>;
