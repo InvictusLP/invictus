@@ -14,7 +14,6 @@ const NOT_YET_CONTRACT = new Set<string>([
   'getPoolStats',
   'quoteZap',
   'quoteSwap',
-  'listWallets',
   'listClaims',
   'listOperations',
 ]);

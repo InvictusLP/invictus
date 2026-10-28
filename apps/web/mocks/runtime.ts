@@ -13,12 +13,12 @@ import {
   portfolioPerformance,
   portfolioSummary,
   positionReplay,
-  walletList,
 } from './handlers/portfolio.ts';
 import { positionList } from './handlers/positions.ts';
 import { claimPage, leaderboardPage, referredPage, rewards } from './handlers/rewards.ts';
 import { searchPools } from './handlers/search.ts';
 import { tokenList } from './handlers/tokens.ts';
+import { createWallets } from './handlers/wallets.ts';
 
 /** Same seeded generators as the original API; clock and scenario are explicit for backend reproduction. */
 export function createMockRuntime(configuration: MockConfiguration = { scenario: 'healthy' }) {
@@ -30,6 +30,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
   const positions = () => (ledger ??= generateLedger(MOCK_SEED, market, dayNumber(epoch)));
   const now = () => (configuration.frozen ? epoch : epoch + (Date.now() - start) / 1000);
   const handles = createHandles(scenario);
+  const wallets = createWallets(scenario);
   const manifest = () => ({
     seed: MOCK_SEED,
     epoch,
@@ -56,6 +57,10 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       return handles.claimUsername(init.body, init.idempotencyKey, at);
     if (url.pathname === '/v1/me/rewards/code' && method === 'POST')
       return handles.claimCode(init.body, init.idempotencyKey, at);
+    if (url.pathname === '/v1/me/wallets' && method === 'POST') return wallets.create(init.body);
+    const wallet = /^\/v1\/me\/wallets\/((?:evm|solana):[A-Za-z0-9]{1,57})$/.exec(url.pathname);
+    if (wallet?.[1] && method === 'PATCH') return wallets.rename(wallet[1], init.body);
+    if (wallet?.[1] && method === 'DELETE') return wallets.remove(wallet[1]);
     const operation = /^\/v1\/operations\/([\w-]{1,64})$/.exec(url.pathname);
     if (operation?.[1] && method === 'GET') return readOperation(operation[1], scenario, at);
     if (method !== 'GET') return error(405, 'method_not_allowed', 'The method is not supported.');
@@ -68,14 +73,15 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       '/v1/network': () => networkStatus(scenario, seconds),
       '/v1/announcements': () => announcements(scenario, seconds),
       '/v1/me/positions': () => positionList(positions(), scenario, seconds),
-      '/v1/me/wallets': () => walletList(scenario, seconds),
+      '/v1/me/wallets': () => wallets.list(seconds),
       '/v1/me/rewards': () => rewards(scenario, seconds, handles.code(seconds)),
       '/v1/me/profile': () => handles.profile(seconds),
       '/v1/me/handles/check': () => handles.check(url.searchParams),
       '/v1/me/rewards/referred': () => referredPage(scenario, url.searchParams, seconds),
       '/v1/me/rewards/claims': () => claimPage(scenario, url.searchParams, seconds),
       '/v1/me/rewards/leaderboard': () => leaderboardPage(scenario, url.searchParams, seconds),
-      '/v1/me/portfolio/summary': () => portfolioSummary(positions(), scenario, url.searchParams, seconds),
+      '/v1/me/portfolio/summary': () =>
+        portfolioSummary(positions(), scenario, url.searchParams, seconds, wallets.all()),
       '/v1/me/portfolio/performance': () => portfolioPerformance(positions(), scenario, url.searchParams, seconds),
       '/v1/me/portfolio/history': () => portfolioHistory(positions(), scenario, url.searchParams, seconds),
       '/v1/me/portfolio/calendar': () => portfolioCalendar(positions(), scenario, url.searchParams, seconds),

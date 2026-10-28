@@ -1,8 +1,8 @@
 'use client';
 
-import { PrivyProvider, type User, usePrivy } from '@privy-io/react-auth';
-import { toSolanaWalletConnectors } from '@privy-io/react-auth/solana';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { PrivyProvider, type User, useCreateWallet, usePrivy } from '@privy-io/react-auth';
+import { toSolanaWalletConnectors, useCreateWallet as useCreateSolanaWallet } from '@privy-io/react-auth/solana';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { privyAppId } from '@/lib/env';
 
 /** Who is signed in, as the top bar shows them. Every field comes from the account the vendor returned. */
@@ -138,6 +138,20 @@ function methodsOf(user: User, privy: Privy): SignInMethod[] {
 function PrivyBridge({ demoAvailable, loginRequest, onState }: BridgeProps) {
   const privy = usePrivy();
   const { ready, authenticated, user, login, logout } = privy;
+  const evm = useCreateWallet();
+  const solana = useCreateSolanaWallet();
+  const createWallet = useCallback(
+    async (family: 'evm' | 'solana') => {
+      // A second wallet of a family is an additional one; Privy refuses it otherwise.
+      const wallet =
+        family === 'evm'
+          ? await evm.createWallet({ createAdditional: true })
+          : (await solana.createWallet({ createAdditional: true })).wallet;
+      if (!wallet.id) throw new Error('The wallet provider gave no id for the new wallet.');
+      return { privyWalletId: wallet.id };
+    },
+    [evm, solana],
+  );
   const value = useMemo<AuthState>(() => {
     if (!ready) return { status: 'loading' };
     if (authenticated && !user) return { status: 'loading' };
@@ -152,9 +166,10 @@ function PrivyBridge({ demoAvailable, loginRequest, onState }: BridgeProps) {
       methods: methodsOf(user, privy),
       link: (method) => link[method](),
       signOut: logout,
+      createWallet,
       demo: false,
     };
-  }, [ready, authenticated, user, login, logout, privy]);
+  }, [ready, authenticated, user, login, logout, privy, createWallet]);
   useLayoutEffect(() => onState(value), [value, onState]);
   const opened = useRef(0);
   useEffect(() => {

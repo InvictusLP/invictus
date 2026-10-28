@@ -1,5 +1,5 @@
-// `GET /v1/me/portfolio/summary`, `/performance`, `/history`, `/calendar`, `GET /v1/me/positions/:id/replay` and
-// `GET /v1/me/wallets`: the portfolio pages of one account. Every answer is read from the same ledger, so the views agree with each other.
+// `GET /v1/me/portfolio/summary`, `/performance`, `/history`, `/calendar` and `GET /v1/me/positions/:id/replay`: the
+// portfolio pages of one account. Every answer is read from the same ledger, so the views agree with each other.
 import {
   PORTFOLIO_GROUPS,
   PORTFOLIO_PERIODS,
@@ -14,23 +14,9 @@ import {
   portfolioSummarySchema,
   positionReplaySchema,
   type ResultRow,
-  type WalletList,
-  walletListSchema,
 } from '@/internal/schemas/private';
 import { decimal, type PoolDefinition } from '../data/pools.ts';
-import {
-  DECIMALS,
-  dayNumber,
-  dayText,
-  holdingCents,
-  issuanceOf,
-  type LedgerPosition,
-  WALLETS,
-} from '../data/portfolio.ts';
-
-/** The part of a holding held for an operation in flight, in millionths. */
-const reservedOf = (holding: { micro: bigint }) =>
-  'reservedMicro' in holding ? (holding.reservedMicro as bigint) : 0n;
+import { dayNumber, dayText, holdingCents, type LedgerPosition, WALLETS } from '../data/portfolio.ts';
 
 /**
  * Whether a token the wallet holds on chain is shown: every token of the token list, and a token found on chain only
@@ -126,11 +112,16 @@ export const stateOf = (pricePosition: number) =>
 const URGENCY = { 'out-of-range': 0, 'near-edge': 1, 'in-range': 2 } as const;
 
 /** The same for every endpoint: the scenario that fails, the ledger the scenario leaves, and the delay. */
-export const prepare = (ledger: readonly LedgerPosition[], scenario: Scenario, what: string) => {
+export const prepare = (
+  ledger: readonly LedgerPosition[],
+  scenario: Scenario,
+  what: string,
+  accountWallets: readonly { holdings: readonly (typeof WALLETS)[number]['holdings'][number][] }[] = WALLETS,
+) => {
   if (scenario === 'error-500') return { failed: error(500, 'internal', `${what} could not be read.`) };
   if (scenario === 'error-429') return { failed: error(429, 'rate_limited', 'Too many requests.', 30) };
   // What each wallet holds on chain, less the tokens the account is never shown (`shown`).
-  const wallets = (scenario === 'empty' ? [] : WALLETS).map((wallet) => ({
+  const wallets = (scenario === 'empty' ? [] : accountWallets).map((wallet) => ({
     ...wallet,
     holdings: wallet.holdings.filter(shown),
   }));
@@ -188,10 +179,11 @@ export const portfolioSummary = (
   scenario: Scenario,
   params: URLSearchParams,
   now: number,
+  accountWallets: Parameters<typeof prepare>[3] = WALLETS,
 ): MockResponse => {
   const scoped = onChains(allPositions, params);
   if (scoped === null) return error(400, 'bad_request', 'A chain of the query is not known.');
-  const ready = prepare(scoped, scenario, 'The portfolio');
+  const ready = prepare(scoped, scenario, 'The portfolio', accountWallets);
   if ('failed' in ready) return ready.failed;
   const period = PORTFOLIO_PERIODS.find((value) => value === (params.get('period') ?? '30d'));
   if (!period) return error(400, 'bad_request', 'The period is not valid.');
@@ -519,7 +511,6 @@ const grouped = (
     const { pool } = position;
     if (group === 'token') {
       // A position holds two tokens; its result is counted half to each, so the rows add up to the total.
-      const { chain } = pool.identity;
       put(tokenKey(pool, 'base'), { kind: 'token', token: pool.base }, half(whole, true), position);
       put(tokenKey(pool, 'quote'), { kind: 'token', token: pool.quote }, half(whole, false), position);
     } else if (group === 'pool') {
@@ -746,51 +737,4 @@ export const portfolioCalendar = (
     asOf: now,
   };
   return { status: 200, body: portfolioCalendarSchema.parse(body), delayMs: ready.delayMs };
-};
-
-export const walletList = (scenario: Scenario, now: number): MockResponse => {
-  const ready = prepare([], scenario, 'The wallets');
-  if ('failed' in ready) return ready.failed;
-  const unpriced = (symbol: string) => scenario === 'degraded' && symbol === 'HYPE';
-  const worth = (wallet: (typeof ready.wallets)[number]) => total(wallet.holdings.map(holdingCents));
-  const everything = total(ready.wallets.map(worth));
-  const body: WalletList = {
-    totalUsd: ok(usd(everything), now),
-    wallets: ready.wallets.map((wallet) => ({
-      id: wallet.id,
-      name: wallet.name,
-      kind: wallet.kind,
-      family: wallet.family,
-      address: wallet.address,
-      valueUsd: ok(usd(worth(wallet)), now),
-      percent: share(worth(wallet), everything) ?? '0.00',
-      holdings: wallet.holdings.map((holding) => ({
-        percent: share(holdingCents(holding), worth(wallet)) ?? '0.00',
-        token: {
-          chain: holding.chain,
-          address: holding.address,
-          symbol: holding.symbol,
-          name: holding.name,
-          logoUrl: null,
-          decimals: DECIMALS[holding.symbol] ?? 18,
-        },
-        chain: holding.chain,
-        decimals: DECIMALS[holding.symbol] ?? 18,
-        issuance: issuanceOf(holding.symbol),
-        listing: 'listing' in holding ? holding.listing : 'registry',
-        amount: decimal(holding.micro, 6),
-        reserved: decimal(reservedOf(holding), 6),
-        available: decimal(holding.micro - reservedOf(holding), 6),
-        inTransit: decimal('inTransitMicro' in holding ? holding.inTransitMicro : 0n, 6),
-        priceUsd: unpriced(holding.symbol)
-          ? missing('The price of this token was not read.')
-          : ok(usd(holding.cents), now),
-        valueUsd: unpriced(holding.symbol)
-          ? missing('The price of this token was not read.')
-          : ok(usd(holdingCents(holding)), now),
-      })),
-    })),
-    asOf: now,
-  };
-  return { status: 200, body: walletListSchema.parse(body), delayMs: ready.delayMs };
 };

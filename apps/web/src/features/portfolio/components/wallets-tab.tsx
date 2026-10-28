@@ -27,7 +27,6 @@ import { Pill } from '@/components/ui/pill';
 import { Popover, PopoverContent, PopoverHeader, PopoverTrigger } from '@/components/ui/popover';
 import { ResizeHandle } from '@/components/ui/resize-handle';
 import { Tag } from '@/components/ui/tag';
-import { notices } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ActionDialog, type ActionSpec } from '@/features/actions';
 import { useCopied, useMediaQuery, useMoney } from '@/hooks';
@@ -40,12 +39,15 @@ import { hasValue, shownNumber } from '@/lib/measured';
 import { usePreferences } from '@/providers/preferences';
 import { useWallets } from '../hooks/use-portfolio';
 import { useWalletChain } from '../hooks/use-wallet-chain';
+import { useWalletEdits } from '../hooks/use-wallet-edits';
 import {
   addProblem,
   bridgeReceivers,
   bridgeTargets,
   canAddWallet,
   familyOfChain,
+  holdingText,
+  holdsAny,
   MOST_WALLETS,
   peersOf,
   recipientProblem,
@@ -61,7 +63,6 @@ import { Qr } from './qr';
 import { type Column, SimpleTable } from './simple-table';
 import { Usd, useHidden } from './values';
 import { ViewState } from './view-state';
-import { WalletImport } from './wallet-import';
 import { WalletNew } from './wallet-new';
 
 type Holding = Wallet['holdings'][number];
@@ -127,8 +128,8 @@ const moveSpec = (
       value: String(index),
       symbol: item.token.symbol,
       logo: item.token.logoUrl,
-      chain: item.chain,
-      amount: amountText(item.available),
+      chain: item.token.chain,
+      amount: amountText(holdingText(item, 'available')),
       usd: hasValue(item.valueUsd) ? formatUsd(item.valueUsd.value, money) : null,
     })),
   };
@@ -162,14 +163,14 @@ const moveSpec = (
   const nameOf = (id: string | undefined) => peer(id)?.name ?? '';
   const network = (values: Record<string, string>) => ({
     label: 'Network',
-    value: chainName(holding(values)?.chain ?? ''),
+    value: chainName(holding(values)?.token.chain ?? ''),
   });
   const cost = { label: 'Network cost', value: NOT_QUOTED };
   /** What a move of a token of this wallet is sent as: the wallet, and the chain of the token chosen. */
   const onWallet = (kind: OperationKind) => (values: Record<string, string>) => ({
     kind,
     subjects: [wallet.id],
-    chain: holding(values)?.chain ?? null,
+    chain: holding(values)?.token.chain ?? null,
   });
   /** The checks every move shares: a token of this wallet is chosen. */
   const held = (values: Record<string, string>) => (holding(values) ? null : 'Choose a token this wallet holds');
@@ -184,8 +185,9 @@ const moveSpec = (
           id: 'to',
           kind: 'address',
           label: 'Recipient',
-          placeholder: familyOfChain(holding(values)?.chain ?? '') === 'solana' ? 'Solana address' : 'EVM address, 0x…',
-          check: (value) => recipientProblem(value, familyOfChain(holding(values)?.chain ?? ''), wallet.address),
+          placeholder:
+            familyOfChain(holding(values)?.token.chain ?? '') === 'solana' ? 'Solana address' : 'EVM address, 0x…',
+          check: (value) => recipientProblem(value, familyOfChain(holding(values)?.token.chain ?? ''), wallet.address),
         },
       ],
       rows: (values) => [
@@ -196,7 +198,8 @@ const moveSpec = (
         cost,
       ],
       blocked: (values) =>
-        held(values) ?? recipientProblem(values.to ?? '', familyOfChain(holding(values)?.chain ?? ''), wallet.address),
+        held(values) ??
+        recipientProblem(values.to ?? '', familyOfChain(holding(values)?.token.chain ?? ''), wallet.address),
       commit: () => 'Send',
       progress: (values) => `Sending ${sum(values)}`,
       done: (values) => `Sent ${sum(values)}`,
@@ -287,7 +290,7 @@ const moveSpec = (
       },
       rows: (values) => [
         { label: 'Bridge', value: sum(values) },
-        { label: 'From', value: chainName(holding(values)?.chain ?? '') },
+        { label: 'From', value: chainName(holding(values)?.token.chain ?? '') },
         { label: 'To', value: values.to ? chainName(values.to) : '' },
         {
           label: 'Received by',
@@ -490,7 +493,9 @@ const PART = [
 ];
 
 /** A share as a figure over a short bar, in the colour of its part in the line of the wallet above. */
-function Share({ percent, rank }: { percent: string; rank: number }) {
+/** A holding's part of its wallet; a dash and no bar while the wallet's value is not known. */
+function Share({ percent, rank }: { percent: string | null; rank: number }) {
+  if (percent === null) return <span className="num text-fg-dim">—</span>;
   return (
     <span className="flex flex-col items-end gap-1.5">
       <span className="num font-medium text-fg-strong">{formatApr(percent)}</span>
@@ -511,14 +516,18 @@ function Share({ percent, rank }: { percent: string; rank: number }) {
  */
 function Amount({ holding }: { holding: Holding }) {
   const { mask } = useHidden();
-  const reserved = Number(holding.reserved) > 0;
-  const arriving = Number(holding.inTransit) > 0;
+  const reserved = holdsAny(holding, 'reserved');
+  const arriving = holdsAny(holding, 'inTransit');
   return (
     <span className="flex flex-col items-end gap-0.5">
-      <span className="num font-medium text-white">{mask(amountText(holding.amount))}</span>
-      {reserved ? <span className="num text-fg-dim text-meta">{mask(amountText(holding.reserved))} held</span> : null}
+      <span className="num font-medium text-white">{mask(amountText(holdingText(holding, 'amount')))}</span>
+      {reserved ? (
+        <span className="num text-fg-dim text-meta">{mask(amountText(holdingText(holding, 'reserved')))} held</span>
+      ) : null}
       {arriving ? (
-        <span className="num text-fg-dim text-meta">+{mask(amountText(holding.inTransit))} arriving</span>
+        <span className="num text-fg-dim text-meta">
+          +{mask(amountText(holdingText(holding, 'inTransit')))} arriving
+        </span>
       ) : null}
     </span>
   );
@@ -533,7 +542,7 @@ function Holdings({ wallet, asOf }: { wallet: Wallet; asOf: number }) {
         cell: (row) => (
           <Subject
             tokens={[row.token]}
-            chains={[row.chain]}
+            chains={[row.token.chain]}
             title={row.token.symbol}
             under={
               <>
@@ -541,12 +550,6 @@ function Holdings({ wallet, asOf }: { wallet: Wallet; asOf: number }) {
                 {row.token.address === null ? <Tag>Native</Tag> : null}
                 {/* A bridged dollar is another token than the one its issuer makes on this chain, and says so. */}
                 {row.issuance === 'bridged' ? <Tag>Bridged</Tag> : null}
-                {/* A token found in the wallet on chain, not on the token list yet: it has a price and is no honeypot. */}
-                {row.listing === 'discovered' ? (
-                  <Tooltip content="Not on the token list yet. Shown because it has a price and passed the honeypot check.">
-                    <Tag>New</Tag>
-                  </Tooltip>
-                ) : null}
               </>
             }
           />
@@ -569,7 +572,7 @@ function Holdings({ wallet, asOf }: { wallet: Wallet; asOf: number }) {
       aria-label={`Holdings of ${wallet.name}`}
       columns={columns}
       rows={wallet.holdings}
-      rowKey={(row) => `${row.chain}/${row.token.address ?? row.token.symbol}`}
+      rowKey={(row) => `${row.token.chain}/${row.token.address ?? row.token.symbol}`}
     />
   );
 }
@@ -581,22 +584,19 @@ function Composition({ wallet }: { wallet: Wallet }) {
     <span aria-hidden className="flex h-1 w-full shrink-0 gap-px overflow-hidden rounded-full bg-fill-2">
       {wallet.holdings.map((holding, rank) => (
         <span
-          key={`${holding.chain}/${holding.token.address ?? holding.token.symbol}`}
+          key={`${holding.token.chain}/${holding.token.address ?? holding.token.symbol}`}
           className={cn('grow-w h-full shrink-0', PART[Math.min(rank, PART.length - 1)])}
-          style={{ '--w': `${Math.max(Number(holding.percent), 0.3)}%` } as CSSProperties}
+          style={
+            { '--w': `${holding.percent === null ? 0 : Math.max(Number(holding.percent), 0.3)}%` } as CSSProperties
+          }
         />
       ))}
     </span>
   );
 }
 
-const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-/** A made-up Solana address of the prototype: 44 characters of base58, different for each wallet added. */
-const solanaAddress = (seed: number) =>
-  Array.from({ length: 44 }, (_, index) => BASE58[(index * 7 + seed * 13 + 5) % BASE58.length]).join('');
-
-/** A wallet as it is shown: the API's, renamed or added in this session of the prototype. */
-type Row = Wallet & { added?: boolean; imported?: boolean };
+/** A wallet as it is shown: the API's. */
+type Row = Wallet;
 
 function Rename({ wallet, onRename }: { wallet: Row; onRename: (name: string) => void }) {
   const [name, setName] = useState(wallet.name);
@@ -648,20 +648,14 @@ function CopyAddress({ address }: { address: string }) {
 
 function Wallets({ data }: { data: WalletList }) {
   const [chosen, setChosen] = useState<string | null>(null);
-  // What the user did to the list in this session of the prototype: the mock API is not changed.
-  const [names, setNames] = useState<Record<string, string>>({});
-  const [added, setAdded] = useState<Row[]>([]);
-  const [removed, setRemoved] = useState<string[]>([]);
+  const edits = useWalletEdits();
   const [exporting, setExporting] = useState<Row | null>(null);
-  const [importing, setImporting] = useState(false);
   const wide = useMediaQuery('(width >= 1024px)');
   const phone = !useMediaQuery('(width >= 700px)');
   const { chain, allowed, setChain } = useWalletChain();
   const family = familyOfChain(chain.caip2);
   // Every wallet of the account, for the rules that count across families (five of each at most).
-  const every: Row[] = [...data.wallets, ...added]
-    .filter((item) => !removed.includes(item.id))
-    .map((item) => ({ ...item, name: names[item.id] ?? item.name }));
+  const every: Row[] = data.wallets;
   // What is shown (owner, 2026-10-23: one chain at a time): the wallets that can hold tokens on the chain chosen,
   // each with only its holdings there, and their worth counted again from those.
   const wallets = scopedWallets(every, family, { all: false, caips: new Set([chain.caip2]) }, data.asOf);
@@ -672,40 +666,19 @@ function Wallets({ data }: { data: WalletList }) {
   const full = { evm: addProblem(every, 'evm'), solana: addProblem(every, 'solana') };
   const room = full.evm === null || full.solana === null;
 
-  /**
-   * A wallet added in the prototype, made here or imported: empty, with an address made up from how many there
-   * are. An imported one's address is made up too: nothing is worked out from its key.
-   */
-  const add = (family: 'evm' | 'solana', name: string, imported: boolean) => {
-    // Checked again here, so no path into the list can pass the limit.
+  /** Makes a wallet with the wallet provider and registers it; the list is read again from the API. */
+  const create = async (family: 'evm' | 'solana') => {
+    // Checked again here, so no path into the list can pass the limit; the API refuses it as well.
     if (!canAddWallet(every, family)) return;
-    const id = `added-${added.length + 1}`;
-    const filler = (wallets.length + 11).toString(16).padStart(2, '0');
+    const id = await edits.create(family, `${family === 'solana' ? 'Solana' : 'Wallet'} ${every.length + 1}`);
+    if (id === null) return;
     // A wallet of the other family is shown at once: the view moves to the first chain of its family.
     if (familyOfChain(chain.caip2) !== family) {
       const next = allowed.find((item) => familyOfChain(item.caip2) === family);
       if (next) setChain(next.id);
     }
-    setAdded((before) => [
-      ...before,
-      {
-        id,
-        name,
-        kind: 'embedded',
-        family,
-        address: family === 'evm' ? `0x${filler.repeat(20)}` : solanaAddress(wallets.length),
-        valueUsd: { status: 'exact', value: '0.00', observedAt: data.asOf },
-        percent: '0.00',
-        holdings: [],
-        added: true,
-        imported,
-      },
-    ]);
     setChosen(id);
-    notices.actionConfirmed(imported ? `${name} imported` : `${name} created`);
   };
-  const create = (family: 'evm' | 'solana') =>
-    add(family, `${family === 'solana' ? 'Solana' : 'Wallet'} ${wallets.length + 1}`, false);
 
   const spec: ActionSpec | null = exporting
     ? {
@@ -736,19 +709,14 @@ function Wallets({ data }: { data: WalletList }) {
       <CardHead title="Wallets" count={wallets.length}>
         <div className="flex items-center gap-3">
           <Usd value={total} asOf={data.asOf} />
-          {/* An account holds five wallets at most, made or imported; at five both buttons say why they rest. */}
+          {/* Import rests until it goes through the wallet provider's own import with a step-up: a key is never typed
+              into the terminal itself (ADR-0026). */}
           <Tooltip
-            content={room ? 'Import a wallet from its private key' : `Up to ${MOST_WALLETS} wallets of each family`}
+            content={room ? 'Import comes with a verified step-up' : `Up to ${MOST_WALLETS} wallets of each family`}
           >
             <span className="flex">
               {/* On a phone the two buttons are their icons, so the name of the card keeps its room. */}
-              <Button
-                variant="chip"
-                size={phone ? 'icon' : 'lg'}
-                aria-label="Import"
-                disabled={!room}
-                onClick={() => setImporting(true)}
-              >
+              <Button variant="chip" size={phone ? 'icon' : 'lg'} aria-label="Import" disabled>
                 <KeyRound aria-hidden />
                 {phone ? null : 'Import'}
               </Button>
@@ -780,7 +748,6 @@ function Wallets({ data }: { data: WalletList }) {
                   <span className="flex items-center gap-2">
                     <span className="truncate font-semibold text-white">{item.name}</span>
                     {item.kind === 'linked' ? <Tag>Linked</Tag> : null}
-                    {item.imported ? <Tag>Imported</Tag> : null}
                   </span>
                   <span className="num text-fg-dim text-meta">{shortAddress(item.address)}</span>
                 </span>
@@ -790,7 +757,7 @@ function Wallets({ data }: { data: WalletList }) {
                 </Pill>
               </button>
               <CopyAddress address={item.address} />
-              <Rename wallet={item} onRename={(name) => setNames((before) => ({ ...before, [item.id]: name }))} />
+              <Rename wallet={item} onRename={(name) => void edits.rename(item.id, name)} />
               {item.kind === 'embedded' ? (
                 <Tooltip content="Export key">
                   <Button
@@ -809,10 +776,7 @@ function Wallets({ data }: { data: WalletList }) {
                     variant="ghost"
                     size="icon"
                     aria-label={`Unlink ${item.name}`}
-                    onClick={() => {
-                      setRemoved((before) => [...before, item.id]);
-                      notices.actionConfirmed(`${item.name} unlinked`);
-                    }}
+                    onClick={() => void edits.unlink(item.id, item.name)}
                   >
                     <Trash2 aria-hidden />
                   </Button>
@@ -848,15 +812,7 @@ function Wallets({ data }: { data: WalletList }) {
     </>
   );
   const overlay = (
-    <>
-      {spec ? <ActionDialog spec={spec} open onOpenChange={(open) => !open && setExporting(null)} /> : null}
-      <WalletImport
-        full={full}
-        open={importing}
-        onOpenChange={setImporting}
-        onImport={({ family, name }) => add(family, name ?? `Imported ${wallets.length + 1}`, true)}
-      />
-    </>
+    <>{spec ? <ActionDialog spec={spec} open onOpenChange={(open) => !open && setExporting(null)} /> : null}</>
   );
   // Panes side by side need room: below 1024px the three parts stand one under the other and the page scrolls.
   if (!wide)
