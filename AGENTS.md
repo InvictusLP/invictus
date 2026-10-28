@@ -42,7 +42,7 @@ pnpm run check:licenses
 pnpm run check:audit-ignores
 ```
 
-Tests run on Vitest from the first package with code (ADR-0016).
+Tests run on Vitest (ADR-0016): `pnpm test` at the root, or `pnpm --filter <package> test`.
 
 ## Repository map
 
