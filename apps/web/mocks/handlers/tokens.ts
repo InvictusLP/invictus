@@ -39,11 +39,7 @@ export const registryOf = (market: readonly PoolDefinition[], chain: string, now
       found.set(token.symbol, {
         depth,
         token: {
-          symbol: token.symbol,
-          name: token.name,
-          address: token.address,
-          logoUrl: token.logoUrl,
-          decimals: stable ? 6 : solana ? 9 : 18,
+          ...token,
           tier: stable ? 'stable' : 'trusted',
           priceUsd: observed(stable ? 1 : usd),
         },
@@ -51,6 +47,7 @@ export const registryOf = (market: readonly PoolDefinition[], chain: string, now
     }
   }
   const native: RegistryToken = {
+    chain,
     symbol: funds.native,
     name:
       funds.native === 'SOL'

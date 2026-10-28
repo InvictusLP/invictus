@@ -25,13 +25,9 @@ import { ColumnsMenu, TimeframeMenu } from './list-tools';
 import { POOL_COLUMN_CLASS, POOL_COLUMN_CLASS_ULTRA, type PoolRow, poolColumnHints, poolColumns } from './pool-columns';
 import { ZapAmount } from './zap-amount';
 
-const TAB_LABEL: Record<PoolTab, string> = { all: 'All', top: 'Top', trending: 'Trending', new: 'New' };
-const TAB_HINT: Record<PoolTab, string> = {
-  all: 'All pools',
-  top: 'Highest liquidity',
-  trending: 'Most traded for their size',
-  new: 'Created in the last 7 days',
-};
+// Only `all` in 0.1 (owner, 2026-10-25); a tab the contract adds gets its label and hint here.
+const TAB_LABEL: Record<PoolTab, string> = { all: 'All' };
+const TAB_HINT: Record<PoolTab, string> = { all: 'All pools' };
 const NO_ROWS: PoolRow[] = [];
 const NO_CURSORS: string[] = [];
 

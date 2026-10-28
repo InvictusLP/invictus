@@ -81,7 +81,6 @@ export {
   poolLiveStateSchema,
 } from './pool-live.ts';
 export {
-  apiErrorSchema,
   decimal,
   type Measured,
   measured,
@@ -102,6 +101,7 @@ export {
   poolFacetsSchema,
   poolListQuerySchema,
   poolPageSchema,
+  poolSummaryObject,
   poolSummarySchema,
   unixSeconds,
 } from './pools.ts';
