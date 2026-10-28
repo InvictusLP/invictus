@@ -11,6 +11,11 @@ import portfolio from './0009_portfolio.ts';
 import social from './0010_social.ts';
 import execution from './0011_execution.ts';
 import executionOrders from './0012_execution_orders.ts';
+import alertReward from './0013_alert_reward.ts';
+import complianceSystemAudit from './0014_compliance_system_audit.ts';
+import seeds from './0015_seeds.ts';
+import grants from './0016_grants.ts';
+import rls from './0017_rls.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -26,4 +31,9 @@ export const migrations: Record<string, Migration> = {
   '0010_social': social,
   '0011_execution': execution,
   '0012_execution_orders': executionOrders,
+  '0013_alert_reward': alertReward,
+  '0014_compliance_system_audit': complianceSystemAudit,
+  '0015_seeds': seeds,
+  '0016_grants': grants,
+  '0017_rls': rls,
 };
