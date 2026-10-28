@@ -22770,6 +22770,42 @@
         ],
         "description": "The user's one confirmation of a review."
       },
+      "EvmTypedDataValue": {
+        "description": "An EVM typed-data value: token amounts are base-unit text; numeric metadata is integer.",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvmTypedDataValue"
+            }
+          },
+          {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "$ref": "#/components/schemas/Units"
+              }
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EvmTypedDataValue"
+            }
+          }
+        ]
+      },
       "ToSign": {
         "oneOf": [
           {
@@ -23080,10 +23116,14 @@
               },
               "typedData": {
                 "type": "object",
-                "propertyNames": {
-                  "type": "string"
+                "properties": {
+                  "amount": {
+                    "$ref": "#/components/schemas/Units"
+                  }
                 },
-                "additionalProperties": {}
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/EvmTypedDataValue"
+                }
               },
               "unsignedHash": {
                 "type": "string",

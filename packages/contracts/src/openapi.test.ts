@@ -9,7 +9,13 @@ type Schema = {
   description?: string;
   type?: string | string[];
   enum?: unknown[];
+  const?: unknown;
   properties?: Record<string, Schema>;
+  items?: Schema | boolean;
+  additionalProperties?: Schema | boolean;
+  anyOf?: Schema[];
+  oneOf?: Schema[];
+  allOf?: Schema[];
 };
 type Operation = {
   operationId: string;
@@ -63,7 +69,63 @@ function references(value: unknown, found: string[] = []): string[] {
   return found;
 }
 
+/** Inspect schema positions, excluding metadata and property-name dictionaries. */
+function untypedSchemas(root: Schema, schemas: Record<string, Schema> = {}) {
+  const found: string[] = [];
+  const visited = new Set<Schema>();
+  function visit(schema: Schema | boolean, path = '') {
+    if (schema === false) return;
+    if (schema === true) {
+      found.push(path);
+      return;
+    }
+    if (visited.has(schema)) return;
+    visited.add(schema);
+    if (
+      !schema.$ref &&
+      !schema.type &&
+      !schema.enum &&
+      schema.const === undefined &&
+      !schema.anyOf &&
+      !schema.oneOf &&
+      !schema.allOf
+    )
+      found.push(path);
+    if (schema.$ref) {
+      const target = schemas[schema.$ref.split('/').pop() ?? ''];
+      if (target) visit(target, path);
+    }
+    for (const [name, property] of Object.entries(schema.properties ?? {}))
+      visit(property, `${path}.properties.${name}`);
+    for (const key of ['items', 'additionalProperties'] as const)
+      if (schema[key] !== undefined) visit(schema[key], `${path}.${key}`);
+    for (const key of ['anyOf', 'oneOf', 'allOf'] as const)
+      for (const [i, branch] of (schema[key] ?? []).entries()) visit(branch, `${path}.${key}[${i}]`);
+    visited.delete(schema);
+  }
+  visit(root);
+  return found;
+}
+
 describe('OpenAPI document', () => {
+  it('detects untyped signing values through properties, records, arrays and referenced alternatives', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        amount: { description: 'An unconstrained value.' },
+        record: { type: 'object', additionalProperties: {} },
+        array: { type: 'array', items: true },
+        nested: { anyOf: [{ $ref: '#/components/schemas/Nested' }, { type: 'integer' }] },
+      },
+    };
+    expect(untypedSchemas(schema, { Nested: { type: 'array', items: {} } })).toEqual([
+      '.properties.amount',
+      '.properties.record.additionalProperties',
+      '.properties.array.items',
+      '.properties.nested.anyOf[0].items',
+    ]);
+  });
+
   it('visits nested request references at every field path, including arrays and alternatives', () => {
     const nested = { properties: { missing: { type: 'string' } } };
     const schemas = {
@@ -159,6 +221,7 @@ describe('OpenAPI document', () => {
       .filter(([, node]) => !Number.isInteger(node.const))
       .map(([path]) => path);
     expect(floats).toEqual([]);
+    expect(untypedSchemas(document.components.schemas.ToSign ?? {}, document.components.schemas)).toEqual([]);
   });
 
   it('is the committed openapi.json', async () => {

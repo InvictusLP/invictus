@@ -532,6 +532,28 @@ const toSignBase = /* @__PURE__ */ z.object({
 const evmAddress = /* @__PURE__ */ z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 const unsignedHash = /* @__PURE__ */ z.string().regex(/^(0x)?[0-9a-fA-F]{64}$/);
 
+type EvmTypedDataValue =
+  | string
+  | number
+  | boolean
+  | null
+  | EvmTypedDataValue[]
+  | { [key: string]: EvmTypedDataValue | undefined };
+
+/** Permit2 amounts stay in base units, including in nested details and batches; numeric metadata is integer. */
+export const evmTypedDataValueSchema: z.ZodType<EvmTypedDataValue> = /* @__PURE__ */ z
+  .lazy(() =>
+    z.union([
+      z.string(),
+      z.number().int(),
+      z.boolean(),
+      z.null(),
+      z.array(evmTypedDataValueSchema),
+      z.object({ amount: units.optional() }).catchall(evmTypedDataValueSchema),
+    ]),
+  )
+  .meta({ description: 'An EVM typed-data value: token amounts are base-unit text; numeric metadata is integer.' });
+
 /** One thing to sign. Embedded wallets get every field fixed by the server; a linked EVM wallet signs and sends. */
 export const toSignSchema = /* @__PURE__ */ z
   .discriminatedUnion('format', [
@@ -573,7 +595,7 @@ export const toSignSchema = /* @__PURE__ */ z
     /** EIP-712 data; only the Permit2 domain is accepted. */
     toSignBase.extend({
       format: z.literal('evm-typed-data'),
-      typedData: z.record(z.string(), z.unknown()),
+      typedData: z.object({ amount: units.optional() }).catchall(evmTypedDataValueSchema),
       unsignedHash,
     }),
     /** The full serialized transaction, what Privy signs, with the blockhash taken at confirm (B2). */
