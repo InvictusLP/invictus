@@ -107,9 +107,12 @@ export const tokenSecuritySchema = /* @__PURE__ */ z.object({
   checks: z
     .array(z.object({ check: z.enum(SECURITY_CHECKS), risk: z.enum(['none', 'caution', 'danger']) }))
     .max(SECURITY_CHECKS.length),
-  /** What a buy and a sell pay the token itself, in percent; null where the chain has no such tax or it is unread. */
-  buyTaxPercent: decimal.nullable(),
-  sellTaxPercent: decimal.nullable(),
+  /**
+   * What a buy and a sell pay the token itself, in percent. Unavailable reasons: `not-applicable` where the chain
+   * has no such tax, `unread` where the measurement was not read.
+   */
+  buyTaxPercent: percent,
+  sellTaxPercent: percent,
   holders: count.nullable(),
   topHoldersPercent: decimal.nullable(),
   lockedLiquidityPercent: decimal.nullable(),
@@ -205,8 +208,8 @@ export const candlePageSchema = /* @__PURE__ */ z
       path: ['items'],
     },
   )
-  .refine((page) => page.unit !== 'quote' || page.usdCoverage === null, {
-    message: 'USD coverage must be null for quote candles',
+  .refine((page) => (page.unit === 'quote') === (page.usdCoverage === null), {
+    message: 'USD coverage must be null exactly for quote candles',
     path: ['usdCoverage'],
   });
 

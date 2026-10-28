@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ZAP_STRATEGIES, zapQuoteQuerySchema } from './quotes.ts';
+import { ZAP_STRATEGIES, zapQuoteQuerySchema, zapQuoteSchema } from './quotes.ts';
 
 describe('zap quote query', () => {
   it('requires both bounds for a custom range', () => {
@@ -27,5 +27,43 @@ describe('zap quote query', () => {
     }
     expect(zapQuoteQuerySchema.safeParse({ range: 'full', low: 'bad' }).success).toBe(false);
     expect(zapQuoteQuerySchema.safeParse({ range: 'full', weights: '100' }).success).toBe(false);
+  });
+});
+
+describe('zap quote fees', () => {
+  it('preserves measurement status and unavailable reasons for platform USD fees', () => {
+    const exact = (value: string) => ({ status: 'exact', value, observedAt: 1 });
+    const fees = {
+      networkUsd: exact('0.01'),
+      transactions: 1,
+      platformFeePercent: '0.5',
+      platformFeeUsd: exact('1'),
+      platformDiscountUsd: exact('0'),
+      platformOpenUsd: exact('1'),
+      discountEndsAt: null,
+      takenBy: 'swap',
+    };
+    const schema = zapQuoteSchema.shape.fees;
+    for (const field of ['platformFeeUsd', 'platformDiscountUsd', 'platformOpenUsd']) {
+      for (const value of [
+        exact('0'),
+        { status: 'stale', value: '1', observedAt: 1 },
+        { status: 'provisional', value: '1', observedAt: 1, source: 'chain' },
+        {
+          status: 'disputed',
+          values: [
+            { value: '1', source: 'chain' },
+            { value: '2', source: 'indexer' },
+          ],
+          observedAt: 1,
+        },
+        { status: 'unavailable', reason: 'no USD price' },
+      ]) {
+        const result = { ...fees, [field]: value };
+        expect(schema.parse(result)).toEqual(result);
+      }
+      for (const value of [null, '1', 1, { status: 'unavailable' }, { status: 'exact', value: '1' }])
+        expect(schema.safeParse({ ...fees, [field]: value }).success).toBe(false);
+    }
   });
 });

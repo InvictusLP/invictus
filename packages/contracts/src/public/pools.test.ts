@@ -6,6 +6,7 @@ import {
   poolDetailSchema,
   poolStatsSchema,
   STATS_WINDOWS,
+  tokenSecuritySchema,
 } from './pool-detail.ts';
 import { poolFacetsQuerySchema, poolListQuerySchema, poolSummarySchema } from './pools.ts';
 
@@ -80,6 +81,40 @@ describe('Discover queries', () => {
 });
 
 describe('pool detail figures', () => {
+  it('preserves tax measurements and distinguishes inapplicable taxes from unread ones', () => {
+    const security = {
+      source: 'goplus',
+      checks: [],
+      buyTaxPercent: exact('0'),
+      sellTaxPercent: exact('1.5'),
+      holders: null,
+      topHoldersPercent: '12.5',
+      lockedLiquidityPercent: null,
+    };
+    for (const field of ['buyTaxPercent', 'sellTaxPercent']) {
+      for (const value of [
+        exact('0'),
+        { status: 'stale', value: '1.5', observedAt: 1 },
+        { status: 'provisional', value: '1.5', observedAt: 1, source: 'goplus' },
+        {
+          status: 'disputed',
+          values: [
+            { value: '1.5', source: 'goplus' },
+            { value: '2', source: 'chain' },
+          ],
+          observedAt: 1,
+        },
+        { status: 'unavailable', reason: 'not-applicable' },
+        { status: 'unavailable', reason: 'unread' },
+      ]) {
+        const result = { ...security, [field]: value };
+        expect(tokenSecuritySchema.parse(result)).toEqual(result);
+      }
+      for (const value of [null, '0', 0, { status: 'unavailable' }, { status: 'exact', value: 'bad', observedAt: 1 }])
+        expect(tokenSecuritySchema.safeParse({ ...security, [field]: value }).success).toBe(false);
+    }
+  });
+
   it('requires unavailable circulating supply until exclusions are checked', () => {
     const detail = {
       pool: row(null, unavailable),
@@ -165,6 +200,7 @@ describe('pool detail figures', () => {
       asOf: 1,
     };
     expect(candlePageSchema.safeParse(page).success).toBe(true);
+    expect(candlePageSchema.safeParse({ ...page, usdCoverage: null }).success).toBe(false);
     expect(candlePageSchema.safeParse({ ...page, interval: '1w' }).success).toBe(false);
     const traded = {
       time: 0,
