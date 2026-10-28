@@ -12,14 +12,16 @@ import { BottomSheet } from '@/components/ui/bottom-sheet.tsx';
 import { Button } from '@/components/ui/button';
 import { TabsContent } from '@/components/ui/tabs';
 import { ActionContent, type ActionSpec, useSendSpec } from '@/features/actions';
-import { sendsAtOnce, usePositions } from '@/features/positions';
+import { sendsAtOnce, usePositions, useRefreshHoldings } from '@/features/positions';
 import { useLastTab } from '@/hooks';
+import type { OpenPosition } from '@/internal/schemas/private';
 import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { poolKeyOf } from '../model/listed.ts';
 import type { PoolLive } from '../model/live.ts';
+import { AddLiquidityDialog } from './add-liquidity.tsx';
 import { LimitPanel } from './limit-panel.tsx';
 import { MobilePosition, MobilePositionDetail } from './mobile-position.tsx';
 import { MOBILE_TABS, MobileWorkstationPanels } from './mobile-workstation-panels.tsx';
@@ -65,6 +67,8 @@ export function MobileWorkstation({
   const sendSpec = useSendSpec();
   const [selected, setSelected] = useState<string | null>(null);
   const [review, setReview] = useState<ActionSpec | null>(null);
+  const [adding, setAdding] = useState<OpenPosition | null>(null);
+  const refreshHoldings = useRefreshHoldings();
   const [tradeDraft, setTradeDraft] = useState<TradeDraft>();
   const [swapDraft, setSwapDraft] = useState<SwapDraft>();
   const loginAfterClose = useRef(false);
@@ -227,6 +231,7 @@ export function MobileWorkstation({
           {sheet === 'manage' && position ? (
             <MobilePositionDetail
               position={position}
+              onAdd={() => setAdding(position)}
               asOf={query.data?.asOf ?? detail.asOf}
               onReview={(spec) => {
                 if (sendsAtOnce(spec, preferences.confirmTransactions)) void sendSpec(spec);
@@ -241,6 +246,9 @@ export function MobileWorkstation({
           <ActionContent key={review.title} spec={review} onClose={dismiss} onBack={() => setReview(null)} />
         ) : null}
       </BottomSheet>
+      {adding ? (
+        <AddLiquidityDialog position={adding} onClose={() => setAdding(null)} onDone={refreshHoldings} />
+      ) : null}
     </main>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, ChevronDown, LoaderCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Logo } from '@/components/identity/logo';
 import { chainOf } from '@/components/identity/registry';
 import { Button } from '@/components/ui/button';
@@ -224,12 +224,16 @@ export function ActionContent({
   spec,
   onClose,
   onBack,
+  onValues,
 }: {
   spec: ActionSpec;
   onClose: () => void;
   onBack?: () => void;
+  /** Told what the user typed, for a preview that asks the API with it (an add asks the pool for a quote). */
+  onValues?: (values: Values) => void;
 }) {
   const [typed, setTyped] = useState<Values>(spec.initial ?? {});
+  useEffect(() => onValues?.(typed), [typed, onValues]);
   // The operation once it was sent: its status is the API's, read by `useOperation`; `sending` covers the request.
   const [sent, setSent] = useState<string | null>(null);
   const [sending, setSending] = useState(false);

@@ -415,56 +415,6 @@ export const rebalanceSpec = (
   };
 };
 
-/** Why an add rests for now; see `addSpec`. */
-export const ADD_NEEDS_QUOTE = 'Adding to a position is quoted by its pool first; that quote is not ready yet.';
-
-export const addSpec = (position: OpenPosition, settings: Settings, onDone: () => void): ActionSpec => {
-  const pair = pairOf(position);
-  const price = priceOf(position);
-  const range = rangeOf(position);
-  // The split the range takes at the price: a full range is half and half by value; null while either is not known.
-  const share = isFullRange(position)
-    ? 0.5
-    : price === null || range === null
-      ? null
-      : baseShareAt(price, range.low, range.high);
-  const extras = [
-    ...(settings.autoWrapNative ? ['auto-wrap'] : []),
-    ...(settings.gasReserve ? ['gas reserve kept'] : []),
-  ];
-  return {
-    title: `Add liquidity · ${pair}`,
-    initial: settings.zapUsd > 0 ? { amount: String(settings.zapUsd) } : {},
-    fields: () => [{ id: 'amount', kind: 'amount', label: 'Amount', unit: 'USD' }],
-    rows: (values) => {
-      const dollars = Number(values.amount ?? '0') || 0;
-      return [
-        { label: 'Range', value: rangeText(position) },
-        {
-          label: 'Split',
-          value:
-            share === null
-              ? 'Not known'
-              : `${usdOf(dollars * share)} ${position.pool.base.symbol} + ${usdOf(dollars * (1 - share))} ${position.pool.quote.symbol}`,
-        },
-        {
-          label: 'Swap',
-          value: settings.zapAutoBalance ? 'From your wallet to this split' : 'None, your tokens as they are',
-        },
-        ...sending([position], settings, settings.zapAutoBalance, extras).rows,
-      ];
-    },
-    // Fail closed: the contract's add sends each token in base units, which a dollar amount and this preview's split
-    // cannot give exactly. It comes back once the add is quoted by the pool, as a deposit is.
-    blocked: () => ADD_NEEDS_QUOTE,
-    commit: (values) => `Add $${values.amount ?? ''}`,
-    progress: (values) => `Adding $${values.amount ?? ''} to ${pair}`,
-    done: (values) => `Added $${values.amount ?? ''} to ${pair}`,
-    onConfirmed: onDone,
-    operation: () => [],
-  };
-};
-
 /**
  * Whether an action goes at once, with no preview (owner, 2026-10-14): only when "Review before sending" is off,
  * only when everything it needs is already known from the settings (a choice has its option, an amount its
