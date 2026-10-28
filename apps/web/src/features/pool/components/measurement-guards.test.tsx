@@ -55,7 +55,7 @@ const swap = runtime.request(`${path}/swap-quote?side=buy&amount=10`).body as No
 const deposit = runtime.request(`${path}/zap-quote?amountQuote=1000000&range=full`).body as Parameters<
   typeof depositBlocked
 >[0];
-const legacyFee = (value: string) => ({ status: 'ok', value, observedAt: BUILD_EPOCH }) as const;
+const exactFee = (value: string) => ({ status: 'exact', value, observedAt: BUILD_EPOCH }) as const;
 const nonExact = [
   { status: 'stale', value: '0.01', observedAt: BUILD_EPOCH },
   { status: 'provisional', value: '0.01', observedAt: BUILD_EPOCH, source: 'single-feed' },
@@ -68,9 +68,7 @@ const nonExact = [
     observedAt: BUILD_EPOCH,
   },
   { status: 'unavailable', reason: 'Not read' },
-  { status: 'unknown' },
 ] as const;
-// The current mock schemas still name the legacy states; exercise contract states at the component boundary too.
 const withFee = (fee: unknown) =>
   ({ ...swap, priceImpactPercent: '0', fees: { ...swap.fees, networkUsd: fee } }) as typeof swap;
 const showSwap = () =>
@@ -83,7 +81,7 @@ const showSwap = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   state.preferences = { ...DEFAULT_PREFERENCES, confirmTransactions: false };
-  state.quote = withFee(legacyFee('1'));
+  state.quote = withFee(exactFee('1'));
   state.button = null;
 });
 
@@ -101,8 +99,8 @@ describe('gas limits', () => {
   });
 
   it('preserves the over-limit message and allows exact fees at the limit', () => {
-    for (const status of ['ok', 'exact'] as const) {
-      const fee = { status, value: '5', observedAt: BUILD_EPOCH };
+    {
+      const fee = exactFee('5');
       const quote = { ...deposit, swap: null, fees: { ...deposit.fees, networkUsd: fee } } as typeof deposit;
       expect(depositBlocked(quote, state.preferences)).toBeNull();
       state.quote = withFee(fee);
@@ -118,7 +116,7 @@ describe('gas limits', () => {
     }
   });
 
-  it.each([...nonExact, legacyFee('6')])('does not dispatch a fresh blocked quote ($status)', async (fee) => {
+  it.each([...nonExact, exactFee('6')])('does not dispatch a fresh blocked quote ($status)', async (fee) => {
     state.latest.mockResolvedValue(withFee(fee));
     showSwap();
     expect(state.button?.disabled).toBe(false);
@@ -129,7 +127,7 @@ describe('gas limits', () => {
   });
 
   it('dispatches an exact fresh quote when review is off', async () => {
-    const fresh = withFee(legacyFee('2'));
+    const fresh = withFee(exactFee('2'));
     state.latest.mockResolvedValue(fresh);
     showSwap();
     state.button?.onClick?.({} as never);
@@ -169,10 +167,9 @@ describe('security card', () => {
     expect(html).not.toContain('GoPlus did not answer');
   });
   it('keeps answered checks and missing-answer messages', () => {
-    expect(show({ status: 'ok', value: { ...value, checks: [...value.checks] }, observedAt: BUILD_EPOCH })).toContain(
-      'Honeypot',
-    );
-    expect(show({ status: 'unknown' })).toContain('GoPlus did not answer');
+    expect(
+      show({ status: 'exact', value: { ...value, checks: [...value.checks] }, observedAt: BUILD_EPOCH }),
+    ).toContain('Honeypot');
     expect(show({ status: 'unavailable', reason: 'Not supported' })).toContain('Not supported');
   });
 });

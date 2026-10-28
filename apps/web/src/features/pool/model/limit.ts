@@ -1,5 +1,6 @@
+import type { Measured } from '@invictus/contracts';
 import { divideRatios, multiplyRatios, parseRatio } from '@invictus/core';
-import { type AnyMeasured, exactValue } from '@/lib/measured';
+import { exactValue } from '@/lib/measured';
 
 const positive = (text: string | null) => {
   if (text === null) return null;
@@ -25,9 +26,9 @@ export function limitAmounts({
   target: 'price' | 'market-cap';
   amount: string;
   at: string;
-  priceUsd: AnyMeasured<string>;
-  marketCap: AnyMeasured<string>;
-  quoteUsd: AnyMeasured<string>;
+  priceUsd: Measured<string>;
+  marketCap: Measured<string>;
+  quoteUsd: Measured<string>;
 }) {
   const paid = positive(amount);
   const goal = positive(at);

@@ -1,5 +1,6 @@
 'use client';
 
+import type { Measured } from '@invictus/contracts';
 import { ToggleGroup } from 'radix-ui';
 import { useState } from 'react';
 import { Logo } from '@/components/identity/logo';
@@ -8,7 +9,6 @@ import { ErrorState } from '@/components/states/error-state';
 import { MeasuredValue } from '@/components/states/measured-value';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
-  type Measured,
   type PoolDetail,
   type PoolStats,
   STATS_WINDOWS,
@@ -44,18 +44,20 @@ const signedUsd = (value: string) => {
 };
 const count = (value: number) => formatCount(String(value));
 
+/** How far a value with a state can be relied on: a ratio is no surer than the weaker of its two parts. */
+const WEAKNESS = { exact: 0, provisional: 1, stale: 2 } as const;
+
 /** A ratio of two measured figures, or why there is none: neither part is ever taken as zero. */
 const ratioOf = (top: Measured<string>, bottom: Measured<string>): Measured<string> => {
   if (!hasValue(top)) return top;
   if (!hasValue(bottom)) return bottom;
   if (Number(bottom.value) <= 0) return { status: 'unavailable', reason: 'No liquidity sits near the price.' };
-  const oldest = top.observedAt <= bottom.observedAt ? top : bottom;
-  const leastReliable = top.status === bottom.status ? oldest : top.status === 'stale' ? top : bottom;
-  return {
-    status: leastReliable.status,
-    value: String(Number(top.value) / Number(bottom.value)),
-    observedAt: leastReliable.observedAt,
-  };
+  const weaker = WEAKNESS[top.status] >= WEAKNESS[bottom.status] ? top : bottom;
+  const value = String(Number(top.value) / Number(bottom.value));
+  const observedAt = Math.min(top.observedAt, bottom.observedAt);
+  return weaker.status === 'provisional'
+    ? { status: 'provisional', value, observedAt, source: weaker.source }
+    : { status: weaker.status, value, observedAt };
 };
 
 /** A figure of the security feed as a measured value: unknown where the feed or the figure is missing. */
