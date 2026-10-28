@@ -83,6 +83,17 @@ const hash = (text: string, alphabet: string, length: number) => {
 /** An operation names at most 8 subjects (contract); a larger batch is named by its first 8. */
 const SUBJECT_LIMIT = 8;
 type Order = NonNullable<Operation['order']>;
+/**
+ * An operation as the mock builds it, its kind and order not yet tied together: each answer is checked by
+ * `operationSchema` (a limit order has its order, no other kind has one) before it leaves.
+ */
+type Draft = Omit<Operation, 'kind' | 'order'> & { kind: Operation['kind']; order: Order | null };
+const PLACED = new Set(['confirmed', 'finalized']);
+/** A limit order is `unplaced` until its placement is included on chain. */
+const placed = (operation: Draft): Draft =>
+  operation.order && !PLACED.has(operation.status) && operation.order.state === 'resting'
+    ? { ...operation, order: { ...operation.order, state: 'unplaced' } }
+    : operation;
 
 /** What every state of an accepted operation shares. */
 const baseOf = (entry: Entry, now: number, state: Order['state'] = 'resting') => {
@@ -112,7 +123,7 @@ const baseOf = (entry: Entry, now: number, state: Order['state'] = 'resting') =>
  * in the failing scenario its second step fails and those after it never start, and in the dropping one the step
  * pending at the deadline is dropped.
  */
-const stepped = (entry: Entry, steps: readonly OperationStep[], now: number, scenario: Scenario): Operation => {
+const stepped = (entry: Entry, steps: readonly OperationStep[], now: number, scenario: Scenario): Draft => {
   const elapsed = now - entry.at;
   const at = Math.min(steps.length, Math.floor(elapsed / STEP_S));
   const stuck = scenario === 'operations-stuck' ? Math.min(1, steps.length - 1) : null;
@@ -167,7 +178,10 @@ const stepped = (entry: Entry, steps: readonly OperationStep[], now: number, sce
 };
 
 /** The operation as it stands `now` seconds (fractional) after the epoch, in the scenario chosen. */
-const statusOf = (entry: Entry, now: number, scenario: Scenario): Operation => {
+const statusOf = (entry: Entry, now: number, scenario: Scenario): Draft => placed(builtOf(entry, now, scenario));
+
+/** The operation as it stands, before a limit order's state follows its placement. */
+const builtOf = (entry: Entry, now: number, scenario: Scenario): Draft => {
   const { request } = entry;
   const steps = stepsOf(request);
   if (steps.length > 0) return stepped(entry, steps, now, scenario);
@@ -222,7 +236,7 @@ const statusOf = (entry: Entry, now: number, scenario: Scenario): Operation => {
  * An open limit order taken off the book (owner, 2026-10-23): once a `cancel-order` naming it is included, the order
  * reads `dropped` with the code `cancelled`, and its order `cancelled`. Any other operation is as it stands.
  */
-const withCancel = (operation: Operation, now: number, scenario: Scenario): Operation => {
+const withCancel = (operation: Draft, now: number, scenario: Scenario): Draft => {
   if (operation.kind !== 'limit-order' || operation.status !== 'confirmed' || !operation.order) return operation;
   const cancel = [...accepted.values()].find(
     (entry) =>
@@ -302,7 +316,7 @@ const PAST_USD = [50, 120, 250, 500, 1000, 2500];
  * limit orders together): past operations, about a day apart, the newest a limit order still open. On an EVM chain
  * the first zap failed at its swap, so the history shows how a failure reads.
  */
-const pastOfPool = (pool: PoolDefinition, positionId: string | null, now: number): Operation[] => {
+const pastOfPool = (pool: PoolDefinition, positionId: string | null, now: number): Draft[] => {
   const key = keyOf(pool);
   const poolSubject: Subject = { type: 'pool', id: key };
   const pair = `${pool.base.symbol} / ${pool.quote.symbol}`;
@@ -380,7 +394,7 @@ const pastOfPool = (pool: PoolDefinition, positionId: string | null, now: number
   const fits = (kind: Operation['kind']) => pool.spacing !== null || (kind !== 'claim-fees' && kind !== 'rebalance');
   return plan
     .filter((item) => fits(item.kind))
-    .map((item, index): Operation => {
+    .map((item, index): Draft => {
       const time = Math.floor(now) - (index + 1) * 50_000 - (Number(seed.slice(4)) % 3600);
       // A failed one stops at its second step: the first stands, the ones after never ran.
       const steps: Operation['steps'] = stepsOf({ kind: item.kind, chain: pool.identity.chain }).map((step, place) => ({
@@ -442,7 +456,7 @@ export const listOperations = (
   // The account's positions in the pool count as the pool's.
   const own = poolKey ? positions().filter((position) => keyOf(position.pool) === poolKey) : [];
   const keys = new Set([...(subject ? [subject] : []), ...own.map((position) => `position:${position.id}`)]);
-  const wanted = (operation: Operation) =>
+  const wanted = (operation: Draft) =>
     (kind === undefined || operation.kind === kind) &&
     (subject === undefined || operation.subjects.some((item) => keys.has(subjectKey(item)))) &&
     (status === undefined || (status === 'final') === isFinal(operation.status));

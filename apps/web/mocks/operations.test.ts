@@ -47,7 +47,10 @@ describe('the mock operations, in the contract shape', () => {
     const placed = operationSchema.parse(
       send({ kind: 'limit-order', subjects: [pool], chain, summary: 'Limit', order }, 'op-test-limit-2').body,
     );
-    expect(placed.order).toEqual({ state: 'resting', filledPercent: '0', ...order });
+    // Unplaced until its placement is included, then resting on the book.
+    expect(placed.order).toEqual({ state: 'unplaced', filledPercent: '0', ...order });
+    const later = operationSchema.parse(runtime.request(`/v1/operations/${placed.id}`, {}, BUILD_EPOCH + 600).body);
+    expect([later.status, later.order?.state]).toEqual(['confirmed', 'resting']);
   });
 
   it('cancels a resting limit order once its cancel is included', () => {
