@@ -19,7 +19,7 @@ export const registryOf = (market: readonly PoolDefinition[], chain: string, now
   const solana = chain.startsWith('solana:');
   const found = new Map<string, { token: RegistryToken; depth: number }>();
   const observed = (value: number) => ({
-    status: 'ok' as const,
+    status: 'exact' as const,
     value: value.toFixed(12).replace(/\.?0+$/, ''),
     observedAt: now,
   });

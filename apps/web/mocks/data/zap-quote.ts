@@ -288,7 +288,7 @@ export const zapQuote = (
       category,
       bins,
       fees: {
-        networkUsd: { status: 'ok', value: fixed(networkUsd, 4), observedAt: now },
+        networkUsd: { status: 'exact', value: fixed(networkUsd, 4), observedAt: now },
         transactions,
         platformFeePercent: fixed(platform.percent, 2),
         platformFeeUsd: money(platform.fee),

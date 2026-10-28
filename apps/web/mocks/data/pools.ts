@@ -292,7 +292,7 @@ const TREND_POINTS = 24;
 export const snapshot = (pool: PoolDefinition, now: number, timeframe: PoolTimeframe): PoolSummary => {
   const at = now - (now % pool.tradeEvery);
   const span = TIMEFRAME_SECONDS[timeframe];
-  const ok = <T>(value: T) => ({ status: 'ok' as const, value, observedAt: at });
+  const ok = <T>(value: T) => ({ status: 'exact' as const, value, observedAt: at });
 
   const price = priceMicrosAt(pool, at);
   const points = Array.from({ length: TREND_POINTS }, (_, index) =>

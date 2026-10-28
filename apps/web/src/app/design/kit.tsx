@@ -375,7 +375,13 @@ export function DesignKit() {
               </DataValue>,
             ],
             ['Unavailable', <DataValue key="u" state="unavailable" reason="The provider did not answer." />],
-            ['Unknown', <DataValue key="k" state="unknown" />],
+            [
+              'Provisional',
+              <DataValue key="p" state="provisional" source="DEX Screener">
+                $1.2M
+              </DataValue>,
+            ],
+            ['Disputed', <DataValue key="d" state="disputed" values={['$1.2M (pool)', '$1.4M (DEX Screener)']} />],
           ].map(([label, value]) => (
             <div key={String(label)} className="flex items-center justify-between gap-3">
               <span className="text-fg-muted">{label}</span>

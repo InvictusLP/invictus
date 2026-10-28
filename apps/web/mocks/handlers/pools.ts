@@ -58,8 +58,8 @@ const sortValue = (pool: PoolSummary, sort: string): bigint | null => {
     fdv: pool.fdvUsd,
     apr: pool.feeAprPercent,
   }[sort];
-  if (sort === 'age') return pool.createdAt.status === 'ok' ? BigInt(pool.createdAt.value) : null;
-  if (!field || (field.status !== 'ok' && field.status !== 'stale')) return null;
+  if (sort === 'age') return pool.createdAt.status === 'exact' ? BigInt(pool.createdAt.value) : null;
+  if (!field || (field.status !== 'exact' && field.status !== 'stale')) return null;
   const [whole = '0', fraction = ''] = field.value.split('.');
   return BigInt(whole + fraction.padEnd(6, '0').slice(0, 6));
 };
@@ -70,14 +70,14 @@ const inTab = (pool: PoolSummary, tab: string, now: number, span: number) => {
   if (tab === 'top') return tvl >= 5_000_000n * 1_000_000n;
   // Trending: trading at a rate above 60% of the liquidity a day.
   if (tab === 'trending') return volume * BigInt(DAY) * 10n > tvl * BigInt(span) * 6n;
-  if (tab === 'new') return pool.createdAt.status === 'ok' && now - pool.createdAt.value < 7 * DAY;
+  if (tab === 'new') return pool.createdAt.status === 'exact' && now - pool.createdAt.value < 7 * DAY;
   return true;
 };
 
 /** What a degraded upstream looks like: some values stale, some missing, each in its own state and never as zero. */
 const degrade = (pool: PoolSummary, index: number, now: number): PoolSummary => {
   const stale = <T>(field: { status: string; value?: T }) =>
-    field.status === 'ok'
+    field.status === 'exact'
       ? { status: 'stale' as const, value: field.value as T, observedAt: now - 60 * (2 + (index % 9)) }
       : field;
   if (index % 5 === 1) return { ...pool, priceUsd: stale(pool.priceUsd) as PoolSummary['priceUsd'] };
@@ -91,11 +91,16 @@ const degrade = (pool: PoolSummary, index: number, now: number): PoolSummary => 
   if (index % 5 === 3)
     return {
       ...pool,
-      tvlUsd: { status: 'unknown' },
-      feeAprPercent: { status: 'unknown' },
-      marketCapUsd: { status: 'unknown' },
+      tvlUsd: { status: 'unavailable', reason: 'Not read yet.' },
+      feeAprPercent: { status: 'unavailable', reason: 'Not read yet.' },
+      marketCapUsd: { status: 'unavailable', reason: 'Not read yet.' },
     };
-  if (index % 5 === 4) return { ...pool, createdAt: { status: 'unknown' }, priceChangePercent: { status: 'unknown' } };
+  if (index % 5 === 4)
+    return {
+      ...pool,
+      createdAt: { status: 'unavailable', reason: 'Not read yet.' },
+      priceChangePercent: { status: 'unavailable', reason: 'Not read yet.' },
+    };
   return pool;
 };
 
@@ -152,7 +157,9 @@ const micros = (text: string): bigint => {
 
 /** The exact value of a figure in millionths, or null when it did not arrive. */
 const figure = (value: { status: string; value?: string | number }): bigint | null =>
-  (value.status === 'ok' || value.status === 'stale') && value.value !== undefined ? micros(String(value.value)) : null;
+  (value.status === 'exact' || value.status === 'stale') && value.value !== undefined
+    ? micros(String(value.value))
+    : null;
 
 /** True when a figure is inside a range. A figure that is missing is inside no range that has an end. */
 const within = (value: bigint | null, min: string | undefined, max: string | undefined) => {
@@ -176,7 +183,9 @@ const passesDefinition = (pool: PoolDefinition, query: PoolListQuery) =>
 const passesFigures = (pool: PoolSummary, query: PoolListQuery, now: number) => {
   // An age in millionths of a unit of `seconds` seconds, from a time of creation in seconds.
   const age = (created: PoolSummary['createdAt'], seconds: bigint) =>
-    created.status === 'ok' || created.status === 'stale' ? (BigInt(now - created.value) * 1_000_000n) / seconds : null;
+    created.status === 'exact' || created.status === 'stale'
+      ? (BigInt(now - created.value) * 1_000_000n) / seconds
+      : null;
   return (
     within(figure(pool.marketCapUsd), query.minMarketCapUsd, query.maxMarketCapUsd) &&
     within(figure(pool.tvlUsd), query.minTvlUsd, query.maxTvlUsd) &&

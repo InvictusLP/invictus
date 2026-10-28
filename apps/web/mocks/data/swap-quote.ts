@@ -108,7 +108,7 @@ export const swapQuote = (
       slippageAuto: slippage.auto,
       category,
       fees: {
-        networkUsd: { status: 'ok', value: fixed(networkUsd, 4), observedAt: now },
+        networkUsd: { status: 'exact', value: fixed(networkUsd, 4), observedAt: now },
         swapFeePercent: fixed(rate, 3),
         swapFeeUsd: money((usd * rate) / 100),
         // In the input token when it is native or stable, otherwise in the output token.

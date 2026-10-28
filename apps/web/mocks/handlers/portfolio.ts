@@ -46,7 +46,7 @@ const DAY = 86_400;
 const PERIOD_DAYS = { '7d': 7, '14d': 14, '30d': 30 } as const;
 
 const usd = (cents: bigint) => decimal(cents, 2);
-export const ok = <T>(value: T, now: number) => ({ status: 'ok' as const, value, observedAt: now });
+export const ok = <T>(value: T, now: number) => ({ status: 'exact' as const, value, observedAt: now });
 const missing = (reason: string) => ({ status: 'unavailable' as const, reason });
 /** `part` of `whole` in percent with two decimals, or null when there is no whole to be a part of. */
 const share = (part: bigint, whole: bigint) => (whole === 0n ? null : decimal((part * 10_000n) / whole, 2));
