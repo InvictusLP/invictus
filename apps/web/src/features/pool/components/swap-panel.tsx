@@ -39,8 +39,11 @@ const tokens = (amount: string, symbol: string) => `${formatPrice(amount) ?? amo
 /** Why the settings stop a swap from being sent, in words, or null (Settings: fee limit and price impact). */
 const blockedBy = (quote: SwapQuote, preferences: ReturnType<typeof usePreferences>): string | null => {
   const network = quote.fees.networkUsd;
-  if (preferences.maxGasUsd !== 'off' && isExact(network) && Number(network.value) > Number(preferences.maxGasUsd))
-    return `The network fee of ${cents(network.value)} is above your limit of $${preferences.maxGasUsd} (Settings, Gas)`;
+  if (preferences.maxGasUsd !== 'off') {
+    if (!isExact(network)) return 'The network fee is not exact, so your gas limit cannot be checked (Settings, Gas)';
+    if (Number(network.value) > Number(preferences.maxGasUsd))
+      return `The network fee of ${cents(network.value)} is above your limit of $${preferences.maxGasUsd} (Settings, Gas)`;
+  }
   const impact = Number(quote.priceImpactPercent);
   if (impact > Number(preferences.priceImpactPercent))
     return `The swap moves the price ${impact.toFixed(2)}%, above your limit of ${preferences.priceImpactPercent}% (Settings, Trading)`;
@@ -188,6 +191,7 @@ export function SwapPanel({
       operation: () => ({ kind: 'swap', subjects: [poolKeyOf(identity)], chain: pool.identity.chain }),
     };
     if (preferences.confirmTransactions) return onReview ? onReview(spec) : setReview(spec);
+    if (blockedBy(fresh, preferences)) return;
     void sendSpec(spec);
   };
 
