@@ -159,6 +159,7 @@ CREATE TABLE dex.deployments (                                  -- migrate (ADR-
   UNIQUE (chain_no, variant_id, slug),
   UNIQUE (deployment_id, chain_no, variant_id),               -- target of pools' composite FK
   UNIQUE (deployment_id, vm),
+  UNIQUE (deployment_id, chain_no),                           -- target of position events' same-chain FK
   FOREIGN KEY (chain_no, vm) REFERENCES network.chains (chain_no, vm),
   FOREIGN KEY (variant_id, vm) REFERENCES dex.variants (variant_id, vm)
 );
@@ -186,7 +187,8 @@ CREATE TABLE dex.hooks (                                        -- indexer, cons
   review        text NOT NULL DEFAULT 'unchecked' CHECK (review IN ('unchecked', 'allowed', 'blocked')),
   findings      types.doc NOT NULL DEFAULT '{}',
   reviewed_at   timestamptz,
-  UNIQUE (deployment_id, address)
+  UNIQUE (deployment_id, address),
+  UNIQUE (hook_id, deployment_id)                             -- target of pools' hook FK
 );
 
 CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON network.reorgs
