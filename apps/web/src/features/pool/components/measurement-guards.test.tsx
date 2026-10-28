@@ -9,16 +9,18 @@ import type { ActionSpec } from '@/features/actions';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
 import { BUILD_EPOCH } from '../../../../mocks/config';
 import { createMockRuntime } from '../../../../mocks/runtime';
-import { depositBlocked, impactBlocked } from '../model/deposit-preview';
+import { depositBlocked, depositPreview, impactBlocked } from '../model/deposit-preview';
 import { poolPath } from '../model/listed';
+import { QuoteView } from './quote-view';
 import { SecurityCard } from './security-card';
-import { SwapPanel } from './swap-panel';
+import { fromPool, SwapPanel } from './swap-panel';
 
 const state = vi.hoisted(() => ({
   send: vi.fn(),
   latest: vi.fn(),
   preferences: {} as typeof DEFAULT_PREFERENCES,
   quote: null as unknown,
+  query: null as unknown,
   button: null as ComponentProps<typeof Button> | null,
 }));
 vi.mock('@/features/actions', () => ({ useSendSpec: () => state.send, useBusy: () => null, ActionDialog: () => null }));
@@ -34,7 +36,10 @@ vi.mock('../hooks/use-balances', () => ({
 }));
 vi.mock('../hooks/use-token-list', () => ({ useTokenList: () => ({ data: { tokens: [] } }) }));
 vi.mock('../hooks/use-swap-quote', () => ({
-  useSwapQuote: () => ({ data: state.quote, latest: state.latest, refreshAt: null }),
+  useSwapQuote: (_identity: unknown, query: unknown) => {
+    state.query = query;
+    return { data: state.quote, latest: state.latest, refreshAt: null };
+  },
 }));
 vi.mock('@/components/ui/button', async (original) => {
   const actual = await original<typeof import('@/components/ui/button')>();
@@ -77,10 +82,14 @@ const nonExact: Measured<string>[] = [
 ];
 const withFee = (fee: unknown) =>
   ({ ...swap, priceImpactPercent: exactFee('0'), fees: { ...swap.fees, networkUsd: fee } }) as typeof swap;
-const showSwap = () =>
+const showSwap = (amount = '1') =>
   renderToStaticMarkup(
     <TooltipProvider>
-      <SwapPanel identity={identity} detail={detail} draft={{ pay: null, receive: null, amount: '1' }} />
+      <SwapPanel
+        identity={identity}
+        detail={detail}
+        draft={{ pay: fromPool(detail.pool.quote, 1), receive: null, amount }}
+      />
     </TooltipProvider>,
   );
 
@@ -89,6 +98,96 @@ beforeEach(() => {
   state.preferences = { ...DEFAULT_PREFERENCES, confirmTransactions: false };
   state.quote = withFee(exactFee('1'));
   state.button = null;
+  state.query = null;
+});
+
+describe('unsendable swap amounts', () => {
+  const decimals = detail.pool.quote.decimals;
+  const tooSmall = `0.${'0'.repeat(decimals)}1`;
+
+  it.each([tooSmall, '1e-7', '1.', 'invalid', '0', ''])('does not wait for a quote for "%s"', (amount) => {
+    state.quote = undefined;
+    const html = showSwap(amount);
+    expect(state.query).toBeNull();
+    expect(state.button?.children).toContain('Enter an amount');
+    expect(state.button?.disabled).toBe(true);
+    expect(html).not.toContain('Asking every route');
+    if (amount) expect(html).toContain('<span class="text-neg">Enter an amount</span>');
+    else expect(html).not.toContain('<span class="text-neg">Enter an amount</span>');
+  });
+
+  it('hides a retained quote and cannot send it for an amount below one base unit', async () => {
+    const html = showSwap(tooSmall);
+    expect(html).not.toContain('Least received');
+    state.button?.onClick?.({} as never);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(state.latest).not.toHaveBeenCalled();
+    expect(state.send).not.toHaveBeenCalled();
+  });
+
+  it('quotes the smallest sendable amount', () => {
+    showSwap(`0.${'0'.repeat(decimals - 1)}1`);
+    expect(state.query).toMatchObject({ amount: '1' });
+    expect(state.button?.children).toContain('Swap');
+    expect(state.button?.disabled).toBe(false);
+  });
+});
+
+describe('USD totals', () => {
+  it('adds swap fees before rounding to cents', async () => {
+    const fresh = {
+      ...withFee(exactFee('0.1')),
+      fees: { ...swap.fees, networkUsd: exactFee('0.1'), swapFeeUsd: exactFee('0.345') },
+    };
+    state.latest.mockResolvedValue(fresh);
+    showSwap();
+    state.button?.onClick?.({} as never);
+    await vi.waitFor(() => expect(state.send).toHaveBeenCalledOnce());
+    const spec = state.send.mock.calls[0]?.[0] as ActionSpec;
+    expect(spec.rows({})).toContainEqual({ label: 'Fees', value: '$0.45' });
+  });
+
+  it.each([
+    { network: exactFee('0.1'), platform: exactFee('0.345'), expected: '$0.45' },
+    { network: exactFee('9007199254740992.01'), platform: exactFee('0.02'), expected: '$9,007,199,254,740,992.03' },
+    { network: nonExact[3], platform: exactFee('1'), expected: 'Unknown' },
+  ])('preserves the deposit preview total: $expected', ({ network, platform, expected }) => {
+    const quote = {
+      ...deposit,
+      fees: { ...deposit.fees, networkUsd: network, platformOpenUsd: platform },
+    } as typeof deposit;
+    const spec = depositPreview(detail.pool, quote, null, state.preferences, '$10', false, null);
+    expect(spec.rows({})).toContainEqual({ label: 'Cost to open', value: expected });
+  });
+
+  it('preserves large deposit totals and fee rounding in the quote view', () => {
+    const quote = {
+      ...deposit,
+      pays: [
+        { ...deposit.deposit.base, valueUsd: exactFee('9007199254740992.01') },
+        { ...deposit.deposit.quote, valueUsd: exactFee('0.02') },
+      ],
+      fees: { ...deposit.fees, networkUsd: exactFee('0.1'), platformOpenUsd: exactFee('0.345') },
+    };
+    const html = renderToStaticMarkup(
+      <TooltipProvider>
+        <QuoteView
+          quote={quote}
+          pending={false}
+          updating={false}
+          paused={false}
+          expired={false}
+          refreshAt={null}
+          error={null}
+          problem={null}
+          onRetry={() => {}}
+          onRefresh={() => {}}
+        />
+      </TooltipProvider>,
+    );
+    expect(html).toContain('$9,007,199,254,740,992.03');
+    expect(html).toContain('<span class="num font-medium text-white">$0.45</span>');
+  });
 });
 
 describe('gas limits', () => {

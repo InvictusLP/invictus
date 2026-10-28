@@ -3,7 +3,7 @@
 import { claimSchema } from '@invictus/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ApiError, post } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/ui/pill';
@@ -29,19 +29,27 @@ function useClaim(data: Rewards) {
   const client = useQueryClient();
   const wallets = useWallets();
   const [busy, setBusy] = useState(false);
+  const pendingKey = useRef<string | null>(null);
   const receiver = wallets.data?.wallets.find((wallet) => wallet.family === 'solana') ?? null;
   const claim = claimOf(data.claimable, data.claimMinimumUsd);
   const total = formatUsdCents(claim.totalUsd) ?? '';
   const start = async () => {
     if (busy || !claim.ready || receiver === null) return;
-    const id = `claim-${crypto.randomUUID()}`;
+    pendingKey.current ??= `claim-${crypto.randomUUID()}`;
+    const id = pendingKey.current;
     setBusy(true);
     notices.actionPending('Claiming rewards', id);
     try {
       const made = await post('/v1/me/rewards/claims', { chain: PAYOUT_CHAIN }, claimSchema, { idempotencyKey: id });
-      notices.actionConfirmed(`Claimed ${formatUsdCents(made.amountUsd) ?? total}, payout pending`, id);
+      pendingKey.current = null;
+      notices.actionConfirmed(
+        `Claimed ${formatUsdCents(made.amountUsd) ?? total}, payout pending`,
+        id,
+        `On Solana to ${shortAddress(made.wallet)}`,
+      );
       if (account !== null) void client.invalidateQueries({ queryKey: ['me', account, 'rewards'] });
     } catch (cause) {
+      if (cause instanceof ApiError && cause.kind === 'rejected') pendingKey.current = null;
       const reason = cause instanceof ApiError ? (cause.reason ?? cause.message) : 'The claim did not go through.';
       notices.actionFailed('Rewards were not claimed', reason, id);
     } finally {
@@ -78,14 +86,7 @@ export function ClaimCard({ data }: ClaimProps) {
             {mask(formatUsdCents(data.claimable.referralUsd))}
           </Pill>
         </Row>
-        <Row
-          label="Total"
-          under={
-            <span className="num">
-              {claim.receiver ? `On Solana to ${shortAddress(claim.receiver.address)}` : 'Paid on Solana'}
-            </span>
-          }
-        >
+        <Row label="Total" under={<span className="num">Paid on Solana</span>}>
           <Pill tone="accent" strong>
             {plus(claim.totalUsd)}
             {mask(formatUsdCents(claim.totalUsd))}

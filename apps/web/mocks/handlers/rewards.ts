@@ -437,10 +437,13 @@ export const leaderboardPage = (scenario: Scenario, params: URLSearchParams, now
  */
 export function createClaims(scenario: Scenario) {
   const made: Claim[] = [];
+  const answered = new Map<string, MockResponse>();
   return {
     made: () => made,
     claimed: () => made.length > 0,
-    create(body: unknown, now: number): MockResponse {
+    create(body: unknown, key: string | undefined, now: number): MockResponse {
+      const before = key === undefined ? undefined : answered.get(key);
+      if (before) return before;
       const parsed = claimRequestSchema.safeParse(body);
       if (!parsed.success) return error(400, 'bad_request', 'The claim request is not valid.');
       if (parsed.data.chain !== PAYOUT_CHAIN) return error(409, 'payout_chain', 'Rewards are paid on Solana.');
@@ -456,7 +459,9 @@ export function createClaims(scenario: Scenario) {
         txHash: null,
       });
       made.unshift(claim);
-      return { status: 201, body: claim };
+      const answer = { status: 201, body: claim };
+      if (key !== undefined) answered.set(key, answer);
+      return answer;
     },
   };
 }

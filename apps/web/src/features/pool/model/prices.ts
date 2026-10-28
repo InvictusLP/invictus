@@ -4,7 +4,7 @@
 
 /** A decimal string as a whole number and its count of decimals: `12.50` is 1250 and 2. Null for anything else. */
 const parseDecimal = (text: string): { units: bigint; scale: number } | null => {
-  const match = /^(-?)(\d{1,40})(?:\.(\d{1,40}))?$/.exec(text);
+  const match = /^(-?)(\d{1,80})(?:\.(\d{1,80}))?$/.exec(text);
   if (!match) return null;
   const fraction = match[3] ?? '';
   const units = BigInt((match[2] ?? '0') + fraction);
@@ -12,6 +12,20 @@ const parseDecimal = (text: string): { units: bigint; scale: number } | null => 
 };
 
 const pow10 = (n: number) => 10n ** BigInt(n);
+
+/** Adds decimal figures exactly, or returns null when any has no value to show. */
+export const sumOf = (values: readonly (string | null)[]): string | null => {
+  let units = 0n;
+  let scale = 0;
+  for (const value of values) {
+    const parsed = value === null ? null : parseDecimal(value);
+    if (!parsed) return null;
+    const nextScale = Math.max(scale, parsed.scale);
+    units = units * pow10(nextScale - scale) + parsed.units * pow10(nextScale - parsed.scale);
+    scale = nextScale;
+  }
+  return writeDecimal(units, scale);
+};
 
 /** Writes `units / 10^scale` as a decimal string without trailing zeros. */
 export const writeDecimal = (units: bigint, scale: number): string => {

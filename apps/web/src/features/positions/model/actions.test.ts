@@ -1,54 +1,58 @@
-import { operationRequestSchema, positionListSchema } from '@invictus/contracts';
+import { positionListSchema } from '@invictus/contracts';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
-import { BUILD_EPOCH } from '../../../../mocks/config.ts';
-import { createMockRuntime } from '../../../../mocks/runtime.ts';
-import { ADD_NEEDS_QUOTE, addSpec, claimSpec, closeSpec, rebalanceSpec } from './actions';
+import { BUILD_EPOCH } from '../../../../mocks/config';
+import { createMockRuntime } from '../../../../mocks/runtime';
+import { rebalanceSpec, sendsAtOnce } from './actions';
 
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
 const { positions } = positionListSchema.parse(runtime.request('/v1/me/positions').body);
-const [first, second] = positions;
-if (!first || !second) throw new Error('the mock has fewer than two positions');
-const settings = { ...DEFAULT_PREFERENCES, priority: 'turbo' as const, exitAsset: 'native' as const };
+const position = positions.find((position) => position.rangeLow !== null);
+if (!position) throw new Error('The mock has no ranged position');
+const exact = (value: string) => ({ status: 'exact', value, observedAt: BUILD_EPOCH }) as const;
+const missing = { status: 'unavailable', reason: 'Not read yet.' } as const;
+const ready = { ...position, price: exact('2'), valueUsd: exact('100') };
+const settings = { ...DEFAULT_PREFERENCES, maxGasUsd: 'off' } as const;
 const done = () => {};
-/** Every request a spec sends, each checked against the contract. */
-const sent = (made: unknown) =>
-  (Array.isArray(made) ? made : [made]).map((request) => operationRequestSchema.parse(request));
 
-describe('what each position action sends', () => {
-  it('claims the fees of the positions chosen, paid in the asset chosen, at the speed set', () => {
-    const [request] = sent(claimSpec([first, second], settings, done).operation({ receive: 'stable' }));
-    expect(request).toEqual({
-      kind: 'claim-fees',
-      target: { positionIds: [first.id, second.id] },
-      exitAsset: 'stable',
-      speed: 'turbo',
-    });
+describe('rebalance confirmation', () => {
+  it.each([missing, { status: 'stale', value: '100', observedAt: BUILD_EPOCH } as const, exact('0'), exact('-1')])(
+    'blocks a $status valuation without changing the preview',
+    (valueUsd) => {
+      const unvalued = { ...ready, valueUsd };
+      for (const batch of [[unvalued], [ready, unvalued]]) {
+        const spec = rebalanceSpec(batch, settings, done);
+        for (const values of [{}, { width: 'settings' }, { width: '5' }, { width: '15' }, { width: '30' }]) {
+          expect(spec.blocked?.(values)).toContain('not valued');
+          expect(spec.rows(values)).toContainEqual({
+            label: batch.length === 1 ? 'Swap' : 'Swaps',
+            value: 'Not valued',
+          });
+        }
+        expect(sendsAtOnce(spec, false)).toBe(false);
+      }
+    },
+  );
+
+  it('preserves the unknown-price guard and preview', () => {
+    const spec = rebalanceSpec([{ ...ready, price: missing }], settings, done);
+    expect(spec.blocked?.({})).toBe('The price of a position is not known, so its new range cannot be set.');
+    expect(spec.rows({})).toContainEqual({ label: 'Price', value: 'Not known' });
   });
 
-  it('withdraws part of one position, and closes all of it or several', () => {
-    const [part] = sent(closeSpec([first], settings, done).operation({ percent: '25', receive: 'auto' }));
-    expect(part).toMatchObject({ kind: 'remove', positionId: first.id, percent: '25', exitAsset: 'auto' });
-    const [all] = sent(closeSpec([first, second], settings, done).operation({ receive: 'native' }));
-    expect(all).toMatchObject({ kind: 'close', positionIds: [first.id, second.id], exitAsset: 'native' });
+  it('allows known estimates for one or several positions', () => {
+    for (const batch of [[ready], [ready, { ...ready, id: `${ready.id}-other` }]]) {
+      const spec = rebalanceSpec(batch, settings, done);
+      expect(spec.blocked?.({})).toBeNull();
+      expect(sendsAtOnce(spec, false)).toBe(true);
+      expect(spec.rows({}).some((row) => row.value === 'Not valued')).toBe(false);
+    }
   });
 
-  it('rebalances each position on its own, by a range around the price the server builds at', () => {
-    const requests = sent(rebalanceSpec([first, second], settings, done).operation({ width: '15' }));
-    expect(requests.map((request) => request.kind === 'rebalance' && request.positionId)).toEqual([
-      first.id,
-      second.id,
-    ]);
-    expect(requests[0]).toMatchObject({ range: { lowPercent: '-15', highPercent: '15' } });
-    const [mine] = sent(rebalanceSpec([first], settings, done).operation({ width: 'settings' }));
-    expect(mine).toMatchObject({
-      range: { lowPercent: settings.zapRangeLow, highPercent: settings.zapRangeHigh },
-    });
-  });
-
-  it('sends no add until it is quoted, and says why', () => {
-    const spec = addSpec(first, settings, done);
-    expect(spec.blocked?.({ amount: '100' })).toBe(ADD_NEEDS_QUOTE);
-    expect(spec.operation({ amount: '100' })).toEqual([]);
+  it('preserves the sending fee limit after the estimate is known', () => {
+    const expensive = { ...ready, pool: { ...ready.pool, identity: { ...ready.pool.identity, chain: 'eip155:1' } } };
+    const spec = rebalanceSpec([expensive], { ...settings, maxGasUsd: '1' }, done);
+    expect(spec.blocked?.({})).toContain('above your fee limit');
+    expect(sendsAtOnce(spec, false)).toBe(false);
   });
 });

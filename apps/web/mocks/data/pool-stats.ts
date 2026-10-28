@@ -67,7 +67,10 @@ export const poolStats = (pool: PoolDefinition, now: number, traits: PoolTraits)
           .filter(
             (bin) => Number(bin.high) >= center * (1 - ACTIVE_REACH) && Number(bin.low) <= center * (1 + ACTIVE_REACH),
           )
-          .reduce((sum, bin) => sum + (bin.valueUsd.status === 'exact' ? Number(bin.valueUsd.value) : 0), 0);
+          .reduce<number | null>(
+            (sum, bin) => (sum !== null && bin.valueUsd.status === 'exact' ? sum + Number(bin.valueUsd.value) : null),
+            0,
+          );
 
   const random = createRandom(pool.noiseSeed + 31);
   const dayTrading = day ?? { total: 0 };

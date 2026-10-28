@@ -14,6 +14,7 @@ import { formatUsdCents } from '@/lib/format';
 import { shownNumber, shownText, shownValue } from '@/lib/measured';
 import { tokenAmountText, tokensText } from '@/lib/units';
 import { QUIET_MS } from '../hooks/use-quote';
+import { sumOf } from '../model/prices';
 import { RouteCard } from './route-card';
 
 /** A small amount of dollars to the cent, and under a cent as such, never as `$0.00` that reads as nothing. */
@@ -24,10 +25,6 @@ export const cents = (value: string) => {
 };
 /** A measured dollar figure to the cent, or a dash when there is none to show. */
 const usdText = (value: Parameters<typeof shownText<string>>[0]) => shownText(value, cents) ?? '—';
-/** The sum of figures that each have a value to show, or null when any of them has none. */
-const sumOf = (values: readonly (number | null)[]) =>
-  values.some((value) => value === null) ? null : values.reduce<number>((sum, value) => sum + (value ?? 0), 0);
-
 export const CATEGORY_WORD: Record<TokenCategory, string> = {
   pegged: 'pegged',
   high: 'high-cap',
@@ -320,8 +317,8 @@ export function QuoteView({
   if (pending || !quote) return <QuoteSkeleton note="Asking every route for this deposit" />;
 
   const { fees, swap } = quote;
-  const total = sumOf(quote.pays.map((paid) => shownNumber(paid.valueUsd)));
-  const opening = sumOf([shownNumber(fees.networkUsd), shownNumber(fees.platformOpenUsd)]);
+  const total = sumOf(quote.pays.map((paid) => shownValue(paid.valueUsd)));
+  const opening = sumOf([shownValue(fees.networkUsd), shownValue(fees.platformOpenUsd)]);
   const discounted = (shownNumber(fees.platformDiscountUsd) ?? 0) > 0;
   const impact = swap ? shownNumber(swap.priceImpactPercent) : null;
   return (
@@ -340,13 +337,13 @@ export function QuoteView({
             />
           </div>
           <span
-            key={total?.toFixed(2) ?? 'unpriced'}
+            key={total ?? 'unpriced'}
             className={cn(
               'num animate-roll-up font-semibold text-title text-white transition-opacity duration-200',
               (updating || paused || expired) && 'opacity-50',
             )}
           >
-            {total === null ? '—' : cents(String(total))}
+            {total === null ? '—' : cents(total)}
           </span>
         </div>
         <div className="flex flex-col border-line-soft border-t px-3 py-1.5">
@@ -386,7 +383,7 @@ export function QuoteView({
           summary={
             <>
               <span className="text-fg-soft">Cost to open</span>
-              <span className="num font-medium text-white">{opening === null ? '—' : cents(String(opening))}</span>
+              <span className="num font-medium text-white">{opening === null ? '—' : cents(opening)}</span>
             </>
           }
         >

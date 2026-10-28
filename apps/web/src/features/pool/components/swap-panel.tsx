@@ -22,6 +22,7 @@ import { useTokenList } from '../hooks/use-token-list';
 import { amountText } from '../model/deposit';
 import { impactBlocked } from '../model/deposit-preview';
 import { poolSubject } from '../model/listed';
+import { sumOf } from '../model/prices';
 import { AmountRow, FIELD, FieldFoot, FieldHead, TokenBadge } from './deposit-fields';
 import {
   CATEGORY_WORD,
@@ -135,11 +136,13 @@ export function SwapPanel({
   const typed = Number(amount);
   // What is sent: the typed amount in the paid token's base units.
   const units = typedUnits(amount, pay.decimals);
+  const sendable = typed > 0 && units !== null && units !== '0';
+  const amountError = amount.trim() !== '' && !sendable ? 'Enter an amount' : null;
   const payUsd = held?.priceUsd ?? pay.usd;
 
   const closed = detail.liquidity === 'none' ? 'This pool holds no liquidity, so nothing can be swapped in it.' : null;
   const query =
-    closed === null && typed > 0 && units !== null && units !== '0'
+    closed === null && sendable
       ? {
           pay: refOf(pay),
           receive: refOf(receive),
@@ -150,9 +153,10 @@ export function SwapPanel({
       : null;
   const quote = useSwapQuote(identity, query);
   // ADR-0189: a quote past its 20 s is never sent; the button asks for a new one first.
-  const current = quote.data && !quote.waiting && !quote.isPlaceholderData && !quote.expired ? quote.data : undefined;
-  const stale = typed > 0 && quote.data !== undefined && !quote.waiting && (quote.expired || quote.paused);
-  const shown = typed > 0 ? quote.data : undefined;
+  const current =
+    sendable && quote.data && !quote.waiting && !quote.isPlaceholderData && !quote.expired ? quote.data : undefined;
+  const stale = sendable && quote.data !== undefined && !quote.waiting && (quote.expired || quote.paused);
+  const shown = sendable ? quote.data : undefined;
   const shownImpact = shown ? shownNumber(shown.priceImpactPercent) : null;
   const blocked = current ? blockedBy(current, preferences) : null;
   const short = balances.status === 'ready' && typed > (held?.amount ?? 0) + 1e-9;
@@ -186,8 +190,7 @@ export function SwapPanel({
       : null;
     const impact = shownValue(fresh.priceImpactPercent);
     const saved = shownValue(fresh.savedUsd);
-    const network = shownNumber(fresh.fees.networkUsd);
-    const swapFee = shownNumber(fresh.fees.swapFeeUsd);
+    const fees = sumOf([shownValue(fresh.fees.networkUsd), shownValue(fresh.fees.swapFeeUsd)]);
     const spec: ActionSpec = {
       title: `Swap ${pair}`,
       fields: () => [],
@@ -202,7 +205,7 @@ export function SwapPanel({
         },
         {
           label: 'Fees',
-          value: network === null || swapFee === null ? 'Unknown' : cents(String(network + swapFee)),
+          value: fees === null ? 'Unknown' : cents(fees),
         },
       ],
       blocked: () =>
@@ -228,7 +231,7 @@ export function SwapPanel({
           ? { label: 'Sign in to swap', run: onSignIn ?? auth.signIn, disabled: false }
           : auth.status === 'loading'
             ? { label: 'Reading your session', run: () => {}, disabled: true }
-            : !(typed > 0)
+            : !sendable
               ? { label: 'Enter an amount', run: () => {}, disabled: true }
               : short
                 ? { label: `Not enough ${pay.symbol}`, run: () => {}, disabled: true }
@@ -270,7 +273,7 @@ export function SwapPanel({
             onChange={setAmount}
             balance={held ? held.amount : null}
             worth={typed > 0 && payUsd !== null ? typed * payUsd : null}
-            error={short ? `Not enough ${pay.symbol}` : null}
+            error={amountError ?? (short ? `Not enough ${pay.symbol}` : null)}
             chips={balances.status === 'ready' && (held?.amount ?? 0) > 0 ? CHIPS : []}
             onChip={(percent) => held && setAmount(amountText((held.amount * percent) / 100))}
           />
@@ -302,7 +305,7 @@ export function SwapPanel({
                     >
                       {unitsShort(shown.receives.units, shown.receives.token.decimals)}
                     </span>
-                  ) : typed > 0 && !failure ? (
+                  ) : sendable && !failure ? (
                     <Skeleton className="h-7 w-32" />
                   ) : (
                     <span className="num font-semibold text-fg-faint text-title">0.0</span>
@@ -404,7 +407,7 @@ export function SwapPanel({
               </ul>
             ) : null}
           </div>
-        ) : typed > 0 && closed === null ? (
+        ) : sendable && closed === null ? (
           <QuoteSkeleton note="Asking every route for this amount" />
         ) : null}
       </div>
