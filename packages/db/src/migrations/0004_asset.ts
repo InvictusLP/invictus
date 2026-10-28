@@ -123,6 +123,7 @@ CREATE TABLE asset.prices (                                     -- worker; lates
   routes             types.doc,                               -- the reference routes behind the median
   total_supply       types.uint256,                           -- the latest of asset.supply_snapshots
   circulating_supply types.uint256,                           -- NULL without a checked review: unavailable
+  review_id          bigint,                                  -- the review behind circulating supply
   supply_source      text CHECK (supply_source IN ('erc20_total_supply', 'spl_mint_supply', 'token2022_supply',
                        'native_issuance')),
   crosscheck         types.doc,                               -- optional provider figure: never served, drift only
@@ -131,6 +132,7 @@ CREATE TABLE asset.prices (                                     -- worker; lates
   revision           bigint NOT NULL DEFAULT 0,
   CHECK ((state = 'unavailable') = (price_usd IS NULL)),
   CHECK ((total_supply IS NULL) = (supply_source IS NULL)),
+  CHECK ((review_id IS NULL) = (circulating_supply IS NULL)),
   CHECK (circulating_supply IS NULL OR (total_supply IS NOT NULL AND circulating_supply <= total_supply))
 );
 
@@ -171,6 +173,8 @@ CREATE TABLE asset.supply_reviews (                             -- console, audi
 CREATE INDEX ON asset.supply_reviews (token_id, checked_at DESC);
 CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON asset.supply_reviews
   FOR EACH ROW EXECUTE FUNCTION types.reject_change();
+
+ALTER TABLE asset.prices ADD FOREIGN KEY (review_id, token_id) REFERENCES asset.supply_reviews (id, token_id);
 
 CREATE TABLE asset.supply_snapshots (                           -- worker; hypertable, kept
   token_id     bigint NOT NULL REFERENCES asset.tokens,

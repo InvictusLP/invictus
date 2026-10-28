@@ -119,11 +119,32 @@ INSERT INTO asset.supply_reviews (id, token_id, evidence, set_by) OVERRIDING SYS
       [null, 80, false],
     ] as const)('price total %s / circulating %s: allowed=%s', async (total, circulating, allowed) => {
       const insert = sql`
-        INSERT INTO asset.prices (token_id, state, total_supply, circulating_supply, supply_source, observed_at)
-        VALUES (101, 'unavailable', ${total}, ${circulating}, ${total === null ? null : 'erc20_total_supply'}, now())
+        INSERT INTO asset.prices (token_id, state, total_supply, circulating_supply, review_id, supply_source,
+          observed_at)
+        VALUES (101, 'unavailable', ${total}, ${circulating}, ${circulating === null ? null : 501},
+          ${total === null ? null : 'erc20_total_supply'}, now())
       `.execute(db);
       if (allowed) await insert;
       else await expect(insert).rejects.toMatchObject({ code: '23514' });
+    });
+
+    it.each([
+      [101, null, null, null],
+      [101, 80, 501, null],
+      [101, 80, null, '23514'],
+      [101, null, 501, '23514'],
+      [101, 80, 999, '23503'],
+      [104, 80, 501, '23503'],
+      [102, 80, 501, '23503'],
+    ] as const)('price token %i / circulating %s / review %s: error=%s', async (token, circulating, review, error) => {
+      const insert = sql`
+        INSERT INTO asset.prices (token_id, state, total_supply, circulating_supply, review_id, supply_source,
+          observed_at)
+        VALUES (${token}, 'unavailable', 100, ${circulating}, ${review},
+          ${token === 102 ? 'spl_mint_supply' : 'erc20_total_supply'}, now())
+      `.execute(db);
+      if (error === null) await insert;
+      else await expect(insert).rejects.toMatchObject({ code: error });
     });
 
     it.each([
