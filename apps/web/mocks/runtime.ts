@@ -58,9 +58,9 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
     if (url.pathname === '/v1/me/rewards/code' && method === 'POST')
       return handles.claimCode(init.body, init.idempotencyKey, at);
     if (url.pathname === '/v1/me/wallets' && method === 'POST') return wallets.create(init.body);
-    const wallet = /^\/v1\/me\/wallets\/((?:evm|solana):[A-Za-z0-9]{1,57})$/.exec(url.pathname);
-    if (wallet?.[1] && method === 'PATCH') return wallets.rename(wallet[1], init.body);
-    if (wallet?.[1] && method === 'DELETE') return wallets.remove(wallet[1]);
+    const wallet = /^\/v1\/me\/wallets\/((?:evm|solana)(?::|%3[Aa])[A-Za-z0-9]{1,57})$/.exec(url.pathname);
+    if (wallet?.[1] && method === 'PATCH') return wallets.rename(decodeURIComponent(wallet[1]), init.body);
+    if (wallet?.[1] && method === 'DELETE') return wallets.remove(decodeURIComponent(wallet[1]));
     const operation = /^\/v1\/operations\/([\w-]{1,64})$/.exec(url.pathname);
     if (operation?.[1] && method === 'GET') return readOperation(operation[1], scenario, at);
     if (method !== 'GET') return error(405, 'method_not_allowed', 'The method is not supported.');
