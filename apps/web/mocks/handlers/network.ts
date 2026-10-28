@@ -3,7 +3,7 @@
 import { type NetworkStatus, networkStatusSchema } from '@/internal/schemas/public';
 import { decimal } from '../data/pools.ts';
 import { createRandom } from '../data/random.ts';
-import type { MockResponse, Scenario } from './pools.ts';
+import { error, type MockResponse, type Scenario } from './pools.ts';
 
 // The price is in cents, the cost of a swap in hundredths of a cent, a latency in milliseconds. The providers are the
 // owner's (2026-10-23): Alchemy and dRPC on every EVM chain, Triton and Helius on Solana.
@@ -85,8 +85,7 @@ const wobble = (value: number, percent: number, seed: number) =>
   Math.max(1, Math.round(value * (1 + ((createRandom(seed).next() - 0.5) * 2 * percent) / 100)));
 
 export const networkStatus = (scenario: Scenario, now: number): MockResponse => {
-  if (scenario === 'error-500')
-    return { status: 500, body: { error: { code: 'internal', message: 'The network status could not be read.' } } };
+  if (scenario === 'error-500') return error(500, 'internal', 'The network status could not be read.');
   const step = Math.floor(now / 10);
   const body: NetworkStatus = {
     chains: CHAINS.map((entry, index) => ({

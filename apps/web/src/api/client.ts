@@ -1,4 +1,4 @@
-import { apiErrorSchema } from '@/internal/schemas/public';
+import { problemSchema } from '@invictus/contracts';
 import { ApiError } from './errors';
 
 /** What the client needs of a zod shape: check a value, and say whether it passed. */
@@ -20,15 +20,15 @@ const withParams = (path: string, params: Params = {}) => {
 async function answerOf<T>(response: Response, shape: Shape<T>) {
   const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const declared = apiErrorSchema.safeParse(body);
-    const retryAfter = declared.success ? declared.data.error.retryAfterSeconds : undefined;
+    const declared = problemSchema.safeParse(body);
+    const retryAfter = declared.success ? declared.data.retryAfterSeconds : undefined;
     const { status } = response;
     if (status === 429) throw new ApiError('rate-limited', { status, retryAfterSeconds: retryAfter });
     // The dev server answers 404 or 5xx itself when no API is behind it.
     if (status >= 500) throw new ApiError('server', { status });
     // An error that is not in the API's own shape did not come from the API: nothing is behind this address.
     if (!declared.success) throw new ApiError('network');
-    throw new ApiError('rejected', { status, reason: declared.data.error.message.slice(0, 200) });
+    throw new ApiError('rejected', { status, reason: (declared.data.detail ?? declared.data.title).slice(0, 200) });
   }
 
   // A cold preview visits many shapes once; avoid compiling validators on the UI thread.

@@ -1,13 +1,12 @@
 // `GET /v1/announcements`: the launch slides of Invictus and one bar that warns of an update of the servers. The
 // recordings are of this web app itself (`public/images/updates`), as the API's would be files of its own.
 import { type Announcements, announcementsSchema } from '@/internal/schemas/public';
-import type { MockResponse, Scenario } from './pools.ts';
+import { error, type MockResponse, type Scenario } from './pools.ts';
 
 const DAY = 86_400;
 
 export const announcements = (scenario: Scenario, now: number): MockResponse => {
-  if (scenario === 'error-500')
-    return { status: 500, body: { error: { code: 'internal', message: 'The announcements could not be read.' } } };
+  if (scenario === 'error-500') return error(500, 'internal', 'The announcements could not be read.');
   // The update is always two days ahead, at 02:00 UTC, so the bar reads the same whenever the preview is opened.
   const update = new Date((Math.floor(now / DAY) + 2) * DAY * 1000 + 2 * 3600 * 1000);
   const day = update.toISOString().slice(0, 10);
