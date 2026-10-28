@@ -1,5 +1,6 @@
 'use client';
 
+import { divideRatios, formatRatio, isDecimal, parseRatio } from '@invictus/core';
 import { Check, ChevronDown, Plus, Search } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { Logo } from '@/components/identity/logo';
@@ -18,13 +19,15 @@ import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { Tag } from '@/components/ui/tag';
 import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
-import type { Subject } from '@/internal/schemas/private';
+import type { OperationRequest } from '@/internal/schemas/private';
 import type { PoolDetail } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice, shortAddress } from '@/lib/format';
 import { isExact } from '@/lib/measured';
+import { typedUnits } from '@/lib/units';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
+import { useBalances } from '../hooks/use-balances';
 import { useTokenList } from '../hooks/use-token-list';
 import {
   type CreateRecipe,
@@ -133,8 +136,6 @@ type Origin = {
 };
 
 /** A token as an operation's subject: its address, or `native` for the chain's coin. */
-const tokenSubject = (token: Pick<SwapToken, 'address'>): Subject => ({ type: 'token', id: token.address ?? 'native' });
-
 const tokenOf = (token: PoolDetail['pool']['base'], usd: number | null): SwapToken => ({
   symbol: token.symbol,
   name: token.name,
@@ -271,7 +272,8 @@ function CreatePoolSteps({
   const auth = useAuth();
   const preferences = usePreferences();
   const sendSpec = useSendSpec();
-  const sending = useBusy(tokenSubject(base), 'create-pool');
+  const balances = useBalances(chain);
+  const sending = useBusy({ type: 'wallet', id: balances.walletId ?? '' }, 'create-pool');
   const recipes = recipesOf(chain);
   const list = useTokenList(chain, '');
   const baseUsd = base.usd;
@@ -374,8 +376,51 @@ function CreatePoolSteps({
   const priceLine =
     startPrice !== null ? `1 ${base.symbol} = ${formatPrice(String(startPrice)) ?? startPrice} ${quote.symbol}` : '';
 
+  /**
+   * The pool as the contract creates it. Null with the reason when it cannot carry what was chosen: the API has no
+   * field yet for a curve, a fee collection token, a later start or a dynamic fee, so those are not sent at all.
+   */
+  const requestOf = (): { request: OperationRequest } | { problem: string } => {
+    if (!recipe || !chosenFee || startPrice === null) return { problem: 'Choose a version, a fee and a price' };
+    if (recipe.curve || dynamic || (recipe.feeCollection && collect !== 'both') || start !== 'now')
+      return { problem: 'This choice of the version is not in the API yet' };
+    if (!balances.walletId) return { problem: 'There is no wallet of this chain to create the pool from' };
+    const amountBase = typedUnits(baseAmount, base.decimals);
+    const amountQuote = typedUnits(quoteAmount, quote.decimals);
+    if (amountBase === null || amountQuote === null) return { problem: 'An amount is digits with one point' };
+    const startPriceText = recipe.priceByDeposit
+      ? isDecimal(baseAmount) && isDecimal(quoteAmount) && Number(baseAmount) > 0
+        ? formatRatio(divideRatios(parseRatio(quoteAmount), parseRatio(baseAmount)), 18, 'toward-zero')
+        : null
+      : isDecimal(price.trim())
+        ? price.trim()
+        : null;
+    if (startPriceText === null) return { problem: 'The starting price is not a price' };
+    const spacing = chosenFee.spacing;
+    return {
+      request: {
+        kind: 'create-pool',
+        pool: { chain, protocol: recipe.protocol, variant: recipe.variant },
+        wallet: balances.walletId,
+        base: base.address ?? 'native',
+        quote: quote.address ?? 'native',
+        fee: {
+          feePercent: String(chosenFee.percent),
+          ...(spacing === undefined ? {} : recipe.shape === 'bins' ? { binStep: spacing } : { spacing }),
+        },
+        // In the quote token per base, the unit the pool is initialized in (contracts #62): the price typed, or the
+        // exact ratio of the first deposit's two amounts.
+        startPrice: startPriceText,
+        hook: hook === '' ? null : hook,
+        amountBase,
+        amountQuote,
+      },
+    };
+  };
+
   const send = () => {
     if (!recipe || !chosenFee || startPrice === null) return;
+    const made = requestOf();
     const spec: ActionSpec = {
       title: `Create ${pair}`,
       fields: () => [],
@@ -406,16 +451,11 @@ function CreatePoolSteps({
               : 'Empty until someone deposits; trading starts then',
         },
       ],
-      blocked: () => null,
+      blocked: () => ('problem' in made ? made.problem : null),
       commit: () => 'Create pool',
-      summary: () => `Create ${pair} on ${name}, ${feeLine}, at ${priceLine}`,
       progress: () => `Creating ${pair} on ${name}`,
       done: () => `${pair} created on ${name}`,
-      operation: () => ({
-        kind: 'create-pool',
-        subjects: [tokenSubject(base), tokenSubject(quote)],
-        chain,
-      }),
+      operation: () => ('request' in made ? made.request : []),
     };
     if (preferences.confirmTransactions) return onReview(spec);
     void sendSpec(spec);

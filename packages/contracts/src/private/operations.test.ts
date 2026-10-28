@@ -169,6 +169,43 @@ describe('signing', () => {
     ).toBe(false);
   });
 
+  it('takes a rebalance range around the pool price, its lower edge above -100% and below the upper', () => {
+    const rebalance = (lowPercent: string, highPercent: string) =>
+      operationRequestSchema.safeParse({
+        kind: 'rebalance',
+        positionId: 'p-1',
+        range: { lowPercent, highPercent },
+        strategy: 'spot',
+        slippage: 'auto',
+        speed: 'standard',
+      }).success;
+    expect(rebalance('-5', '5')).toBe(true);
+    expect(rebalance('-100', '5')).toBe(false);
+    expect(rebalance('5', '5')).toBe(false);
+  });
+
+  it('pays claimed fees in the asset asked for, and starts a pool at a price in its quote token', () => {
+    const claim = { kind: 'claim-fees', target: { scope: 'all' }, speed: 'standard' };
+    expect(operationRequestSchema.safeParse(claim).success).toBe(false);
+    expect(operationRequestSchema.safeParse({ ...claim, exitAsset: 'stable' }).success).toBe(true);
+    const create = {
+      kind: 'create-pool',
+      pool: { chain: 'eip155:8453', protocol: 'uniswap', variant: 'v3' },
+      wallet: 'evm:0xabc',
+      base: 'native',
+      quote: `0x${'2'.repeat(40)}`,
+      fee: { feePercent: '0.3', spacing: 60 },
+      startPrice: '0.5',
+      hook: null,
+      amountBase: '0',
+      amountQuote: '0',
+    };
+    expect(operationRequestSchema.safeParse(create).success).toBe(true);
+    expect(operationRequestSchema.safeParse({ ...create, startPrice: undefined, startPriceUsd: '1' }).success).toBe(
+      false,
+    );
+  });
+
   it('requires the fee fields for the transaction type, including within a signing plan', () => {
     const cases = [
       { type: 0, fees: { gasPrice: '0' }, missing: [{}] },

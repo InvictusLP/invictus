@@ -5,13 +5,14 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { ApiError, get, LANES, laneOptions, post, queryKeys } from '@/api';
 import { notices } from '@/components/ui/toast';
 import {
-  type DraftOperationRequest,
   isFinal,
   type OperationKind,
+  type OperationRequest,
   operationPageSchema,
   operationSchema,
   type Subject,
   subjectKey,
+  subjectsOf,
 } from '@/internal/schemas/private';
 import { useAccountId, useAuth } from '@/providers/auth';
 import { operations, type Tracked } from '../model/operations';
@@ -21,7 +22,9 @@ const WATCH_MS = LANES.critical.everyMs;
 const NONE: readonly Tracked[] = [];
 
 /** What a caller sends: the operation as the API takes it, and the words and effect of its progress. */
-export type SendRequest = DraftOperationRequest & {
+export type SendRequest = {
+  /** The operation as the contract takes it: one shape per kind, amounts in base units. */
+  request: OperationRequest;
   progress: string;
   done: string;
   onConfirmed?: () => void;
@@ -55,7 +58,7 @@ export function useSendOperation() {
   const client = useQueryClient();
   const account = auth.status === 'signed-in' ? auth.account.id : null;
   return useCallback(
-    async ({ progress, done, onConfirmed, ...request }: SendRequest): Promise<string | null> => {
+    async ({ request, progress, done, onConfirmed }: SendRequest): Promise<string | null> => {
       if (account === null) return null;
       const key = `op-${crypto.randomUUID()}`;
       // Its button turns from the press, not from the answer: the request itself is part of the wait.
@@ -64,7 +67,7 @@ export function useSendOperation() {
         accepted: false,
         key,
         kind: request.kind,
-        subjects: request.subjects.map(subjectKey),
+        subjects: subjectsOf(request).map(subjectKey),
         account,
         progress,
         done,

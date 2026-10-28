@@ -1,8 +1,8 @@
 import type { ActionSpec } from '@/features/actions';
-import type { OpenPosition, OperationKind } from '@/internal/schemas/private';
+import type { OpenPosition, OperationRequest } from '@/internal/schemas/private';
 import { formatPrice, formatUsdCents } from '@/lib/format';
 import { isExact, shownValue } from '@/lib/measured';
-import type { Preferences } from '@/lib/preference-values';
+import { type Preferences, speedOf } from '@/lib/preference-values';
 import { amountsOf, isFullRange, priceOf, rangeOf, unclaimedOf } from './read';
 
 // The actions on open positions, one or many at once, each built from the user's settings (DESIGN.md 7, Settings
@@ -164,19 +164,10 @@ const payout = (
   ];
 };
 
-/**
- * What an operation over `positions` is sent as: their ids, and their chain when they share one; positions on several
- * chains are one batch the backend splits by chain (`chain: null`).
- */
-const onPositions = (kind: OperationKind, positions: readonly OpenPosition[]) => () => {
-  const chains = new Set(positions.map((position) => position.pool.identity.chain));
-  const [only] = chains;
-  return {
-    kind,
-    subjects: positions.map((position) => ({ type: 'position' as const, id: position.id })),
-    chain: chains.size === 1 ? (only ?? null) : null,
-  };
-};
+const idsOf = (positions: readonly OpenPosition[]) => positions.map((position) => position.id);
+/** What a payout is received as, from the dialog's choice; the settings' own when none was chosen. */
+const exitOf = (chosen: string | undefined, settings: Settings) =>
+  chosen === 'native' || chosen === 'stable' || chosen === 'auto' ? chosen : settings.exitAsset;
 
 export const claimSpec = (positions: readonly OpenPosition[], settings: Settings, onDone: () => void): ActionSpec => {
   const total = feesOf(positions);
@@ -205,7 +196,12 @@ export const claimSpec = (positions: readonly OpenPosition[], settings: Settings
     progress: () => 'Claiming fees',
     done: () => `Claimed ${fees} in fees`,
     onConfirmed: onDone,
-    operation: onPositions('claim-fees', positions),
+    operation: (values): OperationRequest => ({
+      kind: 'claim-fees',
+      target: { positionIds: idsOf(positions) },
+      exitAsset: exitOf(values.receive, settings),
+      speed: speedOf(settings.priority),
+    }),
   };
 };
 
@@ -278,7 +274,17 @@ export const closeSpec = (positions: readonly OpenPosition[], settings: Settings
     },
     onConfirmed: onDone,
     // Part of one position is a withdrawal; all of it, or several, a close.
-    operation: (chosen) => onPositions(single && percentOf(chosen.percent) < 100 ? 'remove' : 'close', positions)(),
+    operation: (chosen): OperationRequest => {
+      const common = {
+        exitAsset: exitOf(chosen.receive, settings),
+        slippage: settings.slippagePercent,
+        speed: speedOf(settings.priority),
+      };
+      const percent = percentOf(chosen.percent);
+      return single && percent < 100
+        ? { kind: 'remove', positionId: single.id, percent: String(percent), ...common }
+        : { kind: 'close', positionIds: idsOf(positions), ...common };
+    },
   };
 };
 
@@ -290,13 +296,14 @@ const WIDTHS = [
   { value: '30', label: '±30%', aside: 'Wide' },
 ] as const;
 
+/** The edges of a range in percent from the price, from a width or from the user's setting: `-5` and `5` is ±5%. */
+const edgesOf = (width: string, settings: Settings) =>
+  width === 'settings' ? [String(settings.zapRangeLow), String(settings.zapRangeHigh)] : [`-${width}`, width];
+
 /** The edges a range moves to around a price, from a width or from the user's setting. */
 export const rangeAround = (price: number, width: string, settings: Settings) => {
-  const [below, above] =
-    width === 'settings'
-      ? [Number(settings.zapRangeLow), Number(settings.zapRangeHigh)]
-      : [-Number(width), Number(width)];
-  return { low: price * (1 + below / 100), high: price * (1 + above / 100) };
+  const [below, above] = edgesOf(width, settings).map(Number);
+  return { low: price * (1 + (below ?? 0) / 100), high: price * (1 + (above ?? 0) / 100) };
 };
 
 /**
@@ -312,6 +319,7 @@ export const baseShareAt = (price: number, low: number, high: number) => {
 };
 
 const priceText = (value: number) => formatPrice(String(value)) ?? '—';
+
 /** A range in words: its two edges, or "Full range" for liquidity across every price. */
 export const rangeText = (position: OpenPosition) => {
   if (isFullRange(position)) return 'Full range';
@@ -389,10 +397,24 @@ export const rebalanceSpec = (
     commit: () => (single ? 'Rebalance' : `Rebalance ${plural(positions.length, 'position')}`),
     progress: () => (single ? `Rebalancing ${pairOf(single)}` : `Rebalancing ${plural(positions.length, 'position')}`),
     done: () => (single ? `Rebalanced ${pairOf(single)}` : `Rebalanced ${plural(positions.length, 'position')}`),
-    operation: onPositions('rebalance', positions),
+    // One operation per position (the contract takes one), each range around the price the server builds at.
+    operation: (values): OperationRequest[] => {
+      const [lowPercent = '0', highPercent = '0'] = edgesOf(values.width ?? 'settings', settings);
+      return positions.map((position) => ({
+        kind: 'rebalance',
+        positionId: position.id,
+        range: { lowPercent, highPercent },
+        strategy: position.liquidity.strategy ?? 'spot',
+        slippage: settings.slippagePercent,
+        speed: speedOf(settings.priority),
+      }));
+    },
     onConfirmed: onDone,
   };
 };
+
+/** Why an add rests for now; see `addSpec`. */
+export const ADD_NEEDS_QUOTE = 'Adding to a position is quoted by its pool first; that quote is not ready yet.';
 
 export const addSpec = (position: OpenPosition, settings: Settings, onDone: () => void): ActionSpec => {
   const pair = pairOf(position);
@@ -430,12 +452,14 @@ export const addSpec = (position: OpenPosition, settings: Settings, onDone: () =
         ...sending([position], settings, settings.zapAutoBalance, extras).rows,
       ];
     },
-    blocked: () => sending([position], settings, settings.zapAutoBalance, extras).blocked(),
+    // Fail closed: the contract's add sends each token in base units, which a dollar amount and this preview's split
+    // cannot give exactly. It comes back once the add is quoted by the pool, as a deposit is.
+    blocked: () => ADD_NEEDS_QUOTE,
     commit: (values) => `Add $${values.amount ?? ''}`,
     progress: (values) => `Adding $${values.amount ?? ''} to ${pair}`,
     done: (values) => `Added $${values.amount ?? ''} to ${pair}`,
     onConfirmed: onDone,
-    operation: onPositions('add', [position]),
+    operation: () => [],
   };
 };
 

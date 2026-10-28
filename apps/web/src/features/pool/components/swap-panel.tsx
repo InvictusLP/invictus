@@ -7,10 +7,12 @@ import { MeasuredValue } from '@/components/states/measured-value';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
+import type { OperationRequest } from '@/internal/schemas/private';
 import type { PoolDetail, PoolPathIdentity, SwapQuote } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';
 import { isExact, shownNumber, shownText, shownValue } from '@/lib/measured';
+import { speedOf } from '@/lib/preference-values';
 import { tokenAmountText, tokensText, typedUnits, unitsShort, unitsText } from '@/lib/units';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
@@ -20,7 +22,6 @@ import { useTokenList } from '../hooks/use-token-list';
 import { amountText } from '../model/deposit';
 import { impactBlocked } from '../model/deposit-preview';
 import { poolSubject } from '../model/listed';
-import { speedOf } from '../model/zap';
 import { AmountRow, FIELD, FieldFoot, FieldHead, TokenBadge } from './deposit-fields';
 import {
   CATEGORY_WORD,
@@ -170,8 +171,19 @@ export function SwapPanel({
     if (!current) return;
     setConfirming(true);
     const fresh = await quote.latest().finally(() => setConfirming(false));
-    if (!fresh) return;
+    if (!fresh || !query) return;
     const pair = `${fresh.pays.token.symbol} for ${fresh.receives.token.symbol}`;
+    // What is sent is what was quoted: the same two tokens, amount in base units, slippage and speed.
+    const wallet = balances.walletId;
+    const request: OperationRequest | null = wallet
+      ? {
+          kind: 'swap',
+          pool: pool.identity,
+          wallet,
+          sell: sameToken(pay, baseToken) ? 'base' : 'quote',
+          ...query,
+        }
+      : null;
     const impact = shownValue(fresh.priceImpactPercent);
     const saved = shownValue(fresh.savedUsd);
     const network = shownNumber(fresh.fees.networkUsd);
@@ -193,14 +205,16 @@ export function SwapPanel({
           value: network === null || swapFee === null ? 'Unknown' : cents(String(network + swapFee)),
         },
       ],
-      blocked: () => blockedBy(fresh, preferences),
+      blocked: () =>
+        request === null ? 'There is no wallet of this chain to swap from' : blockedBy(fresh, preferences),
       commit: () => `Swap ${tokenAmountText(fresh.pays)}`,
       progress: () => `Swapping ${pair}`,
       done: () => `Swapped ${tokenAmountText(fresh.pays)} for ${fresh.receives.token.symbol}`,
-      operation: () => ({ kind: 'swap', subjects: [poolSubject(identity)], chain: pool.identity.chain }),
+      operation: () => request ?? [],
     };
     if (preferences.confirmTransactions) return onReview ? onReview(spec) : setReview(spec);
-    if (blockedBy(fresh, preferences)) return;
+    // Checked here as well as where it is sent: a blocked swap never leaves the panel.
+    if (spec.blocked?.({})) return;
     void sendSpec(spec);
   };
 

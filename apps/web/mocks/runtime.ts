@@ -51,7 +51,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
     const seconds = Math.floor(at);
     if (url.pathname === '/__mock/manifest') return { status: 200, body: manifest() };
     if (url.pathname === '/v1/operations' && method === 'POST')
-      return submitOperation(init.body, init.idempotencyKey, scenario, at);
+      return submitOperation(market, positions, init.body, init.idempotencyKey, scenario, at);
     if (url.pathname === '/v1/operations' && method === 'GET')
       return listOperations(market, positions, url.searchParams, scenario, at);
     if (url.pathname === '/v1/me/profile/username' && method === 'POST')

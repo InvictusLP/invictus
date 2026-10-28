@@ -1,4 +1,4 @@
-import type { Measured } from '@invictus/contracts';
+import { type Measured, operationRequestSchema } from '@invictus/contracts';
 import { createPoolIdentity, type PoolIdentityInput } from '@invictus/core';
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -25,7 +25,12 @@ vi.mock('@/features/actions', () => ({ useSendSpec: () => state.send, useBusy: (
 vi.mock('@/providers/auth', () => ({ useAuth: () => ({ status: 'signed-in' }) }));
 vi.mock('@/providers/preferences', () => ({ usePreferences: () => state.preferences }));
 vi.mock('../hooks/use-balances', () => ({
-  useBalances: () => ({ status: 'ready', of: () => ({ amount: 100, priceUsd: 1 }) }),
+  useBalances: () => ({
+    status: 'ready',
+    wallet: 'Wallet 1',
+    walletId: `evm:0x${'4'.repeat(40)}`,
+    of: () => ({ amount: 100, priceUsd: 1 }),
+  }),
 }));
 vi.mock('../hooks/use-token-list', () => ({ useTokenList: () => ({ data: { tokens: [] } }) }));
 vi.mock('../hooks/use-swap-quote', () => ({
@@ -136,6 +141,13 @@ describe('gas limits', () => {
     const spec = state.send.mock.calls[0]?.[0] as ActionSpec;
     expect(spec.blocked?.({})).toBeNull();
     expect(spec.rows({})).toContainEqual({ label: 'Price impact', value: '0%' });
+    // What leaves is the contract's swap request: the quoted tokens, the amount in base units, from the wallet.
+    const request = operationRequestSchema.parse(spec.operation({}));
+    expect(request).toMatchObject({
+      kind: 'swap',
+      wallet: `evm:0x${'4'.repeat(40)}`,
+      amount: expect.stringMatching(/^\d+$/),
+    });
   });
 });
 

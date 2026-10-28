@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input';
 import { PanelLabel } from '@/components/ui/panel';
 import { RadioList } from '@/components/ui/radio-list';
 import { StatusPill } from '@/components/ui/status-pill';
-import type { DraftOperationRequest } from '@/internal/schemas/private';
+import type { OperationRequest } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { useOperation, useSendOperation } from '../hooks/use-operations';
 import { phaseOf } from '../model/operations';
@@ -79,8 +79,6 @@ export type ActionSpec = {
   blocked?: (values: Values) => string | null;
   /** The words of the button that confirms, which name the action. */
   commit: (values: Values) => string;
-  /** The line it is kept under in a history, when the button's words are not enough to name it there. */
-  summary?: (values: Values) => string;
   /**
    * The action on its way, with a verb ending in -ing (`Claiming fees`, `Rebalancing SOL / USDC`): the words of the
    * pending toast and of the button while it runs.
@@ -91,10 +89,10 @@ export type ActionSpec = {
   /** What changes on screen once it went through, when something does. */
   onConfirmed?: (values: Values) => void;
   /**
-   * What is sent (`POST /v1/operations`): its kind, what it acts on and the chain, by the values chosen, and a limit
-   * order's side and price. What it moved is the server's to say, from the decoded transaction.
+   * What is sent (`POST /v1/operations`), by the values chosen: the contract's request of the action's kind, amounts
+   * in base units. What it moves and its summary are the server's to say, from the decoded transaction.
    */
-  operation: (values: Values) => Omit<DraftOperationRequest, 'summary'>;
+  operation: (values: Values) => OperationRequest | readonly OperationRequest[];
 };
 
 /**
@@ -103,14 +101,22 @@ export type ActionSpec = {
  */
 export function useSendSpec() {
   const send = useSendOperation();
-  return (spec: ActionSpec, values: Values = spec.initial ?? {}) => {
-    return send({
-      ...spec.operation(values),
-      summary: (spec.summary ?? spec.commit)(values).slice(0, 200),
-      progress: spec.progress(values),
-      done: spec.done(values),
-      ...(spec.onConfirmed ? { onConfirmed: () => spec.onConfirmed?.(values) } : {}),
-    });
+  return async (spec: ActionSpec, values: Values = spec.initial ?? {}) => {
+    // Fail closed at the last step too: a blocked action is never sent, whichever button reached here.
+    if (spec.blocked?.(values)) return null;
+    const made = spec.operation(values);
+    const requests: readonly OperationRequest[] = Array.isArray(made) ? made : [made as OperationRequest];
+    let first: string | null = null;
+    for (const request of requests) {
+      const id = await send({
+        request,
+        progress: spec.progress(values),
+        done: spec.done(values),
+        ...(spec.onConfirmed ? { onConfirmed: () => spec.onConfirmed?.(values) } : {}),
+      });
+      first ??= id;
+    }
+    return first;
   };
 }
 

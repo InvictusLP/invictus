@@ -30,12 +30,13 @@ import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ActionDialog, type ActionSpec } from '@/features/actions';
 import { useCopied, useMediaQuery, useMoney } from '@/hooks';
-import type { OperationKind, WalletList } from '@/internal/schemas/private';
+import type { OperationRequest, WalletList } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
 import { formatApr, formatUsd, shortAddress } from '@/lib/format';
 import type { Money } from '@/lib/fx';
 import { hasValue, shownNumber } from '@/lib/measured';
+import { typedUnits } from '@/lib/units';
 import { usePreferences } from '@/providers/preferences';
 import { useWallets } from '../hooks/use-portfolio';
 import { useWalletChain } from '../hooks/use-wallet-chain';
@@ -166,12 +167,25 @@ const moveSpec = (
     value: chainName(holding(values)?.token.chain ?? ''),
   });
   const cost = { label: 'Network cost', value: NOT_QUOTED };
-  /** What a move of a token of this wallet is sent as: the wallet, and the chain of the token chosen. */
-  const onWallet = (kind: OperationKind) => (values: Record<string, string>) => ({
-    kind,
-    subjects: [{ type: 'wallet' as const, id: wallet.id }],
-    chain: holding(values)?.token.chain ?? null,
-  });
+  /**
+   * The token and amount a move sends, as the contract takes them: the token by its address (`native` for the chain's
+   * coin) on its chain, and the amount typed in its base units; null until both are chosen.
+   */
+  const moved = (values: Record<string, string>) => {
+    const chosen = holding(values);
+    const units = chosen ? typedUnits(values.amount ?? '', chosen.token.decimals) : null;
+    return chosen && units !== null && units !== '0'
+      ? { chain: chosen.token.chain, token: chosen.token.address ?? 'native', amount: units }
+      : null;
+  };
+  /** A move sent with what it moves, or nothing while the token or the amount is not chosen. */
+  const moveOf = (
+    values: Record<string, string>,
+    build: (what: NonNullable<ReturnType<typeof moved>>) => OperationRequest,
+  ) => {
+    const what = moved(values);
+    return what ? build(what) : [];
+  };
   /** The checks every move shares: a token of this wallet is chosen. */
   const held = (values: Record<string, string>) => (holding(values) ? null : 'Choose a token this wallet holds');
 
@@ -203,7 +217,8 @@ const moveSpec = (
       commit: () => 'Send',
       progress: (values) => `Sending ${sum(values)}`,
       done: (values) => `Sent ${sum(values)}`,
-      operation: onWallet('send'),
+      operation: (values) =>
+        moveOf(values, (what) => ({ kind: 'send', wallet: wallet.id, to: (values.to ?? '').trim(), ...what })),
     };
   if (kind === 'transfer')
     return {
@@ -220,7 +235,8 @@ const moveSpec = (
       commit: () => 'Transfer',
       progress: (values) => `Transferring ${sum(values)} to ${nameOf(values.to)}`,
       done: (values) => `Transferred ${sum(values)} to ${nameOf(values.to)}`,
-      operation: onWallet('transfer'),
+      operation: (values) =>
+        moveOf(values, (what) => ({ kind: 'transfer', fromWallet: wallet.id, toWallet: values.to ?? '', ...what })),
     };
   if (kind === 'distribute')
     return {
@@ -241,7 +257,14 @@ const moveSpec = (
       commit: () => 'Distribute',
       progress: (values) => `Distributing ${sum(values)} to ${peers.length} wallets`,
       done: (values) => `Distributed ${sum(values)} to ${peers.length} wallets`,
-      operation: onWallet('distribute'),
+      // `amount` is what each wallet receives (contracts #62 says so).
+      operation: (values) =>
+        moveOf(values, (what) => ({
+          kind: 'distribute',
+          fromWallet: wallet.id,
+          toWallets: peers.map((item) => item.id),
+          ...what,
+        })),
     };
   if (kind === 'bridge') {
     const receivers = (values: Record<string, string>) =>
@@ -312,7 +335,15 @@ const moveSpec = (
       commit: () => 'Bridge',
       progress: (values) => `Bridging ${sum(values)} to ${chainName(values.to ?? '')}`,
       done: (values) => `Bridged ${sum(values)} to ${chainName(values.to ?? '')}`,
-      operation: onWallet('bridge'),
+      operation: (values) =>
+        moveOf(values, ({ chain, ...what }) => ({
+          kind: 'bridge',
+          fromChain: chain,
+          toChain: values.to ?? '',
+          wallet: wallet.id,
+          toWallet: receiver(values)?.id ?? '',
+          ...what,
+        })),
     };
   }
   return {
@@ -339,15 +370,9 @@ const moveSpec = (
     commit: () => 'Consolidate',
     progress: (values) => `Consolidating ${nameOf(values.from)} into ${wallet.name}`,
     done: (values) => `Consolidated ${nameOf(values.from)} into ${wallet.name}`,
-    // Every token of the other wallet, on each of its chains: one batch the backend splits by chain.
-    operation: (values) => ({
-      kind: 'consolidate',
-      subjects: [
-        { type: 'wallet', id: values.from ?? '' },
-        { type: 'wallet', id: wallet.id },
-      ],
-      chain: null,
-    }),
+    // Nothing is sent: this moves every token of the other wallet, while the contract's consolidate swaps a wallet's
+    // tokens on one chain into its native or stable coin. It stays "Coming soon" until the two agree.
+    operation: () => [],
   };
 };
 

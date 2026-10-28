@@ -27,6 +27,7 @@ import {
 import { formatUsdWhole } from '@/lib/format';
 import { hasValue, shownNumber } from '@/lib/measured';
 import type { Preferences } from '@/lib/preference-values';
+import { speedOf } from '@/lib/preference-values';
 import { isZapRange } from '@/lib/setting-values';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
@@ -57,9 +58,9 @@ import {
   withinBins,
   worthOf,
 } from '../model/deposit';
-import { depositBlocked, depositPreview } from '../model/deposit-preview.ts';
+import { depositBlocked, depositPreview, depositRequest } from '../model/deposit-preview.ts';
 import { poolSubject } from '../model/listed';
-import { amountsProblem, NATIVE_SYMBOL, quoteQuery, rangeProblem, STABLE_SYMBOL, speedOf } from '../model/zap';
+import { amountsProblem, NATIVE_SYMBOL, quoteQuery, rangeProblem, STABLE_SYMBOL } from '../model/zap';
 import { AmountRow, CHIP, TokenBadge, type ZapCoin } from './deposit-fields';
 import { QuoteView } from './quote-view';
 import { RangePicker } from './range-picker';
@@ -514,7 +515,8 @@ export function TradePanel({
     setConfirming(true);
     const latest = await quote.latest().finally(() => setConfirming(false));
     if (!latest) return;
-    const spec = depositPreview(identity, pool, latest, priceRange, preferences, total, zapping);
+    const request = balances.walletId && query ? depositRequest(pool, balances.walletId, query, zapping) : null;
+    const spec = depositPreview(pool, latest, priceRange, preferences, total, zapping, request);
     if (preferences.confirmTransactions) {
       if (onReview) onReview(spec);
       else setReview(spec);

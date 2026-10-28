@@ -14,6 +14,8 @@ import type { AllocationSlice, PortfolioSummary } from '@/internal/schemas/priva
 import { cn } from '@/lib/cn';
 import { formatApr, formatResult, formatUsd } from '@/lib/format';
 import { hasValue, isExact, shownNumber } from '@/lib/measured';
+import { speedOf } from '@/lib/preference-values';
+import { usePreferences } from '@/providers/preferences';
 import { type Period, usePortfolioSummary } from '../hooks/use-portfolio';
 import { Card, Figure, Figures, Meter, Region, ResultBar, ShareBar } from './card';
 import { ReadoutDay } from './chart';
@@ -38,6 +40,7 @@ const ROWS = 4;
  */
 function Top({ data }: { data: PortfolioSummary }) {
   const money = useMoney();
+  const preferences = usePreferences();
   const [claiming, setClaiming] = useState(false);
   const { mask } = useHidden();
   const { positions } = data.unclaimed;
@@ -53,7 +56,12 @@ function Top({ data }: { data: PortfolioSummary }) {
     progress: () => 'Claiming fees',
     done: () => `Claimed ${fees} in fees`,
     // Every position with fees, which the backend lists from the account: the summary holds only their count.
-    operation: () => ({ kind: 'claim-fees', subjects: [{ type: 'account', id: 'all-positions' }], chain: null }),
+    operation: () => ({
+      kind: 'claim-fees',
+      target: { scope: 'all' },
+      exitAsset: preferences.exitAsset,
+      speed: speedOf(preferences.priority),
+    }),
   };
   const cells = useMemo(
     () => data.heat.map(({ day, valueUsd }) => ({ day, value: isExact(valueUsd) ? Number(valueUsd.value) : null })),
