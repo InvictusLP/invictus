@@ -22,6 +22,7 @@ import { FINAL_STATUSES } from '@/internal/schemas/private';
 import { CANDLE_INTERVALS, type PoolDetail, type PoolPathIdentity, poolPathSchema } from '@/internal/schemas/public';
 import { chainFromRoute } from '@/lib/chain-routes.ts';
 import { formatTokenAmount, shortAddress } from '@/lib/format';
+import { hasValue, isExact } from '@/lib/measured';
 import { usePreferences } from '@/providers/preferences';
 import { useDepth, usePoolDetail, usePoolLive } from '../hooks/use-pool';
 import { moveEdge } from '../model/deposit';
@@ -68,9 +69,7 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
   const depth = useDepth(identity, live.state?.liquidityRevision ?? null);
   const livePrice = live.state?.price;
   const poolPrice =
-    livePrice && (livePrice.status === 'ok' || livePrice.status === 'stale')
-      ? Number(livePrice.value)
-      : Number(depth.data?.price ?? Number.NaN);
+    livePrice && hasValue(livePrice) ? Number(livePrice.value) : Number(depth.data?.price ?? Number.NaN);
   const onEdge = useCallback(
     (edge: 'low' | 'high', price: number) =>
       setRange((current) =>
@@ -84,7 +83,7 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
   // On mobile the position list owns the poll; this observer only feeds its answer to the chart.
   const owned = usePositions(polling, wide);
   const key = poolKeyOf(identity);
-  const quotePrice = detail.quotePriceUsd.status === 'ok' ? Number(detail.quotePriceUsd.value) : null;
+  const quotePrice = isExact(detail.quotePriceUsd) ? Number(detail.quotePriceUsd.value) : null;
   const positions = useMemo(
     () =>
       applyOutcomes(owned.data?.positions ?? [], outcomes).flatMap((position) =>
@@ -109,8 +108,8 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
   // The user's open limit orders in this pool, for the chart: each at the price it fills at, in the quote token. An
   // order set at a market cap fills when the price is that share of the market cap now.
   const orderList = useOperationList({ pool: key, kind: 'limit-order' });
-  const priceUsd = detail.pool.priceUsd.status === 'ok' ? Number(detail.pool.priceUsd.value) : null;
-  const marketCap = detail.pool.marketCapUsd.status === 'ok' ? Number(detail.pool.marketCapUsd.value) : null;
+  const priceUsd = isExact(detail.pool.priceUsd) ? Number(detail.pool.priceUsd.value) : null;
+  const marketCap = isExact(detail.pool.marketCapUsd) ? Number(detail.pool.marketCapUsd.value) : null;
   const orders = useMemo(
     () =>
       (orderList.data?.items ?? []).flatMap((operation) => {

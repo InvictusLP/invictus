@@ -22,9 +22,10 @@ import { notices } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ZapButton } from '@/components/ui/zap-button';
 import { useQuickZap } from '@/features/pool';
-import type { Measured, SearchHit } from '@/internal/schemas/public';
+import type { SearchHit } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatAge, formatAgePair, formatApr, formatFee, formatPrice, formatUsd } from '@/lib/format';
+import { hasValue, shownValue } from '@/lib/measured';
 import type { ZapSize } from '@/lib/preference-values';
 import { loadRecentPools, type RecentPool, rememberPoolView, saveRecentPools } from '@/lib/recent-pools';
 import { poolRoute, zapRoute } from '@/lib/routes';
@@ -43,7 +44,6 @@ const usdPrice = (value: string) => {
   const text = formatPrice(value);
   return text === null ? null : `$${text}`;
 };
-const exact = (value: Measured<string>) => (value.status === 'ok' || value.status === 'stale' ? value.value : null);
 const rowId = (pool: Pick<SearchHit, 'identity'>) =>
   [pool.identity.chain, pool.identity.protocol, pool.identity.variant, pool.identity.poolKey.value].join('/');
 
@@ -60,7 +60,7 @@ const ZAP_WIDE = 'flex w-28 shrink-0 justify-end';
 
 /** The pool cell of a row, display only: the row itself is the control. */
 function Identity({ pool, badges }: { pool: RecentPool | SearchHit; badges?: ReactNode }) {
-  const fee = exact(pool.feePercent);
+  const fee = shownValue(pool.feePercent);
   return (
     <span className="min-w-0 flex-1">
       <PoolCell
@@ -125,7 +125,7 @@ function Figures({
           asOf={asOf}
         />
         <span className="text-fg-dim text-meta">
-          {pool.tokenCreatedAt.status === 'ok' || pool.tokenCreatedAt.status === 'stale' ? (
+          {hasValue(pool.tokenCreatedAt) ? (
             <>
               <span className="sr-only">token </span>
               {formatAgePair(Math.floor(Date.now() / 1000) - pool.tokenCreatedAt.value)}

@@ -4,6 +4,7 @@ import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { Tooltip } from '@/components/ui/tooltip';
 import type { PoolDetail, SecurityCheck, TokenSecurity } from '@/internal/schemas/public';
+import { hasValue } from '@/lib/measured';
 
 /**
  * Each check as the grid names it, and what it means (owner, 2026-10-22). A check named by a risk (a honeypot, an
@@ -91,7 +92,7 @@ function Grid({ security }: { security: TokenSecurity }) {
  * trade.
  */
 export function SecurityCard({ security }: { security: PoolDetail['security'] }) {
-  const answered = security.status === 'ok' || security.status === 'stale';
+  const answered = hasValue(security);
   return (
     <section aria-label="Security" className="flex flex-col">
       <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">

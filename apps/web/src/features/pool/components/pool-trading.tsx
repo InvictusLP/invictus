@@ -17,6 +17,7 @@ import {
 } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatAgePair, formatChange, formatCount, formatUsd } from '@/lib/format';
+import { hasValue, isExact } from '@/lib/measured';
 import { SecurityCard } from './security-card';
 import { SplitBar, StatRow, StatValue } from './stat-row';
 
@@ -45,8 +46,8 @@ const count = (value: number) => formatCount(String(value));
 
 /** A ratio of two measured figures, or why there is none: neither part is ever taken as zero. */
 const ratioOf = (top: Measured<string>, bottom: Measured<string>, observedAt: number): Measured<string> => {
-  if (top.status !== 'ok' && top.status !== 'stale') return top;
-  if (bottom.status !== 'ok' && bottom.status !== 'stale') return bottom;
+  if (!hasValue(top)) return top;
+  if (!hasValue(bottom)) return bottom;
   if (Number(bottom.value) <= 0) return { status: 'unavailable', reason: 'No liquidity sits near the price.' };
   return { status: 'ok', value: String(Number(top.value) / Number(bottom.value)), observedAt };
 };
@@ -56,7 +57,7 @@ const holdersOf = (
   security: PoolDetail['security'],
   pick: (value: TokenSecurity) => number | string | null,
 ): Measured<string> => {
-  if (security.status !== 'ok' && security.status !== 'stale') return security;
+  if (!hasValue(security)) return security;
   const value = pick(security.value);
   return value === null
     ? { status: 'unavailable', reason: 'GoPlus did not give this figure.' }
@@ -80,7 +81,7 @@ function WithChange({
       <StatValue>
         <MeasuredValue value={value} format={format} asOf={asOf} />
       </StatValue>
-      {change.status === 'ok' || change.status === 'stale' ? (
+      {hasValue(change) ? (
         <span className="num text-meta">
           <Change percent={change.value} />
         </span>
@@ -167,8 +168,7 @@ export function TokenTab({ detail, stats }: { detail: PoolDetail; stats: StatsQu
       >
         {STATS_WINDOWS.map((key) => {
           const entry = stats.data?.windows.find((item) => item.window === key);
-          const change =
-            entry?.priceChangePercent.status === 'ok' ? formatChange(entry.priceChangePercent.value) : null;
+          const change = isExact(entry?.priceChangePercent) ? formatChange(entry.priceChangePercent.value) : null;
           return (
             <ToggleGroup.Item
               key={key}
@@ -213,9 +213,9 @@ export function TokenTab({ detail, stats }: { detail: PoolDetail; stats: StatsQu
             <Tile label="Net flow">
               <span
                 className={cn(
-                  chosen.netFlowUsd.status === 'ok' && chosen.netFlowUsd.value.startsWith('-')
+                  isExact(chosen.netFlowUsd) && chosen.netFlowUsd.value.startsWith('-')
                     ? 'text-bear'
-                    : chosen.netFlowUsd.status === 'ok' && Number(chosen.netFlowUsd.value) > 0
+                    : isExact(chosen.netFlowUsd) && Number(chosen.netFlowUsd.value) > 0
                       ? 'text-bull'
                       : undefined,
                 )}
@@ -225,7 +225,7 @@ export function TokenTab({ detail, stats }: { detail: PoolDetail; stats: StatsQu
             </Tile>
           </div>
           <div className="mx-4 mt-4 flex flex-col gap-2">
-            {chosen.swaps.status === 'ok' && chosen.swaps.value.total > 0 ? (
+            {isExact(chosen.swaps) && chosen.swaps.value.total > 0 ? (
               <>
                 <div className="num flex items-center justify-between gap-2 text-meta">
                   <span>
@@ -251,7 +251,7 @@ export function TokenTab({ detail, stats }: { detail: PoolDetail; stats: StatsQu
               </>
             ) : (
               <p className="text-center text-fg-dim text-meta">
-                {chosen.swaps.status === 'ok' ? `No swaps in the last ${window}` : 'The swaps are not measured'}
+                {isExact(chosen.swaps) ? `No swaps in the last ${window}` : 'The swaps are not measured'}
               </p>
             )}
           </div>
@@ -297,7 +297,7 @@ export function TokenTab({ detail, stats }: { detail: PoolDetail; stats: StatsQu
 
 /** A change over the last day on its own, for a figure whose value the pool card already shows. */
 function ChangeValue({ change }: { change: Measured<string> }) {
-  return change.status === 'ok' || change.status === 'stale' ? (
+  return hasValue(change) ? (
     <span className="num text-meta">
       <Change percent={change.value} />
     </span>

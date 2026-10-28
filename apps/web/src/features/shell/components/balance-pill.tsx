@@ -16,13 +16,14 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
 import { sumDecimals, useWallets, worthOf } from '@/features/portfolio';
 import { formatTokenAmount, formatUsdDollars } from '@/lib/format';
+import { hasValue } from '@/lib/measured';
 import { routes } from '@/lib/routes';
 import { useAuth } from '@/providers/auth';
 
 type WalletData = NonNullable<ReturnType<typeof useWallets>['data']>;
 type Worth = WalletData['totalUsd'];
 
-const known = (worth: Worth) => (worth.status === 'ok' || worth.status === 'stale' ? worth : null);
+const known = (worth: Worth) => (hasValue(worth) ? worth : null);
 const dollars = (worth: Worth) => {
   const value = known(worth);
   return value ? (formatUsdDollars(value.value) ?? 'Unavailable') : 'Unavailable';

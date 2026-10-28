@@ -15,6 +15,7 @@ import { FINAL_STATUSES, type Operation, type OperationKind, type OperationStep 
 import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatAge, formatPrice, formatTokenAmount, formatUsd } from '@/lib/format';
+import { shownNumber } from '@/lib/measured';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { poolKeyOf } from '../model/listed';
@@ -155,14 +156,11 @@ function Status({ operation }: { operation: Operation }) {
 /** Where the base token trades now, in USD, for how far an order is from filling. */
 export type OrderMarket = { priceUsd: number | null; marketCapUsd: number | null };
 
-const numberOf = (value: { status: string; value?: string } | undefined) =>
-  value && (value.status === 'ok' || value.status === 'stale') ? Number(value.value) : null;
-
 /** The price now from the live state when it has one, else the detail's; the market cap moves with it. */
 export const marketOf = (detail: PoolDetail, live: PoolLive | null): OrderMarket => {
-  const listed = numberOf(detail.pool.priceUsd);
-  const price = numberOf(live?.priceUsd) ?? listed;
-  const cap = numberOf(detail.pool.marketCapUsd);
+  const listed = shownNumber(detail.pool.priceUsd);
+  const price = shownNumber(live?.priceUsd) ?? listed;
+  const cap = shownNumber(detail.pool.marketCapUsd);
   return { priceUsd: price, marketCapUsd: cap !== null && price !== null && listed ? (cap * price) / listed : cap };
 };
 

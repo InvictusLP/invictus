@@ -8,6 +8,7 @@ import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/
 import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice, formatTokenAmount, formatUsd } from '@/lib/format';
+import { shownNumber } from '@/lib/measured';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { useBalances } from '../hooks/use-balances';
@@ -30,8 +31,6 @@ const CHIPS = [25, 50, 75, 100] as const;
 /** How far from now the quick targets sit: below for a buy, above for a sell. */
 const STEPS = [5, 10, 25] as const;
 
-const measuredNumber = (value: { status: string; value?: string }) =>
-  value.status === 'ok' || value.status === 'stale' ? Number(value.value) : null;
 /** A target as an exact decimal: four significant figures for a price, whole dollars for a market cap. */
 const targetText = (value: number, target: Target) =>
   target === 'market-cap'
@@ -70,9 +69,9 @@ export function LimitPanel({
   const [at, setAt] = useState('');
   const [review, setReview] = useState<ActionSpec | null>(null);
 
-  const priceUsd = measuredNumber(pool.priceUsd);
-  const marketCap = measuredNumber(pool.marketCapUsd);
-  const quoteUsd = measuredNumber(detail.quotePriceUsd);
+  const priceUsd = shownNumber(pool.priceUsd);
+  const marketCap = shownNumber(pool.marketCapUsd);
+  const quoteUsd = shownNumber(detail.quotePriceUsd);
   const now = target === 'price' ? priceUsd : marketCap;
   const pays = side === 'buy' ? pool.quote : pool.base;
   const gets = side === 'buy' ? pool.base : pool.quote;

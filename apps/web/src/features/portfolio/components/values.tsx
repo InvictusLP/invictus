@@ -5,6 +5,7 @@ import { useMoney } from '@/hooks';
 import type { Measured } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatResult, formatUsd, formatUsdDollars } from '@/lib/format';
+import { isExact } from '@/lib/measured';
 import { usePreferences } from '@/providers/preferences';
 
 /** What stands in the place of an amount while balances are hidden. */
@@ -59,7 +60,7 @@ export function MeasuredResult({ value, asOf }: Props) {
   const money = useMoney();
   const { hidden } = useHidden();
   if (hidden) return <Masked />;
-  if (value.status === 'ok') return <Result value={value.value} />;
+  if (isExact(value)) return <Result value={value.value} />;
   return <MeasuredValue value={value} format={(text) => formatResult(text, money)} asOf={asOf} />;
 }
 

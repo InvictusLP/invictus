@@ -5,6 +5,7 @@ import { ContentSkeleton } from '@/components/states/content-skeleton.tsx';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import type { CandleInterval, PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
+import { exactValue, hasValue } from '@/lib/measured';
 import type { PriceRange } from '../model/deposit';
 import type { PoolLive } from '../model/live';
 import type { OrderMark, PositionMark } from './chart-marks';
@@ -57,7 +58,7 @@ export function ChartPanel({
         identity={identity}
         intervals={detail.intervals}
         pair={`${pool.base.symbol}/${pool.quote.symbol}`}
-        price={detail.poolPrice.status === 'ok' ? detail.poolPrice.value : null}
+        price={exactValue(detail.poolPrice)}
         interval={interval}
         onInterval={onInterval}
         live={live ? { candle: live.candle, interval: live.interval } : null}
@@ -65,11 +66,7 @@ export function ChartPanel({
         onEdge={onEdge}
         positions={positions}
         orders={orders}
-        quoteUsd={
-          detail.quotePriceUsd.status === 'ok' || detail.quotePriceUsd.status === 'stale'
-            ? Number(detail.quotePriceUsd.value)
-            : null
-        }
+        quoteUsd={hasValue(detail.quotePriceUsd) ? Number(detail.quotePriceUsd.value) : null}
         onState={(next, error) => {
           setState(next);
           setFailure(error ?? null);

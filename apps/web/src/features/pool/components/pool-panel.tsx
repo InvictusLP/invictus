@@ -25,6 +25,7 @@ import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
 import { formatApr, formatFee, formatPrice, formatUsd, shortAddress } from '@/lib/format';
+import { type AnyMeasured, hasValue, isExact, shownNumber, shownValue } from '@/lib/measured';
 import { poolRoute } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { usePoolStats } from '../hooks/use-pool';
@@ -40,8 +41,6 @@ const usdPrice = (value: string) => {
 };
 /** A token amount in short form, `375.9T` or `407.6K`: the compact form of a dollar figure, without its sign. */
 const amount = (value: string) => formatUsd(value)?.replace('$', '') ?? null;
-const exact = (value: { status: string; value?: string }) =>
-  value.status === 'ok' || value.status === 'stale' ? (value.value ?? null) : null;
 
 /** How the live stream stands, in a word and a dot: a figure that stopped moving is never shown as current. */
 function LiveBadge({ status, onReconnect }: { status: LiveStatus; onReconnect: () => void }) {
@@ -244,7 +243,7 @@ export function PoolHeader({
   onExpand,
 }: Pick<PoolPanelProps, 'detail' | 'status' | 'onReconnect'> & { expanded?: boolean; onExpand?: () => void }) {
   const { pool, siblings } = detail;
-  const fee = exact(pool.feePercent);
+  const fee = shownValue(pool.feePercent);
   const toggle = (
     <button
       type="button"
@@ -335,9 +334,15 @@ export function PoolHeader({
   );
 }
 
+/** An amount at a price, for a share drawn on screen; null when either is not known. */
+const worthOf = (amount: AnyMeasured<string>, price: AnyMeasured<string>) => {
+  const [units, usd] = [shownNumber(amount), shownNumber(price)];
+  return units === null || usd === null ? null : units * usd;
+};
+
 /** A measured figure as text, or null when it is not known. */
-const figure = (value: { status: string; value?: string }, format: (text: string) => string | null) => {
-  const known = exact(value);
+const figure = (value: AnyMeasured<string>, format: (text: string) => string | null) => {
+  const known = shownValue(value);
   return known === null ? null : format(known);
 };
 
@@ -357,8 +362,8 @@ function OptionFigure({ label, value }: { label: string; value: string | null })
  * list leads with. The pool open now is marked and is not a link.
  */
 function PoolOption({ pool, current }: { pool: PoolDetail['pool']; current?: boolean }) {
-  const fee = exact(pool.feePercent);
-  const change = exact(pool.priceChangePercent);
+  const fee = shownValue(pool.feePercent);
+  const change = shownValue(pool.priceChangePercent);
   return (
     <span
       className={cn(
@@ -436,24 +441,16 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
   // While the stream is down, a price it last sent more than a minute ago is shown as stale, with its age.
   const old = live !== null && status !== 'live' && isStale(live.asOf, Math.floor(Date.now() / 1000), 30);
   const aged = <T extends PoolDetail['poolPrice']>(value: T) =>
-    old && value.status === 'ok'
-      ? { status: 'stale' as const, value: value.value, observedAt: value.observedAt }
-      : value;
+    old && isExact(value) ? { status: 'stale' as const, value: value.value, observedAt: value.observedAt } : value;
   const price = aged(live?.price ?? detail.poolPrice);
   const priceUsd = aged(live?.priceUsd ?? pool.priceUsd);
-  const inverse = price.status === 'ok' || price.status === 'stale' ? invertDecimal(price.value) : null;
+  const inverse = hasValue(price) ? invertDecimal(price.value) : null;
 
   const chain = chainOf(pool.identity.chain);
   const explorer = chain ? explorerOf(chain.id, explorers[chain.id]) : undefined;
   // The worth of each side, for its share of the liquidity: display figures, never sent anywhere.
-  const baseWorth =
-    exact(detail.reserves.base) !== null && exact(priceUsd) !== null
-      ? Number(exact(detail.reserves.base)) * Number(exact(priceUsd))
-      : null;
-  const quoteWorth =
-    exact(detail.reserves.quote) !== null && exact(detail.quotePriceUsd) !== null
-      ? Number(exact(detail.reserves.quote)) * Number(exact(detail.quotePriceUsd))
-      : null;
+  const baseWorth = worthOf(detail.reserves.base, priceUsd);
+  const quoteWorth = worthOf(detail.reserves.quote, detail.quotePriceUsd);
   const whole = baseWorth !== null && quoteWorth !== null ? baseWorth + quoteWorth : null;
   const baseShare = whole !== null && whole > 0 && baseWorth !== null ? baseWorth / whole : null;
 
@@ -468,7 +465,7 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
         </span>
         <span className="num flex items-center gap-2 text-meta">
           <MeasuredValue value={priceUsd} format={usdPrice} asOf={asOf} />
-          {pool.priceChangePercent.status === 'ok' ? <Change percent={pool.priceChangePercent.value} /> : null}
+          {isExact(pool.priceChangePercent) ? <Change percent={pool.priceChangePercent.value} /> : null}
           <span className="text-fg-dim">24h</span>
         </span>
         {inverse !== null && formatPrice(inverse) !== null ? (

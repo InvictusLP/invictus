@@ -13,6 +13,7 @@ import { useMoney } from '@/hooks';
 import type { PortfolioCalendar } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatAgePair, formatChange, formatMonth, formatResult, formatUsd } from '@/lib/format';
+import { isExact } from '@/lib/measured';
 import { usePortfolioCalendar } from '../hooks/use-portfolio';
 import { closedOn, dayCard } from '../model/cards';
 import { placesOf } from './calendar-grid.ts';
@@ -63,7 +64,7 @@ type DayTileProps = { day: string; entry: Entry | undefined; today: boolean; hea
  */
 function DayTile({ day, entry, today, heat, onOpen }: DayTileProps) {
   const money = useMoney();
-  const result = entry?.result.status === 'ok' ? entry.result.value : null;
+  const result = isExact(entry?.result) ? entry.result.value : null;
   const active = result !== null && result.closed > 0;
   const head = (
     <span className="flex items-center justify-between gap-1">
@@ -116,7 +117,7 @@ function DayBreakdown({ data, day, onClose }: { data: PortfolioCalendar; day: st
   const money = useMoney();
   const { mask } = useHidden();
   const entry = data.days.find((item) => item.day === day);
-  const result = entry?.result.status === 'ok' ? entry.result.value : null;
+  const result = isExact(entry?.result) ? entry.result.value : null;
   // A position belongs to the UTC day it was closed on.
   const rows = day ? closedOn(data, day) : [];
   const card = day ? dayCard(data, day, money) : null;
@@ -216,7 +217,7 @@ function Month({ data, onMonth }: { data: PortfolioCalendar; onMonth: (month: st
   const { totals } = data;
   // The largest result of the month, either way, is the full tint; a day is tinted by its part of it.
   const size = (entry: Entry | undefined) =>
-    entry?.result.status === 'ok' ? Math.abs(Number(entry.result.value.realizedUsd)) : 0;
+    isExact(entry?.result) ? Math.abs(Number(entry.result.value.realizedUsd)) : 0;
   const largest = Math.max(...data.days.map(size), 1);
   const heatOf = (entry: Entry | undefined) => (size(entry) > largest * 0.6 ? 2 : size(entry) > largest * 0.2 ? 1 : 0);
   return (
