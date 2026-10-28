@@ -54,3 +54,19 @@ describe('position price', () => {
       expect(schema.safeParse(price).success).toBe(false);
   });
 });
+
+describe('position range', () => {
+  it('preserves measured USD bounds and null for a gridless position', () => {
+    const schema = positionListSchema.shape.positions.element.pick({ rangeLow: true, rangeHigh: true });
+    for (const bounds of [
+      { rangeLow: exact, rangeHigh: exact },
+      { rangeLow: unavailable, rangeHigh: unavailable },
+      { rangeLow: exact, rangeHigh: unavailable },
+      { rangeLow: null, rangeHigh: null },
+    ])
+      expect(schema.parse(bounds)).toEqual(bounds);
+    for (const field of ['rangeLow', 'rangeHigh'])
+      for (const value of ['0', { ...unavailable, value: '0' }, undefined])
+        expect(schema.safeParse({ rangeLow: exact, rangeHigh: exact, [field]: value }).success).toBe(false);
+  });
+});

@@ -227,8 +227,8 @@ export const positionListSchema = /* @__PURE__ */ z.object({
         state: z.enum(RANGE_STATES),
         price: usd,
         /** Null for a position across every price, on a pool with no price grid. */
-        rangeLow: decimal.nullable(),
-        rangeHigh: decimal.nullable(),
+        rangeLow: usd.nullable(),
+        rangeHigh: usd.nullable(),
         valueUsd: usd,
         changePercent: percent,
         depositUsd: usd,

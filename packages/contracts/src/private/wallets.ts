@@ -18,7 +18,7 @@ import {
  * A token the wallet holds on the token's chain, in base units at `token.decimals`. Only registry tokens are listed in
  * 0.1 (owner, O-3: no discovered holdings).
  */
-const holdingSchema = /* @__PURE__ */ z.object({
+const holdingSchema = /* @__PURE__ */ z.strictObject({
   token: tokenRefSchema,
   /** Of a stable coin or a wrapped asset: issued on this chain, or a bridge's token. Never added up as one. */
   issuance: z.enum(['canonical', 'bridged']).nullable(),

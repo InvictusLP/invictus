@@ -76,8 +76,6 @@ describe('wallet holdings', () => {
   it('holds base units and lists registry tokens only', () => {
     expect(walletListSchema.safeParse(list(holding)).success).toBe(true);
     expect(walletListSchema.safeParse(list({ ...holding, amount: '1.5' })).success).toBe(false);
-    expect(
-      walletListSchema.parse(list({ ...holding, listing: 'discovered' })).wallets[0]?.holdings[0],
-    ).not.toHaveProperty('listing');
+    expect(walletListSchema.safeParse(list({ ...holding, listing: 'discovered' })).success).toBe(false);
   });
 });

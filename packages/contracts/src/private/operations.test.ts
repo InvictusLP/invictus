@@ -3,6 +3,8 @@ import { inboxReadSchema } from './alerts.ts';
 import {
   isFinal,
   OPERATION_KINDS,
+  operationListQuerySchema,
+  operationPageSchema,
   operationRequestSchema,
   operationReviewSchema,
   signingPlanSchema,
@@ -44,6 +46,31 @@ describe('operation request', () => {
     expect(isFinal('abandoned')).toBe(true);
     expect(isFinal('review')).toBe(false);
     expect(isFinal('confirmed')).toBe(false);
+  });
+});
+
+describe('operation lists', () => {
+  it('accepts a 200-character ID with every supported subject prefix', () => {
+    for (const type of ['pool', 'position', 'wallet', 'token', 'operation', 'account']) {
+      const subject = `${type}:${'x'.repeat(200)}`;
+      expect(operationListQuerySchema.parse({ subject }).subject).toBe(subject);
+    }
+    expect(operationListQuerySchema.safeParse({ subject: `operation:${'x'.repeat(201)}` }).success).toBe(false);
+  });
+
+  it('preserves the existing subject formats and optional filter', () => {
+    expect(operationListQuerySchema.safeParse({}).success).toBe(true);
+    expect(operationListQuerySchema.safeParse({ subject: 'wallet:evm:0xabc' }).success).toBe(true);
+    for (const subject of ['', 'operation:', 'operation', 'trader:id', 'other:id'])
+      expect(operationListQuerySchema.safeParse({ subject }).success).toBe(false);
+  });
+
+  it('returns a page without a page-level percent', () => {
+    const page = { items: [], nextCursor: null, asOf: 1 };
+    expect(operationPageSchema.parse(page)).toEqual(page);
+    expect(operationPageSchema.parse({ ...page, percent: { status: 'exact', value: '0', observedAt: 1 } })).toEqual(
+      page,
+    );
   });
 });
 

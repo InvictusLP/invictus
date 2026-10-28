@@ -468,7 +468,7 @@ export const operationListQuerySchema = /* @__PURE__ */ z.object({
   subject: z
     .string()
     .min(3)
-    .max(200)
+    .max('operation:'.length + 200)
     .regex(/^(pool|position|wallet|token|operation|account):.+$/)
     .optional(),
   status: z.enum(['open', 'final']).optional(),
@@ -479,7 +479,6 @@ export const operationListQuerySchema = /* @__PURE__ */ z.object({
 export const operationPageSchema = /* @__PURE__ */ z.object({
   items: z.array(operationSchema).max(100),
   nextCursor,
-  percent,
   asOf: unixSeconds,
 });
 
