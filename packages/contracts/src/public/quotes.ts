@@ -1,0 +1,145 @@
+// `GET /v1/pools/{pool}/zap-quote` and `/swap-quote`: what a deposit or a swap would do now. A quote is shown, never
+// signed: the operation's confirm re-quotes (ADR-0189). Token amounts are base units with their token's decimals.
+import { z } from 'zod';
+import { decimal, percent, SPEEDS, slippage, tokenAmountSchema, units, unixSeconds, usd } from '../common.ts';
+import { TOKEN_CATEGORIES } from './pool-detail.ts';
+
+/** How a bin pool deposit spreads over its bins; a pool on ticks or with no grid takes none. */
+export const ZAP_STRATEGIES = ['spot', 'curve', 'bid-ask', 'custom'] as const;
+/** What a deposit is paid with: the two tokens, or all of it from the chain's native or stable coin. */
+export const DEPOSIT_FUNDS = ['tokens', 'native', 'stable'] as const;
+export const ZAP_LIMIT_USD = { min: 1, max: 1_000_000 } as const;
+/** Bins a bin pool deposit spans before it is warned of (Meteora DLMM program constants, 2026-10-24). */
+export const BIN_WARNING = { caution: 70, danger: 434, most: 1400 } as const;
+/** The swap sources asked at once, the best taken. */
+export const SWAP_SOURCES = ['jupiter', 'kyberswap', 'uniswap', '0x', 'lifi', 'velora', 'relay'] as const;
+/** What may stand on the quote side of a swap: the pool's quote token, or the chain's native or stable coin. */
+export const SWAP_COUNTERS = ['quote', 'native', 'stable'] as const;
+
+const weights = /* @__PURE__ */ z.string().regex(/^\d{1,2}(,\d{1,2}){0,1399}$/);
+
+export const zapQuoteQuerySchema = /* @__PURE__ */ z
+  .object({
+    /** Base units of the pool's base and quote token. */
+    amountBase: units.default('0'),
+    amountQuote: units.default('0'),
+    fund: z.enum(DEPOSIT_FUNDS).default('tokens'),
+    balance: z.enum(['on', 'off']).default('on'),
+    range: z.enum(['full', 'custom']),
+    low: decimal.optional(),
+    high: decimal.optional(),
+    strategy: z.enum(ZAP_STRATEGIES).default('spot'),
+    /** The share of each bin of the range, from the lowest bin up, 0 to 99. Required by `strategy=custom`. */
+    weights: weights.optional(),
+    slippage: slippage.default('auto'),
+    speed: z.enum(SPEEDS).default('standard'),
+  })
+  .superRefine((query, context) => {
+    if (query.range === 'custom')
+      for (const field of ['low', 'high'] as const)
+        if (query[field] === undefined)
+          context.addIssue({ code: 'custom', path: [field], message: 'required for a custom range' });
+    if (query.strategy === 'custom' && query.weights === undefined)
+      context.addIssue({ code: 'custom', path: ['weights'], message: 'required for a custom strategy' });
+  });
+
+/** The route a swap takes and what the other sources offered; `receives` is base units of the bought token. */
+export const swapRouteSchema = /* @__PURE__ */ z.object({
+  source: z.enum(SWAP_SOURCES),
+  hops: z
+    .array(
+      z.object({
+        protocol: z.string().min(1).max(32),
+        variant: z.string().min(1).max(32),
+        from: z.string().min(1).max(16),
+        to: z.string().min(1).max(16),
+        sharePercent: decimal,
+      }),
+    )
+    .min(1)
+    .max(8),
+  compared: z
+    .array(z.object({ source: z.enum(SWAP_SOURCES), receives: units.nullable(), feePercent: decimal }))
+    .min(1)
+    .max(10),
+});
+
+export const zapQuoteSchema = /* @__PURE__ */ z.object({
+  pays: z.array(tokenAmountSchema).min(1).max(2),
+  deposit: z.object({ base: tokenAmountSchema, quote: tokenAmountSchema, shape: z.string().min(1).max(80) }),
+  wrap: z.boolean(),
+  swap: z
+    .object({
+      from: tokenAmountSchema,
+      to: z.array(tokenAmountSchema).min(1).max(2),
+      /** An unavailable impact blocks the deposit (F fix 3). */
+      priceImpactPercent: percent,
+      routes: z.number().int().positive().max(10),
+      savedUsd: usd,
+      route: swapRouteSchema,
+    })
+    .nullable(),
+  /** The least of each token the deposit may receive at the slippage asked for, in base units. */
+  minimum: z.object({ base: units, quote: units }),
+  slippagePercent: decimal,
+  slippageAuto: z.boolean(),
+  category: z.enum(TOKEN_CATEGORIES),
+  bins: z.number().int().positive().max(BIN_WARNING.most).nullable(),
+  /** What opening the position costs: the network and the platform fee (ADR-0186, ADR-0188). */
+  fees: z.object({
+    networkUsd: usd,
+    transactions: z.number().int().positive().max(8),
+    platformFeePercent: decimal,
+    platformFeeUsd: usd,
+    platformDiscountUsd: usd,
+    platformOpenUsd: usd,
+    discountEndsAt: unixSeconds.nullable(),
+    takenBy: z.enum(['swap', 'fee-step']),
+  }),
+  warnings: z.array(z.string().min(1).max(200)).max(5),
+  expiresAt: unixSeconds,
+  asOf: unixSeconds,
+});
+
+export const swapQuoteQuerySchema = /* @__PURE__ */ z.object({
+  sell: z.enum(['base', 'quote']).default('quote'),
+  /** Any two registry tokens, each by address or `native`; when both are given they are the swap. */
+  pay: z.string().min(1).max(64).optional(),
+  receive: z.string().min(1).max(64).optional(),
+  counter: z.enum(SWAP_COUNTERS).default('quote'),
+  /** Base units of the token sold. */
+  amount: units,
+  slippage: slippage.default('auto'),
+  speed: z.enum(SPEEDS).default('standard'),
+});
+
+export const swapQuoteSchema = /* @__PURE__ */ z.object({
+  pays: tokenAmountSchema,
+  receives: tokenAmountSchema,
+  /** The least of the bought token the swap may give, in its base units. */
+  minimum: units,
+  /** What one base token costs in the quote side's token at this swap, impact and fee included. */
+  price: decimal,
+  priceImpactPercent: percent,
+  routes: z.number().int().positive().max(10),
+  savedUsd: usd,
+  route: swapRouteSchema,
+  slippagePercent: decimal,
+  slippageAuto: z.boolean(),
+  category: z.enum(TOKEN_CATEGORIES),
+  fees: z.object({
+    networkUsd: usd,
+    swapFeePercent: decimal,
+    swapFeeUsd: usd,
+    swapFeeSymbol: z.string().min(1).max(16),
+  }),
+  warnings: z.array(z.string().min(1).max(200)).max(5),
+  expiresAt: unixSeconds,
+  asOf: unixSeconds,
+});
+
+export type ZapQuote = z.infer<typeof zapQuoteSchema>;
+export type ZapQuoteQuery = z.infer<typeof zapQuoteQuerySchema>;
+export type SwapQuote = z.infer<typeof swapQuoteSchema>;
+export type SwapQuoteQuery = z.infer<typeof swapQuoteQuerySchema>;
+export type SwapRoute = z.infer<typeof swapRouteSchema>;
