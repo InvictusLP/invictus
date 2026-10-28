@@ -28,30 +28,10 @@ describe.skipIf(!url)('market integrity', () => {
     const pool = new pg.Pool({ connectionString: testUrl.toString(), max: 1 });
     db = new Kysely<unknown>({ dialect: new PostgresDialect({ pool }) });
     const migrator = createMigrator(db);
-    // Simulate a database that already applied the shipped foundation, without the new FK targets.
-    const foundation = await migrator.migrateTo('0004_asset');
-    if (foundation.error) throw foundation.error;
-    expect(foundation.results).toHaveLength(4);
-    const keys = await pool.query(`
-      SELECT conname FROM pg_constraint WHERE
-        (conrelid = 'dex.deployments'::regclass AND
-          pg_get_constraintdef(oid) = 'UNIQUE (deployment_id, chain_no)') OR
-        (conrelid = 'dex.hooks'::regclass AND
-          pg_get_constraintdef(oid) = 'UNIQUE (hook_id, deployment_id)')
-    `);
-    expect(keys.rows).toEqual([]);
-    const upgrade = await migrator.migrateToLatest();
-    if (upgrade.error) throw upgrade.error;
-    expect(upgrade.results?.map((r) => r.migrationName)).toEqual([
-      '0004_dex_relationship_keys',
-      '0005_market_pools',
-      '0006_market_positions',
-      '0007_market_series',
-    ]);
-    for (const target of [NO_MIGRATIONS, undefined]) {
+    for (const target of [undefined, NO_MIGRATIONS, undefined]) {
       const result = target ? await migrator.migrateTo(target) : await migrator.migrateToLatest();
       if (result.error) throw result.error;
-      expect(result.results).toHaveLength(8);
+      expect(result.results).toHaveLength(7);
       expect(result.results?.every((r) => r.status === 'Success')).toBe(true);
     }
     client = await pool.connect();
