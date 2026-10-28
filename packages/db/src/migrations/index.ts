@@ -6,6 +6,11 @@ import asset from './0004_asset.ts';
 import marketPools from './0005_market_pools.ts';
 import marketPositions from './0006_market_positions.ts';
 import marketSeries from './0007_market_series.ts';
+import users from './0008_users.ts';
+import portfolio from './0009_portfolio.ts';
+import social from './0010_social.ts';
+import execution from './0011_execution.ts';
+import executionOrders from './0012_execution_orders.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -16,4 +21,9 @@ export const migrations: Record<string, Migration> = {
   '0005_market_pools': marketPools,
   '0006_market_positions': marketPositions,
   '0007_market_series': marketSeries,
+  '0008_users': users,
+  '0009_portfolio': portfolio,
+  '0010_social': social,
+  '0011_execution': execution,
+  '0012_execution_orders': executionOrders,
 };

@@ -4,6 +4,7 @@ import { NO_MIGRATIONS } from 'kysely/migration';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createMigrator } from '../src/index.ts';
+import { migrations } from '../src/migrations/index.ts';
 
 const url = process.env.DATABASE_URL;
 if (!url) console.warn('Skipping market integrity tests: DATABASE_URL is unset');
@@ -31,7 +32,7 @@ describe.skipIf(!url)('market integrity', () => {
     for (const target of [undefined, NO_MIGRATIONS, undefined]) {
       const result = target ? await migrator.migrateTo(target) : await migrator.migrateToLatest();
       if (result.error) throw result.error;
-      expect(result.results).toHaveLength(7);
+      expect(result.results).toHaveLength(Object.keys(migrations).length);
       expect(result.results?.every((r) => r.status === 'Success')).toBe(true);
     }
     client = await pool.connect();
