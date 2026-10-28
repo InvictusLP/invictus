@@ -1,0 +1,21 @@
+# Local Postgres 18 with TimescaleDB for packages/db (ADR-0047): `docker compose up -d --wait`, then
+# DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus. Listens on loopback only, with no password.
+services:
+  postgres:
+    image: timescale/timescaledb:latest-pg18@sha256:e72689191e1c977892c53d6f2c344dbc4a9657a867dc8cc1899229f9d3672b2e
+    environment:
+      POSTGRES_DB: invictus
+      POSTGRES_HOST_AUTH_METHOD: trust
+      TIMESCALEDB_TELEMETRY: "off"
+    ports:
+      - "127.0.0.1:5442:5432"
+    volumes:
+      - ./packages/db/bootstrap/roles.sql:/docker-entrypoint-initdb.d/100_roles.sql:ro
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d invictus"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  pgdata:
