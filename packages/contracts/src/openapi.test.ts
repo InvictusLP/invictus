@@ -156,6 +156,7 @@ describe('OpenAPI document', () => {
     const floats = objects(document)
       .filter(([, node]) => node.type === 'number' || (Array.isArray(node.type) && node.type.includes('number')))
       .filter(([, node]) => !(Array.isArray(node.enum) && node.enum.every(Number.isInteger)))
+      .filter(([, node]) => !Number.isInteger(node.const))
       .map(([path]) => path);
     expect(floats).toEqual([]);
   });
