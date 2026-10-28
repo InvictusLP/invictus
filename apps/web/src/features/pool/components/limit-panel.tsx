@@ -1,11 +1,11 @@
 'use client';
 
+import { addRatios, createRatio, formatRatio } from '@invictus/core';
 import { LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
 import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
-import { addRatios, createRatio, formatRatio } from '@/internal/core';
 import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice, formatTokenAmount, formatUsd } from '@/lib/format';

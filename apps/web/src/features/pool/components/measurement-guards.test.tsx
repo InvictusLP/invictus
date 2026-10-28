@@ -1,3 +1,5 @@
+// The swap panel still takes the web's own pool identity until the pool domain moves to @invictus/core.
+
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

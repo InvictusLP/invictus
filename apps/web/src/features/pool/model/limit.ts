@@ -1,4 +1,4 @@
-import { divideRatios, multiplyRatios, parseRatio } from '@/internal/core';
+import { divideRatios, multiplyRatios, parseRatio } from '@invictus/core';
 import { type AnyMeasured, exactValue } from '@/lib/measured';
 
 const positive = (text: string | null) => {

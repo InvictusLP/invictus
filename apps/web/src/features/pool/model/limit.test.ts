@@ -1,5 +1,5 @@
+import { formatRatio } from '@invictus/core';
 import { describe, expect, it } from 'vitest';
-import { formatRatio } from '@/internal/core';
 import type { AnyMeasured } from '@/lib/measured';
 import { limitAmounts } from './limit';
 
