@@ -52,6 +52,17 @@ const missing = (reason: string) => ({ status: 'unavailable' as const, reason })
 const share = (part: bigint, whole: bigint) => (whole === 0n ? null : decimal((part * 10_000n) / whole, 2));
 /** A cent figure as a measured USD value, read at `at`. */
 const usdAt = (cents: bigint, at: number) => ok(usd(cents), at);
+/** Exact results are written by `usd` with two decimals; unknown results sort last. */
+const compareNetUsd = (a: ResultRow, b: ResultRow, absolute = false) => {
+  const cents = (row: ResultRow) => (row.netUsd.status === 'exact' ? BigInt(row.netUsd.value.replace('.', '')) : null);
+  const left = cents(a);
+  const right = cents(b);
+  if (left === null) return right === null ? 0 : 1;
+  if (right === null) return -1;
+  const first = absolute && left < 0n ? -left : left;
+  const second = absolute && right < 0n ? -right : right;
+  return first === second ? 0 : first > second ? -1 : 1;
+};
 /** A part of a whole as a measured percent; unavailable when there is no whole to take it of. */
 const shareAt = (part: bigint, whole: bigint, at: number) => {
   const percent = share(part, whole);
@@ -325,7 +336,7 @@ export const portfolioSummary = (
       'pool',
       now,
     )
-      .sort((a, b) => Math.abs(Number(b.netUsd)) - Math.abs(Number(a.netUsd)))
+      .sort((a, b) => compareNetUsd(a, b, true))
       .slice(0, 8)
       .flatMap((row) =>
         row.subject.kind === 'pool'
@@ -519,7 +530,6 @@ const grouped = (
     const { pool } = position;
     if (group === 'token') {
       // A position holds two tokens; its result is counted half to each, so the rows add up to the total.
-      const { chain } = pool.identity;
       put(tokenKey(pool, 'base'), { kind: 'token', token: pool.base }, half(whole, true), position);
       put(tokenKey(pool, 'quote'), { kind: 'token', token: pool.quote }, half(whole, false), position);
     } else if (group === 'pool') {
@@ -545,7 +555,7 @@ const ordered = (rows: ResultRow[], group: (typeof PORTFOLIO_GROUPS)[number]) =>
           (b.subject.kind === 'position' ? b.subject.closedAt : 0) -
           (a.subject.kind === 'position' ? a.subject.closedAt : 0),
       )
-    : rows.sort((a, b) => Number(b.netUsd) - Number(a.netUsd));
+    : rows.sort(compareNetUsd);
 
 /** How many rows of the history a page holds. */
 const HISTORY_PAGE = 25;

@@ -228,7 +228,7 @@ const replayChart = (replay: PositionReplay, signed: (value: string) => string):
     seconds: candles.map((candle, index) => (index < lead ? 0 : candle.at - openedAt)),
     // Before the opening the result is the zero of the currency; after it, a result that is not exact is left blank.
     results: replay.pnlUsd.slice(from).map((value, index) => {
-      if (index < lead || value === null) return signed('0');
+      if (index < lead) return signed('0');
       const exact = exactValue(value);
       return exact === null ? '' : signed(exact);
     }),
