@@ -113,10 +113,33 @@ const decodeCursor = (cursor: string): { value: bigint | null; key: string } | n
   }
 };
 
+const TITLES: Record<number, string> = {
+  400: 'Bad Request',
+  404: 'Not Found',
+  405: 'Method Not Allowed',
+  409: 'Conflict',
+  413: 'Content Too Large',
+  422: 'Unprocessable Content',
+  429: 'Too Many Requests',
+  500: 'Internal Server Error',
+  503: 'Service Unavailable',
+};
+
+/** A failed answer as RFC 9457 problem details, the shape every error of the contract has (`problemSchema`). */
 export const error = (status: number, code: string, message: string, retryAfterSeconds?: number): MockResponse => ({
   status,
-  body: { error: { code, message, ...(retryAfterSeconds ? { retryAfterSeconds } : {}) } },
-  ...(retryAfterSeconds ? { headers: { 'retry-after': String(retryAfterSeconds) } } : {}),
+  body: {
+    type: 'about:blank',
+    title: TITLES[status] ?? 'Error',
+    status,
+    detail: message,
+    code,
+    ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
+  },
+  headers: {
+    'content-type': 'application/problem+json',
+    ...(retryAfterSeconds ? { 'retry-after': String(retryAfterSeconds) } : {}),
+  },
 });
 
 /** A number as text in millionths, so two exact numbers are compared without a floating-point step. */

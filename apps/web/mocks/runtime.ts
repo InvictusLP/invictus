@@ -6,7 +6,7 @@ import { createHandles } from './handlers/handles.ts';
 import { networkStatus } from './handlers/network.ts';
 import { listOperations, readOperation, submitOperation } from './handlers/operations.ts';
 import { isPoolRoute, poolRequest } from './handlers/pool.ts';
-import { listFacets, listPools, type MockResponse, SCENARIOS, type Scenario } from './handlers/pools.ts';
+import { error, listFacets, listPools, type MockResponse, SCENARIOS, type Scenario } from './handlers/pools.ts';
 import {
   portfolioCalendar,
   portfolioHistory,
@@ -58,8 +58,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       return handles.claimCode(init.body, init.idempotencyKey, at);
     const operation = /^\/v1\/operations\/([\w-]{1,64})$/.exec(url.pathname);
     if (operation?.[1] && method === 'GET') return readOperation(operation[1], scenario, at);
-    if (method !== 'GET')
-      return { status: 405, body: { error: { code: 'method_not_allowed', message: 'The method is not supported.' } } };
+    if (method !== 'GET') return error(405, 'method_not_allowed', 'The method is not supported.');
     if (isPoolRoute(url.pathname)) return poolRequest(market, scenario, url.pathname, url.searchParams, seconds, epoch);
     const routes: Record<string, () => MockResponse> = {
       '/v1/pools': () => listPools(market, scenario, url.searchParams, Math.floor(at / 2) * 2),
@@ -83,12 +82,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
     };
     const replay = /^\/v1\/me\/positions\/([\w-]{1,64})\/replay$/.exec(url.pathname);
     if (replay?.[1]) return positionReplay(positions(), scenario, replay[1], seconds);
-    return (
-      routes[url.pathname]?.() ?? {
-        status: 404,
-        body: { error: { code: 'not_found', message: 'No mock contract matches this endpoint.' } },
-      }
-    );
+    return routes[url.pathname]?.() ?? error(404, 'not_found', 'No mock contract matches this endpoint.');
   }
   return { request, manifest, market, scenario, epoch, now };
 }

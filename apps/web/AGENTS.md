@@ -22,12 +22,16 @@ pnpm --filter @invictus/web dev           # http://localhost:3000, mock mode
 pnpm --filter @invictus/web build         # static export to out/
 pnpm --filter @invictus/web preview       # serve out/ on http://localhost:3000
 pnpm --filter @invictus/web check-types
+pnpm --filter @invictus/web test          # Vitest: the client, and every mock answer against the contract
 pnpm --filter @invictus/web mock:server   # optional HTTP mock API on port 3101
 ```
 
 ## Rules here
 
 - `src/internal/` is temporary: new code imports `@invictus/contracts`, never `@/internal/schemas`.
+- Every mock read is checked against its contract schema (`mocks/contract.test.ts`). A read still in the web's old
+  shape is listed there; moving a domain to the contract removes its reads from the list, never adds one.
+- A failed answer is RFC 9457 problem details (`problemSchema`), in the mock as in the API.
 - The browser calls only INVICTUS's own API (ADR-0123); `src/lib/fx.ts` breaks this until it moves to the server.
 - Mock code stays in `mocks/`, so removing it is one deletion once every route is real.
 

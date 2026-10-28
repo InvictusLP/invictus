@@ -2,12 +2,7 @@
 // the same answer.
 import { type SearchHit, type SearchResult, searchQuerySchema, searchResultSchema } from '@/internal/schemas/public';
 import { type PoolDefinition, snapshot } from '../data/pools.ts';
-import type { MockResponse, Scenario } from './pools.ts';
-
-const fail = (status: number, code: string, message: string): MockResponse => ({
-  status,
-  body: { error: { code, message } },
-});
+import { error, type MockResponse, type Scenario } from './pools.ts';
 
 /** An address or an id is long and has no space or slash: it is looked up whole, never as a part of a name. */
 const looksLikeAddress = (text: string) => /^(0x[0-9a-fA-F]{40,64}|[1-9A-HJ-NP-Za-km-z]{32,44})$/.test(text);
@@ -31,10 +26,10 @@ export const searchPools = (
   params: URLSearchParams,
   now: number,
 ): MockResponse => {
-  if (scenario === 'error-500') return fail(500, 'internal', 'The search could not be run.');
-  if (scenario === 'error-429') return fail(429, 'rate_limited', 'Too many requests.');
+  if (scenario === 'error-500') return error(500, 'internal', 'The search could not be run.');
+  if (scenario === 'error-429') return error(429, 'rate_limited', 'Too many requests.');
   const parsed = searchQuerySchema.safeParse(Object.fromEntries(params));
-  if (!parsed.success) return fail(400, 'bad_request', 'The query is not valid.');
+  if (!parsed.success) return error(400, 'bad_request', 'The query is not valid.');
   const text = parsed.data.q.trim();
 
   type Found = { pool: PoolDefinition; matched: SearchHit['matched']; rank: number };
