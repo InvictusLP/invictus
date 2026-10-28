@@ -1,0 +1,412 @@
+'use client';
+
+import { ArrowDownUp, LoaderCircle, TriangleAlert } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ApiError, errorCase } from '@/api';
+import { MeasuredValue } from '@/components/states/measured-value';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
+import type { PoolDetail, PoolPathIdentity, SwapQuote } from '@/internal/schemas/public';
+import { cn } from '@/lib/cn';
+import { formatPrice } from '@/lib/format';
+import { useAuth } from '@/providers/auth';
+import { usePreferences } from '@/providers/preferences';
+import { useBalances } from '../hooks/use-balances';
+import { useSwapQuote } from '../hooks/use-swap-quote';
+import { useTokenList } from '../hooks/use-token-list';
+import { amountText } from '../model/deposit';
+import { poolKeyOf } from '../model/listed';
+import { speedOf } from '../model/zap';
+import { AmountRow, FIELD, FieldFoot, FieldHead, TokenBadge } from './deposit-fields';
+import {
+  CATEGORY_WORD,
+  cents,
+  Disclosure,
+  Freshness,
+  Line,
+  QuoteSkeleton,
+  slippageWords,
+  UpdatingBar,
+} from './quote-view';
+import { RouteCard } from './route-card';
+import { type SwapToken, sameToken, swapTokenOf, TokenPicker } from './token-picker';
+
+const CHIPS = [25, 50, 75, 100] as const;
+const tokens = (amount: string, symbol: string) => `${formatPrice(amount) ?? amount} ${symbol}`;
+
+/** Why the settings stop a swap from being sent, in words, or null (Settings: fee limit and price impact). */
+const blockedBy = (quote: SwapQuote, preferences: ReturnType<typeof usePreferences>): string | null => {
+  const network = quote.fees.networkUsd;
+  if (
+    preferences.maxGasUsd !== 'off' &&
+    network.status === 'ok' &&
+    Number(network.value) > Number(preferences.maxGasUsd)
+  )
+    return `The network fee of ${cents(network.value)} is above your limit of $${preferences.maxGasUsd} (Settings, Gas)`;
+  const impact = Number(quote.priceImpactPercent);
+  if (impact > Number(preferences.priceImpactPercent))
+    return `The swap moves the price ${impact.toFixed(2)}%, above your limit of ${preferences.priceImpactPercent}% (Settings, Trading)`;
+  return null;
+};
+
+/** What the swap form holds between tab changes: the tokens the user picked (null: the default) and the amount. */
+export type SwapDraft = { pay: SwapToken | null; receive: SwapToken | null; amount: string };
+
+/** A token of the swap as the API names it: its address, or `native` for the chain's coin. */
+const refOf = (token: SwapToken) => token.address ?? 'native';
+
+export const fromPool = (token: PoolDetail['pool']['base'], usd: number | null): SwapToken => ({
+  symbol: token.symbol,
+  name: token.name,
+  address: token.address,
+  logoUrl: token.logoUrl,
+  usd,
+});
+
+/**
+ * The Swap tab of the workstation's right card (owner, 2026-10-15): one of the pool's two tokens sold for the other,
+ * the side turned by the arrow between them. The amount is typed or filled from the balance; the quote (`GET
+ * …/swap-quote`, a draft) gives what is received, the least at the user's slippage, the price, the saving of the
+ * route Invictus found, and the fee and the network. One red button opens the preview, or sends at once when "Review
+ * before sending" is off; the demo signer sends nothing. The same on every kind of pool: a swap does not depend on
+ * how the pool places its liquidity.
+ */
+export function SwapPanel({
+  identity,
+  detail,
+  draft,
+  onDraftChange,
+  onReview,
+  onSignIn,
+}: {
+  identity: PoolPathIdentity;
+  detail: PoolDetail;
+  draft?: SwapDraft;
+  onDraftChange?: (draft: SwapDraft) => void;
+  onReview?: (spec: ActionSpec) => void;
+  onSignIn?: () => void;
+}) {
+  const preferences = usePreferences();
+  const auth = useAuth();
+  const sendSpec = useSendSpec();
+  const sending = useBusy(poolKeyOf(identity), 'swap');
+  const { pool } = detail;
+  const chain = pool.identity.chain;
+  const balances = useBalances(chain);
+  const usdOf = (value: { status: string; value?: string }) =>
+    value.status === 'ok' || value.status === 'stale' ? Number(value.value) : null;
+  // The registry of the chain, for the token paid by default.
+  const registry = useTokenList(chain, '');
+  const baseToken = fromPool(pool.base, usdOf(pool.priceUsd));
+  const quoteToken = fromPool(pool.quote, usdOf(detail.quotePriceUsd));
+  const [payPick, setPayPick] = useState<SwapToken | null>(draft?.pay ?? null);
+  const [receivePick, setReceivePick] = useState<SwapToken | null>(draft?.receive ?? null);
+  const [amount, setAmount] = useState(draft?.amount ?? '');
+  const [picking, setPicking] = useState<'pay' | 'receive' | null>(null);
+  const [review, setReview] = useState<ActionSpec | null>(null);
+  useEffect(() => {
+    onDraftChange?.({ pay: payPick, receive: receivePick, amount });
+  }, [payPick, receivePick, amount, onDraftChange]);
+  const receive = receivePick ?? baseToken;
+  // Paid by default (owner, 2026-10-23): of every token of the registry and the pool's quote token, the one the
+  // wallet holds the most of by value, never the token received.
+  const worthHeld = (token: SwapToken) => {
+    const holding = balances.of(token.symbol);
+    return (holding?.amount ?? 0) * (holding?.priceUsd ?? token.usd ?? 0);
+  };
+  const richest = [quoteToken, ...(registry.data?.tokens ?? []).map(swapTokenOf)]
+    .filter((token) => !sameToken(token, receive) && token.symbol !== receive.symbol)
+    .reduce<SwapToken | null>((best, token) => (best && worthHeld(best) >= worthHeld(token) ? best : token), null);
+  const pay = payPick ?? richest ?? (sameToken(quoteToken, receive) ? baseToken : quoteToken);
+  const held = balances.of(pay.symbol);
+  const receiveHeld = balances.of(receive.symbol);
+  /** A token chosen for one side; the token of the other side takes this one's place, so the two never match. */
+  const choose = (side: 'pay' | 'receive', token: SwapToken) => {
+    const other = side === 'pay' ? receive : pay;
+    const current = side === 'pay' ? pay : receive;
+    if (sameToken(token, other)) {
+      setPayPick(side === 'pay' ? token : current);
+      setReceivePick(side === 'pay' ? current : token);
+    } else if (side === 'pay') setPayPick(token);
+    else setReceivePick(token);
+    setPicking(null);
+  };
+  const typed = Number(amount);
+  const payUsd = held?.priceUsd ?? pay.usd;
+
+  const closed = detail.liquidity === 'none' ? 'This pool holds no liquidity, so nothing can be swapped in it.' : null;
+  const query =
+    closed === null && typed > 0
+      ? {
+          pay: refOf(pay),
+          receive: refOf(receive),
+          amount: amountText(typed),
+          slippage: preferences.swapSlippagePercent,
+          speed: speedOf(preferences.priority),
+        }
+      : null;
+  const quote = useSwapQuote(identity, query);
+  // ADR-0189: a quote past its 20 s is never sent; the button asks for a new one first.
+  const current = quote.data && !quote.waiting && !quote.isPlaceholderData && !quote.expired ? quote.data : undefined;
+  const stale = typed > 0 && quote.data !== undefined && !quote.waiting && (quote.expired || quote.paused);
+  const shown = typed > 0 ? quote.data : undefined;
+  const blocked = current ? blockedBy(current, preferences) : null;
+  const short = balances.status === 'ready' && typed > (held?.amount ?? 0) + 1e-9;
+
+  const [turns, setTurns] = useState(0);
+  const turn = () => {
+    setTurns(turns + 1);
+    setPayPick(receive);
+    setReceivePick(pay);
+    setAmount(current ? amountText(Number(current.receives.amount)) : '');
+  };
+
+  // Swap asks the quote once more and sends that answer (owner, 2026-10-22: always the latest quote).
+  const [confirming, setConfirming] = useState(false);
+  const send = async () => {
+    if (!current) return;
+    setConfirming(true);
+    const fresh = await quote.latest().finally(() => setConfirming(false));
+    if (!fresh) return;
+    const pair = `${fresh.pays.symbol} for ${fresh.receives.symbol}`;
+    const spec: ActionSpec = {
+      title: `Swap ${pair}`,
+      fields: () => [],
+      rows: () => [
+        { label: 'You pay', value: tokens(fresh.pays.amount, fresh.pays.symbol) },
+        { label: 'You receive', value: tokens(fresh.receives.amount, fresh.receives.symbol) },
+        { label: 'Least received', value: tokens(fresh.minimum, fresh.receives.symbol) },
+        { label: 'Price impact', value: `${fresh.priceImpactPercent}%` },
+        { label: 'Best route', value: `Saves ${cents(fresh.savedUsd)} over ${fresh.routes} routes` },
+        {
+          label: 'Fees',
+          value:
+            fresh.fees.networkUsd.status === 'ok'
+              ? cents(String(Number(fresh.fees.networkUsd.value) + Number(fresh.fees.swapFeeUsd)))
+              : 'Unknown',
+        },
+      ],
+      blocked: () => blockedBy(fresh, preferences),
+      commit: () => `Swap ${tokens(fresh.pays.amount, fresh.pays.symbol)}`,
+      progress: () => `Swapping ${pair}`,
+      done: () => `Swapped ${tokens(fresh.pays.amount, fresh.pays.symbol)} for ${fresh.receives.symbol}`,
+      operation: () => ({ kind: 'swap', subjects: [poolKeyOf(identity)], chain: pool.identity.chain }),
+    };
+    if (preferences.confirmTransactions) return onReview ? onReview(spec) : setReview(spec);
+    void sendSpec(spec);
+  };
+
+  const action = sending
+    ? { label: sending.progress, run: () => {}, disabled: true, busy: true }
+    : confirming
+      ? { label: 'Getting the latest quote', run: () => {}, disabled: true, busy: true }
+      : closed
+        ? { label: 'Swaps are closed', run: () => {}, disabled: true }
+        : auth.status === 'signed-out'
+          ? { label: 'Sign in to swap', run: onSignIn ?? auth.signIn, disabled: false }
+          : auth.status === 'loading'
+            ? { label: 'Reading your session', run: () => {}, disabled: true }
+            : !(typed > 0)
+              ? { label: 'Enter an amount', run: () => {}, disabled: true }
+              : short
+                ? { label: `Not enough ${pay.symbol}`, run: () => {}, disabled: true }
+                : blocked
+                  ? { label: 'Over your limits', run: () => {}, disabled: true }
+                  : stale && !quote.isFetching
+                    ? { label: 'Refresh the quote', run: quote.resume, disabled: false }
+                    : !current
+                      ? { label: 'Finding the best route', run: () => {}, disabled: true }
+                      : { label: 'Swap', run: () => void send(), disabled: false };
+
+  const failure = quote.error && !quote.data ? quote.error : null;
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
+        {closed ? (
+          <p
+            role="alert"
+            className="rounded-control bg-neg/8 px-4 py-3 text-meta text-neg inset-ring inset-ring-neg/30"
+          >
+            {closed}
+          </p>
+        ) : null}
+        {/* The form of the reference swap (owner, 2026-10-23): each side a box with its amount and its token, the
+            balance above the box at its right, and the arrow between the two that turns them round. */}
+        <section aria-label="Swap amounts" className="flex flex-col gap-1">
+          <AmountRow
+            label="You pay"
+            name={`Amount of ${pay.symbol} to pay`}
+            token={pay}
+            tokenSlot={
+              <TokenBadge
+                token={pay}
+                aria-label={`You pay ${pay.symbol}. Choose another token`}
+                onClick={() => setPicking('pay')}
+              />
+            }
+            value={amount}
+            onChange={setAmount}
+            balance={held ? held.amount : null}
+            worth={typed > 0 && payUsd !== null ? typed * payUsd : null}
+            error={short ? `Not enough ${pay.symbol}` : null}
+            chips={balances.status === 'ready' && (held?.amount ?? 0) > 0 ? CHIPS : []}
+            onChip={(percent) => held && setAmount(amountText((held.amount * percent) / 100))}
+          />
+          <div className="relative flex flex-col gap-1.5">
+            <FieldHead label="You receive" balance={receiveHeld ? receiveHeld.amount : null} />
+            {/* The arrow that turns the two round sits between the fields, on the head of the second. */}
+            <button
+              type="button"
+              data-inline
+              aria-label={`Pay with ${receive.symbol} instead`}
+              onClick={turn}
+              className="-translate-x-1/2 absolute top-0 left-1/2 inline-flex size-6 items-center justify-center rounded-seg bg-raised text-fg-soft inset-ring inset-ring-line transition duration-200 ease-ui hover:text-white hover:inset-ring-line-hover"
+            >
+              <ArrowDownUp
+                aria-hidden
+                className={cn('size-3.5 transition-transform duration-500 ease-ui', turns % 2 === 1 && 'rotate-180')}
+              />
+            </button>
+            <div className={FIELD}>
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 min-w-0 flex-1 items-center">
+                  {shown ? (
+                    <span
+                      key={shown.receives.amount}
+                      className={cn(
+                        'num animate-roll-up truncate font-semibold text-title text-white transition-opacity duration-200',
+                        (quote.isFetching || stale) && 'opacity-50',
+                      )}
+                    >
+                      {formatPrice(shown.receives.amount) ?? shown.receives.amount}
+                    </span>
+                  ) : typed > 0 && !failure ? (
+                    <Skeleton className="h-7 w-32" />
+                  ) : (
+                    <span className="num font-semibold text-fg-faint text-title">0.0</span>
+                  )}
+                </span>
+                <TokenBadge
+                  token={receive}
+                  aria-label={`You receive ${receive.symbol}. Choose another token`}
+                  onClick={() => setPicking('receive')}
+                />
+              </div>
+              <FieldFoot>
+                <span className="num">{shown ? (cents(shown.receives.valueUsd) ?? '$0.00') : '$0.00'}</span>
+              </FieldFoot>
+            </div>
+          </div>
+        </section>
+
+        {failure ? (
+          <div role="alert" className="flex flex-col items-start gap-2 border-line-soft border-t pt-4">
+            <span className="font-medium text-white">The quote could not be made</span>
+            <span className="text-fg-soft text-meta">
+              {failure instanceof ApiError
+                ? (failure.reason ?? errorCase(failure).message)
+                : errorCase(failure).message}
+            </span>
+            {errorCase(failure).step === 'retry' ? (
+              <Button variant="chip" size="sm" onClick={() => void quote.refetch()}>
+                Try again
+              </Button>
+            ) : null}
+          </div>
+        ) : shown ? (
+          <div className="content-enter flex flex-col gap-3">
+            <section aria-label="Swap" className="trade-well overflow-hidden rounded-panel">
+              <UpdatingBar active={quote.isFetching || quote.waiting} />
+              <Disclosure
+                label="the details of the swap"
+                summary={
+                  <span className={cn('num truncate text-fg transition-opacity duration-200', stale && 'opacity-50')}>
+                    1 {receive.symbol} = {tokens(shown.price, pay.symbol)}
+                  </span>
+                }
+                aside={
+                  <Freshness
+                    refreshAt={quote.refreshAt}
+                    expired={quote.expired}
+                    updating={quote.isFetching || quote.waiting}
+                    paused={quote.paused}
+                    onRefresh={quote.resume}
+                  />
+                }
+              >
+                <Line
+                  label="Least received"
+                  hint={`Below this, at ${slippageWords(shown.slippagePercent, shown.slippageAuto, shown.category)}, the swap stops`}
+                >
+                  {tokens(shown.minimum, shown.receives.symbol)}
+                </Line>
+                <Line label="Price impact">{shown.priceImpactPercent}%</Line>
+                <Line
+                  label={`Swap fee, ${shown.fees.swapFeePercent}%`}
+                  hint={
+                    shown.category === 'pegged'
+                      ? 'None between native, wrapped and stable coins'
+                      : `All in: the rate of a ${CATEGORY_WORD[shown.category]} token at your tier, taken in ${shown.fees.swapFeeSymbol}. Nothing more is added by the route`
+                  }
+                >
+                  {cents(shown.fees.swapFeeUsd)}
+                </Line>
+                <Line label="Network" hint="Paid to the chain">
+                  <MeasuredValue value={shown.fees.networkUsd} format={cents} asOf={shown.asOf} />
+                </Line>
+              </Disclosure>
+            </section>
+            <RouteCard
+              route={shown.route}
+              savedUsd={shown.savedUsd}
+              scanning={quote.isFetching || quote.waiting}
+              fee={{ kind: 'swap', percent: shown.fees.swapFeePercent, category: shown.category }}
+              note={
+                Number(shown.priceImpactPercent) >= 0.01
+                  ? `Moves the price ${shown.priceImpactPercent}%`
+                  : 'Barely moves the price'
+              }
+            />
+            {shown.warnings.length ? (
+              <ul className="flex flex-col gap-1.5">
+                {shown.warnings.map((warning) => (
+                  <li key={warning} className="flex gap-2 text-caution text-meta">
+                    <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                    {warning}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : typed > 0 && closed === null ? (
+          <QuoteSkeleton note="Asking every route for this amount" />
+        ) : null}
+      </div>
+
+      <footer className="flex shrink-0 flex-col gap-2 border-line border-t p-4">
+        {blocked ? <p className="text-center text-meta text-neg">{blocked}</p> : null}
+        <Button
+          variant="commit"
+          size="full"
+          disabled={action.disabled}
+          aria-busy={'busy' in action}
+          onClick={action.run}
+        >
+          {'busy' in action ? <LoaderCircle aria-hidden className="animate-spin" /> : null}
+          {action.label}
+        </Button>
+      </footer>
+      {review ? <ActionDialog spec={review} open onOpenChange={(open) => !open && setReview(null)} /> : null}
+      {picking ? (
+        <TokenPicker
+          chain={chain}
+          balances={balances}
+          selected={picking === 'pay' ? pay : receive}
+          onPick={(token) => choose(picking, token)}
+          onClose={() => setPicking(null)}
+        />
+      ) : null}
+    </div>
+  );
+}

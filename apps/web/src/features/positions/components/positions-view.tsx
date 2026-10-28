@@ -1,0 +1,243 @@
+'use client';
+
+import { ArrowDownToLine, Eye, EyeOff, LoaderCircle, LogOut, RefreshCw } from 'lucide-react';
+import Link from 'next/link';
+import { parseAsStringLiteral, useQueryState } from 'nuqs';
+import { useMemo, useState } from 'react';
+import { EmptyState } from '@/components/states/empty-state';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip } from '@/components/ui/tooltip';
+import { ActionDialog, type ActionSpec, useBusyAny, useSendSpec } from '@/features/actions';
+import { ViewState } from '@/features/portfolio';
+import { PageBody, SubBar, useChainScope } from '@/features/shell';
+import { useRememberTab } from '@/hooks';
+import type { OpenPosition } from '@/internal/schemas/private';
+import { RANGE_STATES } from '@/internal/schemas/private';
+import { cn } from '@/lib/cn';
+import { routes } from '@/lib/routes';
+import { usePreferences } from '@/providers/preferences';
+import { usePositions } from '../hooks/use-positions';
+import {
+  addSpec,
+  applyOutcomes,
+  claimSpec,
+  closeSpec,
+  type Outcome,
+  rebalanceSpec,
+  sendsAtOnce,
+} from '../model/actions';
+import { COLUMNS, PositionRow, type RowAction } from './position-row';
+
+const FILTERS = ['all', ...RANGE_STATES] as const;
+type Filter = (typeof FILTERS)[number];
+const FILTER_LABEL: Record<Filter, string> = {
+  all: 'All',
+  'in-range': 'In range',
+  'near-edge': 'Near edge',
+  'out-of-range': 'Out of range',
+};
+
+const NO_POSITIONS: OpenPosition[] = [];
+
+function List({ query }: { query: ReturnType<typeof usePositions> }) {
+  const rows = query.data?.positions ?? NO_POSITIONS;
+  const preferences = usePreferences();
+  const [filter, setFilter] = useQueryState('state', parseAsStringLiteral(FILTERS).withDefault('all'));
+  useRememberTab(routes.positions, filter);
+  const [outcomes, setOutcomes] = useState<Outcome[]>([]);
+  const [action, setAction] = useState<ActionSpec | null>(null);
+  const sendSpec = useSendSpec();
+
+  const scope = useChainScope();
+  // Only the chains the top bar's selector chose (owner, 2026-10-15), as on Discover.
+  const positions = useMemo(
+    () => applyOutcomes(rows, outcomes).filter((position) => scope.caips.has(position.pool.identity.chain)),
+    [rows, outcomes, scope.caips],
+  );
+  const shown = filter === 'all' ? positions : positions.filter((position) => position.state === filter);
+  // The tools act on every position of the tab shown: the tab is how several positions are chosen at once.
+  const withFees = shown.filter((position) => Number(position.unclaimedUsd) > 0);
+  // A full range has no range to move, so it is never one to rebalance.
+  const stray = shown.filter((position) => position.state !== 'in-range' && position.rangeLow !== null);
+
+  // A tool of the whole list turns while its batch is in flight; one row's action turns only that row.
+  const ids = useMemo(() => shown.map((position) => position.id), [shown]);
+  const batch = (busy: ReturnType<typeof useBusyAny>) => (busy && busy.subjects.length > 1 ? busy : null);
+  const rebalancing = batch(useBusyAny(ids, ['rebalance']));
+  const claiming = batch(useBusyAny(ids, ['claim-fees']));
+  const closing = batch(useBusyAny(ids, ['close']));
+
+  const done = (outcome: Outcome) => {
+    setOutcomes((before) => [...before, outcome]);
+  };
+
+  /**
+   * Opens the preview of an action. With "Review before sending" off in the settings, an action that asks for
+   * nothing beyond the user's settings, and that no limit stops, goes at once.
+   */
+  const run = (spec: ActionSpec) => {
+    if (!sendsAtOnce(spec, preferences.confirmTransactions)) {
+      setAction(spec);
+      return;
+    }
+    // One click: the settings already say everything the action needs, and the user chose not to review it. The
+    // toast and the button say it is on its way, and then how it ended, as the API reports it.
+    void sendSpec(spec);
+  };
+
+  const onRow = (position: OpenPosition, kind: RowAction) => {
+    if (kind === 'claim') run(claimSpec([position], preferences, done));
+    if (kind === 'close') run(closeSpec([position], preferences, done));
+    if (kind === 'rebalance') run(rebalanceSpec([position], preferences, done));
+    if (kind === 'add') run(addSpec(position, preferences, done));
+  };
+
+  return (
+    <Tabs value={filter} onValueChange={(next) => setFilter(next as Filter)} className="flex min-h-0 flex-1 flex-col">
+      <SubBar className="mobile-discovery-nav h-auto flex-col items-stretch gap-0 overflow-visible px-3 md:h-13 md:flex-row md:items-center md:gap-4 md:px-5">
+        <div className="h-12 shrink-0 md:h-13">
+          <TabsList aria-label="Range">
+            {FILTERS.map((value) => (
+              <TabsTrigger key={value} value={value}>
+                {FILTER_LABEL[value]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+        <div className="flex shrink-0 items-center gap-2 overflow-x-auto md:justify-end border-line border-t py-2 md:border-t-0 md:py-0">
+          {/* Rebalance leads, as on each row; it is there only when a position shown has a range to move. */}
+          {stray.length > 0 ? (
+            <Tooltip content="Move every range near its edge or out of range around the price">
+              <Button
+                variant="chip"
+                size="lg"
+                disabled={rebalancing !== null}
+                aria-busy={rebalancing !== null}
+                onClick={() => run(rebalanceSpec(stray, preferences, done))}
+              >
+                {rebalancing ? <LoaderCircle aria-hidden className="animate-spin" /> : <RefreshCw aria-hidden />}
+                {rebalancing ? 'Rebalancing' : 'Rebalance'}
+              </Button>
+            </Tooltip>
+          ) : null}
+          <Button
+            variant="chip"
+            size="lg"
+            disabled={withFees.length === 0 || claiming !== null}
+            aria-busy={claiming !== null}
+            onClick={() => run(claimSpec(withFees, preferences, done))}
+          >
+            {claiming ? <LoaderCircle aria-hidden className="animate-spin" /> : <ArrowDownToLine aria-hidden />}
+            {claiming ? 'Claiming' : 'Claim all'}
+          </Button>
+          <Button
+            variant="chip"
+            size="lg"
+            disabled={shown.length === 0 || closing !== null}
+            aria-busy={closing !== null}
+            onClick={() => run(closeSpec(shown, preferences, done))}
+          >
+            {closing ? <LoaderCircle aria-hidden className="animate-spin" /> : <LogOut aria-hidden />}
+            {closing ? 'Closing' : 'Close all'}
+          </Button>
+          <Tooltip content={preferences.hideBalances ? 'Show balances' : 'Hide balances'}>
+            <Button
+              variant="icon"
+              size="icon"
+              aria-label="Hide balances"
+              aria-pressed={preferences.hideBalances}
+              onClick={() => preferences.set({ hideBalances: !preferences.hideBalances })}
+            >
+              {preferences.hideBalances ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+            </Button>
+          </Tooltip>
+        </div>
+      </SubBar>
+      <TabsContent value={filter} className="flex min-h-0 flex-1 flex-col">
+        <ViewState
+          query={query}
+          name="The positions"
+          fill
+          isEmpty={(data) => data.positions.length === 0}
+          empty={
+            <span className="flex flex-col items-center gap-4">
+              No active liquidity positions
+              <Button asChild variant="chip">
+                <Link prefetch={false} href={routes.discover}>
+                  Find a pool
+                </Link>
+              </Button>
+            </span>
+          }
+        >
+          {() => (
+            <PageBody>
+              {/* One block, so the flex column of the page body never squeezes the head of the list; a column that
+                  fills the body, so a filter that leaves nothing says so in the middle of it. */}
+              <div className="flex flex-1 flex-col">
+                <div
+                  data-head
+                  className={cn(
+                    COLUMNS,
+                    'hidden h-10 shrink-0 border-line border-b px-5 font-normal text-fg-dim text-meta lg:grid',
+                  )}
+                >
+                  <span data-area="pool">Pool</span>
+                  <span data-area="status">Status</span>
+                  <span data-area="age">Age</span>
+                  {/* From `lg` to `xl` the range and shape sit under the pool, so their headings are the pool's. */}
+                  <span data-area="range" className="hidden xl:block">
+                    Range
+                  </span>
+                  <span data-area="shape" className="hidden xl:block">
+                    Shape
+                  </span>
+                  <span data-area="position">Position</span>
+                  <span data-area="fees">Fees</span>
+                  <span data-area="actions" />
+                </div>
+                {shown.length === 0 ? (
+                  <EmptyState>
+                    {positions.length === 0
+                      ? scope.all
+                        ? 'Every position is closed'
+                        : 'No open position on the chains chosen in the top bar'
+                      : `No position is ${FILTER_LABEL[filter].toLowerCase()}`}
+                  </EmptyState>
+                ) : (
+                  <ul aria-label="Open positions">
+                    {shown.map((position) => (
+                      <PositionRow
+                        key={position.id}
+                        position={position}
+                        asOf={query.data?.asOf ?? position.openedAt}
+                        onAction={(kind) => onRow(position, kind)}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </PageBody>
+          )}
+        </ViewState>
+      </TabsContent>
+      {action ? <ActionDialog spec={action} open onOpenChange={(open) => !open && setAction(null)} /> : null}
+    </Tabs>
+  );
+}
+
+/**
+ * Positions: every open position of the account, to be managed one at a time or many at once. The filter by range
+ * state lives in the URL. Each action opens the same preview, filled from the user's settings.
+ */
+export function PositionsView() {
+  const { density, live } = usePreferences();
+  const query = usePositions(live);
+  return (
+    <main data-density={density} className="responsive-discover flex min-h-0 flex-1 flex-col">
+      <h1 className="sr-only">Positions</h1>
+      <List query={query} />
+    </main>
+  );
+}

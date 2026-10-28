@@ -1,0 +1,25 @@
+import { DEFAULT_PRIVY_APP_ID } from './client-config.ts';
+
+// The public values the browser may see, read once. Nothing here is a secret.
+
+/** True in `next dev` only. A page of sample content, such as the design kit, exists only then. */
+export const isDevelopment = process.env.NODE_ENV === 'development';
+
+/** Preview sessions are available only while the mock transport is enabled. */
+export const demoAvailable = process.env.NEXT_PUBLIC_MOCK_MODE !== 'false';
+
+/**
+ * The Privy app the sign-in opens (`NEXT_PUBLIC_PRIVY_APP_ID`, public by design), or null when it is not set: the
+ * the original public application identifier remains the default.
+ */
+export const privyAppId = process.env.NEXT_PUBLIC_PRIVY_APP_ID?.trim() || DEFAULT_PRIVY_APP_ID || null;
+
+/**
+ * Where the footer leads. Each is set in the environment of a deployment (`.env.example`), so a new address needs a
+ * redeploy and no change here; unset, the default stands.
+ */
+export const links = {
+  docs: process.env.NEXT_PUBLIC_DOCS_URL?.trim() || 'https://docs.lpinvictus.com',
+  discord: process.env.NEXT_PUBLIC_DISCORD_URL?.trim() || 'https://discord.gg/invictuslp',
+  x: process.env.NEXT_PUBLIC_X_URL?.trim() || 'https://x.com/invictuslp',
+};

@@ -12,10 +12,60 @@ strictDepBuilds: true
 # ADR-0013: an advisory is ignored only with its reason and a review date at most 30 days ahead, as a comment.
 audit:
   level: high
-  ignore: []
+  ignore:
+    - GHSA-mrhx-c7xc-m3w5 # 2026-11-27 zod 3 has no fix; only wallet libraries under Privy use it, on the user's own browser
 
 # Install scripts run only for these packages: lefthook's installs the git hooks (ADR-0020); @swc/core's picks its
 # native binary, the parser dependency-cruiser uses while TypeScript 7 has no compiler API (ADR-0011).
 allowBuilds:
   lefthook: true
   '@swc/core': true
+  # apps/web: esbuild bundles the mock worker; the rest are optional native add-ons of wallet libraries.
+  esbuild: true
+  bigint-buffer: false
+  bufferutil: false
+  utf-8-validate: false
+  protobufjs: false
+  keccak: false
+  msgpackr-extract: false
+  dtrace-provider: false
+  es5-ext: false
+  msw: false
+  '@reown/appkit': false
+
+# apps/web, carried from invictus-web: wallet-library advisories pinned past their fixes, MetaMask SDK removed.
+overrides:
+  '@metamask/sdk': '-'
+  '@openzeppelin/contracts': ^4.9.6
+  '@walletconnect/ethereum-provider': 2.25.0
+  axios@<0.34.0: ^0.34.0
+  bn.js@<5.2.3: '>=5.2.3'
+  katex@<0.18.2: '>=0.18.2'
+  node-fetch@<2.6.7: '>=2.6.7'
+  semver@<7.6.3: '>=7.6.3'
+  sharp@<0.35.5: '>=0.35.5'
+  smol-toml@<1.9.0: '>=1.9.0'
+  source-map-js@<1.2.2: 1.2.2
+  stream-json@<=3.4.0: '>=3.5.0'
+  toml@<4.2.0: '>=4.2.0'
+  uuid@<11.1.1: '>=11.1.1'
+  ws@<8.21.0: '>=8.21.0'
+  'zod@>=4.0.0 <4.6.6': 4.6.7
+
+patchedDependencies:
+  '@luxalgo/vela@0.8.3': patches/@luxalgo__vela@0.8.3.patch
+
+# Packages whose trust dropped between releases; each publisher was checked (owner, 2026-10-12).
+trustPolicyExclude:
+  - '@noble/hashes@1.7.0'
+  - '@noble/curves@1.8.0'
+  - 'slow-redact@0.3.2'
+  - 'ua-parser-js@1.0.41'
+  - 'jose@4.15.9'
+  - semver
+  - chokidar
+
+# Released within the week but required by the web's pinned versions (carried from invictus-web).
+minimumReleaseAgeExclude:
+  - '@luxalgo/vela'
+  - '@tanstack/*'

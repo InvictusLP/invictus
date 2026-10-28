@@ -1,0 +1,372 @@
+/* The colour themes a user can choose in Settings, Display (DESIGN.md 7, Themes). A theme is a mark on the page,
+   `data-theme` on `html`, and a block here that gives the tokens of `globals.css` other values for it.
+
+   The palettes (owner, 2026-10-23; the research is `invictus-research/2026-10-theme-palettes`): each is coloured
+   through, fresh and calm rather than black, and Rose and Gold are light: its panels are tinted and step up in layers, and its accent, the logo,
+   the parts of a pool's two tokens, the range being chosen, the chart and the colours of up and down are its own. One
+   script makes every block and holds it to WCAG 2.2 AA: text 4.5:1; controls, graphics and focus 3:1. */
+
+/* Crimson, the terminal as DESIGN.md describes it: the tokens of `globals.css`. The accent's edge and the text on the
+   accent are written here too, for the first paint, before the page has its mark. */
+:root,
+[data-theme="crimson"] {
+  --color-accent-edge: #b80f17;
+  --color-on-accent: #ffffff;
+}
+
+/* Cobalt, after Axiom's electric blue (owner, 2026-10-24: near-black panels with a breath of the accent's hue, as Crimson, Slate and Ice, so it reads as
+   the terminal). */
+[data-theme="cobalt"] {
+  --dot-boost: 1.7;
+  --color-canvas: #090b12;
+  --color-app: #0b0e17;
+  --color-panel: #0f121d;
+  --color-surface: #151925;
+  --color-well: #06080d;
+  --color-raised: #1d2232;
+  --color-status-bar: #080a11;
+  --color-bin-off: #32394e;
+  --color-fg-strong: #eff2fd;
+  --color-fg: #d3d8e6;
+  --color-fg-soft: #b2b7c5;
+  --color-fg-dim: #a2a7b5;
+  --color-fg-muted: #9fa4b2;
+  --color-fg-label: #9fa4b2;
+  --color-fg-faint: #858995;
+  --color-fg-tag: #b8bdcb;
+  --color-accent: #6489fd;
+  --color-accent-hi: #83a3fd;
+  --color-accent-top: #4163e4;
+  --color-accent-bottom: #3453d3;
+  --color-accent-edge: #2137a6;
+  --color-on-accent: #ffffff;
+  --color-mix-quote: #6892fc;
+  --color-mix-base: #d3def6;
+  --color-range: #6892fc;
+  --color-on-range: #0d1528;
+  --color-pos: #45dfca;
+  --color-neg: #fa686a;
+  --color-bull: #31d2be;
+  --color-bear: #f36164;
+  --color-on-bull: #041a17;
+  --color-on-bear: #221010;
+  --color-caution: #f7c243;
+  --color-order-buy: #60ccfc;
+  --color-order-sell: #fac547;
+  --color-light: #eceffa;
+  --color-ink: #090c16;
+}
+
+/* Rose, light (owner, 2026-10-24: for the women who trade, after GMGN's pink theme): a blush page, white panels
+   with rose hairlines, dark plum text and a rose accent. */
+[data-theme="rose"] {
+  color-scheme: light;
+  --dot-boost: 1.5;
+  --color-canvas: #fff0f6;
+  --color-app: #fff5f9;
+  --color-panel: #fffefe;
+  --color-surface: #fff6fa;
+  --color-well: #fdeaf2;
+  --color-raised: #feebf3;
+  --color-status-bar: #fff2f7;
+  --color-bin-off: #ddcbd3;
+  --color-fg-strong: #201018;
+  --color-fg: #37252d;
+  --color-fg-soft: #604c55;
+  --color-fg-dim: #715c66;
+  --color-fg-muted: #745f68;
+  --color-fg-label: #745f68;
+  --color-fg-faint: #8f7983;
+  --color-fg-tag: #5a474f;
+  --color-accent: #c92a88;
+  --color-accent-hi: #b80f79;
+  --color-accent-top: #c92a88;
+  --color-accent-bottom: #b80f79;
+  --color-accent-edge: #940460;
+  --color-on-accent: #ffffff;
+  --color-mix-quote: #c32e85;
+  --color-mix-base: #d8b1c2;
+  --color-range: #c32e85;
+  --color-on-range: #ffffff;
+  --color-pos: #038660;
+  --color-neg: #cc361e;
+  --color-bull: #0d7c59;
+  --color-bear: #c52f15;
+  --color-on-bull: #ffffff;
+  --color-on-bear: #ffffff;
+  --color-caution: #a7610d;
+  --color-order-buy: #0879b2;
+  --color-order-sell: #af660e;
+  --color-light: #2d1722;
+  --color-ink: #ffffff;
+  --color-fill-1: rgb(88 39 64 / 0.03);
+  --color-fill-2: rgb(88 39 64 / 0.045);
+  --color-fill-3: rgb(88 39 64 / 0.065);
+  --color-fill-4: rgb(88 39 64 / 0.08);
+  --color-fill-5: rgb(88 39 64 / 0.1);
+  --color-line-soft: rgb(88 39 64 / 0.08);
+  --color-line: rgb(88 39 64 / 0.12);
+  --color-edge: rgb(88 39 64 / 0.16);
+  --color-line-hover: rgb(88 39 64 / 0.24);
+  --color-ring: rgb(88 39 64 / 0.4);
+  --color-white: #1b0c13;
+}
+
+/* Ice (owner, 2026-10-24: pale glacier blue, set apart from Cobalt's navy): near-black polar-night panels with only
+   a breath of cold in them, and a light ice-blue accent. The text on the accent is dark. */
+[data-theme="ice"] {
+  --dot-boost: 1.7;
+  --color-canvas: #0a0e11;
+  --color-app: #0d1215;
+  --color-panel: #11171b;
+  --color-surface: #171e23;
+  --color-well: #070a0c;
+  --color-raised: #20292f;
+  --color-status-bar: #090d10;
+  --color-bin-off: #36424a;
+  --color-fg-strong: #f1f8fb;
+  --color-fg: #d6dfe3;
+  --color-fg-soft: #b5bec2;
+  --color-fg-dim: #a5aeb2;
+  --color-fg-muted: #a2abaf;
+  --color-fg-label: #a2abaf;
+  --color-fg-faint: #878f93;
+  --color-fg-tag: #bbc4c8;
+  --color-accent: #9adffb;
+  --color-accent-hi: #c4edff;
+  --color-accent-top: #a8e5fd;
+  --color-accent-bottom: #84d3f4;
+  --color-accent-edge: #5bb3d9;
+  --color-on-accent: #04202f;
+  --color-mix-quote: #7fd0f2;
+  --color-mix-base: #d6eef9;
+  --color-range: #7fd0f2;
+  --color-on-range: #04202f;
+  --color-pos: #45dfca;
+  --color-neg: #fa686a;
+  --color-bull: #31d2be;
+  --color-bear: #f36164;
+  --color-on-bull: #041a17;
+  --color-on-bear: #221010;
+  --color-caution: #f7c243;
+  --color-order-buy: #60ccfc;
+  --color-order-sell: #fac547;
+  --color-light: #eef5f8;
+  --color-ink: #0b1114;
+}
+
+/* Mint, after Krystal's teal (owner, 2026-10-24: near-black panels with a breath of the accent's hue, as Crimson, Slate and Ice, so it reads as
+   the terminal). The text on the accent is dark. */
+[data-theme="mint"] {
+  --dot-boost: 1.7;
+  --color-canvas: #091210;
+  --color-app: #0c1614;
+  --color-panel: #101c1a;
+  --color-surface: #162421;
+  --color-well: #060d0b;
+  --color-raised: #1e312d;
+  --color-status-bar: #08110f;
+  --color-bin-off: #344c47;
+  --color-fg-strong: #f0fcfa;
+  --color-fg: #d5e4e1;
+  --color-fg-soft: #b4c3c0;
+  --color-fg-dim: #a4b3b0;
+  --color-fg-muted: #a1b0ad;
+  --color-fg-label: #a1b0ad;
+  --color-fg-faint: #869491;
+  --color-fg-tag: #bac9c6;
+  --color-accent: #3ceabf;
+  --color-accent-hi: #72fed7;
+  --color-accent-top: #4bf4c9;
+  --color-accent-bottom: #30e3b9;
+  --color-accent-edge: #1cbf9b;
+  --color-on-accent: #001c14;
+  --color-mix-quote: #34dbb9;
+  --color-mix-base: #d4f3ea;
+  --color-range: #34dbb9;
+  --color-on-range: #011b15;
+  --color-pos: #8de9ae;
+  --color-neg: #fd717c;
+  --color-bull: #80dba2;
+  --color-bear: #f56b76;
+  --color-on-bull: #0a1a10;
+  --color-on-bear: #221011;
+  --color-caution: #f7c243;
+  --color-order-buy: #60ccfc;
+  --color-order-sell: #fac547;
+  --color-light: #edf9f7;
+  --color-ink: #0a1513;
+}
+
+/* Lime, after Jupiter's lime (owner, 2026-10-24: near-black panels with a breath of the accent's hue, as Crimson, Slate and Ice, so it reads as
+   the terminal). The text on the accent is dark. */
+[data-theme="lime"] {
+  --dot-boost: 1.7;
+  --color-canvas: #0a110c;
+  --color-app: #0d1510;
+  --color-panel: #111a14;
+  --color-surface: #18221b;
+  --color-well: #070c09;
+  --color-raised: #212e25;
+  --color-status-bar: #09100b;
+  --color-bin-off: #37493d;
+  --color-fg-strong: #f2faf4;
+  --color-fg: #d7e2db;
+  --color-fg-soft: #b6c1ba;
+  --color-fg-dim: #a6b1aa;
+  --color-fg-muted: #a3aea7;
+  --color-fg-label: #a3aea7;
+  --color-fg-faint: #88928b;
+  --color-fg-tag: #bcc7c0;
+  --color-accent: #c4fa77;
+  --color-accent-hi: #e7ffcc;
+  --color-accent-top: #c5fe71;
+  --color-accent-bottom: #b5ed60;
+  --color-accent-edge: #99ca4e;
+  --color-on-accent: #111905;
+  --color-mix-quote: #b0e562;
+  --color-mix-base: #fefffd;
+  --color-range: #b0e562;
+  --color-on-range: #111905;
+  --color-pos: #5fe6c1;
+  --color-neg: #fd7081;
+  --color-bull: #4fd9b4;
+  --color-bear: #f9667a;
+  --color-on-bull: #061a14;
+  --color-on-bear: #221012;
+  --color-caution: #f7c243;
+  --color-order-buy: #60ccfc;
+  --color-order-sell: #fac547;
+  --color-light: #eef8f1;
+  --color-ink: #0b140e;
+}
+
+/* Gold, light (owner, 2026-10-24: white and gold, after an expensive mansion): an ivory page, white panels with warm
+   hairlines, dark umber text and an antique-gold accent. */
+[data-theme="gold"] {
+  color-scheme: light;
+  --dot-boost: 1.5;
+  --color-canvas: #faf6ec;
+  --color-app: #fcf9f1;
+  --color-panel: #fffefb;
+  --color-surface: #fdfaf2;
+  --color-well: #f5efdf;
+  --color-raised: #f4eddb;
+  --color-status-bar: #fbf7ee;
+  --color-bin-off: #ddd3bd;
+  --color-fg-strong: #1c160a;
+  --color-fg: #322a1a;
+  --color-fg-soft: #5c5241;
+  --color-fg-dim: #6c624f;
+  --color-fg-muted: #6f6552;
+  --color-fg-label: #6f6552;
+  --color-fg-faint: #7a6f5a;
+  --color-fg-tag: #564c3b;
+  --color-accent: #866509;
+  --color-accent-hi: #735607;
+  --color-accent-top: #94700f;
+  --color-accent-bottom: #7c5d08;
+  --color-accent-edge: #654b06;
+  --color-on-accent: #ffffff;
+  --color-mix-quote: #866509;
+  --color-mix-base: #e2d2a8;
+  --color-range: #866509;
+  --color-on-range: #ffffff;
+  --color-pos: #038660;
+  --color-neg: #cc361e;
+  --color-bull: #0d7c59;
+  --color-bear: #c52f15;
+  --color-on-bull: #ffffff;
+  --color-on-bear: #ffffff;
+  --color-caution: #a7610d;
+  --color-order-buy: #0879b2;
+  --color-order-sell: #af660e;
+  --color-light: #241c0c;
+  --color-ink: #ffffff;
+  --color-fill-1: rgb(92 70 20 / 0.03);
+  --color-fill-2: rgb(92 70 20 / 0.045);
+  --color-fill-3: rgb(92 70 20 / 0.065);
+  --color-fill-4: rgb(92 70 20 / 0.08);
+  --color-fill-5: rgb(92 70 20 / 0.1);
+  --color-line-soft: rgb(92 70 20 / 0.08);
+  --color-line: rgb(92 70 20 / 0.12);
+  --color-edge: rgb(92 70 20 / 0.16);
+  --color-line-hover: rgb(92 70 20 / 0.24);
+  --color-ring: rgb(92 70 20 / 0.4);
+  --color-white: #1a1406;
+}
+
+/* Slate, after GMGN's neutral greys, lifted to a blue-grey slate, with a near-white accent and dark text on it. */
+[data-theme="slate"] {
+  --dot-boost: 1.7;
+  --color-canvas: #121a23;
+  --color-app: #161f28;
+  --color-panel: #1c252e;
+  --color-surface: #232c36;
+  --color-well: #0e1720;
+  --color-raised: #2e3842;
+  --color-status-bar: #111922;
+  --color-bin-off: #424c56;
+  --color-fg-strong: #f0f4f9;
+  --color-fg: #d8dde2;
+  --color-fg-soft: #b7bbc0;
+  --color-fg-dim: #a7abb0;
+  --color-fg-muted: #a4a8ad;
+  --color-fg-label: #a4a8ad;
+  --color-fg-faint: #898d91;
+  --color-fg-tag: #bdc1c6;
+  --color-accent: #e6ecf2;
+  --color-accent-hi: #f1f6fb;
+  --color-accent-top: #edf2f8;
+  --color-accent-bottom: #dce2e8;
+  --color-accent-edge: #bdc1c7;
+  --color-on-accent: #071727;
+  --color-mix-quote: #7aa3c8;
+  --color-mix-base: #cce1f4;
+  --color-range: #7aa3c8;
+  --color-on-range: #051827;
+  --color-pos: #49dfc7;
+  --color-neg: #fe6b6d;
+  --color-bull: #36d2ba;
+  --color-bear: #f76467;
+  --color-on-bull: #041a16;
+  --color-on-bear: #221010;
+  --color-caution: #f7c243;
+  --color-order-buy: #60ccfc;
+  --color-order-sell: #fac547;
+  --color-light: #edf2f8;
+  --color-ink: #0b1723;
+}
+
+/* What the selector shows for each theme: its panel and its accent, as two halves of a chip. */
+@utility swatch-crimson {
+  background-image: linear-gradient(135deg, #0b0c0e 50%, #e8161f 50%);
+}
+
+@utility swatch-cobalt {
+  background-image: linear-gradient(135deg, #0f121d 50%, #6489fd 50%);
+}
+
+@utility swatch-rose {
+  background-image: linear-gradient(135deg, #fffefe 50%, #c92a88 50%);
+}
+
+@utility swatch-ice {
+  background-image: linear-gradient(135deg, #11171b 50%, #9adffb 50%);
+}
+
+@utility swatch-mint {
+  background-image: linear-gradient(135deg, #101c1a 50%, #3ceabf 50%);
+}
+
+@utility swatch-lime {
+  background-image: linear-gradient(135deg, #111a14 50%, #c4fa77 50%);
+}
+
+@utility swatch-gold {
+  background-image: linear-gradient(135deg, #fffefb 50%, #866509 50%);
+}
+
+@utility swatch-slate {
+  background-image: linear-gradient(135deg, #1c252e 50%, #e6ecf2 50%);
+}
