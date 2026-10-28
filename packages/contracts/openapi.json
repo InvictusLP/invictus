@@ -22274,310 +22274,294 @@
         "description": "What the user confirms once. Display only: nothing in it is signed."
       },
       "Operation": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{8,64}$",
-            "description": "The operation's id.",
-            "examples": [
-              "Xq3v9Kp2LmN8RtY4"
-            ]
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "zap",
-              "create-position",
-              "add",
-              "remove",
-              "close",
-              "claim-fees",
-              "rebalance",
-              "swap",
-              "limit-order",
-              "cancel-order",
-              "create-pool",
-              "send",
-              "transfer",
-              "distribute",
-              "consolidate",
-              "bridge",
-              "revoke"
-            ],
-            "description": "What the operation does."
-          },
-          "subjects": {
-            "maxItems": 8,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "enum": [
-                    "pool",
-                    "position",
-                    "wallet",
-                    "token",
-                    "operation",
-                    "account",
-                    "trader"
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                "description": "The operation's id.",
+                "examples": [
+                  "Xq3v9Kp2LmN8RtY4"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "const": "limit-order",
+                "description": "What the operation does."
+              },
+              "subjects": {
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "pool",
+                        "position",
+                        "wallet",
+                        "token",
+                        "operation",
+                        "account",
+                        "trader"
+                      ],
+                      "description": "What kind of thing the subject is."
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Its id: a pool path, a wallet reference, a public id."
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "id"
                   ],
-                  "description": "What kind of thing the subject is."
+                  "description": "What an operation, an alert or a notification is about."
                 },
-                "id": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 200,
-                  "description": "Its id: a pool path, a wallet reference, a public id."
-                }
+                "description": "What the operation is about."
               },
-              "required": [
-                "type",
-                "id"
-              ],
-              "description": "What an operation, an alert or a notification is about."
-            },
-            "description": "What the operation is about."
-          },
-          "chain": {
-            "anyOf": [
-              {
+              "chain": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+                    "description": "A chain as a CAIP-2 id.",
+                    "examples": [
+                      "eip155:8453",
+                      "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The chain it runs on; null for one across chains."
+              },
+              "wallet": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(evm|solana):[A-Za-z0-9]{1,57}$",
+                    "description": "A wallet of the account as family:address.",
+                    "examples": [
+                      "evm:0x4200000000000000000000000000000000000006"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The wallet that signs."
+              },
+              "status": {
                 "type": "string",
-                "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                "description": "A chain as a CAIP-2 id.",
-                "examples": [
-                  "eip155:8453",
-                  "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
-                ]
+                "enum": [
+                  "review",
+                  "expired",
+                  "abandoned",
+                  "submitted",
+                  "pending",
+                  "confirmed",
+                  "finalized",
+                  "failed",
+                  "dropped"
+                ],
+                "description": "review until confirmed; then the chain's signals only; confirmed returns to pending on a reorg."
               },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The chain it runs on; null for one across chains."
-          },
-          "wallet": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(evm|solana):[A-Za-z0-9]{1,57}$",
-                "description": "A wallet of the account as family:address.",
-                "examples": [
-                  "evm:0x4200000000000000000000000000000000000006"
-                ]
+              "review": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/OperationReview"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Present while the status is `review`."
               },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The wallet that signs."
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "review",
-              "expired",
-              "abandoned",
-              "submitted",
-              "pending",
-              "confirmed",
-              "finalized",
-              "failed",
-              "dropped"
-            ],
-            "description": "review until confirmed; then the chain's signals only; confirmed returns to pending on a reorg."
-          },
-          "review": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OperationReview"
+              "awaiting": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "index": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 15,
+                        "description": "The step's place in the operation, from 0."
+                      }
+                    },
+                    "required": [
+                      "index"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The next step whose signed bytes are missing."
               },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Present while the status is `review`."
-          },
-          "awaiting": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "index": {
+              "txHash": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The latest attempt of the last step started."
+              },
+              "confirmations": {
+                "anyOf": [
+                  {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 15,
-                    "description": "The step's place in the operation, from 0."
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
                   }
-                },
-                "required": [
-                  "index"
-                ]
+                ],
+                "description": "Display depth only; null on chains without a confirmed signal."
               },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The next step whose signed bytes are missing."
-          },
-          "txHash": {
-            "anyOf": [
-              {
+              "includedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d+$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The block the last step was included in, as text; null before."
+              },
+              "summary": {
                 "type": "string",
-                "maxLength": 128
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Composed by the server from the decoded review."
               },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The latest attempt of the last step started."
-          },
-          "confirmations": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Display depth only; null on chains without a confirmed signal."
-          },
-          "includedAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d+$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The block the last step was included in, as text; null before."
-          },
-          "summary": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Composed by the server from the decoded review."
-          },
-          "detail": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "amounts": {
-                    "maxItems": 8,
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "token": {
-                          "$ref": "#/components/schemas/TokenRef"
-                        },
-                        "units": {
-                          "type": "string",
-                          "pattern": "^-?(?:0|[1-9][0-9]{0,77})$",
-                          "description": "A signed change of a token amount in base units: negative went out.",
-                          "examples": [
-                            "-1500000"
+              "detail": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "amounts": {
+                        "maxItems": 8,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "token": {
+                              "$ref": "#/components/schemas/TokenRef"
+                            },
+                            "units": {
+                              "type": "string",
+                              "pattern": "^-?(?:0|[1-9][0-9]{0,77})$",
+                              "description": "A signed change of a token amount in base units: negative went out.",
+                              "examples": [
+                                "-1500000"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "token",
+                            "units"
                           ]
                         }
                       },
-                      "required": [
-                        "token",
-                        "units"
+                      "valueUsd": {
+                        "$ref": "#/components/schemas/UsdValue"
+                      }
+                    },
+                    "required": [
+                      "amounts",
+                      "valueUsd"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "steps": {
+                "maxItems": 16,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 15,
+                      "description": "The step's place in the operation, from 0."
+                    },
+                    "step": {
+                      "type": "string",
+                      "enum": [
+                        "approve",
+                        "wrap",
+                        "swap",
+                        "mint",
+                        "withdraw",
+                        "collect",
+                        "order",
+                        "fee",
+                        "transfer",
+                        "revoke"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "waiting",
+                        "signed",
+                        "pending",
+                        "done",
+                        "failed"
+                      ]
+                    },
+                    "txHash": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     }
                   },
-                  "valueUsd": {
-                    "$ref": "#/components/schemas/UsdValue"
-                  }
-                },
-                "required": [
-                  "amounts",
-                  "valueUsd"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "steps": {
-            "maxItems": 16,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "index": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 15,
-                  "description": "The step's place in the operation, from 0."
-                },
-                "step": {
-                  "type": "string",
-                  "enum": [
-                    "approve",
-                    "wrap",
-                    "swap",
-                    "mint",
-                    "withdraw",
-                    "collect",
-                    "order",
-                    "fee",
-                    "transfer",
-                    "revoke"
-                  ]
-                },
-                "status": {
-                  "type": "string",
-                  "enum": [
-                    "waiting",
-                    "signed",
-                    "pending",
-                    "done",
-                    "failed"
-                  ]
-                },
-                "txHash": {
-                  "anyOf": [
-                    {
-                      "type": "string",
-                      "maxLength": 128
-                    },
-                    {
-                      "type": "null"
-                    }
+                  "required": [
+                    "index",
+                    "step",
+                    "status",
+                    "txHash"
                   ]
                 }
               },
-              "required": [
-                "index",
-                "step",
-                "status",
-                "txHash"
-              ]
-            }
-          },
-          "order": {
-            "anyOf": [
-              {
+              "order": {
                 "type": "object",
                 "properties": {
                   "state": {
                     "type": "string",
                     "enum": [
+                      "unplaced",
                       "resting",
                       "filled",
                       "cancelled",
                       "expired"
-                    ]
+                    ],
+                    "description": "unplaced until placement succeeds, including review and failures before an order exists."
                   },
                   "filledPercent": {
                     "$ref": "#/components/schemas/Decimal"
@@ -22609,100 +22593,480 @@
                   "side",
                   "atUsd",
                   "inputBasis"
-                ]
+                ],
+                "description": "Limit orders only; `status` stays the placement's lifecycle."
               },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Limit orders only; `status` stays the placement's lifecycle."
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "maxLength": 64
+              "error": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      "message": {
+                        "type": "string",
+                        "maxLength": 300
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message"
+                    ]
                   },
-                  "message": {
-                    "type": "string",
-                    "maxLength": 300
+                  {
+                    "type": "null"
                   }
-                },
-                "required": [
-                  "code",
-                  "message"
                 ]
               },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "source": {
-            "type": "string",
-            "const": "chain",
-            "description": "Statuses after signing come from the chain only."
-          },
-          "createdAt": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "When the operation was created, in Unix seconds.",
-            "examples": [
-              1793145600
-            ]
-          },
-          "submittedAt": {
-            "anyOf": [
-              {
+              "source": {
+                "type": "string",
+                "const": "chain",
+                "description": "Statuses after signing come from the chain only."
+              },
+              "createdAt": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991,
-                "description": "A point in time: Unix time in whole seconds, UTC.",
+                "description": "When the operation was created, in Unix seconds.",
                 "examples": [
                   1793145600
                 ]
               },
-              {
-                "type": "null"
+              "submittedAt": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "A point in time: Unix time in whole seconds, UTC.",
+                    "examples": [
+                      1793145600
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When the first signed bytes were stored."
+              },
+              "updatedAt": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "When the operation last changed, in Unix seconds.",
+                "examples": [
+                  1793145600
+                ]
               }
-            ],
-            "description": "When the first signed bytes were stored."
+            },
+            "required": [
+              "id",
+              "kind",
+              "subjects",
+              "chain",
+              "wallet",
+              "status",
+              "review",
+              "awaiting",
+              "txHash",
+              "confirmations",
+              "includedAt",
+              "summary",
+              "detail",
+              "steps",
+              "order",
+              "error",
+              "source",
+              "createdAt",
+              "submittedAt",
+              "updatedAt"
+            ]
           },
-          "updatedAt": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "When the operation last changed, in Unix seconds.",
-            "examples": [
-              1793145600
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                "description": "The operation's id.",
+                "examples": [
+                  "Xq3v9Kp2LmN8RtY4"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "zap",
+                  "create-position",
+                  "add",
+                  "remove",
+                  "close",
+                  "claim-fees",
+                  "rebalance",
+                  "swap",
+                  "cancel-order",
+                  "create-pool",
+                  "send",
+                  "transfer",
+                  "distribute",
+                  "consolidate",
+                  "bridge",
+                  "revoke"
+                ],
+                "description": "What the operation does."
+              },
+              "subjects": {
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "pool",
+                        "position",
+                        "wallet",
+                        "token",
+                        "operation",
+                        "account",
+                        "trader"
+                      ],
+                      "description": "What kind of thing the subject is."
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Its id: a pool path, a wallet reference, a public id."
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "id"
+                  ],
+                  "description": "What an operation, an alert or a notification is about."
+                },
+                "description": "What the operation is about."
+              },
+              "chain": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+                    "description": "A chain as a CAIP-2 id.",
+                    "examples": [
+                      "eip155:8453",
+                      "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The chain it runs on; null for one across chains."
+              },
+              "wallet": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(evm|solana):[A-Za-z0-9]{1,57}$",
+                    "description": "A wallet of the account as family:address.",
+                    "examples": [
+                      "evm:0x4200000000000000000000000000000000000006"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The wallet that signs."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "review",
+                  "expired",
+                  "abandoned",
+                  "submitted",
+                  "pending",
+                  "confirmed",
+                  "finalized",
+                  "failed",
+                  "dropped"
+                ],
+                "description": "review until confirmed; then the chain's signals only; confirmed returns to pending on a reorg."
+              },
+              "review": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/OperationReview"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Present while the status is `review`."
+              },
+              "awaiting": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "index": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 15,
+                        "description": "The step's place in the operation, from 0."
+                      }
+                    },
+                    "required": [
+                      "index"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The next step whose signed bytes are missing."
+              },
+              "txHash": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The latest attempt of the last step started."
+              },
+              "confirmations": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Display depth only; null on chains without a confirmed signal."
+              },
+              "includedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d+$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The block the last step was included in, as text; null before."
+              },
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Composed by the server from the decoded review."
+              },
+              "detail": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "amounts": {
+                        "maxItems": 8,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "token": {
+                              "$ref": "#/components/schemas/TokenRef"
+                            },
+                            "units": {
+                              "type": "string",
+                              "pattern": "^-?(?:0|[1-9][0-9]{0,77})$",
+                              "description": "A signed change of a token amount in base units: negative went out.",
+                              "examples": [
+                                "-1500000"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "token",
+                            "units"
+                          ]
+                        }
+                      },
+                      "valueUsd": {
+                        "$ref": "#/components/schemas/UsdValue"
+                      }
+                    },
+                    "required": [
+                      "amounts",
+                      "valueUsd"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "steps": {
+                "maxItems": 16,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 15,
+                      "description": "The step's place in the operation, from 0."
+                    },
+                    "step": {
+                      "type": "string",
+                      "enum": [
+                        "approve",
+                        "wrap",
+                        "swap",
+                        "mint",
+                        "withdraw",
+                        "collect",
+                        "order",
+                        "fee",
+                        "transfer",
+                        "revoke"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "waiting",
+                        "signed",
+                        "pending",
+                        "done",
+                        "failed"
+                      ]
+                    },
+                    "txHash": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "index",
+                    "step",
+                    "status",
+                    "txHash"
+                  ]
+                }
+              },
+              "order": {
+                "type": "null",
+                "description": "Null for every kind except limit-order."
+              },
+              "error": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      "message": {
+                        "type": "string",
+                        "maxLength": 300
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "message"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source": {
+                "type": "string",
+                "const": "chain",
+                "description": "Statuses after signing come from the chain only."
+              },
+              "createdAt": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "When the operation was created, in Unix seconds.",
+                "examples": [
+                  1793145600
+                ]
+              },
+              "submittedAt": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "A point in time: Unix time in whole seconds, UTC.",
+                    "examples": [
+                      1793145600
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When the first signed bytes were stored."
+              },
+              "updatedAt": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "When the operation last changed, in Unix seconds.",
+                "examples": [
+                  1793145600
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "subjects",
+              "chain",
+              "wallet",
+              "status",
+              "review",
+              "awaiting",
+              "txHash",
+              "confirmations",
+              "includedAt",
+              "summary",
+              "detail",
+              "steps",
+              "order",
+              "error",
+              "source",
+              "createdAt",
+              "submittedAt",
+              "updatedAt"
             ]
           }
-        },
-        "required": [
-          "id",
-          "kind",
-          "subjects",
-          "chain",
-          "wallet",
-          "status",
-          "review",
-          "awaiting",
-          "txHash",
-          "confirmations",
-          "includedAt",
-          "summary",
-          "detail",
-          "steps",
-          "order",
-          "error",
-          "source",
-          "createdAt",
-          "submittedAt",
-          "updatedAt"
         ],
         "description": "An operation: its kind, status, review while open, and steps."
       },
