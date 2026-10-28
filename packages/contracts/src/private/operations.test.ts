@@ -163,6 +163,34 @@ describe('signing', () => {
     expect(toSignSchema.safeParse({ ...evm, evmRequest: { ...evm.evmRequest, value: '0.1' } }).success).toBe(false);
   });
 
+  it('keeps typed-data amounts in base-unit text through nested details and batches', () => {
+    const typedData = {
+      domain: { name: 'Permit2', chainId: 8453, verifyingContract: evmTx.to },
+      types: { PermitDetails: [{ name: 'amount', type: 'uint160' }] },
+      primaryType: 'PermitSingle',
+      message: { details: { token: evmTx.to, amount: '1500000', expiration: 10, nonce: 0 } },
+    };
+    const typedItem = (data: object) => ({
+      ...item({}),
+      format: 'evm-typed-data',
+      typedData: data,
+    });
+    for (const details of [typedData.message.details, [typedData.message.details]]) {
+      const valid = typedItem({ ...typedData, message: { details } });
+      expect(toSignSchema.parse(valid)).toMatchObject({ typedData: valid.typedData });
+      expect(signingPlanSchema.safeParse({ operation, toSign: [valid], signBy: 10 }).success).toBe(true);
+    }
+    for (const amount of [0, 1.5, '1.5', '1e6', '-1', '', null, {}, [], (2n ** 256n).toString()]) {
+      const details = { ...typedData.message.details, amount };
+      for (const nested of [details, [typedData.message.details, details]]) {
+        const invalid = typedItem({ ...typedData, message: { details: nested } });
+        expect(toSignSchema.safeParse(invalid).success).toBe(false);
+        expect(signingPlanSchema.safeParse({ operation, toSign: [invalid], signBy: 10 }).success).toBe(false);
+      }
+    }
+    expect(toSignSchema.safeParse(typedItem({ ...typedData, domain: { chainId: 8453.5 } })).success).toBe(false);
+  });
+
   it('takes signed bytes or a sent hash, never both', () => {
     expect(submitTransactionSchema.safeParse({ bytes: '0x02f8' }).success).toBe(true);
     expect(submitTransactionSchema.safeParse({ txHash: '0xabc' }).success).toBe(true);
