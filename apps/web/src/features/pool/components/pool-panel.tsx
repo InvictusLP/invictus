@@ -1,5 +1,7 @@
 'use client';
 
+import type { Measured } from '@invictus/contracts';
+
 import { Check, ChevronDown, Copy, ExternalLink, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -25,7 +27,7 @@ import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
 import { formatApr, formatFee, formatPrice, formatUsd, shortAddress } from '@/lib/format';
-import { type AnyMeasured, hasValue, isExact, shownNumber, shownValue } from '@/lib/measured';
+import { hasValue, isExact, shownNumber, shownValue } from '@/lib/measured';
 import { poolRoute } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { usePoolStats } from '../hooks/use-pool';
@@ -335,13 +337,13 @@ export function PoolHeader({
 }
 
 /** An amount at a price, for a share drawn on screen; null when either is not known. */
-const worthOf = (amount: AnyMeasured<string>, price: AnyMeasured<string>) => {
+const worthOf = (amount: Measured<string>, price: Measured<string>) => {
   const [units, usd] = [shownNumber(amount), shownNumber(price)];
   return units === null || usd === null ? null : units * usd;
 };
 
 /** A measured figure as text, or null when it is not known. */
-const figure = (value: AnyMeasured<string>, format: (text: string) => string | null) => {
+const figure = (value: Measured<string>, format: (text: string) => string | null) => {
   const known = shownValue(value);
   return known === null ? null : format(known);
 };

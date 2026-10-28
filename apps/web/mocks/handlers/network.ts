@@ -94,7 +94,7 @@ export const networkStatus = (scenario: Scenario, now: number): MockResponse => 
         symbol: entry.symbol,
         // One asset has one price, whichever chain it is the native asset of.
         priceUsd: {
-          status: 'ok',
+          status: 'exact',
           value: decimal(BigInt(wobble(entry.cents, 0.4, step + entry.symbol.length * 97)), 2),
           observedAt: now,
         },
@@ -102,14 +102,14 @@ export const networkStatus = (scenario: Scenario, now: number): MockResponse => 
       gasUsd:
         scenario === 'degraded' && index % 3 === 1
           ? { status: 'unavailable', reason: 'The fee of this chain was not read.' }
-          : { status: 'ok', value: decimal(BigInt(wobble(entry.gas, 25, step + index * 13)), 4), observedAt: now },
+          : { status: 'exact', value: decimal(BigInt(wobble(entry.gas, 25, step + index * 13)), 4), observedAt: now },
       rpcs: entry.rpcs.map(([id, name, latency], at) => ({
         id,
         name,
         latencyMs:
           scenario === 'degraded' && at === 1
             ? { status: 'unavailable', reason: 'This provider did not answer the last check.' }
-            : { status: 'ok', value: wobble(latency, 18, step + index * 31 + at * 7), observedAt: now },
+            : { status: 'exact', value: wobble(latency, 18, step + index * 31 + at * 7), observedAt: now },
       })),
     })),
     asOf: now,

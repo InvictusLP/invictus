@@ -45,16 +45,20 @@ export const sumDecimals = (values: readonly string[]): string => {
 type Measured = Wallet['valueUsd'];
 
 /**
- * What the holdings of a wallet are worth together, as a measured value: exact while every price is read, and
- * unavailable, with its reason, once one is not, so a part is never shown as the whole.
+ * What the holdings of a wallet are worth together: exact at asOf when every value is exact, stale at the oldest
+ * source observation when any is stale, and unavailable once one has no value, so a part is never shown as the whole.
  */
 export const worthOf = (holdings: readonly Pick<Holding, 'valueUsd'>[], asOf: number): Measured => {
   const values: string[] = [];
+  let stale = false;
+  let observedAt = Number.POSITIVE_INFINITY;
   for (const holding of holdings) {
     if (!hasValue(holding.valueUsd)) return { status: 'unavailable', reason: 'A token of these wallets has no price.' };
     values.push(holding.valueUsd.value);
+    stale ||= holding.valueUsd.status === 'stale';
+    observedAt = Math.min(observedAt, holding.valueUsd.observedAt);
   }
-  return { status: 'ok', value: sumDecimals(values), observedAt: asOf };
+  return { status: stale ? 'stale' : 'exact', value: sumDecimals(values), observedAt: stale ? observedAt : asOf };
 };
 
 /**

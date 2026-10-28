@@ -15,10 +15,9 @@ export const unixSeconds = /* @__PURE__ */ z.number().int().nonnegative();
  */
 export const measured = <T extends z.ZodType>(value: T) =>
   z.discriminatedUnion('status', [
-    z.object({ status: z.literal('ok'), value, observedAt: unixSeconds }),
+    z.object({ status: z.literal('exact'), value, observedAt: unixSeconds }),
     z.object({ status: z.literal('stale'), value, observedAt: unixSeconds }),
     z.object({ status: z.literal('unavailable'), reason: z.string().min(1).max(200) }),
-    z.object({ status: z.literal('unknown') }),
   ]);
 
 const poolIdentitySchema = /* @__PURE__ */ z
@@ -198,7 +197,6 @@ export type PoolSort = (typeof POOL_SORTS)[number];
 export type PoolTimeframe = (typeof POOL_TIMEFRAMES)[number];
 export type PoolProtocol = (typeof POOL_PROTOCOLS)[number];
 export type Measured<T> =
-  | { status: 'ok'; value: T; observedAt: number }
+  | { status: 'exact'; value: T; observedAt: number }
   | { status: 'stale'; value: T; observedAt: number }
-  | { status: 'unavailable'; reason: string }
-  | { status: 'unknown' };
+  | { status: 'unavailable'; reason: string };

@@ -6,12 +6,11 @@ type DataValueProps =
   | { state: 'stale'; children: ReactNode; age: string }
   | { state: 'provisional'; children: ReactNode; source: string }
   | { state: 'disputed'; values: readonly [string, string] }
-  | { state: 'unavailable'; reason: string }
-  | { state: 'unknown' };
+  | { state: 'unavailable'; reason: string };
 
 /**
  * A value in the state it was delivered in (DESIGN.md 8). A missing value is never a zero: `unavailable` is an em
- * dash with the reason, `unknown` is the word, a `stale` value carries its age, a `provisional` one names the one
+ * dash with the reason, a `stale` value carries its age, a `provisional` one names the one
  * source it rests on, and a `disputed` one shows no value, only the two that disagree.
  */
 export function DataValue(props: DataValueProps) {
@@ -54,7 +53,5 @@ export function DataValue(props: DataValueProps) {
           </span>
         </Tooltip>
       );
-    case 'unknown':
-      return <span className="text-fg-dim">Unknown</span>;
   }
 }

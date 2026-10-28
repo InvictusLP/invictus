@@ -1,10 +1,10 @@
+import type { Measured } from '@invictus/contracts';
 import { formatAge } from '@/lib/format';
-import type { AnyMeasured } from '@/lib/measured';
 import { DataValue } from './data-value';
 import { Roll } from './roll';
 
 type MeasuredValueProps<T> = {
-  value: AnyMeasured<T>;
+  value: Measured<T>;
   /** Display text for the value, or null when it cannot be written. */
   format: (value: T) => string | null;
   /** The time of the answer the value came in, in seconds: a stale value's age is counted from it. */
@@ -16,8 +16,6 @@ type MeasuredValueProps<T> = {
 /** A value of the API in the state it arrived in. A value that is missing is never written as a number. */
 export function MeasuredValue<T>({ value, format, asOf, rollOn }: MeasuredValueProps<T>) {
   switch (value.status) {
-    case 'unknown':
-      return <DataValue state="unknown" />;
     case 'unavailable':
       return <DataValue state="unavailable" reason={value.reason} />;
     case 'disputed': {

@@ -50,7 +50,7 @@ export const searchPools = (
     // The better match first, then the larger pool; the key breaks a tie, so the order is the same every time.
     .sort((a, b) => {
       if (a.rank !== b.rank) return a.rank - b.rank;
-      const [tvlA, tvlB] = [a.row.tvlUsd, b.row.tvlUsd].map((tvl) => (tvl.status === 'ok' ? Number(tvl.value) : -1));
+      const [tvlA, tvlB] = [a.row.tvlUsd, b.row.tvlUsd].map((tvl) => (tvl.status === 'exact' ? Number(tvl.value) : -1));
       return (tvlB ?? 0) - (tvlA ?? 0) || a.pool.identity.poolKey.value.localeCompare(b.pool.identity.poolKey.value);
     })
     .slice(0, parsed.data.limit)

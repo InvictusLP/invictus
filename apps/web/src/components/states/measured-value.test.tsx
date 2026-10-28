@@ -1,11 +1,11 @@
+import type { Measured } from '@invictus/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { AnyMeasured } from '@/lib/measured';
 import { MeasuredValue } from './measured-value';
 
 const asOf = 1_792_108_800;
-const show = (value: AnyMeasured<string>) =>
+const show = (value: Measured<string>) =>
   renderToStaticMarkup(
     <TooltipProvider>
       <MeasuredValue value={value} format={(text) => `$${text}`} asOf={asOf} />
@@ -43,8 +43,6 @@ describe('MeasuredValue', () => {
   });
 
   it('never writes a number for a value it does not have', () => {
-    for (const value of [{ status: 'unavailable', reason: 'not read' }, { status: 'unknown' }] as const) {
-      expect(show(value)).not.toMatch(/\$\d/);
-    }
+    expect(show({ status: 'unavailable', reason: 'not read' })).not.toMatch(/\$\d/);
   });
 });

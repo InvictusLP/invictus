@@ -20,9 +20,9 @@ export const foldDeltas = (state: PoolLive, deltas: readonly LiveDelta[]): PoolL
       ...next,
       revision: delta.revision,
       asOf: delta.asOf,
-      ...(delta.price !== undefined ? { price: { status: 'ok', value: delta.price, observedAt: delta.asOf } } : {}),
+      ...(delta.price !== undefined ? { price: { status: 'exact', value: delta.price, observedAt: delta.asOf } } : {}),
       ...(delta.priceUsd !== undefined
-        ? { priceUsd: { status: 'ok', value: delta.priceUsd, observedAt: delta.asOf } }
+        ? { priceUsd: { status: 'exact', value: delta.priceUsd, observedAt: delta.asOf } }
         : {}),
       ...(delta.candle ? { candle: delta.candle } : {}),
       ...(delta.swaps?.length ? { swaps: [...delta.swaps, ...next.swaps].slice(0, SWAP_LIMIT) } : {}),
