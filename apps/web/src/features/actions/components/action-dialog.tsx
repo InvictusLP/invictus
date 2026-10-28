@@ -255,7 +255,7 @@ export function ActionContent({
   const touched = Object.keys(typed).some((id) => typed[id] !== spec.initial?.[id]);
   const set = (id: string, value: string) => setTyped((before) => ({ ...before, [id]: value }));
   const busy = phase === 'Sending' || phase === 'Confirming';
-  const failed = phase === 'Failed' || phase === 'Dropped';
+  const failed = phase === 'Failed' || phase === 'Dropped' || phase === 'Not sent';
   const step = phase;
 
   const confirm = async () => {

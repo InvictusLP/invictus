@@ -30,7 +30,12 @@ function Watch({ item }: { item: Tracked }) {
   useEffect(() => {
     if (!data || item.told || !settled(data.status) || (item.kind === 'zap' && !isFinal(data.status))) return;
     operations.told(item.id);
-    if (data.status === 'failed' || data.status === 'dropped') {
+    if (
+      data.status === 'failed' ||
+      data.status === 'dropped' ||
+      data.status === 'expired' ||
+      data.status === 'abandoned'
+    ) {
       // A failure of one step names it: the steps before it went through, and stay done.
       const at = data.steps.find((row) => row.status === 'failed');
       const where = at ? ` at the ${STEP_NOUN[at.step]}` : '';
