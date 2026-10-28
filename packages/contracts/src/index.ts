@@ -2,3 +2,8 @@
 // the OpenAPI 3.1 document generated from it. Imports only `@invictus/core` (ADR-0174).
 export * from './common.ts';
 export * from './errors.ts';
+export * from './public/live.ts';
+export * from './public/market.ts';
+export * from './public/pool-detail.ts';
+export * from './public/pools.ts';
+export * from './public/quotes.ts';
