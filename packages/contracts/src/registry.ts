@@ -47,6 +47,7 @@ import {
 import {
   attemptRequestSchema,
   confirmRequestSchema,
+  evmTypedDataValueSchema,
   operationListQuerySchema,
   operationPageSchema,
   operationPathSchema,
@@ -209,6 +210,7 @@ export const components = {
   Operation: operationSchema,
   OperationPage: operationPageSchema,
   ConfirmRequest: confirmRequestSchema,
+  EvmTypedDataValue: evmTypedDataValueSchema,
   ToSign: toSignSchema,
   SigningPlan: signingPlanSchema,
   SubmitTransaction: submitTransactionSchema,
