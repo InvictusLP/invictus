@@ -4,5 +4,20 @@
   // dependency-cruiser loads @swc/core by name from its `parser` option (ADR-0011).
   "ignoreDependencies": ["@swc/core"],
   // Local tool state, never committed: the remember plugin writes scratch files there.
-  "ignoreFiles": [".remember/**"]
+  "ignoreFiles": [".remember/**"],
+  "workspaces": {
+    "apps/web": {
+      // esbuild bundles the mock worker from scripts/build-worker.mjs.
+      "entry": ["mocks/browser/worker.ts"]
+    },
+    // nextjs.json names the `next` TypeScript plugin, which resolves from the app that extends it.
+    "packages/typescript-config": {
+      "ignoreUnresolved": ["next"]
+    }
+  },
+  // The web came from invictus-web with these unused files and exports; they are removed while the web moves to
+  // @invictus/contracts, and this exception goes with them.
+  "ignoreIssues": {
+    "apps/web/**": ["files", "exports", "types"]
+  }
 }

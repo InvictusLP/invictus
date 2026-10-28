@@ -1,0 +1,25 @@
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import type { ReactNode } from 'react';
+import { Toaster } from '@/components/ui/toaster';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { AuthProvider } from './auth';
+import { PreferencesProvider } from './preferences';
+import { QueryProvider } from './query';
+
+/** The one component the root layout renders: every provider, in the order they depend on each other. */
+export function AppProviders({ children, demoAvailable = false }: { children: ReactNode; demoAvailable?: boolean }) {
+  return (
+    <NuqsAdapter>
+      <QueryProvider>
+        <PreferencesProvider>
+          <TooltipProvider>
+            <AuthProvider demoAvailable={demoAvailable}>
+              {children}
+              <Toaster />
+            </AuthProvider>
+          </TooltipProvider>
+        </PreferencesProvider>
+      </QueryProvider>
+    </NuqsAdapter>
+  );
+}

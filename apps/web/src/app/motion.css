@@ -1,0 +1,77 @@
+/* UI remains visible on the first frame. Entrances run once; live data never replays them. */
+@keyframes content-settle {
+  from {
+    opacity: 0.86;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+/* A badge that appears (the unread count) comes in small and settles at its size, once. */
+@keyframes badge-pop {
+  from {
+    opacity: 0.4;
+    scale: 0.6;
+  }
+}
+/* A cell of a picture of days comes in from nothing. */
+@keyframes cell-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes skeleton-pulse {
+  to {
+    opacity: 0.6;
+  }
+}
+@keyframes skeleton-settle {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  main,
+  .content-enter,
+  .badge-pop,
+  .heatmap-cell,
+  .skeleton-surface {
+    animation: none;
+  }
+}
+
+/* The edge of the route card (owner, 2026-10-22, after the energy edge of a WebGL button): an angle that turns, so a
+   conic band of red light runs round the card. Registered, so it animates. */
+@property --edge-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes edge-spin {
+  to {
+    --edge-angle: 360deg;
+  }
+}
+/* A band of light crosses a line of words once, as a new answer arrives. */
+@keyframes text-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+/* A short bar runs along the top of a quote while it is asked again. */
+@keyframes bar-run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(350%);
+  }
+}

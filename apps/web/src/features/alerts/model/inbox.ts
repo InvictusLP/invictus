@@ -1,0 +1,112 @@
+// The one place every notification of the terminal goes through (DESIGN.md 7, Inbox). A source raises an alert
+// (the range of a position, a transaction that went through); the inbox drops it when its alert is off in the
+// settings, keeps it in a list the bell of the top bar reads, and shows it as a toast when it is news the user did
+// not cause. So the toast, the dropdown and the settings never disagree about what was told.
+//
+// The list lives in this browser tab until the inbox of the API exists (WP-76); then it is read from there.
+
+/**
+ * What an alert is about. Each kind but a file has an alert in the settings that turns it on or off; a file the user
+ * asked for, such as the video of a share card, is always kept, so it can be saved again from the list.
+ */
+export type AlertKind = 'out-of-range' | 'near-edge' | 'transaction' | 'file';
+
+export type Alert = {
+  id: string;
+  kind: AlertKind;
+  /** What happened, in a few words: "ETH/USDC is out of range". */
+  title: string;
+  /** What it is about, such as a position's id, so its toasts replace each other; null for a one-off. */
+  subject: string | null;
+  /** The page it is about, opened when it is clicked; null when it is about nothing to open. */
+  href: string | null;
+  /** What clicking it does instead of opening a page, such as saving a file again; null for none. */
+  run: (() => void) | null;
+  /** When it was raised, in milliseconds. */
+  at: number;
+  read: boolean;
+};
+
+/** Which kinds are on, from the settings, and how to open a page. Set by the alert center of the app. */
+export type InboxRules = {
+  on: Record<Exclude<AlertKind, 'file'>, boolean>;
+  /** Shows a raised alert as a toast. A transaction has its own toast where it was confirmed, so it has none here. */
+  toast: (alert: Alert, open: (() => void) | null) => void;
+  navigate: (href: string) => void;
+};
+
+/**
+ * The most alerts kept: the ten newest, which the panel of the bell shows without scrolling (owner, 2026-10-14).
+ * An older one drops off, and no longer counts as unread.
+ */
+export const MOST_ALERTS = 10;
+
+type Listener = () => void;
+
+export const createInbox = (now: () => number = Date.now) => {
+  let alerts: readonly Alert[] = [];
+  let rules: InboxRules | null = null;
+  let count = 0;
+  const listeners = new Set<Listener>();
+  const set = (next: readonly Alert[]) => {
+    alerts = next;
+    for (const listener of listeners) listener();
+  };
+  const open = (alert: Alert) => {
+    set(alerts.map((item) => (item.id === alert.id ? { ...item, read: true } : item)));
+    if (alert.href) rules?.navigate(alert.href);
+    alert.run?.();
+  };
+  return {
+    configure: (next: InboxRules) => {
+      rules = next;
+    },
+    subscribe: (listener: Listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    list: () => alerts,
+    /**
+     * Raises an alert. It is dropped when its kind is off, or before the settings are known; otherwise it leads
+     * the list, unread, and is shown as a toast.
+     */
+    raise: (
+      kind: Exclude<AlertKind, 'file'>,
+      title: string,
+      href: string | null = null,
+      subject: string | null = null,
+    ) => {
+      if (!rules?.on[kind]) return null;
+      count += 1;
+      const alert: Alert = { id: `alert-${count}`, kind, title, subject, href, run: null, at: now(), read: false };
+      set([alert, ...alerts].slice(0, MOST_ALERTS));
+      rules.toast(alert, alert.href ? () => open(alert) : null);
+      return alert;
+    },
+    /**
+     * Keeps a file the user made, read, as its own toast already told of it: clicking it in the list runs `run`,
+     * which saves it again.
+     */
+    file: (title: string, run: () => void) => {
+      count += 1;
+      const alert: Alert = {
+        id: `alert-${count}`,
+        kind: 'file',
+        title,
+        subject: null,
+        href: null,
+        run,
+        at: now(),
+        read: true,
+      };
+      set([alert, ...alerts].slice(0, MOST_ALERTS));
+      return alert;
+    },
+    /** Marks an alert read and opens its page, or runs what it does. */
+    open,
+    markAllRead: () => set(alerts.map((item) => (item.read ? item : { ...item, read: true }))),
+  };
+};
+
+/** The inbox of the app. */
+export const inbox = createInbox();
