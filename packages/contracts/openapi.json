@@ -21186,11 +21186,11 @@
                 "type": "object",
                 "properties": {
                   "lowPercent": {
-                    "description": "The lower edge, in percent from the pool price: -5 is 5% below.",
+                    "description": "The lower edge, in percent from the pool price: -5 is 5% below; must exceed -100 and be less than highPercent.",
                     "$ref": "#/components/schemas/Decimal"
                   },
                   "highPercent": {
-                    "description": "The upper edge, in percent from the pool price: 5 is 5% above.",
+                    "description": "The upper edge, in percent from the pool price: 5 is 5% above; must be greater than lowPercent.",
                     "$ref": "#/components/schemas/Decimal"
                   }
                 },
@@ -21198,7 +21198,7 @@
                   "lowPercent",
                   "highPercent"
                 ],
-                "description": "The new range around the pool price the server builds at, so a price that moves before confirm moves the range with it."
+                "description": "The new range around the pool price the server builds at, so a price that moves before confirm moves the range with it. lowPercent must exceed -100 and be less than highPercent."
               },
               "strategy": {
                 "type": "string",
@@ -22303,7 +22303,7 @@
                 "description": "What the operation does."
               },
               "subjects": {
-                "maxItems": 8,
+                "maxItems": 100,
                 "type": "array",
                 "items": {
                   "type": "object",
@@ -22334,7 +22334,7 @@
                   ],
                   "description": "What an operation, an alert or a notification is about."
                 },
-                "description": "What the operation is about."
+                "description": "What the operation is about: every position, wallet or pool its request names, up to the 100 positions one request may close or claim from."
               },
               "chain": {
                 "anyOf": [
@@ -22729,7 +22729,7 @@
                 "description": "What the operation does."
               },
               "subjects": {
-                "maxItems": 8,
+                "maxItems": 100,
                 "type": "array",
                 "items": {
                   "type": "object",
@@ -22760,7 +22760,7 @@
                   ],
                   "description": "What an operation, an alert or a notification is about."
                 },
-                "description": "What the operation is about."
+                "description": "What the operation is about: every position, wallet or pool its request names, up to the 100 positions one request may close or claim from."
               },
               "chain": {
                 "anyOf": [
