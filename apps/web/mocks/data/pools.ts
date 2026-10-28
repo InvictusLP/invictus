@@ -149,8 +149,17 @@ const token = (random: Random) => {
   return { symbol: name.slice(0, random.int(3, 5)).toUpperCase(), name: name[0]?.toUpperCase() + name.slice(1) };
 };
 
+/** The decimals of a token's base units, as its chain usually has them. */
+const decimalsOf = (chain: string, symbol: string) => {
+  if (chain.startsWith('solana:')) return symbol === 'USDC' || symbol === 'USDT' ? 6 : 9;
+  if (symbol === 'USDC' || symbol === 'USDT' || symbol === 'USDG') return chain === 'eip155:56' ? 18 : 6;
+  return 18;
+};
+
 /** What does not change about a pool, and the numbers its moving figures are drawn from. */
 export type PoolDefinition = Pick<PoolSummary, 'identity' | 'base' | 'quote' | 'spacing' | 'launchpad' | 'hook'> & {
+  /** The review of the base token's supply exclusions, or null while there is none. */
+  supplyReview: string | null;
   feeHundredthsOfBps: number;
   createdAt: number;
   tokenCreatedAt: number;
@@ -200,17 +209,28 @@ export const generatePools = (seed: number, now: number, count = 640): PoolDefin
     const tvl = marketCap * 10 ** (-2.7 + random.next() * 1.9);
     return {
       identity: { chain: market.chain, protocol, variant, deployment: 'main', poolKey },
-      base: { ...base, address: address(seed + index * 7919 + 1), logoUrl: null },
+      base: {
+        chain: market.chain,
+        address: address(seed + index * 7919 + 1),
+        ...base,
+        logoUrl: null,
+        decimals: decimalsOf(market.chain, base.symbol),
+      },
       // One quote token of a chain has one address, whichever pool it is in.
       quote: {
-        symbol: quoteSymbol,
-        name: quoteSymbol,
+        chain: market.chain,
         address: address(
           // Kept under 2^31 at each step: a sum past 2^53 loses its last digits, and two quotes of a chain met.
           [...`${market.chain}/${quoteSymbol}`].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 2 ** 31, 7),
         ),
+        symbol: quoteSymbol,
+        name: quoteSymbol,
         logoUrl: null,
+        decimals: decimalsOf(market.chain, quoteSymbol),
       },
+      // One pool in ten has a token whose supply exclusions are not reviewed yet: its circulating figures are then
+      // unavailable (contract: circulatingNeedsReview). Taken from the index, so no draw of the market moved.
+      supplyReview: index % 10 === 9 ? null : `review-${(index % 97) + 1}`,
       feeHundredthsOfBps: tier.fee,
       spacing: UNSTEPPED.has(variant)
         ? null
@@ -303,6 +323,11 @@ export const snapshot = (pool: PoolDefinition, now: number, timeframe: PoolTimef
   const first = points[0] ?? price;
   const existedBefore = pool.createdAt <= at - span;
   const young = { status: 'unavailable' as const, reason: `The pool is younger than ${timeframe}.` };
+  /** A circulating figure, or unavailable while the token's supply exclusions are not reviewed. */
+  const reviewed = <T>(figure: T) =>
+    pool.supplyReview === null
+      ? { status: 'unavailable' as const, reason: 'The circulating supply is not reviewed yet.' }
+      : figure;
 
   // The liquidity breathes by a few percent over hours; the volume of a window follows how busy that window was.
   const tvlAt = (time: number) =>
@@ -347,11 +372,11 @@ export const snapshot = (pool: PoolDefinition, now: number, timeframe: PoolTimef
     tokenCreatedAt: ok(Math.min(pool.tokenCreatedAt, pool.createdAt)),
     priceUsd: ok(decimal(price, 6)),
     priceChangePercent: existedBefore ? ok(decimal(((price - first) * 10_000n) / first, 2)) : young,
-    marketCapUsd: ok(decimal((price * pool.circulatingSupply) / 10_000n, 2)),
+    marketCapUsd: reviewed(ok(decimal((price * pool.circulatingSupply) / 10_000n, 2))),
     // The supply does not change in this market, so the market cap moves exactly as the price does.
-    marketCapChangePercent: existedBefore ? ok(decimal(((price - first) * 10_000n) / first, 2)) : young,
+    marketCapChangePercent: reviewed(existedBefore ? ok(decimal(((price - first) * 10_000n) / first, 2)) : young),
     fdvUsd: ok(decimal((price * pool.totalSupply) / 10_000n, 2)),
-    circulatingPercent: ok(decimal((pool.circulatingSupply * 10_000n) / pool.totalSupply, 2)),
+    circulatingPercent: reviewed(ok(decimal((pool.circulatingSupply * 10_000n) / pool.totalSupply, 2))),
     tvlUsd: ok(decimal(tvlCents, 2)),
     tvlChangePercent:
       existedBefore && tvlBefore > 0n ? ok(decimal(((tvlCents - tvlBefore) * 10_000n) / tvlBefore, 2)) : young,
@@ -365,5 +390,11 @@ export const snapshot = (pool: PoolDefinition, now: number, timeframe: PoolTimef
     feeAprPercent: ok(decimal(aprHundredths, 2)),
     feeAprChangePercent: changed(aprHundredths, aprBefore),
     trend: existedBefore ? ok(points.map((point) => decimal(point, 6))) : young,
+    sources: {
+      supply: {
+        method: pool.identity.chain.startsWith('solana:') ? 'spl-mint-supply' : 'erc20-total-supply',
+        exclusions: pool.supplyReview,
+      },
+    },
   };
 };

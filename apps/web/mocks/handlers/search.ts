@@ -58,6 +58,7 @@ export const searchPools = (
       identity: row.identity,
       base: row.base,
       quote: row.quote,
+      sources: row.sources,
       feePercent: row.feePercent,
       spacing: row.spacing,
       launchpad: row.launchpad,

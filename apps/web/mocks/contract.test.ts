@@ -7,9 +7,6 @@ import { createMockRuntime } from './runtime.ts';
 // the contract's schema and shows nothing it rejects. The mock still answers some routes in the shape of the web's
 // old schemas (src/internal); those are listed here and leave the list as their domain moves to the contract.
 const NOT_YET_CONTRACT = new Set<string>([
-  'listPools',
-  'searchPools',
-  'listTokens',
   'getPool',
   'listPoolCandles',
   'getPoolDepth',
