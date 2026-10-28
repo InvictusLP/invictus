@@ -213,11 +213,18 @@ export const operationRequestSchema = /* @__PURE__ */ z
       positionId,
       range: z
         .object({
-          lowPercent: decimal.meta({ description: 'The lower edge, in percent from the pool price: -5 is 5% below.' }),
-          highPercent: decimal.meta({ description: 'The upper edge, in percent from the pool price: 5 is 5% above.' }),
+          lowPercent: decimal.meta({
+            description:
+              'The lower edge, in percent from the pool price: -5 is 5% below; must exceed -100 and be less than highPercent.',
+          }),
+          highPercent: decimal.meta({
+            description:
+              'The upper edge, in percent from the pool price: 5 is 5% above; must be greater than lowPercent.',
+          }),
         })
         .refine(
           ({ lowPercent, highPercent }) => {
+            if (!decimal.safeParse(lowPercent).success || !decimal.safeParse(highPercent).success) return true;
             const low = parseRatio(lowPercent);
             return compareRatios(low, parseRatio('-100')) > 0 && compareRatios(low, parseRatio(highPercent)) < 0;
           },
@@ -225,7 +232,8 @@ export const operationRequestSchema = /* @__PURE__ */ z
         )
         .meta({
           description:
-            'The new range around the pool price the server builds at, so a price that moves before confirm moves the range with it.',
+            'The new range around the pool price the server builds at, so a price that moves before confirm moves the range with it. ' +
+            'lowPercent must exceed -100 and be less than highPercent.',
         }),
       strategy,
       weights: weights.optional(),

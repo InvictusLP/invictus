@@ -117,7 +117,7 @@ describe('signing', () => {
   };
 
   it('takes a rebalance range around the pool price, its lower edge above -100% and below the upper', () => {
-    const rebalance = (lowPercent: string, highPercent: string) =>
+    const rebalance = (lowPercent: unknown, highPercent: unknown) =>
       operationRequestSchema.safeParse({
         kind: 'rebalance',
         positionId: 'p-1',
@@ -125,10 +125,33 @@ describe('signing', () => {
         strategy: 'spot',
         slippage: 'auto',
         speed: 'standard',
-      }).success;
-    expect(rebalance('-5', '5')).toBe(true);
-    expect(rebalance('-100', '5')).toBe(false);
-    expect(rebalance('5', '5')).toBe(false);
+      });
+    for (const [low, high] of [
+      ['-5', '5'],
+      ['-99.999999999999999999', '-99.999999999999999998'],
+      ['0', '5'],
+      ['9007199254740992', '9007199254740993'],
+    ])
+      expect(rebalance(low, high).success).toBe(true);
+    for (const [low, high] of [
+      ['-100', '5'],
+      ['-101', '5'],
+      ['5', '5'],
+      ['5', '-5'],
+    ])
+      expect(rebalance(low, high).success).toBe(false);
+
+    for (const invalid of ['', 'bad', '1e2', 'NaN', 'Infinity', '5\n', '1'.repeat(81), '1'.repeat(1025), 5, null]) {
+      for (const [low, high, field] of [
+        [invalid, '5', 'lowPercent'],
+        ['-5', invalid, 'highPercent'],
+        [invalid, invalid, 'lowPercent'],
+      ] as const) {
+        const result = rebalance(low, high);
+        expect(result.success).toBe(false);
+        expect(result.error?.issues).toContainEqual(expect.objectContaining({ path: ['range', field] }));
+      }
+    }
   });
 
   it('pays claimed fees in the asset asked for, and starts a pool at a price in its quote token', () => {
