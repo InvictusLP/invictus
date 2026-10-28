@@ -4,11 +4,60 @@ import { describe, expect, it } from 'vitest';
 import { buildOpenApi } from './openapi.ts';
 import { operations } from './registry.ts';
 
+type Schema = {
+  $ref?: string;
+  description?: string;
+  type?: string | string[];
+  enum?: unknown[];
+  const?: unknown;
+  properties?: Record<string, Schema>;
+  items?: Schema | boolean;
+  additionalProperties?: Schema | boolean;
+  anyOf?: Schema[];
+  oneOf?: Schema[];
+  allOf?: Schema[];
+};
+type Operation = {
+  operationId: string;
+  summary?: string;
+  description?: string;
+  tags?: string[];
+  parameters: { name: string; description?: string }[];
+  requestBody?: { content: Record<string, { schema: Schema }> };
+  responses: Record<string, unknown>;
+};
 const document = buildOpenApi() as {
   openapi: string;
-  paths: Record<string, Record<string, { operationId: string; responses: Record<string, unknown> }>>;
-  components: { schemas: Record<string, unknown> };
+  tags: { name: string; description?: string }[];
+  paths: Record<string, Record<string, Operation>>;
+  components: { schemas: Record<string, Schema> };
 };
+const allOperations = Object.values(document.paths).flatMap((methods) => Object.values(methods));
+
+/** Every object in `value`, following named references when schemas are supplied, with the path that leads to it. */
+function objects(value: unknown, schemas: Record<string, Schema> = {}) {
+  const found: [string, Record<string, unknown>][] = [];
+  const visited = new Set<object>();
+  function visit(value: unknown, path = '') {
+    if (!value || typeof value !== 'object' || visited.has(value)) return;
+    visited.add(value);
+    if (Array.isArray(value)) for (const [i, item] of value.entries()) visit(item, `${path}[${i}]`);
+    else {
+      const node = value as Record<string, unknown>;
+      found.push([path, node]);
+      if (typeof node.$ref === 'string') visit(schemas[node.$ref.split('/').pop() ?? ''], path);
+      for (const [key, item] of Object.entries(node)) visit(item, `${path}.${key}`);
+    }
+    // Only ancestors are visited: a shared schema must still be checked at each request field path.
+    visited.delete(value);
+  }
+  visit(value);
+  return found;
+}
+/** A property is described on itself, or by the named schema it refers to. */
+const described = (schema: Schema) =>
+  Boolean(schema.description) ||
+  Boolean(schema.$ref && document.components.schemas[schema.$ref.split('/').pop() ?? '']?.description);
 
 function references(value: unknown, found: string[] = []): string[] {
   if (Array.isArray(value)) for (const item of value) references(item, found);
@@ -20,7 +69,100 @@ function references(value: unknown, found: string[] = []): string[] {
   return found;
 }
 
+/** Inspect schema positions, excluding metadata and property-name dictionaries. */
+function untypedSchemas(root: Schema, schemas: Record<string, Schema> = {}) {
+  const found: string[] = [];
+  const visited = new Set<Schema>();
+  function visit(schema: Schema | boolean, path = '') {
+    if (schema === false) return;
+    if (schema === true) {
+      found.push(path);
+      return;
+    }
+    if (visited.has(schema)) return;
+    visited.add(schema);
+    if (
+      !schema.$ref &&
+      !schema.type &&
+      !schema.enum &&
+      schema.const === undefined &&
+      !schema.anyOf &&
+      !schema.oneOf &&
+      !schema.allOf
+    )
+      found.push(path);
+    if (schema.$ref) {
+      const target = schemas[schema.$ref.split('/').pop() ?? ''];
+      if (target) visit(target, path);
+    }
+    for (const [name, property] of Object.entries(schema.properties ?? {}))
+      visit(property, `${path}.properties.${name}`);
+    for (const key of ['items', 'additionalProperties'] as const)
+      if (schema[key] !== undefined) visit(schema[key], `${path}.${key}`);
+    for (const key of ['anyOf', 'oneOf', 'allOf'] as const)
+      for (const [i, branch] of (schema[key] ?? []).entries()) visit(branch, `${path}.${key}[${i}]`);
+    visited.delete(schema);
+  }
+  visit(root);
+  return found;
+}
+
 describe('OpenAPI document', () => {
+  it('detects untyped signing values through properties, records, arrays and referenced alternatives', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        amount: { description: 'An unconstrained value.' },
+        record: { type: 'object', additionalProperties: {} },
+        array: { type: 'array', items: true },
+        nested: { anyOf: [{ $ref: '#/components/schemas/Nested' }, { type: 'integer' }] },
+      },
+    };
+    expect(untypedSchemas(schema, { Nested: { type: 'array', items: {} } })).toEqual([
+      '.properties.amount',
+      '.properties.record.additionalProperties',
+      '.properties.array.items',
+      '.properties.nested.anyOf[0].items',
+    ]);
+  });
+
+  it('visits nested request references at every field path, including arrays and alternatives', () => {
+    const nested = { properties: { missing: { type: 'string' } } };
+    const schemas = {
+      Request: {
+        properties: {
+          first: { $ref: '#/components/schemas/Items' },
+          second: { $ref: '#/components/schemas/Items' },
+        },
+      },
+      Items: { type: 'array', items: { anyOf: [{ $ref: '#/components/schemas/Nested' }] } },
+      Nested: nested,
+    };
+    const paths = objects({ $ref: '#/components/schemas/Request' }, schemas)
+      .filter(([, node]) => node === nested)
+      .map(([path]) => path);
+    expect(paths).toEqual(['.properties.first.items.anyOf[0]', '.properties.second.items.anyOf[0]']);
+  });
+
+  it('stops at reference cycles while still visiting the remaining request fields', () => {
+    const schemas = {
+      Request: {
+        properties: {
+          self: { $ref: '#/components/schemas/Request' },
+          child: { $ref: '#/components/schemas/Child' },
+          missing: { type: 'string' },
+        },
+      },
+      Child: { properties: { parent: { $ref: '#/components/schemas/Request' }, missing: { type: 'string' } } },
+    };
+    const fields = objects({ $ref: '#/components/schemas/Request' }, schemas).flatMap(([path, node]) =>
+      Object.keys((node as Schema).properties ?? {})
+        .filter((name) => name === 'missing')
+        .map((name) => `${path}.${name}`),
+    );
+    expect(fields).toEqual(['.missing', '.properties.child.missing']);
+  });
+
   it('validates as OpenAPI 3.1', async () => {
     const validator = new Validator();
     const result = await validator.validate(structuredClone(document));
@@ -44,6 +186,42 @@ describe('OpenAPI document', () => {
     );
     for (const operation of found)
       expect(Object.keys(operation.responses).some((status) => status.startsWith('2'))).toBe(true);
+  });
+
+  // What an agent needs to choose and call an operation without reading the code (agent-ready). Response fields
+  // whose name says what they are may go without a description; everything a caller sends may not.
+  it('describes every operation, tag, parameter, named schema and request field', () => {
+    for (const { operationId, summary, description, tags } of allOperations) {
+      expect(summary, operationId).toBeTruthy();
+      expect(description, operationId).toBeTruthy();
+      expect(tags, operationId).toHaveLength(1);
+    }
+    expect(document.tags.filter((tag) => !tag.description)).toEqual([]);
+    const parameters = allOperations.flatMap(({ operationId, parameters }) =>
+      parameters.filter((parameter) => !parameter.description).map(({ name }) => `${operationId}?${name}`),
+    );
+    expect(parameters).toEqual([]);
+    const schemas = Object.entries(document.components.schemas).filter(([, schema]) => !schema.description);
+    expect(schemas.map(([name]) => name)).toEqual([]);
+    const fields = allOperations.flatMap(({ operationId, requestBody }) => {
+      const body = requestBody?.content['application/json']?.schema;
+      return objects(body, document.components.schemas).flatMap(([path, node]) =>
+        Object.entries((node as Schema).properties ?? {})
+          .filter(([, property]) => !described(property))
+          .map(([name]) => `${operationId}${path}.${name}`),
+      );
+    });
+    expect(fields).toEqual([]);
+  });
+
+  it('carries no binary float: a fractional figure is decimal text (IEEE 754 is never on the wire)', () => {
+    const floats = objects(document)
+      .filter(([, node]) => node.type === 'number' || (Array.isArray(node.type) && node.type.includes('number')))
+      .filter(([, node]) => !(Array.isArray(node.enum) && node.enum.every(Number.isInteger)))
+      .filter(([, node]) => !Number.isInteger(node.const))
+      .map(([path]) => path);
+    expect(floats).toEqual([]);
+    expect(untypedSchemas(document.components.schemas.ToSign ?? {}, document.components.schemas)).toEqual([]);
   });
 
   it('is the committed openapi.json', async () => {
