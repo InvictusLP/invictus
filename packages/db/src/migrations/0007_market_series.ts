@@ -108,7 +108,7 @@ CREATE TABLE market.candles_htf (                               -- indexer, work
 
 CREATE TABLE market.candle_coverage (                           -- a bucket inside without a row had no trade
   pool_id    bigint REFERENCES market.pools,
-  resolution text,
+  resolution text CHECK (resolution IN ('1m', '5m', '15m', '30m', '1h', '1d')),
   starts_at  timestamptz,
   ends_at    timestamptz NOT NULL,
   basis      text NOT NULL CHECK (basis IN ('swap', 'provider')),

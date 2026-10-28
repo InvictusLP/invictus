@@ -157,7 +157,6 @@ CREATE TABLE dex.deployments (                                  -- migrate (ADR-
   status          text NOT NULL DEFAULT 'documented'
                     CHECK (status IN ('documented', 'code_checked', 'identity_checked', 'served', 'retired')),
   UNIQUE (chain_no, variant_id, slug),
-  UNIQUE (deployment_id, chain_no),                           -- target of position events' same-chain FK
   UNIQUE (deployment_id, chain_no, variant_id),               -- target of pools' composite FK
   UNIQUE (deployment_id, vm),
   FOREIGN KEY (chain_no, vm) REFERENCES network.chains (chain_no, vm),

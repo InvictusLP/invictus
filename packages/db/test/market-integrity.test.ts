@@ -28,10 +28,30 @@ describe.skipIf(!url)('market integrity', () => {
     const pool = new pg.Pool({ connectionString: testUrl.toString(), max: 1 });
     db = new Kysely<unknown>({ dialect: new PostgresDialect({ pool }) });
     const migrator = createMigrator(db);
-    for (const target of [undefined, NO_MIGRATIONS, undefined]) {
+    // Simulate a database that already applied the shipped foundation, without the new FK targets.
+    const foundation = await migrator.migrateTo('0004_asset');
+    if (foundation.error) throw foundation.error;
+    expect(foundation.results).toHaveLength(4);
+    const keys = await pool.query(`
+      SELECT conname FROM pg_constraint WHERE
+        (conrelid = 'dex.deployments'::regclass AND
+          pg_get_constraintdef(oid) = 'UNIQUE (deployment_id, chain_no)') OR
+        (conrelid = 'dex.hooks'::regclass AND
+          pg_get_constraintdef(oid) = 'UNIQUE (hook_id, deployment_id)')
+    `);
+    expect(keys.rows).toEqual([]);
+    const upgrade = await migrator.migrateToLatest();
+    if (upgrade.error) throw upgrade.error;
+    expect(upgrade.results?.map((r) => r.migrationName)).toEqual([
+      '0004_dex_relationship_keys',
+      '0005_market_pools',
+      '0006_market_positions',
+      '0007_market_series',
+    ]);
+    for (const target of [NO_MIGRATIONS, undefined]) {
       const result = target ? await migrator.migrateTo(target) : await migrator.migrateToLatest();
       if (result.error) throw result.error;
-      expect(result.results).toHaveLength(7);
+      expect(result.results).toHaveLength(8);
       expect(result.results?.every((r) => r.status === 'Success')).toBe(true);
     }
     client = await pool.connect();
@@ -48,6 +68,10 @@ describe.skipIf(!url)('market integrity', () => {
       INSERT INTO dex.deployments (chain_no, vm, variant_id, slug, official_source)
       VALUES (1, 'evm', 1, 'first', 'test'), (2, 'evm', 1, 'second', 'test'),
              (1, 'evm', 1, 'third', 'test');
+      INSERT INTO dex.hooks (deployment_id, address, permissions, returns_delta)
+      VALUES (1, decode(repeat('11', 20), 'hex'), 0, false),
+             (3, decode(repeat('22', 20), 'hex'), 0, false),
+             (2, decode(repeat('33', 20), 'hex'), 0, false);
       INSERT INTO asset.tokens (chain_no, vm, standard, address)
       VALUES (1, 'evm', 'erc20', decode(repeat('11', 20), 'hex')),
              (1, 'evm', 'erc20', decode(repeat('22', 20), 'hex'));
@@ -84,6 +108,40 @@ describe.skipIf(!url)('market integrity', () => {
     } finally {
       await admin?.end();
     }
+  });
+
+  it.each([null, 1])('accepts pool hook %s from its deployment or no hook', async (hook) => {
+    await expect(
+      client?.query('UPDATE market.pools SET hook_id = $1 WHERE pool_id = 1', [hook]),
+    ).resolves.toMatchObject({
+      rowCount: 1,
+    });
+  });
+  it.each([2, 3])('rejects pool hook %s from another deployment', async (hook) => {
+    await expect(client?.query('UPDATE market.pools SET hook_id = $1 WHERE pool_id = 1', [hook])).rejects.toMatchObject(
+      {
+        code: '23503',
+      },
+    );
+  });
+  it('rejects moving a referenced hook to another deployment', async () => {
+    await client?.query('UPDATE market.pools SET hook_id = 1 WHERE pool_id = 1');
+    await expect(client?.query('UPDATE dex.hooks SET deployment_id = 3 WHERE hook_id = 1')).rejects.toMatchObject({
+      code: '23503',
+    });
+  });
+
+  const insertCoverage = (resolution: string) =>
+    client?.query(
+      `INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis)
+       VALUES (1, $1, now(), now() + interval '1 hour', 'swap')`,
+      [resolution],
+    );
+  it.each(['1m', '5m', '15m', '30m', '1h', '1d'])('accepts candle coverage resolution %s', async (resolution) => {
+    await expect(insertCoverage(resolution)).resolves.toMatchObject({ rowCount: 1 });
+  });
+  it.each(['1s', '4h', '1w', 'invalid', ''])('rejects candle coverage resolution %s', async (resolution) => {
+    await expect(insertCoverage(resolution)).rejects.toMatchObject({ code: '23514' });
   });
 
   const insertPosition = (lower: number | null, upper: number | null, incentive: number | null = null) =>

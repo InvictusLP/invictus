@@ -68,7 +68,7 @@ CREATE TABLE market.pools (                                     -- indexer, from
   fee_ppb         types.ppb,                                  -- fixed fee, or the base; the current one is in pool_state
   tick_spacing    integer CHECK (tick_spacing > 0),
   bin_step        integer CHECK (bin_step > 0),               -- basis points
-  hook_id         bigint REFERENCES dex.hooks,
+  hook_id         bigint,
   params          types.doc NOT NULL DEFAULT '{}',            -- per variant: stable curve, fee split, fee scheduler
   created_block   bigint,
   created_on_chain_at timestamptz,                            -- pool age (FR-002)
@@ -83,6 +83,7 @@ CREATE TABLE market.pools (                                     -- indexer, from
   UNIQUE (pool_id, chain_no, deployment_id),                  -- target of position events' composite FK
   UNIQUE (pool_id, chain_no, variant_id),                     -- target of positions' composite FK
   FOREIGN KEY (deployment_id, chain_no, variant_id) REFERENCES dex.deployments (deployment_id, chain_no, variant_id),
+  FOREIGN KEY (hook_id, deployment_id) REFERENCES dex.hooks (hook_id, deployment_id),
   FOREIGN KEY (variant_id, family, pool_model) REFERENCES dex.variants (variant_id, family, pool_model),
   FOREIGN KEY (token0_id, chain_no) REFERENCES asset.tokens (token_id, chain_no),
   FOREIGN KEY (token1_id, chain_no) REFERENCES asset.tokens (token_id, chain_no),
