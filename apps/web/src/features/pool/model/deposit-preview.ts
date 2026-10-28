@@ -2,12 +2,13 @@ import type { Measured } from '@invictus/contracts';
 import type { ActionSpec } from '@/features/actions';
 import type { PoolDetail, PoolPathIdentity, ZapQuote } from '@/internal/schemas/public';
 import { formatPrice } from '@/lib/format';
-import { isExact, shownNumber, shownValue } from '@/lib/measured';
+import { isExact, shownValue } from '@/lib/measured';
 import type { Preferences } from '@/lib/preference-values';
 import { tokenAmountText, tokensText } from '@/lib/units';
 import { cents } from '../components/quote-view.tsx';
 import { type PriceRange, priceText } from './deposit.ts';
 import { poolSubject } from './listed.ts';
+import { sumOf } from './prices.ts';
 
 /**
  * Why a quote's price impact stops it, in words, or null. An impact that is not exact blocks it whatever the settings
@@ -46,8 +47,7 @@ export function depositPreview(
   const pair = `${pool.base.symbol} / ${pool.quote.symbol}`;
   const chain = pool.identity.chain;
   const { deposit, fees, swap } = current;
-  const network = shownNumber(fees.networkUsd);
-  const platform = shownNumber(fees.platformOpenUsd);
+  const opening = sumOf([shownValue(fees.networkUsd), shownValue(fees.platformOpenUsd)]);
   const saved = swap ? shownValue(swap.savedUsd) : null;
   return {
     title: `Create a position in ${pair}`,
@@ -81,7 +81,7 @@ export function depositPreview(
         : []),
       {
         label: 'Cost to open',
-        value: network === null || platform === null ? 'Unknown' : cents(String(network + platform)),
+        value: opening === null ? 'Unknown' : cents(opening),
       },
     ],
     blocked: () => depositBlocked(current, preferences),

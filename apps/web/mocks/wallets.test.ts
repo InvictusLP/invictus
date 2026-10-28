@@ -49,15 +49,19 @@ describe('the mock wallets, as the API keeps them', () => {
     expect(problemSchema.safeParse(answer.body).success).toBe(true);
   });
 
-  it('renames and removes a wallet by its reference', () => {
-    const runtime = start();
-    const [first] = list(runtime).wallets;
-    if (!first) throw new Error('the mock has no wallet');
-    const path = `/v1/me/wallets/${first.id}`;
-    const renamed = runtime.request(path, { method: 'PATCH', body: { name: 'Savings' } });
-    expect(accountWalletSchema.parse(renamed.body).name).toBe('Savings');
-    expect(runtime.request(path, { method: 'DELETE' }).status).toBe(204);
-    expect(list(runtime).wallets.map((wallet) => wallet.id)).not.toContain(first.id);
-    expect(runtime.request(path, { method: 'DELETE' }).status).toBe(404);
+  it.each([':', '%3A', '%3a'])('renames and removes wallets with %s separating family and address', (separator) => {
+    for (const family of ['evm', 'solana']) {
+      const runtime = start();
+      const first = list(runtime).wallets.find((wallet) => wallet.family === family);
+      if (!first) throw new Error('the mock has no wallet');
+      const path = `/v1/me/wallets/${first.id.replace(':', separator)}`;
+      const renamed = runtime.request(path, { method: 'PATCH', body: { name: 'Savings' } });
+      expect(renamed.status).toBe(200);
+      expect(accountWalletSchema.parse(renamed.body).id).toBe(first.id);
+      expect(accountWalletSchema.parse(renamed.body).name).toBe('Savings');
+      expect(runtime.request(path, { method: 'DELETE' }).status).toBe(204);
+      expect(list(runtime).wallets.map((wallet) => wallet.id)).not.toContain(first.id);
+      expect(runtime.request(path, { method: 'DELETE' }).status).toBe(404);
+    }
   });
 });
