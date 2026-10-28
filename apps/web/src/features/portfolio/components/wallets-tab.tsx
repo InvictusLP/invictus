@@ -694,7 +694,7 @@ function Wallets({ data }: { data: WalletList }) {
         kind: 'embedded',
         family,
         address: family === 'evm' ? `0x${filler.repeat(20)}` : solanaAddress(wallets.length),
-        valueUsd: { status: 'ok', value: '0.00', observedAt: data.asOf },
+        valueUsd: { status: 'exact', value: '0.00', observedAt: data.asOf },
         percent: '0.00',
         holdings: [],
         added: true,

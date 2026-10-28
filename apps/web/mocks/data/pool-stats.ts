@@ -24,7 +24,7 @@ const tradingIn = (pool: PoolDefinition, from: number, now: number) => {
   let value = 0;
   let net = 0;
   for (const swap of sample) {
-    const usd = swap.valueUsd.status === 'ok' ? Number(swap.valueUsd.value) : 0;
+    const usd = swap.valueUsd.status === 'exact' ? Number(swap.valueUsd.value) : 0;
     value += usd;
     if (swap.side === 'buy') buys += 1;
     net += swap.side === 'buy' ? usd : -usd;
@@ -34,13 +34,14 @@ const tradingIn = (pool: PoolDefinition, from: number, now: number) => {
 
 /** The pool's trading and its providers at `now`. */
 export const poolStats = (pool: PoolDefinition, now: number, traits: PoolTraits): PoolStats => {
-  const ok = <T>(value: T) => ({ status: 'ok' as const, value, observedAt: now });
+  const ok = <T>(value: T) => ({ status: 'exact' as const, value, observedAt: now });
   const row = snapshot(pool, now, '1d');
   const windows = STATS_WINDOWS.map((window) => ({ window, ...tradingIn(pool, now - SPAN[window], now) }));
   // The swaps of the mock are worth more than its list says a day trades; the windows are scaled to the list's day,
   // so the 24h of this tab and the volume of the list are one figure.
   const day = windows[windows.length - 1];
-  const factor = row.volumeUsd.status === 'ok' && day && day.value > 0 ? Number(row.volumeUsd.value) / day.value : null;
+  const factor =
+    row.volumeUsd.status === 'exact' && day && day.value > 0 ? Number(row.volumeUsd.value) / day.value : null;
   const priceNow = Number(usdPriceAt(pool, lastTrade(pool, now)));
 
   // The hourly returns of the last day, for the spread of the price.
@@ -59,7 +60,7 @@ export const poolStats = (pool: PoolDefinition, now: number, traits: PoolTraits)
   const center = Number(depth.price);
   const active =
     depth.grid === 'none'
-      ? row.tvlUsd.status === 'ok' && !traits.drained
+      ? row.tvlUsd.status === 'exact' && !traits.drained
         ? Number(row.tvlUsd.value)
         : null
       : depth.bins

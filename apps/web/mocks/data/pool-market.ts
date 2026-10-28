@@ -159,7 +159,7 @@ export const swapAt = (pool: PoolDefinition, time: number): Swap => {
     price: poolPriceAt(pool, time),
     base: fixed(base, base < 1 ? 8 : 4),
     quote: fixed(valueUsd / Number(quoteUsd(pool)), 6),
-    valueUsd: { status: 'ok', value: write(valueCents, 2), observedAt: time },
+    valueUsd: { status: 'exact', value: write(valueCents, 2), observedAt: time },
     trader: pool.identity.chain.startsWith('solana:')
       ? null
       : `0x${Array.from({ length: 40 }, () => '0123456789abcdef'[random.int(0, 15)]).join('')}`,
@@ -185,7 +185,7 @@ const activityAt = (pool: PoolDefinition, time: number): Swap => {
   const swap = swapAt(pool, time);
   const slot = Math.floor(time / pool.tradeEvery) % 6;
   if (slot !== 2 && slot !== 5) return swap;
-  const valueUsd = swap.valueUsd.status === 'ok' ? Number(swap.valueUsd.value) : 0;
+  const valueUsd = swap.valueUsd.status === 'exact' ? Number(swap.valueUsd.value) : 0;
   const base = valueUsd / 2 / Number(usdPriceAt(pool, time));
   return {
     ...swap,
@@ -228,8 +228,8 @@ export const liveSnapshot = (
     revision,
     asOf: now,
     state: {
-      price: { status: 'ok', value: poolPriceAt(pool, traded), observedAt: now },
-      priceUsd: { status: 'ok', value: usdPriceAt(pool, traded), observedAt: now },
+      price: { status: 'exact', value: poolPriceAt(pool, traded), observedAt: now },
+      priceUsd: { status: 'exact', value: usdPriceAt(pool, traded), observedAt: now },
       interval,
       candle: candleAt(pool, interval, Math.floor(now / span) * span, now, traits, startedAt),
       swaps: swapsBetween(pool, -1, now),
@@ -320,7 +320,7 @@ const securityOf = (pool: PoolDefinition, now: number, index: number): PoolDetai
       ];
   const tax = (most: number) => (solana ? null : fixed(risky ? random.next() * most : 0, 1));
   return {
-    status: 'ok',
+    status: 'exact',
     value: {
       source: 'goplus',
       checks,
@@ -346,7 +346,7 @@ export const poolDetail = (
   const traded = lastTrade(pool, now);
   const halfUsd = Number(pool.tvlCents) / 200;
   const priceUsd = Number(usdPriceAt(pool, traded));
-  const ok = (value: string) => ({ status: 'ok' as const, value, observedAt: now });
+  const ok = (value: string) => ({ status: 'exact' as const, value, observedAt: now });
   const drained = traits.drained;
   return {
     pool: drained ? { ...row, tvlUsd: ok('0') } : row,
@@ -491,15 +491,15 @@ export const poolAnalytics = (pool: PoolDefinition, now: number): PoolAnalytics 
     const row = snapshot(pool, day + 86_399, '1d');
     return {
       day,
-      fees: row.feesUsd.status === 'ok' ? row.feesUsd.value : null,
-      volume: row.volumeUsd.status === 'ok' ? row.volumeUsd.value : null,
+      fees: row.feesUsd.status === 'exact' ? row.feesUsd.value : null,
+      volume: row.volumeUsd.status === 'exact' ? row.volumeUsd.value : null,
     };
   });
   const row = snapshot(pool, now, '1d');
   const ratio =
-    row.volumeUsd.status === 'ok' && row.tvlUsd.status === 'ok' && Number(row.tvlUsd.value) > 0
+    row.volumeUsd.status === 'exact' && row.tvlUsd.status === 'exact' && Number(row.tvlUsd.value) > 0
       ? {
-          status: 'ok' as const,
+          status: 'exact' as const,
           value: fixed(Number(row.volumeUsd.value) / Number(row.tvlUsd.value), 4),
           observedAt: now,
         }
@@ -534,7 +534,7 @@ export const rangeEstimate = (
   }
   const share = samples ? inside / samples : 0;
   const row = snapshot(pool, now, '1d');
-  const ok = (value: string) => ({ status: 'ok' as const, value, observedAt: now });
+  const ok = (value: string) => ({ status: 'exact' as const, value, observedAt: now });
   const width = highUnits / Math.max(lowUnits, 1e-30);
   const concentration = Math.min(40, 1 / Math.max(0.02, Math.log(width)));
   const start = Number(poolPriceAt(pool, from));
@@ -548,7 +548,7 @@ export const rangeEstimate = (
       ? ok(fixed(share * 100, 2))
       : { status: 'unavailable', reason: 'The pool has no history yet.' },
     feeAprPercent:
-      row.feeAprPercent.status === 'ok'
+      row.feeAprPercent.status === 'exact'
         ? ok(fixed(Number(row.feeAprPercent.value) * share * concentration, 2))
         : { status: 'unavailable', reason: 'The fees of the pool are not measured.' },
     // A concentrated range loses against holding when the price moves: about the square of the move, scaled by it.

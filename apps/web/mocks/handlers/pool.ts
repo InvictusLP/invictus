@@ -151,7 +151,7 @@ export const poolRequest = (
         const registry = registryOf(market, pool.identity.chain, now);
         const [paid, received] = [registryToken(registry, pay, market), registryToken(registry, receive, market)];
         if (!paid || !received) return error(400, 'bad_request', 'A token of the swap is not on the registry.');
-        const usd = (token: typeof paid) => (token.priceUsd.status === 'ok' ? Number(token.priceUsd.value) : 0);
+        const usd = (token: typeof paid) => (token.priceUsd.status === 'exact' ? Number(token.priceUsd.value) : 0);
         pair = {
           pay: { symbol: paid.symbol, usd: usd(paid) },
           receive: { symbol: received.symbol, usd: usd(received) },

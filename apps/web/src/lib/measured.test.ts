@@ -1,16 +1,13 @@
+import type { Measured } from '@invictus/contracts';
 import { describe, expect, it } from 'vitest';
-import { type AnyMeasured, exactValue, shownNumber, shownValue } from './measured.ts';
+import { exactValue, shownNumber, shownValue } from './measured.ts';
 
 const at = 1_792_108_800;
 
 describe('measured values', () => {
-  it('reads an exact value as exact and shown, in either shape', () => {
-    for (const measured of [
-      { status: 'exact', value: '5', observedAt: at },
-      { status: 'ok', value: '5', observedAt: at },
-    ] as const) {
-      expect([exactValue(measured), shownValue(measured)]).toEqual(['5', '5']);
-    }
+  it('reads an exact value as exact and shown', () => {
+    const measured: Measured<string> = { status: 'exact', value: '5', observedAt: at };
+    expect([exactValue(measured), shownValue(measured)]).toEqual(['5', '5']);
   });
 
   it('shows a stale or provisional value but never calls it exact', () => {
@@ -22,8 +19,8 @@ describe('measured values', () => {
     expect([exactValue(provisional), shownValue(provisional)]).toEqual([null, '5']);
   });
 
-  it('has no value to show when it is disputed, unavailable or unknown, so nothing reads as zero', () => {
-    const disputed: AnyMeasured<string> = {
+  it('has no value to show when it is disputed or unavailable, so nothing reads as zero', () => {
+    const disputed: Measured<string> = {
       status: 'disputed',
       values: [
         { value: '5', source: 'a' },
@@ -31,11 +28,7 @@ describe('measured values', () => {
       ],
       observedAt: at,
     };
-    const missing: AnyMeasured<string>[] = [
-      disputed,
-      { status: 'unavailable', reason: 'not read' },
-      { status: 'unknown' },
-    ];
+    const missing: Measured<string>[] = [disputed, { status: 'unavailable', reason: 'not read' }];
     for (const measured of missing) {
       expect([exactValue(measured), shownValue(measured)]).toEqual([null, null]);
     }

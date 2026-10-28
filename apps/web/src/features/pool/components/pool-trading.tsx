@@ -49,7 +49,7 @@ const ratioOf = (top: Measured<string>, bottom: Measured<string>, observedAt: nu
   if (!hasValue(top)) return top;
   if (!hasValue(bottom)) return bottom;
   if (Number(bottom.value) <= 0) return { status: 'unavailable', reason: 'No liquidity sits near the price.' };
-  return { status: 'ok', value: String(Number(top.value) / Number(bottom.value)), observedAt };
+  return { status: 'exact', value: String(Number(top.value) / Number(bottom.value)), observedAt };
 };
 
 /** A figure of the security feed as a measured value: unknown where the feed or the figure is missing. */

@@ -54,7 +54,7 @@ export const worthOf = (holdings: readonly Pick<Holding, 'valueUsd'>[], asOf: nu
     if (!hasValue(holding.valueUsd)) return { status: 'unavailable', reason: 'A token of these wallets has no price.' };
     values.push(holding.valueUsd.value);
   }
-  return { status: 'ok', value: sumDecimals(values), observedAt: asOf };
+  return { status: 'exact', value: sumDecimals(values), observedAt: asOf };
 };
 
 /**
