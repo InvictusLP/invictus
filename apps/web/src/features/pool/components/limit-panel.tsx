@@ -1,5 +1,6 @@
 'use client';
 
+import { addRatios, createRatio, formatRatio } from '@invictus/core';
 import { LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -8,10 +9,12 @@ import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/
 import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice, formatTokenAmount, formatUsd } from '@/lib/format';
+import { shownNumber } from '@/lib/measured';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { useBalances } from '../hooks/use-balances';
 import { amountText } from '../model/deposit';
+import { limitAmounts } from '../model/limit';
 import { poolKeyOf } from '../model/listed';
 import { AmountRow, CHIP, decimalText, FIELD, FIELD_INPUT, FieldFoot, FieldHead, TokenBadge } from './deposit-fields';
 
@@ -30,8 +33,6 @@ const CHIPS = [25, 50, 75, 100] as const;
 /** How far from now the quick targets sit: below for a buy, above for a sell. */
 const STEPS = [5, 10, 25] as const;
 
-const measuredNumber = (value: { status: string; value?: string }) =>
-  value.status === 'ok' || value.status === 'stale' ? Number(value.value) : null;
 /** A target as an exact decimal: four significant figures for a price, whole dollars for a market cap. */
 const targetText = (value: number, target: Target) =>
   target === 'market-cap'
@@ -70,31 +71,25 @@ export function LimitPanel({
   const [at, setAt] = useState('');
   const [review, setReview] = useState<ActionSpec | null>(null);
 
-  const priceUsd = measuredNumber(pool.priceUsd);
-  const marketCap = measuredNumber(pool.marketCapUsd);
-  const quoteUsd = measuredNumber(detail.quotePriceUsd);
-  const now = target === 'price' ? priceUsd : marketCap;
+  const now = shownNumber(target === 'price' ? pool.priceUsd : pool.marketCapUsd);
   const pays = side === 'buy' ? pool.quote : pool.base;
   const gets = side === 'buy' ? pool.base : pool.quote;
   const held = balances.of(pays.symbol);
   const typed = Number(amount);
   const goal = DECIMAL.test(at) ? Number(at) : 0;
-  // The base token's price when the order fills: the target, or the price the target market cap means.
-  const fillPrice =
-    goal > 0 && priceUsd !== null
-      ? target === 'price'
-        ? goal
-        : marketCap
-          ? (goal / marketCap) * priceUsd
-          : null
-      : null;
-  const payUsd = side === 'buy' ? quoteUsd : fillPrice;
-  const receives =
-    typed > 0 && fillPrice !== null && quoteUsd !== null
-      ? side === 'buy'
-        ? (typed * quoteUsd) / fillPrice
-        : (typed * fillPrice) / quoteUsd
-      : null;
+  const amounts = limitAmounts({
+    side,
+    target,
+    amount,
+    at,
+    priceUsd: pool.priceUsd,
+    marketCap: pool.marketCapUsd,
+    quoteUsd: detail.quotePriceUsd,
+  });
+  // The estimates are cut to 36 decimal places only for display. The operation's value rounds to the nearest cent.
+  const fillPrice = amounts ? formatRatio(amounts.fillPrice, 36, 'toward-zero') : null;
+  const receives = amounts ? formatRatio(amounts.receives, 36, 'toward-zero') : null;
+  const valueUsd = amounts ? formatRatio(addRatios(amounts.valueUsd, createRatio(1n, 200n)), 2, 'floor') : null;
   const away = goal > 0 && now ? ((goal - now) / now) * 100 : null;
   // A buy above the price, or a sell below it, would fill at once: that is a swap, not an order.
   const wrongSide = away !== null && (side === 'buy' ? away >= 0 : away <= 0);
@@ -106,10 +101,10 @@ export function LimitPanel({
       : (formatUsd(String(Math.round(value))) ?? '—');
 
   const send = () => {
-    if (receives === null || fillPrice === null) return;
+    if (receives === null || fillPrice === null || valueUsd === null || wrongSide || short) return;
     const verb = side === 'buy' ? 'Buy' : 'Sell';
-    const paid = `${formatTokenAmount(amountText(typed)) ?? amount} ${pays.symbol}`;
-    const got = `${formatTokenAmount(amountText(receives)) ?? receives} ${gets.symbol}`;
+    const paid = `${formatTokenAmount(amount) ?? amount} ${pays.symbol}`;
+    const got = `${formatTokenAmount(receives) ?? receives} ${gets.symbol}`;
     const where = `${word} ${show(goal)}`;
     const spec: ActionSpec = {
       title: `Limit ${side} ${pool.base.symbol}`,
@@ -130,8 +125,8 @@ export function LimitPanel({
         subjects: [poolKeyOf(identity)],
         chain: pool.identity.chain,
         detail: {
-          amounts: [{ symbol: pays.symbol, amount: amountText(typed) }],
-          valueUsd: payUsd !== null ? (typed * payUsd).toFixed(2) : null,
+          amounts: [{ symbol: pays.symbol, amount }],
+          valueUsd,
           order: { side, target, atUsd: at },
         },
       }),
@@ -160,7 +155,9 @@ export function LimitPanel({
                       run: () => {},
                       disabled: true,
                     }
-                  : { label: `Place limit ${side}`, run: send, disabled: false };
+                  : amounts === null
+                    ? { label: 'Exact prices are not available', run: () => {}, disabled: true }
+                    : { label: `Place limit ${side}`, run: send, disabled: false };
 
   const pick = (next: Side) => {
     setSide(next);
@@ -244,7 +241,7 @@ export function LimitPanel({
           value={amount}
           onChange={setAmount}
           balance={held?.amount ?? null}
-          worth={typed > 0 && payUsd !== null ? typed * payUsd : null}
+          worth={valueUsd !== null ? Number(valueUsd) : null}
           error={short ? `Not enough ${pays.symbol}` : null}
           chips={balances.status === 'ready' && (held?.amount ?? 0) > 0 ? CHIPS : []}
           onChip={(percent) => held && setAmount(amountText((held.amount * percent) / 100))}
@@ -255,19 +252,19 @@ export function LimitPanel({
           <div className={FIELD}>
             <div className="flex items-center gap-3">
               <span
-                key={receives === null ? 'none' : receives.toPrecision(6)}
+                key={receives ?? 'none'}
                 className={cn(
                   'num flex h-9 min-w-0 flex-1 animate-roll-up items-center truncate font-semibold text-title',
                   receives === null ? 'text-fg-faint' : 'text-white',
                 )}
               >
-                {receives !== null ? (formatTokenAmount(amountText(receives)) ?? receives) : '0.0'}
+                {receives !== null ? (formatTokenAmount(receives) ?? receives) : '0.0'}
               </span>
               <TokenBadge token={gets} />
             </div>
             <FieldFoot>
               {fillPrice !== null
-                ? `At ${pool.base.symbol} $${formatPrice(targetText(fillPrice, 'price')) ?? fillPrice}, rests in Orders until then`
+                ? `At ${pool.base.symbol} $${formatPrice(fillPrice) ?? fillPrice}, rests in Orders until then`
                 : 'Rests in Orders until it fills'}
             </FieldFoot>
           </div>

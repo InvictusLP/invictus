@@ -13,6 +13,7 @@ import { useMoney } from '@/hooks';
 import type { AllocationSlice, PortfolioSummary } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatApr, formatResult, formatUsd } from '@/lib/format';
+import { isExact } from '@/lib/measured';
 import { type Period, usePortfolioSummary } from '../hooks/use-portfolio';
 import { Card, Figure, Figures, Meter, Region, ResultBar, ShareBar } from './card';
 import { ReadoutDay } from './chart';
@@ -40,7 +41,7 @@ function Top({ data }: { data: PortfolioSummary }) {
   const [claiming, setClaiming] = useState(false);
   const { mask } = useHidden();
   const { positions } = data.unclaimed;
-  const fees = data.unclaimedFeesUsd.status === 'ok' ? (formatUsd(data.unclaimedFeesUsd.value, money) ?? '') : '';
+  const fees = isExact(data.unclaimedFeesUsd) ? (formatUsd(data.unclaimedFeesUsd.value, money) ?? '') : '';
   const claim: ActionSpec = {
     title: 'Claim fees',
     fields: () => [],
@@ -55,8 +56,7 @@ function Top({ data }: { data: PortfolioSummary }) {
     operation: () => ({ kind: 'claim-fees', subjects: ['account:all-positions'], chain: null }),
   };
   const cells = useMemo(
-    () =>
-      data.heat.map(({ day, valueUsd }) => ({ day, value: valueUsd.status === 'ok' ? Number(valueUsd.value) : null })),
+    () => data.heat.map(({ day, valueUsd }) => ({ day, value: isExact(valueUsd) ? Number(valueUsd.value) : null })),
     [data.heat],
   );
   const gains = cells.filter((cell) => (cell.value ?? 0) > 0).length;
@@ -70,9 +70,7 @@ function Top({ data }: { data: PortfolioSummary }) {
           className="col-span-2 md:col-span-1"
           under={
             <>
-              {data.portfolioChangePercent.status === 'ok' ? (
-                <Change percent={data.portfolioChangePercent.value} />
-              ) : null}
+              {isExact(data.portfolioChangePercent) ? <Change percent={data.portfolioChangePercent.value} /> : null}
               <MeasuredResult value={data.portfolioTodayUsd} asOf={data.asOf} />
               <span className="text-fg-dim">24h</span>
             </>
@@ -82,7 +80,7 @@ function Top({ data }: { data: PortfolioSummary }) {
         </Figure>
         <Figure
           label="Total PnL"
-          under={data.totalReturnPercent.status === 'ok' ? <Change percent={data.totalReturnPercent.value} /> : null}
+          under={isExact(data.totalReturnPercent) ? <Change percent={data.totalReturnPercent.value} /> : null}
         >
           <MeasuredResult value={data.totalPnlUsd} asOf={data.asOf} />
         </Figure>
@@ -140,7 +138,7 @@ function Top({ data }: { data: PortfolioSummary }) {
                       <>
                         <ReadoutDay day={entry.day} />
                         <span className="num font-medium text-white">
-                          {entry.valueUsd.status !== 'ok'
+                          {!isExact(entry.valueUsd)
                             ? 'Not valued'
                             : Number(entry.valueUsd.value) === 0
                               ? 'No close'

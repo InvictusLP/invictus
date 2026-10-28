@@ -20,6 +20,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { ZapPreview } from '@/components/ui/zap-button';
 import { RangePresets } from '@/features/pool';
 import { cn } from '@/lib/cn';
+import { shownValue } from '@/lib/measured';
 import {
   CURRENCIES,
   DEADLINE_SECONDS,
@@ -736,7 +737,7 @@ function RpcChoice({ chainId, chainName, caip2 }: { chainId: ChainId; chainName:
   const measured = status.data?.chains.find((entry) => entry.chain === caip2)?.rpcs ?? [];
   const latencyOf = (id: string) => {
     const latency = measured.find((provider) => provider.id === id)?.latencyMs;
-    return latency && (latency.status === 'ok' || latency.status === 'stale') ? latency.value : null;
+    return shownValue(latency);
   };
   const open = choices.filter((choice) => !choice.soon);
   const stored = rpc[chainId];

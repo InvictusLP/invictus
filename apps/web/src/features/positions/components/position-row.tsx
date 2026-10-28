@@ -16,6 +16,7 @@ import { Money, Subject, useHidden } from '@/features/portfolio';
 import type { OpenPosition } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatAgePair, formatApr, formatFee, formatMoment, formatPrice, formatUsd } from '@/lib/format';
+import { exactValue, isExact } from '@/lib/measured';
 import { poolRoute } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { rangeText } from '../model/actions';
@@ -276,7 +277,7 @@ function Composition({ head, base, quote, baseShare, pool }: CompositionProps) {
 function Pool({ position }: { position: OpenPosition }) {
   const { pool } = position;
   const protocol = protocolOf(pool.identity.protocol);
-  const fee = pool.feePercent.status === 'ok' ? formatFee(pool.feePercent.value) : null;
+  const fee = isExact(pool.feePercent) ? formatFee(pool.feePercent.value) : null;
   return (
     <Link prefetch={false} href={poolRoute(pool.identity)} className="min-w-0 rounded-control">
       <Subject
@@ -323,7 +324,7 @@ export function PositionAge({ position, asOf }: { position: OpenPosition; asOf: 
 /** Shared cells keep the workstation and the positions list identical. */
 export function PositionValue({ position }: { position: OpenPosition }) {
   const { pool } = position;
-  const value = position.valueUsd.status === 'ok' ? position.valueUsd.value : null;
+  const value = exactValue(position.valueUsd);
   const share = (base: string, total: number) => (total > 0 ? (Number(base) * Number(position.price)) / total : 0.5);
   return (
     <Composition
@@ -334,7 +335,7 @@ export function PositionValue({ position }: { position: OpenPosition }) {
       head={
         <>
           {value === null ? <span className="text-fg-dim">Not valued</span> : <LiveMoney value={value} />}
-          {position.changePercent.status === 'ok' ? (
+          {isExact(position.changePercent) ? (
             <span className="text-meta">
               <Change percent={position.changePercent.value} />
             </span>
@@ -347,7 +348,7 @@ export function PositionValue({ position }: { position: OpenPosition }) {
 
 export function PositionFees({ position }: { position: OpenPosition }) {
   const { pool } = position;
-  const apr = position.aprPercent.status === 'ok' ? formatApr(position.aprPercent.value) : null;
+  const apr = isExact(position.aprPercent) ? formatApr(position.aprPercent.value) : null;
   const fees = Number(position.unclaimedUsd) > 0;
   const share = (base: string, total: number) => (total > 0 ? (Number(base) * Number(position.price)) / total : 0.5);
   return (

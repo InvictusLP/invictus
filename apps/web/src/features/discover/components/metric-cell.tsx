@@ -7,10 +7,9 @@ import { MeasuredValue } from '@/components/states/measured-value';
 import { HoverCard } from '@/components/ui/hover-card';
 import type { Measured } from '@/internal/schemas/public';
 import { formatChange, formatMoment } from '@/lib/format';
+import { shownValue } from '@/lib/measured';
 
 /** The exact value of a measured figure, or null while the figure is missing. */
-export const exact = <T,>(value: Measured<T>) =>
-  value.status === 'ok' || value.status === 'stale' ? value.value : null;
 
 type MetricCellProps = {
   /** The metric's name, as its card writes it: "TVL". */
@@ -43,7 +42,7 @@ function ReadAt() {
 /** A figure that arrived stale carries its age, counted from the answer it came in. */
 function Figure({ value, format, roll }: Pick<MetricCellProps, 'value' | 'format' | 'roll'>) {
   const asOf = useAnswerTime();
-  const amount = exact(value);
+  const amount = shownValue(value);
   return roll ? (
     <MeasuredValue value={value} format={format} asOf={asOf} rollOn={amount === null ? null : String(amount)} />
   ) : (
@@ -56,7 +55,7 @@ const StillFigure = memo(function StillFigure({
   format,
   roll,
 }: Pick<MetricCellProps, 'value' | 'format' | 'roll'>) {
-  const amount = exact(value);
+  const amount = shownValue(value);
   return roll ? (
     <MeasuredValue value={value} format={format} asOf={0} rollOn={amount === null ? null : String(amount)} />
   ) : (
@@ -73,10 +72,10 @@ const StillFigure = memo(function StillFigure({
  */
 export const MetricCell = memo(function MetricCell(props: MetricCellProps) {
   const { name, meaning, value, format, formatExact, underName, change, second, roll = false } = props;
-  const amount = exact(value);
+  const amount = shownValue(value);
   const shown = amount === null ? null : format(amount);
   const full = amount === null ? null : formatExact(amount);
-  const percent = change ? exact(change) : null;
+  const percent = change ? shownValue(change) : null;
   const underShown = change ? (percent === null ? null : formatChange(percent)) : (second?.text ?? null);
 
   return (

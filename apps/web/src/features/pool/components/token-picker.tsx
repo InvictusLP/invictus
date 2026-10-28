@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { RegistryToken } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatUsdCents } from '@/lib/format';
+import { shownNumber } from '@/lib/measured';
 import type { Balances } from '../hooks/use-balances';
 import { useTokenList } from '../hooks/use-token-list';
 import { amountText } from '../model/deposit';
@@ -21,7 +22,7 @@ export const swapTokenOf = (token: RegistryToken): SwapToken => ({
   name: token.name,
   address: token.address,
   logoUrl: token.logoUrl,
-  usd: token.priceUsd.status === 'ok' || token.priceUsd.status === 'stale' ? Number(token.priceUsd.value) : null,
+  usd: shownNumber(token.priceUsd),
 });
 
 /** The same token: by its address, or both the chain's coin. */

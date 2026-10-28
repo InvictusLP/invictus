@@ -1,6 +1,7 @@
 import type { ActionSpec } from '@/features/actions';
 import type { OpenPosition, OperationKind } from '@/internal/schemas/private';
 import { formatPrice, formatUsdCents } from '@/lib/format';
+import { isExact } from '@/lib/measured';
 import type { Preferences } from '@/lib/preference-values';
 
 // The actions on open positions, one or many at once, each built from the user's settings (DESIGN.md 7, Settings
@@ -47,7 +48,7 @@ const usdOf = (dollars: number) => usd(BigInt(Math.round(dollars * 100)));
 /** A token amount to six significant digits. */
 const tokens = (value: number) => value.toLocaleString('en-US', { maximumSignificantDigits: 6 });
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-const worthOf = (position: OpenPosition) => (position.valueUsd.status === 'ok' ? cents(position.valueUsd.value) : null);
+const worthOf = (position: OpenPosition) => (isExact(position.valueUsd) ? cents(position.valueUsd.value) : null);
 const sumOf = (values: readonly bigint[]) => values.reduce((sum, value) => sum + value, 0n);
 const pairOf = (position: OpenPosition) => `${position.pool.base.symbol} / ${position.pool.quote.symbol}`;
 
@@ -483,7 +484,7 @@ export const applyOutcomes = (positions: readonly OpenPosition[], outcomes: read
               {
                 ...claimed,
                 valueUsd:
-                  value === null || position.valueUsd.status !== 'ok'
+                  value === null || !isExact(position.valueUsd)
                     ? position.valueUsd
                     : { ...position.valueUsd, value: centsText((value * BigInt(kept)) / 100n) },
                 depositUsd: centsText((cents(position.depositUsd) * BigInt(kept)) / 100n),
@@ -511,7 +512,7 @@ export const applyOutcomes = (positions: readonly OpenPosition[], outcomes: read
               {
                 ...position,
                 valueUsd:
-                  value === null || position.valueUsd.status !== 'ok'
+                  value === null || !isExact(position.valueUsd)
                     ? position.valueUsd
                     : { ...position.valueUsd, value: centsText(value + outcome.cents) },
                 depositUsd: centsText(cents(position.depositUsd) + outcome.cents),

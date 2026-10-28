@@ -16,10 +16,11 @@ import {
   formatUsd,
   formatUsdExact,
 } from '@/lib/format';
+import { isExact, shownValue } from '@/lib/measured';
 import type { ZapSize } from '@/lib/preference-values';
 import { rememberPoolView } from '@/lib/recent-pools';
 import { poolRoute, zapRoute } from '@/lib/routes';
-import { exact, MetricCell } from './metric-cell';
+import { MetricCell } from './metric-cell';
 import { Sparkline } from './sparkline';
 
 /**
@@ -70,7 +71,7 @@ function AgeCell({
   timeframe,
 }: Pick<PoolSummary, 'createdAt' | 'tokenCreatedAt'> & { timeframe: string }) {
   const asOf = useAnswerTime();
-  const tokenAt = exact(tokenCreatedAt);
+  const tokenAt = shownValue(tokenCreatedAt);
   return (
     <MetricCell
       name="Pool created"
@@ -175,7 +176,7 @@ export const poolColumns = (
       header: `Trend ${timeframe}`,
       enableSorting: false,
       cell: ({ row: { original: pool } }) =>
-        pool.trend.status === 'ok' ? (
+        isExact(pool.trend) ? (
           <Sparkline points={pool.trend.value} />
         ) : (
           <MeasuredValue value={pool.trend} format={noText} asOf={0} />
@@ -271,7 +272,7 @@ type PoolIdentityProps = Pick<
  * answers is the same object, so the cell is not drawn again while only the figures of the row move.
  */
 const PoolIdentity = memo(function PoolIdentity(pool: PoolIdentityProps) {
-  const fee = exact(pool.feePercent);
+  const fee = shownValue(pool.feePercent);
   return (
     <PoolCell
       href={poolRoute(pool.identity)}

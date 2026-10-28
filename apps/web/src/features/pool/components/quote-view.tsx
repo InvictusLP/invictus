@@ -11,6 +11,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { BIN_WARNING, type TokenCategory, type ZapQuote } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice, formatUsdCents } from '@/lib/format';
+import { shownNumber } from '@/lib/measured';
 import { QUIET_MS } from '../hooks/use-quote';
 import { RouteCard } from './route-card';
 
@@ -319,8 +320,7 @@ export function QuoteView({
 
   const { fees, swap } = quote;
   const total = quote.pays.reduce((sum, paid) => sum + Number(paid.valueUsd), 0);
-  const network =
-    fees.networkUsd.status === 'ok' || fees.networkUsd.status === 'stale' ? Number(fees.networkUsd.value) : null;
+  const network = shownNumber(fees.networkUsd);
   const opening = network === null ? null : network + Number(fees.platformOpenUsd);
   const discounted = Number(fees.platformDiscountUsd) > 0;
   return (
