@@ -1,0 +1,201 @@
+'use client';
+
+import { PrivyProvider, type User, usePrivy } from '@privy-io/react-auth';
+import { toSolanaWalletConnectors } from '@privy-io/react-auth/solana';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { privyAppId } from '@/lib/env';
+
+/** Who is signed in, as the top bar shows them. Every field comes from the account the vendor returned. */
+import type { Account, AuthState, Linkable, SignInMethod } from './auth.tsx';
+import { DemoEntry } from './demo-entry.tsx';
+
+type BridgeProps = { demoAvailable: boolean; loginRequest: number; onState: (state: AuthState) => void };
+
+const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
+
+const METHOD: Record<string, string> = {
+  wallet: 'Wallet',
+  telegram: 'Telegram',
+  google_oauth: 'Google',
+  twitter_oauth: 'X',
+  discord_oauth: 'Discord',
+  apple_oauth: 'Apple',
+  email: 'Email',
+};
+
+/**
+ * The account to show for a vendor user. The first account that has a picture and a name wins, in the order a person
+ * is most recognisable by: X, Telegram, Discord, Google, Apple, then an email, then a wallet.
+ */
+export function accountOf(user: User): Account {
+  const handle =
+    (user.twitter?.username && `@${user.twitter.username}`) ||
+    (user.telegram?.username && `@${user.telegram.username}`) ||
+    (user.discord?.username && `@${user.discord.username}`) ||
+    null;
+  const address = user.wallet?.address ?? null;
+  const name =
+    user.twitter?.name ||
+    [user.telegram?.firstName, user.telegram?.lastName].filter(Boolean).join(' ') ||
+    user.google?.name ||
+    handle ||
+    user.google?.email ||
+    user.apple?.email ||
+    user.email?.address ||
+    (address ? short(address) : 'Account');
+  const first = user.linkedAccounts[0]?.type;
+  return {
+    id: user.id,
+    name,
+    handle,
+    picture: user.twitter?.profilePictureUrl || user.telegram?.photoUrl || null,
+    address,
+    method: (first && METHOD[first]) || 'Account',
+  };
+}
+
+type Privy = ReturnType<typeof usePrivy>;
+
+/** Every way the user can sign in, each with the call that removes it. */
+function methodsOf(user: User, privy: Privy): SignInMethod[] {
+  return user.linkedAccounts.flatMap((linked): SignInMethod[] => {
+    switch (linked.type) {
+      case 'wallet':
+        return [
+          {
+            key: `wallet:${linked.address}`,
+            label: linked.chainType === 'solana' ? 'Solana wallet' : 'EVM wallet',
+            detail: short(linked.address),
+            unlink: () => privy.unlinkWallet(linked.address),
+          },
+        ];
+      case 'email':
+        return [
+          {
+            key: `email:${linked.address}`,
+            label: 'Email',
+            detail: linked.address,
+            unlink: () => privy.unlinkEmail(linked.address),
+          },
+        ];
+      case 'telegram':
+        return [
+          {
+            key: `telegram:${linked.telegramUserId}`,
+            label: 'Telegram',
+            detail: linked.username ? `@${linked.username}` : (linked.firstName ?? 'Telegram'),
+            unlink: () => privy.unlinkTelegram(linked.telegramUserId),
+          },
+        ];
+      case 'google_oauth':
+        return [
+          {
+            key: `google:${linked.subject}`,
+            label: 'Google',
+            detail: linked.email,
+            unlink: () => privy.unlinkGoogle(linked.subject),
+          },
+        ];
+      case 'twitter_oauth':
+        return [
+          {
+            key: `twitter:${linked.subject}`,
+            label: 'X',
+            detail: linked.username ? `@${linked.username}` : 'X',
+            unlink: () => privy.unlinkTwitter(linked.subject),
+          },
+        ];
+      case 'discord_oauth':
+        return [
+          {
+            key: `discord:${linked.subject}`,
+            label: 'Discord',
+            detail: linked.username ?? 'Discord',
+            unlink: () => privy.unlinkDiscord(linked.subject),
+          },
+        ];
+      case 'apple_oauth':
+        return [
+          {
+            key: `apple:${linked.subject}`,
+            label: 'Apple',
+            detail: linked.email ?? 'Apple',
+            unlink: () => privy.unlinkApple(linked.subject),
+          },
+        ];
+      default:
+        return [
+          {
+            key: `${linked.type}:${user.linkedAccounts.indexOf(linked)}`,
+            label: METHOD[linked.type] ?? 'Account',
+            detail: '',
+          },
+        ];
+    }
+  });
+}
+
+function PrivyBridge({ demoAvailable, loginRequest, onState }: BridgeProps) {
+  const privy = usePrivy();
+  const { ready, authenticated, user, login, logout } = privy;
+  const value = useMemo<AuthState>(() => {
+    if (!ready) return { status: 'loading' };
+    if (authenticated && !user) return { status: 'loading' };
+    if (!authenticated || !user) return { status: 'signed-out', signIn: () => login() };
+    const link: Record<Linkable, () => void> = {
+      google: privy.linkGoogle,
+      telegram: () => privy.linkTelegram(),
+    };
+    return {
+      status: 'signed-in',
+      account: accountOf(user),
+      methods: methodsOf(user, privy),
+      link: (method) => link[method](),
+      signOut: logout,
+      demo: false,
+    };
+  }, [ready, authenticated, user, login, logout, privy]);
+  useLayoutEffect(() => onState(value), [value, onState]);
+  const opened = useRef(0);
+  useEffect(() => {
+    if (!ready || loginRequest === 0 || opened.current === loginRequest || authenticated) return;
+    const frame = requestAnimationFrame(() => {
+      opened.current = loginRequest;
+      login();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ready, authenticated, loginRequest, login]);
+  return demoAvailable && value.status === 'signed-out' ? <DemoEntry /> : null;
+}
+
+// Read once: the connectors of the Solana wallets the browser has (Phantom, Solflare, Backpack).
+const solanaConnectors = toSolanaWalletConnectors();
+
+/** Load the SDK beside the app: opening login never remounts pages, drafts, charts or toasts. */
+export const VendorAuth = memo(function VendorAuth(props: BridgeProps) {
+  if (!privyAppId) return null;
+  return (
+    <PrivyProvider
+      appId={privyAppId}
+      config={{
+        // Google, Telegram, or a wallet the browser already has (owner, 2026-10-24: detected wallets sign in too).
+        loginMethods: ['google', 'telegram', 'wallet'],
+        appearance: {
+          // The panel's colour: the vendor derives its surfaces from it (`theme` takes a hex colour).
+          theme: '#0b0c0e',
+          accentColor: '#e8161f',
+          logo: '/images/logo.webp',
+          landingHeader: 'Sign in to Invictus',
+          showWalletLoginFirst: false,
+          walletChainType: 'ethereum-and-solana',
+          // Only the wallets installed in this browser (MetaMask, Phantom, Rabby…), not a directory of every wallet.
+          walletList: ['detected_ethereum_wallets', 'detected_solana_wallets'],
+        },
+        externalWallets: { solana: { connectors: solanaConnectors } },
+        embeddedWallets: { ethereum: { createOnLogin: 'off' }, solana: { createOnLogin: 'off' } },
+      }}
+    >
+      <PrivyBridge {...props} />
+    </PrivyProvider>
+  );
+});
