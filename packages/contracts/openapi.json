@@ -5359,7 +5359,7 @@
             "schema": {
               "type": "string",
               "minLength": 3,
-              "maxLength": 200,
+              "maxLength": 210,
               "pattern": "^(pool|position|wallet|token|operation|account):.+$"
             }
           },
@@ -6092,7 +6092,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "maxLength": 200,
+              "maxLength": 209,
               "pattern": "^(pool|position|token|trader|account):.+$"
             }
           },
@@ -7976,9 +7976,8 @@
             "maxLength": 200
           },
           "status": {
-            "type": "integer",
-            "minimum": 400,
-            "maximum": 599
+            "type": "number",
+            "const": 409
           },
           "detail": {
             "type": "string",
@@ -10402,24 +10401,10 @@
                         }
                       },
                       "buyTaxPercent": {
-                        "anyOf": [
-                          {
-                            "$ref": "#/components/schemas/Decimal"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
+                        "$ref": "#/components/schemas/PercentValue"
                       },
                       "sellTaxPercent": {
-                        "anyOf": [
-                          {
-                            "$ref": "#/components/schemas/Decimal"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
+                        "$ref": "#/components/schemas/PercentValue"
                       },
                       "holders": {
                         "anyOf": [
@@ -10530,24 +10515,10 @@
                         }
                       },
                       "buyTaxPercent": {
-                        "anyOf": [
-                          {
-                            "$ref": "#/components/schemas/Decimal"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
+                        "$ref": "#/components/schemas/PercentValue"
                       },
                       "sellTaxPercent": {
-                        "anyOf": [
-                          {
-                            "$ref": "#/components/schemas/Decimal"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
+                        "$ref": "#/components/schemas/PercentValue"
                       },
                       "holders": {
                         "anyOf": [
@@ -10658,24 +10629,10 @@
                         }
                       },
                       "buyTaxPercent": {
-                        "anyOf": [
-                          {
-                            "$ref": "#/components/schemas/Decimal"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
+                        "$ref": "#/components/schemas/PercentValue"
                       },
                       "sellTaxPercent": {
-                        "anyOf": [
-                          {
-                            "$ref": "#/components/schemas/Decimal"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
+                        "$ref": "#/components/schemas/PercentValue"
                       },
                       "holders": {
                         "anyOf": [
@@ -10798,24 +10755,10 @@
                                 }
                               },
                               "buyTaxPercent": {
-                                "anyOf": [
-                                  {
-                                    "$ref": "#/components/schemas/Decimal"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                                "$ref": "#/components/schemas/PercentValue"
                               },
                               "sellTaxPercent": {
-                                "anyOf": [
-                                  {
-                                    "$ref": "#/components/schemas/Decimal"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                                "$ref": "#/components/schemas/PercentValue"
                               },
                               "holders": {
                                 "anyOf": [
@@ -10921,24 +10864,10 @@
                                 }
                               },
                               "buyTaxPercent": {
-                                "anyOf": [
-                                  {
-                                    "$ref": "#/components/schemas/Decimal"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                                "$ref": "#/components/schemas/PercentValue"
                               },
                               "sellTaxPercent": {
-                                "anyOf": [
-                                  {
-                                    "$ref": "#/components/schemas/Decimal"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                                "$ref": "#/components/schemas/PercentValue"
                               },
                               "holders": {
                                 "anyOf": [
@@ -11603,14 +11532,7 @@
                   "maximum": 9007199254740991
                 },
                 "value": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Decimal"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/UsdValue"
                 }
               },
               "required": [
@@ -11631,14 +11553,7 @@
                   "maximum": 9007199254740991
                 },
                 "value": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Decimal"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/UsdValue"
                 }
               },
               "required": [
@@ -12485,13 +12400,13 @@
                 "$ref": "#/components/schemas/Decimal"
               },
               "platformFeeUsd": {
-                "$ref": "#/components/schemas/Decimal"
+                "$ref": "#/components/schemas/UsdValue"
               },
               "platformDiscountUsd": {
-                "$ref": "#/components/schemas/Decimal"
+                "$ref": "#/components/schemas/UsdValue"
               },
               "platformOpenUsd": {
-                "$ref": "#/components/schemas/Decimal"
+                "$ref": "#/components/schemas/UsdValue"
               },
               "discountEndsAt": {
                 "anyOf": [
@@ -14554,7 +14469,8 @@
                       "priceUsd",
                       "valueUsd",
                       "percent"
-                    ]
+                    ],
+                    "additionalProperties": false
                   }
                 }
               },
@@ -14835,12 +14751,12 @@
                   ]
                 },
                 "price": {
-                  "$ref": "#/components/schemas/Decimal"
+                  "$ref": "#/components/schemas/UsdValue"
                 },
                 "rangeLow": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/Decimal"
+                      "$ref": "#/components/schemas/UsdValue"
                     },
                     {
                       "type": "null"
@@ -14850,7 +14766,7 @@
                 "rangeHigh": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/Decimal"
+                      "$ref": "#/components/schemas/UsdValue"
                     },
                     {
                       "type": "null"
@@ -15270,7 +15186,7 @@
             "items": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/Decimal"
+                  "$ref": "#/components/schemas/UsdValue"
                 },
                 {
                   "type": "null"
@@ -20399,9 +20315,6 @@
               }
             ]
           },
-          "percent": {
-            "$ref": "#/components/schemas/PercentValue"
-          },
           "asOf": {
             "type": "integer",
             "minimum": 0,
@@ -20411,7 +20324,6 @@
         "required": [
           "items",
           "nextCursor",
-          "percent",
           "asOf"
         ]
       },
