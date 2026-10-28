@@ -3,6 +3,7 @@
 // sign by when (`toSign`, `signBy`). Steps are sent one after another after that one confirmation (B1); a Solana
 // blockhash and EVM nonces are taken at confirm (B2). Signed bytes go to `/transactions/{index}`, a stuck step is
 // sped up or cancelled through `/attempts`, and a wallet held by an operation in flight answers 409 `wallet_busy`.
+import { compareRatios, parseRatio } from '@invictus/core';
 import { z } from 'zod';
 import {
   caip2,
@@ -204,12 +205,28 @@ export const operationRequestSchema = /* @__PURE__ */ z
           z.object({ scope: z.literal('all').meta({ description: 'Every position of the account.' }) }),
         ])
         .meta({ description: 'The positions to collect from, or all of them.' }),
+      exitAsset: z.enum(EXIT_ASSETS).meta({ description: 'What the fees collected are paid in.' }),
       speed,
     }),
     z.object({
       kind: z.literal('rebalance').meta({ description: 'Move a position to a new range.' }),
       positionId,
-      range: z.object({ low, high }).meta({ description: 'The new price range.' }),
+      range: z
+        .object({
+          lowPercent: decimal.meta({ description: 'The lower edge, in percent from the pool price: -5 is 5% below.' }),
+          highPercent: decimal.meta({ description: 'The upper edge, in percent from the pool price: 5 is 5% above.' }),
+        })
+        .refine(
+          ({ lowPercent, highPercent }) => {
+            const low = parseRatio(lowPercent);
+            return compareRatios(low, parseRatio('-100')) > 0 && compareRatios(low, parseRatio(highPercent)) < 0;
+          },
+          { message: 'the lower edge is above -100% and below the upper edge' },
+        )
+        .meta({
+          description:
+            'The new range around the pool price the server builds at, so a price that moves before confirm moves the range with it.',
+        }),
       strategy,
       weights: weights.optional(),
       slippage,
@@ -264,7 +281,9 @@ export const operationRequestSchema = /* @__PURE__ */ z
             .min(1)
             .max(32)
             .meta({ description: 'The protocol version or pool type, for example v3.' }),
-          deployment: z.string().min(1).max(64).meta({ description: 'The deployment of the variant on the chain.' }),
+          deployment: z.string().min(1).max(64).optional().meta({
+            description: "The deployment of the variant on the chain; left out, the protocol's canonical one there.",
+          }),
         })
         .meta({ description: 'Where the pool is created.' }),
       wallet: walletRef,
@@ -282,7 +301,9 @@ export const operationRequestSchema = /* @__PURE__ */ z
           binStep: z.number().int().positive().optional().meta({ description: 'The bin step, on a pool with bins.' }),
         })
         .meta({ description: "The new pool's fee and price grid, as its protocol takes them." }),
-      startPriceUsd: decimal.meta({ description: "The base token's starting price in US dollars." }),
+      startPrice: decimal.meta({
+        description: 'The starting price: one base token in the quote token, the unit the pool is initialized in.',
+      }),
       hook: z.string().max(64).nullable().meta({ description: 'The hook contract of the pool; null for none.' }),
       amountBase: units,
       amountQuote: units,
@@ -312,7 +333,9 @@ export const operationRequestSchema = /* @__PURE__ */ z
       toWallets: z.array(walletRef).min(1).max(4).meta({ description: 'The wallets of the account to split to.' }),
       chain: caip2,
       token: tokenKey,
-      amount: units,
+      amount: units.meta({
+        description: 'What each wallet receives, in base units; the total is this times the wallets.',
+      }),
     }),
     z.object({
       kind: z

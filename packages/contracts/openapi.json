@@ -21141,6 +21141,16 @@
                 ],
                 "description": "The positions to collect from, or all of them."
               },
+              "exitAsset": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "native",
+                  "stable",
+                  "both"
+                ],
+                "description": "What the fees collected are paid in."
+              },
               "speed": {
                 "type": "string",
                 "enum": [
@@ -21154,6 +21164,7 @@
             "required": [
               "kind",
               "target",
+              "exitAsset",
               "speed"
             ]
           },
@@ -21174,20 +21185,20 @@
               "range": {
                 "type": "object",
                 "properties": {
-                  "low": {
-                    "description": "The lower price of the range: one base token in the quote token.",
+                  "lowPercent": {
+                    "description": "The lower edge, in percent from the pool price: -5 is 5% below.",
                     "$ref": "#/components/schemas/Decimal"
                   },
-                  "high": {
-                    "description": "The upper price of the range: one base token in the quote token.",
+                  "highPercent": {
+                    "description": "The upper edge, in percent from the pool price: 5 is 5% above.",
                     "$ref": "#/components/schemas/Decimal"
                   }
                 },
                 "required": [
-                  "low",
-                  "high"
+                  "lowPercent",
+                  "highPercent"
                 ],
-                "description": "The new price range."
+                "description": "The new range around the pool price the server builds at, so a price that moves before confirm moves the range with it."
               },
               "strategy": {
                 "type": "string",
@@ -21479,17 +21490,16 @@
                     "description": "The protocol version or pool type, for example v3."
                   },
                   "deployment": {
+                    "description": "The deployment of the variant on the chain; left out, the protocol's canonical one there.",
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 64,
-                    "description": "The deployment of the variant on the chain."
+                    "maxLength": 64
                   }
                 },
                 "required": [
                   "chain",
                   "protocol",
-                  "variant",
-                  "deployment"
+                  "variant"
                 ],
                 "description": "Where the pool is created."
               },
@@ -21535,8 +21545,8 @@
                 },
                 "description": "The new pool's fee and price grid, as its protocol takes them."
               },
-              "startPriceUsd": {
-                "description": "The base token's starting price in US dollars.",
+              "startPrice": {
+                "description": "The starting price: one base token in the quote token, the unit the pool is initialized in.",
                 "$ref": "#/components/schemas/Decimal"
               },
               "hook": {
@@ -21565,7 +21575,7 @@
               "base",
               "quote",
               "fee",
-              "startPriceUsd",
+              "startPrice",
               "hook",
               "amountBase",
               "amountQuote"
@@ -21719,6 +21729,7 @@
                 "description": "A token by its address on the operation's chain, or `native`."
               },
               "amount": {
+                "description": "What each wallet receives, in base units; the total is this times the wallets.",
                 "$ref": "#/components/schemas/Units"
               }
             },
