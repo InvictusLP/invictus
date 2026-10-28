@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { unitsText } from './units.ts';
+import { tokensText, typedUnits, unitsText } from './units.ts';
 
 describe('unitsText', () => {
   it('reads base units at the token decimals, exactly', () => {
@@ -11,5 +11,28 @@ describe('unitsText', () => {
 
   it('refuses what is not base units, so nothing wrong is ever shown', () => {
     for (const bad of ['1.5', '-1', '01', '', '1e18']) expect(() => unitsText(bad, 6)).toThrow();
+  });
+});
+
+describe('typedUnits', () => {
+  it('sends what was typed in base units, exactly, past what a float holds', () => {
+    expect(typedUnits('1.5', 6)).toBe('1500000');
+    expect(typedUnits(' 9007199254740993.000000000000000001 ', 18)).toBe('9007199254740993000000000000000001');
+    expect(typedUnits('', 18)).toBe('0');
+  });
+
+  it('cuts places past the decimals, so it never sends more than was typed', () => {
+    expect(typedUnits('1.1234567', 6)).toBe('1123456');
+    expect(typedUnits('0.9', 0)).toBe('0');
+  });
+
+  it('refuses anything that is not digits with one point', () => {
+    for (const bad of ['-1', '1e6', '1,5', '.5', '1.', '0x10', 'NaN']) expect(typedUnits(bad, 6)).toBeNull();
+  });
+});
+
+describe('tokensText', () => {
+  it('writes base units short, with the symbol', () => {
+    expect(tokensText('1500000', { decimals: 6, symbol: 'USDC' })).toBe('1.5000 USDC');
   });
 });

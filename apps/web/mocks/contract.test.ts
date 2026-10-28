@@ -6,16 +6,7 @@ import { createMockRuntime } from './runtime.ts';
 // Every read the mock answers must match the contract (packages/contracts), because the web checks each answer with
 // the contract's schema and shows nothing it rejects. The mock still answers some routes in the shape of the web's
 // old schemas (src/internal); those are listed here and leave the list as their domain moves to the contract.
-const NOT_YET_CONTRACT = new Set<string>([
-  'getPool',
-  'listPoolCandles',
-  'getPoolDepth',
-  'getPoolAnalytics',
-  'getPoolStats',
-  'quoteZap',
-  'quoteSwap',
-  'listOperations',
-]);
+const NOT_YET_CONTRACT = new Set<string>(['listOperations']);
 
 // Reads of the contract the mock does not serve yet; their screens are not built (alerts, settings, session, wallet).
 const NOT_IN_MOCK = new Set<string>([
@@ -35,8 +26,9 @@ const QUERY: Record<string, string> = {
   listTokens: 'chain=eip155:1',
   checkHandle: 'kind=username&value=satoshi',
   estimatePoolRange: 'low=0.5&high=2',
+  listPoolCandles: 'interval=1h',
   quoteZap: 'amountQuote=1000000&range=full',
-  quoteSwap: 'side=buy&amount=1000000',
+  quoteSwap: 'sell=quote&amount=1000000',
 };
 
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });

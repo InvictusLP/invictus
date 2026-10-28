@@ -4,6 +4,7 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useS
 import type { Depth } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';
+import { shownNumber } from '@/lib/measured';
 import { type Grid, moveEdge, type PriceRange, priceText, stepEdge } from '../model/deposit';
 
 const BARS = 84;
@@ -126,9 +127,14 @@ export function RangeMap({ bins, price, range, grid, onChange }: RangeMapProps) 
   const span = Math.max(1e-6, view.to - view.from);
   const xAt = (position: number) => ((position - view.from) / span) * width;
 
-  // The pool's liquidity: by bin on a bin pool, as the bins it reports elsewhere.
+  // The pool's liquidity: by bin on a bin pool, as the bins it reports elsewhere. A bin without a value to show is left
+  // out, drawn as a gap like any price with no bin, never as a measured empty one.
   const data = useMemo(
-    () => bins.map((bin) => ({ low: Number(bin.low), high: Number(bin.high), value: Number(bin.valueUsd) })),
+    () =>
+      bins.flatMap((bin) => {
+        const value = shownNumber(bin.valueUsd);
+        return value === null ? [] : [{ low: Number(bin.low), high: Number(bin.high), value }];
+      }),
     [bins],
   );
   const byBin = useMemo(() => {

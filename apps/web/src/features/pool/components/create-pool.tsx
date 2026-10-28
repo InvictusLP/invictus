@@ -136,6 +136,7 @@ const tokenOf = (token: PoolDetail['pool']['base'], usd: number | null): SwapTok
   name: token.name,
   address: token.address,
   logoUrl: token.logoUrl,
+  decimals: token.decimals,
   usd,
 });
 

@@ -2,6 +2,7 @@
 // (docs/web-api.md).
 // `{pool}` is the five parts of the pool's link (WP-38 decides the real form). Every answer is checked against its
 // shape before it leaves, so the mock cannot drift from the contract.
+import type { TokenRef } from '@invictus/contracts';
 import {
   CANDLE_LIMIT,
   candlePageSchema,
@@ -11,6 +12,7 @@ import {
   poolDetailSchema,
   poolPathSchema,
   poolStatsSchema,
+  type RegistryToken,
   rangeEstimateQuerySchema,
   rangeEstimateSchema,
   swapQuoteQuerySchema,
@@ -32,7 +34,7 @@ import {
 import { poolStats } from '../data/pool-stats.ts';
 import type { PoolDefinition } from '../data/pools.ts';
 import { swapQuote } from '../data/swap-quote.ts';
-import { zapQuote } from '../data/zap-quote.ts';
+import { FUNDS, zapQuote } from '../data/zap-quote.ts';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 import { registryOf, registryToken } from './tokens.ts';
 
@@ -48,6 +50,26 @@ export const traitsOf = (scenario: Scenario): PoolTraits =>
     : scenario === 'pool-drained'
       ? { gap: false, drained: true }
       : NO_TRAITS;
+
+/** A registry token as every shape names it: without its tier and price. */
+const refOnly = ({ tier: _tier, priceUsd: _price, ...ref }: RegistryToken): TokenRef => ref;
+
+/**
+ * The token a quote names by its symbol on the pool's chain: the pool's own two, else the registry's. A symbol the
+ * registry does not hold is a fault of the mock, never a token made up.
+ */
+const tokensOn = (market: readonly PoolDefinition[], pool: PoolDefinition, now: number) => {
+  const registry = registryOf(market, pool.identity.chain, now);
+  const funds = FUNDS[pool.identity.chain];
+  return (symbol: string): TokenRef => {
+    if (symbol === pool.base.symbol) return pool.base;
+    if (symbol === pool.quote.symbol) return pool.quote;
+    const native = funds?.native === symbol || funds?.wrapped.includes(symbol);
+    const found = registry.find((token) => (native ? token.address === null : token.symbol === symbol));
+    if (!found) throw new Error(`The mock registry of ${pool.identity.chain} holds no ${symbol}.`);
+    return refOnly(found);
+  };
+};
 
 /** The pool a path names, or null when it names none of the market. */
 export const findPool = (market: readonly PoolDefinition[], parts: readonly string[]) => {
@@ -122,7 +144,9 @@ export const poolRequest = (
             )
           : page.items;
       const subject = { base: pool.base.symbol, quote: unit === 'usd' ? 'USD' : pool.quote.symbol };
-      const body = { interval, subject, unit, items, older: page.older, asOf: now };
+      // The mock's quote tokens always have a dollar price, so a page in dollars is fully covered.
+      const usdCoverage = unit === 'usd' ? ('complete' as const) : null;
+      const body = { interval, subject, unit, usdCoverage, items, older: page.older, asOf: now };
       return { status: 200, body: candlePageSchema.parse(body), ...delay };
     }
     case 'depth':
@@ -135,7 +159,7 @@ export const poolRequest = (
       const parsed = zapQuoteQuerySchema.safeParse(query);
       if (!parsed.success)
         return error(400, 'bad_request', 'A deposit is two token amounts as decimals, with a known range.');
-      const answer = zapQuote(pool, now, traits, parsed.data);
+      const answer = zapQuote(pool, now, traits, parsed.data, tokensOn(market, pool, now));
       if ('problem' in answer) return error(answer.problem.status, answer.problem.code, answer.problem.message);
       return { status: 200, body: zapQuoteSchema.parse(answer.quote), ...delay };
     }
@@ -144,20 +168,22 @@ export const poolRequest = (
       if (!parsed.success) return error(400, 'bad_request', 'A swap is a side to sell and an amount as a decimal.');
       const { pay, receive } = parsed.data;
       // Two tokens of the registry (a draft, owner 2026-10-23): each must be listed on the pool's chain.
-      let pair: Parameters<typeof swapQuote>[4];
+      let pair: Parameters<typeof swapQuote>[5];
       if (pay !== undefined || receive !== undefined) {
         if (pay === undefined || receive === undefined)
           return error(400, 'bad_request', 'A swap of two tokens names both: pay and receive.');
         const registry = registryOf(market, pool.identity.chain, now);
         const [paid, received] = [registryToken(registry, pay, market), registryToken(registry, receive, market)];
         if (!paid || !received) return error(400, 'bad_request', 'A token of the swap is not on the registry.');
-        const usd = (token: typeof paid) => (token.priceUsd.status === 'exact' ? Number(token.priceUsd.value) : 0);
+        // A token without an exact price cannot be quoted: the mock refuses it, as the API would.
+        if (paid.priceUsd.status !== 'exact' || received.priceUsd.status !== 'exact')
+          return error(409, 'price_unavailable', 'A token of the swap has no price now.');
         pair = {
-          pay: { symbol: paid.symbol, usd: usd(paid) },
-          receive: { symbol: received.symbol, usd: usd(received) },
+          pay: { ref: refOnly(paid), usd: Number(paid.priceUsd.value) },
+          receive: { ref: refOnly(received), usd: Number(received.priceUsd.value) },
         };
       }
-      const answer = swapQuote(pool, now, traits, parsed.data, pair);
+      const answer = swapQuote(pool, now, traits, parsed.data, tokensOn(market, pool, now), pair);
       if ('problem' in answer) return error(answer.problem.status, answer.problem.code, answer.problem.message);
       return { status: 200, body: swapQuoteSchema.parse(answer.quote), ...delay };
     }

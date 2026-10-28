@@ -56,7 +56,7 @@ const liquidityOf = (
   const book = depth.bins.map((bin) => ({
     low: Math.log(Number(bin.low) * quoteUsd),
     high: Math.log(Number(bin.high) * quoteUsd),
-    value: Number(bin.valueUsd),
+    value: bin.valueUsd.status === 'exact' ? Number(bin.valueUsd.value) : 0,
   }));
   const [low, high] = [Math.log(range.low), Math.log(range.high)];
   // A bin pool's bars stand on its bin grid, which the depth answer's edges share; a tick pool's on the range's slices.

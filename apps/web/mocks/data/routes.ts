@@ -6,6 +6,7 @@
 import type { SwapRoute, SwapSource } from '@/internal/schemas/public';
 import { fixed } from './pool-market.ts';
 import type { PoolDefinition } from './pools.ts';
+import { toBaseUnits } from './units.ts';
 
 const OWN_FEE: Record<SwapSource, number> = {
   jupiter: 0,
@@ -42,9 +43,15 @@ const unit = (text: string) => {
 
 /**
  * The route from `from` to `to` through the pool, and through the chain's main pool where one side is not the pool's
- * own token; then every source, best first, with what each would give of `received`.
+ * own token; then every source, best first, with what each would give of `received`, in base units at `decimals`.
  */
-export const routeOf = (pool: PoolDefinition, from: string, to: string, received: number): SwapRoute => {
+export const routeOf = (
+  pool: PoolDefinition,
+  from: string,
+  to: string,
+  received: number,
+  decimals: number,
+): SwapRoute => {
   const chain = pool.identity.chain;
   const own = { protocol: pool.identity.protocol, variant: pool.identity.variant };
   const main = MAIN_POOL[chain] ?? { protocol: 'uniswap', variant: 'v3' };
@@ -71,7 +78,7 @@ export const routeOf = (pool: PoolDefinition, from: string, to: string, received
     const gap = index === 0 ? 0 : 0.0009 + 0.0007 * (index - 1) + unit(`${seed}/${source}`) * 0.0004;
     return {
       source,
-      receives: missing ? null : fixed(received * (1 - gap), 8),
+      receives: missing ? null : toBaseUnits(received * (1 - gap), decimals),
       feePercent: fixed(OWN_FEE[source], 3),
     };
   });

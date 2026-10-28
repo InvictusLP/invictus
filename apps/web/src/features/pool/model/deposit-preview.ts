@@ -1,11 +1,25 @@
+import type { Measured } from '@invictus/contracts';
 import type { ActionSpec } from '@/features/actions';
 import type { PoolDetail, PoolPathIdentity, ZapQuote } from '@/internal/schemas/public';
 import { formatPrice } from '@/lib/format';
-import { isExact } from '@/lib/measured';
+import { isExact, shownNumber, shownValue } from '@/lib/measured';
 import type { Preferences } from '@/lib/preference-values';
+import { tokenAmountText, tokensText } from '@/lib/units';
 import { cents } from '../components/quote-view.tsx';
 import { type PriceRange, priceText } from './deposit.ts';
 import { poolKeyOf } from './listed.ts';
+
+/**
+ * Why a quote's price impact stops it, in words, or null. An impact that is not exact blocks it whatever the settings
+ * (the contract: an unavailable impact blocks), as the limit cannot be checked against it.
+ */
+export const impactBlocked = (impact: Measured<string>, limitPercent: string): string | null => {
+  if (!isExact(impact)) return 'The price impact is not measured, so the swap cannot be checked';
+  const percent = Number(impact.value);
+  return percent > Number(limitPercent)
+    ? `The swap moves the price ${percent.toFixed(2)}%, above your limit of ${limitPercent}% (Settings, Trading)`
+    : null;
+};
 
 /** Why the settings stop a quote from being sent, in words, or null (Settings: fee limit and price impact). */
 export const depositBlocked = (quote: ZapQuote, preferences: Preferences): string | null => {
@@ -15,10 +29,8 @@ export const depositBlocked = (quote: ZapQuote, preferences: Preferences): strin
     if (Number(network.value) > Number(preferences.maxGasUsd))
       return `The network fee of ${cents(network.value)} is above your limit of $${preferences.maxGasUsd} (Settings, Gas)`;
   }
-  const impact = Number(quote.swap?.priceImpactPercent ?? 0);
-  if (impact > Number(preferences.priceImpactPercent))
-    return `The swap moves the price ${impact.toFixed(2)}%, above your limit of ${preferences.priceImpactPercent}% (Settings, Trading)`;
-  return null;
+  // A deposit without a swap moves no price.
+  return quote.swap ? impactBlocked(quote.swap.priceImpactPercent, preferences.priceImpactPercent) : null;
 };
 
 export function depositPreview(
@@ -34,18 +46,20 @@ export function depositPreview(
   const pair = `${pool.base.symbol} / ${pool.quote.symbol}`;
   const chain = pool.identity.chain;
   const { deposit, fees, swap } = current;
-  const network = isExact(fees.networkUsd) ? Number(fees.networkUsd.value) : null;
+  const network = shownNumber(fees.networkUsd);
+  const platform = shownNumber(fees.platformOpenUsd);
+  const saved = swap ? shownValue(swap.savedUsd) : null;
   return {
     title: `Create a position in ${pair}`,
     fields: () => [],
     rows: () => [
       {
         label: 'You pay',
-        value: current.pays.map((paid) => `${formatPrice(paid.amount) ?? paid.amount} ${paid.symbol}`).join(' + '),
+        value: current.pays.map(tokenAmountText).join(' + '),
       },
       {
         label: 'Into the position',
-        value: `${formatPrice(deposit.base.amount) ?? deposit.base.amount} ${pool.base.symbol} + ${formatPrice(deposit.quote.amount) ?? deposit.quote.amount} ${pool.quote.symbol}`,
+        value: `${tokenAmountText(deposit.base)} + ${tokenAmountText(deposit.quote)}`,
       },
       {
         label: 'Range',
@@ -55,12 +69,19 @@ export function depositPreview(
       },
       {
         label: 'Least received',
-        value: `${current.minimum.base} ${pool.base.symbol} + ${current.minimum.quote} ${pool.quote.symbol}`,
+        value: `${tokensText(current.minimum.base, deposit.base.token)} + ${tokensText(current.minimum.quote, deposit.quote.token)}`,
       },
-      ...(swap ? [{ label: 'Best route', value: `Saves ${cents(swap.savedUsd)} over ${swap.routes} routes` }] : []),
+      ...(swap
+        ? [
+            {
+              label: 'Best route',
+              value: `${saved === null ? 'Saving not measured' : `Saves ${cents(saved)}`} over ${swap.routes} routes`,
+            },
+          ]
+        : []),
       {
         label: 'Cost to open',
-        value: network === null ? 'Unknown' : cents(String(network + Number(fees.platformOpenUsd))),
+        value: network === null || platform === null ? 'Unknown' : cents(String(network + platform)),
       },
     ],
     blocked: () => depositBlocked(current, preferences),

@@ -1,16 +1,15 @@
-// The swap panel still takes the web's own pool identity until the pool domain moves to @invictus/core.
-
+import type { Measured } from '@invictus/contracts';
+import { createPoolIdentity, type PoolIdentityInput } from '@invictus/core';
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ActionSpec } from '@/features/actions';
-import { createPoolIdentity, type PoolIdentityInput } from '@/internal/core';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
 import { BUILD_EPOCH } from '../../../../mocks/config';
 import { createMockRuntime } from '../../../../mocks/runtime';
-import { depositBlocked } from '../model/deposit-preview';
+import { depositBlocked, impactBlocked } from '../model/deposit-preview';
 import { poolPath } from '../model/listed';
 import { SecurityCard } from './security-card';
 import { SwapPanel } from './swap-panel';
@@ -49,14 +48,16 @@ if (!first) throw new Error('The mock market is empty');
 const identity = createPoolIdentity(first.identity as PoolIdentityInput);
 const path = poolPath(identity);
 const detail = runtime.request(path).body as ComponentProps<typeof SwapPanel>['detail'];
-const swap = runtime.request(`${path}/swap-quote?side=buy&amount=10`).body as NonNullable<
+/** Ten whole tokens of the pool's quote token, in its base units. */
+const tenQuote = (10n * 10n ** BigInt(first.quote.decimals)).toString();
+const swap = runtime.request(`${path}/swap-quote?sell=quote&amount=${tenQuote}`).body as NonNullable<
   ReturnType<typeof import('../hooks/use-swap-quote').useSwapQuote>['data']
 >;
-const deposit = runtime.request(`${path}/zap-quote?amountQuote=1000000&range=full`).body as Parameters<
+const deposit = runtime.request(`${path}/zap-quote?amountQuote=${tenQuote}&range=full`).body as Parameters<
   typeof depositBlocked
 >[0];
 const exactFee = (value: string) => ({ status: 'exact', value, observedAt: BUILD_EPOCH }) as const;
-const nonExact = [
+const nonExact: Measured<string>[] = [
   { status: 'stale', value: '0.01', observedAt: BUILD_EPOCH },
   { status: 'provisional', value: '0.01', observedAt: BUILD_EPOCH, source: 'single-feed' },
   {
@@ -68,9 +69,9 @@ const nonExact = [
     observedAt: BUILD_EPOCH,
   },
   { status: 'unavailable', reason: 'Not read' },
-] as const;
+];
 const withFee = (fee: unknown) =>
-  ({ ...swap, priceImpactPercent: '0', fees: { ...swap.fees, networkUsd: fee } }) as typeof swap;
+  ({ ...swap, priceImpactPercent: exactFee('0'), fees: { ...swap.fees, networkUsd: fee } }) as typeof swap;
 const showSwap = () =>
   renderToStaticMarkup(
     <TooltipProvider>
@@ -138,12 +139,41 @@ describe('gas limits', () => {
   });
 });
 
+describe('price impact', () => {
+  it.each(nonExact)('blocks a $status impact whatever the limit', (impact) => {
+    expect(impactBlocked(impact, '100')).toBe('The price impact is not measured, so the swap cannot be checked');
+    state.quote = { ...withFee(exactFee('1')), priceImpactPercent: impact };
+    expect(showSwap()).toContain('price impact is not measured');
+    expect(state.button?.disabled).toBe(true);
+  });
+
+  it('blocks a deposit whose swap impact is not exact, and never one without a swap', () => {
+    const base = { ...deposit, fees: { ...deposit.fees, networkUsd: exactFee('1') } } as typeof deposit;
+    expect(depositBlocked({ ...base, swap: null }, state.preferences)).toBeNull();
+    const swapped = base.swap ?? {
+      from: base.deposit.quote,
+      to: [base.deposit.base],
+      priceImpactPercent: exactFee('0'),
+      routes: 1,
+      savedUsd: exactFee('0'),
+      route: swap.route,
+    };
+    const unmeasured = { ...swapped, priceImpactPercent: { status: 'unavailable', reason: 'Not read' } } as const;
+    expect(depositBlocked({ ...base, swap: unmeasured }, state.preferences)).toContain('price impact is not measured');
+    expect(
+      depositBlocked({ ...base, swap: { ...swapped, priceImpactPercent: exactFee('9') } }, state.preferences),
+    ).toBe(
+      `The swap moves the price 9.00%, above your limit of ${state.preferences.priceImpactPercent}% (Settings, Trading)`,
+    );
+  });
+});
+
 describe('security card', () => {
   const value = {
     source: 'goplus',
     checks: [{ check: 'honeypot', risk: 'none' }],
-    buyTaxPercent: '1',
-    sellTaxPercent: null,
+    buyTaxPercent: { status: 'exact', value: '1', observedAt: BUILD_EPOCH },
+    sellTaxPercent: { status: 'unavailable', reason: 'not-applicable' },
     holders: null,
     topHoldersPercent: null,
     lockedLiquidityPercent: null,
@@ -171,5 +201,18 @@ describe('security card', () => {
       show({ status: 'exact', value: { ...value, checks: [...value.checks] }, observedAt: BUILD_EPOCH }),
     ).toContain('Honeypot');
     expect(show({ status: 'unavailable', reason: 'Not supported' })).toContain('Not supported');
+  });
+  it('leaves out a tax the chain does not have, and never writes an unread one as nothing', () => {
+    const exact = (sellTaxPercent: (typeof value)['sellTaxPercent'] | { status: 'unavailable'; reason: 'unread' }) =>
+      show({
+        status: 'exact',
+        value: { ...value, checks: [...value.checks], sellTaxPercent },
+        observedAt: BUILD_EPOCH,
+      });
+    const html = exact(value.sellTaxPercent);
+    expect(html).toContain('Buy tax');
+    expect(html).toContain('1%');
+    expect(html).not.toContain('Sell tax');
+    expect(exact({ status: 'unavailable', reason: 'unread' })).toContain('Sell tax');
   });
 });

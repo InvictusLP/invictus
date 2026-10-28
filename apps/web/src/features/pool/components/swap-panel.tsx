@@ -10,13 +10,15 @@ import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/
 import type { PoolDetail, PoolPathIdentity, SwapQuote } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';
-import { isExact, shownNumber } from '@/lib/measured';
+import { isExact, shownNumber, shownText, shownValue } from '@/lib/measured';
+import { tokenAmountText, tokensText, typedUnits, unitsShort, unitsText } from '@/lib/units';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { useBalances } from '../hooks/use-balances';
 import { useSwapQuote } from '../hooks/use-swap-quote';
 import { useTokenList } from '../hooks/use-token-list';
 import { amountText } from '../model/deposit';
+import { impactBlocked } from '../model/deposit-preview';
 import { poolKeyOf } from '../model/listed';
 import { speedOf } from '../model/zap';
 import { AmountRow, FIELD, FieldFoot, FieldHead, TokenBadge } from './deposit-fields';
@@ -34,7 +36,6 @@ import { RouteCard } from './route-card';
 import { type SwapToken, sameToken, swapTokenOf, TokenPicker } from './token-picker';
 
 const CHIPS = [25, 50, 75, 100] as const;
-const tokens = (amount: string, symbol: string) => `${formatPrice(amount) ?? amount} ${symbol}`;
 
 /** Why the settings stop a swap from being sent, in words, or null (Settings: fee limit and price impact). */
 const blockedBy = (quote: SwapQuote, preferences: ReturnType<typeof usePreferences>): string | null => {
@@ -44,11 +45,10 @@ const blockedBy = (quote: SwapQuote, preferences: ReturnType<typeof usePreferenc
     if (Number(network.value) > Number(preferences.maxGasUsd))
       return `The network fee of ${cents(network.value)} is above your limit of $${preferences.maxGasUsd} (Settings, Gas)`;
   }
-  const impact = Number(quote.priceImpactPercent);
-  if (impact > Number(preferences.priceImpactPercent))
-    return `The swap moves the price ${impact.toFixed(2)}%, above your limit of ${preferences.priceImpactPercent}% (Settings, Trading)`;
-  return null;
+  return impactBlocked(quote.priceImpactPercent, preferences.priceImpactPercent);
 };
+/** A measured dollar figure to the cent, or a dash when there is none to show. */
+const usdText = (value: Parameters<typeof shownText<string>>[0]) => shownText(value, cents) ?? '—';
 
 /** What the swap form holds between tab changes: the tokens the user picked (null: the default) and the amount. */
 export type SwapDraft = { pay: SwapToken | null; receive: SwapToken | null; amount: string };
@@ -61,6 +61,7 @@ export const fromPool = (token: PoolDetail['pool']['base'], usd: number | null):
   name: token.name,
   address: token.address,
   logoUrl: token.logoUrl,
+  decimals: token.decimals,
   usd,
 });
 
@@ -131,15 +132,17 @@ export function SwapPanel({
     setPicking(null);
   };
   const typed = Number(amount);
+  // What is sent: the typed amount in the paid token's base units.
+  const units = typedUnits(amount, pay.decimals);
   const payUsd = held?.priceUsd ?? pay.usd;
 
   const closed = detail.liquidity === 'none' ? 'This pool holds no liquidity, so nothing can be swapped in it.' : null;
   const query =
-    closed === null && typed > 0
+    closed === null && typed > 0 && units !== null && units !== '0'
       ? {
           pay: refOf(pay),
           receive: refOf(receive),
-          amount: amountText(typed),
+          amount: units,
           slippage: preferences.swapSlippagePercent,
           speed: speedOf(preferences.priority),
         }
@@ -149,6 +152,7 @@ export function SwapPanel({
   const current = quote.data && !quote.waiting && !quote.isPlaceholderData && !quote.expired ? quote.data : undefined;
   const stale = typed > 0 && quote.data !== undefined && !quote.waiting && (quote.expired || quote.paused);
   const shown = typed > 0 ? quote.data : undefined;
+  const shownImpact = shown ? shownNumber(shown.priceImpactPercent) : null;
   const blocked = current ? blockedBy(current, preferences) : null;
   const short = balances.status === 'ready' && typed > (held?.amount ?? 0) + 1e-9;
 
@@ -157,7 +161,7 @@ export function SwapPanel({
     setTurns(turns + 1);
     setPayPick(receive);
     setReceivePick(pay);
-    setAmount(current ? amountText(Number(current.receives.amount)) : '');
+    setAmount(current ? unitsText(current.receives.units, current.receives.token.decimals) : '');
   };
 
   // Swap asks the quote once more and sends that answer (owner, 2026-10-22: always the latest quote).
@@ -167,27 +171,32 @@ export function SwapPanel({
     setConfirming(true);
     const fresh = await quote.latest().finally(() => setConfirming(false));
     if (!fresh) return;
-    const pair = `${fresh.pays.symbol} for ${fresh.receives.symbol}`;
+    const pair = `${fresh.pays.token.symbol} for ${fresh.receives.token.symbol}`;
+    const impact = shownValue(fresh.priceImpactPercent);
+    const saved = shownValue(fresh.savedUsd);
+    const network = shownNumber(fresh.fees.networkUsd);
+    const swapFee = shownNumber(fresh.fees.swapFeeUsd);
     const spec: ActionSpec = {
       title: `Swap ${pair}`,
       fields: () => [],
       rows: () => [
-        { label: 'You pay', value: tokens(fresh.pays.amount, fresh.pays.symbol) },
-        { label: 'You receive', value: tokens(fresh.receives.amount, fresh.receives.symbol) },
-        { label: 'Least received', value: tokens(fresh.minimum, fresh.receives.symbol) },
-        { label: 'Price impact', value: `${fresh.priceImpactPercent}%` },
-        { label: 'Best route', value: `Saves ${cents(fresh.savedUsd)} over ${fresh.routes} routes` },
+        { label: 'You pay', value: tokenAmountText(fresh.pays) },
+        { label: 'You receive', value: tokenAmountText(fresh.receives) },
+        { label: 'Least received', value: tokensText(fresh.minimum, fresh.receives.token) },
+        { label: 'Price impact', value: impact === null ? 'Not measured' : `${impact}%` },
+        {
+          label: 'Best route',
+          value: `${saved === null ? 'Saving not measured' : `Saves ${cents(saved)}`} over ${fresh.routes} routes`,
+        },
         {
           label: 'Fees',
-          value: isExact(fresh.fees.networkUsd)
-            ? cents(String(Number(fresh.fees.networkUsd.value) + Number(fresh.fees.swapFeeUsd)))
-            : 'Unknown',
+          value: network === null || swapFee === null ? 'Unknown' : cents(String(network + swapFee)),
         },
       ],
       blocked: () => blockedBy(fresh, preferences),
-      commit: () => `Swap ${tokens(fresh.pays.amount, fresh.pays.symbol)}`,
+      commit: () => `Swap ${tokenAmountText(fresh.pays)}`,
       progress: () => `Swapping ${pair}`,
-      done: () => `Swapped ${tokens(fresh.pays.amount, fresh.pays.symbol)} for ${fresh.receives.symbol}`,
+      done: () => `Swapped ${tokenAmountText(fresh.pays)} for ${fresh.receives.token.symbol}`,
       operation: () => ({ kind: 'swap', subjects: [poolKeyOf(identity)], chain: pool.identity.chain }),
     };
     if (preferences.confirmTransactions) return onReview ? onReview(spec) : setReview(spec);
@@ -271,13 +280,13 @@ export function SwapPanel({
                 <span className="flex h-9 min-w-0 flex-1 items-center">
                   {shown ? (
                     <span
-                      key={shown.receives.amount}
+                      key={shown.receives.units}
                       className={cn(
                         'num animate-roll-up truncate font-semibold text-title text-white transition-opacity duration-200',
                         (quote.isFetching || stale) && 'opacity-50',
                       )}
                     >
-                      {formatPrice(shown.receives.amount) ?? shown.receives.amount}
+                      {unitsShort(shown.receives.units, shown.receives.token.decimals)}
                     </span>
                   ) : typed > 0 && !failure ? (
                     <Skeleton className="h-7 w-32" />
@@ -292,7 +301,7 @@ export function SwapPanel({
                 />
               </div>
               <FieldFoot>
-                <span className="num">{shown ? (cents(shown.receives.valueUsd) ?? '$0.00') : '$0.00'}</span>
+                <span className="num">{shown ? usdText(shown.receives.valueUsd) : '$0.00'}</span>
               </FieldFoot>
             </div>
           </div>
@@ -320,7 +329,7 @@ export function SwapPanel({
                 label="the details of the swap"
                 summary={
                   <span className={cn('num truncate text-fg transition-opacity duration-200', stale && 'opacity-50')}>
-                    1 {receive.symbol} = {tokens(shown.price, pay.symbol)}
+                    1 {receive.symbol} = {formatPrice(shown.price) ?? shown.price} {pay.symbol}
                   </span>
                 }
                 aside={
@@ -337,9 +346,11 @@ export function SwapPanel({
                   label="Least received"
                   hint={`Below this, at ${slippageWords(shown.slippagePercent, shown.slippageAuto, shown.category)}, the swap stops`}
                 >
-                  {tokens(shown.minimum, shown.receives.symbol)}
+                  {tokensText(shown.minimum, shown.receives.token)}
                 </Line>
-                <Line label="Price impact">{shown.priceImpactPercent}%</Line>
+                <Line label="Price impact">
+                  <MeasuredValue value={shown.priceImpactPercent} format={(text) => `${text}%`} asOf={shown.asOf} />
+                </Line>
                 <Line
                   label={`Swap fee, ${shown.fees.swapFeePercent}%`}
                   hint={
@@ -348,7 +359,7 @@ export function SwapPanel({
                       : `All in: the rate of a ${CATEGORY_WORD[shown.category]} token at your tier, taken in ${shown.fees.swapFeeSymbol}. Nothing more is added by the route`
                   }
                 >
-                  {cents(shown.fees.swapFeeUsd)}
+                  <MeasuredValue value={shown.fees.swapFeeUsd} format={cents} asOf={shown.asOf} />
                 </Line>
                 <Line label="Network" hint="Paid to the chain">
                   <MeasuredValue value={shown.fees.networkUsd} format={cents} asOf={shown.asOf} />
@@ -357,13 +368,15 @@ export function SwapPanel({
             </section>
             <RouteCard
               route={shown.route}
-              savedUsd={shown.savedUsd}
+              savedUsd={shownValue(shown.savedUsd)}
               scanning={quote.isFetching || quote.waiting}
               fee={{ kind: 'swap', percent: shown.fees.swapFeePercent, category: shown.category }}
               note={
-                Number(shown.priceImpactPercent) >= 0.01
-                  ? `Moves the price ${shown.priceImpactPercent}%`
-                  : 'Barely moves the price'
+                shownImpact === null
+                  ? 'Its price impact is not measured'
+                  : shownImpact >= 0.01
+                    ? `Moves the price ${shownImpact.toFixed(2)}%`
+                    : 'Barely moves the price'
               }
             />
             {shown.warnings.length ? (

@@ -5,7 +5,7 @@ import { fixed, lastTrade, type PoolTraits, poolDepth, swapAt, tradesIn, usdPric
 import { type PoolDefinition, snapshot } from './pools.ts';
 import { createRandom } from './random.ts';
 
-const SPAN: Record<StatsWindow, number> = { '5m': 300, '1h': 3600, '6h': 21_600, '24h': 86_400 };
+const SPAN: Record<StatsWindow, number> = { '5m': 300, '1h': 3600, '24h': 86_400 };
 /** The most swaps a window is sampled at: the counts are exact, the sums are scaled up from the sample. */
 const SAMPLES = 240;
 /** How near the price liquidity must sit to count as active. */
@@ -67,10 +67,12 @@ export const poolStats = (pool: PoolDefinition, now: number, traits: PoolTraits)
           .filter(
             (bin) => Number(bin.high) >= center * (1 - ACTIVE_REACH) && Number(bin.low) <= center * (1 + ACTIVE_REACH),
           )
-          .reduce((sum, bin) => sum + Number(bin.valueUsd), 0);
+          .reduce((sum, bin) => sum + (bin.valueUsd.status === 'exact' ? Number(bin.valueUsd.value) : 0), 0);
 
   const random = createRandom(pool.noiseSeed + 31);
   const dayTrading = day ?? { total: 0 };
+  // Distinct traders are known within a range (ADR-0103): one wallet may trade through several routers.
+  const traders = Math.round(dayTrading.total * (0.18 + random.next() * 0.2));
 
   return {
     windows: windows.map(({ window, total, buys, value, net }) => ({
@@ -102,7 +104,7 @@ export const poolStats = (pool: PoolDefinition, now: number, traits: PoolTraits)
         : ok(fixed(active, 2)),
     traders24h: pool.identity.chain.startsWith('solana:')
       ? { status: 'unavailable', reason: 'The swaps of this chain are read without their traders.' }
-      : ok(Math.round(dayTrading.total * (0.18 + random.next() * 0.2))),
+      : ok({ low: Math.round(traders * 0.85), high: traders }),
     asOf: now,
   };
 };

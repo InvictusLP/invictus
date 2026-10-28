@@ -3,6 +3,7 @@
 import type { Measured } from '@invictus/contracts';
 import Image from 'next/image';
 import type { ReactNode } from 'react';
+import { MeasuredValue } from '@/components/states/measured-value';
 import { Tooltip } from '@/components/ui/tooltip';
 import type { SecurityCheck, TokenSecurity } from '@/internal/schemas/public';
 import { hasValue } from '@/lib/measured';
@@ -63,8 +64,33 @@ function Answer({ check, safe }: { check: SecurityCheck; safe: boolean }) {
   return <span className={safe ? 'text-pos' : 'text-neg'}>{yes ? 'Yes' : 'No'}</span>;
 }
 
+/**
+ * A tax of the token: left out where the chain has none (`not-applicable`), written as not read where it was not
+ * measured, never as nothing.
+ */
+function Tax({
+  label,
+  hint,
+  tax,
+  asOf,
+}: {
+  label: string;
+  hint: string;
+  tax: TokenSecurity['buyTaxPercent'];
+  asOf: number;
+}) {
+  if (tax.status === 'unavailable' && tax.reason === 'not-applicable') return null;
+  return (
+    <Cell label={label} hint={hint}>
+      <span className="text-white">
+        <MeasuredValue value={tax} format={percent} asOf={asOf} />
+      </span>
+    </Cell>
+  );
+}
+
 /** The checks and the figures of the feed, three to a row. */
-function Grid({ security }: { security: TokenSecurity }) {
+function Grid({ security, asOf }: { security: TokenSecurity; asOf: number }) {
   return (
     <div className="grid grid-cols-3 border-line-soft border-t">
       {security.checks.map((item) => (
@@ -72,16 +98,8 @@ function Grid({ security }: { security: TokenSecurity }) {
           <Answer check={item.check} safe={item.risk === 'none'} />
         </Cell>
       ))}
-      {security.buyTaxPercent !== null ? (
-        <Cell label="Buy tax" hint="What the token itself takes on a buy">
-          <span className="text-white">{percent(security.buyTaxPercent)}</span>
-        </Cell>
-      ) : null}
-      {security.sellTaxPercent !== null ? (
-        <Cell label="Sell tax" hint="What the token itself takes on a sell">
-          <span className="text-white">{percent(security.sellTaxPercent)}</span>
-        </Cell>
-      ) : null}
+      <Tax label="Buy tax" hint="What the token itself takes on a buy" tax={security.buyTaxPercent} asOf={asOf} />
+      <Tax label="Sell tax" hint="What the token itself takes on a sell" tax={security.sellTaxPercent} asOf={asOf} />
     </div>
   );
 }
@@ -101,7 +119,7 @@ export function SecurityCard({ security }: { security: Measured<TokenSecurity> }
         <Image src="/images/providers/goplus.webp" alt="GoPlus" width={60} height={12} className="h-3 w-auto" />
       </div>
       {answered ? (
-        <Grid security={security.value} />
+        <Grid security={security.value} asOf={security.observedAt} />
       ) : security.status === 'provisional' ? (
         <p className="px-4 pb-3 text-fg-soft text-meta">
           Security data is provisional ({security.source}). A trade is still simulated first.
