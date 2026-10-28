@@ -1,6 +1,6 @@
 import { accountWalletSchema } from '@invictus/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { ApiError, patch, post, queryKeys, remove } from '@/api';
 import { notices } from '@/components/ui/toast';
 import { useAccountId, useAuth } from '@/providers/auth';
@@ -17,6 +17,8 @@ export const useWalletEdits = () => {
   const auth = useAuth();
   const account = useAccountId();
   const client = useQueryClient();
+  // Keep provider wallets whose registration failed, separately for each account and family.
+  const pending = useRef(new Map<string, string>());
   const refresh = useCallback(() => {
     if (account === null) return;
     void client.invalidateQueries({ queryKey: queryKeys.wallets(account) });
@@ -26,14 +28,20 @@ export const useWalletEdits = () => {
   const create = useCallback(
     async (family: 'evm' | 'solana', name: string) => {
       if (auth.status !== 'signed-in') return null;
+      const key = `${auth.account.id}/${family}`;
       try {
-        const { privyWalletId } = await auth.createWallet(family);
+        let privyWalletId = pending.current.get(key);
+        if (!privyWalletId) {
+          ({ privyWalletId } = await auth.createWallet(family));
+          pending.current.set(key, privyWalletId);
+        }
         const wallet = await post(
           '/v1/me/wallets',
           { family, name, privyWalletId, origin: 'created' },
           accountWalletSchema,
           { idempotencyKey: `wallet-${privyWalletId}` },
         );
+        pending.current.delete(key);
         notices.actionConfirmed(`${wallet.name} created`);
         refresh();
         return wallet.id;

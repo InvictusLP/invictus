@@ -33,9 +33,9 @@ const STATE_TONE = { 'in-range': 'pos', 'near-edge': 'caution', 'out-of-range': 
 
 const price = (value: number) => formatPrice(String(value)) ?? '—';
 
-/** The base token's part of a value, for the bar of the two tokens; even when the price or the value is not known. */
+/** The base token's part of a value, or null while the price or a positive total is not known. */
 const baseShareOf = (base: string, price: number | null, total: number | null) =>
-  price === null || total === null || total <= 0 ? 0.5 : (Number(base) * price) / total;
+  price === null || total === null || total <= 0 ? null : (Number(base) * price) / total;
 
 /** A cell whose figures are not known yet: a dash with the reason, never a zero. */
 function NotKnown({ what }: { what: string }) {
@@ -270,7 +270,7 @@ type CompositionProps = {
   head: ReactNode;
   base: string;
   quote: string;
-  baseShare: number;
+  baseShare: number | null;
   pool: OpenPosition['pool'];
 };
 
@@ -280,14 +280,16 @@ type CompositionProps = {
  */
 function Composition({ head, base, quote, baseShare, pool }: CompositionProps) {
   const { mask } = useHidden();
-  const split = Math.min(100, Math.max(0, baseShare * 100));
+  const split = baseShare === null ? null : Math.min(100, Math.max(0, baseShare * 100));
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex h-5 items-baseline gap-2 overflow-hidden whitespace-nowrap">{head}</div>
-      <svg aria-hidden className="block h-0.75 w-full">
-        <rect width="100%" height="3" rx="1.5" className="fill-mix-quote/80" />
-        <rect width={`${split}%`} height="3" rx="1.5" className="grow-rect fill-mix-base" />
-      </svg>
+      {split !== null ? (
+        <svg aria-hidden className="block h-0.75 w-full">
+          <rect width="100%" height="3" rx="1.5" className="fill-mix-quote/80" />
+          <rect width={`${split}%`} height="3" rx="1.5" className="grow-rect fill-mix-base" />
+        </svg>
+      ) : null}
       <div className="num flex justify-between gap-2 text-fg-dim text-meta">
         <span className="truncate">
           {mask(tokens(base))} {pool.base.symbol}
