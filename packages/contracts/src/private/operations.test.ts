@@ -7,6 +7,7 @@ import {
   operationPageSchema,
   operationRequestSchema,
   operationReviewSchema,
+  operationSchema,
   signingPlanSchema,
   submitTransactionSchema,
   toSignSchema,
@@ -115,6 +116,58 @@ describe('signing', () => {
     submittedAt: null,
     updatedAt: 1,
   };
+
+  const order = { state: 'resting', filledPercent: '0', side: 'buy', atUsd: '0.95', inputBasis: 'market-cap' };
+
+  it('carries an order on limit orders only, for every operation kind', () => {
+    for (const kind of OPERATION_KINDS) {
+      expect(operationSchema.safeParse({ ...operation, kind, order }).success).toBe(kind === 'limit-order');
+      expect(operationSchema.safeParse({ ...operation, kind, order: null }).success).toBe(kind !== 'limit-order');
+      const { order: _, ...withoutOrder } = operation;
+      expect(operationSchema.safeParse({ ...withoutOrder, kind }).success).toBe(false);
+    }
+  });
+
+  it('represents a limit order before placement, including review and placement failure', () => {
+    for (const status of ['review', 'failed', 'expired', 'abandoned']) {
+      const unplaced = {
+        ...operation,
+        kind: 'limit-order',
+        status,
+        order: { ...order, state: 'unplaced' },
+        error: status === 'failed' ? { code: 'simulation_failed', message: 'Placement failed' } : null,
+      };
+      expect(operationSchema.parse(unplaced)).toEqual(unplaced);
+      expect(operationPageSchema.parse({ items: [unplaced], nextCursor: null, asOf: 1 }).items).toEqual([unplaced]);
+      expect(
+        signingPlanSchema.parse({
+          operation: unplaced,
+          toSign: [item({ ...evmTx, type: 0, gasPrice: '0' })],
+          signBy: 10,
+        }).operation,
+      ).toEqual(unplaced);
+    }
+  });
+
+  it('keeps order fields required before and after placement', () => {
+    for (const state of ['unplaced', 'resting', 'filled', 'cancelled', 'expired']) {
+      const placed = {
+        ...operation,
+        kind: 'limit-order',
+        status: state === 'unplaced' ? 'review' : 'finalized',
+        order: { ...order, state },
+      };
+      expect(operationSchema.safeParse(placed).success).toBe(true);
+      for (const field of Object.keys(order)) {
+        const partialOrder: Record<string, unknown> = { ...order, state };
+        delete partialOrder[field];
+        expect(operationSchema.safeParse({ ...placed, order: partialOrder }).success).toBe(false);
+      }
+    }
+    expect(
+      operationSchema.safeParse({ ...operation, kind: 'limit-order', order: { ...order, state: 'unknown' } }).success,
+    ).toBe(false);
+  });
 
   it('requires the fee fields for the transaction type, including within a signing plan', () => {
     const cases = [
