@@ -8,6 +8,7 @@
     "lint": "biome check",
     "format": "biome check --write",
     "check-types": "turbo run check-types",
+    "test": "turbo run test",
     "lint:md": "markdownlint-cli2",
     "boundaries": "depcruise packages",
     "knip": "knip",
