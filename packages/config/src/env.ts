@@ -27,9 +27,10 @@ export function parseEnv<const S extends Shape>(
   source: Readonly<Record<string, string | undefined>>,
   fragment: S,
 ): Parsed<typeof baseEnv & S> {
+  // `baseEnv` comes last so a fragment cannot loosen `INVICTUS_ENV`.
   const values: Record<string, unknown> = {};
   const failed: string[] = [];
-  for (const [name, schema] of Object.entries({ ...baseEnv, ...fragment })) {
+  for (const [name, schema] of Object.entries({ ...fragment, ...baseEnv })) {
     const result = schema.safeParse(source[name]);
     if (result.success) values[name] = result.data;
     else failed.push(name);

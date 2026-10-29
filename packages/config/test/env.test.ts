@@ -29,3 +29,9 @@ describe('parseEnv', () => {
     expect((error as EnvError).message).toBe('Environment missing or invalid: INVICTUS_ENV, DATABASE_URL, PORT');
   });
 });
+
+describe('parseEnv base', () => {
+  it('lets no fragment loosen INVICTUS_ENV', () => {
+    expect(() => parseEnv({}, { INVICTUS_ENV: z.string().default('local') })).toThrow(/INVICTUS_ENV/);
+  });
+});
