@@ -3,6 +3,17 @@
 // and time give the same review and plan. Nothing here is a transaction anyone could send.
 import type { Operation, OperationReview, SigningPlan } from '@invictus/contracts';
 import { createRatio, formatRatio, multiplyRatios, parseRatio } from '@invictus/core';
+import {
+  address,
+  appendTransactionMessageInstruction,
+  blockhash,
+  compileTransaction,
+  createTransactionMessage,
+  getBase64EncodedWireTransaction,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from '@solana/kit';
 import { GAS_USD } from '../data/zap-quote.ts';
 
 type OperationStep = Operation['steps'][number]['step'];
@@ -124,6 +135,30 @@ export const reviewOf = (operation: Reviewed, now: number): OperationReview => {
   };
 };
 
+/**
+ * An unsigned Solana transaction from the wallet that calls only the reviewed program, so the terminal can check it
+ * against the review as it would a real one. It carries no instruction data and no accounts: nothing it could move.
+ */
+const solanaTxOf = (operation: Reviewed, program: string, lastValidBlockHeight: number) =>
+  getBase64EncodedWireTransaction(
+    compileTransaction(
+      pipe(
+        createTransactionMessage({ version: 0 }),
+        (message) => setTransactionMessageFeePayer(address(operation.address), message),
+        (message) =>
+          setTransactionMessageLifetimeUsingBlockhash(
+            {
+              blockhash: blockhash('11111111111111111111111111111111'),
+              lastValidBlockHeight: BigInt(lastValidBlockHeight),
+            },
+            message,
+          ),
+        (message) =>
+          appendTransactionMessageInstruction({ programAddress: address(program), data: new Uint8Array() }, message),
+      ),
+    ),
+  );
+
 /** What to sign by when, one item per transaction of the review, each sent after the one before it (B1). */
 export const planOf = (operation: Reviewed, review: OperationReview, now: number): Omit<SigningPlan, 'operation'> => {
   const solana = operation.chain.startsWith('solana:');
@@ -136,7 +171,7 @@ export const planOf = (operation: Reviewed, review: OperationReview, now: number
         ...base,
         format: 'solana-tx' as const,
         solanaTx: {
-          transaction: btoa(`mock-transaction/${operation.id}/${index}`),
+          transaction: solanaTxOf(operation, decoded[0]?.to ?? targetOf(operation), 300_000_000 + index),
           lastValidBlockHeight: 300_000_000 + index,
         },
         unsignedHash: null,

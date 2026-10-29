@@ -3,13 +3,15 @@ import {
   operationPageSchema,
   operationSchema,
   problemSchema,
+  type SigningPlan,
   signingPlanSchema,
 } from '@invictus/contracts';
 import { describe, expect, it } from 'vitest';
 import { phaseOf, settled } from '../src/features/actions/model/operations.ts';
+import { planProblem } from '../src/features/actions/model/signing.ts';
 import { BUILD_EPOCH, MOCK_SEED } from './config.ts';
 import { dayNumber, generateLedger } from './data/portfolio.ts';
-import { reviewOf } from './handlers/operation-review.ts';
+import { planOf, reviewOf } from './handlers/operation-review.ts';
 import { createMockRuntime } from './runtime.ts';
 
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
@@ -243,6 +245,24 @@ describe('the review, the one confirmation and the signing', () => {
         ? { status: 'unavailable', reason: 'not-applicable' }
         : { status: 'exact', value, observedAt: BUILD_EPOCH },
     );
+  });
+
+  it.each([
+    ['eip155:8453', `0x${'4'.repeat(40)}`],
+    ['solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', 'So11111111111111111111111111111111111111112'],
+  ])('answers a plan on %s that the terminal checks against its review and accepts', (chain, from) => {
+    const reviewed = { id: 'plan-test', kind: 'swap', chain, address: from, slippage: 'auto', steps: [] } as const;
+    const review = reviewOf(reviewed, BUILD_EPOCH);
+    const plan = { operation: { id: reviewed.id }, ...planOf(reviewed, review, BUILD_EPOCH) };
+    const family = chain.startsWith('solana:') ? 'solana' : 'evm';
+    expect(
+      planProblem(
+        { id: reviewed.id, wallet: `${family}:${from}` },
+        review,
+        plan as unknown as SigningPlan,
+        BUILD_EPOCH,
+      ),
+    ).toBeNull();
   });
 
   const confirm = (id: string, body: object) =>
