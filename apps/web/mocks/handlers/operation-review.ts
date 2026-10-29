@@ -79,6 +79,9 @@ const targetOf = (operation: Reviewed) =>
     ? 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4'
     : `0x${hex(`${operation.chain}/router`, 40)}`;
 
+/** The gas of every mock EVM step; the review's most it may pay is this gas at this fee. */
+const EVM_GAS = { gas: '210000', maxFeePerGas: '30000000000', maxPriorityFeePerGas: '1000000000' } as const;
+
 /** The review the user confirms once: decoded calls, bounds and fees; display only, nothing in it is signed. */
 export const reviewOf = (operation: Reviewed, now: number): OperationReview => {
   const solana = operation.chain.startsWith('solana:');
@@ -104,7 +107,13 @@ export const reviewOf = (operation: Reviewed, now: number): OperationReview => {
             format: 'solana-message',
             message: btoa(String.fromCharCode(...solanaTxOf(operation, targetOf(operation), 0).messageBytes)),
           }
-        : { format: 'evm-call', to: targetOf(operation), data: '0x', value: '0' },
+        : {
+            format: 'evm-call',
+            to: targetOf(operation),
+            data: '0x',
+            value: '0',
+            maxNetworkFee: String(BigInt(EVM_GAS.gas) * BigInt(EVM_GAS.maxFeePerGas)),
+          },
       decoded: [{ label: step, token: null, units: null, to: targetOf(operation) }],
     })),
     pays: [],
@@ -192,9 +201,7 @@ export const planOf = (operation: Reviewed, review: OperationReview, now: number
         to: decoded[0]?.to ?? targetOf(operation),
         data: '0x',
         value: '0',
-        gas: '210000',
-        maxFeePerGas: '30000000000',
-        maxPriorityFeePerGas: '1000000000',
+        ...EVM_GAS,
       },
       unsignedHash: hex(`${operation.id}/${index}`, 64),
     };
