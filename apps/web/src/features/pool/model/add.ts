@@ -47,10 +47,9 @@ export const addQuery = (
   // The contract exposes chart bars, which may group bins, but no exact per-bin weights to repeat a custom shape.
   if (grid === 'bins' && position.liquidity.strategy === 'custom')
     return { problem: 'The bin weights of the position are not known' };
-  const share = full ? 0.5 : baseShareAt(Number(basePrice), Number(lowUsd ?? 0), Number(highUsd ?? 0));
-  if (!Number.isFinite(share) || share < 0 || share > 1) return { problem: 'The range of the position is not known' };
-  // Only the range's existing geometric share is approximate; budgets and prices stay exact until token rounding.
-  const baseShare = parseRatio(share.toFixed(36));
+  // The range's share is exact to 36 digits of its square roots; budgets and prices stay exact until token rounding.
+  const baseShare = full ? parseRatio('0.5') : baseShareAt(basePrice ?? '', lowUsd ?? '', highUsd ?? '');
+  if (!baseShare) return { problem: 'The range of the position is not known' };
   const quoteShare = subtractRatios(parseRatio('1'), baseShare);
   const [base, quote] = settings.zapAutoBalance
     ? ['', formatRatio(divideRatios(amount, quoteUsd), position.pool.quote.decimals, 'toward-zero')]

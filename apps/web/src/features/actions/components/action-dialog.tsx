@@ -18,10 +18,11 @@ import { Input } from '@/components/ui/input';
 import { PanelLabel } from '@/components/ui/panel';
 import { RadioList } from '@/components/ui/radio-list';
 import { StatusPill } from '@/components/ui/status-pill';
+import { notices } from '@/components/ui/toast';
 import type { OperationRequest } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
-import { useOperation, useSendOperation } from '../hooks/use-operations';
-import { phaseOf } from '../model/operations';
+import { useOperations, useSendOperation } from '../hooks/use-operations';
+import { batchPhaseOf } from '../model/operations';
 
 type Values = Record<string, string>;
 
@@ -95,18 +96,29 @@ export type ActionSpec = {
   operation: (values: Values) => OperationRequest | readonly OperationRequest[];
 };
 
+type SentSpec = { first: string; ids: readonly string[]; failedToStart: boolean };
+type SendSpec<Result> = (spec: ActionSpec, values?: Values) => Promise<Result | null>;
+
 /**
- * Sends a spec as an operation with the values chosen; its status is then read from the API by the watcher. Shared
- * by the dialog and by the places that send at once when "Review before sending" is off.
+ * Sends a spec with the values chosen; the API watcher reads its status. Returns the first accepted ID by default,
+ * or every accepted ID and any start failure with `batch`, so a dialog can follow the whole action.
+ * Null means none were accepted.
  */
-export function useSendSpec() {
+export function useSendSpec(): SendSpec<string>;
+export function useSendSpec(options: { batch: true }): SendSpec<SentSpec>;
+export function useSendSpec(options?: { batch: true }): SendSpec<string | SentSpec> {
   const send = useSendOperation();
   return async (spec: ActionSpec, values: Values = spec.initial ?? {}) => {
     // Fail closed at the last step too: a blocked action is never sent, whichever button reached here.
-    if (spec.blocked?.(values)) return null;
+    const blocked = spec.blocked?.(values);
+    if (blocked) {
+      notices.actionFailed(`${spec.progress(values)} did not start`, blocked);
+      return null;
+    }
     const made = spec.operation(values);
     const requests: readonly OperationRequest[] = Array.isArray(made) ? made : [made as OperationRequest];
-    let first: string | null = null;
+    const ids: string[] = [];
+    let failedToStart = false;
     for (const request of requests) {
       const id = await send({
         request,
@@ -114,9 +126,14 @@ export function useSendSpec() {
         done: spec.done(values),
         ...(spec.onConfirmed ? { onConfirmed: () => spec.onConfirmed?.(values) } : {}),
       });
-      first ??= id;
+      if (id === null) {
+        failedToStart = true;
+        break;
+      }
+      ids.push(id);
     }
-    return first;
+    const first = ids[0];
+    return first === undefined ? null : options?.batch ? { first, ids, failedToStart } : first;
   };
 }
 
@@ -234,13 +251,23 @@ export function ActionContent({
 }) {
   const [typed, setTyped] = useState<Values>(spec.initial ?? {});
   useEffect(() => onValues?.(typed), [typed, onValues]);
-  // The operation once it was sent: its status is the API's, read by `useOperation`; `sending` covers the request.
-  const [sent, setSent] = useState<string | null>(null);
+  // Track every accepted operation; `sending` covers submission of the entire action.
+  const [submission, setSubmission] = useState<SentSpec | null>(null);
+  const sent = submission?.ids ?? [];
   const [sending, setSending] = useState(false);
-  const operation = useOperation(sent);
-  const sendSpec = useSendSpec();
-  const status = operation.data?.status;
-  const phase = sent === null && !sending ? 'edit' : phaseOf(status);
+  const operations = useOperations(sent);
+  const operation = operations.length === 1 ? operations[0]?.data : undefined;
+  const sendSpec = useSendSpec({ batch: true });
+  const phase = sending
+    ? 'Sending'
+    : sent.length === 0
+      ? 'edit'
+      : batchPhaseOf(
+          operations.map((item) => item.data?.status),
+          submission?.failedToStart,
+        );
+  const finalized = phase === 'Confirmed' && operations.every((item) => item.data?.status === 'finalized');
+  const error = operations.find((item) => item.data?.error)?.data?.error;
 
   // A choice starts at its first option, so the fields that depend on it are there from the start.
   const fill = (values: Values) => {
@@ -264,9 +291,9 @@ export function ActionContent({
 
   const confirm = async () => {
     setSending(true);
-    const id = await sendSpec(spec, values);
+    const result = await sendSpec(spec, values);
+    setSubmission(result);
     setSending(false);
-    setSent(id);
   };
 
   return (
@@ -361,14 +388,13 @@ export function ActionContent({
               <dt className="text-fg-soft">Status</dt>
               <dd>
                 <span className="flex items-center gap-2">
-                  {operation.data?.status === 'confirmed' && operation.data.confirmations !== null ? (
+                  {operation?.status === 'confirmed' && operation.confirmations !== null ? (
                     <span className="num text-fg-dim text-meta">
-                      {operation.data.confirmations}{' '}
-                      {operation.data.confirmations === 1 ? 'confirmation' : 'confirmations'}
+                      {operation.confirmations} {operation.confirmations === 1 ? 'confirmation' : 'confirmations'}
                     </span>
                   ) : null}
                   <StatusPill tone={step === 'Confirmed' ? 'pos' : failed ? 'neg' : 'neutral'} live={busy}>
-                    {operation.data?.status === 'finalized' ? 'Final' : step}
+                    {finalized ? 'Final' : step}
                   </StatusPill>
                 </span>
               </dd>
@@ -392,7 +418,12 @@ export function ActionContent({
         ) : null}
         {failed ? (
           <p role="alert" className="text-center text-meta text-neg">
-            {operation.data?.error?.message ?? 'It did not go through. Nothing changed.'}
+            {error?.message ??
+              (submission?.failedToStart
+                ? 'Part of this action did not start. Other operations may have completed.'
+                : sent.length > 1
+                  ? 'Some operations did not go through.'
+                  : 'It did not go through. Nothing changed.')}
           </p>
         ) : null}
         {step === 'Confirmed' ? (

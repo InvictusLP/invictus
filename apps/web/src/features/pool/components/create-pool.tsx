@@ -258,7 +258,7 @@ function FromAnyToken({ onReview, onSent }: { onReview: (spec: ActionSpec) => vo
   );
 }
 
-function CreatePoolSteps({
+export function CreatePoolSteps({
   origin,
   onReview,
   onSent,
@@ -421,6 +421,7 @@ function CreatePoolSteps({
   const send = () => {
     if (!recipe || !chosenFee || startPrice === null) return;
     const made = requestOf();
+    if ('problem' in made) return;
     const spec: ActionSpec = {
       title: `Create ${pair}`,
       fields: () => [],
@@ -451,17 +452,18 @@ function CreatePoolSteps({
               : 'Empty until someone deposits; trading starts then',
         },
       ],
-      blocked: () => ('problem' in made ? made.problem : null),
       commit: () => 'Create pool',
       progress: () => `Creating ${pair} on ${name}`,
       done: () => `${pair} created on ${name}`,
-      operation: () => ('request' in made ? made.request : []),
+      operation: () => made.request,
     };
     if (preferences.confirmTransactions) return onReview(spec);
-    void sendSpec(spec);
-    onSent();
+    void sendSpec(spec).then((sent) => {
+      if (sent !== null) onSent();
+    });
   };
 
+  const request = requestOf();
   const action = sending
     ? { label: sending.progress, disabled: true }
     : auth.status === 'signed-out'
@@ -490,7 +492,9 @@ function CreatePoolSteps({
                   ? { label: `Enter an amount of ${base.symbol}`, disabled: true }
                   : !startOk
                     ? { label: 'Choose a start time later than now', disabled: true }
-                    : { label: 'Create pool', disabled: false, run: send };
+                    : 'problem' in request
+                      ? { label: request.problem, disabled: true }
+                      : { label: 'Create pool', disabled: false, run: send };
 
   if (recipes.length === 0)
     return <p className="p-6 text-fg-soft">Invictus does not create pools on {chainName} yet.</p>;

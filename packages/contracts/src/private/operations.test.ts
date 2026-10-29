@@ -129,6 +129,8 @@ describe('signing', () => {
       });
     for (const [low, high] of [
       ['-5', '5'],
+      ['-99.999999999999999999', '0'],
+      ['5', '5.000000000000000001'],
       ['-99.999999999999999999', '-99.999999999999999998'],
       ['0', '5'],
       ['9007199254740992', '9007199254740993'],
@@ -142,7 +144,21 @@ describe('signing', () => {
     ])
       expect(rebalance(low, high).success).toBe(false);
 
-    for (const invalid of ['', 'bad', '1e2', 'NaN', 'Infinity', '5\n', '1'.repeat(81), '1'.repeat(1025), 5, null]) {
+    for (const invalid of [
+      '',
+      'bad',
+      'abc',
+      '1e2',
+      '1.',
+      'NaN',
+      'Infinity',
+      '1\n',
+      '5\n',
+      '1'.repeat(81),
+      '1'.repeat(1025),
+      5,
+      null,
+    ]) {
       for (const [low, high, field] of [
         [invalid, '5', 'lowPercent'],
         ['-5', invalid, 'highPercent'],
