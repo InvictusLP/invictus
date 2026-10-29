@@ -81,8 +81,17 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       return submitTransaction(signed[1], Number(signed[2]), init.body, scenario, at);
     if (method !== 'GET') return error(405, 'method_not_allowed', 'The method is not supported.');
     const token = /^\/v1\/tokens\/([^/]{1,64})\/([^/]{1,64})$/.exec(url.pathname);
-    if (token?.[1] && token[2])
-      return tokenLookup(market, scenario, decodeURIComponent(token[1]), decodeURIComponent(token[2]), seconds);
+    if (token?.[1] && token[2]) {
+      let chain: string;
+      let address: string;
+      try {
+        chain = decodeURIComponent(token[1]);
+        address = decodeURIComponent(token[2]);
+      } catch {
+        return error(400, 'bad_request', 'The token chain or address has invalid path encoding.');
+      }
+      return tokenLookup(market, scenario, chain, address, seconds);
+    }
     if (isPoolRoute(url.pathname)) return poolRequest(market, scenario, url.pathname, url.searchParams, seconds, epoch);
     const routes: Record<string, () => MockResponse> = {
       '/v1/pools': () => listPools(market, scenario, url.searchParams, Math.floor(at / 2) * 2),
