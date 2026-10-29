@@ -1,5 +1,6 @@
 'use client';
 
+import type { OpenPosition } from '@invictus/contracts';
 import { ArrowDownToLine, LoaderCircle, LogOut, Plus, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
@@ -13,7 +14,6 @@ import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useBusy } from '@/features/actions';
 import { Money, Subject, useHidden } from '@/features/portfolio';
-import type { OpenPosition } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatAgePair, formatApr, formatFee, formatMoment, formatPrice, formatUsd } from '@/lib/format';
 import { exactValue, isExact, shownNumber } from '@/lib/measured';

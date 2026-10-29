@@ -2,7 +2,7 @@
 // chain's coin first, then its stable coins, then every other token of the chain's pools, the most liquid first. The
 // mock draws a fresh address for every pool, so a token here is its symbol on the chain, at the address of its deepest
 // pool (as `siblingsOf` reads it). Pure: the same market, scenario, query and `now` give the same answer.
-import { type RegistryToken, type TokenList, tokenListQuerySchema, tokenListSchema } from '@/internal/schemas/public';
+import { type RegistryToken, type TokenList, tokenListQuerySchema, tokenListSchema } from '@invictus/contracts';
 import { lastTrade, quoteUsd, usdPriceAt } from '../data/pool-market.ts';
 import type { PoolDefinition } from '../data/pools.ts';
 import { FUNDS, NATIVE_USD } from '../data/zap-quote.ts';

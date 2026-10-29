@@ -149,15 +149,6 @@ export const formatPrice = (value: string): string | null => {
   return signed(parts.negative, subscriptZeros(fixed(parts, leadingZeros + 4)));
 };
 
-/** `$0.0₅1051`: a USD price, written as {@link formatPrice} writes it, in the currency of `money`. */
-export const formatUsdPrice = (value: string, money: Money = USD): string | null => {
-  const converted = inMoney(value, money);
-  // A currency without cents writes a price of a thousand units or more in whole units: `Rp768,505`.
-  if (money.places === 0 && (parse(converted)?.int.length ?? 0) >= 4) return formatUsdDollars(value, money);
-  const text = formatPrice(converted);
-  return text === null ? null : text.startsWith('-') ? `-${written(money, text.slice(1))}` : written(money, text);
-};
-
 /** A price the chart drew as a number, written as {@link formatPrice} writes it. */
 export const formatChartPrice = (value: number): string =>
   formatPrice(value.toFixed(Math.min(20, Math.max(2, 4 - Math.floor(Math.log10(Math.abs(value) || 1)))))) ??

@@ -1,5 +1,12 @@
 'use client';
 
+import {
+  CANDLE_INTERVALS,
+  FINAL_STATUSES,
+  type PoolDetail,
+  type PoolPathIdentity,
+  poolPathSchema,
+} from '@invictus/contracts';
 import { ChartCandlestick, Layers } from 'lucide-react';
 import { parseAsInteger, parseAsStringLiteral, useQueryState } from 'nuqs';
 import { useCallback, useMemo, useState } from 'react';
@@ -18,8 +25,6 @@ import {
 import { useOperationList } from '@/features/actions';
 import { rangeOf, usePositions } from '@/features/positions';
 import { useMediaQuery, useRememberedQuery } from '@/hooks';
-import { FINAL_STATUSES } from '@/internal/schemas/private';
-import { CANDLE_INTERVALS, type PoolDetail, type PoolPathIdentity, poolPathSchema } from '@/internal/schemas/public';
 import { chainFromRoute } from '@/lib/chain-routes.ts';
 import { shortAddress } from '@/lib/format';
 import { hasValue, isExact } from '@/lib/measured';

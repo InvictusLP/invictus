@@ -1,11 +1,11 @@
 'use client';
 
+import type { Candle, CandleInterval, PoolPathIdentity } from '@invictus/contracts';
 import type { DataProvider, IndicatorHandle, OHLCV, PriceAxisTickContext, Vela } from '@luxalgo/vela';
 import type { VelaWorkspace } from '@luxalgo/vela/workspace';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
-import type { Candle, CandleInterval, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatChartPrice } from '@/lib/format';
 import { usePreferences } from '@/providers/preferences';

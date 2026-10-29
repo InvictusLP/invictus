@@ -1,5 +1,5 @@
+import type { WalletList } from '@invictus/contracts';
 import { holdingText, useWallets } from '@/features/portfolio';
-import type { WalletList } from '@/internal/schemas/private';
 import { hasValue, shownNumber } from '@/lib/measured';
 import { useAuth } from '@/providers/auth';
 

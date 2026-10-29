@@ -4,7 +4,7 @@
 // used only inside the generator; a token amount leaves as base units of its token, every other figure as a decimal
 // string, as elsewhere in the mock.
 import type { TokenAmount, TokenRef } from '@invictus/contracts';
-import { BIN_WARNING, ZAP_LIMIT_USD, type ZapQuote, type ZapQuoteQuery } from '@/internal/schemas/public';
+import { BIN_WARNING, ZAP_LIMIT_USD, type ZapQuote, type ZapQuoteQuery } from '@invictus/contracts';
 import { categoryOf, platformFeeOf, slippageOf } from './fees.ts';
 import { fixed, lastTrade, type PoolTraits, poolPriceAt, quoteUsd, usdPriceAt } from './pool-market.ts';
 import type { PoolDefinition } from './pools.ts';
@@ -67,7 +67,7 @@ const bad = (message: string): { problem: ZapQuoteProblem } => ({
  * holds `1/√P − 1/√H` base and `√P − √L` quote. A bin range holds base in the bins above the price and quote in those
  * below, weighted by its strategy.
  */
-export const baseShareOf = (
+const baseShareOf = (
   grid: 'ticks' | 'bins' | 'none',
   price: number,
   range: { low: number; high: number } | null,

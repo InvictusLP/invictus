@@ -1,5 +1,6 @@
 'use client';
 
+import type { OperationRequest, PoolDetail, PoolPathIdentity, SwapQuote } from '@invictus/contracts';
 import { ArrowDownUp, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ApiError, errorCase } from '@/api';
@@ -7,8 +8,6 @@ import { MeasuredValue } from '@/components/states/measured-value';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
-import type { OperationRequest } from '@/internal/schemas/private';
-import type { PoolDetail, PoolPathIdentity, SwapQuote } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';
 import { isExact, shownNumber, shownText, shownValue } from '@/lib/measured';

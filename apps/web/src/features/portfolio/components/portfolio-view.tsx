@@ -1,5 +1,6 @@
 'use client';
 
+import { PORTFOLIO_PERIODS } from '@invictus/contracts';
 import { Eye, EyeOff } from 'lucide-react';
 import { parseAsString, parseAsStringLiteral, useQueryState } from 'nuqs';
 import { Button } from '@/components/ui/button';
@@ -8,7 +9,6 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { ShareCard } from '@/features/share';
 import { PageBody, SubBar } from '@/features/shell';
 import { useMoney, useRememberedQuery, useRememberTab } from '@/hooks';
-import { PORTFOLIO_PERIODS } from '@/internal/schemas/private';
 import { routes } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { usePortfolioCalendar, usePortfolioPerformance, usePortfolioSummary } from '../hooks/use-portfolio';

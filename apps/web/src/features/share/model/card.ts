@@ -84,7 +84,7 @@ export type CardContent = {
 };
 
 /** The figures a card shows: its own, less the ones the user hid, four at most (five on a card of a month). */
-export const shownStats = (stats: readonly CardStat[], hidden: readonly string[], most = 4) =>
+const shownStats = (stats: readonly CardStat[], hidden: readonly string[], most = 4) =>
   stats.filter((stat) => !hidden.includes(stat.label)).slice(0, most);
 
 /** The address a card points to: the site, or the user's referral link on it when they keep it on the card. */
@@ -102,7 +102,7 @@ export const fileNameOf = (name: string, extension = 'png') =>
  * The points of a chart that a replay has reached: `progress` runs from 0 to 1, and the last point is a part of the
  * way between two values, so the line grows smoothly. Gaps stay gaps.
  */
-export const reached = (values: readonly (number | null)[], progress: number): (number | null)[] => {
+const reached = (values: readonly (number | null)[], progress: number): (number | null)[] => {
   const upTo = Math.min(Math.max(progress, 0), 1) * (values.length - 1);
   const whole = Math.floor(upTo);
   const points = values.slice(0, whole + 1);
@@ -236,7 +236,7 @@ const QUIET_PACE = 0.6;
  * longer the more the price moves in it, the moves being what trades and so what pays the fees. The answer is the
  * inverse of those times, so the line slows where the position earns and hurries where it does not.
  */
-export const heldAt = (prices: readonly number[], lead: number, low: number, high: number, run: number) => {
+const heldAt = (prices: readonly number[], lead: number, low: number, high: number, run: number) => {
   const steps = prices.slice(lead + 1).map((price, index) => {
     const before = prices[lead + index] ?? price;
     const inside = price >= low && price <= high && before >= low && before <= high;
@@ -400,7 +400,7 @@ const CANDLE_AREA = { left: 960, top: 200, right: CARD_WIDTH - EDGE, bottom: 810
  * The time a position had run, as a clock in hours: `04:12:18`, and `123:04:05` past 99 hours. It is never turned into
  * days (owner, 2026-10-24): the hours keep counting, with as many digits as they need.
  */
-export const clockOf = (seconds: number) => {
+const clockOf = (seconds: number) => {
   // A time that could not be read is shown as no time, never as `NaN`.
   const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
   return [Math.floor(whole / 3600), Math.floor((whole % 3600) / 60), whole % 60]
@@ -409,7 +409,7 @@ export const clockOf = (seconds: number) => {
 };
 
 /** Where a candle replay stands, as a place along its candles: quick up to the opening, held while the range opens. */
-export const candleAt = (chart: Extract<CardChart, { kind: 'candles' }>, progress: number) => {
+const candleAt = (chart: Extract<CardChart, { kind: 'candles' }>, progress: number) => {
   const last = Math.max(chart.candles.length - 1, 0);
   const lead = Math.min(Math.max(chart.lead, 0), last);
   if (progress < CANDLE_MARKET) return lead * (progress / CANDLE_MARKET);

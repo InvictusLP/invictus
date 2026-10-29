@@ -81,3 +81,5 @@ export const liveServerMessageSchema = /* @__PURE__ */ z
 export type LiveClientMessage = z.infer<typeof liveClientMessageSchema>;
 export type LiveServerMessage = z.infer<typeof liveServerMessageSchema>;
 export type PoolLiveState = z.infer<typeof poolLiveStateSchema>;
+export type LiveDelta = Extract<LiveServerMessage, { type: 'delta' }>;
+export type LiveSnapshot = Extract<LiveServerMessage, { type: 'snapshot' }>;

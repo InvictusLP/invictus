@@ -12,7 +12,6 @@ points it at the real `/v1` API, which does not exist yet. Each route moves from
 | `src/features/` | One folder per domain (pool, portfolio, rewards, shell, ...) |
 | `src/components/`, `src/hooks/`, `src/providers/`, `src/lib/` | Shared UI, hooks, React providers and helpers |
 | `src/api/` | The fetch and live (SSE) client; in mock mode it loads `mocks/browser/` |
-| `src/internal/schemas`, `src/internal/core` | The web's own schemas and domain helpers, until it uses `@invictus/contracts` and `@invictus/core` |
 | `mocks/` | The mock API: handlers and seeded data, a browser worker (`browser/`) and an optional HTTP server |
 
 ## Commands
@@ -28,11 +27,11 @@ pnpm --filter @invictus/web mock:server   # optional HTTP mock API on port 3101
 
 ## Rules here
 
-- `src/internal/` is temporary: new code imports `@invictus/contracts`, never `@/internal/schemas`.
+- Every shape comes from `@invictus/contracts`; the web keeps no schema of its own.
 - Every mock read is checked against its contract schema (`mocks/contract.test.ts`). A read still in the web's old
   shape is listed there; moving a domain to the contract removes its reads from the list, never adds one.
 - A failed answer is RFC 9457 problem details (`problemSchema`), in the mock as in the API.
-- The browser calls only INVICTUS's own API (ADR-0123); `src/lib/fx.ts` breaks this until it moves to the server.
+- The browser calls only INVICTUS's own API (ADR-0123).
 - Mock code stays in `mocks/`, so removing it is one deletion once every route is real.
 
 ## Lessons learned

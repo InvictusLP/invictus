@@ -1,5 +1,6 @@
 'use client';
 
+import type { Rewards } from '@invictus/contracts';
 import { claimSchema } from '@invictus/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
@@ -9,7 +10,6 @@ import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/ui/pill';
 import { notices } from '@/components/ui/toast';
 import { useHidden, useWallets } from '@/features/portfolio';
-import type { Rewards } from '@/internal/schemas/private';
 import { formatUsdCents, shortAddress } from '@/lib/format';
 import { useAccountId } from '@/providers/auth';
 import { claimOf } from '../model/tiers';

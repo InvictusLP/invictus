@@ -8,7 +8,7 @@ import {
   referralCodeClaimSchema,
   referralCodeRequestSchema,
   usernameRequestSchema,
-} from '@/internal/schemas/private';
+} from '@invictus/contracts';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 import { delayOf, failed, referralLink, startingHandles } from './rewards.ts';
 

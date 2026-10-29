@@ -1,7 +1,6 @@
+import type { OperationRequest, PoolDetail, ZapQuote } from '@invictus/contracts';
 import { type Measured, zapQuoteQuerySchema } from '@invictus/contracts';
 import type { ActionSpec } from '@/features/actions';
-import type { OperationRequest } from '@/internal/schemas/private';
-import type { PoolDetail, ZapQuote } from '@/internal/schemas/public';
 import { formatPrice } from '@/lib/format';
 import { isExact, shownValue } from '@/lib/measured';
 import type { Preferences } from '@/lib/preference-values';

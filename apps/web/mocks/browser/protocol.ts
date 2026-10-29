@@ -1,4 +1,4 @@
-import type { LiveClientMessage, LiveServerMessage } from '@/internal/schemas/public';
+import type { LiveClientMessage, LiveServerMessage } from '@invictus/contracts';
 import type { MockConfiguration } from '../config.ts';
 import type { MockResponse } from '../handlers/pools.ts';
 export type WorkerRequest =

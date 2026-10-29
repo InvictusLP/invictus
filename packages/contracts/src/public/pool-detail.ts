@@ -315,3 +315,5 @@ export type PoolStats = z.infer<typeof poolStatsSchema>;
 export type RangeEstimate = z.infer<typeof rangeEstimateSchema>;
 export type Swap = z.infer<typeof swapSchema>;
 export type TokenSecurity = z.infer<typeof tokenSecuritySchema>;
+export type PoolPathIdentity = z.infer<typeof poolPathSchema>;
+export type SecurityCheck = (typeof SECURITY_CHECKS)[number];

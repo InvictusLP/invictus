@@ -1,6 +1,3 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, get, post, queryKeys } from '@/api';
-import { useSettled } from '@/hooks';
 import {
   type HandleKind,
   type HandleState,
@@ -11,7 +8,10 @@ import {
   referralCodeClaimSchema,
   referralCodeRequestSchema,
   usernameRequestSchema,
-} from '@/internal/schemas/private';
+} from '@invictus/contracts';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError, get, post, queryKeys } from '@/api';
+import { useSettled } from '@/hooks';
 import { formatDay } from '@/lib/format';
 import { useAccountId } from '@/providers/auth';
 

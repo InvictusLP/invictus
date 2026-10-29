@@ -1,3 +1,4 @@
+import type { Measured, PoolSummary, PoolTimeframe } from '@invictus/contracts';
 import { memo } from 'react';
 import { PoolCell } from '@/components/identity/pool-cell';
 import { useAnswerTime } from '@/components/states/answer-time';
@@ -6,7 +7,6 @@ import { columnHelper } from '@/components/table/data-table';
 import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ZapButton } from '@/components/ui/zap-button';
-import type { Measured, PoolSummary, PoolTimeframe } from '@/internal/schemas/public';
 import {
   formatAgePair,
   formatApr,

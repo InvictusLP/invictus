@@ -1,7 +1,7 @@
 // The live state of one pool as the workstation holds it in the query cache: the snapshot, then every delta folded in
 // order. Folding the deltas from revision N to M over the snapshot at N gives the snapshot at M; the test of the mock
 // stream holds the two side by side.
-import { type LiveDelta, type LiveSnapshot, type PoolLiveState, SWAP_LIMIT } from '@/internal/schemas/public';
+import { type LiveDelta, type LiveSnapshot, type PoolLiveState, SWAP_LIMIT } from '@invictus/contracts';
 
 export type PoolLive = PoolLiveState & { revision: number; asOf: number };
 
@@ -20,10 +20,8 @@ export const foldDeltas = (state: PoolLive, deltas: readonly LiveDelta[]): PoolL
       ...next,
       revision: delta.revision,
       asOf: delta.asOf,
-      ...(delta.price !== undefined ? { price: { status: 'exact', value: delta.price, observedAt: delta.asOf } } : {}),
-      ...(delta.priceUsd !== undefined
-        ? { priceUsd: { status: 'exact', value: delta.priceUsd, observedAt: delta.asOf } }
-        : {}),
+      ...(delta.price !== undefined ? { price: delta.price } : {}),
+      ...(delta.priceUsd !== undefined ? { priceUsd: delta.priceUsd } : {}),
       ...(delta.candle ? { candle: delta.candle } : {}),
       ...(delta.swaps?.length ? { swaps: [...delta.swaps, ...next.swaps].slice(0, SWAP_LIMIT) } : {}),
       ...(delta.liquidityRevision !== undefined ? { liquidityRevision: delta.liquidityRevision } : {}),

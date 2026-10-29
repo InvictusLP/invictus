@@ -1,5 +1,6 @@
 'use client';
 
+import type { OperationRequest, WalletList } from '@invictus/contracts';
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -30,7 +31,6 @@ import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ActionDialog, type ActionSpec } from '@/features/actions';
 import { useCopied, useMediaQuery, useMoney } from '@/hooks';
-import type { OperationRequest, WalletList } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
 import { formatApr, formatUsd, shortAddress } from '@/lib/format';
