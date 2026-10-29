@@ -1,9 +1,19 @@
+import {
+  addRatios,
+  compareRatios,
+  createRatio,
+  divideRatios,
+  multiplyRatios,
+  parseRatio,
+  type Ratio,
+  subtractRatios,
+} from '@invictus/core';
 import type { ActionSpec } from '@/features/actions';
-import type { OpenPosition, OperationKind } from '@/internal/schemas/private';
+import type { OpenPosition, OperationRequest } from '@/internal/schemas/private';
 import { formatPrice, formatUsdCents } from '@/lib/format';
 import { isExact, shownValue } from '@/lib/measured';
-import type { Preferences } from '@/lib/preference-values';
-import { amountsOf, isFullRange, priceOf, rangeOf, unclaimedOf } from './read';
+import { type Preferences, speedOf } from '@/lib/preference-values';
+import { amountsOf, isFullRange, unclaimedOf } from './read';
 
 // The actions on open positions, one or many at once, each built from the user's settings (DESIGN.md 7, Settings
 // dialog): what a close pays out in, the range a rebalance moves to, the amount an add starts at, and the slippage,
@@ -164,19 +174,10 @@ const payout = (
   ];
 };
 
-/**
- * What an operation over `positions` is sent as: their ids, and their chain when they share one; positions on several
- * chains are one batch the backend splits by chain (`chain: null`).
- */
-const onPositions = (kind: OperationKind, positions: readonly OpenPosition[]) => () => {
-  const chains = new Set(positions.map((position) => position.pool.identity.chain));
-  const [only] = chains;
-  return {
-    kind,
-    subjects: positions.map((position) => ({ type: 'position' as const, id: position.id })),
-    chain: chains.size === 1 ? (only ?? null) : null,
-  };
-};
+const idsOf = (positions: readonly OpenPosition[]) => positions.map((position) => position.id);
+/** What a payout is received as, from the dialog's choice; the settings' own when none was chosen. */
+const exitOf = (chosen: string | undefined, settings: Settings) =>
+  chosen === 'native' || chosen === 'stable' || chosen === 'auto' ? chosen : settings.exitAsset;
 
 export const claimSpec = (positions: readonly OpenPosition[], settings: Settings, onDone: () => void): ActionSpec => {
   const total = feesOf(positions);
@@ -205,7 +206,12 @@ export const claimSpec = (positions: readonly OpenPosition[], settings: Settings
     progress: () => 'Claiming fees',
     done: () => `Claimed ${fees} in fees`,
     onConfirmed: onDone,
-    operation: onPositions('claim-fees', positions),
+    operation: (values): OperationRequest => ({
+      kind: 'claim-fees',
+      target: { positionIds: idsOf(positions) },
+      exitAsset: exitOf(values.receive, settings),
+      speed: speedOf(settings.priority),
+    }),
   };
 };
 
@@ -278,7 +284,17 @@ export const closeSpec = (positions: readonly OpenPosition[], settings: Settings
     },
     onConfirmed: onDone,
     // Part of one position is a withdrawal; all of it, or several, a close.
-    operation: (chosen) => onPositions(single && percentOf(chosen.percent) < 100 ? 'remove' : 'close', positions)(),
+    operation: (chosen): OperationRequest => {
+      const common = {
+        exitAsset: exitOf(chosen.receive, settings),
+        slippage: settings.slippagePercent,
+        speed: speedOf(settings.priority),
+      };
+      const percent = percentOf(chosen.percent);
+      return single && percent < 100
+        ? { kind: 'remove', positionId: single.id, percent: String(percent), ...common }
+        : { kind: 'close', positionIds: idsOf(positions), ...common };
+    },
   };
 };
 
@@ -290,49 +306,115 @@ const WIDTHS = [
   { value: '30', label: '±30%', aside: 'Wide' },
 ] as const;
 
-/** The edges a range moves to around a price, from a width or from the user's setting. */
-export const rangeAround = (price: number, width: string, settings: Settings) => {
-  const [below, above] =
-    width === 'settings'
-      ? [Number(settings.zapRangeLow), Number(settings.zapRangeHigh)]
-      : [-Number(width), Number(width)];
-  return { low: price * (1 + below / 100), high: price * (1 + above / 100) };
+/** The edges of a range in percent from the price, from a width or from the user's setting: `-5` and `5` is ±5%. */
+const edgesOf = (width: string, settings: Settings) =>
+  width === 'settings' ? [String(settings.zapRangeLow), String(settings.zapRangeHigh)] : [`-${width}`, width];
+
+/** Exact decimal text for a range edge: products of decimal prices and percents always terminate. */
+const edgeText = (value: Ratio) => {
+  const negative = value.numerator < 0n;
+  const numerator = negative ? -value.numerator : value.numerator;
+  let remainder = numerator % value.denominator;
+  let fraction = '';
+  while (remainder !== 0n) {
+    remainder *= 10n;
+    fraction += remainder / value.denominator;
+    remainder %= value.denominator;
+  }
+  return `${negative ? '-' : ''}${numerator / value.denominator}${fraction ? `.${fraction}` : ''}`;
+};
+
+const ZERO = createRatio(0n, 1n);
+const ONE = createRatio(1n, 1n);
+const HUNDRED = createRatio(100n, 1n);
+
+/** The edges a range moves to around a decimal price, without rounding the price or the percent. */
+export const rangeAround = (price: string, width: string, settings: Settings) => {
+  const [below = '0', above = '0'] = edgesOf(width, settings);
+  const edge = (percent: string) =>
+    edgeText(multiplyRatios(parseRatio(price), addRatios(ONE, divideRatios(parseRatio(percent), HUNDRED))));
+  return { low: edge(below), high: edge(above) };
+};
+
+/** Integer square root, rounded down. */
+const sqrtInteger = (value: bigint) => {
+  if (value < 2n) return value;
+  let root = value;
+  let next = (root + 1n) / 2n;
+  while (next < root) {
+    root = next;
+    next = (root + value / root) / 2n;
+  }
+  return root;
 };
 
 /**
- * The part of a concentrated position's value held in the base token at a price, from the formula of a tick range
- * (`x = L(1/√P − 1/√Pb)`, `y = L(√P − √Pa)`); all base below the range, all quote above it.
+ * Square roots of price ratios use 36 fractional decimal places, rounded down, independently of the USD price's
+ * magnitude. All subsequent arithmetic is rational. If that precision erases an interior share, fail closed.
  */
-export const baseShareAt = (price: number, low: number, high: number) => {
-  if (price <= low) return 1;
-  if (price >= high) return 0;
-  const base = (1 / Math.sqrt(price) - 1 / Math.sqrt(high)) * price;
-  const quote = Math.sqrt(price) - Math.sqrt(low);
-  return base / (base + quote);
+const sqrtRatio = (value: Ratio) => {
+  const scale = 10n ** 36n;
+  return createRatio(sqrtInteger((value.numerator * scale * scale) / value.denominator), scale);
 };
 
-const priceText = (value: number) => formatPrice(String(value)) ?? '—';
+/**
+ * The base token's share by value from x = L(1/√P − 1/√Pb), y = L(√P − √Pa). Normalize edges by P before taking
+ * square roots so tiny prices retain the same precision as large ones. Outside the range the share is exact.
+ */
+export const baseShareAt = (priceText: string, lowText: string, highText: string): Ratio | null => {
+  const price = parseRatio(priceText);
+  const low = parseRatio(lowText);
+  const high = parseRatio(highText);
+  if (compareRatios(price, ZERO) <= 0 || compareRatios(low, ZERO) < 0 || compareRatios(low, high) >= 0) return null;
+  if (compareRatios(price, low) <= 0) return ONE;
+  if (compareRatios(price, high) >= 0) return ZERO;
+  const base = subtractRatios(ONE, divideRatios(ONE, sqrtRatio(divideRatios(high, price))));
+  const quote = subtractRatios(ONE, sqrtRatio(divideRatios(low, price)));
+  if (compareRatios(base, ZERO) <= 0 || compareRatios(quote, ZERO) <= 0) return null;
+  return divideRatios(base, addRatios(base, quote));
+};
+
+/** Round a rational USD estimate once, to the nearest cent; half cents round away from zero. */
+const usdRatio = (value: Ratio) => {
+  const magnitude = value.numerator < 0n ? -value.numerator : value.numerator;
+  const rounded = (magnitude * 200n + value.denominator) / (2n * value.denominator);
+  return usd(value.numerator < 0n ? -rounded : rounded);
+};
+
+const priceText = (value: string) => formatPrice(value) ?? '—';
+
 /** A range in words: its two edges, or "Full range" for liquidity across every price. */
 export const rangeText = (position: OpenPosition) => {
   if (isFullRange(position)) return 'Full range';
-  const range = rangeOf(position);
-  return range === null ? 'Not known' : `${priceText(range.low)} – ${priceText(range.high)}`;
+  const low = shownValue(position.rangeLow);
+  const high = shownValue(position.rangeHigh);
+  return low === null || high === null ? 'Not known' : `${priceText(low)} – ${priceText(high)}`;
 };
 
 /** What a rebalance has to swap so the position fits its new range: the dollars and the direction. */
 const swapFor = (position: OpenPosition, width: string, settings: Settings) => {
-  const value = worthOf(position);
-  const price = priceOf(position);
-  if (value === null || value <= 0n || price === null) return null;
+  const valueText = isExact(position.valueUsd) ? position.valueUsd.value : null;
+  const price = shownValue(position.price);
+  if (valueText === null || price === null) return null;
+  const value = parseRatio(valueText);
+  if (compareRatios(value, ZERO) <= 0) return null;
   const range = rangeAround(price, width, settings);
-  const now = (Number(amountsOf(position).base) * price) / (Number(value) / 100);
   const wanted = baseShareAt(price, range.low, range.high);
-  const dollars = (Math.abs(now - wanted) * Number(value)) / 100;
+  if (wanted === null) return null;
+  const held = multiplyRatios(parseRatio(amountsOf(position).base), parseRatio(price));
+  const difference = subtractRatios(held, multiplyRatios(value, wanted));
+  const dollars = createRatio(
+    difference.numerator < 0n ? -difference.numerator : difference.numerator,
+    difference.denominator,
+  );
   const [from, to] =
-    now > wanted
+    compareRatios(difference, ZERO) > 0
       ? [position.pool.base.symbol, position.pool.quote.symbol]
       : [position.pool.quote.symbol, position.pool.base.symbol];
-  return { dollars, text: dollars < 0.01 ? 'None' : `${usdOf(dollars)} ${from} → ${to}` };
+  return {
+    dollars,
+    text: compareRatios(dollars, parseRatio('0.01')) < 0 ? 'None' : `${usdRatio(dollars)} ${from} → ${to}`,
+  };
 };
 
 export const rebalanceSpec = (
@@ -361,7 +443,7 @@ export const rebalanceSpec = (
       const width = values.width ?? 'settings';
       const send = sending(positions, settings, true);
       if (single) {
-        const price = priceOf(single);
+        const price = shownValue(single.price);
         if (price === null) return [{ label: 'Price', value: 'Not known' }, ...send.rows];
         const range = rangeAround(price, width, settings);
         return [
@@ -377,13 +459,15 @@ export const rebalanceSpec = (
         { label: 'Positions', value: String(positions.length) },
         {
           label: 'Swaps',
-          value: known ? usdOf(swaps.reduce<number>((sum, item) => sum + (item ?? 0), 0)) : 'Not valued',
+          value: known
+            ? usdRatio(swaps.reduce<Ratio>((sum, item) => addRatios(sum, item ?? ZERO), ZERO))
+            : 'Not valued',
         },
         ...send.rows,
       ];
     },
     blocked: (values) =>
-      positions.some((position) => priceOf(position) === null)
+      positions.some((position) => shownValue(position.price) === null)
         ? 'The price of a position is not known, so its new range cannot be set.'
         : positions.some((position) => swapFor(position, values.width ?? 'settings', settings) === null)
           ? 'The swap for a position is not valued, so it cannot be rebalanced.'
@@ -391,21 +475,36 @@ export const rebalanceSpec = (
     commit: () => (single ? 'Rebalance' : `Rebalance ${plural(positions.length, 'position')}`),
     progress: () => (single ? `Rebalancing ${pairOf(single)}` : `Rebalancing ${plural(positions.length, 'position')}`),
     done: () => (single ? `Rebalanced ${pairOf(single)}` : `Rebalanced ${plural(positions.length, 'position')}`),
-    operation: onPositions('rebalance', positions),
+    // One operation per position (the contract takes one), each range around the price the server builds at.
+    operation: (values): OperationRequest[] => {
+      const [lowPercent = '0', highPercent = '0'] = edgesOf(values.width ?? 'settings', settings);
+      return positions.map((position) => ({
+        kind: 'rebalance',
+        positionId: position.id,
+        range: { lowPercent, highPercent },
+        strategy: position.liquidity.strategy ?? 'spot',
+        slippage: settings.slippagePercent,
+        speed: speedOf(settings.priority),
+      }));
+    },
     onConfirmed: onDone,
   };
 };
 
+/** Why an add rests for now; see `addSpec`. */
+export const ADD_NEEDS_QUOTE = 'Adding to a position is quoted by its pool first; that quote is not ready yet.';
+
 export const addSpec = (position: OpenPosition, settings: Settings, onDone: () => void): ActionSpec => {
   const pair = pairOf(position);
-  const price = priceOf(position);
-  const range = rangeOf(position);
+  const price = shownValue(position.price);
+  const low = shownValue(position.rangeLow);
+  const high = shownValue(position.rangeHigh);
   // The split the range takes at the price: a full range is half and half by value; null while either is not known.
   const share = isFullRange(position)
-    ? 0.5
-    : price === null || range === null
+    ? parseRatio('0.5')
+    : price === null || low === null || high === null
       ? null
-      : baseShareAt(price, range.low, range.high);
+      : baseShareAt(price, low, high);
   const extras = [
     ...(settings.autoWrapNative ? ['auto-wrap'] : []),
     ...(settings.gasReserve ? ['gas reserve kept'] : []),
@@ -415,7 +514,7 @@ export const addSpec = (position: OpenPosition, settings: Settings, onDone: () =
     initial: settings.zapUsd > 0 ? { amount: String(settings.zapUsd) } : {},
     fields: () => [{ id: 'amount', kind: 'amount', label: 'Amount', unit: 'USD' }],
     rows: (values) => {
-      const dollars = Number(values.amount ?? '0') || 0;
+      const dollars = /^\d+(?:\.\d+)?$/.test(values.amount ?? '') ? parseRatio(values.amount ?? '0') : ZERO;
       return [
         { label: 'Range', value: rangeText(position) },
         {
@@ -423,7 +522,7 @@ export const addSpec = (position: OpenPosition, settings: Settings, onDone: () =
           value:
             share === null
               ? 'Not known'
-              : `${usdOf(dollars * share)} ${position.pool.base.symbol} + ${usdOf(dollars * (1 - share))} ${position.pool.quote.symbol}`,
+              : `${usdRatio(multiplyRatios(dollars, share))} ${position.pool.base.symbol} + ${usdRatio(multiplyRatios(dollars, subtractRatios(ONE, share)))} ${position.pool.quote.symbol}`,
         },
         {
           label: 'Swap',
@@ -432,12 +531,14 @@ export const addSpec = (position: OpenPosition, settings: Settings, onDone: () =
         ...sending([position], settings, settings.zapAutoBalance, extras).rows,
       ];
     },
-    blocked: () => sending([position], settings, settings.zapAutoBalance, extras).blocked(),
+    // Fail closed: the contract's add sends each token in base units, which a dollar amount and this preview's split
+    // cannot give exactly. It comes back once the add is quoted by the pool, as a deposit is.
+    blocked: () => ADD_NEEDS_QUOTE,
     commit: (values) => `Add $${values.amount ?? ''}`,
     progress: (values) => `Adding $${values.amount ?? ''} to ${pair}`,
     done: (values) => `Added $${values.amount ?? ''} to ${pair}`,
     onConfirmed: onDone,
-    operation: onPositions('add', [position]),
+    operation: () => [],
   };
 };
 

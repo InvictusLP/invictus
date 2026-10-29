@@ -18,20 +18,21 @@ export {
   usernameRequestSchema,
 } from './handles.ts';
 export {
-  type DraftOperationRequest,
-  draftOperationRequestSchema,
   FINAL_STATUSES,
   isFinal,
   OPERATION_KINDS,
   type Operation,
   type OperationKind,
+  type OperationRequest,
   type OperationStatus,
   type OperationStep,
   operationListQuerySchema,
   operationPageSchema,
+  operationRequestSchema,
   operationSchema,
   type Subject,
   subjectKey,
+  subjectsOf,
 } from './operations.ts';
 export {
   type AllocationSlice,

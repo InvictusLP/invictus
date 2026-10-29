@@ -163,7 +163,7 @@ export const marketOf = (detail: PoolDetail, live: PoolLive | null): OrderMarket
  * before sending. While it goes, the button says so; once it is included the order leaves Orders and reads Cancelled in
  * History.
  */
-function CancelOrder({ operation, pool }: { operation: Operation; pool: string }) {
+function CancelOrder({ operation }: { operation: Operation }) {
   const client = useQueryClient();
   const preferences = usePreferences();
   const sendSpec = useSendSpec();
@@ -181,19 +181,11 @@ function CancelOrder({ operation, pool }: { operation: Operation; pool: string }
       { label: 'Fills', value: 'Never: the order leaves the book' },
     ],
     commit: () => 'Cancel order',
-    summary: () => `Cancel ${type.word.toLowerCase()}${target ? ` at ${target.value}` : ''}`,
     progress: () => `Cancelling the ${type.word.toLowerCase()}`,
     done: () => `${type.word} cancelled`,
     // The order's own row turns once its cancel is final: the lists are asked again at once.
     onConfirmed: () => void client.invalidateQueries({ predicate: (query) => query.queryKey[2] === 'operations' }),
-    operation: () => ({
-      kind: 'cancel-order',
-      subjects: [
-        { type: 'operation', id: operation.id },
-        { type: 'pool', id: pool },
-      ],
-      chain: operation.chain,
-    }),
+    operation: () => ({ kind: 'cancel-order', operationId: operation.id }),
   };
   const press = () => (preferences.confirmTransactions ? setReview(spec) : void sendSpec(spec));
   return (
@@ -384,9 +376,7 @@ export function PoolHistory({
               </td>
               {orders ? (
                 <td className={cn(TD, 'text-right')}>
-                  {operation.status === 'confirmed' ? (
-                    <CancelOrder operation={operation} pool={poolSubject(identity).id} />
-                  ) : null}
+                  {operation.status === 'confirmed' ? <CancelOrder operation={operation} /> : null}
                 </td>
               ) : null}
             </tr>

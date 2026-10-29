@@ -6,10 +6,12 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
 import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
+import type { OperationRequest } from '@/internal/schemas/private';
 import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice, formatTokenAmount, formatUsd } from '@/lib/format';
 import { shownNumber } from '@/lib/measured';
+import { typedUnits } from '@/lib/units';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { useBalances } from '../hooks/use-balances';
@@ -106,6 +108,22 @@ export function LimitPanel({
     const paid = `${formatTokenAmount(amount) ?? amount} ${pays.symbol}`;
     const got = `${formatTokenAmount(receives) ?? receives} ${gets.symbol}`;
     const where = `${word} ${show(goal)}`;
+    // The amount paid in its token's base units; the target the price it means, whatever it was typed as (GAP-028).
+    const units = typedUnits(amount, pays.decimals);
+    const wallet = balances.walletId;
+    const request: OperationRequest | null =
+      wallet && units !== null && units !== '0'
+        ? {
+            kind: 'limit-order',
+            pool: pool.identity,
+            wallet,
+            side,
+            amount: units,
+            target: { basis: 'price', atUsd: fillPrice },
+            inputBasis: target,
+            expiresAt: null,
+          }
+        : null;
     const spec: ActionSpec = {
       title: `Limit ${side} ${pool.base.symbol}`,
       fields: () => [],
@@ -115,18 +133,12 @@ export function LimitPanel({
         { label: `Target ${word}`, value: `${show(goal)} (${away?.toFixed(1)}% from now)` },
         { label: 'Fills', value: `When ${pool.base.symbol} reaches the target; open until then` },
       ],
-      blocked: () => null,
+      blocked: () =>
+        request === null ? 'There is no wallet of this chain, or no amount, to place the order with' : null,
       commit: () => `Place limit ${side}`,
-      summary: () => `Limit ${side} ${pool.base.symbol}: ${paid} at ${where}`,
       progress: () => `Placing a limit ${side} of ${pool.base.symbol}`,
       done: () => `${verb} order placed at ${where}`,
-      operation: () => ({
-        kind: 'limit-order',
-        subjects: [poolSubject(identity)],
-        chain: pool.identity.chain,
-        // The stored target is a price: a market cap typed is sent as the price it means (GAP-028).
-        order: { side, atUsd: fillPrice, inputBasis: target },
-      }),
+      operation: () => request ?? [],
     };
     if (preferences.confirmTransactions) return onReview ? onReview(spec) : setReview(spec);
     void sendSpec(spec);

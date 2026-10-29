@@ -1,17 +1,18 @@
 'use client';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
 import { ApiError, get, LANES, laneOptions, post, queryKeys } from '@/api';
 import { notices } from '@/components/ui/toast';
 import {
-  type DraftOperationRequest,
   isFinal,
   type OperationKind,
+  type OperationRequest,
   operationPageSchema,
   operationSchema,
   type Subject,
   subjectKey,
+  subjectsOf,
 } from '@/internal/schemas/private';
 import { useAccountId, useAuth } from '@/providers/auth';
 import { operations, type Tracked } from '../model/operations';
@@ -21,7 +22,9 @@ const WATCH_MS = LANES.critical.everyMs;
 const NONE: readonly Tracked[] = [];
 
 /** What a caller sends: the operation as the API takes it, and the words and effect of its progress. */
-export type SendRequest = DraftOperationRequest & {
+export type SendRequest = {
+  /** The operation as the contract takes it: one shape per kind, amounts in base units. */
+  request: OperationRequest;
   progress: string;
   done: string;
   onConfirmed?: () => void;
@@ -30,10 +33,8 @@ export type SendRequest = DraftOperationRequest & {
 /** The operations this tab sent, kept current. */
 export const useTracked = () => useSyncExternalStore(operations.subscribe, operations.list, () => NONE);
 
-/** One operation as the API reports it, read again every second until its status is final. */
-export function useOperation(id: string | null) {
-  const account = useAccountId();
-  return useQuery({
+const operationOptions = (account: string | null, id: string | null) =>
+  queryOptions({
     queryKey: queryKeys.operation(account ?? '', id ?? ''),
     queryFn: ({ signal }) => get(`/v1/operations/${encodeURIComponent(id ?? '')}`, operationSchema, { signal }),
     enabled: id !== null && account !== null,
@@ -43,6 +44,16 @@ export function useOperation(id: string | null) {
     // A missing operation will not appear by asking again; a network or server failure is tried by the next read.
     retry: (failures, error) => failures < 2 && error instanceof ApiError && error.kind !== 'rejected',
   });
+
+/** One operation as the API reports it, read again every second until its status is final. */
+export function useOperation(id: string | null) {
+  return useQuery(operationOptions(useAccountId(), id));
+}
+
+/** Every accepted operation of an action, with the same polling and cache as the app's watcher. */
+export function useOperations(ids: readonly string[]) {
+  const account = useAccountId();
+  return useQueries({ queries: ids.map((id) => operationOptions(account, id)) });
 }
 
 /**
@@ -55,7 +66,7 @@ export function useSendOperation() {
   const client = useQueryClient();
   const account = auth.status === 'signed-in' ? auth.account.id : null;
   return useCallback(
-    async ({ progress, done, onConfirmed, ...request }: SendRequest): Promise<string | null> => {
+    async ({ request, progress, done, onConfirmed }: SendRequest): Promise<string | null> => {
       if (account === null) return null;
       const key = `op-${crypto.randomUUID()}`;
       // Its button turns from the press, not from the answer: the request itself is part of the wait.
@@ -64,7 +75,7 @@ export function useSendOperation() {
         accepted: false,
         key,
         kind: request.kind,
-        subjects: request.subjects.map(subjectKey),
+        subjects: subjectsOf(request).map(subjectKey),
         account,
         progress,
         done,

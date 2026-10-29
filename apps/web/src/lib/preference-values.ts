@@ -294,3 +294,7 @@ export const readPreferences = (text: string | null): Preferences => {
     customRpc: chainMap(own('customRpc'), isRpcUrl),
   };
 };
+
+/** The speed an operation is sent at (contract `SPEEDS`), from the user's priority setting. */
+export const speedOf = (priority: Preferences['priority']) =>
+  priority === 'standard' ? ('standard' as const) : priority === 'priority' ? ('fast' as const) : ('turbo' as const);
