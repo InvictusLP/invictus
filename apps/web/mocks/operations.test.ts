@@ -5,12 +5,14 @@ import {
   problemSchema,
   type SigningPlan,
   signingPlanSchema,
+  stepUpChallengeSchema,
+  stepUpGrantSchema,
 } from '@invictus/contracts';
 import { describe, expect, it } from 'vitest';
 import { phaseOf, settled } from '../src/features/actions/model/operations.ts';
 import { planProblem } from '../src/features/actions/model/signing.ts';
 import { BUILD_EPOCH, MOCK_SEED } from './config.ts';
-import { dayNumber, generateLedger } from './data/portfolio.ts';
+import { dayNumber, generateLedger, WALLETS } from './data/portfolio.ts';
 import { planOf, reviewOf } from './handlers/operation-review.ts';
 import { createMockRuntime } from './runtime.ts';
 
@@ -319,6 +321,49 @@ describe('the review, the one confirmation and the signing', () => {
     expect(review.stepUpRequired).toBe(true);
     const acknowledged = review.acknowledgements.map((item) => item.id);
     expect(confirm(made.id, { reviewHash: review.hash, acknowledged }).status).toBe(403);
+
+    const grant = (operationId: string, signer: string = WALLETS[0]?.address ?? '') => {
+      const challenge = stepUpChallengeSchema.parse(
+        runtime.request('/v1/me/step-up', { method: 'POST', body: { action: 'send', operationId } }).body,
+      );
+      const answer = runtime.request(`/v1/me/step-up/${challenge.challengeId}`, {
+        method: 'POST',
+        body: { address: signer, signature: 'signed' },
+      });
+      return answer.status === 200 ? stepUpGrantSchema.parse(answer.body).stepUpId : answer.status;
+    };
+    expect(grant(made.id, `0x${'9'.repeat(40)}`)).toBe(403);
+    const other = grant('op-another-1');
+    expect(confirm(made.id, { reviewHash: review.hash, acknowledged, stepUpId: other }).status).toBe(403);
+    const proof = grant(made.id);
+    expect(confirm(made.id, { reviewHash: review.hash, acknowledged, stepUpId: proof }).status).toBe(200);
+  });
+
+  it('spends a step-up proof once', () => {
+    const made = operationSchema.parse(
+      send({ kind: 'send', wallet, chain, token: 'native', amount: '1', to: `0x${'5'.repeat(40)}` }, 'op-test-review-6')
+        .body,
+    );
+    const review = made.review;
+    if (!review) throw new Error('no review');
+    const challenge = stepUpChallengeSchema.parse(
+      runtime.request('/v1/me/step-up', { method: 'POST', body: { action: 'send', operationId: made.id } }).body,
+    );
+    const { stepUpId } = stepUpGrantSchema.parse(
+      runtime.request(`/v1/me/step-up/${challenge.challengeId}`, {
+        method: 'POST',
+        body: { address: WALLETS[0]?.address, signature: 'signed' },
+      }).body,
+    );
+    const body = { reviewHash: review.hash, acknowledged: review.acknowledgements.map((item) => item.id), stepUpId };
+    expect(confirm(made.id, { ...body, stepUpId: 'su-unknown-grant' }).status).toBe(403);
+    expect(confirm(made.id, body).status).toBe(200);
+    expect(
+      runtime.request(`/v1/me/step-up/${challenge.challengeId}`, {
+        method: 'POST',
+        body: { address: WALLETS[0]?.address, signature: 'signed' },
+      }).status,
+    ).toBe(404);
   });
 });
 

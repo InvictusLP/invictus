@@ -1,21 +1,25 @@
 'use client';
 
-import type { RegistryToken } from '@invictus/contracts';
-import { ArrowLeft, Check, Search } from 'lucide-react';
+import type { RegistryToken, TokenLookup } from '@invictus/contracts';
+import { ArrowLeft, Check, Search, ShieldAlert } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { errorCase } from '@/api';
 import { Logo } from '@/components/identity/logo';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
 import { formatUsdCents } from '@/lib/format';
+import { logoSrc } from '@/lib/logos';
 import { shownNumber } from '@/lib/measured';
 import type { Balances } from '../hooks/use-balances';
 import { useTokenList } from '../hooks/use-token-list';
+import { isTokenAddress, useTokenLookup } from '../hooks/use-token-lookup';
 import { amountText } from '../model/deposit';
+import { unusableReason } from '../model/unverified';
 
 /** A token of a swap: what the form shows of it, and its price in US dollars when it is known. */
-export type SwapToken = Pick<RegistryToken, 'symbol' | 'name' | 'address' | 'logoUrl' | 'decimals'> & {
+export type SwapToken = Pick<RegistryToken, 'symbol' | 'name' | 'address' | 'logo' | 'decimals'> & {
   usd: number | null;
 };
 
@@ -23,7 +27,7 @@ export const swapTokenOf = (token: RegistryToken): SwapToken => ({
   symbol: token.symbol,
   name: token.name,
   address: token.address,
-  logoUrl: token.logoUrl,
+  logo: token.logo,
   decimals: token.decimals,
   usd: shownNumber(token.priceUsd),
 });
@@ -35,7 +39,8 @@ export const sameToken = (a: SwapToken, b: SwapToken) =>
 /**
  * The token picker of the swap (owner, 2026-10-23): the Invictus registry of the pool's chain, searched by name,
  * ticker or address, each token with what the wallet holds of it. It lies over the swap form, with a way back; Escape
- * goes back too. Only a token of the registry is listed, as only such a token can be traded (N06).
+ * goes back too. A pasted address of a token off the list is offered too, marked unverified, and is picked only once
+ * the user confirms it (owner, 2026-10-28); one that failed a security check, or was not checked, is not offered.
  */
 export function TokenPicker({
   chain,
@@ -48,13 +53,17 @@ export function TokenPicker({
   balances: Balances;
   /** The token of the side being chosen, marked in the list. */
   selected: SwapToken;
-  onPick: (token: SwapToken) => void;
+  /** A token picked; `unverified` when the user confirmed a token off the list. */
+  onPick: (token: SwapToken, unverified?: boolean) => void;
   onClose: () => void;
 }) {
   const id = useId();
   const [text, setText] = useState('');
   const list = useTokenList(chain, text);
   const tokens = list.data?.tokens ?? [];
+  const address = text.trim();
+  const pasted = isTokenAddress(chain, address) && !list.waiting && !list.isPending && tokens.length === 0;
+  const lookup = useTokenLookup(chain, pasted ? address : '');
   useEffect(() => {
     const leave = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', leave);
@@ -115,6 +124,16 @@ export function TokenPicker({
               Try again
             </Button>
           </div>
+        ) : tokens.length === 0 && pasted ? (
+          lookup.data ? (
+            <UnverifiedToken found={lookup.data} onPick={(token) => onPick(token, true)} />
+          ) : lookup.isError ? (
+            <p role="alert" className="px-6 py-10 text-center text-fg-soft">
+              {errorCase(lookup.error).message}
+            </p>
+          ) : (
+            <p className="px-6 py-10 text-center text-fg-dim">Reading this token</p>
+          )
         ) : tokens.length === 0 ? (
           <p className="px-6 py-10 text-center text-fg-dim">No token on the Invictus list matches “{text.trim()}”</p>
         ) : (
@@ -132,7 +151,7 @@ export function TokenPicker({
                 onClick={() => onPick(token)}
                 className="flex h-14 w-full items-center gap-3 px-4 text-left transition-colors duration-200 ease-ui hover:bg-fill-2 aria-selected:bg-fill-1"
               >
-                <Logo name={token.symbol} src={token.logoUrl} size={28} />
+                <Logo name={token.symbol} src={logoSrc(token.logo)} size={28} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex items-center gap-1.5 truncate font-semibold text-white">
                     {token.symbol}
@@ -154,5 +173,52 @@ export function TokenPicker({
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * A token off the Invictus list, found by its address. The user reads that it is unverified and ticks that they
+ * understand before it can be picked; a failed or missing security check leaves only the reason.
+ */
+function UnverifiedToken({ found, onPick }: { found: TokenLookup; onPick: (token: SwapToken) => void }) {
+  const [understood, setUnderstood] = useState(false);
+  const tick = useId();
+  const { token } = found;
+  if (found.tier !== null) return null;
+  const unusable = unusableReason(found);
+  return (
+    <div className="flex flex-col gap-3 px-4 py-3">
+      <div className="flex items-center gap-3">
+        <Logo name={token.symbol} src={logoSrc(token.logo)} size={28} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate font-semibold text-white">{token.symbol}</span>
+          <span className="truncate text-fg-dim text-meta">{token.name}</span>
+        </span>
+        <span className="rounded-tag bg-caution/15 px-1.5 py-0.5 font-semibold text-caps text-caution uppercase">
+          Unverified
+        </span>
+      </div>
+      <p role="alert" className="flex gap-2 text-caution text-meta">
+        <ShieldAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+        {unusable ??
+          'This token is not on the Invictus list. Anyone can create a token with any name and logo: check the address with the project before you swap'}
+      </p>
+      {unusable ? null : (
+        <>
+          <label htmlFor={tick} className="flex items-start gap-2 text-fg-soft text-meta">
+            <Checkbox id={tick} checked={understood} onCheckedChange={(checked) => setUnderstood(checked === true)} />I
+            understand this token is unverified and I may lose what I swap for it
+          </label>
+          <Button
+            variant="commit"
+            size="full"
+            disabled={!understood}
+            onClick={() => onPick({ ...token, usd: shownNumber(found.priceUsd) })}
+          >
+            Use {token.symbol}
+          </Button>
+        </>
+      )}
+    </div>
   );
 }

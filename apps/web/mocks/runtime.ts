@@ -25,7 +25,8 @@ import { positionList } from './handlers/positions.ts';
 import { exchangeRates } from './handlers/rates.ts';
 import { claimPage, createClaims, leaderboardPage, referredPage, rewards } from './handlers/rewards.ts';
 import { searchPools } from './handlers/search.ts';
-import { tokenList } from './handlers/tokens.ts';
+import { finishStepUp, startStepUp } from './handlers/step-up.ts';
+import { tokenList, tokenLookup } from './handlers/tokens.ts';
 import { createWallets } from './handlers/wallets.ts';
 
 /** Same seeded generators as the original API; clock and scenario are explicit for backend reproduction. */
@@ -66,6 +67,9 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       return handles.claimUsername(init.body, init.idempotencyKey, at);
     if (url.pathname === '/v1/me/rewards/code' && method === 'POST')
       return handles.claimCode(init.body, init.idempotencyKey, at);
+    if (url.pathname === '/v1/me/step-up' && method === 'POST') return startStepUp(init.body, Math.floor(at));
+    const stepUp = /^\/v1\/me\/step-up\/([\w-]{1,64})$/.exec(url.pathname);
+    if (stepUp?.[1] && method === 'POST') return finishStepUp(stepUp[1], init.body, Math.floor(at));
     if (url.pathname === '/v1/me/wallets' && method === 'POST') return wallets.create(init.body, init.idempotencyKey);
     if (url.pathname === '/v1/me/rewards/claims' && method === 'POST')
       return claims.create(init.body, init.idempotencyKey, at);
@@ -81,6 +85,18 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
     if (signed?.[1] && signed[2] && method === 'POST')
       return submitTransaction(signed[1], Number(signed[2]), init.body, scenario, at);
     if (method !== 'GET') return error(405, 'method_not_allowed', 'The method is not supported.');
+    const token = /^\/v1\/tokens\/([^/]{1,64})\/([^/]{1,64})$/.exec(url.pathname);
+    if (token?.[1] && token[2]) {
+      let chain: string;
+      let address: string;
+      try {
+        chain = decodeURIComponent(token[1]);
+        address = decodeURIComponent(token[2]);
+      } catch {
+        return error(400, 'bad_request', 'The token chain or address has invalid path encoding.');
+      }
+      return tokenLookup(market, scenario, chain, address, seconds);
+    }
     if (isPoolRoute(url.pathname)) return poolRequest(market, scenario, url.pathname, url.searchParams, seconds, epoch);
     const routes: Record<string, () => MockResponse> = {
       '/v1/pools': () => listPools(market, scenario, url.searchParams, Math.floor(at / 2) * 2),

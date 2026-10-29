@@ -17,6 +17,7 @@ import { PANEL } from '@/components/ui/panel';
 import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/cn';
+import { logoSrc } from '@/lib/logos';
 import type { Period } from '../hooks/use-portfolio';
 
 /**
@@ -127,7 +128,7 @@ export function TwoLines({ children, under }: { children: ReactNode; under: Reac
 
 type SubjectProps = {
   /** One logo for a token, two for a pair or a pool. */
-  tokens: readonly { symbol: string; logoUrl: string | null }[];
+  tokens: readonly { symbol: string; logo: string | null }[];
   /** The chains it is on, in CAIP-2 format. The first is drawn as a badge; the others are counted. */
   chains: readonly string[];
   title: ReactNode;
@@ -145,7 +146,7 @@ export function Subject({ tokens, chains, title, under }: SubjectProps) {
       <span className="relative flex shrink-0 items-center">
         {tokens.map((token, index) => (
           <span key={token.symbol} className={index === 0 ? 'flex' : '-ml-2.5 flex rounded-full ring-2 ring-panel'}>
-            <Logo name={token.symbol} src={token.logoUrl} />
+            <Logo name={token.symbol} src={logoSrc(token.logo)} />
           </span>
         ))}
         {chain ? (

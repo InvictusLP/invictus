@@ -27,6 +27,8 @@ import { toBaseUnits } from '../data/units.ts';
 import { planOf, type Reviewed, reviewOf } from './operation-review.ts';
 import { findPool } from './pool.ts';
 import { error, type MockResponse, type Scenario } from './pools.ts';
+import { spendStepUp } from './step-up.ts';
+import { lookupToken, swapBlockOf } from './tokens.ts';
 
 /** The most operations the mock keeps; the oldest goes first. A real backend keeps them in its database. */
 const KEPT = 500;
@@ -407,6 +409,21 @@ export const submitOperation = (
     if (subject.type === 'operation' && accepted.get(subject.id)?.request.kind !== 'limit-order')
       return error(404, 'not_found', 'No limit order of this account has that id.');
   }
+  if (parsed.data.kind === 'swap') {
+    const swap = parsed.data;
+    const acknowledged = new Set((swap.acknowledgedUnverified ?? []).map((ref) => ref.toLowerCase()));
+    for (const ref of [swap.pay, swap.receive]) {
+      if (!ref || ref === 'native') continue;
+      const found = lookupToken(market, swap.pool.chain, ref, now);
+      if (!found) return error(422, 'token_not_found', 'No token is at an address of the swap.');
+      if (found.tier !== null) continue;
+      // Off the registry: refused unless the user acknowledged it, and even then when its security is not clear.
+      if (!acknowledged.has(ref.toLowerCase()))
+        return error(422, 'unverified_token', `${found.token.symbol} is not verified; confirm it to swap it.`);
+      const block = swapBlockOf(found);
+      if (block) return error(422, 'blocked', block);
+    }
+  }
   const request = acceptedOf(parsed.data, market, positions);
   if (parsed.data.kind === 'cancel-order') {
     const order = accepted.get(parsed.data.operationId);
@@ -467,7 +484,7 @@ export const confirmOperation = (id: string, body: unknown, now: number): MockRe
   if (review.blocks.length > 0) return error(422, 'blocked', review.blocks[0]?.reason ?? 'The operation is blocked.');
   if (review.acknowledgements.some((item) => !parsed.data.acknowledged.includes(item.id)))
     return error(422, 'acknowledgement_missing', 'Every acknowledgement of the review must be ticked.');
-  if (review.stepUpRequired && parsed.data.stepUpId === undefined)
+  if (review.stepUpRequired && !spendStepUp(parsed.data.stepUpId, { action: 'send', operationId: id }, now))
     return error(403, 'step_up_required', 'This operation asks a step-up first.');
   entry.confirmed = true;
   const plan = planOf(reviewedOf(entry.request, entry.id), review, now);

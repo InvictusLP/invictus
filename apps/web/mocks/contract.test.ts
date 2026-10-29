@@ -42,7 +42,9 @@ function pathOf(operation: ContractOperation) {
     .replace('{protocol}', protocol)
     .replace('{variant}', variant)
     .replace('{deployment}', deployment)
-    .replace('{poolKey}', poolKey.value);
+    .replace('{poolKey}', poolKey.value)
+    // A token by its address: the pool's base token, on the registry.
+    .replace('{address}', pool.base.address ?? 'native');
   if (!filled.includes('{id}')) return filled;
   // Only the replay reads an id here: a closed position's, the first of the history by position.
   const history = runtime.request('/v1/me/portfolio/history?group=position').body as {
