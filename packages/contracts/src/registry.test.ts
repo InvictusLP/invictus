@@ -67,8 +67,9 @@ describe('operation registry', () => {
       'listInbox',
       'createClaim',
       'getToken',
+      'getExchangeRates',
     ])
       expect(ids.has(id), id).toBe(true);
-    expect(operations).toHaveLength(62);
+    expect(operations).toHaveLength(63);
   });
 });

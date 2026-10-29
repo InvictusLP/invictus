@@ -22,6 +22,7 @@ import {
   positionReplay,
 } from './handlers/portfolio.ts';
 import { positionList } from './handlers/positions.ts';
+import { exchangeRates } from './handlers/rates.ts';
 import { claimPage, createClaims, leaderboardPage, referredPage, rewards } from './handlers/rewards.ts';
 import { searchPools } from './handlers/search.ts';
 import { tokenList, tokenLookup } from './handlers/tokens.ts';
@@ -100,6 +101,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       '/v1/tokens': () => tokenList(market, scenario, url.searchParams, seconds),
       '/v1/network': () => networkStatus(scenario, seconds),
       '/v1/announcements': () => announcements(scenario, seconds),
+      '/v1/rates': () => exchangeRates(scenario, seconds),
       '/v1/me/positions': () => positionList(positions(), scenario, seconds),
       '/v1/me/wallets': () => wallets.list(seconds),
       '/v1/me/rewards': () => rewards(scenario, seconds, handles.code(seconds), claims.claimed()),

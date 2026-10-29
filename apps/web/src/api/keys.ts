@@ -13,7 +13,7 @@ export const queryKeys = {
     ['pool', pool, 'range-estimate', range] as const,
   network: () => ['network'] as const,
   announcements: () => ['announcements'] as const,
-  // The exchange rates from USD, read from public sources and not from the API (`lib/fx.ts`).
+  // The exchange rates from USD (`GET /v1/rates`).
   fx: () => ['fx'] as const,
   search: (text: string) => ['search', text] as const,
   tokens: (chain: string, text: string) => ['tokens', chain, text] as const,

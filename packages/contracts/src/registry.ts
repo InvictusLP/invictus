@@ -94,6 +94,7 @@ import {
 import { liveClientMessageSchema, liveConnection, liveServerMessageSchema } from './public/live.ts';
 import {
   announcementsSchema,
+  exchangeRatesSchema,
   networkStatusSchema,
   searchQuerySchema,
   searchResultSchema,
@@ -161,6 +162,7 @@ export const components = {
   TokenLookup: tokenLookupSchema,
   NetworkStatus: networkStatusSchema,
   Announcements: announcementsSchema,
+  ExchangeRates: exchangeRatesSchema,
   PoolDetail: poolDetailSchema,
   Candle: candleSchema,
   CandlePage: candlePageSchema,
@@ -387,6 +389,16 @@ export const operations: readonly ContractOperation[] = [
     'Market',
     ['Current updates and banners.', 'Answers the release notes and banners that apply now.'],
     announcementsSchema,
+  ),
+  get(
+    'getExchangeRates',
+    '/v1/rates',
+    'Market',
+    [
+      'What one US dollar is worth.',
+      'Answers what one US dollar is worth in each display currency, as the API last read it from its source; a rate it could not read is unavailable.',
+    ],
+    exchangeRatesSchema,
   ),
   get(
     'getPool',
