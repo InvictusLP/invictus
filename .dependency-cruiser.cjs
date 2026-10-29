@@ -76,6 +76,27 @@ module.exports = {
       to: { path: 'node_modules/bullmq/' },
     },
     {
+      name: 'contracts-only-core',
+      comment: '`contracts` imports only `core`: the browser and every process share it.',
+      severity: 'error',
+      from: { path: '^packages/contracts/' },
+      to: { path: '^packages/', pathNot: '^packages/(contracts|core|typescript-config)/' },
+    },
+    {
+      name: 'protocols-only-core-and-chains',
+      comment: '`protocols` imports only `core` and `chains`.',
+      severity: 'error',
+      from: { path: '^packages/protocols/' },
+      to: { path: '^packages/', pathNot: '^packages/(protocols|core|chains|typescript-config)/' },
+    },
+    {
+      name: 'testing-only-from-tests',
+      comment: 'A `testing` entry (fakes, fault injection) is imported only by tests.',
+      severity: 'error',
+      from: { path: '^(apps|packages)/[^/]+/src/', pathNot: '(\\.test\\.tsx?$|/testing/)' },
+      to: { path: '^packages/[^/]+/src/testing/' },
+    },
+    {
       name: 'undeclared-dependency',
       comment: 'A package imports only what its package.json declares.',
       severity: 'error',
