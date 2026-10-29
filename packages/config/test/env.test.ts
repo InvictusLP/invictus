@@ -24,9 +24,9 @@ describe('parseEnv', () => {
       error = caught;
     }
     expect(error).toBeInstanceOf(EnvError);
-    expect((error as EnvError).variables).toEqual(['INVICTUS_ENV', 'DATABASE_URL', 'PORT']);
+    expect((error as EnvError).variables).toEqual(['DATABASE_URL', 'PORT', 'INVICTUS_ENV']);
     expect((error as EnvError).message).not.toMatch(/hunter2|prod\b(?!,)/);
-    expect((error as EnvError).message).toBe('Environment missing or invalid: INVICTUS_ENV, DATABASE_URL, PORT');
+    expect((error as EnvError).message).toBe('Environment missing or invalid: DATABASE_URL, PORT, INVICTUS_ENV');
   });
 });
 
