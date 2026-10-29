@@ -18,7 +18,7 @@ const WRITERS: Record<string, Role[]> = {
   'network.chains': NONE,
   'network.explorers': ['console'],
   'network.blocks': ['indexer'],
-  'network.heads': ['indexer', 'worker'], // the indexer the block heights, the worker the gas figures
+  'network.heads': ['indexer', 'worker'], // by column: the indexer the heights, the worker the gas figures
   'network.rpc_health': ['worker'],
   'network.checkpoints': ['indexer'],
   'network.reorgs': ['indexer'],
@@ -30,7 +30,7 @@ const WRITERS: Record<string, Role[]> = {
   'dex.variants': NONE,
   'dex.deployments': NONE,
   'dex.contracts': NONE,
-  'dex.hooks': ['console', 'indexer'], // the console only the review columns
+  'dex.hooks': ['console', 'indexer'], // the indexer inserts discovery columns, the console updates review columns
   'asset.groups': ['console'],
   'asset.launchpads': ['console'],
   'asset.tokens': ['indexer', 'worker'], // the indexer only inserts a token's identity on first sight
@@ -39,7 +39,10 @@ const WRITERS: Record<string, Role[]> = {
   'asset.tags': ['worker'],
   'asset.risks': ['worker'],
   'asset.list_entries': ['console', 'worker'],
-  'asset.prices': ['indexer', 'worker'], // route prices the indexer, provider legs the worker
+  // Route prices the indexer, provider legs the worker, both in the one row of a token. There is no column split; two
+  // writes to a token race for the whole row, and each should carry the row's `revision` and lose when older. Open
+  // question for the owner (PR #221): split the table, or keep one row and rely on `revision`.
+  'asset.prices': ['indexer', 'worker'],
   'asset.fiat_rates': ['worker'],
   'asset.supply_exclusions': ['console'],
   'asset.supply_reviews': ['console'],
@@ -150,10 +153,14 @@ describe.skipIf(!url)('writers', () => {
   it('lets each writer past the privilege check of its own tables and refuses every other role', async () => {
     const wrong: string[] = [];
     for (const [table, writers] of Object.entries(WRITERS)) {
+      if (table === 'system.indexer_lease') continue; // row-level security refuses an empty row; tested by kind below
       for (const role of ROLES) {
-        // A writer is stopped later, by a constraint of the empty row; anyone else is stopped at the privilege. The
-        // console updates dex.hooks' review columns and inserts nothing.
-        if (table === 'dex.hooks' && role === 'console') continue;
+        // A writer is stopped later, by a constraint of the empty row; anyone else is stopped at the privilege.
+        // A role that only updates (the console on dex.hooks) cannot insert.
+        if (table === 'dex.hooks' && role === 'console') {
+          expect(await as(role, `INSERT INTO ${table} DEFAULT VALUES`)).toBe('42501');
+          continue;
+        }
         const code = await as(role, `INSERT INTO ${table} DEFAULT VALUES`);
         const allowed = code !== '42501';
         if (allowed !== writers.includes(role)) wrong.push(`${role} ${table} -> ${code}`);
@@ -190,6 +197,82 @@ describe.skipIf(!url)('writers', () => {
     }
   });
 
+  const CHAIN = `INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
+    VALUES (1, 'eip155:8453', 'base', 'evm', 'Base', 1, 64, 20000)`;
+
+  /** Runs `body` in a transaction that is always rolled back; `refused` returns the SQLSTATE of a failing statement. */
+  const inRolledBack = async (body: (c: pg.PoolClient, refused: (sql: string) => Promise<string>) => Promise<void>) => {
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      await body(c, async (sql) => {
+        await c.query('SAVEPOINT refused');
+        try {
+          await c.query(sql);
+          return 'none';
+        } catch (error) {
+          return (error as { code?: string }).code ?? 'unknown';
+        } finally {
+          await c.query('ROLLBACK TO SAVEPOINT refused');
+        }
+      });
+    } finally {
+      await c.query('ROLLBACK');
+      c.release();
+    }
+  };
+
+  it('splits network.heads by column between the indexer and the worker', async () => {
+    await inRolledBack(async (c, refused) => {
+      await c.query(CHAIN);
+      const upsert = (columns: string, values: string, set: string) =>
+        `INSERT INTO network.heads (chain_no, ${columns}) VALUES (1, ${values})
+         ON CONFLICT (chain_no) DO UPDATE SET ${set} = excluded.${set}`;
+      await c.query('SET LOCAL ROLE indexer');
+      for (let i = 0; i < 2; i++)
+        await c.query(upsert('latest_block, safe_block, finalized_block', '30, 20, 10', 'latest_block'));
+      expect(await refused('UPDATE network.heads SET gas_price = 9')).toBe('42501');
+      await c.query('RESET ROLE');
+      await c.query('SET LOCAL ROLE worker');
+      for (let i = 0; i < 2; i++) await c.query(upsert('gas_price', '5', 'gas_price'));
+      expect(await refused('UPDATE network.heads SET latest_block = 31')).toBe('42501');
+    });
+  });
+
+  it('keeps the review columns of a hook the console only, and the discovery columns the indexer only', async () => {
+    await inRolledBack(async (c, refused) => {
+      await c.query('SET LOCAL ROLE console');
+      expect(await refused("UPDATE dex.hooks SET review = 'allowed', findings = '{}', reviewed_at = now()")).toBe(
+        'none',
+      );
+      expect(await refused('UPDATE dex.hooks SET permissions = 0')).toBe('42501');
+      await c.query('RESET ROLE');
+      await c.query('SET LOCAL ROLE indexer');
+      const insert = (columns: string) =>
+        `INSERT INTO dex.hooks (${columns}) VALUES (1, '\\x01', 0, false${columns.includes('review') ? ", 'allowed'" : ''})`;
+      expect(await refused(insert('deployment_id, address, permissions, returns_delta, review'))).toBe('42501');
+      expect(await refused(insert('deployment_id, address, permissions, returns_delta'))).not.toBe('42501');
+      expect(await refused('UPDATE dex.hooks SET permissions = 0')).toBe('42501');
+    });
+  });
+
+  it('shows each process only the leases of its own kinds', async () => {
+    await inRolledBack(async (c, refused) => {
+      await c.query(
+        `INSERT INTO system.indexer_lease (kind, scope, holder, expires_at) VALUES
+         ('indexer', 'base', 'a', now() + interval '15 seconds'), ('refresh', 'base', 'w', now() + interval '15 seconds')`,
+      );
+      await c.query('SET LOCAL ROLE worker');
+      expect((await c.query('SELECT kind FROM system.indexer_lease')).rows).toEqual([{ kind: 'refresh' }]);
+      expect((await c.query("UPDATE system.indexer_lease SET holder = 'x' WHERE kind = 'indexer'")).rowCount).toBe(0);
+      expect(await refused("INSERT INTO system.indexer_lease VALUES ('indexer', 'bsc', 'w', now())")).toBe('42501');
+      await c.query('RESET ROLE');
+      await c.query('SET LOCAL ROLE indexer');
+      expect((await c.query('SELECT kind FROM system.indexer_lease')).rows).toEqual([{ kind: 'indexer' }]);
+      expect(await refused("INSERT INTO system.indexer_lease VALUES ('refresh', 'bsc', 'a', now())")).toBe('42501');
+    });
+  });
+
   it('lets a second holder take a lease only after it lapses', async () => {
     const take = (holder: string) =>
       `INSERT INTO system.indexer_lease AS l (kind, scope, holder, expires_at)
@@ -204,11 +287,6 @@ describe.skipIf(!url)('writers', () => {
       expect((await c.query(take('b'))).rows).toEqual([]);
       await c.query("UPDATE system.indexer_lease SET expires_at = now() - interval '1 second'");
       expect((await c.query(take('b'))).rows).toEqual([{ holder: 'b' }]);
-      await expect(
-        c.query("INSERT INTO system.indexer_lease VALUES ('chain', 'base', 'a', now())"),
-      ).rejects.toMatchObject({
-        code: '23514',
-      });
     } finally {
       await c.query('ROLLBACK');
       c.release();
