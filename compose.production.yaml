@@ -10,13 +10,14 @@ x-production: &production
     options: { max-size: 10m, max-file: "5" }
 
 # Valkey takes its password as a SHA-256 in an ACL file written to tmpfs, so the plain value stays in the secret.
+# Newlines are dropped before hashing, as the healthcheck's `$(cat …)` drops a trailing one.
 x-valkey-auth: &valkey-auth
   entrypoint:
     - /bin/sh
     - -c
     - >-
       test -s /run/secrets/valkey || { echo 'the valkey secret is missing or empty' >&2; exit 1; }
-      && printf 'user default on #%s ~* &* +@all\n' "$$(sha256sum < /run/secrets/valkey | cut -d' ' -f1)" > /tmp/users.acl
+      && printf 'user default on #%s ~* &* +@all\n' "$$(tr -d '\n' < /run/secrets/valkey | sha256sum | cut -d' ' -f1)" > /tmp/users.acl
       && exec docker-entrypoint.sh valkey-server "$$@" --aclfile /tmp/users.acl
     - --
 
