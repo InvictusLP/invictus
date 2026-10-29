@@ -423,6 +423,12 @@ export const operationReviewSchema = /* @__PURE__ */ z
                 to: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
                 data: hex,
                 value: units,
+                maxNetworkFee: units.optional().meta({
+                  description:
+                    'The most this step may pay the network, in base units of the native coin: gas times the fee ' +
+                    'per gas. The reviewed network fee is priced from it. Required to sign a transaction the server ' +
+                    'fills in; a wallet that sets its own gas shows its fee itself.',
+                }),
               }),
               z.object({ format: z.literal('solana-message'), message: z.base64().min(1).max(4096) }),
             ])
@@ -430,7 +436,7 @@ export const operationReviewSchema = /* @__PURE__ */ z
             .meta({
               description:
                 'Transaction data decoded and simulated for this review, covered by its hash. Required to sign; ' +
-                'absent on older reviews. EVM binds to, data and value; chain and wallet are checked separately. ' +
+                'absent on older reviews. EVM binds to, data, value and the most it may pay; chain and wallet are checked separately. ' +
                 'Solana binds the full compiled message, including accounts, roles and instruction data; only its ' +
                 'recent blockhash may change at confirm. Address lookup tables require resolved account verification.',
             }),

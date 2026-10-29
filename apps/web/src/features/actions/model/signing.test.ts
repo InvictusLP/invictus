@@ -70,6 +70,37 @@ describe('the check before signing', () => {
     expect(planProblem(operation, review, plan, item.signBy)).toBe('The time to sign has passed');
   });
 
+  it('refuses an EVM step that may pay more gas than the review priced, or whose most is unknown', () => {
+    const fee = 'Step 1 may pay more network fee than the review showed';
+    const most = BigInt(item.evmTx.gas) * BigInt(item.evmTx.maxFeePerGas ?? '0');
+    expect(
+      planProblem(
+        operation,
+        review,
+        withItem({ evmTx: { ...item.evmTx, gas: String(BigInt(item.evmTx.gas) + 1n) } }),
+        now,
+      ),
+    ).toBe(fee);
+    expect(
+      planProblem(operation, review, withItem({ evmTx: { ...item.evmTx, maxFeePerGas: String(most) } }), now),
+    ).toBe(fee);
+    expect(
+      planProblem(operation, review, withItem({ evmTx: { ...item.evmTx, maxPriorityFeePerGas: String(most) } }), now),
+    ).toBe(fee);
+    const unpriced = {
+      ...review,
+      transactions: review.transactions.map((step) =>
+        step.signingPayload?.format === 'evm-call'
+          ? { ...step, signingPayload: { ...step.signingPayload, maxNetworkFee: undefined } }
+          : step,
+      ),
+    };
+    expect(planProblem(operation, unpriced, plan, now)).toBe(fee);
+    const legacy = { ...item.evmTx, type: 0 as const, gasPrice: item.evmTx.maxFeePerGas };
+    expect(planProblem(operation, review, withItem({ evmTx: legacy }), now)).toBeNull();
+    expect(planProblem(operation, review, withItem({ evmTx: { ...legacy, gasPrice: undefined } }), now)).toBe(fee);
+  });
+
   it('refuses an operation that names no wallet', () => {
     expect(planProblem({ ...operation, wallet: null }, review, plan, now)).toBe(
       'The operation names no wallet to sign with',
