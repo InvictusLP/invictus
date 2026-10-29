@@ -13,12 +13,6 @@ export {
 export { PositionsView } from './components/positions-view';
 export { RangeAlerts } from './components/range-alerts';
 export { usePositions } from './hooks/use-positions';
-export {
-  addSpec,
-  applyOutcomes,
-  claimSpec,
-  closeSpec,
-  type Outcome,
-  rebalanceSpec,
-  sendsAtOnce,
-} from './model/actions.ts';
+export { useRefreshHoldings } from './hooks/use-refresh-holdings';
+export { addSpec, claimSpec, closeSpec, rebalanceSpec, sendsAtOnce } from './model/actions.ts';
+export { amountsOf, hasFees, isFullRange, priceOf, rangeOf, unclaimedOf, unclaimedUsdOf } from './model/read';

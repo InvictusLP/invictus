@@ -12,7 +12,7 @@ import { BottomSheet } from '@/components/ui/bottom-sheet.tsx';
 import { Button } from '@/components/ui/button';
 import { TabsContent } from '@/components/ui/tabs';
 import { ActionContent, type ActionSpec, useSendSpec } from '@/features/actions';
-import { applyOutcomes, type Outcome, sendsAtOnce, usePositions } from '@/features/positions';
+import { sendsAtOnce, usePositions } from '@/features/positions';
 import { useLastTab } from '@/hooks';
 import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
@@ -38,8 +38,6 @@ type Props = {
   zapAmount: number | null;
   range: RangeDraft;
   onRange: (range: RangeDraft) => void;
-  outcomes: Outcome[];
-  onOutcome: (outcome: Outcome) => void;
 };
 type Sheet = 'create' | 'swap' | 'limit' | 'manage';
 
@@ -57,8 +55,6 @@ export function MobileWorkstation({
   zapAmount,
   range,
   onRange,
-  outcomes,
-  onOutcome,
 }: Props) {
   const auth = useAuth();
   const preferences = usePreferences();
@@ -72,7 +68,7 @@ export function MobileWorkstation({
   const [tradeDraft, setTradeDraft] = useState<TradeDraft>();
   const [swapDraft, setSwapDraft] = useState<SwapDraft>();
   const loginAfterClose = useRef(false);
-  const mine = applyOutcomes(query.data?.positions ?? [], outcomes).filter(
+  const mine = (query.data?.positions ?? []).filter(
     (position) => poolKeyOf(position.pool.identity) === poolKeyOf(identity),
   );
   const position = mine.find((item) => item.id === selected);
@@ -236,7 +232,6 @@ export function MobileWorkstation({
                 if (sendsAtOnce(spec, preferences.confirmTransactions)) void sendSpec(spec);
                 else setReview(spec);
               }}
-              onOutcome={onOutcome}
             />
           ) : sheet === 'manage' ? (
             <EmptyState>This position is no longer open.</EmptyState>

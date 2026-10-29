@@ -16,7 +16,7 @@ import {
   WorkstationPaneToggle,
 } from '@/components/ui/workstation-pane.tsx';
 import { useOperationList } from '@/features/actions';
-import { applyOutcomes, type Outcome, usePositions } from '@/features/positions';
+import { rangeOf, usePositions } from '@/features/positions';
 import { useMediaQuery, useRememberedQuery } from '@/hooks';
 import { FINAL_STATUSES } from '@/internal/schemas/private';
 import { CANDLE_INTERVALS, type PoolDetail, type PoolPathIdentity, poolPathSchema } from '@/internal/schemas/public';
@@ -55,8 +55,6 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
   const live = usePoolLive(identity, shown);
   const wide = useMediaQuery('(width >= 1024px)');
   const roomy = useMediaQuery('(width >= 1280px)');
-  const [outcomes, setOutcomes] = useState<Outcome[]>([]);
-  const onOutcome = useCallback((outcome: Outcome) => setOutcomes((before) => [...before, outcome]), []);
   const base = detail.pool.base.symbol;
   const panes = useWorkstationPanes(PANE_LABELS, [], 'workstation');
   // The columns and the split of chart and activities are kept, so the user sets them once (owner, 2026-10-24).
@@ -86,23 +84,20 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
   const quotePrice = isExact(detail.quotePriceUsd) ? Number(detail.quotePriceUsd.value) : null;
   const positions = useMemo(
     () =>
-      applyOutcomes(owned.data?.positions ?? [], outcomes).flatMap((position) =>
-        poolKeyOf(position.pool.identity) === key &&
-        quotePrice !== null &&
-        quotePrice > 0 &&
-        position.rangeLow !== null &&
-        position.rangeHigh !== null
+      (owned.data?.positions ?? []).flatMap((position) => {
+        const range = rangeOf(position);
+        return poolKeyOf(position.pool.identity) === key && quotePrice !== null && quotePrice > 0 && range !== null
           ? [
               {
                 id: position.id,
-                low: Number(position.rangeLow) / quotePrice,
-                high: Number(position.rangeHigh) / quotePrice,
+                low: range.low / quotePrice,
+                high: range.high / quotePrice,
                 inRange: position.state !== 'out-of-range',
               },
             ]
-          : [],
-      ),
-    [owned.data, key, outcomes, quotePrice],
+          : [];
+      }),
+    [owned.data, key, quotePrice],
   );
 
   // The user's open limit orders in this pool, for the chart: each at the price it fills at, in the quote token. An
@@ -158,14 +153,7 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
       orders={orders}
     />
   );
-  const activity = (
-    <ActivityPanel
-      identity={identity}
-      market={marketOf(detail, live.state)}
-      outcomes={outcomes}
-      onOutcome={onOutcome}
-    />
-  );
+  const activity = <ActivityPanel identity={identity} market={marketOf(detail, live.state)} />;
   const trade = (
     <TradeCard
       identity={identity}
@@ -189,8 +177,6 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
         zapAmount={zap !== null && zap > 0 ? zap : null}
         range={range}
         onRange={setRange}
-        outcomes={outcomes}
-        onOutcome={onOutcome}
       />
     );
 

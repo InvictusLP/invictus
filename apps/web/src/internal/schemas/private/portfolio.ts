@@ -4,11 +4,11 @@
 // API may rely on it until then. Every figure is one the API has stored (docs/positions.md, Rollups): a request reads
 // rows by key and computes nothing over history.
 import { z } from 'zod';
-import { decimal, measured, poolSummaryObject, unixSeconds, ZAP_STRATEGIES } from '../public/index.ts';
+import { decimal, measured, poolSummaryObject, unixSeconds } from '../public/index.ts';
 
 export const PORTFOLIO_PERIODS = ['7d', '14d', '30d'] as const;
 export const PORTFOLIO_GROUPS = ['token', 'pair', 'pool', 'position'] as const;
-export const RANGE_STATES = ['in-range', 'near-edge', 'out-of-range'] as const;
+export { RANGE_STATES } from '@invictus/contracts';
 
 const usd = /* @__PURE__ */ measured(decimal);
 const percent = /* @__PURE__ */ measured(decimal);
@@ -215,66 +215,10 @@ export const positionReplaySchema = /* @__PURE__ */ z.object({
 });
 export type PositionReplay = z.infer<typeof positionReplaySchema>;
 
-/** Both tokens of a position, each in its own units. */
-const pair = /* @__PURE__ */ z.object({ base: decimal, quote: decimal });
+// The open positions are the contract's shape (`@invictus/contracts`).
+export { POSITION_BAR_LIMIT, type PositionList, positionListSchema } from '@invictus/contracts';
 
-/** The most bars a position's liquidity is drawn in; past it, neighbouring bins or slices share a bar. */
-export const POSITION_BAR_LIMIT = 160;
-
-/**
- * DRAFT (owner, 2026-10-23): a position's liquidity on the pool's, for the Shape column of the positions list, so the
- * list draws the user's shape over the pool's depth without a depth read for every row. The bars run from low price to
- * high over the range, on the same US-dollar price as the range: a bin pool's own
- * bins, a tick pool's range cut in even slices of log price. `poolUsd` is what the whole pool holds in the bar; `mine`
- * is the position's own liquidity there, from 0 to 1 of its fullest bar. A pool with no price grid has no bars.
- * `strategy` is how a bin pool position was spread over its bins; null on a tick pool, which holds the same liquidity
- * at every price of its range, and on a pool with no grid.
- */
-const positionLiquidity = /* @__PURE__ */ z.object({
-  grid: z.enum(['ticks', 'bins', 'none']),
-  strategy: z.enum(ZAP_STRATEGIES).nullable(),
-  bars: z.array(z.object({ low: decimal, high: decimal, poolUsd: decimal, mine: decimal })).max(POSITION_BAR_LIMIT),
-});
-
-/**
- * `GET /v1/me/positions`: the open positions of the account, largest deposit first, an order a moving price does
- * not change. Prices and the range are the price of the base token in US dollars, on one scale, so the range
- * bar is drawn from them as they are.
- */
-export const positionListSchema = /* @__PURE__ */ z.object({
-  positions: z
-    .array(
-      z.object({
-        id: z.string().min(1).max(64),
-        pool,
-        /** The name of the wallet that holds it. */
-        wallet: z.string().min(1).max(40),
-        openedAt: unixSeconds,
-        state: z.enum(RANGE_STATES),
-        price: decimal,
-        /**
-         * The edges of the range. Null for a position across every price: a pool with no price grid (`spacing`
-         * null: v2, CPMM), whose liquidity is always earning. A tick pool or a bin pool always has both.
-         */
-        rangeLow: decimal.nullable(),
-        rangeHigh: decimal.nullable(),
-        /** What it is worth now, and that against what was deposited, in percent. */
-        valueUsd: usd,
-        changePercent: percent,
-        depositUsd: decimal,
-        amounts: pair,
-        /** The fees earned and not yet claimed, in dollars and in each token. */
-        unclaimedUsd: decimal,
-        unclaimed: pair,
-        /** The fees of the last day over the value, for a year. */
-        aprPercent: percent,
-        liquidity: positionLiquidity,
-      }),
-    )
-    .max(100),
-  asOf: unixSeconds,
-});
-export type PositionList = z.infer<typeof positionListSchema>;
+import type { PositionList } from '@invictus/contracts';
 export type OpenPosition = PositionList['positions'][number];
 
 export const portfolioCalendarSchema = /* @__PURE__ */ z.object({

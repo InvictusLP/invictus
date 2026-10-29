@@ -7,18 +7,22 @@ import { type ActionSpec, useBusy } from '@/features/actions';
 import { Money, Usd, useHidden } from '@/features/portfolio';
 import {
   addSpec,
+  amountsOf,
   claimSpec,
   closeSpec,
-  type Outcome,
+  hasFees,
+  isFullRange,
   PositionAge,
   PositionFees,
   PositionRange,
   PositionShape,
   PositionValue,
   rebalanceSpec,
+  unclaimedUsdOf,
+  useRefreshHoldings,
 } from '@/features/positions';
 import type { OpenPosition } from '@/internal/schemas/private';
-import { formatPrice, shortAddress } from '@/lib/format';
+import { formatTokenAmount, shortAddress } from '@/lib/format';
 import { usePreferences } from '@/providers/preferences';
 
 const WORD = { 'in-range': 'In range', 'near-edge': 'Near edge', 'out-of-range': 'Out of range' } as const;
@@ -87,14 +91,15 @@ export function MobilePositionDetail({
   position,
   asOf,
   onReview,
-  onOutcome,
 }: {
   position: OpenPosition;
   asOf: number;
   onReview: (spec: ActionSpec) => void;
-  onOutcome: (outcome: Outcome) => void;
 }) {
   const preferences = usePreferences();
+  const refresh = useRefreshHoldings();
+  const amounts = amountsOf(position);
+  const unclaimedUsd = unclaimedUsdOf(position);
   const { mask } = useHidden();
   const busy = useBusy(position.id);
   const actions = [
@@ -102,25 +107,25 @@ export function MobilePositionDetail({
       label: 'Add liquidity',
       note: 'Increase this position',
       icon: Plus,
-      spec: () => addSpec(position, preferences, onOutcome),
+      spec: () => addSpec(position, preferences, refresh),
     },
     {
       label: 'Claim fees',
       note: 'Collect earned tokens',
       icon: ArrowDownToLine,
-      spec: () => claimSpec([position], preferences, onOutcome),
+      spec: () => claimSpec([position], preferences, refresh),
     },
     {
       label: 'Rebalance',
       note: 'Move the price range',
       icon: RefreshCw,
-      spec: () => rebalanceSpec([position], preferences, onOutcome),
+      spec: () => rebalanceSpec([position], preferences, refresh),
     },
     {
       label: 'Close position',
       note: 'Withdraw liquidity and fees',
       icon: ArrowUpRight,
-      spec: () => closeSpec([position], preferences, onOutcome),
+      spec: () => closeSpec([position], preferences, refresh),
     },
   ];
   return (
@@ -144,16 +149,16 @@ export function MobilePositionDetail({
       <dl className="mt-4 flex flex-col gap-3 border-line border-t py-4 text-body">
         <div className="flex justify-between gap-4">
           <dt className="text-fg-dim">{position.pool.base.symbol}</dt>
-          <dd className="num text-white">{mask(formatPrice(position.amounts.base))}</dd>
+          <dd className="num text-white">{mask(formatTokenAmount(amounts.base))}</dd>
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fg-dim">{position.pool.quote.symbol}</dt>
-          <dd className="num text-white">{mask(formatPrice(position.amounts.quote))}</dd>
+          <dd className="num text-white">{mask(formatTokenAmount(amounts.quote))}</dd>
         </div>
         <div className="flex justify-between gap-4">
           <dt className="text-fg-dim">Unclaimed fees</dt>
           <dd>
-            <Money value={position.unclaimedUsd} />
+            {unclaimedUsd === null ? <span className="num text-fg-dim">Not read</span> : <Money value={unclaimedUsd} />}
           </dd>
         </div>
       </dl>
@@ -164,13 +169,13 @@ export function MobilePositionDetail({
       ) : null}
       <div className="flex flex-col divide-y divide-line overflow-hidden rounded-panel bg-well inset-ring inset-ring-line">
         {actions
-          .filter(({ label }) => label !== 'Rebalance' || position.rangeLow !== null)
+          .filter(({ label }) => label !== 'Rebalance' || !isFullRange(position))
           .map(({ label, note, icon: Icon, spec }) => (
             <button
               type="button"
               key={label}
               aria-label={label}
-              disabled={Boolean(busy) || (label === 'Claim fees' && Number(position.unclaimedUsd) <= 0)}
+              disabled={Boolean(busy) || (label === 'Claim fees' && !hasFees(position))}
               onClick={() => onReview(spec())}
               className="flex min-h-18 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-200 ease-ui hover:bg-fill-2 disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0"
             >
