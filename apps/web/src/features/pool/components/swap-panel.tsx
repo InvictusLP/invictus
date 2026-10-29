@@ -61,7 +61,7 @@ export const fromPool = (token: PoolDetail['pool']['base'], usd: number | null):
   symbol: token.symbol,
   name: token.name,
   address: token.address,
-  logoUrl: token.logoUrl,
+  logo: token.logo,
   decimals: token.decimals,
   usd,
 });

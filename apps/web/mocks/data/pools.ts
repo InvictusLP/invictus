@@ -213,7 +213,7 @@ export const generatePools = (seed: number, now: number, count = 640): PoolDefin
         chain: market.chain,
         address: address(seed + index * 7919 + 1),
         ...base,
-        logoUrl: null,
+        logo: null,
         decimals: decimalsOf(market.chain, base.symbol),
       },
       // One quote token of a chain has one address, whichever pool it is in.
@@ -225,7 +225,7 @@ export const generatePools = (seed: number, now: number, count = 640): PoolDefin
         ),
         symbol: quoteSymbol,
         name: quoteSymbol,
-        logoUrl: null,
+        logo: null,
         decimals: decimalsOf(market.chain, quoteSymbol),
       },
       // One pool in ten has a token whose supply exclusions are not reviewed yet: its circulating figures are then

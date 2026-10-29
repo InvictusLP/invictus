@@ -66,8 +66,9 @@ describe('operation registry', () => {
       'createAlertRule',
       'listInbox',
       'createClaim',
+      'getToken',
     ])
       expect(ids.has(id), id).toBe(true);
-    expect(operations).toHaveLength(61);
+    expect(operations).toHaveLength(62);
   });
 });

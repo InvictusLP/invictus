@@ -368,7 +368,7 @@ export function TradePanel({
   // The coin's price: from the wallet, else a stable coin is a dollar and the native coin is priced by the pool when
   // the pool holds it or its wrapped form; unknown otherwise, and a zap then has nothing to quote.
   // A coin's logo when the pool holds that very token; otherwise the logo's letter, never another token's logo.
-  const logoOf = (symbol: string) => [pool.base, pool.quote].find((token) => token.symbol === symbol)?.logoUrl ?? null;
+  const logoOf = (symbol: string) => [pool.base, pool.quote].find((token) => token.symbol === symbol)?.logo ?? null;
   const poolPriceOf = (symbol: string) => {
     const holds = (side: string) => side === symbol || side === `W${symbol}`;
     return holds(pool.base.symbol) ? prices.base : holds(pool.quote.symbol) ? prices.quote : 0;
@@ -594,13 +594,13 @@ export function TradePanel({
             <AmountRow
               label="Pay with"
               name={`Amount of ${fundCoin} to pay`}
-              token={{ symbol: fundCoin, logoUrl: logoOf(fundCoin) }}
+              token={{ symbol: fundCoin, logo: logoOf(fundCoin) }}
               tokenSlot={
                 coins.length > 1 ? (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <TokenBadge
-                        token={{ symbol: fundCoin, logoUrl: logoOf(fundCoin) }}
+                        token={{ symbol: fundCoin, logo: logoOf(fundCoin) }}
                         aria-label={`Pay with ${fundCoin}. Choose another coin`}
                         onClick={() => {}}
                       />

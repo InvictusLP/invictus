@@ -732,6 +732,105 @@
         }
       }
     },
+    "/v1/tokens/{chain}/{address}": {
+      "get": {
+        "operationId": "getToken",
+        "tags": [
+          "Market"
+        ],
+        "summary": "One token by its address.",
+        "description": "Answers one token by its address: whether it is on the verified registry, its security read on the server, and its price. 404 when no token is at the address.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "chain",
+            "in": "path",
+            "description": "The chain the token is on.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "examples": [
+                "eip155:8453",
+                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+              ]
+            }
+          },
+          {
+            "name": "address",
+            "in": "path",
+            "description": "The contract or mint of the token on that chain.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenLookup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input; `errors` names the fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not yours.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (RFC 9110).",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/network": {
       "get": {
         "operationId": "getNetworkStatus",
@@ -2075,7 +2174,7 @@
           {
             "name": "pay",
             "in": "query",
-            "description": "The token paid, by address or `native`; with receive, any two registry tokens make the swap.",
+            "description": "The token paid, by address or `native`; with receive, any two tokens make the swap, and one off the registry is marked unverified.",
             "required": false,
             "schema": {
               "type": "string",
@@ -7538,20 +7637,18 @@
             "maxLength": 128,
             "description": "The name the token gives itself."
           },
-          "logoUrl": {
+          "logo": {
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 500,
-                "pattern": "^(https:\\/\\/|\\/(?!\\/))",
-                "description": "An https URL, or a path on the web app's own origin.",
-                "format": "uri-reference"
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "A logo on INVICTUS's CDN, by the lowercase hex SHA-256 of its bytes."
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The logo, or null when there is none."
+            "description": "The logo on INVICTUS's CDN, or null when there is none."
           },
           "decimals": {
             "type": "integer",
@@ -7565,7 +7662,7 @@
           "address",
           "symbol",
           "name",
-          "logoUrl",
+          "logo",
           "decimals"
         ],
         "description": "A token on its chain, with the decimals of its base units."
@@ -9842,20 +9939,18 @@
                   "maxLength": 128,
                   "description": "The name the token gives itself."
                 },
-                "logoUrl": {
+                "logo": {
                   "anyOf": [
                     {
                       "type": "string",
-                      "maxLength": 500,
-                      "pattern": "^(https:\\/\\/|\\/(?!\\/))",
-                      "description": "An https URL, or a path on the web app's own origin.",
-                      "format": "uri-reference"
+                      "pattern": "^[0-9a-f]{64}$",
+                      "description": "A logo on INVICTUS's CDN, by the lowercase hex SHA-256 of its bytes."
                     },
                     {
                       "type": "null"
                     }
                   ],
-                  "description": "The logo, or null when there is none."
+                  "description": "The logo on INVICTUS's CDN, or null when there is none."
                 },
                 "decimals": {
                   "type": "integer",
@@ -9880,7 +9975,7 @@
                 "address",
                 "symbol",
                 "name",
-                "logoUrl",
+                "logo",
                 "decimals",
                 "tier",
                 "priceUsd"
@@ -9903,6 +9998,709 @@
           "asOf"
         ],
         "description": "The trusted token registry of one chain."
+      },
+      "TokenLookup": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "$ref": "#/components/schemas/TokenRef"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "native",
+                  "stable",
+                  "trusted"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its tier on the verified registry, or null when it is not on it: unverified."
+          },
+          "security": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "exact",
+                    "description": "Current and from a trusted read."
+                  },
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string",
+                        "const": "goplus"
+                      },
+                      "checks": {
+                        "maxItems": 12,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "check": {
+                              "type": "string",
+                              "enum": [
+                                "honeypot",
+                                "open-source",
+                                "proxy",
+                                "mintable",
+                                "owner-can-change-balance",
+                                "hidden-owner",
+                                "blacklist",
+                                "transfer-pausable",
+                                "freezable",
+                                "metadata-mutable",
+                                "transfer-fee",
+                                "transfer-hook"
+                              ]
+                            },
+                            "risk": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "caution",
+                                "danger"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "check",
+                            "risk"
+                          ]
+                        }
+                      },
+                      "buyTaxPercent": {
+                        "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
+                        "$ref": "#/components/schemas/PercentValue"
+                      },
+                      "sellTaxPercent": {
+                        "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
+                        "$ref": "#/components/schemas/PercentValue"
+                      },
+                      "holders": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "A count of items."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "topHoldersPercent": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Decimal"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "lockedLiquidityPercent": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Decimal"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "checks",
+                      "buyTaxPercent",
+                      "sellTaxPercent",
+                      "holders",
+                      "topHoldersPercent",
+                      "lockedLiquidityPercent"
+                    ]
+                  },
+                  "observedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "When the value was read, in Unix seconds.",
+                    "examples": [
+                      1793145600
+                    ]
+                  }
+                },
+                "required": [
+                  "status",
+                  "value",
+                  "observedAt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "stale",
+                    "description": "Older than its freshness bound; shown with its age."
+                  },
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string",
+                        "const": "goplus"
+                      },
+                      "checks": {
+                        "maxItems": 12,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "check": {
+                              "type": "string",
+                              "enum": [
+                                "honeypot",
+                                "open-source",
+                                "proxy",
+                                "mintable",
+                                "owner-can-change-balance",
+                                "hidden-owner",
+                                "blacklist",
+                                "transfer-pausable",
+                                "freezable",
+                                "metadata-mutable",
+                                "transfer-fee",
+                                "transfer-hook"
+                              ]
+                            },
+                            "risk": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "caution",
+                                "danger"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "check",
+                            "risk"
+                          ]
+                        }
+                      },
+                      "buyTaxPercent": {
+                        "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
+                        "$ref": "#/components/schemas/PercentValue"
+                      },
+                      "sellTaxPercent": {
+                        "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
+                        "$ref": "#/components/schemas/PercentValue"
+                      },
+                      "holders": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "A count of items."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "topHoldersPercent": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Decimal"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "lockedLiquidityPercent": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Decimal"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "checks",
+                      "buyTaxPercent",
+                      "sellTaxPercent",
+                      "holders",
+                      "topHoldersPercent",
+                      "lockedLiquidityPercent"
+                    ]
+                  },
+                  "observedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "When the value was read, in Unix seconds.",
+                    "examples": [
+                      1793145600
+                    ]
+                  }
+                },
+                "required": [
+                  "status",
+                  "value",
+                  "observedAt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "provisional",
+                    "description": "Resting on one source, not yet confirmed."
+                  },
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string",
+                        "const": "goplus"
+                      },
+                      "checks": {
+                        "maxItems": 12,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "check": {
+                              "type": "string",
+                              "enum": [
+                                "honeypot",
+                                "open-source",
+                                "proxy",
+                                "mintable",
+                                "owner-can-change-balance",
+                                "hidden-owner",
+                                "blacklist",
+                                "transfer-pausable",
+                                "freezable",
+                                "metadata-mutable",
+                                "transfer-fee",
+                                "transfer-hook"
+                              ]
+                            },
+                            "risk": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "caution",
+                                "danger"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "check",
+                            "risk"
+                          ]
+                        }
+                      },
+                      "buyTaxPercent": {
+                        "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
+                        "$ref": "#/components/schemas/PercentValue"
+                      },
+                      "sellTaxPercent": {
+                        "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
+                        "$ref": "#/components/schemas/PercentValue"
+                      },
+                      "holders": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "A count of items."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "topHoldersPercent": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Decimal"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "lockedLiquidityPercent": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Decimal"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "checks",
+                      "buyTaxPercent",
+                      "sellTaxPercent",
+                      "holders",
+                      "topHoldersPercent",
+                      "lockedLiquidityPercent"
+                    ]
+                  },
+                  "observedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "When the value was read, in Unix seconds.",
+                    "examples": [
+                      1793145600
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "description": "The source the value rests on."
+                  }
+                },
+                "required": [
+                  "status",
+                  "value",
+                  "observedAt",
+                  "source"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "disputed",
+                    "description": "Two sources disagree; both values are given."
+                  },
+                  "values": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "const": "goplus"
+                              },
+                              "checks": {
+                                "maxItems": 12,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "check": {
+                                      "type": "string",
+                                      "enum": [
+                                        "honeypot",
+                                        "open-source",
+                                        "proxy",
+                                        "mintable",
+                                        "owner-can-change-balance",
+                                        "hidden-owner",
+                                        "blacklist",
+                                        "transfer-pausable",
+                                        "freezable",
+                                        "metadata-mutable",
+                                        "transfer-fee",
+                                        "transfer-hook"
+                                      ]
+                                    },
+                                    "risk": {
+                                      "type": "string",
+                                      "enum": [
+                                        "none",
+                                        "caution",
+                                        "danger"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "check",
+                                    "risk"
+                                  ]
+                                }
+                              },
+                              "buyTaxPercent": {
+                                "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
+                                "$ref": "#/components/schemas/PercentValue"
+                              },
+                              "sellTaxPercent": {
+                                "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
+                                "$ref": "#/components/schemas/PercentValue"
+                              },
+                              "holders": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "description": "A count of items."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "topHoldersPercent": {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/components/schemas/Decimal"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "lockedLiquidityPercent": {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/components/schemas/Decimal"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "checks",
+                              "buyTaxPercent",
+                              "sellTaxPercent",
+                              "holders",
+                              "topHoldersPercent",
+                              "lockedLiquidityPercent"
+                            ]
+                          },
+                          "source": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40,
+                            "description": "The source the value rests on."
+                          }
+                        },
+                        "required": [
+                          "value",
+                          "source"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "const": "goplus"
+                              },
+                              "checks": {
+                                "maxItems": 12,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "check": {
+                                      "type": "string",
+                                      "enum": [
+                                        "honeypot",
+                                        "open-source",
+                                        "proxy",
+                                        "mintable",
+                                        "owner-can-change-balance",
+                                        "hidden-owner",
+                                        "blacklist",
+                                        "transfer-pausable",
+                                        "freezable",
+                                        "metadata-mutable",
+                                        "transfer-fee",
+                                        "transfer-hook"
+                                      ]
+                                    },
+                                    "risk": {
+                                      "type": "string",
+                                      "enum": [
+                                        "none",
+                                        "caution",
+                                        "danger"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "check",
+                                    "risk"
+                                  ]
+                                }
+                              },
+                              "buyTaxPercent": {
+                                "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
+                                "$ref": "#/components/schemas/PercentValue"
+                              },
+                              "sellTaxPercent": {
+                                "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
+                                "$ref": "#/components/schemas/PercentValue"
+                              },
+                              "holders": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "description": "A count of items."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "topHoldersPercent": {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/components/schemas/Decimal"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "lockedLiquidityPercent": {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/components/schemas/Decimal"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "checks",
+                              "buyTaxPercent",
+                              "sellTaxPercent",
+                              "holders",
+                              "topHoldersPercent",
+                              "lockedLiquidityPercent"
+                            ]
+                          },
+                          "source": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40,
+                            "description": "The source the value rests on."
+                          }
+                        },
+                        "required": [
+                          "value",
+                          "source"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "description": "The two values that disagree, each with its source."
+                  },
+                  "observedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "When the value was read, in Unix seconds.",
+                    "examples": [
+                      1793145600
+                    ]
+                  }
+                },
+                "required": [
+                  "status",
+                  "values",
+                  "observedAt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "unavailable",
+                    "description": "No value; never shown as zero."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Why there is no value; it is never zero."
+                  }
+                },
+                "required": [
+                  "status",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "Its security checks, read on the server."
+          },
+          "priceUsd": {
+            "$ref": "#/components/schemas/UsdValue"
+          },
+          "asOf": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "examples": [
+              1793145600
+            ]
+          }
+        },
+        "required": [
+          "token",
+          "tier",
+          "security",
+          "priceUsd",
+          "asOf"
+        ],
+        "description": "One token by its address: whether it is on the verified registry, its security and price."
       },
       "NetworkStatus": {
         "type": "object",
@@ -13936,6 +14734,18 @@
               "fresh"
             ]
           },
+          "unverified": {
+            "maxItems": 2,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "pays",
+                "receives"
+              ]
+            },
+            "description": "The swap's tokens that are not on the verified registry; the swap must acknowledge each."
+          },
           "fees": {
             "type": "object",
             "properties": {
@@ -14001,6 +14811,7 @@
           "slippagePercent",
           "slippageAuto",
           "category",
+          "unverified",
           "fees",
           "warnings",
           "expiresAt",
@@ -21287,7 +22098,7 @@
                 "description": "Which of the pool's tokens is sold."
               },
               "pay": {
-                "description": "The token paid, by address or `native`; with receive, any two registry tokens make the swap.",
+                "description": "The token paid, by address or `native`; with receive, any two tokens make the swap.",
                 "anyOf": [
                   {
                     "type": "string",
@@ -21313,6 +22124,17 @@
                     "type": "null"
                   }
                 ]
+              },
+              "acknowledgedUnverified": {
+                "description": "The addresses of the tokens off the verified registry the user confirmed swapping. A swap of such a token that does not name it here is refused; a token whose security is `danger` or unread is refused even so.",
+                "maxItems": 2,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "description": "A token by its address on the operation's chain, or `native`."
+                }
               },
               "amount": {
                 "$ref": "#/components/schemas/Units"

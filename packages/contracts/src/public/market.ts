@@ -1,7 +1,8 @@
-// `GET /v1/search`, `/v1/tokens`, `/v1/network` and `/v1/announcements`: the same answer for every user, read from
+// `GET /v1/search`, `/v1/tokens`, `/v1/tokens/{chain}/{address}`, `/v1/network` and `/v1/announcements`: the same answer for every user, read from
 // what the API stored. A request never causes an upstream call.
 import { z } from 'zod';
 import { caip2, count, measured, tokenRefSchema, unixSeconds, usd, webUrl } from '../common.ts';
+import { tokenSecuritySchema } from './pool-detail.ts';
 import { circulatingNeedsReview, poolSummaryObject } from './pools.ts';
 
 const SEARCH_LIMIT = 20;
@@ -66,6 +67,30 @@ export const tokenListSchema = /* @__PURE__ */ z
   })
   .meta({ description: 'The trusted token registry of one chain.' });
 
+export const tokenPathSchema = /* @__PURE__ */ z.object({
+  chain: caip2.meta({ description: 'The chain the token is on.' }),
+  address: z.string().min(1).max(64).meta({ description: 'The contract or mint of the token on that chain.' }),
+});
+
+/**
+ * One token by its address, as the swap's token picker shows a pasted address: on the registry (verified, with its
+ * tier) or not (`tier` null: unverified, swapped only once the user acknowledges it). Its security is read on the
+ * server; a `danger` risk, or no answer at all, blocks a swap of an unverified token (ADR-0110). 404 when no token
+ * is at the address.
+ */
+export const tokenLookupSchema = /* @__PURE__ */ z
+  .object({
+    token: tokenRefSchema,
+    tier: z
+      .enum(TOKEN_TIERS)
+      .nullable()
+      .meta({ description: 'Its tier on the verified registry, or null when it is not on it: unverified.' }),
+    security: measured(tokenSecuritySchema).meta({ description: 'Its security checks, read on the server.' }),
+    priceUsd: usd,
+    asOf: unixSeconds,
+  })
+  .meta({ description: 'One token by its address: whether it is on the verified registry, its security and price.' });
+
 /** `GET /v1/network`: what the frame of the terminal shows about each chain. */
 export const networkStatusSchema = /* @__PURE__ */ z.object({
   chains: z
@@ -128,6 +153,7 @@ export const announcementsSchema = /* @__PURE__ */ z.object({
 
 export type SearchResult = z.infer<typeof searchResultSchema>;
 export type TokenList = z.infer<typeof tokenListSchema>;
+export type TokenLookup = z.infer<typeof tokenLookupSchema>;
 export type RegistryToken = z.infer<typeof registryTokenSchema>;
 export type NetworkStatus = z.infer<typeof networkStatusSchema>;
 export type Announcements = z.infer<typeof announcementsSchema>;

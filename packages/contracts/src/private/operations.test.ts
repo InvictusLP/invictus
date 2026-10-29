@@ -37,6 +37,14 @@ describe('operation request', () => {
     expect(operationRequestSchema.safeParse({ ...swap, kind: 'export-key' }).success).toBe(false);
   });
 
+  it('names at most the two tokens of a swap it acknowledges as unverified', () => {
+    const token = `0x${'7'.repeat(40)}`;
+    expect(operationRequestSchema.safeParse({ ...swap, acknowledgedUnverified: [token] }).success).toBe(true);
+    expect(operationRequestSchema.safeParse({ ...swap, acknowledgedUnverified: [token, token, token] }).success).toBe(
+      false,
+    );
+  });
+
   it('no longer takes the prototype body with a client summary', () => {
     const prototype = { kind: 'claim-fees', subjects: ['pos-001'], chain: 'eip155:1', summary: 'Claim fees' };
     expect(operationRequestSchema.safeParse(prototype).success).toBe(false);
@@ -334,7 +342,7 @@ describe('signing', () => {
 });
 
 describe('decoded calls', () => {
-  const token = { chain: 'eip155:1', address: null, symbol: 'ETH', name: 'Ether', logoUrl: null, decimals: 18 };
+  const token = { chain: 'eip155:1', address: null, symbol: 'ETH', name: 'Ether', logo: null, decimals: 18 };
   const transactions = (token: object | null, units: string | null) => [
     { index: 0, step: 'swap', chain: 'eip155:1', decoded: [{ label: 'Call', token, units, to: null }] },
   ];
