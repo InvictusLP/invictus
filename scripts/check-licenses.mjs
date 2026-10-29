@@ -1,4 +1,4 @@
-// ADR-0013: every installed package's license is in the allowed list. In an SPDX expression, OR needs one allowed
+// Every installed package's license is in the allowed list. In an SPDX expression, OR needs one allowed
 // license and AND needs all of them.
 import { execFileSync } from 'node:child_process';
 

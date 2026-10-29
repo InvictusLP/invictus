@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 
-# ADR-0013: every advisory, development packages and moderate ones included, and ignored advisories past their review
+# Every advisory, development packages and moderate ones included, and ignored advisories past their review
 # date. A failed run is the report.
 jobs:
   audit:

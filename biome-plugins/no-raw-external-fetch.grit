@@ -2,5 +2,5 @@ language js
 
 `fetch($url, $...)` where {
   $url <: r"^['\"`]https?://.*",
-  register_diagnostic(span=$url, message="A URL INVICTUS does not control goes through the guarded fetch (ADR-0036), and the browser calls only INVICTUS's own API (ADR-0123).", severity="error")
+  register_diagnostic(span=$url, message="A URL INVICTUS does not control goes through the guarded fetch, and the browser calls only INVICTUS's own API.", severity="error")
 }
