@@ -1,6 +1,9 @@
 language js
 
-`$target.postMessage($message, $origin)` where {
+or {
+  `$target.postMessage($message, { $..., targetOrigin: $origin, $... })`,
+  `$target.postMessage($message, $origin)`
+} where {
   $origin <: or {
     `"*"`,
     `'*'`

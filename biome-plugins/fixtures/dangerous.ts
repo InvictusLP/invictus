@@ -12,7 +12,10 @@ document.write('x'); // flagged
 range.createContextualFragment('<b>x</b>'); // flagged
 el.textContent = 'safe';
 window.postMessage({}, '*'); // flagged
+window.postMessage({}, { targetOrigin: '*' }); // flagged
+window.postMessage({}, { transfer: [], targetOrigin: "*" }); // flagged
 window.postMessage({}, 'https://app.example');
+window.postMessage({}, { targetOrigin: 'https://app.example', transfer: [] });
 fetch('https://evil.example/x'); // flagged
 fetch(`https://evil.example/${origin}`, {}); // flagged
 fetch(`${origin}/v1/x`);
@@ -23,5 +26,9 @@ setTimeout(() => 1, 10);
 window.open('https://x.example'); // flagged
 window.open('https://x.example', '_blank'); // flagged
 window.open('https://x.example', '_blank', 'width=10'); // flagged
+window.open('https://x.example/noopener'); // flagged
+window.open('https://x.example/noopener', '_blank', 'width=10'); // flagged
+window.open('https://x.example', 'noopener', 'width=10'); // flagged
 window.open('https://x.example', '_blank', 'noopener');
+window.open('https://x.example', '_blank', 'noreferrer');
 export { built, called };
