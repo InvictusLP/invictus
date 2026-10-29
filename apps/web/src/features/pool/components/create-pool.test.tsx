@@ -42,7 +42,7 @@ vi.mock('@/components/ui/button', async (original) => {
 
 const recipe = recipesOf('eip155:8453').find((item) => item.protocol === 'uniswap' && item.variant === 'v3');
 if (!recipe) throw new Error('no uniswap v3 recipe');
-const token = { symbol: 'BASE', name: 'Base', address: `0x${'3'.repeat(40)}`, logoUrl: null, decimals: 6, usd: 1 };
+const token = { symbol: 'BASE', name: 'Base', address: `0x${'3'.repeat(40)}`, logo: null, decimals: 6, usd: 1 };
 const onSent = vi.fn();
 const show = () => {
   state.index = 0;

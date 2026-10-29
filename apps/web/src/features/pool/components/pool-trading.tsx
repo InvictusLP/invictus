@@ -17,6 +17,7 @@ import { MeasuredValue } from '@/components/states/measured-value';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/cn';
 import { formatAgePair, formatChange, formatCount, formatUsd } from '@/lib/format';
+import { logoSrc } from '@/lib/logos';
 import { hasValue, isExact } from '@/lib/measured';
 import { SecurityCard } from './security-card';
 import { SplitBar, StatRow, StatValue } from './stat-row';
@@ -155,7 +156,7 @@ export function TokenTab({ detail, stats }: { detail: PoolDetail; stats: StatsQu
   return (
     <div className="flex flex-col pb-3">
       <div className="flex items-center gap-3 px-4 pt-4">
-        <Logo name={pool.base.symbol} src={pool.base.logoUrl} size={32} />
+        <Logo name={pool.base.symbol} src={logoSrc(pool.base.logo)} size={32} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate font-semibold text-pair text-white">{pool.base.symbol}</span>
           {/* Its address is with the pool's contracts in Overview; here, how long the token has been around. */}

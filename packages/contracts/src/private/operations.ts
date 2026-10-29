@@ -252,9 +252,19 @@ export const operationRequestSchema = /* @__PURE__ */ z
       quoteId,
       sell: z.enum(['base', 'quote']).meta({ description: "Which of the pool's tokens is sold." }),
       pay: tokenKey.nullable().optional().meta({
-        description: 'The token paid, by address or `native`; with receive, any two registry tokens make the swap.',
+        description: 'The token paid, by address or `native`; with receive, any two tokens make the swap.',
       }),
       receive: tokenKey.nullable().optional().meta({ description: 'The token received, by address or `native`.' }),
+      acknowledgedUnverified: z
+        .array(tokenKey)
+        .max(2)
+        .optional()
+        .meta({
+          description:
+            'The addresses of the tokens off the verified registry the user confirmed swapping. A swap of such a ' +
+            'token that does not name it here is refused; a token whose security is `danger` or unread is refused ' +
+            'even so.',
+        }),
       amount: units,
       slippage,
       speed,

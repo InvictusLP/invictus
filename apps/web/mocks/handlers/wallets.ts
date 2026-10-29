@@ -90,7 +90,7 @@ export function createWallets(scenario: Scenario) {
                 address: holding.address,
                 symbol: holding.symbol,
                 name: holding.name,
-                logoUrl: null,
+                logo: null,
                 decimals,
               },
               issuance: issuanceOf(holding.symbol),

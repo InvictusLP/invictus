@@ -100,6 +100,8 @@ import {
   searchResultSchema,
   tokenListQuerySchema,
   tokenListSchema,
+  tokenLookupSchema,
+  tokenPathSchema,
 } from './public/market.ts';
 import {
   candlePageSchema,
@@ -157,6 +159,7 @@ export const components = {
   PoolFacets: poolFacetsSchema,
   SearchResult: searchResultSchema,
   TokenList: tokenListSchema,
+  TokenLookup: tokenLookupSchema,
   NetworkStatus: networkStatusSchema,
   Announcements: announcementsSchema,
   ExchangeRates: exchangeRatesSchema,
@@ -358,6 +361,17 @@ export const operations: readonly ContractOperation[] = [
     {
       request: { query: tokenListQuerySchema },
     },
+  ),
+  get(
+    'getToken',
+    '/v1/tokens/{chain}/{address}',
+    'Market',
+    [
+      'One token by its address.',
+      'Answers one token by its address: whether it is on the verified registry, its security read on the server, and its price. 404 when no token is at the address.',
+    ],
+    tokenLookupSchema,
+    { request: { path: tokenPathSchema }, errors: { 404: p } },
   ),
   get(
     'getNetworkStatus',
