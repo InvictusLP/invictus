@@ -19,6 +19,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ZapPreview } from '@/components/ui/zap-button';
 import { RangePresets } from '@/features/pool';
+import { useRates } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { shownValue } from '@/lib/measured';
 import {
@@ -925,13 +926,15 @@ export function DensitySetting() {
   );
 }
 
-/** The currency of the portfolio and its share cards, converted from US dollars in the browser (`lib/fx.ts`). */
+/** The currency of the portfolio and its share cards, converted from US dollars at the API's rates. */
 export function CurrencySetting() {
   const { currency, set } = usePreferences();
+  // The rate source asks to be named wherever its rates are shown.
+  const source = useRates(currency !== 'usd').data?.source;
   return (
     <Choices
       title="Currency"
-      hint="Your portfolio and its share cards. Other values stay in US dollars"
+      hint={`Your portfolio and its share cards. Other values stay in US dollars${source ? `. Rates: ${source.name}, ${source.publishedOn}` : ''}`}
       value={currency}
       onChange={(next) => set({ currency: next })}
       options={CURRENCIES.map((value) => ({ value, label: value.toUpperCase() }))}
