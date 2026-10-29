@@ -79,7 +79,7 @@ CREATE VIEW social.published_wallets WITH (security_barrier) AS
   WHERE t.status = 'listed' AND w.removed_at IS NULL;
 GRANT SELECT ON reward.leaderboard, social.published_wallets TO api;
 
--- The telegram app has no database access: the api serves its queue through these two functions only (ADR-0149).
+-- The telegram app has no database access: the api serves its queue through these two functions only.
 CREATE FUNCTION alert.pending_telegram(max_rows integer)
   RETURNS TABLE (delivery_id uuid, chat_id_encrypted bytea, message jsonb)
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$

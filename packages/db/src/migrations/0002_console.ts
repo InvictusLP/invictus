@@ -2,7 +2,7 @@ import type { Kysely } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
-// Maintainers, their passkeys and sessions: not user accounts, reachable only on the tailnet (ADR-0173, ADR-0205).
+// Maintainers, their passkeys and sessions: not user accounts, reachable only on the tailnet.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,

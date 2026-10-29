@@ -35,7 +35,7 @@ ${SCHEMAS.map((s) => `CREATE SCHEMA ${s};`).join('\n')}
 -- PUBLIC executes no function this role creates (deny by default).
 ALTER DEFAULT PRIVILEGES FOR ROLE migrator REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
--- Amounts in base units (ADR-0024), rates, addresses and hashes as length-checked bytes, documents with a size cap.
+-- Amounts in base units, rates, addresses and hashes as length-checked bytes, documents with a size cap.
 CREATE DOMAIN types.uint256 AS numeric CHECK (VALUE >= 0 AND VALUE < 2::numeric ^ 256 AND VALUE = trunc(VALUE));
 CREATE DOMAIN types.int256 AS numeric
   CHECK (VALUE >= -(2::numeric ^ 255) AND VALUE < 2::numeric ^ 255 AND VALUE = trunc(VALUE));
@@ -47,7 +47,7 @@ CREATE DOMAIN types.ppb AS bigint CHECK (VALUE BETWEEN 0 AND 1000000000);       
 CREATE DOMAIN types.doc AS jsonb CHECK (jsonb_typeof(VALUE) = 'object' AND pg_column_size(VALUE) <= 16384);
 CREATE DOMAIN types.payload AS jsonb CHECK (jsonb_typeof(VALUE) = 'object' AND pg_column_size(VALUE) <= 262144);
 
--- A random public id: no internal id leaves the API (ADR-0083). 22 URL-safe characters from 16 random bytes.
+-- A random public id: no internal id leaves the API. 22 URL-safe characters from 16 random bytes.
 CREATE FUNCTION types.new_public_id() RETURNS text LANGUAGE sql VOLATILE PARALLEL SAFE
   SET search_path = pg_catalog, pg_temp AS
   $$ SELECT translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/=', '-_') $$;

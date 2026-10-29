@@ -1,4 +1,4 @@
-// The candle row the indexer and the worker write (etl.md §1.2, ADR-0178): quote prices, both tokens in USD, and how
+// The candle row the indexer and the worker write (etl.md §1.2): quote prices, both tokens in USD, and how
 // much of the bucket has a USD price. The public `candleSchema` is a view of it.
 import { z } from 'zod';
 import { count, decimal, units, unixSeconds } from '../common.ts';

@@ -1,4 +1,4 @@
-// A token amount on the wire (ADR-0024): its base units as a decimal integer string, read beside the token's
+// A token amount on the wire: its base units as a decimal integer string, read beside the token's
 // decimals. `1.5` USDC (6 decimals) travels as `1500000`. Prices, USD and percents are decimal text instead.
 import { type Amount, createAmount } from './amount.ts';
 import { validateDecimals } from './decimal.ts';
