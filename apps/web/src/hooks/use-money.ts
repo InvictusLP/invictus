@@ -14,7 +14,7 @@ const HOUR_MS = 3_600_000;
  * is visible, and the last answer is kept in this browser so a reload inside the hour sends nothing. One request serves
  * every reader. The sources fall back to each other inside one read, so the query itself does not retry.
  */
-export function useRates(enabled = true) {
+function useRates(enabled = true) {
   return useQuery({
     queryKey: queryKeys.fx(),
     queryFn: async ({ signal }) => {

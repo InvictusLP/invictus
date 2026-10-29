@@ -1,5 +1,6 @@
 'use client';
 
+import type { AnnouncementUpdate } from '@invictus/contracts';
 import Image from 'next/image';
 import { Dialog as Primitive } from 'radix-ui';
 import { useEffect, useState } from 'react';
@@ -7,7 +8,6 @@ import { Wordmark } from '@/components/identity/wordmark';
 import { Button } from '@/components/ui/button';
 import { DotField } from '@/components/ui/dot-field';
 import { useMediaQuery } from '@/hooks';
-import type { AnnouncementUpdate } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { useAnnouncements } from '../hooks/use-announcements';
 import { markVersionSeen, onOpenUpdates, useSeen } from '../model/seen';

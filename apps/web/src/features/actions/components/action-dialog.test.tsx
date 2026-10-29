@@ -1,7 +1,6 @@
-import type { OperationRequest } from '@invictus/contracts';
+import type { Operation, OperationRequest } from '@invictus/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { notices } from '@/components/ui/toast';
-import type { Operation } from '@/internal/schemas/private';
 import { batchPhaseOf } from '../model/operations';
 import { type ActionSpec, useSendSpec } from './action-dialog';
 

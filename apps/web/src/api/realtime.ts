@@ -12,12 +12,12 @@ import {
   type LiveServerMessage,
   type LiveSnapshot,
   liveServerMessageSchema,
-} from '@/internal/schemas/public';
+} from '@invictus/contracts';
 
 export type LiveStatus = 'idle' | 'connecting' | 'live' | 'disconnected';
 
 /** One connection: it delivers server messages and sends client messages. */
-export type LiveTransport = {
+type LiveTransport = {
   send: (message: LiveClientMessage) => void;
   close: () => void;
 };
@@ -51,7 +51,7 @@ const reconnectDelay = (attempt: number) => Math.min(16_000, 1000 * 2 ** attempt
  * A client that multiplexes topics over one transport. It is created once per tab (`liveClient`); tests create their
  * own with a fake transport and fake timers.
  */
-export function createLiveClient(
+function createLiveClient(
   connect: LiveTransportFactory,
   timers: { set: (run: () => void, ms: number) => number; clear: (id: number) => void } = {
     set: (run, ms) => window.setTimeout(run, ms),
@@ -207,7 +207,7 @@ export function createLiveClient(
   };
 }
 
-export type LiveClient = ReturnType<typeof createLiveClient>;
+type LiveClient = ReturnType<typeof createLiveClient>;
 
 /**
  * The prototype's transport: server-sent events from `GET /v1/live`, and the client's messages as `POST`s under the
@@ -215,7 +215,7 @@ export type LiveClient = ReturnType<typeof createLiveClient>;
  * Next.js rewrite that brings `/v1` to this origin does not pass a WebSocket upgrade. Every message is checked against
  * its shape; one that does not match is dropped.
  */
-export const eventStreamTransport: LiveTransportFactory = ({ onOpen, onMessage, onClose }) => {
+const eventStreamTransport: LiveTransportFactory = ({ onOpen, onMessage, onClose }) => {
   const origin = (process.env.NEXT_PUBLIC_API_ORIGIN ?? '').replace(/\/$/, '');
   const source = new EventSource(`${origin}/v1/live`, { withCredentials: true });
   let connection: string | null = null;

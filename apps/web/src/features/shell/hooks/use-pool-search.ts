@@ -1,7 +1,7 @@
+import { SEARCH_QUERY_LENGTH, searchResultSchema } from '@invictus/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ApiError, get, queryKeys } from '@/api';
 import { useSettled } from '@/hooks';
-import { SEARCH_QUERY_LENGTH, searchResultSchema } from '@/internal/schemas/public';
 
 /** How long typing has to pause before a search is sent. */
 const PAUSE_MS = 220;

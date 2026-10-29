@@ -131,3 +131,7 @@ export type TokenList = z.infer<typeof tokenListSchema>;
 export type RegistryToken = z.infer<typeof registryTokenSchema>;
 export type NetworkStatus = z.infer<typeof networkStatusSchema>;
 export type Announcements = z.infer<typeof announcementsSchema>;
+export type SearchHit = SearchResult['pools'][number];
+export type AnnouncementLevel = (typeof ANNOUNCEMENT_LEVELS)[number];
+export type AnnouncementUpdate = Announcements['updates'][number];
+export type AnnouncementBanner = Announcements['banners'][number];

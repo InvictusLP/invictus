@@ -1,5 +1,6 @@
 'use client';
 
+import type { AllocationSlice, PortfolioSummary } from '@invictus/contracts';
 import { useMemo, useState } from 'react';
 import { Logo } from '@/components/identity/logo';
 import { chainOf, protocolOf } from '@/components/identity/registry';
@@ -10,7 +11,6 @@ import { PANEL } from '@/components/ui/panel';
 import { Segmented } from '@/components/ui/segmented';
 import { ActionDialog, type ActionSpec } from '@/features/actions';
 import { useMoney } from '@/hooks';
-import type { AllocationSlice, PortfolioSummary } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatApr, formatResult, formatUsd } from '@/lib/format';
 import { hasValue, isExact, shownNumber } from '@/lib/measured';

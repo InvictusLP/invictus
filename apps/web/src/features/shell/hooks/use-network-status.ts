@@ -1,7 +1,7 @@
+import { networkStatusSchema } from '@invictus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { get, LANES, laneOptions, queryKeys } from '@/api';
-import { networkStatusSchema } from '@/internal/schemas/public';
 
 /** How often the frame reads the chains again. Prices and fees in a footer do not need the pace of a list. */
 const REFRESH_MS = LANES.candidate.everyMs;

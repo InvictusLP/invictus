@@ -1,5 +1,6 @@
 'use client';
 
+import type { SearchHit } from '@invictus/contracts';
 import { ClipboardPaste } from 'lucide-react';
 import type { Route } from 'next';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -22,7 +23,6 @@ import { notices } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ZapButton } from '@/components/ui/zap-button';
 import { useQuickZap } from '@/features/pool';
-import type { SearchHit } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatAge, formatAgePair, formatApr, formatFee, formatPrice, formatUsd } from '@/lib/format';
 import { hasValue, shownValue } from '@/lib/measured';

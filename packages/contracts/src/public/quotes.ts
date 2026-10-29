@@ -143,3 +143,6 @@ export type ZapQuoteQuery = z.infer<typeof zapQuoteQuerySchema>;
 export type SwapQuote = z.infer<typeof swapQuoteSchema>;
 export type SwapQuoteQuery = z.infer<typeof swapQuoteQuerySchema>;
 export type SwapRoute = z.infer<typeof swapRouteSchema>;
+export type SwapSource = (typeof SWAP_SOURCES)[number];
+export type ZapStrategy = (typeof ZAP_STRATEGIES)[number];
+export type DepositFund = (typeof DEPOSIT_FUNDS)[number];

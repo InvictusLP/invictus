@@ -1,5 +1,6 @@
 'use client';
 
+import type { OpenPosition, PoolPathIdentity } from '@invictus/contracts';
 import Link from 'next/link';
 import { useState } from 'react';
 import { EmptyState } from '@/components/states/empty-state';
@@ -24,8 +25,6 @@ import {
   useRefreshHoldings,
 } from '@/features/positions';
 import { useLastTab } from '@/hooks';
-import type { OpenPosition } from '@/internal/schemas/private';
-import type { PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { routes } from '@/lib/routes';
 import { useAuth } from '@/providers/auth';

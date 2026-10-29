@@ -1,3 +1,4 @@
+import type { OpenPosition, OperationRequest } from '@invictus/contracts';
 import {
   addRatios,
   compareRatios,
@@ -9,7 +10,6 @@ import {
   subtractRatios,
 } from '@invictus/core';
 import type { ActionSpec } from '@/features/actions';
-import type { OpenPosition, OperationRequest } from '@/internal/schemas/private';
 import { formatPrice, formatUsdCents } from '@/lib/format';
 import { isExact, shownValue } from '@/lib/measured';
 import { type Preferences, speedOf } from '@/lib/preference-values';

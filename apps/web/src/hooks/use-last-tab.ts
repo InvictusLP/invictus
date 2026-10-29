@@ -29,7 +29,7 @@ const subscribe = (listener: () => void) => {
 };
 
 /** Keeps `tab` as the last chosen in `scope`. */
-export const rememberTab = (scope: string, tab: string) => {
+const rememberTab = (scope: string, tab: string) => {
   const all = read();
   if (all[scope] === tab) return;
   cache = { ...all, [scope]: tab };

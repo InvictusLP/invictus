@@ -164,3 +164,4 @@ export type PoolListQuery = z.infer<typeof poolListQuerySchema>;
 export type PoolSort = (typeof POOL_SORTS)[number];
 export type PoolTimeframe = (typeof POOL_TIMEFRAMES)[number];
 export type PoolProtocol = (typeof POOL_PROTOCOLS)[number];
+export type PoolTab = (typeof POOL_TABS)[number];

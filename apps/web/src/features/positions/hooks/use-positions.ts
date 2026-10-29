@@ -1,6 +1,6 @@
+import { positionListSchema } from '@invictus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, get, LANES, laneOptions, newestFirst, queryKeys } from '@/api';
-import { positionListSchema } from '@/internal/schemas/private';
 import { useAccountId } from '@/providers/auth';
 
 /**

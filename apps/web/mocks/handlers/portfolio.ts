@@ -14,7 +14,7 @@ import {
   portfolioSummarySchema,
   positionReplaySchema,
   type ResultRow,
-} from '@/internal/schemas/private';
+} from '@invictus/contracts';
 import { decimal, type PoolDefinition } from '../data/pools.ts';
 import { dayNumber, dayText, holdingCents, type LedgerPosition, WALLETS } from '../data/portfolio.ts';
 
@@ -177,7 +177,7 @@ const CHAIN_IDS: Record<string, string> = {
  * The positions on the chains asked for, or every position when none is asked for; null for a chain the mock does
  * not know, which is a bad request rather than an empty answer.
  */
-export const onChains = (positions: readonly LedgerPosition[], params: URLSearchParams) => {
+const onChains = (positions: readonly LedgerPosition[], params: URLSearchParams) => {
   const asked = params.get('chain')?.split(',').filter(Boolean) ?? [];
   if (asked.length === 0) return positions;
   const caips = asked.map((id) => CHAIN_IDS[id]);

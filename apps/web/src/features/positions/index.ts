@@ -15,4 +15,4 @@ export { RangeAlerts } from './components/range-alerts';
 export { usePositions } from './hooks/use-positions';
 export { useRefreshHoldings } from './hooks/use-refresh-holdings';
 export { baseShareAt, claimSpec, closeSpec, rebalanceSpec, sendsAtOnce } from './model/actions.ts';
-export { amountsOf, hasFees, isFullRange, priceOf, rangeOf, unclaimedOf, unclaimedUsdOf } from './model/read';
+export { amountsOf, hasFees, isFullRange, rangeOf, unclaimedUsdOf } from './model/read';

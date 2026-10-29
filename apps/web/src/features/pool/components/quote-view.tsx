@@ -1,5 +1,6 @@
 'use client';
 
+import { BIN_WARNING, type TokenCategory, type ZapQuote } from '@invictus/contracts';
 import { ChevronDown, RefreshCw, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { ApiError, errorCase } from '@/api';
@@ -8,7 +9,6 @@ import { Button } from '@/components/ui/button';
 import { PanelLabel } from '@/components/ui/panel';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
-import { BIN_WARNING, type TokenCategory, type ZapQuote } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatUsdCents } from '@/lib/format';
 import { shownNumber, shownText, shownValue } from '@/lib/measured';

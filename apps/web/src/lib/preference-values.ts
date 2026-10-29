@@ -33,12 +33,12 @@ export type ZapSize = (typeof ZAP_SIZES)[number];
  * pool's workstation, or open it in a new tab.
  */
 export const ZAP_AFTER = ['nothing', 'open', 'new-tab'] as const;
-export type ZapAfter = (typeof ZAP_AFTER)[number];
+type ZapAfter = (typeof ZAP_AFTER)[number];
 export const CURRENCIES = ['usd', 'eur', 'idr'] as const;
 /** A ready range of a deposit: its two edges in percent from the price, as `zapRangeLow` and `zapRangeHigh`. */
 export type RangePreset = { low: string; high: string };
 /** How many ready ranges there are (owner, 2026-10-22: five, each one the user's to change). */
-export const RANGE_PRESET_COUNT = 5;
+const RANGE_PRESET_COUNT = 5;
 /** The ready ranges before a user changes them, from the lowest reach to the highest (owner, 2026-10-15). */
 export const DEFAULT_RANGE_PRESETS: readonly RangePreset[] = [
   { low: '-50', high: '0' },

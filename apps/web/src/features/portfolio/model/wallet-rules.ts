@@ -1,6 +1,6 @@
+import type { WalletList } from '@invictus/contracts';
 import { base58 } from '@scure/base';
 import { isAddress, zeroAddress } from 'viem';
-import type { WalletList } from '@/internal/schemas/private';
 import { hasValue, isExact } from '@/lib/measured';
 import { unitsText } from '@/lib/units';
 
@@ -112,11 +112,6 @@ export const addProblem = (wallets: readonly Pick<Wallet, 'family'>[], family: F
 export const peersOf = (wallet: Pick<Wallet, 'id' | 'family'>, wallets: readonly Wallet[]) =>
   wallets.filter((item) => item.id !== wallet.id && item.family === wallet.family);
 
-/** A private key of an EVM wallet: 32 bytes in hex, with or without `0x`. */
-const EVM_KEY = /^(0x)?[0-9a-fA-F]{64}$/;
-/** A secret key of a Solana wallet: 64 bytes in base58. */
-const SOLANA_KEY = /^[1-9A-HJ-NP-Za-km-z]{86,90}$/;
-
 /** The bytes a base58 text stands for, or null when it is not base58. */
 const decode58 = (text: string) => {
   try {
@@ -124,18 +119,6 @@ const decode58 = (text: string) => {
   } catch {
     return null;
   }
-};
-
-export type KeyCheck = { family: Family; problem: null } | { family: null; problem: string };
-
-/** Which kind of wallet a pasted key is for, or what is wrong with it, in words. */
-export const checkKey = (text: string): KeyCheck => {
-  const key = text.trim();
-  if (EVM_KEY.test(key)) return { family: 'evm', problem: null };
-  if (SOLANA_KEY.test(key) && decode58(key)?.length === 64) return { family: 'solana', problem: null };
-  // A recovery phrase holds every wallet of a seed: it is not taken here, and the user is told so.
-  if (key.split(/\s+/).length >= 12) return { family: null, problem: 'Paste a private key, not a recovery phrase' };
-  return { family: null, problem: 'This is not a private key of an EVM or a Solana wallet' };
 };
 
 /** Whether a text is a Solana address: base58 of exactly 32 bytes. */

@@ -8,7 +8,7 @@ import {
   type LiveServerMessage,
   liveClientMessageSchema,
   liveServerMessageSchema,
-} from '@/internal/schemas/public';
+} from '@invictus/contracts';
 import { liveDelta, liveSnapshot } from '../data/pool-market.ts';
 import type { PoolDefinition } from '../data/pools.ts';
 import { findPool, traitsOf } from './pool.ts';
@@ -17,7 +17,7 @@ import type { Scenario } from './pools.ts';
 /** Connections the mock holds at once; one more is refused. The real limit is 5 per IP (D44). */
 const CONNECTION_LIMIT = 64;
 /** In the `live-drops` scenario, every revision that is a multiple of this is lost on the way. */
-export const DROP_EVERY = 7;
+const DROP_EVERY = 7;
 
 type Subscription = { pool: PoolDefinition; interval: CandleInterval; revision: number; sentAt: number };
 type Connection = {

@@ -792,3 +792,4 @@ export type Operation = z.infer<typeof operationSchema>;
 export type SigningPlan = z.infer<typeof signingPlanSchema>;
 export type ToSign = z.infer<typeof toSignSchema>;
 export const isFinal = (status: OperationStatus) => (FINAL_STATUSES as readonly string[]).includes(status);
+export type OperationStep = Operation['steps'][number]['step'];

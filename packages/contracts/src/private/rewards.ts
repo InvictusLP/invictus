@@ -153,3 +153,8 @@ export const leaderboardPageSchema = /* @__PURE__ */ z
 
 export type Rewards = z.infer<typeof rewardsSchema>;
 export type Claim = z.infer<typeof claimSchema>;
+export type ClaimPage = z.infer<typeof claimPageSchema>;
+export type RewardTier = Rewards['tiers'][number];
+export type RewardQuest = Rewards['quests'][number];
+export type ReferredPage = z.infer<typeof referredPageSchema>;
+export type LeaderboardPage = z.infer<typeof leaderboardPageSchema>;

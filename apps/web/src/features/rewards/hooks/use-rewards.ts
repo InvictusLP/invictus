@@ -1,6 +1,6 @@
+import { leaderboardPageSchema, referredPageSchema, rewardsSchema } from '@invictus/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ApiError, get, queryKeys } from '@/api';
-import { leaderboardPageSchema, referredPageSchema, rewardsSchema } from '@/internal/schemas/private';
 import { useAccountId } from '@/providers/auth';
 
 /**

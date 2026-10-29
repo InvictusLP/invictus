@@ -1,7 +1,7 @@
+import { poolFacetsSchema, poolPageSchema } from '@invictus/contracts';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { ApiError, get, LANES, laneOptions, newestFirst, queryKeys } from '@/api';
-import { poolFacetsSchema, poolPageSchema } from '@/internal/schemas/public';
 import { usePreferences } from '@/providers/preferences';
 
 /** The rows of one page of the list. */

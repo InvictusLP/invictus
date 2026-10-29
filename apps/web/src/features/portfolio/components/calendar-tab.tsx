@@ -1,5 +1,6 @@
 'use client';
 
+import type { PortfolioCalendar } from '@invictus/contracts';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useState } from 'react';
@@ -10,7 +11,6 @@ import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ShareCard } from '@/features/share';
 import { useMoney } from '@/hooks';
-import type { PortfolioCalendar } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatAgePair, formatChange, formatMonth, formatResult, formatUsd } from '@/lib/format';
 import { isExact, shownText } from '@/lib/measured';
