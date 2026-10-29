@@ -41,6 +41,7 @@ const addressFor = (family: 'evm' | 'solana', serial: number) =>
 
 export function createWallets(scenario: Scenario) {
   let made = 0;
+  const answered = new Map<string, MockResponse>();
   const wallets: StoredWallet[] =
     scenario === 'empty'
       ? []
@@ -107,7 +108,9 @@ export function createWallets(scenario: Scenario) {
       return { status: 200, body: walletListSchema.parse(body), delayMs: scenario === 'slow' ? 1500 : 0 };
     },
 
-    create(body: unknown): MockResponse {
+    create(body: unknown, key?: string): MockResponse {
+      const before = key ? answered.get(key) : undefined;
+      if (before) return before;
       const parsed = walletCreateSchema.safeParse(body);
       if (!parsed.success) return error(400, 'bad_request', 'The wallet request is not valid.');
       const { family, name, privyWalletId } = parsed.data;
@@ -125,7 +128,9 @@ export function createWallets(scenario: Scenario) {
         holdings: [],
       };
       wallets.push(wallet);
-      return { status: 201, body: answerOf(wallet) };
+      const answer = { status: 201, body: answerOf(wallet) };
+      if (key) answered.set(key, answer);
+      return answer;
     },
 
     rename(id: string, body: unknown): MockResponse {

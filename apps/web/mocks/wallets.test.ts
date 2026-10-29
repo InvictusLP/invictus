@@ -5,11 +5,16 @@ import { createMockRuntime } from './runtime.ts';
 
 const start = () => createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
 const list = (runtime: ReturnType<typeof start>) => walletListSchema.parse(runtime.request('/v1/me/wallets').body);
-const make = (runtime: ReturnType<typeof start>, privyWalletId: string, family: 'evm' | 'solana' = 'evm') =>
+const make = (
+  runtime: ReturnType<typeof start>,
+  privyWalletId: string,
+  family: 'evm' | 'solana' = 'evm',
+  idempotencyKey = privyWalletId,
+) =>
   runtime.request('/v1/me/wallets', {
     method: 'POST',
     body: { family, name: 'New', privyWalletId, origin: 'created' },
-    idempotencyKey: privyWalletId,
+    idempotencyKey,
   });
 
 describe('the mock wallets, as the API keeps them', () => {
@@ -33,11 +38,32 @@ describe('the mock wallets, as the API keeps them', () => {
   it('refuses the same wallet twice and a sixth of one family', () => {
     const runtime = start();
     expect(make(runtime, 'privy-twice').status).toBe(201);
-    expect(make(runtime, 'privy-twice').status).toBe(409);
+    expect(make(runtime, 'privy-twice', 'evm', 'another-key').status).toBe(409);
     let status = 201;
     for (let index = 0; index < 6 && status === 201; index++) status = make(runtime, `privy-many-${index}`).status;
     expect(status).toBe(409);
     expect(list(runtime).wallets.filter((wallet) => wallet.family === 'evm').length).toBe(5);
+  });
+
+  it.each(['evm', 'solana'] as const)('replays the first %s creation response without changing wallets', (family) => {
+    const runtime = start();
+    const first = make(runtime, 'privy-retry', family);
+    expect(first.status).toBe(201);
+    const wallet = accountWalletSchema.parse(first.body);
+    const path = `/v1/me/wallets/${encodeURIComponent(wallet.id)}`;
+    expect(runtime.request(path, { method: 'PATCH', body: { name: 'Renamed' } }).status).toBe(200);
+    expect(make(runtime, 'privy-retry', family)).toEqual(first);
+    expect(list(runtime).wallets.find((item) => item.id === wallet.id)?.name).toBe('Renamed');
+
+    for (let index = 0; list(runtime).wallets.filter((item) => item.family === family).length < 5; index++) {
+      expect(make(runtime, `privy-fill-${index}`, family).status).toBe(201);
+    }
+    expect(make(runtime, 'privy-retry', family)).toEqual(first);
+    expect(list(runtime).wallets.filter((item) => item.family === family)).toHaveLength(5);
+
+    expect(runtime.request(path, { method: 'DELETE' }).status).toBe(204);
+    expect(make(runtime, 'privy-retry', family)).toEqual(first);
+    expect(list(runtime).wallets.filter((item) => item.family === family)).toHaveLength(4);
   });
 
   it('refuses an import without a step-up', () => {
