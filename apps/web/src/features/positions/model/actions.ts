@@ -78,19 +78,14 @@ const tokensOut = (position: OpenPosition, percent: number) => {
 };
 const pairOf = (position: OpenPosition) => `${position.pool.base.symbol} / ${position.pool.quote.symbol}`;
 
-/** The network cost of one transaction on a position's chain, in cents, at the chosen speed. `MEASURED`: none; a stand-in. */
-const SPEED = { standard: 1n, priority: 2n, turbo: 4n } as const;
-const costOf = (position: OpenPosition, priority: Settings['priority']) =>
-  (position.pool.identity.chain === 'eip155:1' ? 240n : 6n) * SPEED[priority];
-
 const SPEED_LABEL = { standard: 'Standard', priority: 'Fast', turbo: 'Turbo' } as const;
 const EXIT_LABEL = { auto: 'Both tokens', native: 'Native token', stable: 'Stablecoin' } as const;
 
 /**
- * What every preview ends with: the network fee, and in one line the settings the transaction is sent with, so a
- * user sees which of their choices apply without a row for each (owner, 2026-10-14: show the calculation and the
- * preferences chosen, nothing else). Slippage and the price impact limit are named only when the action swaps.
- * The fee limit is not a row: it stops the action, with words, when a transaction would pass it.
+ * What every preview ends with: in one line the settings the transaction is sent with, so a user sees which of their
+ * choices apply without a row for each (owner, 2026-10-14). Slippage and the price impact limit are named only when
+ * the action swaps. The network fee is the API's, in the review the next press shows, and the fee limit is checked
+ * there (`limitProblem`): the browser no longer guesses a cost.
  */
 const sending = (
   positions: readonly OpenPosition[],
@@ -98,9 +93,6 @@ const sending = (
   swaps: boolean,
   extras: readonly string[] = [],
 ) => {
-  const costs = positions.map((position) => costOf(position, settings.priority));
-  const largest = costs.reduce((most, cost) => (cost > most ? cost : most), 0n);
-  const limit = settings.maxGasUsd === 'off' ? null : cents(settings.maxGasUsd);
   const used = [
     SPEED_LABEL[settings.priority],
     settings.mevProtection ? 'MEV protected' : 'Public route',
@@ -108,7 +100,6 @@ const sending = (
     ...extras,
   ];
   return {
-    cost: sumOf(costs),
     rows: [
       // Slippage and the price impact limit matter only to a swap.
       ...(swaps
@@ -121,14 +112,11 @@ const sending = (
         : []),
       {
         label: 'Network fee',
-        value: `${usd(sumOf(costs))}${positions.length > 1 ? ` · ${plural(positions.length, 'transaction')}` : ''}`,
+        value: `In the review${positions.length > 1 ? ` · ${plural(positions.length, 'transaction')}` : ''}`,
       },
       { label: 'Sent with', value: used.join(' · ') },
     ],
-    blocked: () =>
-      limit !== null && largest > limit
-        ? `A transaction costs ${usd(largest)}, above your fee limit of ${usd(limit)}. Change it in Settings.`
-        : null,
+    blocked: (): string | null => null,
   };
 };
 

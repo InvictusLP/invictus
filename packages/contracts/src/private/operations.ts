@@ -416,6 +416,24 @@ export const operationReviewSchema = /* @__PURE__ */ z
           index,
           step: z.enum(OPERATION_STEPS),
           chain: caip2,
+          signingPayload: z
+            .discriminatedUnion('format', [
+              z.object({
+                format: z.literal('evm-call'),
+                to: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
+                data: hex,
+                value: units,
+              }),
+              z.object({ format: z.literal('solana-message'), message: z.base64().min(1).max(4096) }),
+            ])
+            .optional()
+            .meta({
+              description:
+                'Transaction data decoded and simulated for this review, covered by its hash. Required to sign; ' +
+                'absent on older reviews. EVM binds to, data and value; chain and wallet are checked separately. ' +
+                'Solana binds the full compiled message, including accounts, roles and instruction data; only its ' +
+                'recent blockhash may change at confirm. Address lookup tables require resolved account verification.',
+            }),
           decoded: z
             .array(
               z

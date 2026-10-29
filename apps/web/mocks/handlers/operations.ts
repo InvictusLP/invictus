@@ -3,6 +3,13 @@
 // since it was accepted and the scenario, so a test reads the same answer twice. The client shows only what this
 // says; it never finishes an operation by itself. The POST takes the contract's request of each kind; INTERIM: the
 // mock then goes on as if the user confirmed and signed it, until the web shows the review and signs (web/13).
+
+import {
+  confirmRequestSchema,
+  type OperationReview,
+  signingPlanSchema,
+  submitTransactionSchema,
+} from '@invictus/contracts';
 import {
   isFinal,
   type Operation,
@@ -18,7 +25,9 @@ import {
 } from '@/internal/schemas/private';
 import { fixed, quoteUsd, usdPriceAt } from '../data/pool-market.ts';
 import type { PoolDefinition } from '../data/pools.ts';
+import { WALLETS } from '../data/portfolio.ts';
 import { toBaseUnits } from '../data/units.ts';
+import { planOf, type Reviewed, reviewOf } from './operation-review.ts';
 import { findPool } from './pool.ts';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 
@@ -69,6 +78,15 @@ const STEP_WORD: Record<OperationStep, string> = {
   revoke: 'revocation',
 };
 
+const SOLANA = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
+/** The account's first wallet of a chain's family, as `family:address`, or null with no chain. */
+const walletOn = (chain: string | null) => {
+  if (chain === null) return null;
+  const family = chain.startsWith('solana:') ? 'solana' : 'evm';
+  const wallet = WALLETS.find((item) => item.family === family);
+  return wallet ? `${family}:${wallet.address}` : null;
+};
+
 /** What the mock keeps of a request it accepted: what an operation of it says, read once from the request. */
 type Accepted = {
   kind: Operation['kind'];
@@ -77,8 +95,24 @@ type Accepted = {
   wallet: string | null;
   summary: string;
   order?: { side: 'buy' | 'sell'; atUsd: string; inputBasis: 'price' | 'market-cap' };
+  /** The slippage asked for, or null for a kind that has none. */
+  slippage: string | null;
 };
-type Entry = { request: Accepted; id: string; at: number; key: string };
+/**
+ * An operation the mock took: under review until confirmed, then signed one transaction after another; `at` is when
+ * the last one was signed, from which its status on chain moves.
+ */
+type Entry = {
+  request: Accepted;
+  id: string;
+  key: string;
+  created: number;
+  at: number;
+  review: OperationReview;
+  confirmed: boolean;
+  signed: number;
+  abandoned: boolean;
+};
 type Held = readonly { id: string; pool: PoolDefinition }[];
 
 const KIND_WORD: Record<Operation['kind'], string> = {
@@ -135,7 +169,9 @@ const acceptedOf = (request: OperationRequest, market: readonly PoolDefinition[]
     kind: request.kind,
     subjects: subjectsOf(request),
     chain,
-    wallet: 'wallet' in request ? request.wallet : 'fromWallet' in request ? request.fromWallet : null,
+    // An action on positions signs with the account's wallet of their chain's family, as the server reads it.
+    wallet: 'wallet' in request ? request.wallet : 'fromWallet' in request ? request.fromWallet : walletOn(chain),
+    slippage: 'slippage' in request ? request.slippage : null,
     summary: `${KIND_WORD[request.kind]}${subject}`.slice(0, 200),
     ...(request.kind === 'limit-order'
       ? { order: { side: request.side, atUsd: request.target.atUsd, inputBasis: request.inputBasis } }
@@ -183,8 +219,8 @@ const baseOf = (entry: Entry, now: number, state: Order['state'] = 'resting') =>
     detail: null,
     order,
     source: 'chain' as const,
-    createdAt: Math.floor(entry.at),
-    submittedAt: Math.floor(entry.at),
+    createdAt: Math.floor(entry.created),
+    submittedAt: entry.signed > 0 ? Math.floor(entry.at) : null,
     updatedAt: Math.floor(now),
   };
 };
@@ -248,8 +284,30 @@ const stepped = (entry: Entry, steps: readonly OperationStep[], now: number, sce
   };
 };
 
-/** The operation as it stands `now` seconds (fractional) after the epoch, in the scenario chosen. */
-const statusOf = (entry: Entry, now: number, scenario: Scenario): Draft => placed(builtOf(entry, now, scenario));
+/**
+ * The operation as it stands `now` seconds (fractional) after the epoch, in the scenario chosen: under review with
+ * its review until every transaction is signed, `abandoned` once the user closed the review, then as the chain says.
+ */
+const statusOf = (entry: Entry, now: number, scenario: Scenario): Draft => {
+  const count = entry.review.transactions.length;
+  if (entry.abandoned || entry.signed < count) {
+    const base = baseOf(entry, now);
+    const unplaced = base.order ? { ...base.order, state: 'unplaced' as const } : null;
+    return {
+      ...base,
+      order: unplaced,
+      status: entry.abandoned ? 'abandoned' : entry.signed > 0 ? 'submitted' : 'review',
+      review: entry.abandoned || entry.signed > 0 ? null : entry.review,
+      awaiting: entry.confirmed && !entry.abandoned ? { index: entry.signed } : null,
+      steps: [],
+      txHash: null,
+      confirmations: null,
+      includedAt: null,
+      error: null,
+    };
+  }
+  return placed(builtOf(entry, now, scenario));
+};
 
 /** The operation as it stands, before a limit order's state follows its placement. */
 const builtOf = (entry: Entry, now: number, scenario: Scenario): Draft => {
@@ -361,7 +419,17 @@ export const submitOperation = (
     }
   }
   const id = `op-${hash(key, '0123456789abcdefghijklmnopqrstuvwxyz', 20)}`;
-  const entry = { request, id, at: now, key };
+  const entry: Entry = {
+    request,
+    id,
+    key,
+    created: now,
+    at: now,
+    review: reviewOf(reviewedOf(request, id), now),
+    confirmed: false,
+    signed: 0,
+    abandoned: false,
+  };
   accepted.set(id, entry);
   byKey.set(key, id);
   if (accepted.size > KEPT) {
@@ -372,6 +440,67 @@ export const submitOperation = (
     }
   }
   return { status: 202, body: operationSchema.parse(statusOf(entry, now, scenario)) };
+};
+
+/** What the review and the plan of an accepted operation are built from. */
+const reviewedOf = (request: Accepted, id: string): Reviewed => {
+  const [, address = ''] = (request.wallet ?? '').split(/:(.*)/s);
+  return {
+    id,
+    kind: request.kind,
+    chain: request.chain ?? (request.wallet?.startsWith('solana:') ? SOLANA : 'eip155:1'),
+    address,
+    slippage: request.slippage,
+    steps: stepsOf(request),
+  };
+};
+
+/**
+ * `POST /v1/operations/{id}/confirm`: the user's one confirmation. It must name the review it confirms and tick every
+ * acknowledgement; a blocked review, or one that asks a step-up without it, is refused. Answers what to sign by when.
+ */
+export const confirmOperation = (id: string, body: unknown, now: number): MockResponse => {
+  const entry = accepted.get(id);
+  if (!entry || entry.abandoned) return error(404, 'not_found', 'No open review of this account has that id.');
+  if (entry.signed > 0) return error(409, 'already_confirmed', 'This operation is signed already.');
+  const parsed = confirmRequestSchema.safeParse(body);
+  if (!parsed.success) return error(400, 'bad_request', 'A confirmation names its review and its acknowledgements.');
+  const { review } = entry;
+  if (parsed.data.reviewHash !== review.hash) return error(409, 'review_changed', 'The review changed; read it again.');
+  if (review.blocks.length > 0) return error(422, 'blocked', review.blocks[0]?.reason ?? 'The operation is blocked.');
+  if (review.acknowledgements.some((item) => !parsed.data.acknowledged.includes(item.id)))
+    return error(422, 'acknowledgement_missing', 'Every acknowledgement of the review must be ticked.');
+  if (review.stepUpRequired && parsed.data.stepUpId === undefined)
+    return error(403, 'step_up_required', 'This operation asks a step-up first.');
+  entry.confirmed = true;
+  const plan = planOf(reviewedOf(entry.request, entry.id), review, now);
+  return { status: 200, body: signingPlanSchema.parse({ operation: statusOf(entry, now, 'healthy'), ...plan }) };
+};
+
+/**
+ * `POST /v1/operations/{id}/transactions/{index}`: the signed bytes of one step, in order. The same bytes again are one
+ * submission; once every step is in, the operation goes to the chain.
+ */
+export const submitTransaction = (id: string, index: number, body: unknown, scenario: Scenario, now: number) => {
+  const entry = accepted.get(id);
+  if (!entry || entry.abandoned) return error(404, 'not_found', 'No operation of this account has that id.');
+  const parsed = submitTransactionSchema.safeParse(body);
+  if (!parsed.success) return error(400, 'bad_request', 'A step is its signed bytes or the hash a wallet sent.');
+  if (!entry.confirmed) return error(409, 'not_confirmed', 'The operation is not confirmed yet.');
+  if (index < entry.signed) return { status: 202, body: operationSchema.parse(statusOf(entry, now, scenario)) };
+  if (index !== entry.signed) return error(409, 'out_of_order', 'Steps are signed one after another.');
+  entry.signed += 1;
+  if (entry.signed === entry.review.transactions.length) entry.at = now;
+  return { status: 202, body: operationSchema.parse(statusOf(entry, now, scenario)) };
+};
+
+/** `DELETE /v1/operations/{id}`: closes a review that was never signed. */
+export const abandonOperation = (id: string): MockResponse => {
+  const entry = accepted.get(id);
+  if (!entry) return error(404, 'not_found', 'No operation of this account has that id.');
+  if (entry.signed > 0) return error(409, 'already_signed', 'A step was signed; the operation goes on.');
+  entry.abandoned = true;
+  return { status: 204, body: null };
 };
 
 export const readOperation = (id: string, scenario: Scenario, now: number): MockResponse => {

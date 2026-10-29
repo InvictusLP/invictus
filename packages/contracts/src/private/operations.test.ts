@@ -356,6 +356,23 @@ describe('decoded calls', () => {
     for (const ref of [null, token])
       expect(operationReviewSchema.shape.transactions.safeParse(transactions(ref, null)).success).toBe(true);
   });
+
+  it('preserves reviewed signing payloads and rejects malformed bindings', () => {
+    const schema = operationReviewSchema.shape.transactions;
+    const step = transactions(null, null)[0];
+    for (const signingPayload of [
+      { format: 'evm-call', to: `0x${'2'.repeat(40)}`, data: '0x1234', value: '1' },
+      { format: 'solana-message', message: 'AQID' },
+    ])
+      expect(schema.parse([{ ...step, signingPayload }])[0]?.signingPayload).toEqual(signingPayload);
+    for (const signingPayload of [
+      { format: 'evm-call', to: `0x${'2'.repeat(40)}`, data: '0x1234', value: '1.5' },
+      { format: 'evm-call', to: `0x${'2'.repeat(40)}`, data: '0x1234' },
+      { format: 'solana-message', message: 'not base64' },
+      { format: 'solana-message', message: '' },
+    ])
+      expect(schema.safeParse([{ ...step, signingPayload }]).success).toBe(false);
+  });
 });
 
 describe('inbox', () => {
