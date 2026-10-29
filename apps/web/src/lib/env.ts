@@ -23,3 +23,16 @@ export const links = {
   discord: process.env.NEXT_PUBLIC_DISCORD_URL?.trim() || 'https://discord.gg/invictuslp',
   x: process.env.NEXT_PUBLIC_X_URL?.trim() || 'https://x.com/invictuslp',
 };
+
+/**
+ * The site's own https origin (`NEXT_PUBLIC_SITE_ORIGIN`), for the absolute address of the link preview image, or
+ * null when it is not set or not https: then the preview names its image by path only.
+ */
+export const siteOrigin = (() => {
+  try {
+    const url = new URL(process.env.NEXT_PUBLIC_SITE_ORIGIN?.trim() ?? '');
+    return url.protocol === 'https:' ? url : null;
+  } catch {
+    return null;
+  }
+})();

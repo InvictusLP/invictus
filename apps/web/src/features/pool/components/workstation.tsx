@@ -1,8 +1,9 @@
 'use client';
 
 import { ChartCandlestick, Layers } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 import { parseAsInteger, parseAsStringLiteral, useQueryState } from 'nuqs';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { Group, Panel as ResizablePanel, useDefaultLayout } from 'react-resizable-panels';
 import { ApiError } from '@/api';
 import { ContentSkeleton } from '@/components/states/content-skeleton.tsx';
@@ -23,6 +24,7 @@ import { CANDLE_INTERVALS, type PoolDetail, type PoolPathIdentity, poolPathSchem
 import { chainFromRoute } from '@/lib/chain-routes.ts';
 import { shortAddress } from '@/lib/format';
 import { hasValue, isExact } from '@/lib/measured';
+import { poolPartsOf } from '@/lib/routes';
 import { tokensText } from '@/lib/units';
 import { usePreferences } from '@/providers/preferences';
 import { useDepth, usePoolDetail, usePoolLive } from '../hooks/use-pool';
@@ -264,7 +266,23 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
  * a pool identity, or a pool the API does not know, is "not found"; any other failure says what failed and offers
  * the step that helps.
  */
-export function Workstation({ parts }: { parts: readonly string[] }) {
+const unsubscribe = () => () => {};
+
+/**
+ * The pool shell's screen: the pool comes from the address, read only in the browser. The shell is built once for
+ * every pool, so its HTML holds no pool, and reading the path while it is built would not match it (React #418).
+ */
+export function PoolScreen() {
+  const pathname = usePathname();
+  const inBrowser = useSyncExternalStore(
+    unsubscribe,
+    () => true,
+    () => false,
+  );
+  return inBrowser ? <Workstation parts={poolPartsOf(pathname)} /> : <Placeholder />;
+}
+
+function Workstation({ parts }: { parts: readonly string[] }) {
   const parsed = poolPathSchema.safeParse([chainFromRoute(parts[0] ?? ''), ...parts.slice(1)]);
   if (!parsed.success) return <NotFoundScreen />;
   return <WithPool identity={parsed.data} />;

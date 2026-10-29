@@ -4,5 +4,5 @@
 export { AddLiquidityDialog } from './components/add-liquidity';
 export { CreatePool } from './components/create-pool';
 export { RangePresets } from './components/range-presets';
-export { Workstation } from './components/workstation';
+export { PoolScreen } from './components/workstation';
 export { useQuickZap } from './hooks/use-quick-zap';
