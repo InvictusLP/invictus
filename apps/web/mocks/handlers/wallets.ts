@@ -22,8 +22,10 @@ type StoredWallet = Omit<AccountWallet, 'id'> & { holdings: readonly Holding[] }
 const refOf = (wallet: { family: string; address: string }) => `${wallet.family}:${wallet.address}`;
 const exact = <T>(value: T, at: number) => ({ status: 'exact' as const, value, observedAt: at });
 const unread = (reason: string) => ({ status: 'unavailable' as const, reason });
-const total = (values: readonly bigint[]) => values.reduce((sum, value) => sum + value, 0n);
-const share = (part: bigint, whole: bigint) => (whole === 0n ? null : decimal((part * 10_000n) / whole, 2));
+const total = (values: readonly (bigint | null)[]) =>
+  values.reduce<bigint | null>((sum, value) => (sum === null || value === null ? null : sum + value), 0n);
+const share = (part: bigint | null, whole: bigint | null) =>
+  part === null || whole === null || whole === 0n ? null : decimal((part * 10_000n) / whole, 2);
 
 /** A balance drawn in millionths of a token, in the token's base units. */
 const unitsOf = (micro: bigint, decimals: number) =>
@@ -64,17 +66,20 @@ export function createWallets(scenario: Scenario) {
       if (scenario === 'error-500') return error(500, 'internal', 'The wallets could not be read.');
       if (scenario === 'error-429') return error(429, 'rate_limited', 'Too many requests.', 30);
       const unpriced = (symbol: string) => scenario === 'degraded' && symbol === 'HYPE';
-      const worth = (wallet: StoredWallet) => total(wallet.holdings.map(holdingCents));
+      const worth = (wallet: StoredWallet) =>
+        total(wallet.holdings.map((holding) => (unpriced(holding.symbol) ? null : holdingCents(holding))));
       const everything = total(wallets.map(worth));
+      const usdOf = (value: bigint | null) =>
+        value === null ? unread('A token of these wallets has no price.') : exact(decimal(value, 2), now);
       const body: WalletList = {
-        totalUsd: exact(decimal(everything, 2), now),
+        totalUsd: usdOf(everything),
         wallets: wallets.map((wallet) => ({
           id: refOf(wallet),
           name: wallet.name,
           kind: wallet.kind,
           family: wallet.family,
           address: wallet.address,
-          valueUsd: exact(decimal(worth(wallet), 2), now),
+          valueUsd: usdOf(worth(wallet)),
           percent: share(worth(wallet), everything),
           holdings: wallet.holdings.map((holding) => {
             const decimals = DECIMALS[holding.symbol] ?? 18;
