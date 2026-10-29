@@ -192,6 +192,7 @@ export const moveSpec = (
     if (!chosen) return 'Choose a token this wallet holds';
     if ((values.amount?.trim().split('.')[1]?.length ?? 0) > chosen.token.decimals)
       return `${chosen.token.symbol} supports at most ${chosen.token.decimals} decimal places`;
+    if (!moved(values)) return 'Enter an amount greater than zero';
     return null;
   };
 

@@ -96,12 +96,13 @@ export type ActionSpec = {
   operation: (values: Values) => OperationRequest | readonly OperationRequest[];
 };
 
-type SentSpec = { first: string; ids: readonly string[] };
+type SentSpec = { first: string; ids: readonly string[]; failedToStart: boolean };
 type SendSpec<Result> = (spec: ActionSpec, values?: Values) => Promise<Result | null>;
 
 /**
  * Sends a spec with the values chosen; the API watcher reads its status. Returns the first accepted ID by default,
- * or every accepted ID with `batch`, so a dialog can follow the whole action. Null means none were accepted.
+ * or every accepted ID and any start failure with `batch`, so a dialog can follow the whole action.
+ * Null means none were accepted.
  */
 export function useSendSpec(): SendSpec<string>;
 export function useSendSpec(options: { batch: true }): SendSpec<SentSpec>;
@@ -117,6 +118,7 @@ export function useSendSpec(options?: { batch: true }): SendSpec<string | SentSp
     const made = spec.operation(values);
     const requests: readonly OperationRequest[] = Array.isArray(made) ? made : [made as OperationRequest];
     const ids: string[] = [];
+    let failedToStart = false;
     for (const request of requests) {
       const id = await send({
         request,
@@ -124,11 +126,14 @@ export function useSendSpec(options?: { batch: true }): SendSpec<string | SentSp
         done: spec.done(values),
         ...(spec.onConfirmed ? { onConfirmed: () => spec.onConfirmed?.(values) } : {}),
       });
-      if (id === null) break;
+      if (id === null) {
+        failedToStart = true;
+        break;
+      }
       ids.push(id);
     }
     const first = ids[0];
-    return first === undefined ? null : options?.batch ? { first, ids } : first;
+    return first === undefined ? null : options?.batch ? { first, ids, failedToStart } : first;
   };
 }
 
@@ -243,7 +248,8 @@ export function ActionContent({
 }) {
   const [typed, setTyped] = useState<Values>(spec.initial ?? {});
   // Track every accepted operation; `sending` covers submission of the entire action.
-  const [sent, setSent] = useState<readonly string[]>([]);
+  const [submission, setSubmission] = useState<SentSpec | null>(null);
+  const sent = submission?.ids ?? [];
   const [sending, setSending] = useState(false);
   const operations = useOperations(sent);
   const operation = operations.length === 1 ? operations[0]?.data : undefined;
@@ -252,8 +258,11 @@ export function ActionContent({
     ? 'Sending'
     : sent.length === 0
       ? 'edit'
-      : batchPhaseOf(operations.map((item) => item.data?.status));
-  const finalized = sent.length > 0 && operations.every((item) => item.data?.status === 'finalized');
+      : batchPhaseOf(
+          operations.map((item) => item.data?.status),
+          submission?.failedToStart,
+        );
+  const finalized = phase === 'Confirmed' && operations.every((item) => item.data?.status === 'finalized');
   const error = operations.find((item) => item.data?.error)?.data?.error;
 
   // A choice starts at its first option, so the fields that depend on it are there from the start.
@@ -279,7 +288,7 @@ export function ActionContent({
   const confirm = async () => {
     setSending(true);
     const result = await sendSpec(spec, values);
-    setSent(result?.ids ?? []);
+    setSubmission(result);
     setSending(false);
   };
 
@@ -406,7 +415,11 @@ export function ActionContent({
         {failed ? (
           <p role="alert" className="text-center text-meta text-neg">
             {error?.message ??
-              (sent.length > 1 ? 'Some operations did not go through.' : 'It did not go through. Nothing changed.')}
+              (submission?.failedToStart
+                ? 'Part of this action did not start. Other operations may have completed.'
+                : sent.length > 1
+                  ? 'Some operations did not go through.'
+                  : 'It did not go through. Nothing changed.')}
           </p>
         ) : null}
         {step === 'Confirmed' ? (

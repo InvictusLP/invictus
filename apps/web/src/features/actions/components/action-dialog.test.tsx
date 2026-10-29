@@ -1,6 +1,6 @@
+import type { OperationRequest } from '@invictus/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { notices } from '@/components/ui/toast';
-import type { OperationRequest } from '@/internal/schemas/private';
 import { batchPhaseOf } from '../model/operations';
 import { type ActionSpec, useSendSpec } from './action-dialog';
 
@@ -42,7 +42,13 @@ describe('action submission', () => {
     expect(send).toHaveBeenCalledTimes(Math.min(accepted + 1, requests.length));
     expect(send.mock.calls.map(([input]) => input.request)).toEqual(requests.slice(0, accepted + 1));
     expect(result).toEqual(
-      accepted ? { first: 'op-0', ids: Array.from({ length: accepted }, (_, i) => `op-${i}`) } : null,
+      accepted
+        ? {
+            first: 'op-0',
+            ids: Array.from({ length: accepted }, (_, i) => `op-${i}`),
+            failedToStart: accepted < requests.length,
+          }
+        : null,
     );
   });
 
@@ -65,5 +71,12 @@ describe('batch progress', () => {
     expect(batchPhaseOf(['confirmed', 'expired'])).toBe('Not sent');
     expect(batchPhaseOf(['finalized', 'confirmed'])).toBe('Confirmed');
     expect(batchPhaseOf(['finalized', 'finalized'])).toBe('Confirmed');
+  });
+
+  it('keeps accepted operations busy but never succeeds after a later start failure', () => {
+    expect(batchPhaseOf(['pending'], true)).toBe('Confirming');
+    expect(batchPhaseOf([undefined], true)).toBe('Sending');
+    expect(batchPhaseOf(['confirmed'], true)).toBe('Failed');
+    expect(batchPhaseOf(['finalized', 'finalized'], true)).toBe('Failed');
   });
 });

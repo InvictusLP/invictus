@@ -11,6 +11,19 @@ const first = wallets.find((wallet) => wallet.family === 'evm' && wallet.holding
 if (!first?.holdings[0]) throw new Error('the mock has no EVM holding');
 const holding = first.holdings[0];
 
+it.each(['', ' ', '0', '00', '0.000000', '-1', 'invalid'])(
+  'blocks wallet moves when amount %j would produce no move',
+  (amount) => {
+    const peer = { ...first, id: 'evm:0xpeer', address: `0x${'2'.repeat(40)}` };
+    for (const kind of ['send', 'transfer', 'distribute', 'bridge'] as const) {
+      const spec = moveSpec(kind, first, [first, peer], false, USD);
+      const values = { asset: '0', amount, to: peer.address };
+      expect(spec.blocked?.(values)).not.toBeNull();
+      expect(spec.operation(values)).toEqual([]);
+    }
+  },
+);
+
 it.each([0, 2, 6, 18])('blocks wallet moves with more than %i token decimals', (decimals) => {
   const wallet = { ...first, holdings: [{ ...holding, token: { ...holding.token, decimals } }] };
   const peer = { ...wallet, id: 'evm:0xpeer', address: `0x${'2'.repeat(40)}` };
