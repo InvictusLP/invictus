@@ -1,7 +1,7 @@
 'use client';
 
 import { signingPlanSchema } from '@invictus/contracts';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
 import { ApiError, get, LANES, laneOptions, post, queryKeys, remove } from '@/api';
 import { notices } from '@/components/ui/toast';
@@ -26,10 +26,8 @@ const NONE: readonly Tracked[] = [];
 /** The operations this tab sent, kept current. */
 export const useTracked = () => useSyncExternalStore(operations.subscribe, operations.list, () => NONE);
 
-/** One operation as the API reports it, read again every second until its status is final. */
-export function useOperation(id: string | null) {
-  const account = useAccountId();
-  return useQuery({
+const operationOptions = (account: string | null, id: string | null) =>
+  queryOptions({
     queryKey: queryKeys.operation(account ?? '', id ?? ''),
     queryFn: ({ signal }) => get(`/v1/operations/${encodeURIComponent(id ?? '')}`, operationSchema, { signal }),
     enabled: id !== null && account !== null,
@@ -39,6 +37,16 @@ export function useOperation(id: string | null) {
     // A missing operation will not appear by asking again; a network or server failure is tried by the next read.
     retry: (failures, error) => failures < 2 && error instanceof ApiError && error.kind !== 'rejected',
   });
+
+/** One operation as the API reports it, read again every second until its status is final. */
+export function useOperation(id: string | null) {
+  return useQuery(operationOptions(useAccountId(), id));
+}
+
+/** Every accepted operation of an action, with the same polling and cache as the app's watcher. */
+export function useOperations(ids: readonly string[]) {
+  const account = useAccountId();
+  return useQueries({ queries: ids.map((id) => operationOptions(account, id)) });
 }
 
 /** The words and effect of an operation's progress, for its toast and its button. */

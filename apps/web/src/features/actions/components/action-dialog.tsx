@@ -28,10 +28,10 @@ import {
   abandonOperation,
   type Progress,
   useConfirmOperation,
-  useOperation,
+  useOperations,
   usePrepareOperation,
 } from '../hooks/use-operations';
-import { phaseOf } from '../model/operations';
+import { batchPhaseOf } from '../model/operations';
 import { limitProblem, reviewProblem } from '../model/signing';
 import { ReviewPanel } from './review-panel';
 
@@ -107,6 +107,9 @@ export type ActionSpec = {
   operation: (values: Values) => OperationRequest | readonly OperationRequest[];
 };
 
+/** The operations an action confirmed, and whether one of them did not start (the rest were then not signed). */
+type Submission = { ids: readonly string[]; failedToStart: boolean };
+
 /** Every request a spec sends with the values chosen: one, or one per subject of a batch. */
 const requestsOf = (spec: ActionSpec, values: Values): readonly OperationRequest[] => {
   const made = spec.operation(values);
@@ -150,8 +153,12 @@ export function useSendSpec() {
   const confirm = useConfirmOperation();
   return async (spec: ActionSpec, values: Values = spec.initial ?? {}) => {
     // Fail closed at the last step too: a blocked action is never sent, whichever button reached here.
-    if (spec.blocked?.(values)) return null;
     const words = progressOf(spec, values);
+    const blocked = spec.blocked?.(values);
+    if (blocked) {
+      notices.actionFailed(`${words.progress} did not start`, blocked);
+      return null;
+    }
     let prepared: Operation[];
     try {
       prepared = await prepareSpec(spec, values);
@@ -172,7 +179,15 @@ export function useSendSpec() {
       return null;
     }
     let first: string | null = null;
-    for (const operation of prepared) first ??= await confirm(operation, [], words);
+    for (const [index, operation] of prepared.entries()) {
+      const id = await confirm(operation, [], words);
+      if (id === null) {
+        // The rest are not signed: their reviews are closed; the ones already sent are followed by the watcher.
+        for (const rest of prepared.slice(index + 1)) void abandonOperation(rest.id);
+        break;
+      }
+      first ??= id;
+    }
     return first;
   };
 }
@@ -291,10 +306,12 @@ export function ActionContent({
 }) {
   const [typed, setTyped] = useState<Values>(spec.initial ?? {});
   useEffect(() => onValues?.(typed), [typed, onValues]);
-  // The operation once it was sent: its status is the API's, read by `useOperation`; `sending` covers the request.
-  const [sent, setSent] = useState<string | null>(null);
+  // Track every accepted operation; `sending` covers submission of the entire action.
+  const [submission, setSubmission] = useState<Submission | null>(null);
+  const sent = submission?.ids ?? [];
   const [sending, setSending] = useState(false);
-  const operation = useOperation(sent);
+  const operations = useOperations(sent);
+  const operation = operations.length === 1 ? operations[0]?.data : undefined;
   const prepareSpec = usePrepareSpec();
   const confirmOperation = useConfirmOperation();
   const preferences = usePreferences();
@@ -304,10 +321,20 @@ export function ActionContent({
   const [prepareError, setPrepareError] = useState<string | null>(null);
   // A review left open when the dialog closes is closed with it: nothing of it was signed.
   const open = useRef<Operation[] | null>(null);
-  open.current = sent === null ? reviewed : null;
+  open.current = sent.length === 0 ? reviewed : null;
   useEffect(() => () => open.current?.forEach((item) => void abandonOperation(item.id)), []);
-  const status = operation.data?.status;
-  const phase = sent === null && !sending ? (reviewed ? 'review' : 'edit') : phaseOf(status);
+  const phase = sending
+    ? 'Sending'
+    : sent.length === 0
+      ? reviewed
+        ? 'review'
+        : 'edit'
+      : batchPhaseOf(
+          operations.map((item) => item.data?.status),
+          submission?.failedToStart,
+        );
+  const finalized = phase === 'Confirmed' && operations.every((item) => item.data?.status === 'finalized');
+  const error = operations.find((item) => item.data?.error)?.data?.error;
 
   // A choice starts at its first option, so the fields that depend on it are there from the start.
   const fill = (values: Values) => {
@@ -359,13 +386,23 @@ export function ActionContent({
   const confirm = async () => {
     if (!reviewed || !confirmable) return;
     setSending(true);
-    let first: string | null = null;
-    for (const item of reviewed) {
+    const ids: string[] = [];
+    let failedToStart = false;
+    for (const [index, item] of reviewed.entries()) {
       const ticks = (item.review?.acknowledgements ?? []).map((ack) => ack.id);
-      first ??= await confirmOperation(item, ticks, progressOf(spec, values));
+      const id = await confirmOperation(item, ticks, progressOf(spec, values));
+      if (id === null) {
+        // The rest are not signed: their reviews are closed, and the ones already sent are followed.
+        failedToStart = true;
+        for (const rest of reviewed.slice(index + 1)) void abandonOperation(rest.id);
+        break;
+      }
+      ids.push(id);
     }
     setSending(false);
-    setSent(first);
+    // Nothing went: the reviews are closed (the toast says why), so the action is edited again.
+    if (ids.length === 0) setReviewed(null);
+    else setSubmission({ ids, failedToStart });
   };
 
   return (
@@ -460,14 +497,13 @@ export function ActionContent({
               <dt className="text-fg-soft">Status</dt>
               <dd>
                 <span className="flex items-center gap-2">
-                  {operation.data?.status === 'confirmed' && operation.data.confirmations !== null ? (
+                  {operation?.status === 'confirmed' && operation.confirmations !== null ? (
                     <span className="num text-fg-dim text-meta">
-                      {operation.data.confirmations}{' '}
-                      {operation.data.confirmations === 1 ? 'confirmation' : 'confirmations'}
+                      {operation.confirmations} {operation.confirmations === 1 ? 'confirmation' : 'confirmations'}
                     </span>
                   ) : null}
                   <StatusPill tone={step === 'Confirmed' ? 'pos' : failed ? 'neg' : 'neutral'} live={busy}>
-                    {operation.data?.status === 'finalized' ? 'Final' : step}
+                    {finalized ? 'Final' : step}
                   </StatusPill>
                 </span>
               </dd>
@@ -523,7 +559,12 @@ export function ActionContent({
         ) : null}
         {failed ? (
           <p role="alert" className="text-center text-meta text-neg">
-            {operation.data?.error?.message ?? 'It did not go through. Nothing changed.'}
+            {error?.message ??
+              (submission?.failedToStart
+                ? 'Part of this action did not start. Other operations may have completed.'
+                : sent.length > 1
+                  ? 'Some operations did not go through.'
+                  : 'It did not go through. Nothing changed.')}
           </p>
         ) : null}
         {step === 'Confirmed' ? (

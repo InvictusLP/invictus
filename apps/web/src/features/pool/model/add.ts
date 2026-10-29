@@ -1,15 +1,24 @@
 // Adding to an open position (`add`): the dollars the user types become two token amounts by the pool's quote, the
 // same quote a deposit is asked with (ADR-0189), at the position's own range. What is sent is what was quoted.
-import { zapQuoteQuerySchema } from '@invictus/contracts';
+import { type OperationRequest, type PoolDetail, type PositionList, zapQuoteQuerySchema } from '@invictus/contracts';
+import { divideRatios, formatRatio, multiplyRatios, parseRatio, subtractRatios } from '@invictus/core';
 import { baseShareAt } from '@/features/positions';
-import type { OpenPosition, OperationRequest } from '@/internal/schemas/private';
-import type { PoolDetail } from '@/internal/schemas/public';
-import { exactValue, shownNumber } from '@/lib/measured';
+import { exactValue } from '@/lib/measured';
 import { type Preferences, speedOf } from '@/lib/preference-values';
-import { amountText, priceText } from './deposit.ts';
 import { quoteQuery } from './zap.ts';
 
+type OpenPosition = PositionList['positions'][number];
 type AddSettings = Pick<Preferences, 'slippagePercent' | 'priority' | 'zapAutoBalance'>;
+
+const positive = (text: string | null) => {
+  if (text === null) return null;
+  try {
+    const value = parseRatio(text.trim());
+    return value.numerator > 0n ? value : null;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * The quote query of an add of `dollars`, or a reason it cannot be asked. The pool's exact prices turn the dollars
@@ -22,28 +31,49 @@ export const addQuery = (
   dollars: string,
   settings: AddSettings,
 ): { query: Record<string, string> } | { problem: string } => {
-  const amount = Number(dollars);
-  if (!(amount > 0)) return { problem: 'Type an amount in dollars' };
-  const baseUsd = Number(exactValue(detail.pool.priceUsd));
-  const quoteUsd = Number(exactValue(detail.quotePriceUsd));
-  if (!(baseUsd > 0 && quoteUsd > 0)) return { problem: 'The prices of the pool are not exact now' };
+  const amount = positive(dollars);
+  if (!amount) return { problem: 'Type an amount in dollars' };
+  const basePrice = exactValue(detail.pool.priceUsd);
+  const quotePrice = exactValue(detail.quotePriceUsd);
+  const baseUsd = positive(basePrice);
+  const quoteUsd = positive(quotePrice);
+  if (!baseUsd || !quoteUsd) return { problem: 'The prices of the pool are not exact now' };
   const grid = position.liquidity.grid;
   const full = position.rangeLow === null || position.rangeHigh === null || grid === 'none';
-  const lowUsd = shownNumber(position.rangeLow);
-  const highUsd = shownNumber(position.rangeHigh);
+  const lowUsd = exactValue(position.rangeLow);
+  const highUsd = exactValue(position.rangeHigh);
   if (!full && (lowUsd === null || highUsd === null)) return { problem: 'The range of the position is not known' };
-  const share = full ? 0.5 : baseShareAt(baseUsd, lowUsd ?? 0, highUsd ?? 0);
+  // The contract exposes chart bars, which may group bins, but no exact per-bin weights to repeat a custom shape.
+  if (grid === 'bins' && position.liquidity.strategy === 'custom')
+    return { problem: 'The bin weights of the position are not known' };
+  // The range's share is exact to 36 digits of its square roots; budgets and prices stay exact until token rounding.
+  const baseShare = full ? parseRatio('0.5') : baseShareAt(basePrice ?? '', lowUsd ?? '', highUsd ?? '');
+  if (!baseShare) return { problem: 'The range of the position is not known' };
+  const quoteShare = subtractRatios(parseRatio('1'), baseShare);
   const [base, quote] = settings.zapAutoBalance
-    ? ['', amountText(amount / quoteUsd, true)]
-    : [amountText((amount * share) / baseUsd, true), amountText((amount * (1 - share)) / quoteUsd, true)];
+    ? ['', formatRatio(divideRatios(amount, quoteUsd), position.pool.quote.decimals, 'toward-zero')]
+    : [
+        formatRatio(
+          divideRatios(multiplyRatios(amount, baseShare), baseUsd),
+          position.pool.base.decimals,
+          'toward-zero',
+        ),
+        formatRatio(
+          divideRatios(multiplyRatios(amount, quoteShare), quoteUsd),
+          position.pool.quote.decimals,
+          'toward-zero',
+        ),
+      ];
+  const priceInQuote = (usd: string) =>
+    formatRatio(divideRatios(parseRatio(usd), quoteUsd), 36, 'toward-zero').replace(/\.?0+$/, '');
   const query = quoteQuery({
     amounts: { base, quote },
     decimals: { base: position.pool.base.decimals, quote: position.pool.quote.decimals },
     fund: 'tokens',
     balance: settings.zapAutoBalance,
     grid,
-    low: full ? '' : priceText((lowUsd ?? 0) / quoteUsd),
-    high: full ? '' : priceText((highUsd ?? 0) / quoteUsd),
+    low: full ? '' : priceInQuote(lowUsd ?? ''),
+    high: full ? '' : priceInQuote(highUsd ?? ''),
     full,
     strategy: position.liquidity.strategy ?? 'spot',
     weights: null,

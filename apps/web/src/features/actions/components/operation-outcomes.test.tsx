@@ -16,17 +16,23 @@ const state = vi.hoisted(() => ({
   button: null as ComponentProps<typeof Button> | null,
   /** How many null states this render has seen: only the first, the dialog's operation id, is seeded. */
   nulls: 0,
+  failedToStart: false,
 }));
 
-// Run collected effects after rendering; seed the dialog's accepted operation id without a browser DOM.
+// Run collected effects after rendering; seed the dialog's accepted operation IDs without a browser DOM.
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   useEffect: (effect: EffectCallback) => state.effects.push(effect),
   useEffectEvent: (callback: unknown) => callback,
-  useState: (initial: unknown) => [initial === null && state.nulls++ === 0 ? 'op-outcome' : initial, vi.fn()],
+  // Only the first null state, the dialog's submission, is seeded; the review state stays empty.
+  useState: (initial: unknown) => [
+    initial === null && state.nulls++ === 0 ? { ids: ['op-outcome'], failedToStart: state.failedToStart } : initial,
+    vi.fn(),
+  ],
 }));
 vi.mock('../hooks/use-operations', () => ({
   useOperation: () => ({ data: state.data }),
+  useOperations: (ids: readonly string[]) => ids.map(() => ({ data: state.data })),
   useTracked: () => operations.list(),
   usePrepareOperation: () => vi.fn(),
   useConfirmOperation: () => vi.fn(),
@@ -69,6 +75,8 @@ beforeEach(() => {
   state.data = undefined;
   state.effects = [];
   state.button = null;
+  state.failedToStart = false;
+  state.nulls = 0;
   operations.keepOnly(null);
   operations.add(item);
 });
@@ -135,4 +143,24 @@ describe('the action dialog', () => {
     state.button?.onClick?.({} as never);
     expect(onClose).toHaveBeenCalledOnce();
   });
+
+  it.each(['pending', 'confirmed', 'finalized'] as const)(
+    'tracks an accepted operation that is %s after another request failed to start',
+    (status) => {
+      state.failedToStart = true;
+      state.data = { status, steps: [], error: null };
+      const html = renderToStaticMarkup(<ActionContent spec={spec} onClose={vi.fn()} />);
+      expect(html).not.toContain('>Final<');
+      expect(html).not.toContain('>Done<');
+      if (status === 'pending') {
+        expect(html).toContain('Confirming');
+        expect(state.button?.disabled).toBe(true);
+      } else {
+        expect(html).toContain('Failed');
+        expect(html).toContain('Part of this action did not start. Other operations may have completed.');
+        expect(html).not.toContain('Nothing changed');
+        expect(state.button?.children).toBe('Close');
+      }
+    },
+  );
 });

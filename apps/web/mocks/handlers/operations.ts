@@ -403,8 +403,22 @@ export const submitOperation = (
   if (repeat) return { status: 200, body: operationSchema.parse(statusOf(repeat, now, scenario)) };
   const parsed = operationRequestSchema.safeParse(body);
   if (!parsed.success) return error(400, 'bad_request', 'The operation is not one the API takes.');
+  const positions = held();
+  for (const subject of subjectsOf(parsed.data)) {
+    if (subject.type === 'position' && !positions.some((position) => position.id === subject.id))
+      return error(404, 'not_found', 'No position of this account has that id.');
+    if (subject.type === 'operation' && accepted.get(subject.id)?.request.kind !== 'limit-order')
+      return error(404, 'not_found', 'No limit order of this account has that id.');
+  }
+  const request = acceptedOf(parsed.data, market, positions);
+  if (parsed.data.kind === 'cancel-order') {
+    const order = accepted.get(parsed.data.operationId);
+    if (order) {
+      request.chain = order.request.chain;
+      request.wallet = order.request.wallet;
+    }
+  }
   const id = `op-${hash(key, '0123456789abcdefghijklmnopqrstuvwxyz', 20)}`;
-  const request = acceptedOf(parsed.data, market, held());
   const entry: Entry = {
     request,
     id,

@@ -1,12 +1,11 @@
 'use client';
 
+import { type PositionList, poolPathSchema } from '@invictus/contracts';
 import { useCallback, useMemo, useState } from 'react';
 import { ApiError, errorCase } from '@/api';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { ActionContent, type ActionSpec } from '@/features/actions';
 import { rangeOf } from '@/features/positions';
-import type { OpenPosition } from '@/internal/schemas/private';
-import { poolPathSchema } from '@/internal/schemas/public';
 import { formatPrice } from '@/lib/format';
 import { shownValue } from '@/lib/measured';
 import { poolPartsOf } from '@/lib/pool-key';
@@ -18,6 +17,8 @@ import { addQuery, addRequest } from '../model/add';
 import { depositBlocked } from '../model/deposit-preview';
 import { sumOf } from '../model/prices';
 import { cents } from './quote-view';
+
+type OpenPosition = PositionList['positions'][number];
 
 /**
  * Adds to an open position (`add`): the dollars typed are quoted by the position's pool at its range, the preview is

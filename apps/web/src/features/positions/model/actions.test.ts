@@ -1,9 +1,10 @@
 import { positionListSchema } from '@invictus/contracts';
+import { compareRatios, createRatio, formatRatio, parseRatio } from '@invictus/core';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
 import { BUILD_EPOCH } from '../../../../mocks/config';
 import { createMockRuntime } from '../../../../mocks/runtime';
-import { rebalanceSpec, sendsAtOnce } from './actions';
+import { baseShareAt, rangeAround, rebalanceSpec, sendsAtOnce } from './actions';
 
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
 const { positions } = positionListSchema.parse(runtime.request('/v1/me/positions').body);
@@ -47,5 +48,57 @@ describe('rebalance confirmation', () => {
       expect(sendsAtOnce(spec, false)).toBe(true);
       expect(spec.rows({}).some((row) => row.value === 'Not valued')).toBe(false);
     }
+  });
+});
+
+describe('exact rebalance previews', () => {
+  it('keeps price and percentage digits beyond floating point precision', () => {
+    expect(
+      rangeAround('9007199254740993', 'settings', {
+        ...settings,
+        zapRangeLow: '-0.000000000000000001',
+        zapRangeHigh: '0.000000000000000001',
+      }),
+    ).toEqual({ low: '9007199254740992.99990992800745259007', high: '9007199254740993.00009007199254740993' });
+  });
+
+  it('calculates perfect square shares exactly and preserves range boundaries', () => {
+    expect(baseShareAt('4', '1', '9')).toEqual(createRatio(2n, 5n));
+    expect(baseShareAt('1', '1', '9')).toEqual(parseRatio('1'));
+    expect(baseShareAt('9', '1', '9')).toEqual(parseRatio('0'));
+    const tiny = `0.${'0'.repeat(399)}`;
+    expect(baseShareAt(`${tiny}4`, `${tiny}1`, `${tiny}9`)).toEqual(createRatio(2n, 5n));
+  });
+
+  it('bounds square-root rounding and refuses a range erased by its precision policy', () => {
+    const share = baseShareAt('1', '0.5', '2');
+    expect(share).not.toBeNull();
+    if (!share) throw new Error('missing share');
+    expect(formatRatio(share, 30, 'toward-zero')).toBe(`0.4${'9'.repeat(29)}`);
+    expect(compareRatios(share, parseRatio('0.5'))).toBe(-1);
+    expect(baseShareAt('1', '0.5', `1.${'0'.repeat(36)}1`)).toBeNull();
+  });
+
+  const priced = (value: string) => ({
+    ...ready,
+    pool: {
+      ...ready.pool,
+      base: { ...ready.pool.base, decimals: 0, symbol: 'BASE' },
+      quote: { ...ready.pool.quote, symbol: 'QUOTE' },
+    },
+    price: exact('4'),
+    valueUsd: exact(value),
+    amounts: { base: '1', quote: '0' },
+  });
+  // A range from 1 to 9 around a price of 4 needs exactly 40% in base, by the square-root formula.
+  const squareSettings = { ...settings, zapRangeLow: '-75', zapRangeHigh: '125' };
+
+  it('keeps cents beyond the safe integer limit and adds unrounded batch estimates', () => {
+    expect(rebalanceSpec([priced('9007199254740993.10')], squareSettings, done).rows({})).toContainEqual({
+      label: 'Swap',
+      value: '$3,602,879,701,896,393.24 QUOTE → BASE',
+    });
+    const spec = rebalanceSpec([priced('10.01'), priced('10.01')], squareSettings, done);
+    expect(spec.rows({})).toContainEqual({ label: 'Swaps', value: '$0.01' });
   });
 });

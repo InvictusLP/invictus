@@ -1,10 +1,20 @@
-import { operationPageSchema, operationSchema, signingPlanSchema } from '@invictus/contracts';
+import {
+  type OperationRequest,
+  operationPageSchema,
+  operationSchema,
+  problemSchema,
+  signingPlanSchema,
+} from '@invictus/contracts';
 import { describe, expect, it } from 'vitest';
 import { phaseOf, settled } from '../src/features/actions/model/operations.ts';
-import { BUILD_EPOCH } from './config.ts';
+import { BUILD_EPOCH, MOCK_SEED } from './config.ts';
+import { dayNumber, generateLedger } from './data/portfolio.ts';
 import { createMockRuntime } from './runtime.ts';
 
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
+const positionIds = generateLedger(MOCK_SEED, runtime.market, dayNumber(BUILD_EPOCH))
+  .slice(0, 20)
+  .map((position) => position.id);
 const first = runtime.market[0];
 if (!first) throw new Error('the mock market is empty');
 const { chain, protocol, variant, deployment, poolKey } = first.identity;
@@ -85,11 +95,81 @@ describe('the mock operations, in the contract shape', () => {
   });
 
   it('names every position of a batch on its operation', () => {
-    const positionIds = Array.from({ length: 20 }, (_, index) => `position-${index}`);
     const close = { kind: 'close', positionIds, exitAsset: 'auto', slippage: 'auto', speed: 'standard' };
     const response = send(close, 'op-test-subjects-20');
     expect(response.status).toBe(202);
     expect(operationSchema.parse(response.body).subjects).toEqual(positionIds.map((id) => ({ type: 'position', id })));
+  });
+
+  it.each([
+    {
+      kind: 'add',
+      positionId: 'missing-target',
+      amountBase: '1',
+      amountQuote: '0',
+      fund: 'tokens',
+      balance: true,
+      slippage: 'auto',
+      speed: 'standard',
+    },
+    {
+      kind: 'remove',
+      positionId: 'missing-target',
+      percent: '25',
+      exitAsset: 'auto',
+      slippage: 'auto',
+      speed: 'standard',
+    },
+    {
+      kind: 'rebalance',
+      positionId: 'missing-target',
+      range: { lowPercent: '-5', highPercent: '5' },
+      strategy: 'spot',
+      slippage: 'auto',
+      speed: 'standard',
+    },
+    {
+      kind: 'close',
+      positionIds: [positionIds[0] as string, 'missing-target'],
+      exitAsset: 'auto',
+      slippage: 'auto',
+      speed: 'standard',
+    },
+    {
+      kind: 'claim-fees',
+      target: { positionIds: [positionIds[0] as string, 'missing-target'] },
+      exitAsset: 'auto',
+      speed: 'standard',
+    },
+    { kind: 'cancel-order', operationId: 'missing-target' },
+  ] satisfies OperationRequest[])('rejects a $kind with a missing target before accepting it', (request) => {
+    const response = send(request, `op-test-missing-${request.kind}`);
+    expect(response.status).toBe(404);
+    expect(response.headers?.['content-type']).toBe('application/problem+json');
+    expect(problemSchema.parse(response.body)).toMatchObject({ status: 404, code: 'not_found' });
+    const subject = request.kind === 'cancel-order' ? 'operation' : 'position';
+    expect(list(`subject=${subject}:missing-target`, BUILD_EPOCH + 600)).toEqual([]);
+  });
+
+  it('does not reserve an idempotency key for a missing target', () => {
+    const close = {
+      kind: 'close',
+      positionIds: ['missing-target'],
+      exitAsset: 'auto',
+      slippage: 'auto',
+      speed: 'standard',
+    };
+    expect(send(close, 'op-test-missing-retry').status).toBe(404);
+    const response = send({ ...close, positionIds }, 'op-test-missing-retry');
+    expect(response.status).toBe(202);
+    expect(operationSchema.parse(response.body).subjects).toHaveLength(20);
+  });
+
+  it('rejects cancellation of an operation that is not a limit order', () => {
+    const operation = operationSchema.parse(send(swap, 'op-test-cancel-swap').body);
+    const response = send({ kind: 'cancel-order', operationId: operation.id }, 'op-test-cancel-not-order');
+    expect(response.status).toBe(404);
+    expect(problemSchema.parse(response.body).code).toBe('not_found');
   });
 
   it('lists a pool subject with its own operations, and filters open from final', () => {
@@ -124,7 +204,16 @@ describe('the mock operations, in the contract shape', () => {
     const placed = sendAndSign(limit, 'op-test-cancel-1');
     const rested = BUILD_EPOCH + 600;
     const cancel = { kind: 'cancel-order', operationId: placed.id };
-    sendAndSign(cancel, 'op-test-cancel-2', rested);
+    const cancellation = sendAndSign(cancel, 'op-test-cancel-2', rested);
+    expect(cancellation).toMatchObject({
+      chain: placed.chain,
+      wallet: placed.wallet,
+      subjects: [{ type: 'operation', id: placed.id }],
+    });
+    const included = operationSchema.parse(runtime.request(`/v1/operations/${cancellation.id}`, {}, rested + 600).body);
+    expect(included.status).toBe('finalized');
+    expect(included.txHash).not.toBeNull();
+    expect(included.includedAt).not.toBeNull();
     const read = operationSchema.parse(runtime.request(`/v1/operations/${placed.id}`, {}, rested + 600).body);
     expect([read.status, read.order?.state, read.error?.code]).toEqual(['dropped', 'cancelled', 'cancelled']);
   });

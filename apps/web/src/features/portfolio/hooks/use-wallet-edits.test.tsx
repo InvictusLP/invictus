@@ -50,6 +50,50 @@ beforeEach(() => {
 
 describe('wallet creation', () => {
   it.each(['evm', 'solana'] as const)(
+    'shares an in-flight %s provider creation and retains its ID after registration failures',
+    async (family) => {
+      const provider = Promise.withResolvers<{ privyWalletId: string }>();
+      createWallet.mockReturnValue(provider.promise);
+      vi.mocked(post)
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockRejectedValueOnce(new Error('still offline'))
+        .mockResolvedValueOnce({ id: 'registered', name: 'Savings' });
+      const edits = mount();
+
+      const first = edits.create(family, 'Savings');
+      const second = edits.create(family, 'Savings');
+      expect(createWallet).toHaveBeenCalledExactlyOnceWith(family);
+      expect(post).not.toHaveBeenCalled();
+
+      provider.resolve({ privyWalletId: 'privy-shared' });
+      expect(await Promise.all([first, second])).toEqual([null, null]);
+      expect(await edits.create(family, 'Savings')).toBe('registered');
+      expect(createWallet).toHaveBeenCalledTimes(1);
+      expect(post).toHaveBeenCalledTimes(3);
+      for (const call of vi.mocked(post).mock.calls) {
+        expect(call[1]).toMatchObject({ family, privyWalletId: 'privy-shared' });
+        expect(call[3]).toEqual({ idempotencyKey: 'wallet-privy-shared' });
+      }
+    },
+  );
+
+  it('allows a retry after concurrent provider creation fails', async () => {
+    const provider = Promise.withResolvers<{ privyWalletId: string }>();
+    createWallet.mockReturnValueOnce(provider.promise).mockResolvedValueOnce({ privyWalletId: 'privy-retry' });
+    vi.mocked(post).mockResolvedValue({ id: 'registered', name: 'Savings' });
+    const edits = mount();
+
+    const first = edits.create('evm', 'Savings');
+    const second = edits.create('evm', 'Savings');
+    expect(createWallet).toHaveBeenCalledTimes(1);
+    provider.reject(new Error('cancelled'));
+    expect(await Promise.all([first, second])).toEqual([null, null]);
+    expect(post).not.toHaveBeenCalled();
+    expect(await edits.create('evm', 'Savings')).toBe('registered');
+    expect(createWallet).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['evm', 'solana'] as const)(
     'retries %s registration with the same provider ID, then creates anew',
     async (family) => {
       const privyWalletId = 'privy-1';
