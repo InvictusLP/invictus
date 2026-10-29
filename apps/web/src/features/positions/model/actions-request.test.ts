@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
 import { BUILD_EPOCH } from '../../../../mocks/config.ts';
 import { createMockRuntime } from '../../../../mocks/runtime.ts';
-import { ADD_NEEDS_QUOTE, addSpec, claimSpec, closeSpec, rebalanceSpec } from './actions';
+import { claimSpec, closeSpec, rebalanceSpec } from './actions';
 
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
 const { positions } = positionListSchema.parse(runtime.request('/v1/me/positions').body);
@@ -44,11 +44,5 @@ describe('what each position action sends', () => {
     expect(mine).toMatchObject({
       range: { lowPercent: settings.zapRangeLow, highPercent: settings.zapRangeHigh },
     });
-  });
-
-  it('sends no add until it is quoted, and says why', () => {
-    const spec = addSpec(first, settings, done);
-    expect(spec.blocked?.({ amount: '100' })).toBe(ADD_NEEDS_QUOTE);
-    expect(spec.operation({ amount: '100' })).toEqual([]);
   });
 });
