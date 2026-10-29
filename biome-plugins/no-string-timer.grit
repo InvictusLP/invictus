@@ -1,0 +1,9 @@
+language js
+
+or {
+  `setTimeout($code, $...)`,
+  `setInterval($code, $...)`
+} where {
+  $code <: r"^['\"`].*",
+  register_diagnostic(span=$code, message="A timer given a string runs it as code (implied eval). Give it a function.", severity="error")
+}
