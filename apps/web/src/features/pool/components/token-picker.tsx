@@ -1,0 +1,155 @@
+'use client';
+
+import { ArrowLeft, Check, Search } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { errorCase } from '@/api';
+import { Logo } from '@/components/identity/logo';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import type { RegistryToken } from '@/internal/schemas/public';
+import { cn } from '@/lib/cn';
+import { formatUsdCents } from '@/lib/format';
+import { shownNumber } from '@/lib/measured';
+import type { Balances } from '../hooks/use-balances';
+import { useTokenList } from '../hooks/use-token-list';
+import { amountText } from '../model/deposit';
+
+/** A token of a swap: what the form shows of it, and its price in US dollars when it is known. */
+export type SwapToken = Pick<RegistryToken, 'symbol' | 'name' | 'address' | 'logoUrl'> & { usd: number | null };
+
+export const swapTokenOf = (token: RegistryToken): SwapToken => ({
+  symbol: token.symbol,
+  name: token.name,
+  address: token.address,
+  logoUrl: token.logoUrl,
+  usd: shownNumber(token.priceUsd),
+});
+
+/** The same token: by its address, or both the chain's coin. */
+export const sameToken = (a: SwapToken, b: SwapToken) =>
+  a.address === null || b.address === null ? a.address === b.address && a.symbol === b.symbol : a.address === b.address;
+
+/**
+ * The token picker of the swap (owner, 2026-10-23): the Invictus registry of the pool's chain, searched by name,
+ * ticker or address, each token with what the wallet holds of it. It lies over the swap form, with a way back; Escape
+ * goes back too. Only a token of the registry is listed, as only such a token can be traded (N06).
+ */
+export function TokenPicker({
+  chain,
+  balances,
+  selected,
+  onPick,
+  onClose,
+}: {
+  chain: string;
+  balances: Balances;
+  /** The token of the side being chosen, marked in the list. */
+  selected: SwapToken;
+  onPick: (token: SwapToken) => void;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const [text, setText] = useState('');
+  const list = useTokenList(chain, text);
+  const tokens = list.data?.tokens ?? [];
+  useEffect(() => {
+    const leave = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', leave);
+    return () => window.removeEventListener('keydown', leave);
+  }, [onClose]);
+
+  return (
+    <section aria-label="Select token" className="content-enter absolute inset-0 z-20 flex flex-col bg-panel">
+      <header className="flex h-12 shrink-0 items-center gap-2 px-2">
+        <Button variant="ghost" size="icon" aria-label="Back to the swap" onClick={onClose}>
+          <ArrowLeft aria-hidden />
+        </Button>
+        <h3 className="font-semibold text-pair text-white">Select token</h3>
+      </header>
+      <div className="shrink-0 px-4 pb-3">
+        <label
+          htmlFor={id}
+          className="flex h-11 items-center gap-2 rounded-frame bg-well px-3 inset-ring inset-ring-line transition duration-200 ease-ui focus-within:inset-ring-pos/60 hover:inset-ring-line-hover"
+        >
+          <Search aria-hidden className="size-4 shrink-0 text-fg-dim" />
+          <input
+            id={id}
+            // The picker is opened to type in it.
+            // biome-ignore lint/a11y/noAutofocus: the search is the one control of the picker.
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="Search name, ticker or address"
+            className="h-full w-full min-w-0 bg-transparent text-body text-white outline-none placeholder:text-fg-dim"
+          />
+        </label>
+      </div>
+      <div
+        role="listbox"
+        aria-label="Tokens"
+        className={cn(
+          'scroll-quiet min-h-0 flex-1 overflow-y-auto overscroll-contain border-line border-t py-1 transition-opacity duration-200',
+          (list.waiting || list.isPlaceholderData) && 'opacity-60',
+        )}
+      >
+        {list.isPending ? (
+          Array.from({ length: 8 }, (_, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: fixed loading placeholders have no identity.
+            <div key={index} className="flex h-14 items-center gap-3 px-4">
+              <Skeleton className="size-7" />
+              <span className="flex flex-col gap-1.5">
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className="h-2.5 w-24" />
+              </span>
+            </div>
+          ))
+        ) : list.isError && tokens.length === 0 ? (
+          <div role="alert" className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+            <span className="text-fg-soft">{errorCase(list.error).message}</span>
+            <Button variant="chip" size="sm" onClick={() => void list.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : tokens.length === 0 ? (
+          <p className="px-6 py-10 text-center text-fg-dim">No token on the Invictus list matches “{text.trim()}”</p>
+        ) : (
+          tokens.map((entry) => {
+            const token = swapTokenOf(entry);
+            const held = balances.of(token.symbol);
+            const chosen = sameToken(token, selected);
+            const worth = held && held.amount > 0 && token.usd !== null ? held.amount * token.usd : null;
+            return (
+              <button
+                key={token.address ?? `native:${token.symbol}`}
+                type="button"
+                role="option"
+                aria-selected={chosen}
+                onClick={() => onPick(token)}
+                className="flex h-14 w-full items-center gap-3 px-4 text-left transition-colors duration-200 ease-ui hover:bg-fill-2 aria-selected:bg-fill-1"
+              >
+                <Logo name={token.symbol} src={token.logoUrl} size={28} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex items-center gap-1.5 truncate font-semibold text-white">
+                    {token.symbol}
+                    {chosen ? <Check aria-label="Selected" className="size-3.5 text-pos" /> : null}
+                  </span>
+                  <span className="truncate text-fg-dim text-meta">{token.name}</span>
+                </span>
+                {held && held.amount > 0 ? (
+                  <span className="num flex shrink-0 flex-col items-end text-meta">
+                    <span className="text-white">{amountText(held.amount)}</span>
+                    <span className="text-fg-dim">
+                      {worth === null ? '' : (formatUsdCents(worth.toFixed(2)) ?? '')}
+                    </span>
+                  </span>
+                ) : null}
+              </button>
+            );
+          })
+        )}
+      </div>
+    </section>
+  );
+}

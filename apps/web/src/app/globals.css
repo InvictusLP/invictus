@@ -1,0 +1,1328 @@
+/* The design tokens of DESIGN.md. This file is the authority for their values: if DESIGN.md disagrees, fix DESIGN.md. */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./themes.css";
+
+@theme {
+  /* Only the tokens below exist: the default palette, type scale, radii, shadows and breakpoints are removed, so a
+     class that is not in DESIGN.md does not compile. */
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --breakpoint-*: initial;
+
+  /* Surfaces (DESIGN.md 2). */
+  --color-canvas: #060708;
+  --color-app: #0a0b0d;
+  --color-panel: #0b0c0e;
+  --color-surface: #0f1113;
+  --color-well: #090a0c;
+  --color-raised: #171a1d;
+  --color-status-bar: #08090a;
+
+  /* Translucent white fills for controls, weakest first. */
+  --color-fill-1: rgb(255 255 255 / 0.03);
+  --color-fill-2: rgb(255 255 255 / 0.04);
+  --color-fill-3: rgb(255 255 255 / 0.06);
+  --color-fill-4: rgb(255 255 255 / 0.07);
+  --color-fill-5: rgb(255 255 255 / 0.08);
+
+  /* Lines. */
+  --color-line-soft: rgb(255 255 255 / 0.04);
+  --color-line: rgb(255 255 255 / 0.06);
+  --color-edge: rgb(255 255 255 / 0.08);
+  --color-line-hover: rgb(255 255 255 / 0.12);
+  --color-ring: rgb(255 255 255 / 0.2);
+
+  /* Text. `fg` is `--text` of DESIGN.md; the suffix is the same as there. */
+  --color-white: #ffffff;
+  --color-fg-strong: #e4e5e7;
+  --color-fg: #cecfd2;
+  --color-fg-soft: #9a9ca1;
+  --color-fg-dim: #85888e;
+  --color-fg-muted: #82858b;
+  --color-fg-label: #82858b;
+  /* At least 3:1 on every surface, the ratio for a graphic: for a separator or a mark, never for words. */
+  --color-fg-faint: #6e7177;
+  --color-fg-tag: #a6a8ad;
+
+  /* Signal. */
+  --color-accent: #e8161f;
+  --color-accent-hi: #ff3a40;
+  --color-accent-top: #e3141d;
+  --color-accent-bottom: #d3121b;
+  --color-accent-edge: #b80f17;
+  /* The text on the accent: white on the red; dark on a light accent of another theme (`app/themes.css`). */
+  --color-on-accent: #ffffff;
+  /* State: in range, live, connected (pos); out of range, error, warning (neg). */
+  --color-pos: #3fc4ac;
+  --color-neg: #f74551;
+  /* Market direction: a rising or falling candle, a signed change, a profit or a loss. */
+  /* Up and down: Crimson keeps its own vivid pair (owner, 2026-10-23); the other themes set pairs that stay apart for
+     every kind of colour vision. Up and down are never told by colour alone: a triangle and a sign go with them. */
+  --color-bull: #10b981;
+  --color-on-bull: #0b0d12;
+  --color-bear: #f05252;
+  --color-on-bear: #0b0d12;
+  /* A notice that is neither a state nor a direction: a pool with a hook. The value of the earlier terminal. */
+  --color-caution: #f59e0b;
+  /* The two tokens of a pool as parts of a whole (owner, 2026-10-23: in the theme's colours, not grey and green): the
+     quote token's part, also the range being chosen, in the theme's accent, and the base token's part, a light tint of
+     the same hue, apart from it in lightness for every kind of colour vision. `on-range` is the text on the range. */
+  --color-mix-quote: #e8161f;
+  --color-mix-base: #f5d5d4;
+  --color-range: #e8161f;
+  --color-on-range: #ffffff;
+  /* The user's positions over the chart, one colour each in turn (owner, 2026-10-23): none the green of the range
+     being chosen, the red of a position out of range, or the colours of the orders. */
+  --color-mark-1: #c084fc;
+  --color-mark-2: #f472b6;
+  --color-mark-3: #818cf8;
+  --color-mark-4: #a3e635;
+  --color-mark-5: #e879f9;
+  --color-mark-6: #cbd5e1;
+  /* The user's limit orders over the chart (owner, 2026-10-23): a buy in sky blue, a sell in amber, apart from the
+     green and red of the candles. */
+  --color-order-buy: #38bdf8;
+  --color-order-sell: #fbbf24;
+
+  /* The light primary button and the selected mode switch. */
+  --color-light: #ededee;
+  --color-ink: #0a0b0d;
+  /* A liquidity bin outside the range. */
+  --color-bin-off: #2a2c30;
+  --color-transparent: transparent;
+
+  /* Type scale of the terminal (DESIGN.md 3), named by role. */
+  --text-caps: 11px;
+  --text-caps--line-height: 1.4;
+  --text-meta: 12px;
+  --text-meta--line-height: 1.4;
+  --text-head: 12.5px;
+  --text-head--line-height: 1.4;
+  --text-num: 14px;
+  --text-num--line-height: 1.4;
+  --text-body: 14px;
+  --text-body--line-height: 1.4;
+  --text-pair: 15.5px;
+  --text-pair--line-height: 1.4;
+  --text-title: 22px;
+  --text-title--line-height: 1.25;
+  /* The one figure a view is about, such as the value of a portfolio. */
+  --text-hero: 40px;
+  --text-hero--line-height: 1.1;
+  /* The code of a state screen, drawn in dots (DESIGN.md 8, State screens). Used nowhere else. */
+  --text-display: 132px;
+  --text-display--line-height: 1;
+
+  /* Shape (DESIGN.md 6). */
+  --radius-tag: 4px;
+  --radius-seg: 6px;
+  --radius-control: 8px;
+  --radius-input: 9px;
+  --radius-frame: 10px;
+  --radius-panel: 12px;
+  --radius-card: 16px;
+  --radius-pill: 999px;
+
+  /* The shadows there are: under the red button, and under a toast. */
+  /* The red button of the landing site's "Launch App", read from its computed style (2026-10-15): a light edge at the
+     top, a dark one at the foot, a one-pixel ring in the darker red, a small drop, and a soft red light under it. */
+  --shadow-commit:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.3), inset 0 -1px 0 0 rgb(0 0 0 / 0.22), 0 0 0 1px var(--color-accent-edge),
+    0 1px 2px 0 rgb(0 0 0 / 0.4), 0 10px 24px -12px color-mix(in srgb, var(--color-accent) 70%, transparent);
+  /* Under a toast, the one thing that floats over the whole app (DESIGN.md 7, Toasts). */
+  --shadow-float: 0 10px 28px -14px rgb(0 0 0 / 0.6);
+
+  /* Below `md` the navigation moves to the bottom bar (DESIGN.md 4, small screens). */
+  --breakpoint-md: 700px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1440px;
+
+  /* One easing curve for everything that moves (DESIGN.md 10). */
+  --ease-ui: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-live: live 2.4s var(--ease-ui) infinite;
+  /* The refresh of a quote that waits for the user: its arrows turn slowly, so the pill reads as something to press. */
+  --animate-spin-slow: spin 2.4s linear infinite;
+  /* A band of light crosses a notice bar once as it comes in (`bar-run` in motion.css). */
+  --animate-sweep-once: bar-run 2.4s var(--ease-ui) 0.4s 1 both;
+  --animate-roll-up: roll-up 0.4s var(--ease-ui);
+  --animate-roll-down: roll-down 0.4s var(--ease-ui);
+
+  @keyframes live {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
+  /* A digit that changed: the new one comes in from below when the figure rose, from above when it fell. */
+  @keyframes roll-up {
+    from {
+      transform: translateY(70%);
+      opacity: 0;
+    }
+  }
+  @keyframes roll-down {
+    from {
+      transform: translateY(-70%);
+      opacity: 0;
+    }
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+/* A number, ticker, address or tag: mono with tabular figures, so digits line up and do not jump. */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Halftone dots, the one decoration (DESIGN.md 5): fine white dots, barely lighter than the surface, along the top
+   edge of the application frame and of a drawer. They are strongest in the top left corner and fade both to the right
+   and downward, so they have no edge and end inside the bar they start in. */
+@utility halftone {
+  background-image: radial-gradient(
+    circle at center,
+    color-mix(in srgb, var(--color-white) calc(10% * var(--dot-boost, 1)), transparent) 0.8px,
+    transparent 1.2px
+  );
+  background-size: 6px 6px;
+  mask-image:
+    linear-gradient(to right, black, rgb(0 0 0 / 0.3) 55%, transparent), linear-gradient(to bottom, black, transparent);
+  mask-composite: intersect;
+}
+
+/* A field of fine dots behind the figure a view is about (DESIGN.md 5): wider apart than the halftone of the frame,
+   only in the top right corner (owner, 2026-10-15: a pattern never covers a whole card), so it is never behind a
+   figure. */
+@utility dot-grid {
+  background-image: radial-gradient(
+    circle at center,
+    color-mix(in srgb, var(--color-white) calc(16% * var(--dot-boost, 1)), transparent) 1px,
+    transparent 1.4px
+  );
+  background-size: 14px 14px;
+  mask-image: radial-gradient(50% 80% at 100% 0%, black 0%, transparent 100%);
+}
+
+/* The dots of a KPI card of Portfolio (owner, 2026-10-15): only a corner of the card, the top right, away from the
+   figure at the left (owner, 2026-10-15: a pattern never covers a whole card). The light that follows the pointer
+   (`dots-lit`) shows in that corner. */
+@utility dot-kpi {
+  background-image: radial-gradient(
+    circle at center,
+    color-mix(in srgb, var(--color-white) calc(20% * var(--dot-boost, 1)), transparent) 1px,
+    transparent 1.4px
+  );
+  background-size: 10px 10px;
+  mask-image: radial-gradient(45% 80% at 100% 0%, black 0%, rgb(0 0 0 / 0.4) 50%, transparent 100%);
+}
+
+/* The same dots in the top left corner of a card, as the cards of the landing site have them (the Rewards cards,
+   owner 2026-10-15): fainter, and gone before the middle of the card. */
+@utility dot-corner {
+  background-image: radial-gradient(
+    circle at center,
+    color-mix(in srgb, var(--color-white) calc(10% * var(--dot-boost, 1)), transparent) 1px,
+    transparent 1.4px
+  );
+  background-size: 12px 12px;
+  mask-image: radial-gradient(60% 70% at 0% 0%, black 0%, transparent 100%);
+}
+
+/* The face of a link of the top bar: the see-through white of the first navigation (7 percent, 4 under the pointer)
+   laid on the black of the bar instead of on what is behind it (owner, 2026-10-15), so it keeps its look and the
+   halftone of the bar does not show through it. */
+@utility nav-face {
+  background-color: var(--color-app);
+  background-image: linear-gradient(var(--color-fill-4), var(--color-fill-4));
+}
+@utility nav-face-soft {
+  background-color: var(--color-app);
+  background-image: linear-gradient(var(--color-fill-2), var(--color-fill-2));
+}
+
+/* A row of a list that moves to its new place when the ranking changes (owner, 2026-10-15): the row glides to it
+   over half a second instead of jumping, so two pools that swap are seen swapping. The reduced-motion rule below
+   stops it. */
+@utility row-glide {
+  transition:
+    transform 520ms var(--ease-ui),
+    background-color 200ms var(--ease-ui);
+}
+
+/* A pool that came into the list since the last answer: it rises into its place without a colour flash
+   (owner, 2026-10-16). */
+@keyframes row-arrive {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  40%,
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@utility row-arrive {
+  animation: row-arrive 1.4s var(--ease-ui) both;
+}
+
+/* A strip that scrolls sideways on a narrow screen, such as the intervals of a chart, with no bar of its own: the
+   cut-off edge already says there is more. */
+@utility scroll-quiet {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* The dots light up around the pointer (`DotField`, owner 2026-10-15, after the landing site): the same dots again,
+   brighter, seen through a soft circle at the pointer. The field's own mask still shapes them, so they fade where the
+   field fades. They come and go over 0.4s, the landing's hover time. */
+@utility dots-lit {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(
+      circle at center,
+      color-mix(in srgb, var(--color-white) 60%, transparent) 1px,
+      transparent 1.4px
+    );
+    background-size: inherit;
+    mask-image: radial-gradient(
+      150px circle at var(--dot-x, -999px) var(--dot-y, -999px),
+      black,
+      rgb(0 0 0 / 0.35) 45%,
+      transparent 100%
+    );
+    opacity: 0;
+    transition: opacity 0.4s var(--ease-ui);
+  }
+  &[data-lit]::after {
+    opacity: 1;
+  }
+}
+
+/* The sweep of light across the red button on hover, as the landing site's "Launch App" has it (`ui.css:2-19`, read in
+   reports/DSN-agents/landing-source.md on 2026-10-15): a skewed band of white crosses the button in 0.9s. It stays
+   still when the user asks for less motion. */
+@utility sheen {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: -1;
+    width: 28%;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.32), transparent);
+    transform: skewX(-18deg) translateX(-160%);
+    transition: transform 0.9s var(--ease-ui);
+    pointer-events: none;
+  }
+  &:hover::after,
+  &:focus-visible::after {
+    transform: skewX(-18deg) translateX(420%);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      transition: none;
+    }
+  }
+}
+
+/* The code of a state screen: large mono figures made of the dots of the frame, fading out toward their foot, so a
+   page that has nothing to show still looks like this terminal. Always white: the code says what failed. */
+@utility dot-matrix {
+  color: transparent;
+  background-image: radial-gradient(circle at center, rgb(255 255 255 / 0.9) 1.2px, transparent 1.65px);
+  background-size: 5px 5px;
+  background-clip: text;
+  mask-image: linear-gradient(to bottom, black 30%, transparent 108%);
+}
+
+/* The toasts are 360px wide, the width the library and most systems use for one, or the window less 16px each side.
+   The library writes its own width on the element, so the width is set here by a stronger selector, and each toast
+   takes all of it: the stack is then centred in the window as one block. A drawer or a dialog that is open makes the
+   rest of the page take no pointer; the toasts are the exception, since a toast is where "Undo" is. */
+[data-sonner-toaster][data-x-position="center"] {
+  width: min(360px, calc(100vw - 32px));
+  /* Below 600px the library pins the stack 16px from the left; the auto margins centre it between its two offsets
+     on a phone wider than the toast. */
+  margin-inline: auto;
+  pointer-events: auto;
+}
+
+/* On a phone the library makes a toast 32px narrower than its stack and keeps it at the left, so it sat off the
+   middle (owner, 2026-10-15); a stronger selector gives it the whole stack again. */
+[data-sonner-toaster][data-x-position="center"] [data-sonner-toast] {
+  right: 0;
+  left: 0;
+  width: 100%;
+}
+
+/* A stack of toasts (DESIGN.md 7, Toasts). The library lays them out: the newest in front, the ones before it behind
+   it, each a little lower and a little smaller, and all of them spread out one under the other while the pointer or
+   the focus is on the stack. Here the ones behind are made to read as plates: what is written on them is hidden
+   until the stack is spread, so no half line shows under the front toast. */
+[data-toast-card] > * {
+  transition: opacity 200ms var(--ease-ui);
+}
+
+/* A plate behind the front toast casts no shadow of its own, and its outline is a step stronger, so its lower edge
+   shows as a line under the toast in front of it. */
+[data-sonner-toast][data-expanded="false"][data-front="false"] [data-toast-card] {
+  --tw-shadow: 0 0 #0000;
+  --tw-inset-ring-color: var(--color-line-hover);
+}
+
+[data-sonner-toast][data-expanded="false"][data-front="false"] [data-toast-card] > * {
+  opacity: 0;
+}
+
+/* The sub bar of Discover below `lg` (1024px): tabs of equal width and 36px controls. Below `md` (700px), on a phone,
+   the controls lose their filled face; from `md` they keep it, as on a wide screen. */
+@utility mobile-discovery-nav {
+  @media (width < 1024px) {
+    > [data-orientation] {
+      height: 40px;
+    }
+    [role="tablist"] {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0;
+    }
+    [role="tab"] {
+      justify-content: center;
+      min-height: 36px;
+      font-size: var(--text-meta);
+    }
+    button,
+    label {
+      min-height: 36px;
+      height: 36px;
+      font-size: var(--text-meta);
+    }
+    > div:last-child {
+      padding-block: 4px;
+    }
+  }
+  @media (width < 700px) {
+    button,
+    label {
+      background: transparent;
+      box-shadow: none;
+    }
+  }
+}
+
+/* Compact data uses the same row height as the virtualizer. */
+@utility responsive-discover {
+  @media (width >= 1024px) {
+    &[data-density="comfortable"] {
+      --text-pair: 17px;
+      --text-num: 15.5px;
+      --text-meta: 13px;
+      [role="cell"]:not(:first-child),
+      [role="columnheader"]:not(:first-child) {
+        flex-grow: 0.1;
+      }
+    }
+  }
+  @media (width < 1024px) {
+    --text-pair: 13px;
+    --text-num: 12px;
+    --text-meta: 11px;
+    --text-caps: 10px;
+    [role="cell"],
+    [role="columnheader"] {
+      padding-left: 12px;
+    }
+    [role="cell"]:last-child,
+    [role="columnheader"]:last-child {
+      padding-right: 12px;
+    }
+    [role="cell"]:first-child > div {
+      gap: 8px;
+    }
+    > div:last-child:has(nav) {
+      height: 40px;
+    }
+  }
+}
+
+/* Single-tree mobile frame: safe areas belong to the shell, not the scrollable page. */
+@utility mobile-shell {
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+
+  /* Below `lg` the frame is compact. Below `md` it is a phone: the smallest type, and controls without a face. */
+  @media (width < 1024px) {
+    > footer {
+      min-height: 28px;
+      height: 28px;
+      padding-inline: 12px;
+      gap: 12px;
+      font-size: 11px;
+    }
+    > footer > div {
+      min-width: 0;
+    }
+    > header {
+      height: clamp(52px, 7vw, 60px);
+      gap: 12px;
+      padding-inline: 12px;
+    }
+
+    > header button {
+      min-height: 36px;
+      height: 36px;
+      font-size: var(--text-meta);
+    }
+  }
+  @media (width < 700px) {
+    > footer {
+      gap: 8px;
+      font-size: 10px;
+    }
+    > header button {
+      background: transparent;
+      box-shadow: none;
+    }
+    > header .search-slot button {
+      background: var(--color-surface);
+      box-shadow: inset 0 0 0 1px var(--color-line);
+    }
+  }
+}
+
+@utility search-slot {
+  container-type: inline-size;
+  container-name: search;
+}
+@utility search-short {
+  @container search (min-width: 190px) {
+    display: none;
+  }
+}
+@utility search-long {
+  @container search (min-width: 190px) {
+    display: flex;
+  }
+}
+@utility search-shortcut {
+  @container search (min-width: 240px) {
+    display: inline;
+  }
+}
+
+@utility pool-scroll {
+  &[data-scrolled="true"] [role="cell"]:first-child,
+  &[data-scrolled="true"] [role="columnheader"]:first-child {
+    box-shadow: 1px 0 0 var(--color-line-soft);
+  }
+}
+
+/* Portals live outside the shell, so their sizes per screen are here. At every width a tooltip, a menu and a popover
+   stay inside the viewport. Below `md`, on a phone, they are also set smaller; from `md` they have their own sizes. */
+[data-mobile-panel="popover"] {
+  max-height: min(80dvh, var(--radix-popover-content-available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+[role="tooltip"] {
+  max-width: min(256px, calc(100vw - 24px));
+}
+[role="menu"] {
+  max-width: calc(100vw - 24px);
+  max-height: min(70dvh, var(--radix-dropdown-menu-content-available-height));
+  overflow-y: auto;
+}
+
+@media (width < 700px) {
+  [data-mobile-panel] {
+    --text-body: 13px;
+    --text-pair: 14px;
+    --text-meta: 11px;
+  }
+  [data-mobile-panel] > header {
+    height: 48px;
+    padding-inline: 12px;
+  }
+  [data-mobile-panel] > footer {
+    padding: 12px;
+  }
+  [role="tooltip"] {
+    font-size: 11px;
+  }
+  [role="menu"] {
+    font-size: 12px;
+  }
+  [data-toast-card] {
+    min-height: 48px;
+    padding: 8px;
+    gap: 8px;
+    font-size: 12px;
+  }
+  [data-toast-card] > div > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  /* At least 16px so a phone does not zoom in on focus; the large figures of the trade fields are already bigger. */
+  [data-mobile-panel] input:not(.text-title) {
+    font-size: 16px;
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-canvas);
+  }
+
+  body {
+    background-color: var(--color-app);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    caret-color: var(--color-accent-hi);
+  }
+
+  h1,
+  h2,
+  h3 {
+    color: var(--color-white);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+
+  /* Keyboard focus is always visible, on every interactive element (DESIGN.md 7, Focus). */
+  :focus-visible {
+    outline: 2px solid var(--color-accent-hi);
+    outline-offset: 3px;
+  }
+  /* Except on a control the pointer focused that the browser still reports as keyboard focus (ui/tabs.tsx). */
+  [data-pointer-focus]:focus-visible {
+    outline: none;
+  }
+
+  /* Subnav keeps keyboard focus on its baseline, without a second rectangular cursor. */
+  [role="tab"][data-subnav]:focus-visible {
+    outline: none;
+    box-shadow: inset 0 -3px 0 var(--color-white);
+    color: var(--color-white);
+  }
+
+  /* Whatever does something when it is clicked shows the pointing hand: Tailwind leaves a button with the arrow. */
+  a[href],
+  button:not(:disabled, [aria-disabled="true"]),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
+  [role="radio"],
+  [role="switch"],
+  [role="checkbox"],
+  [role="menuitemcheckbox"],
+  [role="option"],
+  label[for],
+  summary {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--color-white) 16%, transparent);
+  }
+
+  ::placeholder {
+    color: var(--color-fg-muted);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-white) 12%, transparent) transparent;
+  }
+
+  /* Values simply change when the user asks for less motion (DESIGN.md 10). */
+  @media (prefers-reduced-motion: reduce) {
+    /* biome-ignore-start lint/complexity/noImportantStyles: it must win over every animation and transition there is */
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+    /* biome-ignore-end lint/complexity/noImportantStyles: see above */
+  }
+}
+
+/* A notice bar folds up as it is closed, so the top bar under it slides up instead of jumping. */
+@utility fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 300ms var(--ease-ui),
+    opacity 300ms var(--ease-ui);
+  &[data-closing] {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* The columns of the positions list (DESIGN.md 7, Positions): pool, status, age, range, shape, position, fees and the
+   actions in one line from `xl`; from `lg` the liquidity under the pool; on a phone and a tablet the pool and its status, the liquidity under them, the position and the
+   fees side by side, and the actions last. */
+@utility position-columns {
+  grid-template-areas: "pool status" "range range" "age shape" "position fees" "actions actions";
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  row-gap: 14px;
+  > [data-area="pool"] {
+    grid-area: pool;
+  }
+  > [data-area="status"] {
+    grid-area: status;
+    justify-self: end;
+  }
+  > [data-area="age"] {
+    grid-area: age;
+  }
+  > [data-area="shape"] {
+    grid-area: shape;
+  }
+  > [data-area="range"] {
+    grid-area: range;
+  }
+  > [data-area="position"] {
+    grid-area: position;
+  }
+  > [data-area="fees"] {
+    grid-area: fees;
+  }
+  > [data-area="actions"] {
+    grid-area: actions;
+  }
+  /* From `lg` to `xl` the liquidity goes under the pool and its status, so the figures keep their width: in one line
+     at 1024px the names, the ends of the range and the fees were cut, and at 700px even this left them too little
+     room, so a tablet keeps the layout of a phone (`MEASURED` 2026-10-15). */
+  @media (width >= 1024px) {
+    grid-template-areas: "pool status age position fees actions" "range range shape position fees actions";
+    grid-template-columns: minmax(0, 1.2fr) 112px 80px minmax(0, 1fr) minmax(0, 1fr) 168px;
+    /* Room for the mark of how far the price is outside the range, which stands over the bar. */
+    row-gap: 22px;
+    > [data-area="status"] {
+      justify-self: end;
+    }
+    /* The heading has no liquidity here: it is one line. */
+    &[data-head] {
+      grid-template-areas: "pool status age position fees actions";
+    }
+  }
+  @media (width >= 1440px) {
+    grid-template-areas: "pool status age range shape position fees actions";
+    grid-template-columns: minmax(0, 1.1fr) 112px 80px minmax(0, 1fr) 96px minmax(0, 1fr) minmax(0, 1fr) 168px;
+    row-gap: 0;
+    &[data-head] {
+      grid-template-areas: "pool status age range shape position fees actions";
+    }
+    > [data-area="status"] {
+      justify-self: start;
+    }
+  }
+}
+
+/* Privy: the vendor's sign-in dialog in the terminal's design (owner, 2026-10-15; DESIGN.md 7, Account). The vendor
+   sets its variables on the root of its dialog; these, on the dialog and its content, are nearer to what they paint,
+   so they win. Its surfaces are the panel and the translucent fills, its lines the hairlines, its type the terminal's,
+   its radii those of DESIGN.md 6, and its one accent the brand red. No shadow: depth is fill and line (DESIGN.md 5). */
+#privy-dialog,
+#privy-modal-content {
+  --privy-color-background: var(--color-panel);
+  --privy-color-background-2: var(--color-surface);
+  --privy-color-background-3: var(--color-raised);
+  --privy-color-background-hover: rgb(255 255 255 / 0.04);
+  --privy-color-background-clicked: rgb(255 255 255 / 0.07);
+  --privy-color-background-interactive: rgb(255 255 255 / 0.03);
+  --privy-color-background-interactive-hover: rgb(255 255 255 / 0.06);
+  --privy-color-background-interactive-clicked: rgb(255 255 255 / 0.08);
+  --privy-color-foreground: var(--color-white);
+  --privy-color-foreground-2: var(--color-fg);
+  --privy-color-foreground-3: var(--color-fg-soft);
+  /* The vendor draws its hairlines in this colour (borders of its buttons and dividers), so it is a line here. */
+  --privy-color-foreground-4: var(--color-line-hover);
+  --privy-color-foreground-interactive: var(--color-white);
+  --privy-color-border-default: var(--color-line);
+  --privy-color-border-hover: var(--color-line-hover);
+  --privy-color-border-interactive: var(--color-edge);
+  --privy-color-border-interactive-hover: var(--color-line-hover);
+  --privy-color-border-focus: var(--color-accent-hi);
+  --privy-color-accent: var(--color-accent);
+  --privy-color-accent-hover: var(--color-accent-hi);
+  --privy-color-icon-default: var(--color-fg-soft);
+  --privy-color-icon-muted: var(--color-fg-dim);
+  --privy-color-icon-subtle: var(--color-fg-faint);
+  --privy-color-success: var(--color-pos);
+  --privy-color-error: var(--color-neg);
+  --privy-color-shadow-elevation: transparent;
+  --privy-border-radius-xs: var(--radius-tag);
+  --privy-border-radius-sm: var(--radius-control);
+  --privy-border-radius-md: var(--radius-panel);
+  --privy-border-radius-mdlg: var(--radius-card);
+  --privy-border-radius-lg: var(--radius-card);
+  --privy-border-radius-full: var(--radius-pill);
+  font-family: var(--font-sans);
+}
+#privy-modal-content {
+  box-shadow: inset 0 0 0 1px var(--color-edge);
+  background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.035), transparent 40%);
+}
+/* The page behind the dialog dims as behind the terminal's own dialogs. */
+#privy-dialog-backdrop {
+  background: rgb(6 7 8 / 0.7);
+  backdrop-filter: blur(4px);
+}
+
+/* Touch account navigation: comfortable targets inside the same drawer at phone and tablet widths. */
+[data-terminal-menu] {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+[data-terminal-menu] button:not([role="switch"]),
+[data-terminal-menu] input {
+  min-height: 44px;
+}
+[data-terminal-menu] > header {
+  min-height: 64px;
+}
+[data-terminal-menu] > header button {
+  width: 44px;
+}
+
+/* Mobile task sheets follow the visual viewport when a keyboard opens. Their body scrolls between fixed chrome. */
+[data-bottom-sheet] {
+  bottom: var(--sheet-bottom, 0px);
+  height: min(88dvh, calc(var(--sheet-viewport, 100dvh) - 12px));
+  padding-bottom: env(safe-area-inset-bottom);
+  translate: 0 var(--sheet-drag, 0px);
+}
+/* A short sheet, such as the notifications, is as tall as what it holds. */
+[data-bottom-sheet][data-fit] {
+  height: auto;
+  max-height: min(88dvh, calc(var(--sheet-viewport, 100dvh) - 12px));
+}
+[data-bottom-sheet] button:not([role="switch"], [data-inline]),
+[data-bottom-sheet] input {
+  min-height: 44px;
+}
+
+[data-bottom-sheet] [data-amount-entry] {
+  flex-wrap: wrap;
+}
+[data-bottom-sheet] [data-amount-entry] > input {
+  flex-basis: 100%;
+}
+[data-bottom-sheet] [data-balance-chips] {
+  width: 100%;
+}
+[data-bottom-sheet] [data-balance-chips] > button {
+  flex: 1;
+  justify-content: center;
+}
+[data-bottom-sheet] [data-range-entry] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+[data-bottom-sheet] [data-range-entry] > input {
+  grid-column: 1 / -1;
+}
+[data-bottom-sheet] [data-range-entry] > button {
+  width: 100%;
+}
+
+/* A pair-sized amount that shrinks with its container (a calendar tile), never past the size of a pair. */
+@utility text-pair-fit {
+  font-size: min(var(--text-pair), 16cqi);
+  line-height: var(--text-pair--line-height);
+}
+
+/* Shared content arrivals, distinct from continuous live updates. */
+@utility content-enter {
+  animation: content-settle 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@utility badge-pop {
+  animation: badge-pop 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@utility surface-enter {
+  animation: content-settle 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@utility skeleton-surface {
+  animation: skeleton-settle 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* A measure (a bar of a share, of a result, of a count) grows in from nothing the first time it shows and slides to
+   its new size (`--w`, `--h`) when its figure changes; the same element is kept, so a refresh moves it instead of drawing it again. */
+@utility grow-w {
+  width: var(--w);
+  transition: width 0.6s var(--ease-ui);
+  @starting-style {
+    width: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+@utility grow-h {
+  height: var(--h);
+  transition: height 0.6s var(--ease-ui);
+  @starting-style {
+    height: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+/* The same for a bar drawn in SVG, whose length is its `width` attribute: CSS reads it, so it grows in and slides. */
+@utility grow-rect {
+  transition: width 0.6s var(--ease-ui);
+  @starting-style {
+    width: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+/* A picture of bars drawn in SVG (the depth of a pool) rises from its foot the first time it shows, as one group: a
+   transition per bar costs too much on a list of them. A bar that changes later is not drawn again. */
+@utility rise {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  transition: scale 0.6s var(--ease-ui);
+  @starting-style {
+    scale: 1 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+/* A mark that live data moves along an SVG picture (the price on a range), `--at` of its width from the left edge. */
+@utility glide-at {
+  transform-box: view-box;
+  translate: var(--at, 0) 0;
+  transition: translate 0.4s var(--ease-ui);
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+/* A bar of the chart of days (chart.tsx), one per slot: a new period moves the bars already there to their new place
+   and size, and a bar that is new rises from the zero line (`--base`). A small lag by slot (`--lag`) makes the change
+   read as one sweep from left to right. */
+@utility plot-bar {
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  height: var(--h);
+  border-radius: 2.5px;
+  transition:
+    left 0.5s var(--ease-ui) var(--lag, 0s),
+    width 0.5s var(--ease-ui) var(--lag, 0s),
+    top 0.5s var(--ease-ui) var(--lag, 0s),
+    height 0.5s var(--ease-ui) var(--lag, 0s),
+    opacity 0.2s var(--ease-ui);
+  @starting-style {
+    top: var(--base);
+    height: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: opacity 0.2s var(--ease-ui);
+  }
+}
+
+/* A skeleton block settles in, then breathes slowly, so a wait reads as work under way. Only its opacity moves, which
+   the compositor runs: a band of light across every block (the sweep before it) repainted all of them each frame, and a
+   page loading shows two hundred of them (owner, 2026-10-24: the terminal was heavy). */
+@utility skeleton-pulse {
+  animation:
+    skeleton-settle 0.6s var(--ease-ui) both,
+    skeleton-pulse 1.2s ease-in-out 0.6s infinite alternate;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* A day of the heatmap: it fades in once, a week a moment after another (`--lag`); a day whose result changes only
+   changes its colour. */
+@utility heatmap-cell {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cell-in 0.4s var(--ease-ui) var(--lag, 0s) backwards;
+}
+
+/* Zag resets the floating layer's inline z-index when projecting a highlighted row.
+   Keep the menu above Vela's canvas on hover as well as when it first opens. */
+.vela-ui-layer[data-scope="menu"][data-part="positioner"] {
+  /* biome-ignore lint/complexity/noImportantStyles: override a vendor inline reset only on floating chart menus. */
+  z-index: var(--vela-z-menu, 50) !important;
+}
+
+/* Respect the floating layer's clipping room inside a resizable chart, especially on phones. */
+.vela-ui-layer[data-scope="menu"] > .vela-menu {
+  max-height: min(60dvh, var(--available-height, 60dvh));
+  overscroll-behavior: contain;
+}
+
+/* The indicators under the chart's status line, folded away by the arrow under them (price-chart.tsx). */
+[data-legend-shut] [data-vela-pane="price"] > div {
+  /* biome-ignore lint/complexity/noImportantStyles: the library sets each row's display inline. */
+  display: none !important;
+}
+
+/* The chart's toolbars scroll without a bar (owner, 2026-10-23): the drawing tools down the side, the top bar across. */
+.vela-dtb,
+.vela-widget-topbar {
+  scrollbar-width: none;
+}
+.vela-dtb::-webkit-scrollbar,
+.vela-widget-topbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Leave the final toolbar slot for the terminal's small minimize/restore arrow, after Screenshot. */
+.vela-workspace .vela-widget-topbar {
+  padding-inline-end: calc(var(--spacing) * 10);
+}
+
+/* The mobile arrow shares the chart toolbar, with a full touch target after Screenshot. */
+[data-mobile-workstation] .vela-widget-topbar {
+  min-height: calc(var(--spacing) * 11);
+  padding-inline-end: calc(var(--spacing) * 11);
+}
+[data-mobile-workstation] [data-chart-skeleton] {
+  min-height: 0;
+}
+[data-mobile-workstation] [data-chart-skeleton] > div:first-child {
+  height: calc(var(--spacing) * 11);
+}
+/* Keep Screenshot and the adjacent minimize arrow on-screen on the narrowest phones. */
+@media (width <= 400px) {
+  [data-mobile-workstation] .vela-widget-indicators {
+    width: calc(var(--spacing) * 10);
+    min-width: calc(var(--spacing) * 10);
+    padding-inline: 0;
+    gap: 0;
+    font-size: 0;
+  }
+  [data-mobile-workstation] .vela-widget-indicators > .vela-icon {
+    font-size: var(--text-body);
+  }
+}
+.mobile-workstation-actions {
+  padding-bottom: max(calc(var(--spacing) * 2), env(safe-area-inset-bottom));
+}
+
+[data-mobile-workstation] > header {
+  padding-inline: calc(var(--spacing) * 3);
+}
+
+/* In phone landscape, put actions beside the pool identity to return a full row to the workspace. */
+@media (width >= 560px) and (height <= 500px) {
+  [data-mobile-workstation] {
+    display: grid;
+    grid-template-areas: "identity actions" "panels panels";
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  [data-mobile-workstation] > header {
+    grid-area: identity;
+    padding-block: calc(var(--spacing) * 2);
+  }
+  [data-mobile-workstation-panels] {
+    grid-area: panels;
+  }
+  .mobile-workstation-actions {
+    grid-area: actions;
+    align-items: center;
+    border-top: 0;
+    background: transparent;
+  }
+  .mobile-workstation-actions > * {
+    height: calc(var(--spacing) * 11);
+  }
+  /* The Swap and Limit halves keep their icons only. */
+  .mobile-workstation-actions > div > button {
+    padding-inline: calc(var(--spacing) * 3.5);
+  }
+  [data-mobile-action-label] {
+    display: none;
+  }
+}
+
+/* The chart's dialogs (its settings, an indicator's settings) are taller than the chart panel, which clips: they are
+   laid over the whole window instead (owner, 2026-10-23). */
+.vela-workspace > .vela-dialog-positioner[data-contained],
+.vela-workspace > .vela-dialog-backdrop[data-contained] {
+  position: fixed;
+  inset: 0;
+}
+
+/* A non-interactive chart tooltip must never intercept a menu row beneath its positioner. */
+.vela-ui-layer[data-scope="tooltip"][data-part="positioner"] {
+  pointer-events: none;
+}
+
+/* The route card, the one card that stands out in the trade panel (owner, 2026-10-22: an AI recommendation card in
+   the colours of Invictus). Its edge is a band of red light running round it (`edge-spin`), with a soft glow of the
+   same light outside; while a new quote is asked (`data-scanning`) it runs faster. Its face is the panel lit red from
+   the corner of its orb, with the light edge at the top that the red button has. */
+@utility ai-card {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--radius-panel);
+  background:
+    radial-gradient(120% 110% at 0% 0%, color-mix(in srgb, var(--color-accent) 16%, transparent), transparent 55%),
+    linear-gradient(180deg, rgb(255 255 255 / 0.035), transparent 45%), var(--color-panel);
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.06);
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    border-radius: inherit;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--edge-angle),
+      rgb(255 255 255 / 0.06) 0deg,
+      rgb(255 255 255 / 0.06) 50deg,
+      color-mix(in srgb, var(--color-accent) 50%, transparent) 85deg,
+      var(--color-accent-hi) 112deg,
+      color-mix(in srgb, var(--color-accent-hi) 40%, white) 120deg,
+      var(--color-accent) 135deg,
+      color-mix(in srgb, var(--color-accent) 30%, transparent) 165deg,
+      rgb(255 255 255 / 0.06) 210deg,
+      rgb(255 255 255 / 0.06) 360deg
+    );
+    animation: edge-spin 7s linear infinite;
+  }
+  /* The edge: the band, seen only through a one-pixel frame. */
+  &::before {
+    inset: 0;
+    z-index: 1;
+    padding: 1px;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+  /* The glow: the same band, blurred, under the card. */
+  &::after {
+    inset: -1px;
+    z-index: -1;
+    filter: blur(14px);
+    opacity: 0.22;
+  }
+  &[data-scanning]::before,
+  &[data-scanning]::after {
+    animation-duration: 1.4s;
+  }
+  &[data-scanning]::after {
+    opacity: 0.36;
+  }
+}
+
+/* A button that invites one action in a list (owner, 2026-10-23: Create pool on Discover): the red light edge of the
+   route card, a band running round its one-pixel frame with a faint glow of the same light outside. */
+@utility glow-edge {
+  position: relative;
+  isolation: isolate;
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    border-radius: inherit;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--edge-angle),
+      rgb(255 255 255 / 0.08) 0deg,
+      rgb(255 255 255 / 0.08) 60deg,
+      color-mix(in srgb, var(--color-accent) 50%, transparent) 95deg,
+      var(--color-accent-hi) 115deg,
+      color-mix(in srgb, var(--color-accent-hi) 40%, white) 122deg,
+      var(--color-accent) 135deg,
+      color-mix(in srgb, var(--color-accent) 30%, transparent) 165deg,
+      rgb(255 255 255 / 0.08) 210deg,
+      rgb(255 255 255 / 0.08) 360deg
+    );
+    animation: edge-spin 4s linear infinite;
+  }
+  &::before {
+    inset: 0;
+    z-index: 1;
+    padding: 1px;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+  &::after {
+    inset: -1px;
+    z-index: -1;
+    filter: blur(8px);
+    opacity: 0.3;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::before,
+    &::after {
+      animation: none;
+    }
+  }
+}
+
+/* Words a band of light crosses once as they arrive: the title of the route card. `data-scanning` keeps it crossing. */
+@utility ai-sweep {
+  background-image: linear-gradient(
+    100deg,
+    var(--color-white) 0%,
+    var(--color-white) 40%,
+    #ff8a8f 50%,
+    var(--color-white) 60%,
+    var(--color-white) 100%
+  );
+  background-size: 250% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: text-sweep 1.6s var(--ease-ui) both;
+  &[data-scanning] {
+    animation: text-sweep 1.4s linear infinite;
+  }
+}
+
+/* The thin bar that runs along the top of a quote while it is asked again. */
+@utility bar-run {
+  position: relative;
+  overflow: hidden;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 30%;
+    background: linear-gradient(90deg, transparent, var(--color-accent-hi), transparent);
+    animation: bar-run 1.1s var(--ease-ui) infinite;
+  }
+}
+
+/* A part that opens and closes in place (the details of a quote): its height runs from nothing to its content. */
+@utility reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.32s var(--ease-ui),
+    opacity 0.24s var(--ease-ui);
+  & > :where(*) {
+    min-height: 0;
+    overflow: hidden;
+  }
+  &[data-open] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+
+/* A box of the trade panel (an amount, a summary): the fill of a control, lit faintly along its top edge. */
+@utility trade-well {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.03), transparent 60%), var(--color-fill-1);
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.05);
+}
+
+/* A mark placed along a picture by the pixel, `--x` from its left edge (the price over the shape of a deposit). */
+@utility at-x {
+  left: var(--x, 0);
+}
+
+/* One part of a split bar (the tokens in a range): as wide as its share, `--part`, and moving to a new one smoothly. */
+@utility split-part {
+  flex-grow: var(--part, 1);
+  flex-basis: 0;
+  transition: flex-grow 0.5s var(--ease-ui);
+}
+
+/* The podium of the leaderboard (owner, 2026-10-23): each metal from its light top to its dark foot, and its edge;
+   the ink of the rank on a medal, and the light ring struck inside it. Plain variables, not theme tokens: the medals'
+   gradients read them by a name built in code, which the theme cannot see, so it would leave them out. */
+:root {
+  --color-gold: #f2c14e;
+  --color-silver: #c9d0d8;
+  --color-bronze: #c9834f;
+  --color-gold-top: #fff0b8;
+  --color-gold-foot: #a8761e;
+  --color-gold-edge: #7a5310;
+  --color-silver-top: #ffffff;
+  --color-silver-foot: #7d8792;
+  --color-silver-edge: #59616b;
+  --color-bronze-top: #f6cda6;
+  --color-bronze-foot: #7a4724;
+  --color-bronze-edge: #5a321a;
+  --color-medal-ink: #1a1206;
+  --color-medal-shine: rgb(255 255 255 / 0.45);
+}
+
+/* The name of the logo, without its mark (owner, 2026-10-23: the mark follows the theme). The artwork is 1090×229, the
+   name from x = 300 to its end; drawn 26px tall, it is 123.8px wide and the name its last 89.7px, shown through the
+   artwork's alpha in the element's own colour. */
+@utility wordmark-name {
+  width: 89.7px;
+  mask-image: url("/images/logo.webp");
+  mask-size: auto 100%;
+  mask-position: right center;
+  mask-repeat: no-repeat;
+}
+
+/* A soft light of the accent from the top-left corner of a card: its one touch of colour (owner, 2026-10-24). */
+@utility accent-corner {
+  background: radial-gradient(
+    120% 120% at 0% 0%,
+    color-mix(in oklab, var(--color-accent) 18%, transparent),
+    transparent 60%
+  );
+}
+
+/* The text and the shade of a share card, the same in every theme (owner, 2026-10-24): a card is a picture shared
+   beyond the terminal, white words on a darkened picture even when the terminal is light. Only its gain and loss follow
+   the theme. */
+:root {
+  --color-card-ink: #ffffff;
+  --color-card-shade: #060708;
+}
+
+/* A strip that scrolls sideways on a phone fades out at its right end, so it shows there is more of it (owner,
+   2026-10-24: the chains of Wallets read as cut off). */
+@utility edge-fade {
+  @media (width < 768px) {
+    mask-image: linear-gradient(to right, black 82%, transparent);
+  }
+}
+
+/* A workstation pane minimized or brought back by its button slides to its new size over the panes beside it; a drag
+   of a separator still follows the pointer, so the easing is on only while a toggle runs (`data-panes-easing`). */
+[data-panes-easing] [data-panel] {
+  transition: flex-grow 0.32s var(--ease-ui);
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}

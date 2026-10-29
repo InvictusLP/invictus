@@ -1,0 +1,246 @@
+'use client';
+
+import { ArrowDownUp, Clock, Plus } from 'lucide-react';
+import { type ReactNode, useRef, useState } from 'react';
+import type { LiveStatus } from '@/api';
+import { chainOf } from '@/components/identity/registry';
+import { EmptyState } from '@/components/states/empty-state';
+import { ErrorState } from '@/components/states/error-state';
+import { PoolPositionsSkeleton } from '@/components/states/positions-skeleton.tsx';
+import { SignInState } from '@/components/states/sign-in-state.tsx';
+import { BottomSheet } from '@/components/ui/bottom-sheet.tsx';
+import { Button } from '@/components/ui/button';
+import { TabsContent } from '@/components/ui/tabs';
+import { ActionContent, type ActionSpec, useSendSpec } from '@/features/actions';
+import { sendsAtOnce, usePositions } from '@/features/positions';
+import { useLastTab } from '@/hooks';
+import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
+import { cn } from '@/lib/cn';
+import { useAuth } from '@/providers/auth';
+import { usePreferences } from '@/providers/preferences';
+import { poolKeyOf } from '../model/listed.ts';
+import type { PoolLive } from '../model/live.ts';
+import { LimitPanel } from './limit-panel.tsx';
+import { MobilePosition, MobilePositionDetail } from './mobile-position.tsx';
+import { MOBILE_TABS, MobileWorkstationPanels } from './mobile-workstation-panels.tsx';
+import { marketOf, PoolHistory } from './pool-history.tsx';
+import { PoolHeader, PoolSection } from './pool-panel.tsx';
+import { type SwapDraft, SwapPanel } from './swap-panel.tsx';
+import { type RangeDraft, type TradeDraft, TradePanel } from './trade-panel.tsx';
+
+type Props = {
+  identity: PoolPathIdentity;
+  detail: PoolDetail;
+  chart: ReactNode;
+  status: LiveStatus;
+  onReconnect: () => void;
+  live: PoolLive | null;
+  zapAmount: number | null;
+  range: RangeDraft;
+  onRange: (range: RangeDraft) => void;
+};
+type Sheet = 'create' | 'swap' | 'limit' | 'manage';
+
+/** A half of the Swap and Limit pill: its icon and word, the pill's own surface, lighter when pressed or pointed at. */
+const SEGMENT =
+  'flex h-full items-center gap-1.5 rounded-full px-3.5 font-semibold text-fg text-num transition duration-200 ease-ui hover:text-white active:scale-95 [&_svg]:size-4 [&_svg]:shrink-0';
+
+export function MobileWorkstation({
+  identity,
+  detail,
+  chart,
+  status,
+  onReconnect,
+  live,
+  zapAmount,
+  range,
+  onRange,
+}: Props) {
+  const auth = useAuth();
+  const preferences = usePreferences();
+  const query = usePositions(preferences.live);
+  const [tab, setTab] = useLastTab('pool-mobile', MOBILE_TABS, 'positions');
+  const [sheet, setSheet] = useState<Sheet>('create');
+  const [sheetOpen, setSheetOpen] = useState(Boolean(zapAmount));
+  const sendSpec = useSendSpec();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [review, setReview] = useState<ActionSpec | null>(null);
+  const [tradeDraft, setTradeDraft] = useState<TradeDraft>();
+  const [swapDraft, setSwapDraft] = useState<SwapDraft>();
+  const loginAfterClose = useRef(false);
+  const mine = (query.data?.positions ?? []).filter(
+    (position) => poolKeyOf(position.pool.identity) === poolKeyOf(identity),
+  );
+  const position = mine.find((item) => item.id === selected);
+  const open = (next: Sheet) => {
+    setReview(null);
+    setSheet(next);
+    setSheetOpen(true);
+  };
+  const dismiss = () => {
+    setSheetOpen(false);
+  };
+  const signIn = () => {
+    loginAfterClose.current = true;
+    dismiss();
+  };
+  const title =
+    review?.title ??
+    (sheet === 'create'
+      ? 'Create position'
+      : sheet === 'swap'
+        ? 'Swap'
+        : sheet === 'limit'
+          ? 'Limit order'
+          : 'Manage position');
+
+  return (
+    <main data-mobile-workstation className="flex min-h-0 flex-1 flex-col">
+      <h1 className="sr-only">
+        {detail.pool.base.symbol} / {detail.pool.quote.symbol}
+      </h1>
+      <PoolHeader detail={detail} status={status} onReconnect={onReconnect} />
+      <MobileWorkstationPanels
+        chart={chart}
+        tab={tab}
+        onTabChange={(next) => setTab(next as (typeof MOBILE_TABS)[number])}
+      >
+        <TabsContent value="positions" className="flex min-h-60 flex-col">
+          <div className="flex flex-1 flex-col p-3">
+            {auth.status === 'signed-out' ? (
+              <SignInState context="positions" compact />
+            ) : query.isPending ? (
+              <div aria-busy="true">
+                <span role="status" className="sr-only">
+                  Loading your positions
+                </span>
+                <PoolPositionsSkeleton mobile />
+              </div>
+            ) : query.isError ? (
+              <ErrorState
+                title="Your positions could not be loaded"
+                error={query.error}
+                onRetry={() => void query.refetch()}
+              />
+            ) : mine.length ? (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {mine.map((item) => (
+                  <MobilePosition
+                    key={item.id}
+                    position={item}
+                    asOf={query.data?.asOf ?? detail.asOf}
+                    onManage={() => {
+                      setSelected(item.id);
+                      open('manage');
+                    }}
+                  />
+                ))}
+              </div>
+            ) : (
+              <EmptyState>No open position in this pool. Create one to start managing it here.</EmptyState>
+            )}
+          </div>
+        </TabsContent>
+        <TabsContent value="orders" className="flex min-h-60 flex-col overflow-x-auto">
+          <PoolHistory identity={identity} orders market={marketOf(detail, live)} />
+        </TabsContent>
+        <TabsContent value="history" className="flex min-h-60 flex-col overflow-x-auto">
+          <PoolHistory identity={identity} />
+        </TabsContent>
+        {(['overview', 'token', 'metrics'] as const).map((section) => (
+          <TabsContent key={section} value={section}>
+            <PoolSection identity={identity} detail={detail} live={live} status={status} section={section} />
+          </TabsContent>
+        ))}
+      </MobileWorkstationPanels>
+      <section
+        aria-label="Pool actions"
+        className="mobile-workstation-actions flex shrink-0 gap-2 border-line border-t bg-panel px-3 py-2"
+      >
+        {/* Swap and Limit are one pill of two halves, the quieter way to trade beside the one red action (owner,
+            2026-10-23). */}
+        <div className="flex h-12 shrink-0 items-center rounded-full bg-raised inset-ring inset-ring-line">
+          <button type="button" aria-label="Swap" className={SEGMENT} onClick={() => open('swap')}>
+            <ArrowDownUp aria-hidden />
+            <span data-mobile-action-label>Swap</span>
+          </button>
+          <span aria-hidden className="h-5 w-px shrink-0 bg-line" />
+          <button type="button" aria-label="Limit order" className={SEGMENT} onClick={() => open('limit')}>
+            <Clock aria-hidden />
+            <span data-mobile-action-label>Limit</span>
+          </button>
+        </div>
+        {/* One word on a phone, so the button keeps its room beside the Swap and Limit pill (owner, 2026-10-23). */}
+        <Button
+          aria-label="Create position"
+          variant="commit"
+          size="touchFull"
+          className="flex-1"
+          onClick={() => open('create')}
+        >
+          <Plus aria-hidden />
+          Create
+        </Button>
+      </section>
+      <BottomSheet
+        open={sheetOpen}
+        onOpenChange={(value) => {
+          if (!value) dismiss();
+        }}
+        title={title}
+        description={`${detail.pool.base.symbol} / ${detail.pool.quote.symbol} · ${chainOf(identity.chain)?.name ?? identity.chain}`}
+        onClosed={() => {
+          if (loginAfterClose.current) {
+            loginAfterClose.current = false;
+            if (auth.status === 'signed-out') requestAnimationFrame(auth.signIn);
+          }
+        }}
+      >
+        <div hidden={Boolean(review)} className={cn('min-h-0 flex-1 flex-col', review ? 'hidden' : 'flex')}>
+          {sheet === 'create' ? (
+            <TradePanel
+              identity={identity}
+              detail={detail}
+              liquidityRevision={live?.liquidityRevision ?? null}
+              zapAmount={zapAmount}
+              range={range}
+              onRange={onRange}
+              {...(tradeDraft ? { draft: tradeDraft } : {})}
+              onDraftChange={setTradeDraft}
+              onReview={setReview}
+              onSignIn={signIn}
+            />
+          ) : null}
+          {sheet === 'swap' ? (
+            <SwapPanel
+              identity={identity}
+              detail={detail}
+              {...(swapDraft ? { draft: swapDraft } : {})}
+              onDraftChange={setSwapDraft}
+              onReview={setReview}
+              onSignIn={signIn}
+            />
+          ) : null}
+          {sheet === 'limit' ? (
+            <LimitPanel identity={identity} detail={detail} onReview={setReview} onSignIn={signIn} />
+          ) : null}
+          {sheet === 'manage' && position ? (
+            <MobilePositionDetail
+              position={position}
+              asOf={query.data?.asOf ?? detail.asOf}
+              onReview={(spec) => {
+                if (sendsAtOnce(spec, preferences.confirmTransactions)) void sendSpec(spec);
+                else setReview(spec);
+              }}
+            />
+          ) : sheet === 'manage' ? (
+            <EmptyState>This position is no longer open.</EmptyState>
+          ) : null}
+        </div>
+        {review ? (
+          <ActionContent key={review.title} spec={review} onClose={dismiss} onBack={() => setReview(null)} />
+        ) : null}
+      </BottomSheet>
+    </main>
+  );
+}

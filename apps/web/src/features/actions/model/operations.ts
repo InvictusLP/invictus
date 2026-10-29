@@ -1,0 +1,99 @@
+// The operations this tab sent, and what to say and do as each one goes (owner, 2026-10-15: every action shows its
+// progress where it was pressed). This is the client's own memory of what it asked for, not the operation's state:
+// that is read from the API (`GET /v1/operations/{id}`) and only from there. An operation ends here when the API says
+// it is final, or when the account that sent it signs out.
+import type { Operation, OperationKind } from '@/internal/schemas/private';
+
+export type Tracked = {
+  /** The API's id once it took the operation; until then the idempotency key, while the request is on its way. */
+  id: string;
+  /** Whether the API took it: only then is its status read. */
+  accepted: boolean;
+  /** The `Idempotency-Key` it was sent with, which also names its toast. */
+  key: string;
+  kind: OperationKind;
+  subjects: readonly string[];
+  /** The account that sent it: another account's operations are never shown. */
+  account: string;
+  /** The words while it goes (`Claiming fees`), once it went through (`Claimed $12.40`). */
+  progress: string;
+  done: string;
+  /** What changes on screen once it went through, when something does. */
+  onConfirmed?: () => void;
+  /** Set once the toast and the callback for its outcome ran, so they run once whatever is read after. */
+  told: boolean;
+};
+
+/** The most operations watched at once; the oldest that is told is let go first. */
+const MOST = 50;
+
+const tracked = new Map<string, Tracked>();
+const listeners = new Set<() => void>();
+let snapshot: readonly Tracked[] = [];
+const changed = () => {
+  snapshot = [...tracked.values()];
+  for (const listener of listeners) listener();
+};
+
+export const operations = {
+  subscribe: (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+  list: () => snapshot,
+  add: (entry: Omit<Tracked, 'told'>) => {
+    tracked.set(entry.id, { ...entry, told: false });
+    if (tracked.size > MOST)
+      for (const [id, item] of tracked)
+        if (item.told) {
+          tracked.delete(id);
+          break;
+        }
+    changed();
+  },
+  /** The API took the operation sent under `key`: it is known by the API's id from now on. */
+  accepted: (key: string, id: string) => {
+    const item = tracked.get(key);
+    if (!item) return;
+    tracked.delete(key);
+    tracked.set(id, { ...item, id, accepted: true });
+    changed();
+  },
+  /** The request did not reach the API, or was refused: there is nothing to watch. */
+  remove: (id: string) => {
+    if (tracked.delete(id)) changed();
+  },
+  /** Marks an operation as told; it stays, so a button or a dialog can still read its last state. */
+  told: (id: string) => {
+    const item = tracked.get(id);
+    if (!item || item.told) return;
+    tracked.set(id, { ...item, told: true });
+    changed();
+  },
+  /** Forgets every operation of other accounts than `account`, or all of them when `account` is null (sign-out). */
+  keepOnly: (account: string | null) => {
+    let removed = false;
+    for (const [id, item] of tracked)
+      if (item.account !== account) {
+        tracked.delete(id);
+        removed = true;
+      }
+    if (removed) changed();
+  },
+};
+
+/** How a status reads on a button or in a dialog, in the words of DESIGN.md 7 (Action status). */
+export const phaseOf = (status: Operation['status'] | undefined) =>
+  status === undefined || status === 'submitted'
+    ? 'Sending'
+    : status === 'pending'
+      ? 'Confirming'
+      : status === 'confirmed' || status === 'finalized'
+        ? 'Confirmed'
+        : status === 'dropped'
+          ? 'Dropped'
+          : 'Failed';
+
+/** Whether the user's part is over: it went through, or it will not. Watching goes on until the status is final. */
+export const settled = (status: Operation['status'] | undefined) =>
+  status === 'confirmed' || status === 'finalized' || status === 'failed' || status === 'dropped';
