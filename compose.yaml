@@ -36,14 +36,16 @@ services:
   # BullMQ's queue: no job is evicted or lost on restart (ADR-0049).
   queue:
     <<: *hardened
-    image: &valkey valkey/valkey:9.0.6-alpine@sha256:187679e3bd4036959631e3f03983ab2ba503ab21e6fd0454d508e909db2ee989
-    user: valkey
+    image: &redis redis:8.10.1-alpine@sha256:ef216d85ec44f4fdf7c0e6df2d1757a4734ed32fbb278cabd3181b5a27353b79
+    user: redis
+    # redis-server directly: the image's entrypoint would load the bundled modules (search, JSON, ...), unused here.
+    entrypoint: [redis-server]
     command: [--appendonly, "yes", --appendfsync, everysec, --maxmemory-policy, noeviction]
     volumes:
       - queuedata:/data
-    healthcheck: &valkey-health
+    healthcheck: &redis-health
       # Production mounts the password as a secret; locally there is none.
-      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cat /run/secrets/valkey 2>/dev/null) valkey-cli ping | grep -q PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cat /run/secrets/redis 2>/dev/null) redis-cli ping | grep -q PONG"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -51,10 +53,11 @@ services:
   # Warm and cooling reads (ADR-0051, ADR-0159): bounded, least recently used evicted first, rebuilt from Postgres.
   cache:
     <<: *hardened
-    image: *valkey
-    user: valkey
+    image: *redis
+    user: redis
+    entrypoint: [redis-server]
     command: [--maxmemory, 512mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
-    healthcheck: *valkey-health
+    healthcheck: *redis-health
 
 networks:
   data:

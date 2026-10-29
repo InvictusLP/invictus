@@ -9,16 +9,16 @@ x-production: &production
     driver: json-file
     options: { max-size: 10m, max-file: "5" }
 
-# Valkey takes its password as a SHA-256 in an ACL file written to tmpfs, so the plain value stays in the secret.
+# Redis takes its password as a SHA-256 in an ACL file written to tmpfs, so the plain value stays in the secret.
 # Newlines are dropped before hashing, as the healthcheck's `$(cat …)` drops a trailing one.
-x-valkey-auth: &valkey-auth
+x-redis-auth: &redis-auth
   entrypoint:
     - /bin/sh
     - -c
     - >-
-      test -s /run/secrets/valkey || { echo 'the valkey secret is missing or empty' >&2; exit 1; }
-      && printf 'user default on #%s ~* &* +@all\n' "$$(tr -d '\n' < /run/secrets/valkey | sha256sum | cut -d' ' -f1)" > /tmp/users.acl
-      && exec docker-entrypoint.sh valkey-server "$$@" --aclfile /tmp/users.acl
+      test -s /run/secrets/redis || { echo 'the redis secret is missing or empty' >&2; exit 1; }
+      && printf 'user default on #%s ~* &* +@all\n' "$$(tr -d '\n' < /run/secrets/redis | sha256sum | cut -d' ' -f1)" > /tmp/users.acl
+      && exec redis-server "$$@" --aclfile /tmp/users.acl
     - --
 
 services:
@@ -35,16 +35,16 @@ services:
     shm_size: 4g
 
   queue:
-    <<: [*production, *valkey-auth]
+    <<: [*production, *redis-auth]
     # A full queue refuses writes loudly (noeviction) before the container is killed for memory.
     command: [--appendonly, "yes", --appendfsync, everysec, --maxmemory-policy, noeviction, --maxmemory, 768mb]
-    secrets: [{ source: queue, target: valkey }]
+    secrets: [{ source: queue, target: redis }]
     mem_limit: 1g
 
   cache:
-    <<: [*production, *valkey-auth]
+    <<: [*production, *redis-auth]
     command: [--maxmemory, 1536mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
-    secrets: [{ source: cache, target: valkey }]
+    secrets: [{ source: cache, target: redis }]
     mem_limit: 2g
 
 networks:
