@@ -1,7 +1,9 @@
 'use client';
 
+import type { PoolDetail, PositionList, poolPathSchema } from '@invictus/contracts';
 import { ArrowDownUp, Clock, Plus } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
+import type { z } from 'zod';
 import type { LiveStatus } from '@/api';
 import { chainOf } from '@/components/identity/registry';
 import { EmptyState } from '@/components/states/empty-state';
@@ -14,8 +16,6 @@ import { TabsContent } from '@/components/ui/tabs';
 import { ActionContent, type ActionSpec, useSendSpec } from '@/features/actions';
 import { sendsAtOnce, usePositions, useRefreshHoldings } from '@/features/positions';
 import { useLastTab } from '@/hooks';
-import type { OpenPosition } from '@/internal/schemas/private';
-import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
@@ -30,6 +30,8 @@ import { PoolHeader, PoolSection } from './pool-panel.tsx';
 import { type SwapDraft, SwapPanel } from './swap-panel.tsx';
 import { type RangeDraft, type TradeDraft, TradePanel } from './trade-panel.tsx';
 
+type OpenPosition = PositionList['positions'][number];
+type PoolPathIdentity = z.infer<typeof poolPathSchema>;
 type Props = {
   identity: PoolPathIdentity;
   detail: PoolDetail;
