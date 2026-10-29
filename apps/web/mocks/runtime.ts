@@ -25,6 +25,7 @@ import { positionList } from './handlers/positions.ts';
 import { exchangeRates } from './handlers/rates.ts';
 import { claimPage, createClaims, leaderboardPage, referredPage, rewards } from './handlers/rewards.ts';
 import { searchPools } from './handlers/search.ts';
+import { finishStepUp, startStepUp } from './handlers/step-up.ts';
 import { tokenList } from './handlers/tokens.ts';
 import { createWallets } from './handlers/wallets.ts';
 
@@ -66,6 +67,9 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       return handles.claimUsername(init.body, init.idempotencyKey, at);
     if (url.pathname === '/v1/me/rewards/code' && method === 'POST')
       return handles.claimCode(init.body, init.idempotencyKey, at);
+    if (url.pathname === '/v1/me/step-up' && method === 'POST') return startStepUp(init.body, Math.floor(at));
+    const stepUp = /^\/v1\/me\/step-up\/([\w-]{1,64})$/.exec(url.pathname);
+    if (stepUp?.[1] && method === 'POST') return finishStepUp(stepUp[1], init.body, Math.floor(at));
     if (url.pathname === '/v1/me/wallets' && method === 'POST') return wallets.create(init.body, init.idempotencyKey);
     if (url.pathname === '/v1/me/rewards/claims' && method === 'POST')
       return claims.create(init.body, init.idempotencyKey, at);

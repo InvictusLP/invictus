@@ -17,6 +17,7 @@ import { notices } from '@/components/ui/toast';
 import { useAccountId, useAuth } from '@/providers/auth';
 import { operations, type Tracked } from '../model/operations';
 import { planProblem } from '../model/signing';
+import { stepUp } from '../model/step-up';
 import { subjectKey } from '../model/subjects';
 
 /** How often an operation in flight is read: the `critical` lane (P0), on even while the tab is hidden. */
@@ -110,9 +111,16 @@ export function useConfirmOperation() {
       notices.actionPending(words.progress, key);
       let signed = 0;
       try {
+        // An outside send asks a step-up first, signed by the wallet the operation sends from (ADR-0165).
+        const from = operation.wallet?.slice(operation.wallet.indexOf(':') + 1);
+        if (review.stepUpRequired && !from) throw new Error('The operation names no wallet to step up with');
+        const stepUpId =
+          review.stepUpRequired && from
+            ? await stepUp({ action: 'send', operationId: id }, from, auth.signChallenge)
+            : undefined;
         const plan = await post(
           `/v1/operations/${encodeURIComponent(id)}/confirm`,
-          { reviewHash: review.hash, acknowledged: [...acknowledged] },
+          { reviewHash: review.hash, acknowledged: [...acknowledged], ...(stepUpId ? { stepUpId } : {}) },
           signingPlanSchema,
           { idempotencyKey: `confirm-${id}` },
         );

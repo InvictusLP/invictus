@@ -5,16 +5,21 @@ import {
   PrivyProvider,
   type User,
   useCreateWallet,
+  useExportWallet,
   usePrivy,
+  useSignMessage,
   useSignTransaction,
   useWallets,
 } from '@privy-io/react-auth';
 import {
   toSolanaWalletConnectors,
   useCreateWallet as useCreateSolanaWallet,
+  useExportWallet as useExportSolanaWallet,
+  useSignMessage as useSignSolanaMessage,
   useSignTransaction as useSignSolanaTransaction,
   useWallets as useSolanaWallets,
 } from '@privy-io/react-auth/solana';
+import { base58 } from '@scure/base';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { privyAppId } from '@/lib/env';
 
@@ -228,6 +233,27 @@ function PrivyBridge({ demoAvailable, loginRequest, onState }: BridgeProps) {
     },
     [signEvm, signSolana, evmWallets, solanaWallets],
   );
+  const { signMessage: signEvmMessage } = useSignMessage();
+  const { signMessage: signSolanaMessage } = useSignSolanaMessage();
+  const signChallenge = useCallback(
+    async (address: string, text: string) => {
+      // The vendor shows the text in its own prompt before it signs.
+      if (address.startsWith('0x')) return (await signEvmMessage({ message: text }, { address })).signature;
+      const wallet = solanaWallets.find((entry) => entry.address === address);
+      if (!wallet) throw new Error('The wallet to sign with is not connected.');
+      const { signature } = await signSolanaMessage({ message: new TextEncoder().encode(text), wallet });
+      return base58.encode(signature);
+    },
+    [signEvmMessage, signSolanaMessage, solanaWallets],
+  );
+  const { exportWallet: exportEvm } = useExportWallet();
+  const { exportWallet: exportSolana } = useExportSolanaWallet();
+  const exportKey = useCallback(
+    // The key shows in the vendor's own frame, on its own domain: this page never reads it.
+    (address: string, family: 'evm' | 'solana') =>
+      family === 'evm' ? exportEvm({ address }) : exportSolana({ address }),
+    [exportEvm, exportSolana],
+  );
   const value = useMemo<AuthState>(() => {
     if (!ready) return { status: 'loading' };
     if (authenticated && !user) return { status: 'loading' };
@@ -244,9 +270,11 @@ function PrivyBridge({ demoAvailable, loginRequest, onState }: BridgeProps) {
       signOut: logout,
       createWallet,
       sign,
+      signChallenge,
+      exportKey,
       demo: false,
     };
-  }, [ready, authenticated, user, login, logout, privy, createWallet, sign]);
+  }, [ready, authenticated, user, login, logout, privy, createWallet, sign, signChallenge, exportKey]);
   useLayoutEffect(() => onState(value), [value, onState]);
   const opened = useRef(0);
   useEffect(() => {

@@ -15586,7 +15586,7 @@
           "challenge": {
             "type": "string",
             "maxLength": 512,
-            "description": "The text to sign with an embedded wallet of the account."
+            "description": "The text to sign with an embedded wallet of the account. Its first line is `INVICTUS step-up`, then `action: <action>`, for a send `operation: <id>`, then `nonce: <random>`; the web signs nothing else."
           },
           "expiresAt": {
             "type": "integer",
