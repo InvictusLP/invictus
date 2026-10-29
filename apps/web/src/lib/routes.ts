@@ -19,6 +19,19 @@ type PoolRef = { chain: string; protocol: string; variant: string; deployment: s
 export const poolRoute = ({ chain, protocol, variant, deployment, poolKey }: PoolRef) =>
   `/pool/${[routeChain(chain), protocol, variant, deployment, poolKey.value].map(encodeURIComponent).join('/')}` as Route;
 
+/**
+ * The parts of a pool's identity in a path under `/pool/`, decoded, as {@link poolRoute} wrote them; empty when the
+ * path holds none or does not decode. The one pool shell reads its pool from here (owner, 2026-10-28).
+ */
+export const poolPartsOf = (pathname: string): string[] => {
+  if (!pathname.startsWith('/pool/')) return [];
+  try {
+    return pathname.slice('/pool/'.length).split('/').filter(Boolean).map(decodeURIComponent);
+  } catch {
+    return [];
+  }
+};
+
 /** The page of a pool opened by a zap: with the amount filled in, or with nothing filled in for a zap of 0. */
 export const zapRoute = (pool: PoolRef, amountUsd: number) =>
   amountUsd > 0 ? (`${poolRoute(pool)}?zap=${amountUsd}` as Route) : poolRoute(pool);
