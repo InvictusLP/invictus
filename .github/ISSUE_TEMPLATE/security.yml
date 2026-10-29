@@ -2,6 +2,7 @@ name: Security (collaborators only)
 description: A vulnerability, reported inside this private repository (SECURITY.md, ADR-0156).
 title: "security: "
 labels: [security, safety]
+projects: ["frzxw/5"]
 body:
   - type: markdown
     attributes:

@@ -2,6 +2,7 @@ name: Bug
 description: Something behaves differently from what it should.
 title: "bug: "
 labels: [bug]
+projects: ["frzxw/5"]
 body:
   - type: markdown
     attributes:
