@@ -2,6 +2,7 @@
 // answers which path, and the headers of each page, with a CSP that allows only the inline scripts of that page by
 // their hashes. Next writes those scripts, so their hashes are known only after the build. Pure.
 import { createHash } from 'node:crypto';
+import { originOf } from '../src/lib/origins.mjs';
 
 /** Paths served by one shell each: anything under the prefix gets the shell's page and RSC files. */
 export const SHELLS = [
@@ -28,16 +29,6 @@ export const inlineScriptHashes = (html) => {
   for (const [, body] of html.matchAll(INLINE_SCRIPT))
     if (body.length > 0) hashes.add(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`);
   return [...hashes];
-};
-
-/** An https origin from the environment, or null: anything else is left out of the policy, never widened. */
-const originOf = (value) => {
-  try {
-    const url = new URL(String(value ?? '').trim());
-    return url.protocol === 'https:' && url.pathname === '/' && !url.search ? url.origin : null;
-  } catch {
-    return null;
-  }
 };
 
 // Privy's sign-in and embedded wallets, and Turnstile, as Privy's and Cloudflare's CSP guides list them.

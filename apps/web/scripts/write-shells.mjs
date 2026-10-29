@@ -3,10 +3,11 @@
 // must the proxy in front of the app.
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
+import { originOf } from '../src/lib/origins.mjs';
 import { headersOf, inlineScriptHashes, SHELLS } from './shells.mjs';
 
 // A production build (no mock) names its own origin, or every link preview would point at localhost.
-if (process.env.NEXT_PUBLIC_MOCK_MODE === 'false' && !/^https:\/\//.test(process.env.NEXT_PUBLIC_SITE_ORIGIN ?? ''))
+if (process.env.NEXT_PUBLIC_MOCK_MODE === 'false' && !originOf(process.env.NEXT_PUBLIC_SITE_ORIGIN))
   throw new Error('NEXT_PUBLIC_SITE_ORIGIN must be the https origin of a production build.');
 
 const root = 'out';
