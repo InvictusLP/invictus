@@ -43,6 +43,12 @@ const MOST_ALERTS = 10;
 
 type Listener = () => void;
 
+/**
+ * A page of this app, or null: an alert opens only a path on this origin, never `//host`, `/\host` or a URL, so a
+ * link that came from elsewhere cannot lead out of the terminal.
+ */
+const internalPath = (href: string | null) => (href !== null && /^\/(?![/\\])/.test(href) ? href : null);
+
 const createInbox = (now: () => number = Date.now) => {
   let alerts: readonly Alert[] = [];
   let rules: InboxRules | null = null;
@@ -78,7 +84,16 @@ const createInbox = (now: () => number = Date.now) => {
     ) => {
       if (!rules?.on[kind]) return null;
       count += 1;
-      const alert: Alert = { id: `alert-${count}`, kind, title, subject, href, run: null, at: now(), read: false };
+      const alert: Alert = {
+        id: `alert-${count}`,
+        kind,
+        title,
+        subject,
+        href: internalPath(href),
+        run: null,
+        at: now(),
+        read: false,
+      };
       set([alert, ...alerts].slice(0, MOST_ALERTS));
       rules.toast(alert, alert.href ? () => open(alert) : null);
       return alert;
