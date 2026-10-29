@@ -1,0 +1,13 @@
+# Local development (ADR-0066), read automatically by `docker compose`. Loopback only and without passwords, so tests
+# and tools connect directly:
+#   DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus
+#   QUEUE_REDIS_URL=redis://127.0.0.1:6389   CACHE_REDIS_URL=redis://127.0.0.1:6390
+services:
+  postgres:
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports: ["127.0.0.1:5442:5432"]
+  queue:
+    ports: ["127.0.0.1:6389:6379"]
+  cache:
+    ports: ["127.0.0.1:6390:6379"]
