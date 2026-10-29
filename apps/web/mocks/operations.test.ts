@@ -234,7 +234,9 @@ describe('the review, the one confirmation and the signing', () => {
         id: 'fee-test',
         kind: 'zap',
         chain,
-        address: wallet.slice('evm:'.length),
+        address: chain.startsWith('solana:')
+          ? 'So11111111111111111111111111111111111111112'
+          : wallet.slice('evm:'.length),
         slippage: 'auto',
         steps: ['approve', 'swap', 'mint'],
       },

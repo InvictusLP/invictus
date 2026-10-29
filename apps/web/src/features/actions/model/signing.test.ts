@@ -1,4 +1,4 @@
-import { operationSchema, signingPlanSchema } from '@invictus/contracts';
+import { type OperationReview, operationSchema, signingPlanSchema } from '@invictus/contracts';
 import { address, getCompiledTransactionMessageEncoder } from '@solana/kit';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from '../../../../mocks/config.ts';
@@ -89,6 +89,28 @@ describe('the check before signing', () => {
     }
   });
 
+  it('binds EVM calldata and value to the original review for embedded and linked wallets', () => {
+    for (const tx of [
+      { ...item.evmTx, data: '0xdeadbeef' },
+      { ...item.evmTx, value: '1' },
+    ]) {
+      expect(planProblem(operation, review, withItem({ evmTx: tx }), now)).toContain('reviewed transaction data');
+      expect(planProblem(operation, review, withItem({ format: 'evm-request', evmRequest: tx }), now)).toContain(
+        'reviewed transaction data',
+      );
+    }
+    expect(planProblem(operation, review, withItem({ format: 'evm-request', evmRequest: item.evmTx }), now)).toBeNull();
+    const legacy = {
+      ...review,
+      transactions: review.transactions.map(({ signingPayload: _, ...step }) => step),
+    };
+    // A payload in the confirm response cannot replace the review the user actually confirmed.
+    expect(planProblem(operation, legacy, plan, now)).toContain('reviewed transaction data');
+    expect(planProblem(operation, review, withItem({ format: 'evm-typed-data', typedData: {} }), now)).toContain(
+      'not supported',
+    );
+  });
+
   it('refuses swapped steps and a missing, forward or skipped sendAfter dependency', () => {
     const [first, second, ...rest] = plan.toSign;
     if (!first || !second) throw new Error('expected a plan with multiple steps');
@@ -101,18 +123,33 @@ describe('the check before signing', () => {
     }
   });
 
-  it('binds every Solana instruction to reviewed program IDs and refuses unreadable transactions', () => {
+  it('binds the full Solana message, including accounts, writable roles and instruction data', () => {
     const chain = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
     const signer = address('11111111111111111111111111111111');
     const program = address('JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4');
+    const header = { numSignerAccounts: 1, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: 1 };
+    const messageOf = (
+      programs: number[],
+      changes: Partial<Parameters<ReturnType<typeof getCompiledTransactionMessageEncoder>['encode']>[0]> = {},
+    ) =>
+      getCompiledTransactionMessageEncoder().encode({
+        version: 'legacy',
+        header,
+        staticAccounts: [signer, program],
+        lifetimeToken: signer,
+        instructions: programs.map((programAddressIndex) => ({ programAddressIndex })),
+        ...changes,
+      });
+    const reviewedMessage = messageOf([1]);
     const shown = {
       index: 0,
       step: item.step,
       chain,
+      signingPayload: { format: 'solana-message' as const, message: btoa(String.fromCharCode(...reviewedMessage)) },
       decoded: [{ label: item.step, token: null, units: null, to: program }],
     };
     const solanaReview = { ...review, transactions: [shown] };
-    const check = (transaction: string, targets = solanaReview) =>
+    const check = (transaction: string, targets: OperationReview = solanaReview) =>
       planProblem(
         { ...operation, wallet: `solana:${signer}` },
         targets,
@@ -124,25 +161,46 @@ describe('the check before signing', () => {
         },
         now,
       );
-    const transaction = (programs: number[]) => {
-      const message = getCompiledTransactionMessageEncoder().encode({
-        version: 'legacy',
-        header: { numSignerAccounts: 1, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: 1 },
-        staticAccounts: [signer, program],
-        lifetimeToken: signer,
-        instructions: programs.map((programAddressIndex) => ({ programAddressIndex })),
-      });
-      // One zeroed signature followed by the encoded message: synthetic, never broadcast.
-      return btoa(String.fromCharCode(1, ...new Uint8Array(64), ...message));
-    };
-    expect(check(transaction([1]))).toBeNull();
-    expect(check(transaction([1, 0]))).toContain('program the review did not show');
-    expect(check(transaction([2]))).toContain('program the review did not show');
-    expect(check(transaction([]))).toContain('program the review did not show');
+    // One zeroed signature followed by the encoded message: synthetic, never broadcast.
+    const transaction = (message: Iterable<number>) => btoa(String.fromCharCode(1, ...new Uint8Array(64), ...message));
+    expect(check(transaction(reviewedMessage))).toBeNull();
+    expect(check(transaction(messageOf([1], { lifetimeToken: program })))).toBeNull();
+    for (const changes of [
+      { staticAccounts: [program, program] },
+      { staticAccounts: [signer, program, signer] },
+      { header: { ...header, numReadonlyNonSignerAccounts: 0 } },
+      { header: { ...header, numReadonlySignerAccounts: 1 } },
+      { instructions: [{ programAddressIndex: 1, accountIndices: [0] }] },
+      { instructions: [{ programAddressIndex: 1, data: new Uint8Array([42]) }] },
+    ])
+      expect(check(transaction(messageOf([1], changes)))).toContain('reviewed transaction data');
+    for (const programs of [[1, 0], [2], []])
+      expect(check(transaction(messageOf(programs)))).toContain('program the review did not show');
+    expect(check(transaction(messageOf([1, 1])))).toContain('reviewed transaction data');
     expect(check(btoa('unreadable'))).toContain('could not be checked');
-    expect(check(transaction([1]), { ...solanaReview, transactions: [{ ...shown, decoded: [] }] })).toContain(
-      'program the review did not show',
-    );
+    expect(
+      check(transaction(reviewedMessage), { ...solanaReview, transactions: [{ ...shown, decoded: [] }] }),
+    ).toContain('program the review did not show');
+    for (const signingPayload of [undefined, { ...shown.signingPayload, message: btoa('unreadable') }])
+      expect(
+        check(transaction(reviewedMessage), { ...solanaReview, transactions: [{ ...shown, signingPayload }] }),
+      ).not.toBeNull();
+
+    const lookupMessage = messageOf([1], {
+      version: 0,
+      addressTableLookups: [{ lookupTableAddress: program, writableIndexes: [0], readonlyIndexes: [] }],
+    });
+    expect(
+      check(transaction(lookupMessage), {
+        ...solanaReview,
+        transactions: [
+          {
+            ...shown,
+            signingPayload: { ...shown.signingPayload, message: btoa(String.fromCharCode(...lookupMessage)) },
+          },
+        ],
+      }),
+    ).toContain('reviewed transaction data');
   });
 
   it('never confirms a blocked review, a busy wallet, or one that asks a step-up or MFA it cannot give', () => {

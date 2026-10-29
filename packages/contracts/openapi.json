@@ -22026,6 +22026,60 @@
                     "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
                   ]
                 },
+                "signingPayload": {
+                  "description": "Transaction data decoded and simulated for this review, covered by its hash. Required to sign; absent on older reviews. EVM binds to, data and value; chain and wallet are checked separately. Solana binds the full compiled message, including accounts, roles and instruction data; only its recent blockhash may change at confirm. Address lookup tables require resolved account verification.",
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "format": {
+                          "type": "string",
+                          "const": "evm-call"
+                        },
+                        "to": {
+                          "type": "string",
+                          "pattern": "^0x[0-9a-fA-F]{40}$"
+                        },
+                        "data": {
+                          "type": "string",
+                          "maxLength": 262144,
+                          "pattern": "^0x[0-9a-f]*$",
+                          "description": "Bytes as lowercase hex with 0x."
+                        },
+                        "value": {
+                          "$ref": "#/components/schemas/Units"
+                        }
+                      },
+                      "required": [
+                        "format",
+                        "to",
+                        "data",
+                        "value"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "format": {
+                          "type": "string",
+                          "const": "solana-message"
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4096,
+                          "format": "base64",
+                          "contentEncoding": "base64",
+                          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+                        }
+                      },
+                      "required": [
+                        "format",
+                        "message"
+                      ]
+                    }
+                  ]
+                },
                 "decoded": {
                   "maxItems": 12,
                   "type": "array",

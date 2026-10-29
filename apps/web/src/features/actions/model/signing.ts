@@ -3,7 +3,11 @@
 // and simulates; this refuses a plan that does not match what was shown, so nothing else is ever signed. Pure.
 import type { Operation, OperationReview, SigningPlan, ToSign } from '@invictus/contracts';
 import { compareRatios, parseRatio } from '@invictus/core';
-import { getCompiledTransactionMessageDecoder, getTransactionDecoder } from '@solana/kit';
+import {
+  getCompiledTransactionMessageDecoder,
+  getCompiledTransactionMessageEncoder,
+  getTransactionDecoder,
+} from '@solana/kit';
 
 const same = (a: string, b: string) => (a.startsWith('0x') ? a.toLowerCase() === b.toLowerCase() : a === b);
 
@@ -21,12 +25,21 @@ const itemProblem = (item: ToSign, review: OperationReview, from: string, now: n
   if (shown.step !== item.step || shown.chain !== item.chain) return `Step ${item.index + 1} is not the one reviewed`;
   if (!same(item.from, from)) return `Step ${item.index + 1} is from another wallet`;
   if (item.signBy <= now) return 'The time to sign has passed';
+  const payload = shown.signingPayload;
+  const mismatch = `Step ${item.index + 1} does not match the reviewed transaction data`;
   const targets = shown.decoded.flatMap((call) => (call.to ? [call.to] : []));
   if (item.format === 'evm-tx' || item.format === 'evm-request') {
     const tx = item.format === 'evm-tx' ? item.evmTx : item.evmRequest;
     if (`eip155:${tx.chainId}` !== item.chain) return `Step ${item.index + 1} is on another chain`;
     if (!targets.some((target) => same(target, tx.to)))
       return `Step ${item.index + 1} calls a contract the review did not show`;
+    if (
+      payload?.format !== 'evm-call' ||
+      !same(payload.to, tx.to) ||
+      payload.data !== tx.data ||
+      payload.value !== tx.value
+    )
+      return mismatch;
   }
   if (item.format === 'solana-tx') {
     if (!item.chain.startsWith('solana:')) return `Step ${item.index + 1} is on another chain`;
@@ -43,17 +56,34 @@ const itemProblem = (item: ToSign, review: OperationReview, from: string, now: n
         })
       )
         return `Step ${item.index + 1} calls a program the review did not show`;
+      if (payload?.format !== 'solana-message') return mismatch;
+      const reviewedBytes = Uint8Array.from(atob(payload.message), (char) => char.charCodeAt(0));
+      const reviewed = getCompiledTransactionMessageDecoder().decode(reviewedBytes);
+      // Loaded addresses and their roles cannot be checked without the resolved lookup table contents.
+      if (
+        ('addressTableLookups' in message && message.addressTableLookups?.length) ||
+        message.staticAccounts[0] !== from
+      )
+        return mismatch;
+      // B2 selects the recent blockhash at confirm. Every other message byte must be the one reviewed.
+      const normalized = getCompiledTransactionMessageEncoder().encode({
+        ...message,
+        lifetimeToken: reviewed.lifetimeToken,
+      });
+      if (normalized.length !== reviewedBytes.length || normalized.some((byte, at) => byte !== reviewedBytes[at]))
+        return mismatch;
     } catch {
       return `Step ${item.index + 1} could not be checked against the review`;
     }
   }
+  if (item.format === 'evm-typed-data') return 'Signing typed data is not supported yet';
   return null;
 };
 
 /**
  * Why the plan may not be signed, in words, or null when it is the review the user confirmed: the same operation,
  * one item for each reviewed step and no other, each from the operation's wallet and on the step's chain, calling
- * only what the review decoded, and before `signBy`.
+ * only what the review decoded, with the reviewed transaction data, and before `signBy`.
  */
 export const planProblem = (
   operation: Pick<Operation, 'id' | 'wallet'>,

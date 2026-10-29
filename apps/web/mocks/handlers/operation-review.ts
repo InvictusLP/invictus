@@ -99,6 +99,12 @@ export const reviewOf = (operation: Reviewed, now: number): OperationReview => {
       index,
       step,
       chain: operation.chain,
+      signingPayload: solana
+        ? {
+            format: 'solana-message',
+            message: btoa(String.fromCharCode(...solanaTxOf(operation, targetOf(operation), 0).messageBytes)),
+          }
+        : { format: 'evm-call', to: targetOf(operation), data: '0x', value: '0' },
       decoded: [{ label: step, token: null, units: null, to: targetOf(operation) }],
     })),
     pays: [],
@@ -140,22 +146,20 @@ export const reviewOf = (operation: Reviewed, now: number): OperationReview => {
  * against the review as it would a real one. It carries no instruction data and no accounts: nothing it could move.
  */
 const solanaTxOf = (operation: Reviewed, program: string, lastValidBlockHeight: number) =>
-  getBase64EncodedWireTransaction(
-    compileTransaction(
-      pipe(
-        createTransactionMessage({ version: 0 }),
-        (message) => setTransactionMessageFeePayer(address(operation.address), message),
-        (message) =>
-          setTransactionMessageLifetimeUsingBlockhash(
-            {
-              blockhash: blockhash('11111111111111111111111111111111'),
-              lastValidBlockHeight: BigInt(lastValidBlockHeight),
-            },
-            message,
-          ),
-        (message) =>
-          appendTransactionMessageInstruction({ programAddress: address(program), data: new Uint8Array() }, message),
-      ),
+  compileTransaction(
+    pipe(
+      createTransactionMessage({ version: 0 }),
+      (message) => setTransactionMessageFeePayer(address(operation.address), message),
+      (message) =>
+        setTransactionMessageLifetimeUsingBlockhash(
+          {
+            blockhash: blockhash('11111111111111111111111111111111'),
+            lastValidBlockHeight: BigInt(lastValidBlockHeight),
+          },
+          message,
+        ),
+      (message) =>
+        appendTransactionMessageInstruction({ programAddress: address(program), data: new Uint8Array() }, message),
     ),
   );
 
@@ -171,7 +175,9 @@ export const planOf = (operation: Reviewed, review: OperationReview, now: number
         ...base,
         format: 'solana-tx' as const,
         solanaTx: {
-          transaction: solanaTxOf(operation, decoded[0]?.to ?? targetOf(operation), 300_000_000 + index),
+          transaction: getBase64EncodedWireTransaction(
+            solanaTxOf(operation, decoded[0]?.to ?? targetOf(operation), 300_000_000 + index),
+          ),
           lastValidBlockHeight: 300_000_000 + index,
         },
         unsignedHash: null,

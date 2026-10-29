@@ -123,6 +123,50 @@ describe('submitting a wallet answer', () => {
     );
   });
 
+  it('rejects changed transaction data before calling the wallet, even if confirm replaces its review', async () => {
+    const first = plan.toSign[0];
+    if (first?.format !== 'evm-tx') throw new Error('expected an EVM step');
+    const tx = { ...first.evmTx, data: '0xdeadbeef' };
+    mocks.post.mockReset().mockResolvedValueOnce({
+      ...plan,
+      operation: {
+        ...operation,
+        review: {
+          ...operation.review,
+          transactions: operation.review?.transactions.map((step) => ({
+            ...step,
+            signingPayload: { format: 'evm-call', to: tx.to, data: tx.data, value: tx.value },
+          })),
+        },
+      },
+      toSign: [{ ...first, evmTx: tx }, ...plan.toSign.slice(1)],
+    });
+    expect(await useConfirmOperation()(operation, [], words)).toBeNull();
+    expect(mocks.sign).not.toHaveBeenCalled();
+    expect(mocks.post).toHaveBeenCalledOnce();
+    expect(mocks.remove).toHaveBeenCalledWith(`/v1/operations/${operation.id}`);
+  });
+
+  it('checks again before signing the next step after waiting for the wallet', async () => {
+    const first = plan.toSign[0];
+    const review = operation.review;
+    const shown = review?.transactions[0];
+    if (!first || !shown || !review) throw new Error('expected a reviewed step');
+    const twoSteps = { ...operation, review: { ...review, transactions: [shown, { ...shown, index: 1 }] } };
+    mocks.post
+      .mockReset()
+      .mockResolvedValueOnce({ ...plan, toSign: [first, { ...first, index: 1, sendAfter: 0 }] })
+      .mockResolvedValueOnce(accepted);
+    mocks.sign.mockImplementation(async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(first.signBy * 1000);
+      return { bytes: 'signed' };
+    });
+    expect(await useConfirmOperation()(twoSteps, [], words)).toBe(operation.id);
+    expect(mocks.sign).toHaveBeenCalledOnce();
+    expect(mocks.post).toHaveBeenCalledTimes(2);
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
   it.each([{ bytes: 'signed' }, { txHash: `0x${'a'.repeat(64)}` }])(
     'tracks an accepted wallet answer: %o',
     async (answer) => {

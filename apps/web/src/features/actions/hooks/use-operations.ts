@@ -115,9 +115,9 @@ export function useConfirmOperation() {
           signingPlanSchema,
           { idempotencyKey: `confirm-${id}` },
         );
-        const problem = planProblem(operation, review, plan, Math.floor(Date.now() / 1000));
-        if (problem) throw new Error(problem);
         for (const item of plan.toSign) {
+          const problem = planProblem(operation, review, plan, Math.floor(Date.now() / 1000));
+          if (problem) throw new Error(problem);
           const answer = await auth.sign(item);
           if ('txHash' in answer) {
             signed += 1;
