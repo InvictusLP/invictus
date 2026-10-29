@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { get } from './client.ts';
+import { get, patch, remove } from './client.ts';
 import { ApiError } from './errors.ts';
 
 const shape = z.object({ ok: z.literal(true) });
@@ -85,5 +85,35 @@ describe('get', () => {
       vi.fn(async () => Promise.reject(new DOMException('stop', 'AbortError'))),
     );
     await expect(get('/v1/thing', shape)).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('writes', () => {
+  it('sends a PATCH with its body and idempotency key, and checks the answer', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(patch('/v1/thing', { name: 'x' }, shape, { idempotencyKey: 'key-1' })).resolves.toEqual({ ok: true });
+    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.method).toBe('PATCH');
+    expect(new Headers(init.headers).get('idempotency-key')).toBe('key-1');
+    expect(init.body).toBe('{"name":"x"}');
+  });
+
+  it('takes a 204 as a removal done', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 204 })),
+    );
+    await expect(remove('/v1/thing')).resolves.toBeUndefined();
+  });
+
+  it('throws the problem of a removal that was refused', async () => {
+    answer(409, problem(409, { detail: 'The wallet is busy.' }));
+    await expect(remove('/v1/thing')).rejects.toMatchObject({ kind: 'rejected', reason: 'The wallet is busy.' });
+  });
+
+  it('never takes a removal answered with something else for done', async () => {
+    answer(200, { ok: true });
+    await expect(remove('/v1/thing')).rejects.toMatchObject({ kind: 'invalid-answer' });
   });
 });

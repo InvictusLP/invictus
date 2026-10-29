@@ -67,12 +67,18 @@ export async function get<T>(path: string, shape: Shape<T>, options: { params?: 
 }
 
 /**
- * Sends one POST of a JSON body, for a route that changes something (docs/web-api.md, Limits): it carries an
+ * Sends one write of a JSON body, for a route that changes something (docs/web-api.md, Limits): it carries an
  * `Idempotency-Key`, so the same request sent twice, after a timeout or a double press, does the change once.
  */
-export async function post<T>(path: string, body: unknown, shape: Shape<T>, options: { idempotencyKey: string }) {
+async function write<T>(
+  method: 'POST' | 'PATCH',
+  path: string,
+  body: unknown,
+  shape: Shape<T>,
+  options: { idempotencyKey: string },
+) {
   const response = await reach(path, {
-    method: 'POST',
+    method,
     headers: {
       accept: 'application/json',
       'content-type': 'application/json',
@@ -81,6 +87,21 @@ export async function post<T>(path: string, body: unknown, shape: Shape<T>, opti
     body: JSON.stringify(body),
   });
   return answerOf(response, shape);
+}
+
+/** Creates or does something: `POST` of a JSON body, answered in `shape`. */
+export const post = <T>(path: string, body: unknown, shape: Shape<T>, options: { idempotencyKey: string }) =>
+  write('POST', path, body, shape, options);
+
+/** Changes part of something: `PATCH` of a JSON body, answered in `shape`. */
+export const patch = <T>(path: string, body: unknown, shape: Shape<T>, options: { idempotencyKey: string }) =>
+  write('PATCH', path, body, shape, options);
+
+/** Removes something: `DELETE`, answered with no body (204). A failure throws an `ApiError` as every other call. */
+export async function remove(path: string) {
+  const response = await reach(path, { method: 'DELETE', headers: { accept: 'application/json' } });
+  if (response.status === 204) return;
+  await answerOf(response, { safeParse: () => ({ success: false }) });
 }
 
 /** The wait before a list that is failing, but still has its last answer on screen, is read again. */

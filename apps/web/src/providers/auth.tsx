@@ -60,10 +60,22 @@ export type AuthState =
       methods: readonly SignInMethod[];
       link: (method: Linkable) => void;
       signOut: () => Promise<void>;
+      /**
+       * Makes an embedded wallet of a family with the wallet vendor, in the browser, and gives its vendor id for
+       * `POST /v1/me/wallets`. The key never leaves the vendor. Fails when the vendor gives no id: nothing is guessed.
+       */
+      createWallet: (family: 'evm' | 'solana') => Promise<{ privyWalletId: string }>;
       demo: boolean;
     };
 
 export const AuthContext = createContext<AuthState>({ status: 'loading' });
+
+/** The demo account's wallets are the mock API's: a made wallet is only an id the mock registers. */
+let demoWallets = 0;
+const createDemoWallet = async () => {
+  demoWallets += 1;
+  return { privyWalletId: `demo-wallet-${demoWallets}` };
+};
 
 /** The sign-in state, in any component under `AuthProvider`. */
 export const useAuth = () => useContext(AuthContext);
@@ -188,6 +200,7 @@ export function DemoSession({
               set(false);
               onExit?.();
             },
+            createWallet: createDemoWallet,
             demo: true,
           }
         : { status: 'signed-out', signIn: () => set(true) },
@@ -251,6 +264,7 @@ export function AuthProvider({ children, demoAvailable = false }: { children: Re
         methods: [{ key: 'demo', label: 'Wallet', detail: '0x7a4e…3f2c' }],
         link: () => {},
         signOut: signOutDemo,
+        createWallet: createDemoWallet,
         demo: true,
       };
     if (vendorEnabled && vendor.status === 'loading') return { status: 'loading' };

@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
-import { sumDecimals, useWallets, worthOf } from '@/features/portfolio';
+import { holdingText, sumDecimals, useWallets, worthOf } from '@/features/portfolio';
 import { formatTokenAmount, formatUsdDollars } from '@/lib/format';
 import { hasValue } from '@/lib/measured';
 import { routes } from '@/lib/routes';
@@ -42,12 +42,12 @@ const gasOf = (data: WalletData, caip2: string, gas: Gas | undefined) => {
   const same: readonly string[] = gas.same;
   const amounts: string[] = [];
   for (const wallet of data.wallets) {
-    const here = wallet.holdings.filter((holding) => holding.chain === caip2);
+    const here = wallet.holdings.filter((holding) => holding.token.chain === caip2);
     const native =
       here.find((holding) => holding.token.address === null) ??
       here.find((holding) => same.includes(holding.token.address?.toLowerCase() ?? ''));
     if (native && native.token.symbol !== gas.symbol) return null;
-    if (native) amounts.push(native.amount);
+    if (native) amounts.push(holdingText(native, 'amount'));
   }
   return { ...gas, amount: sumDecimals(amounts.length ? amounts : ['0']) };
 };
@@ -56,7 +56,8 @@ const gasOf = (data: WalletData, caip2: string, gas: Gas | undefined) => {
 const byChain = (data: WalletData) => {
   const groups = new Map<string, Holding[]>();
   for (const wallet of data.wallets)
-    for (const holding of wallet.holdings) groups.set(holding.chain, [...(groups.get(holding.chain) ?? []), holding]);
+    for (const holding of wallet.holdings)
+      groups.set(holding.token.chain, [...(groups.get(holding.token.chain) ?? []), holding]);
   return [...groups]
     .map(([caip2, holdings]) => {
       const chain = chainOf(caip2);

@@ -11,4 +11,4 @@ export { ViewState } from './components/view-state';
 // The wallets and their balances, which a deposit reads to say what can be paid.
 export { useWallets } from './hooks/use-portfolio';
 // The worth of holdings together, which the balance menu of the top bar counts by chain.
-export { sumDecimals, worthOf } from './model/wallet-rules';
+export { holdingText, sumDecimals, worthOf } from './model/wallet-rules';

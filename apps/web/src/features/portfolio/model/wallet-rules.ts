@@ -2,6 +2,7 @@ import { base58 } from '@scure/base';
 import { isAddress, zeroAddress } from 'viem';
 import type { WalletList } from '@/internal/schemas/private';
 import { hasValue, isExact } from '@/lib/measured';
+import { unitsText } from '@/lib/units';
 
 // The rules every wallet action is held to, in one place, so no action can leave one out (owner, 2026-10-14: strict
 // and secure validation, nothing that slips). Pure, so each rule has a test.
@@ -19,6 +20,14 @@ import { hasValue, isExact } from '@/lib/measured';
 export type Wallet = WalletList['wallets'][number];
 export type Family = Wallet['family'];
 type Holding = Wallet['holdings'][number];
+
+/** A balance of a holding, which the API sends in base units, as decimal text at its token's decimals. */
+export const holdingText = (holding: Holding, field: 'amount' | 'reserved' | 'available' | 'inTransit') =>
+  unitsText(holding[field], holding.token.decimals);
+
+/** True when a balance of a holding is more than nothing; read from its base units, exactly. */
+export const holdsAny = (holding: Holding, field: 'amount' | 'reserved' | 'available' | 'inTransit') =>
+  BigInt(holding[field]) > 0n;
 
 /** The most wallets of one family an account may hold, made here or imported (owner, 2026-10-14). */
 export const MOST_WALLETS = 5;
@@ -74,7 +83,7 @@ export const scopedWallets = <T extends Wallet>(
   const mine = wallets.filter((wallet) => wallet.family === family);
   if (scope.all) return mine;
   const shown = mine.map((wallet) => {
-    const kept = wallet.holdings.filter((holding) => scope.caips.has(holding.chain));
+    const kept = wallet.holdings.filter((holding) => scope.caips.has(holding.token.chain));
     const valueUsd = worthOf(kept, asOf);
     // Each holding's share is of what is shown, so the shares of the chains chosen add up to 100.
     const whole = isExact(valueUsd) ? Number(valueUsd.value) : 0;
@@ -189,7 +198,7 @@ export const reserveOf = (holding: Holding, keepReserve: boolean) =>
  * it goes to `shares` wallets at once (rounded down). What is still arriving by a bridge is never spendable.
  */
 export const spendable = (holding: Holding, keepReserve: boolean, shares = 1) => {
-  const left = toUnits(holding.available) - toUnits(reserveOf(holding, keepReserve));
+  const left = toUnits(holdingText(holding, 'available')) - toUnits(reserveOf(holding, keepReserve));
   return fromUnits(left > 0n ? left / BigInt(Math.max(1, shares)) : 0n);
 };
 
@@ -209,13 +218,13 @@ export const bridgeTargets = <T extends { caip2: string }>(
   chains
     .filter(
       (chain) =>
-        chain.caip2 !== holding.chain && wallets.some((wallet) => wallet.family === familyOfChain(chain.caip2)),
+        chain.caip2 !== holding.token.chain && wallets.some((wallet) => wallet.family === familyOfChain(chain.caip2)),
     )
     // The chains of the holding's own family first, so the first choice never crosses families by default.
     .sort(
       (a, b) =>
-        Number(familyOfChain(a.caip2) !== familyOfChain(holding.chain)) -
-        Number(familyOfChain(b.caip2) !== familyOfChain(holding.chain)),
+        Number(familyOfChain(a.caip2) !== familyOfChain(holding.token.chain)) -
+        Number(familyOfChain(b.caip2) !== familyOfChain(holding.token.chain)),
     );
 
 /**
