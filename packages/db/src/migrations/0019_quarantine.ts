@@ -3,7 +3,7 @@ import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
 // An event the indexer could not decode (an ABI version it does not know) is kept with its reason and payload, and the
-// batch goes on (indexer.md §11). Chain data is untrusted: the payload is bounded.
+// batch goes on. Chain data is untrusted: the payload is bounded.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,

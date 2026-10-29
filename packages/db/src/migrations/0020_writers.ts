@@ -2,8 +2,8 @@ import type { Kysely } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
-// One writing process per table (ADR-0209, etl.md §1.2). 0016 let the indexer write all of network and market and the
-// worker all of asset and market; here both lose that and get back only the tables they own. Reads stay as granted.
+// One writing process per table. The earlier grants let the indexer write all of network and market and the worker all
+// of asset and market; here both lose that and get back only the tables they own. Reads stay as granted.
 // test/writers.test.ts holds the table of writers and checks it against these grants. A table two processes write
 // says so in that table, with the reason.
 async function up(db: Kysely<unknown>): Promise<void> {
@@ -19,7 +19,7 @@ GRANT INSERT, UPDATE, DELETE ON network.blocks, network.checkpoints, network.reo
   market.limit_orders, market.limit_order_levels, market.swaps, market.position_events, market.candles_ltf,
   market.candles_htf, market.candle_coverage TO indexer;
 -- Where two processes write one row, each gets its own columns. heads: the indexer the heights, the worker the gas
--- figures. hooks: the indexer inserts what it discovers; the review columns stay the console's (0016).
+-- figures. hooks: the indexer inserts what it discovers; the review columns stay the console's.
 GRANT INSERT (chain_no, latest_block, safe_block, finalized_block, latest_time, updated_at) ON network.heads TO indexer;
 GRANT UPDATE (latest_block, safe_block, finalized_block, latest_time, updated_at) ON network.heads TO indexer;
 GRANT INSERT (deployment_id, address, permissions, returns_delta) ON dex.hooks TO indexer;
@@ -45,7 +45,7 @@ CREATE POLICY worker_kinds ON system.indexer_lease TO worker USING (kind <> 'ind
   );
 }
 
-// Back to 0016's grants.
+// Back to the grants before this migration.
 async function down(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,

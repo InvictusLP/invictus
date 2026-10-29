@@ -4,8 +4,8 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createMigrator } from '../src/index.ts';
 
-// ADR-0209: each table has one writing process, and the grants say so. This file holds the table of writers (etl.md
-// §1.2) and checks it against the catalog; a new table in these schemas fails here until its writer is named.
+// Each table has one writing process, and the grants say so. This file holds the table of writers and checks it
+// against the catalog; a new table in these schemas fails here until its writer is named.
 const url = process.env.TEST_DATABASE_URL;
 if (!url) console.warn('Skipping database integration tests: TEST_DATABASE_URL is unset');
 
@@ -41,7 +41,7 @@ const WRITERS: Record<string, Role[]> = {
   'asset.list_entries': ['console', 'worker'],
   // Route prices the indexer, provider legs the worker, both in the one row of a token. There is no column split; two
   // writes to a token race for the whole row, and each should carry the row's `revision` and lose when older. Open
-  // question for the owner (PR #221): split the table, or keep one row and rely on `revision`.
+  // open question: split the table, or keep one row and rely on `revision`.
   'asset.prices': ['indexer', 'worker'],
   'asset.fiat_rates': ['worker'],
   'asset.supply_exclusions': ['console'],

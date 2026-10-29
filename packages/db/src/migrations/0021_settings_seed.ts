@@ -2,11 +2,10 @@ import type { Kysely } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
-// Defaults of the indexer's and worker's tunables (ADR-0206): activity, field-group bounds, attention, anti-entropy,
-// the due queue and provider budgets. Values are freshness.md §4–§7 and providers.md §5; `toMeasure: true` marks a
-// design value the replay of freshness.md §10 is to confirm, so a later change is a settings edit, not a migration.
-// Not seeded: the anchor peg deviation (ADR-0207, Proposed) has no value in the research; a process that needs it fails
-// closed, as 0015 does for its own gaps.
+// Defaults of the indexer's and worker's tunables: activity, field-group bounds, attention, anti-entropy, the due queue
+// and provider budgets. `toMeasure: true` marks a design value still to be confirmed by measurement, so a later change
+// is a settings edit, not a migration. Not seeded: the anchor peg deviation has no decided value; a process that needs
+// it fails closed.
 const SETTINGS: Record<string, unknown> = {
   'activity.rate_tau_s': { fast: 60, slow: 900 },
   'activity.class_thresholds_per_min': { busy: 10, active: 1 },
@@ -30,7 +29,7 @@ const SETTINGS: Record<string, unknown> = {
   'attention.trim_s': { value: 60 },
   'anti_entropy.cadence_s': { warm: 300, cooling: 3600, toMeasure: true },
   'due.lookahead_ms': { value: 250, toMeasure: true },
-  // One month of each keyed allowance and one day of the keyless one (providers.md §5.2–§5.4); past the stop share only
+  // One month of each keyed allowance and one day of the keyless one; past the stop share only
   // security calls go on.
   'providers.budgets': {
     codex: { month_cu: 10000, reserve_cu: 1000 },

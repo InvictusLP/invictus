@@ -2,8 +2,8 @@ import type { Kysely } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
-// Ownership of a chain's tail or a worker loop across processes (indexer.md §10.4). PgBouncer runs in transaction mode
-// (ADR-0053), so a session advisory lock would not hold: a holder owns a lease row until it lapses.
+// Ownership of a chain's tail or a worker loop across processes. PgBouncer runs in transaction mode, so a session
+// advisory lock would not hold: a holder owns a lease row until it lapses.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
