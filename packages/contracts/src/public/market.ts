@@ -141,7 +141,9 @@ export const exchangeRatesSchema = /* @__PURE__ */ z
             .string()
             .regex(/^[A-Z]{3}$/)
             .meta({ description: 'The currency, as an ISO 4217 code.' }),
-          perUsd: measured(decimal).meta({ description: 'How much of the currency one US dollar buys.' }),
+          perUsd: measured(decimal.regex(/^(?!-)(?=.*[1-9])/, 'rate must be positive')).meta({
+            description: 'How much of the currency one US dollar buys; strictly positive.',
+          }),
         }),
       )
       .max(32)

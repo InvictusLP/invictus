@@ -48,6 +48,49 @@ describe('exchange rates', () => {
     expect(exchangeRatesSchema.safeParse({ ...rates, source: null }).success).toBe(true);
   });
 
+  const measuredRates = (value: string) => [
+    { status: 'exact', value, observedAt: 1 },
+    { status: 'stale', value, observedAt: 1 },
+    { status: 'provisional', value, observedAt: 1, source: 'one' },
+    {
+      status: 'disputed',
+      values: [
+        { value, source: 'one' },
+        { value: '1', source: 'two' },
+      ],
+      observedAt: 1,
+    },
+    {
+      status: 'disputed',
+      values: [
+        { value: '1', source: 'one' },
+        { value, source: 'two' },
+      ],
+      observedAt: 1,
+    },
+  ];
+
+  it('preserves positive rates as decimal text in every measured state', () => {
+    for (const value of [
+      '1',
+      '0.92',
+      '000.00100',
+      '9007199254740993.1234567890123456789',
+      `0.${'0'.repeat(77)}1`,
+      '9'.repeat(80),
+    ])
+      for (const perUsd of measuredRates(value)) {
+        const answer = { ...rates, rates: [{ currency: 'EUR', perUsd }] };
+        expect(exchangeRatesSchema.parse(answer)).toEqual(answer);
+      }
+  });
+
+  it('refuses zero and negative rates in every measured state', () => {
+    for (const value of ['0', '0.00', '000.000', '-0', '-0.00', '-1', '-0.92', `-0.${'0'.repeat(76)}1`])
+      for (const perUsd of measuredRates(value))
+        expect(exchangeRatesSchema.safeParse({ ...rates, rates: [{ currency: 'EUR', perUsd }] }).success).toBe(false);
+  });
+
   it('refuses another base, a currency twice or not ISO 4217, a bare number, or a source of no day', () => {
     const [eur] = rates.rates;
     for (const invalid of [

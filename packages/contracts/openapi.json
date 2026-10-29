@@ -10495,6 +10495,14 @@
                           "description": "Current and from a trusted read."
                         },
                         "value": {
+                          "allOf": [
+                            {
+                              "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+                            },
+                            {
+                              "pattern": "^(?!-)(?=.*[1-9])"
+                            }
+                          ],
                           "$ref": "#/components/schemas/Decimal"
                         },
                         "observedAt": {
@@ -10523,6 +10531,14 @@
                           "description": "Older than its freshness bound; shown with its age."
                         },
                         "value": {
+                          "allOf": [
+                            {
+                              "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+                            },
+                            {
+                              "pattern": "^(?!-)(?=.*[1-9])"
+                            }
+                          ],
                           "$ref": "#/components/schemas/Decimal"
                         },
                         "observedAt": {
@@ -10551,6 +10567,14 @@
                           "description": "Resting on one source, not yet confirmed."
                         },
                         "value": {
+                          "allOf": [
+                            {
+                              "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+                            },
+                            {
+                              "pattern": "^(?!-)(?=.*[1-9])"
+                            }
+                          ],
                           "$ref": "#/components/schemas/Decimal"
                         },
                         "observedAt": {
@@ -10592,6 +10616,14 @@
                               "type": "object",
                               "properties": {
                                 "value": {
+                                  "allOf": [
+                                    {
+                                      "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+                                    },
+                                    {
+                                      "pattern": "^(?!-)(?=.*[1-9])"
+                                    }
+                                  ],
                                   "$ref": "#/components/schemas/Decimal"
                                 },
                                 "source": {
@@ -10611,6 +10643,14 @@
                               "type": "object",
                               "properties": {
                                 "value": {
+                                  "allOf": [
+                                    {
+                                      "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+                                    },
+                                    {
+                                      "pattern": "^(?!-)(?=.*[1-9])"
+                                    }
+                                  ],
                                   "$ref": "#/components/schemas/Decimal"
                                 },
                                 "source": {
@@ -10671,7 +10711,7 @@
                       "additionalProperties": false
                     }
                   ],
-                  "description": "How much of the currency one US dollar buys."
+                  "description": "How much of the currency one US dollar buys; strictly positive."
                 }
               },
               "required": [
