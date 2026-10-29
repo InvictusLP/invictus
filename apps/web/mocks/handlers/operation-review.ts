@@ -1,9 +1,11 @@
 // What the mock API says before anything is signed (C-1): the review of an operation, built, decoded and simulated by a
 // real backend and only described here, and the plan to sign it by once the user confirmed. Pure: the same operation
 // and time give the same review and plan. Nothing here is a transaction anyone could send.
-import type { OperationReview, SigningPlan } from '@invictus/contracts';
-import type { Operation, OperationStep } from '@/internal/schemas/private';
+import type { Operation, OperationReview, SigningPlan } from '@invictus/contracts';
+import { createRatio, formatRatio, multiplyRatios, parseRatio } from '@invictus/core';
 import { GAS_USD } from '../data/zap-quote.ts';
+
+type OperationStep = Operation['steps'][number]['step'];
 
 /** A review is confirmed within this many seconds, or built again (ADR-0189). */
 const REVIEW_SECONDS = 20;
@@ -71,6 +73,7 @@ export const reviewOf = (operation: Reviewed, now: number): OperationReview => {
   const solana = operation.chain.startsWith('solana:');
   const steps = operation.steps.length > 0 ? operation.steps : [ONE_STEP[operation.kind]];
   const acknowledgement = ACKNOWLEDGE[operation.kind];
+  const gasUsd = GAS_USD[operation.chain];
   return {
     hash: hex(`${operation.id}/review`, 64),
     builtAt: Math.floor(now),
@@ -97,7 +100,17 @@ export const reviewOf = (operation: Reviewed, now: number): OperationReview => {
       maxLossPercent: '1',
     },
     fees: {
-      networkUsd: exact(((GAS_USD[operation.chain] ?? 0.05) * steps.length).toFixed(4), now),
+      networkUsd:
+        gasUsd === undefined
+          ? none
+          : exact(
+              formatRatio(
+                multiplyRatios(parseRatio(String(gasUsd)), createRatio(BigInt(steps.length), 1n)),
+                4,
+                'toward-zero',
+              ),
+              now,
+            ),
       platformFeeUsd: exact('0', now),
       swapFeeUsd: exact('0', now),
       rentUsd: solana ? exact('0.002', now) : none,

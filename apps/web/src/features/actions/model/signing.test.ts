@@ -1,4 +1,5 @@
 import { operationSchema, signingPlanSchema } from '@invictus/contracts';
+import { address, getCompiledTransactionMessageEncoder } from '@solana/kit';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from '../../../../mocks/config.ts';
 import { createMockRuntime } from '../../../../mocks/runtime.ts';
@@ -72,6 +73,75 @@ describe('the check before signing', () => {
   it('refuses an operation that names no wallet', () => {
     expect(planProblem({ ...operation, wallet: null }, review, plan, now)).toBe(
       'The operation names no wallet to sign with',
+    );
+  });
+
+  it('refuses EVM transactions when the review has no decoded target', () => {
+    for (const decoded of [[], [{ label: 'unknown', token: null, units: null, to: null }]]) {
+      const unread = {
+        ...review,
+        transactions: review.transactions.map((step) => (step.index === item.index ? { ...step, decoded } : step)),
+      };
+      expect(planProblem(operation, unread, plan, now)).toContain('contract the review did not show');
+      expect(
+        planProblem(operation, unread, withItem({ format: 'evm-request', evmRequest: item.evmTx }), now),
+      ).toContain('contract the review did not show');
+    }
+  });
+
+  it('refuses swapped steps and a missing, forward or skipped sendAfter dependency', () => {
+    const [first, second, ...rest] = plan.toSign;
+    if (!first || !second) throw new Error('expected a plan with multiple steps');
+    expect(planProblem(operation, review, { ...plan, toSign: [second, first, ...rest] }, now)).toContain('step order');
+    expect(planProblem(operation, review, withItem({ sendAfter: 0 }), now)).toContain('step order');
+    for (const sendAfter of [null, 1, 2]) {
+      expect(
+        planProblem(operation, review, { ...plan, toSign: [first, { ...second, sendAfter }, ...rest] }, now),
+      ).toContain('step order');
+    }
+  });
+
+  it('binds every Solana instruction to reviewed program IDs and refuses unreadable transactions', () => {
+    const chain = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
+    const signer = address('11111111111111111111111111111111');
+    const program = address('JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4');
+    const shown = {
+      index: 0,
+      step: item.step,
+      chain,
+      decoded: [{ label: item.step, token: null, units: null, to: program }],
+    };
+    const solanaReview = { ...review, transactions: [shown] };
+    const check = (transaction: string, targets = solanaReview) =>
+      planProblem(
+        { ...operation, wallet: `solana:${signer}` },
+        targets,
+        {
+          ...plan,
+          toSign: [
+            { ...item, chain, from: signer, format: 'solana-tx', solanaTx: { transaction, lastValidBlockHeight: 1 } },
+          ],
+        },
+        now,
+      );
+    const transaction = (programs: number[]) => {
+      const message = getCompiledTransactionMessageEncoder().encode({
+        version: 'legacy',
+        header: { numSignerAccounts: 1, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: 1 },
+        staticAccounts: [signer, program],
+        lifetimeToken: signer,
+        instructions: programs.map((programAddressIndex) => ({ programAddressIndex })),
+      });
+      // One zeroed signature followed by the encoded message: synthetic, never broadcast.
+      return btoa(String.fromCharCode(1, ...new Uint8Array(64), ...message));
+    };
+    expect(check(transaction([1]))).toBeNull();
+    expect(check(transaction([1, 0]))).toContain('program the review did not show');
+    expect(check(transaction([2]))).toContain('program the review did not show');
+    expect(check(transaction([]))).toContain('program the review did not show');
+    expect(check(btoa('unreadable'))).toContain('could not be checked');
+    expect(check(transaction([1]), { ...solanaReview, transactions: [{ ...shown, decoded: [] }] })).toContain(
+      'program the review did not show',
     );
   });
 

@@ -1,13 +1,12 @@
 'use client';
 
-import { signingPlanSchema } from '@invictus/contracts';
+import { type Operation, signingPlanSchema } from '@invictus/contracts';
 import { queryOptions, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
 import { ApiError, get, LANES, laneOptions, post, queryKeys, remove } from '@/api';
 import { notices } from '@/components/ui/toast';
 import {
   isFinal,
-  type Operation,
   type OperationKind,
   type OperationRequest,
   operationPageSchema,
@@ -23,13 +22,25 @@ import { planProblem } from '../model/signing';
 const WATCH_MS = LANES.critical.everyMs;
 const NONE: readonly Tracked[] = [];
 
+const submitStep = (id: string, index: number, answer: { bytes: string } | { txHash: string }) =>
+  post(`/v1/operations/${encodeURIComponent(id)}/transactions/${index}`, answer, operationSchema, {
+    idempotencyKey: `step-${id}-${index}`,
+  });
+
 /** The operations this tab sent, kept current. */
 export const useTracked = () => useSyncExternalStore(operations.subscribe, operations.list, () => NONE);
 
 const operationOptions = (account: string | null, id: string | null) =>
   queryOptions({
     queryKey: queryKeys.operation(account ?? '', id ?? ''),
-    queryFn: ({ signal }) => get(`/v1/operations/${encodeURIComponent(id ?? '')}`, operationSchema, { signal }),
+    queryFn: async ({ signal }) => {
+      const pending = operations.list().find((item) => item.id === id && item.account === account)?.submission;
+      if (id && pending) {
+        await submitStep(id, pending.index, { txHash: pending.txHash });
+        operations.submitted(id, pending.index);
+      }
+      return get(`/v1/operations/${encodeURIComponent(id ?? '')}`, operationSchema, { signal });
+    },
     enabled: id !== null && account !== null,
     refetchInterval: (query) => (query.state.data && isFinal(query.state.data.status) ? false : WATCH_MS),
     refetchIntervalInBackground: LANES.critical.background,
@@ -108,13 +119,13 @@ export function useConfirmOperation() {
         if (problem) throw new Error(problem);
         for (const item of plan.toSign) {
           const answer = await auth.sign(item);
-          const sent = await post(
-            `/v1/operations/${encodeURIComponent(id)}/transactions/${item.index}`,
-            answer,
-            operationSchema,
-            { idempotencyKey: `step-${id}-${item.index}` },
-          );
-          signed += 1;
+          if ('txHash' in answer) {
+            signed += 1;
+            operations.pending(id, item.index, answer.txHash);
+          }
+          const sent = await submitStep(id, item.index, answer);
+          if ('txHash' in answer) operations.submitted(id, item.index);
+          else signed += 1;
           client.setQueryData(queryKeys.operation(account, id), sent);
         }
         return id;

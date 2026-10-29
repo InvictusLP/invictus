@@ -3,6 +3,7 @@
 // and simulates; this refuses a plan that does not match what was shown, so nothing else is ever signed. Pure.
 import type { Operation, OperationReview, SigningPlan, ToSign } from '@invictus/contracts';
 import { compareRatios, parseRatio } from '@invictus/core';
+import { getCompiledTransactionMessageDecoder, getTransactionDecoder } from '@solana/kit';
 
 const same = (a: string, b: string) => (a.startsWith('0x') ? a.toLowerCase() === b.toLowerCase() : a === b);
 
@@ -24,11 +25,28 @@ const itemProblem = (item: ToSign, review: OperationReview, from: string, now: n
   if (item.format === 'evm-tx' || item.format === 'evm-request') {
     const tx = item.format === 'evm-tx' ? item.evmTx : item.evmRequest;
     if (`eip155:${tx.chainId}` !== item.chain) return `Step ${item.index + 1} is on another chain`;
-    if (targets.length > 0 && !targets.some((target) => same(target, tx.to)))
+    if (!targets.some((target) => same(target, tx.to)))
       return `Step ${item.index + 1} calls a contract the review did not show`;
   }
-  if (item.format === 'solana-tx' && !item.chain.startsWith('solana:'))
-    return `Step ${item.index + 1} is on another chain`;
+  if (item.format === 'solana-tx') {
+    if (!item.chain.startsWith('solana:')) return `Step ${item.index + 1} is on another chain`;
+    try {
+      const bytes = Uint8Array.from(atob(item.solanaTx.transaction), (char) => char.charCodeAt(0));
+      const transaction = getTransactionDecoder().decode(bytes);
+      const message = getCompiledTransactionMessageDecoder().decode(transaction.messageBytes);
+      // A program outside the static accounts cannot be verified here without resolving its lookup table.
+      if (
+        message.instructions.length === 0 ||
+        message.instructions.some(({ programAddressIndex }) => {
+          const program = message.staticAccounts[programAddressIndex];
+          return !program || !targets.includes(program);
+        })
+      )
+        return `Step ${item.index + 1} calls a program the review did not show`;
+    } catch {
+      return `Step ${item.index + 1} could not be checked against the review`;
+    }
+  }
   return null;
 };
 
@@ -49,9 +67,11 @@ export const planProblem = (
   const indexes = plan.toSign.map((item) => item.index);
   if (new Set(indexes).size !== indexes.length) return 'The plan names a step twice';
   if (indexes.length !== review.transactions.length) return 'The plan does not have every reviewed step';
-  for (const item of plan.toSign) {
+  for (const [position, item] of plan.toSign.entries()) {
     const problem = itemProblem(item, review, from, now);
     if (problem) return problem;
+    if (item.index !== position || item.sendAfter !== (position === 0 ? null : position - 1))
+      return 'The plan does not follow the reviewed step order';
   }
   return null;
 };

@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { phaseOf, settled } from '../src/features/actions/model/operations.ts';
 import { BUILD_EPOCH, MOCK_SEED } from './config.ts';
 import { dayNumber, generateLedger } from './data/portfolio.ts';
+import { reviewOf } from './handlers/operation-review.ts';
 import { createMockRuntime } from './runtime.ts';
 
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
@@ -220,6 +221,30 @@ describe('the mock operations, in the contract shape', () => {
 });
 
 describe('the review, the one confirmation and the signing', () => {
+  it.each([
+    ['eip155:1', '1.8000'],
+    ['eip155:8453', '0.0360'],
+    ['solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', '0.0027'],
+    ['eip155:999999', null],
+  ])('reports the network fee for %s without inventing unknown fees', (chain, value) => {
+    const reviewed = reviewOf(
+      {
+        id: 'fee-test',
+        kind: 'zap',
+        chain,
+        address: wallet.slice('evm:'.length),
+        slippage: 'auto',
+        steps: ['approve', 'swap', 'mint'],
+      },
+      BUILD_EPOCH,
+    );
+    expect(reviewed.fees.networkUsd).toEqual(
+      value === null
+        ? { status: 'unavailable', reason: 'not-applicable' }
+        : { status: 'exact', value, observedAt: BUILD_EPOCH },
+    );
+  });
+
   const confirm = (id: string, body: object) =>
     runtime.request(`/v1/operations/${id}/confirm`, { method: 'POST', body }, BUILD_EPOCH);
 

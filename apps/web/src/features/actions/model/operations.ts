@@ -23,6 +23,8 @@ export type Tracked = {
   onConfirmed?: () => void;
   /** Set once the toast and the callback for its outcome ran, so they run once whatever is read after. */
   told: boolean;
+  /** A linked wallet already broadcast this hash; retry only its API submission, never signing it again. */
+  submission?: { index: number; txHash: string };
 };
 
 /** The most operations watched at once; the oldest that is told is let go first. */
@@ -42,6 +44,19 @@ export const operations = {
     return () => listeners.delete(listener);
   },
   list: () => snapshot,
+  pending: (id: string, index: number, txHash: string) => {
+    const item = tracked.get(id);
+    if (!item) return;
+    tracked.set(id, { ...item, submission: { index, txHash } });
+    changed();
+  },
+  submitted: (id: string, index: number) => {
+    const item = tracked.get(id);
+    if (item?.submission?.index !== index) return;
+    const { submission: _submission, ...rest } = item;
+    tracked.set(id, rest);
+    changed();
+  },
   add: (entry: Omit<Tracked, 'told'>) => {
     tracked.set(entry.id, { ...entry, told: false });
     if (tracked.size > MOST)

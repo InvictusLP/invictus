@@ -1,6 +1,6 @@
 'use client';
 
-import type { OperationReview } from '@invictus/contracts';
+import type { Operation, OperationRequest, OperationReview } from '@invictus/contracts';
 import { Check, ChevronDown, LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, errorCase } from '@/api';
@@ -21,7 +21,6 @@ import { PanelLabel } from '@/components/ui/panel';
 import { RadioList } from '@/components/ui/radio-list';
 import { StatusPill } from '@/components/ui/status-pill';
 import { notices } from '@/components/ui/toast';
-import type { Operation, OperationRequest } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { usePreferences } from '@/providers/preferences';
 import {
