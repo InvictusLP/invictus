@@ -2,14 +2,13 @@
 
 import { Eye, EyeOff } from 'lucide-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ViewState } from '@/features/portfolio';
 import { PageBody, SubBar } from '@/features/shell';
 import { useRememberTab } from '@/hooks';
-import type { RewardClaim, Rewards } from '@/internal/schemas/private';
+import type { Rewards } from '@/internal/schemas/private';
 import { routes } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { useRewards } from '../hooks/use-rewards';
@@ -36,11 +35,7 @@ export function RewardsView() {
   useRememberTab(routes.rewards, view);
   const { density, hideBalances, set } = usePreferences();
   const query = useRewards(view !== 'leaderboard');
-  // A claim made on this page, shown at once: the prototype has no API to write it to.
-  const [made, setMade] = useState<RewardClaim[]>([]);
-  const data: Rewards | undefined =
-    query.data && made.length > 0 ? { ...query.data, claimable: { cashbackUsd: '0', referralUsd: '0' } } : query.data;
-  const onClaimed = (claim: RewardClaim) => setMade((before) => [claim, ...before]);
+  const data: Rewards | undefined = query.data;
   return (
     <Tabs value={view} onValueChange={(next) => setView(next as View)} asChild>
       <main data-density={density} className="responsive-discover flex min-h-0 flex-1 flex-col">
@@ -82,15 +77,7 @@ export function RewardsView() {
                   isEmpty={() => false}
                   empty={null}
                 >
-                  {() =>
-                    data ? (
-                      view === 'benefits' ? (
-                        <BenefitsTab data={data} />
-                      ) : (
-                        <ProfileTab data={data} onClaimed={onClaimed} />
-                      )
-                    ) : null
-                  }
+                  {() => (data ? view === 'benefits' ? <BenefitsTab data={data} /> : <ProfileTab data={data} /> : null)}
                 </ViewState>
               )}
             </TabsContent>

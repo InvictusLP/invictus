@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/ui/pill';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useCopied } from '@/hooks/use-copied';
-import type { RewardClaim, Rewards } from '@/internal/schemas/private';
+import type { Rewards } from '@/internal/schemas/private';
 import { copyText } from '@/lib/copy';
 import { formatDay } from '@/lib/format';
 import { feeText, multiplierText, percentText, roman, tierOf } from '../model/labels';
@@ -79,14 +79,13 @@ function TierCard({ data }: { data: Rewards }) {
 
 type ProfileTabProps = {
   data: Rewards;
-  onClaimed: (claim: RewardClaim) => void;
 };
 
 /**
  * Profile, after the reference screen the owner gave (2026-10-15): the user centred with their standing, then "Claim"
  * with the tier, the claim and the quests as three cards, then "Activity" with the people referred.
  */
-export function ProfileTab({ data, onClaimed }: ProfileTabProps) {
+export function ProfileTab({ data }: ProfileTabProps) {
   const { code, link, changeableAt } = data.referral;
   return (
     <div className="flex flex-col gap-9">
@@ -104,7 +103,7 @@ export function ProfileTab({ data, onClaimed }: ProfileTabProps) {
         <SectionTitle>Claim</SectionTitle>
         <div className="grid gap-4 lg:grid-cols-3">
           <TierCard data={data} />
-          <ClaimCard data={data} onClaimed={onClaimed} />
+          <ClaimCard data={data} />
           <Quests data={data} />
         </div>
       </section>

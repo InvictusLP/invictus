@@ -159,25 +159,6 @@ export const referredPageSchema = /* @__PURE__ */ z.object({
   nextCursor: cursor.nullable(),
 });
 
-/**
- * A claim. It does not make the app pay (decision D51): it is a payout record that a maintainer pays from the
- * treasury; `paid` once the entered transaction is checked on the chain, `unknown` while it cannot be proven.
- */
-const claim = /* @__PURE__ */ z.object({
-  id: z.string().min(1).max(64),
-  at: unixSeconds,
-  amountUsd: decimal,
-  wallet: z.string().min(1).max(64),
-  state: z.enum(CLAIM_STATES),
-  txHash: z.string().min(1).max(128).nullable(),
-});
-
-/** `GET /v1/me/rewards/claims?cursor=`: a page of claims, newest first, by a cursor (asked at, id). */
-export const claimPageSchema = /* @__PURE__ */ z.object({
-  rows: z.array(claim).max(50),
-  nextCursor: cursor.nullable(),
-});
-
 /** A row of the leaderboard: a rank of the stored snapshot, the pseudonymous id, and the points by where they came. */
 const leaderboardRow = /* @__PURE__ */ z.object({
   rank: z.number().int().positive(),
@@ -208,7 +189,11 @@ export type Rewards = z.infer<typeof rewardsSchema>;
 export type RewardTier = Rewards['tiers'][number];
 export type RewardQuest = Rewards['quests'][number];
 export type ReferredPage = z.infer<typeof referredPageSchema>;
-export type ClaimPage = z.infer<typeof claimPageSchema>;
-export type RewardClaim = ClaimPage['rows'][number];
 export type LeaderboardPage = z.infer<typeof leaderboardPageSchema>;
 export type ReferralCodeRequest = z.infer<typeof referralCodeRequestSchema>;
+
+// A claim and its page are the contract's (`@invictus/contracts`).
+export { type Claim as RewardClaim, claimPageSchema } from '@invictus/contracts';
+
+import type { claimPageSchema as contractClaimPage } from '@invictus/contracts';
+export type ClaimPage = z.infer<typeof contractClaimPage>;
