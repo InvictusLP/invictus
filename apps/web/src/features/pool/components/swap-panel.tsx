@@ -105,8 +105,9 @@ export function SwapPanel({
   const [receivePick, setReceivePick] = useState<SwapToken | null>(draft?.receive ?? null);
   const [amount, setAmount] = useState(draft?.amount ?? '');
   const [picking, setPicking] = useState<'pay' | 'receive' | null>(null);
-  // The addresses of the tokens off the list the user confirmed in the picker, lowercase; kept for this panel only.
-  const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(new Set());
+  // Confirmations stay in this panel, grouped by chain with lowercase token addresses.
+  const [confirmed, setConfirmed] = useState<Partial<Record<string, ReadonlySet<string>>>>({});
+  const confirmedOnChain = confirmed[chain] ?? new Set<string>();
   const [review, setReview] = useState<ActionSpec | null>(null);
   useEffect(() => {
     onDraftChange?.({ pay: payPick, receive: receivePick, amount });
@@ -126,7 +127,13 @@ export function SwapPanel({
   const receiveHeld = balances.of(receive.symbol);
   /** A token chosen for one side; the token of the other side takes this one's place, so the two never match. */
   const choose = (side: 'pay' | 'receive', token: SwapToken, unverified = false) => {
-    if (unverified && token.address) setConfirmed(new Set([...confirmed, token.address.toLowerCase()]));
+    if (unverified && token.address) {
+      const address = token.address.toLowerCase();
+      setConfirmed((previous) => ({
+        ...previous,
+        [chain]: new Set([...(previous[chain] ?? []), address]),
+      }));
+    }
     const other = side === 'pay' ? receive : pay;
     const current = side === 'pay' ? pay : receive;
     if (sameToken(token, other)) {
@@ -162,7 +169,7 @@ export function SwapPanel({
   const shown = sendable ? quote.data : undefined;
   const shownImpact = shown ? shownNumber(shown.priceImpactPercent) : null;
   const acknowledgement = current
-    ? acknowledgementOf(current, { pays: pay, receives: receive }, confirmed)
+    ? acknowledgementOf(current, { pays: pay, receives: receive }, confirmedOnChain)
     : { addresses: [], missing: null };
   const blocked = current
     ? acknowledgement.missing
@@ -190,7 +197,7 @@ export function SwapPanel({
     // What is sent is what was quoted: the same two tokens, amount in base units, slippage and speed.
     const wallet = balances.walletId;
     // A token off the list is named only when the user confirmed it; one not confirmed stops the swap.
-    const acknowledged = acknowledgementOf(fresh, { pays: pay, receives: receive }, confirmed);
+    const acknowledged = acknowledgementOf(fresh, { pays: pay, receives: receive }, confirmedOnChain);
     const request: OperationRequest | null = wallet
       ? {
           kind: 'swap',
