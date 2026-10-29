@@ -22,15 +22,16 @@ export const tokenAmountText = (amount: Pick<TokenAmount, 'units' | 'token'>): s
   tokensText(amount.units, amount.token);
 
 /**
- * What the user typed, as base units at the token's decimals: places past them are cut, so the amount sent is never
- * more than the one typed. An empty field is `0`; anything that is not digits with one point is null.
+ * What the user typed, as base units at the token's decimals: excess fractional digits are rejected.
+ * An empty field is `0`; anything that is not digits with one point is null.
  */
 export const typedUnits = (text: string, decimals: number): string | null => {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(text.trim());
   if (text.trim() === '') return '0';
   if (!match) return null;
   const whole = match[1] ?? '0';
-  const fraction = (match[2] ?? '').slice(0, decimals);
+  const fraction = match[2] ?? '';
+  if (fraction.length > decimals) return null;
   try {
     return toUnits(parseAmount(fraction ? `${whole}.${fraction}` : whole, decimals));
   } catch {

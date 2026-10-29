@@ -3,48 +3,30 @@
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useCallback } from 'react';
-import { useSendOperation } from '@/features/actions';
 import type { PoolSummary } from '@/internal/schemas/public';
-import { formatUsdWhole } from '@/lib/format';
-import { poolRoute, zapRoute } from '@/lib/routes';
+import { zapRoute } from '@/lib/routes';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
-import { poolSubject } from '../model/listed';
 
-type ZapPool = Pick<PoolSummary, 'identity' | 'base' | 'quote'>;
+type ZapPool = Pick<PoolSummary, 'identity'>;
 
-/** A list zap submits the selected amount once; its global operation watcher owns progress across navigation. */
+/**
+ * A list's zap opens the pool's workstation with the user's zap amount filled in, in a new tab when the user asked
+ * for that. Nothing is sent from the list: a zap goes in its tokens' base units at a quote of the pool (ADR-0189),
+ * which only the workstation asks for and shows.
+ */
 export function useQuickZap() {
   const { zapUsd, zapAfter } = usePreferences();
   const auth = useAuth();
   const router = useRouter();
-  const send = useSendOperation();
   return useCallback(
     (pool: ZapPool) => {
       if (auth.status === 'signed-out') return auth.signIn();
       if (auth.status !== 'signed-in') return;
-      const pair = `${pool.base.symbol} / ${pool.quote.symbol}`;
-      const open = (href: Route, always: boolean) => {
-        if (zapAfter === 'new-tab') {
-          window.open(href, '_blank', 'noopener');
-          return;
-        }
-        if (zapAfter === 'nothing' && !always) return;
-        router.push(href);
-      };
-      // Without an amount, the workstation lets the user choose one before starting anything.
-      if (zapUsd <= 0) return open(zapRoute(pool.identity, zapUsd), true);
-      const amount = formatUsdWhole(zapUsd);
-      void send({
-        kind: 'zap',
-        subjects: [poolSubject(pool.identity)],
-        chain: pool.identity.chain,
-        summary: `Zap ${amount} into ${pair}`,
-        progress: `Zapping ${amount} into ${pair}`,
-        done: `Zapped ${amount} into ${pair}`,
-      });
-      open(poolRoute(pool.identity), false);
+      const href: Route = zapRoute(pool.identity, zapUsd);
+      if (zapAfter === 'new-tab') window.open(href, '_blank', 'noopener');
+      else router.push(href);
     },
-    [zapUsd, zapAfter, auth, router, send],
+    [zapUsd, zapAfter, auth, router],
   );
 }

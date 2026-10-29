@@ -21,9 +21,12 @@ describe('typedUnits', () => {
     expect(typedUnits('', 18)).toBe('0');
   });
 
-  it('cuts places past the decimals, so it never sends more than was typed', () => {
-    expect(typedUnits('1.1234567', 6)).toBe('1123456');
-    expect(typedUnits('0.9', 0)).toBe('0');
+  it('rejects excess precision, including trailing zeroes and tokens with no decimals', () => {
+    expect(typedUnits('1.1234567', 6)).toBeNull();
+    expect(typedUnits('1.0000000', 6)).toBeNull();
+    expect(typedUnits('0.9', 0)).toBeNull();
+    expect(typedUnits('1.000001', 6)).toBe('1000001');
+    expect(typedUnits('1', 0)).toBe('1');
   });
 
   it('refuses anything that is not digits with one point', () => {

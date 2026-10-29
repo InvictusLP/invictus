@@ -1,13 +1,13 @@
-import type { Measured } from '@invictus/contracts';
+import { type Measured, zapQuoteQuerySchema } from '@invictus/contracts';
 import type { ActionSpec } from '@/features/actions';
-import type { PoolDetail, PoolPathIdentity, ZapQuote } from '@/internal/schemas/public';
+import type { OperationRequest } from '@/internal/schemas/private';
+import type { PoolDetail, ZapQuote } from '@/internal/schemas/public';
 import { formatPrice } from '@/lib/format';
 import { isExact, shownValue } from '@/lib/measured';
 import type { Preferences } from '@/lib/preference-values';
 import { tokenAmountText, tokensText } from '@/lib/units';
 import { cents } from '../components/quote-view.tsx';
 import { type PriceRange, priceText } from './deposit.ts';
-import { poolSubject } from './listed.ts';
 import { sumOf } from './prices.ts';
 
 /**
@@ -34,8 +34,40 @@ export const depositBlocked = (quote: ZapQuote, preferences: Preferences): strin
   return quote.swap ? impactBlocked(quote.swap.priceImpactPercent, preferences.priceImpactPercent) : null;
 };
 
+/**
+ * The deposit as the contract takes it, from the query its quote was asked with: the same amounts in base units, range,
+ * shape, slippage and speed, so what is sent is what was quoted. Null when that query does not read as a deposit.
+ */
+export const depositRequest = (
+  pool: PoolDetail['pool'],
+  wallet: string,
+  asked: Record<string, string>,
+  zapping: boolean,
+): OperationRequest | null => {
+  const parsed = zapQuoteQuerySchema.safeParse(asked);
+  if (!parsed.success) return null;
+  const query = parsed.data;
+  if (query.range === 'custom' && (query.low === undefined || query.high === undefined)) return null;
+  const common = {
+    pool: pool.identity,
+    wallet,
+    amountBase: query.amountBase,
+    amountQuote: query.amountQuote,
+    range:
+      query.range === 'custom' && query.low !== undefined && query.high !== undefined
+        ? { mode: 'custom' as const, low: query.low, high: query.high }
+        : { mode: 'full' as const },
+    strategy: query.strategy,
+    ...(query.weights === undefined ? {} : { weights: query.weights }),
+    slippage: query.slippage,
+    speed: query.speed,
+  };
+  return zapping
+    ? { kind: 'zap', ...common, fund: query.fund, balance: query.balance === 'on' }
+    : { kind: 'create-position', ...common };
+};
+
 export function depositPreview(
-  identity: PoolPathIdentity,
   pool: PoolDetail['pool'],
   current: ZapQuote,
   priceRange: PriceRange | null,
@@ -43,9 +75,10 @@ export function depositPreview(
   total: string,
   /** Paid with one coin swapped into the two tokens: the operation is a zap, and shows in the pool's zap history. */
   zapping: boolean,
+  /** What is sent: `depositRequest` of the quote's query, or null when there is no wallet or no such request. */
+  request: OperationRequest | null,
 ): ActionSpec {
   const pair = `${pool.base.symbol} / ${pool.quote.symbol}`;
-  const chain = pool.identity.chain;
   const { deposit, fees, swap } = current;
   const opening = sumOf([shownValue(fees.networkUsd), shownValue(fees.platformOpenUsd)]);
   const saved = swap ? shownValue(swap.savedUsd) : null;
@@ -84,11 +117,11 @@ export function depositPreview(
         value: opening === null ? 'Unknown' : cents(opening),
       },
     ],
-    blocked: () => depositBlocked(current, preferences),
+    blocked: () =>
+      request === null ? 'There is no wallet of this chain to deposit from' : depositBlocked(current, preferences),
     commit: () => `Add ${total}`,
-    summary: () => (zapping ? `Zap ${total} into ${pair}` : `Add ${total} to ${pair}`),
     progress: () => (zapping ? `Zapping ${total} into ${pair}` : `Creating a position in ${pair}`),
     done: () => (zapping ? `Zapped ${total} into ${pair}` : `Created a position of ${total} in ${pair}`),
-    operation: () => ({ kind: zapping ? 'zap' : 'create-position', subjects: [poolSubject(identity)], chain }),
+    operation: () => request ?? [],
   };
 }

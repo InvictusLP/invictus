@@ -116,3 +116,11 @@ export const settled = (status: Operation['status'] | undefined) =>
   status === 'dropped' ||
   status === 'expired' ||
   status === 'abandoned';
+
+/** An action stays busy until every accepted operation settles; success requires all of them to succeed. */
+export const batchPhaseOf = (statuses: readonly (Operation['status'] | undefined)[], failedToStart = false) => {
+  const phases = [...statuses.map(phaseOf), ...(failedToStart ? ['Failed'] : [])];
+  for (const phase of ['Sending', 'Confirming', 'Failed', 'Dropped', 'Not sent'] as const)
+    if (phases.includes(phase)) return phase;
+  return 'Confirmed';
+};

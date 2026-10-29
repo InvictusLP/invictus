@@ -1,19 +1,20 @@
 // `POST /v1/operations`, `GET /v1/operations` and `GET /v1/operations/{id}`: what the backend says of an operation the
 // user confirmed, in the contract's shape. A sample: nothing is sent, and its status is a pure function of the time
 // since it was accepted and the scenario, so a test reads the same answer twice. The client shows only what this
-// says; it never finishes an operation by itself. INTERIM: the POST takes the web's draft request
-// (`draftOperationRequestSchema`) until the web sends the contract's request with its review and signing.
+// says; it never finishes an operation by itself. The POST takes the contract's request of each kind; INTERIM: the
+// mock then goes on as if the user confirmed and signed it, until the web shows the review and signs (web/13).
 import {
-  type DraftOperationRequest,
-  draftOperationRequestSchema,
   isFinal,
   type Operation,
+  type OperationRequest,
   type OperationStep,
   operationListQuerySchema,
   operationPageSchema,
+  operationRequestSchema,
   operationSchema,
   type Subject,
   subjectKey,
+  subjectsOf,
 } from '@/internal/schemas/private';
 import { fixed, quoteUsd, usdPriceAt } from '../data/pool-market.ts';
 import type { PoolDefinition } from '../data/pools.ts';
@@ -52,7 +53,7 @@ const STEPS: Partial<Record<Operation['kind'], readonly OperationStep[]>> = {
   rebalance: ['withdraw', 'swap', 'mint'],
   'limit-order': ['approve', 'order'],
 };
-const stepsOf = (request: Pick<DraftOperationRequest, 'kind' | 'chain'>): readonly OperationStep[] =>
+const stepsOf = (request: Pick<Accepted, 'kind' | 'chain'>): readonly OperationStep[] =>
   request.chain?.startsWith('eip155:') ? (STEPS[request.kind] ?? []) : [];
 /** In words, for a failure that names its step. */
 const STEP_WORD: Record<OperationStep, string> = {
@@ -68,7 +69,79 @@ const STEP_WORD: Record<OperationStep, string> = {
   revoke: 'revocation',
 };
 
-type Entry = { request: DraftOperationRequest; id: string; at: number; key: string };
+/** What the mock keeps of a request it accepted: what an operation of it says, read once from the request. */
+type Accepted = {
+  kind: Operation['kind'];
+  subjects: Subject[];
+  chain: string | null;
+  wallet: string | null;
+  summary: string;
+  order?: { side: 'buy' | 'sell'; atUsd: string; inputBasis: 'price' | 'market-cap' };
+};
+type Entry = { request: Accepted; id: string; at: number; key: string };
+type Held = readonly { id: string; pool: PoolDefinition }[];
+
+const KIND_WORD: Record<Operation['kind'], string> = {
+  zap: 'Zap into',
+  'create-position': 'Create a position in',
+  add: 'Add to',
+  remove: 'Remove from',
+  close: 'Close',
+  'claim-fees': 'Claim fees of',
+  rebalance: 'Rebalance',
+  swap: 'Swap in',
+  'limit-order': 'Limit order in',
+  'cancel-order': 'Cancel an order',
+  'create-pool': 'Create a pool',
+  send: 'Send',
+  transfer: 'Transfer',
+  distribute: 'Distribute',
+  consolidate: 'Consolidate',
+  bridge: 'Bridge',
+  revoke: 'Revoke an approval',
+};
+
+/**
+ * What an operation of a request says, as the server composes it: its chain from the request or from the positions
+ * it acts on, its wallet, a summary in words, and a limit order's side and price.
+ */
+const acceptedOf = (request: OperationRequest, market: readonly PoolDefinition[], held: Held): Accepted => {
+  const pairOf = (pool: PoolDefinition) => `${pool.base.symbol} / ${pool.quote.symbol}`;
+  const byKey = (identity: { chain: string; poolKey: { value: string } }) =>
+    market.find(
+      (pool) => pool.identity.chain === identity.chain && pool.identity.poolKey.value === identity.poolKey.value,
+    );
+  const positions = subjectsOf(request).flatMap((subject) =>
+    subject.type === 'position' ? held.filter((position) => position.id === subject.id) : [],
+  );
+  const chains = new Set(positions.map((position) => position.pool.identity.chain));
+  const onPool = 'pool' in request && 'poolKey' in request.pool ? byKey(request.pool) : undefined;
+  const chain =
+    'pool' in request
+      ? request.pool.chain
+      : 'chain' in request
+        ? request.chain
+        : 'fromChain' in request
+          ? request.fromChain
+          : chains.size === 1
+            ? ([...chains][0] ?? null)
+            : null;
+  const subject = onPool
+    ? ` ${pairOf(onPool)}`
+    : positions[0] && positions.length === 1
+      ? ` ${pairOf(positions[0].pool)}`
+      : '';
+  return {
+    kind: request.kind,
+    subjects: subjectsOf(request),
+    chain,
+    wallet: 'wallet' in request ? request.wallet : 'fromWallet' in request ? request.fromWallet : null,
+    summary: `${KIND_WORD[request.kind]}${subject}`.slice(0, 200),
+    ...(request.kind === 'limit-order'
+      ? { order: { side: request.side, atUsd: request.target.atUsd, inputBasis: request.inputBasis } }
+      : {}),
+  };
+};
 const accepted = new Map<string, Entry>();
 const byKey = new Map<string, string>();
 
@@ -102,7 +175,7 @@ const baseOf = (entry: Entry, now: number, state: Order['state'] = 'resting') =>
     kind: request.kind,
     subjects: request.subjects,
     chain: request.chain,
-    wallet: null,
+    wallet: request.wallet,
     review: null,
     awaiting: null,
     summary: request.summary,
@@ -257,6 +330,8 @@ const withCancel = (operation: Draft, now: number, scenario: Scenario): Draft =>
  * twice changes nothing twice. A key is required, as on every route that changes something.
  */
 export const submitOperation = (
+  market: readonly PoolDefinition[],
+  held: () => Held,
   body: unknown,
   key: string | undefined,
   scenario: Scenario,
@@ -268,13 +343,25 @@ export const submitOperation = (
   const known = byKey.get(key);
   const repeat = known ? accepted.get(known) : undefined;
   if (repeat) return { status: 200, body: operationSchema.parse(statusOf(repeat, now, scenario)) };
-  const parsed = draftOperationRequestSchema.safeParse(body);
-  if (!parsed.success) return error(400, 'bad_request', 'An operation is a kind, its subjects, a chain and a summary.');
-  // A limit order carries its side and price, and only a limit order does (contract: `order`).
-  if ((parsed.data.kind === 'limit-order') !== (parsed.data.order !== undefined))
-    return error(400, 'bad_request', 'A limit order names its side and price; no other operation does.');
+  const parsed = operationRequestSchema.safeParse(body);
+  if (!parsed.success) return error(400, 'bad_request', 'The operation is not one the API takes.');
+  const positions = held();
+  for (const subject of subjectsOf(parsed.data)) {
+    if (subject.type === 'position' && !positions.some((position) => position.id === subject.id))
+      return error(404, 'not_found', 'No position of this account has that id.');
+    if (subject.type === 'operation' && accepted.get(subject.id)?.request.kind !== 'limit-order')
+      return error(404, 'not_found', 'No limit order of this account has that id.');
+  }
+  const request = acceptedOf(parsed.data, market, positions);
+  if (parsed.data.kind === 'cancel-order') {
+    const order = accepted.get(parsed.data.operationId);
+    if (order) {
+      request.chain = order.request.chain;
+      request.wallet = order.request.wallet;
+    }
+  }
   const id = `op-${hash(key, '0123456789abcdefghijklmnopqrstuvwxyz', 20)}`;
-  const entry = { request: parsed.data, id, at: now, key };
+  const entry = { request, id, at: now, key };
   accepted.set(id, entry);
   byKey.set(key, id);
   if (accepted.size > KEPT) {

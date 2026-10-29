@@ -1,19 +1,11 @@
 // A pool by its identity: the path of its API, the topic of its live state, and its row in a list the tab already read.
 import type { Subject } from '@/internal/schemas/private';
 import type { PoolPage, PoolSummary } from '@/internal/schemas/public';
+import { poolPartsOf as partsOf, poolKeyOf } from '@/lib/pool-key';
+
+export { poolKeyOf };
 
 type Identity = PoolSummary['identity'];
-
-const partsOf = (identity: Identity) => [
-  identity.chain,
-  identity.protocol,
-  identity.variant,
-  identity.deployment,
-  identity.poolKey.value,
-];
-
-/** One key per pool, for the query cache: the five parts of its link. */
-export const poolKeyOf = (identity: Identity) => partsOf(identity).join('/');
 /** The pool as an operation's subject. */
 export const poolSubject = (identity: Identity): Subject => ({ type: 'pool', id: poolKeyOf(identity) });
 /** The path of the pool under `/v1/pools`. */

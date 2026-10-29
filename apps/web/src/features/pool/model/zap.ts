@@ -1,7 +1,6 @@
 // What the trade panel of the workstation sends for a deposit quote, and the rules it checks before it asks: the two
 // amounts, what pays for them, the range by the kind of pool, and the bins one position may hold.
 import { BIN_WARNING, type DepositFund, type Depth, ZAP_LIMIT_USD, type ZapStrategy } from '@/internal/schemas/public';
-import type { Preferences } from '@/lib/preference-values';
 import { typedUnits } from '@/lib/units';
 
 export type Grid = Depth['grid'];
@@ -29,10 +28,6 @@ export const STRATEGY_HINT: Record<ZapStrategy, string> = {
   'bid-ask': 'Most at the ends, to catch a swing',
   custom: 'Your own shape, bin by bin',
 };
-
-/** The speed a zap is sent at, from the user's setting. */
-export const speedOf = (priority: Preferences['priority']) =>
-  priority === 'standard' ? 'standard' : priority === 'priority' ? 'fast' : 'turbo';
 
 /** The stable coin a zap may pay with ("Pay with"), by CAIP-2 id: USDC, or USDG on Robinhood Chain. */
 export const STABLE_SYMBOL: Record<string, string> = {
