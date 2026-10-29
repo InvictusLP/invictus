@@ -35,6 +35,7 @@ import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
 import { formatApr, formatUsd, shortAddress } from '@/lib/format';
 import type { Money } from '@/lib/fx';
+import { logoSrc } from '@/lib/logos';
 import { hasValue, shownNumber } from '@/lib/measured';
 import { typedUnits } from '@/lib/units';
 import { usePreferences } from '@/providers/preferences';
@@ -129,7 +130,7 @@ export const moveSpec = (
     options: wallet.holdings.map((item, index) => ({
       value: String(index),
       symbol: item.token.symbol,
-      logo: item.token.logoUrl,
+      logo: logoSrc(item.token.logo),
       chain: item.token.chain,
       amount: amountText(holdingText(item, 'available')),
       usd: hasValue(item.valueUsd) ? formatUsd(item.valueUsd.value, money) : null,
