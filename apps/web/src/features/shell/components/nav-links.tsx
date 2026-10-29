@@ -6,7 +6,7 @@ import { useStoredTab } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { isActive, NAV_ITEMS, type NavItem } from '../model/nav';
 
-/** Where a menu item goes: its page, at the subnav tab last chosen there (owner, 2026-10-24). */
+/** Where a menu item goes: its page, at the subnav tab last chosen there. */
 function useHref(item: NavItem) {
   const tab = useStoredTab(item.href);
   return item.tab && tab ? { pathname: item.href, query: { [item.tab]: tab } } : item.href;
@@ -59,7 +59,7 @@ function NavLink({
         mobile ? 'px-3.5 text-body' : 'px-2 text-meta lg:px-3.5 lg:text-body',
         // The see-through face of the first navigation, laid on the bar's black (`nav-face`, globals.css).
         active ? 'nav-face text-white' : 'text-fg-dim hover:nav-face-soft hover:text-white',
-        // A tile of the drawer: its icon above its name, the whole of it to press (owner, 2026-10-24).
+        // A tile of the drawer: its icon above its name, the whole of it to press.
         mobile && 'h-auto min-h-20 flex-col items-start justify-between gap-3 p-3.5 inset-ring inset-ring-line-soft',
       )}
     >

@@ -25,9 +25,9 @@ const SettingsDialog = dynamic(() => import('./settings-dialog').then((module) =
 
 /**
  * The account at the right end of the top bar. Before sign-in it is "Sign in", red like "Launch App" on the landing
- * site (owner, 2026-10-15), which opens the vendor's dialog: web3 wallets, Telegram, the OAuth providers and email
+ * site, which opens the vendor's dialog: web3 wallets, Telegram, the OAuth providers and email
  * (without the vendor in the build, the demo account). Signed in it is the user's picture, which opens their menu:
- * Profile, Security, Wallets, Rewards, Settings and Sign out. No address to copy (owner, 2026-10-15).
+ * Profile, Security, Wallets, Rewards, Settings and Sign out. No address to copy.
  */
 export function AccountMenu({ onSignIn }: { onSignIn?: (signIn: () => void) => void }) {
   const auth = useAuth();

@@ -40,7 +40,7 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
  * Portfolio: four views of one account, after the earlier terminal. The view, the period and what a view is
  * grouped by live in the URL, so a link carries them. Each view is one request, and only the view on screen is
  * asked for. The sub bar ends in hide balances on every view, so it never moves; Share, which shares what the view
- * shows, stands before it on the views of a result, and not on Wallets (owner, 2026-10-15).
+ * shows, stands before it on the views of a result, and not on Wallets.
  */
 // The period is kept as well as linked (`useRememberedQuery`).
 const PERIOD = parseAsStringLiteral(PORTFOLIO_PERIODS);
@@ -84,9 +84,9 @@ export function PortfolioView() {
             {/* The period belongs to the two views that are of a period; the calendar has its month, a wallet has none. */}
             {tab === 'summary' || tab === 'performance' ? <PeriodMenu value={period} onChange={setPeriod} /> : null}
             {tab === 'wallets' ? null : <ShareCard content={card || null} />}
-            {/* The one chain whose wallets are managed, left of hide balances (owner, 2026-10-23). */}
+            {/* The one chain whose wallets are managed, left of hide balances. */}
             {tab === 'wallets' ? <WalletChainSwitch /> : null}
-            {/* Last, at the right edge, as on every other page (owner, 2026-10-15). */}
+            {/* Last, at the right edge, as on every other page. */}
             <Tooltip content={hideBalances ? 'Show balances' : 'Hide balances'}>
               <Button
                 variant="icon"
@@ -101,7 +101,7 @@ export function PortfolioView() {
           </div>
         </SubBar>
         <PageBody>
-          {/* Every view floats its parts as cards with room around them, as Rewards does (owner, 2026-10-15); the
+          {/* Every view floats its parts as cards with room around them, as Rewards does; the
             calendar and the wallets still fill the page. */}
           <div className="flex flex-1 shrink-0 flex-col gap-4 p-3 md:p-4 lg:p-5">
             <TabsContent value="summary" className="flex min-h-0 flex-1 flex-col">

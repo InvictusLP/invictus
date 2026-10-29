@@ -1,7 +1,7 @@
 /* The colour themes a user can choose in Settings, Display (DESIGN.md 7, Themes). A theme is a mark on the page,
    `data-theme` on `html`, and a block here that gives the tokens of `globals.css` other values for it.
 
-   The palettes (owner, 2026-10-23; the research is `invictus-research/2026-10-theme-palettes`): each is coloured
+   The palettes: each is coloured
    through, fresh and calm rather than black, and Rose and Gold are light: its panels are tinted and step up in layers, and its accent, the logo,
    the parts of a pool's two tokens, the range being chosen, the chart and the colours of up and down are its own. One
    script makes every block and holds it to WCAG 2.2 AA: text 4.5:1; controls, graphics and focus 3:1. */
@@ -14,7 +14,7 @@
   --color-on-accent: #ffffff;
 }
 
-/* Cobalt, after Axiom's electric blue (owner, 2026-10-24: near-black panels with a breath of the accent's hue, as Crimson, Slate and Ice, so it reads as
+/* Cobalt, after Axiom's electric blue (near-black panels with a breath of the accent's hue, as Crimson, Slate and Ice, so it reads as
    the terminal). */
 [data-theme="cobalt"] {
   --dot-boost: 1.7;
@@ -57,7 +57,7 @@
   --color-ink: #090c16;
 }
 
-/* Rose, light (owner, 2026-10-24: for the women who trade, after GMGN's pink theme): a blush page, white panels
+/* Rose, light (for the women who trade, after GMGN's pink theme): a blush page, white panels
    with rose hairlines, dark plum text and a rose accent. */
 [data-theme="rose"] {
   color-scheme: light;
@@ -112,7 +112,7 @@
   --color-white: #1b0c13;
 }
 
-/* Ice (owner, 2026-10-24: pale glacier blue, set apart from Cobalt's navy): near-black polar-night panels with only
+/* Ice (pale glacier blue, set apart from Cobalt's navy): near-black polar-night panels with only
    a breath of cold in them, and a light ice-blue accent. The text on the accent is dark. */
 [data-theme="ice"] {
   --dot-boost: 1.7;
@@ -155,7 +155,7 @@
   --color-ink: #0b1114;
 }
 
-/* Mint, after Krystal's teal (owner, 2026-10-24: near-black panels with a breath of the accent's hue, as Crimson, Slate and Ice, so it reads as
+/* Mint, after Krystal's teal (near-black panels with a breath of the accent's hue, as Crimson, Slate and Ice, so it reads as
    the terminal). The text on the accent is dark. */
 [data-theme="mint"] {
   --dot-boost: 1.7;
@@ -198,7 +198,7 @@
   --color-ink: #0a1513;
 }
 
-/* Lime, after Jupiter's lime (owner, 2026-10-24: near-black panels with a breath of the accent's hue, as Crimson, Slate and Ice, so it reads as
+/* Lime, after Jupiter's lime (near-black panels with a breath of the accent's hue, as Crimson, Slate and Ice, so it reads as
    the terminal). The text on the accent is dark. */
 [data-theme="lime"] {
   --dot-boost: 1.7;
@@ -241,7 +241,7 @@
   --color-ink: #0b140e;
 }
 
-/* Gold, light (owner, 2026-10-24: white and gold, after an expensive mansion): an ivory page, white panels with warm
+/* Gold, light (white and gold, after an expensive mansion): an ivory page, white panels with warm
    hairlines, dark umber text and an antique-gold accent. */
 [data-theme="gold"] {
   color-scheme: light;

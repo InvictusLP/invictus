@@ -1,6 +1,6 @@
 import { Skeleton } from '@/components/ui/skeleton';
 
-// The Trading section of the settings, as it opens: its groups and their settings (FR-092, owner 2026-10-23).
+// The Trading section of the settings, as it opens: its groups and their settings (FR-092).
 const SETTINGS = [
   { group: 'Swaps', names: ['Swap slippage', 'Max swap loss', 'Price impact limit'] },
   { group: 'Deposits and withdrawals', names: ['Slippage', 'Abort on tick drift'] },
@@ -12,7 +12,7 @@ export function ShellSkeleton({ account = false }: { account?: boolean }) {
         <span>Profile</span>
         <span className="text-fg-soft">Security</span>
       </div>
-      {/* The profile as it opens (owner, 2026-10-24): the card of who the user is, the figures to copy, the ways in. */}
+      {/* The profile as it opens: the card of who the user is, the figures to copy, the ways in. */}
       <div className="flex flex-col gap-5 p-5">
         <div className="flex items-center gap-4 rounded-panel bg-surface p-5 inset-ring inset-ring-line">
           <Skeleton circle className="size-17" />

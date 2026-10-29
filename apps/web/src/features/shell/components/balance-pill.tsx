@@ -69,9 +69,9 @@ const byChain = (data: WalletData) => {
 const wallets = `${routes.portfolio}?tab=wallets` as Route;
 
 /**
- * What the account holds in every wallet together, as a pill left of the account (owner, 2026-10-15), from the same
+ * What the account holds in every wallet together, as a pill left of the account, from the same
  * read as Wallets. Only with a session; a figure that could not be read says so, and is never shown as zero. A stale
- * one is marked. Pressed, it opens a menu of the balance by chain (owner, 2026-10-23), each opening Wallets on it.
+ * one is marked. Pressed, it opens a menu of the balance by chain, each opening Wallets on it.
  */
 export function BalancePill() {
   const auth = useAuth();
@@ -131,7 +131,7 @@ export function BalancePill() {
                 aria-label={`${name}: ${gas ? `${amount} for gas, ` : ''}${dollars(worth)} held`}
                 onSelect={() => router.push(chain ? (`${wallets}&network=${chain.id}` as Route) : wallets)}
               >
-                {/* The gas coin, marked with its chain unless the chain is drawn with that coin (owner, 2026-10-24). */}
+                {/* The gas coin, marked with its chain unless the chain is drawn with that coin. */}
                 <span className="relative flex shrink-0">
                   {gas ? (
                     <Logo name={gas.symbol} src={gas.logo} size={20} />

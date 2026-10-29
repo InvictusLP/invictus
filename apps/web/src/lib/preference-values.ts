@@ -8,7 +8,7 @@ import { DEFAULT_SOUNDS, isSoundChoice, SOUND_EVENTS, type SoundChoice, type Sou
 
 export const ZAP_MAX_USD = 1_000_000;
 /**
- * The ready slippages. `auto` (the default, owner 2026-10-22, ADR-0189) leaves it to the token's category: pegged 0.1%,
+ * The ready slippages. `auto` (the default) leaves it to the token's category: pegged 0.1%,
  * high and mid 0.5%, low and micro 1%, fresh 3%, raised by how far the token stepped in the last minute.
  */
 export const SLIPPAGE_PERCENTS = ['auto', '0.1', '0.5', '1'] as const;
@@ -17,7 +17,7 @@ export const DEADLINE_SECONDS = ['30', '60', '120', '300'] as const;
 export const EXIT_ASSETS = ['auto', 'native', 'stable'] as const;
 export const MAX_GAS_USD = ['1', '5', '20', 'off'] as const;
 export const PRICE_IMPACT_PERCENTS = ['1', '3', '5'] as const;
-/** The ready maximum swap losses (FR-092, ADR-0189; DRAFT, 0.5% until WP-26 sets the value). */
+/** The ready maximum swap losses (FR-092; DRAFT, 0.5% until WP-26 sets the value). */
 export const SWAP_LOSS_PERCENTS = ['0.1', '0.5', '1'] as const;
 /**
  * The colour themes, by neutral names. `crimson` is the terminal as DESIGN.md describes it; the others are palettes
@@ -25,11 +25,11 @@ export const SWAP_LOSS_PERCENTS = ['0.1', '0.5', '1'] as const;
  */
 export const THEMES = ['crimson', 'cobalt', 'ice', 'mint', 'lime', 'rose', 'gold', 'slate'] as const;
 const DENSITIES = ['comfortable', 'compact'] as const;
-/** The sizes of the zap button of a pool row (owner, 2026-10-15); `ultra` fills its column and shows its amount. */
+/** The sizes of the zap button of a pool row; `ultra` fills its column and shows its amount. */
 export const ZAP_SIZES = ['small', 'medium', 'large', 'ultra'] as const;
 export type ZapSize = (typeof ZAP_SIZES)[number];
 /**
- * What a zap from a list does once it is pressed (owner, 2026-10-15, "Click Zap Behavior"): stay on the list, open the
+ * What a zap from a list does once it is pressed ("Click Zap Behavior"): stay on the list, open the
  * pool's workstation, or open it in a new tab.
  */
 export const ZAP_AFTER = ['nothing', 'open', 'new-tab'] as const;
@@ -37,9 +37,9 @@ type ZapAfter = (typeof ZAP_AFTER)[number];
 export const CURRENCIES = ['usd', 'eur', 'idr'] as const;
 /** A ready range of a deposit: its two edges in percent from the price, as `zapRangeLow` and `zapRangeHigh`. */
 export type RangePreset = { low: string; high: string };
-/** How many ready ranges there are (owner, 2026-10-22: five, each one the user's to change). */
+/** How many ready ranges there are (five, each one the user's to change). */
 const RANGE_PRESET_COUNT = 5;
-/** The ready ranges before a user changes them, from the lowest reach to the highest (owner, 2026-10-15). */
+/** The ready ranges before a user changes them, from the lowest reach to the highest. */
 export const DEFAULT_RANGE_PRESETS: readonly RangePreset[] = [
   { low: '-50', high: '0' },
   { low: '-20', high: '0' },
@@ -66,9 +66,9 @@ export type Preferences = {
   hiddenPoolColumns: string[];
   /** The most a price may move against a deposit, a zap or a withdrawal before it is refused, in percent, or `auto` by the token. */
   slippagePercent: string;
-  /** The same for a swap (FR-092: its own slippage), in percent, or `auto` by the token's category (ADR-0189). */
+  /** The same for a swap (FR-092: its own slippage), in percent, or `auto` by the token's category. */
   swapSlippagePercent: string;
-  /** The most a swap may pay below the best route when that route fails and the next ones are tried (ADR-0189). */
+  /** The most a swap may pay below the best route when that route fails and the next ones are tried. */
   maxSwapLossPercent: string;
   /** Whether a deposit is called off when the pool's price leaves the tick it was quoted at before it lands (FR-092). */
   abortOnTickDrift: boolean;
@@ -93,7 +93,7 @@ export type Preferences = {
   mevProtection: boolean;
   /** Whether a zap swaps the deposit to the ratio the pool needs before it adds liquidity. */
   zapAutoBalance: boolean;
-  /** Whether a zap is held for a moment before it goes (on), or goes on one press (off, owner 2026-10-15). */
+  /** Whether a zap is held for a moment before it goes (on), or goes on one press (off). */
   zapHold: boolean;
   /** What a zap from a list does once it is pressed. */
   zapAfter: ZapAfter;
@@ -112,7 +112,7 @@ export type Preferences = {
   alertTransactions: boolean;
   /** Whether an alert makes a sound. */
   alertSound: boolean;
-  /** The sound of each kind of event, or `off` (owner, 2026-10-23: one choice per notification). */
+  /** The sound of each kind of event, or `off` (one choice per notification). */
   alertSounds: Record<SoundEvent, SoundChoice>;
   /** How the terminal looks and reads. */
   theme: (typeof THEMES)[number];

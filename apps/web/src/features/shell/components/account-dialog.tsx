@@ -24,7 +24,7 @@ import { AccountAvatar } from './account-avatar';
 
 export type AccountView = 'profile' | 'security';
 
-/** The two ways to sign in (owner, 2026-10-24: Google or Telegram only), each with its own mark. */
+/** The two ways to sign in (Google or Telegram only), each with its own mark. */
 const PROVIDER: Record<Linkable, { label: string; logo: string; about: string }> = {
   google: { label: 'Google', logo: '/images/auth/google.svg', about: 'Your Google account' },
   telegram: { label: 'Telegram', logo: '/images/auth/telegram.svg', about: 'Your Telegram account' },
@@ -86,7 +86,7 @@ function Heading({ title, about }: { title: string; about: string }) {
 }
 
 /**
- * The username, the user's name across Invictus (owner, 2026-10-24), changed from the profile and not from Settings:
+ * The username, the user's name across Invictus, changed from the profile and not from Settings:
  * unique whatever the case and first come, first served (`packages/schemas/src/private/handles.ts`). The box says
  * while typing whether the name is free; the claim's own answer is what counts, so a name taken in the meantime is
  * refused there and said so under the box. A username can be changed again 30 days after it was last set.
@@ -156,7 +156,7 @@ function UsernameField() {
 }
 
 /**
- * The account of the signed-in user, in the look of the settings (owner, 2026-10-15): Profile, who they are and the
+ * The account of the signed-in user, in the look of the settings: Profile, who they are and the
  * ways they sign in; Security, those ways with one to remove or add. At least one way always stays, so the account can
  * be reached. Locking and revoking a session, and the signer permission, come with the session service (WP-29) and
  * the signer (WP-22), both under a safety review.
@@ -196,7 +196,7 @@ export function AccountDialog({
 }
 
 /**
- * Shared account body: desktop dialog or a view inside the mobile navigation drawer (owner, 2026-10-24: fresher).
+ * Shared account body: desktop dialog or a view inside the mobile navigation drawer (fresher).
  * Profile is who the user is: a card with the picture ringed in the accent, the name, and the way they signed in with
  * its mark; then the username, which is changed here; then the figures to copy; then their ways to sign in as marks. Security lists those ways as cards with one
  * to remove, then offers Google and Telegram as two tiles to add, then what comes with the session service.

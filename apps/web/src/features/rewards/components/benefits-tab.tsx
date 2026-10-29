@@ -14,7 +14,7 @@ const isZero = (text: string) => /^0(\.0+)?$/.test(text);
 const volume = (text: string) => (isZero(text) ? '$0' : (formatUsdWhole(Number(text)) ?? '—'));
 const dayOf = (seconds: number) => formatDay(new Date(seconds * 1000).toISOString().slice(0, 10)) ?? '—';
 
-/** Every tier as a row: what reaches it and the three things it sets, the user's own marked (ADR-0188). */
+/** Every tier as a row: what reaches it and the three things it sets, the user's own marked. */
 function Tiers({ data }: { data: Rewards }) {
   return (
     <Card title="Tiers" aside={<span className="num text-fg-dim text-meta">{data.tiers.length}</span>}>
@@ -73,7 +73,7 @@ function Tiers({ data }: { data: Rewards }) {
 }
 
 /**
- * What the user pays (ADR-0186, ADR-0188), as a comparison first: a swap made on Invictus pays the swap fee of its
+ * What the user pays, as a comparison first: a swap made on Invictus pays the swap fee of its
  * token's category and no platform fee; a zap pays the platform fee only, never a swap fee for the swap inside it. Then
  * the swap fee of each category at the user's tier, the base rate beside it when the tier takes a part off, and the
  * platform fee with the referred user's discount while it lasts.
@@ -148,7 +148,7 @@ function Fees({ data }: { data: Rewards }) {
 }
 
 /**
- * The levels of the referral share of the referred users' platform fees (ADR-0188): the referred volume of the last
+ * The levels of the referral share of the referred users' platform fees: the referred volume of the last
  * 30 days that reaches each, and its share. The level the user's share comes from now is marked as theirs: a beta
  * seat's while it lasts, with the level their volume has earned tagged beside it. Then the indirect share, what a
  * referred user gets, and the cap on them all.
@@ -156,7 +156,7 @@ function Fees({ data }: { data: Rewards }) {
 function ReferralSteps({ data }: { data: Rewards }) {
   const share = referralShare(data.referral, data.referralTiers, data.asOf);
   const { beta } = data.referral;
-  // The beta seat holds a level's share (ADR-0188: level 6); the row of that share is the one the user stands on.
+  // The beta seat holds a level's share (level 6); the row of that share is the one the user stands on.
   const active = share.beta
     ? (data.referralTiers.find((step) => step.sharePercent === share.sharePercent)?.level ?? data.referral.tier)
     : data.referral.tier;
@@ -263,7 +263,7 @@ function Earning({ data }: { data: Rewards }) {
 }
 
 /**
- * Benefits (owner, 2026-10-15; the fees and rewards of ADR-0186 and ADR-0188, owner 2026-10-23), in cards drawn as the
+ * Benefits (the fees and rewards), in cards drawn as the
  * Activity card of Profile: the tiers, then the fees and how points are earned beside the steps of the referral share.
  * Every rate, multiplier and share is the stored setting the API sent.
  */

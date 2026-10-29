@@ -81,7 +81,7 @@ const amountText = (amount: string) => {
   return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${kept ? `.${kept}` : ''}`;
 };
 
-// A key of the pad: a round face of the base with its icon in white, and no red (owner, 2026-10-15); pointed at, it
+// A key of the pad: a round face of the base with its icon in white, and no red; pointed at, it
 // lifts to the raised surface and its outline brightens.
 const ACTION =
   'flex size-11 items-center justify-center rounded-full bg-surface text-white inset-ring inset-ring-line transition duration-200 ease-ui group-hover:bg-raised group-hover:inset-ring-line-hover group-active:scale-95';
@@ -109,7 +109,7 @@ const chainName = (chain: string) => chainOf(chain)?.name ?? 'an unknown chain';
 
 /**
  * One of the five actions that move funds, for a wallet: what it asks and what it will do, held to the rules of
- * `wallet-rules` (owner, 2026-10-14). Funds move only to and from wallets of the same family, an address is checked
+ * `wallet-rules`. Funds move only to and from wallets of the same family, an address is checked
  * by the rules of the token's chain, and an amount is never more than can be spent. Each rule is applied twice:
  * by what a field offers, and again by `blocked`, so a value that got past a field still cannot be sent.
  */
@@ -124,7 +124,7 @@ export const moveSpec = (
   const holding = (values: Record<string, string>) => wallet.holdings[Number(values.asset ?? 0)];
   const symbol = (values: Record<string, string>) => holding(values)?.token.symbol ?? '';
   const sum = (values: Record<string, string>) => (values.amount ? `${values.amount} ${symbol(values)}` : '');
-  // A menu of the wallet's tokens, each with its logo, chain, what can be spent and its worth (owner, 2026-10-22).
+  // A menu of the wallet's tokens, each with its logo, chain, what can be spent and its worth.
   const asset = {
     id: 'asset',
     kind: 'token' as const,
@@ -524,7 +524,7 @@ function QuickActions({ wallet, wallets }: { wallet: Wallet; wallets: readonly W
 }
 
 // The parts of a wallet, the largest the strongest, each a step fainter: white, so no part reads as a state and the
-// red is kept for actions (owner, 2026-10-15).
+// red is kept for actions.
 const PART = [
   'bg-white',
   'bg-white/70',
@@ -554,7 +554,7 @@ function Share({ percent, rank }: { percent: string | null; rank: number }) {
 }
 
 /**
- * A balance, and under it what of it cannot be spent now, each only when there is some (owner, 2026-10-15): the part
+ * A balance, and under it what of it cannot be spent now, each only when there is some: the part
  * an operation in flight holds, and what a bridge is still bringing, which is not in the balance and is counted
  * nowhere else.
  */
@@ -699,7 +699,7 @@ function Wallets({ data }: { data: WalletList }) {
   const family = familyOfChain(chain.caip2);
   // Every wallet of the account, for the rules that count across families (five of each at most).
   const every: Row[] = data.wallets;
-  // What is shown (owner, 2026-10-23: one chain at a time): the wallets that can hold tokens on the chain chosen,
+  // What is shown (one chain at a time): the wallets that can hold tokens on the chain chosen,
   // each with only its holdings there, and their worth counted again from those.
   const wallets = scopedWallets(every, family, { all: false, caips: new Set([chain.caip2]) }, data.asOf);
   const total = worthOf(wallets, data.asOf);
@@ -737,7 +737,7 @@ function Wallets({ data }: { data: WalletList }) {
         <div className="flex items-center gap-3">
           <Usd value={total} asOf={data.asOf} />
           {/* Import rests until it goes through the wallet provider's own import with a step-up: a key is never typed
-              into the terminal itself (ADR-0026). */}
+              into the terminal itself. */}
           <Tooltip
             content={room ? 'Import comes with a verified step-up' : `Up to ${MOST_WALLETS} wallets of each family`}
           >
@@ -778,7 +778,7 @@ function Wallets({ data }: { data: WalletList }) {
                   </span>
                   <span className="num text-fg-dim text-meta">{shortAddress(item.address)}</span>
                 </span>
-                {/* The value alone, with no share under it (owner, 2026-10-15). */}
+                {/* The value alone, with no share under it. */}
                 <Pill tone={active ? 'accent' : 'neutral'}>
                   <Usd value={item.valueUsd} asOf={data.asOf} />
                 </Pill>
@@ -884,7 +884,7 @@ export function WalletsTab() {
 /**
  * The export of an embedded wallet's key: a step-up signed with that wallet (`/v1/me/step-up`, action `export-key`),
  * then the wallet vendor's own export, whose frame on the vendor's domain shows the key. The terminal never reads it
- * (ADR-0026). Any failure stops before the key is shown, and says why.
+ *. Any failure stops before the key is shown, and says why.
  */
 function ExportKey({ address, family, name }: { address: string; family: 'evm' | 'solana'; name: string }) {
   const auth = useAuth();

@@ -4,7 +4,7 @@ import { isAddress, zeroAddress } from 'viem';
 import { hasValue, isExact } from '@/lib/measured';
 import { unitsText } from '@/lib/units';
 
-// The rules every wallet action is held to, in one place, so no action can leave one out (owner, 2026-10-14: strict
+// The rules every wallet action is held to, in one place, so no action can leave one out (strict
 // and secure validation, nothing that slips). Pure, so each rule has a test.
 //
 // - A wallet belongs to one family, EVM or Solana. Funds move only between wallets of the same family, and an
@@ -29,7 +29,7 @@ export const holdingText = (holding: Holding, field: 'amount' | 'reserved' | 'av
 export const holdsAny = (holding: Holding, field: 'amount' | 'reserved' | 'available' | 'inTransit') =>
   BigInt(holding[field]) > 0n;
 
-/** The most wallets of one family an account may hold, made here or imported (owner, 2026-10-14). */
+/** The most wallets of one family an account may hold, made here or imported. */
 export const MOST_WALLETS = 5;
 
 const FAMILY_NAME: Record<Family, string> = { evm: 'EVM', solana: 'Solana' };
@@ -71,7 +71,7 @@ export const worthOf = (holdings: readonly Pick<Holding, 'valueUsd'>[], asOf: nu
 };
 
 /**
- * The wallets of one family, each with only its holdings on the chains the top bar chose (owner, 2026-10-15), and
+ * The wallets of one family, each with only its holdings on the chains the top bar chose, and
  * its worth and share counted again from those holdings. With every chain chosen, a wallet is as the API sent it.
  */
 export const scopedWallets = <T extends Wallet>(
@@ -189,7 +189,7 @@ export const spendable = (holding: Holding, keepReserve: boolean, shares = 1) =>
 export const timesAmount = (amount: string, count: number) => fromUnits(toUnits(amount) * BigInt(count));
 
 /**
- * The chains a holding may be bridged to, across families (owner, 2026-10-14: a bridge is multichain): every other
+ * The chains a holding may be bridged to, across families (a bridge is multichain): every other
  * chain the terminal has, of its own family or of the other, as long as the account has a wallet that can receive
  * there. Within a family the funds arrive at the same wallet; across families they need a wallet of the other.
  */

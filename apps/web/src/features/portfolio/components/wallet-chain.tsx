@@ -6,7 +6,7 @@ import type { ChainId } from '@/features/shell';
 import { useWalletChain } from '../hooks/use-wallet-chain';
 
 /**
- * The chain whose wallets are managed (owner, 2026-10-23): a switch of the chains the top bar covers, each with its
+ * The chain whose wallets are managed: a switch of the chains the top bar covers, each with its
  * logo, one on at a time. On a narrow screen the row scrolls.
  */
 export function WalletChainSwitch() {

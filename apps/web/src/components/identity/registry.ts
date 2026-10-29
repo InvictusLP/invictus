@@ -120,14 +120,13 @@ export const launchpadLogo = (id: string) => LAUNCHPAD_LOGOS[id] ?? null;
 const VERSION_LABELS: Record<string, string> = { 'infinity-cl': 'CLAMM', 'infinity-bin': 'LBAMM' };
 export const versionLabel = (variant: string) => VERSION_LABELS[variant] ?? variant.replaceAll('-', ' ').toUpperCase();
 
-// The block explorers of each chain, by the chain's id, the first the default. The list is the owner's (2026-10-13),
-// corrected on 2026-10-24 after each page was opened with a real address, token and hash of its chain
-// (`invictus-research/2026-10-url-patterns`): RobinScan and ArcScan are Etherscan's (`robin.etherscan.io`,
+// The block explorers of each chain, by the chain's id, the first the default. Each page was opened with a real
+// address, token and hash of its chain: RobinScan and ArcScan are Etherscan's (`robin.etherscan.io`,
 // `arc.etherscan.io`; `robinscan.io`, `arcscan.io` and `arcscan.app` do not resolve), Orb moved to `orbmarkets.io`, and
 // HypurrScan was dropped: it is HyperCore's explorer and fails on a HyperEVM transaction. No third HyperEVM explorer
-// answered one, so HyperEVM has two.
-// Each explorer has the page of a wallet, of a contract (its code, for a pool or a hook), of a token, and of a
-// transaction (a hash, or a signature on Solana). An explorer with no page of a kind opens its address page instead.
+// answered one, so HyperEVM has two. Each explorer has the page of a wallet, of a contract (its code, for a pool or a
+// hook), of a token, and of a transaction (a hash, or a signature on Solana). An explorer with no page of a kind opens
+// its address page instead.
 type Explorer = {
   id: string;
   name: string;
@@ -245,10 +244,9 @@ export const explorerOf = (chainId: string, chosen: string | undefined) => {
   return explorers.find((explorer) => explorer.id === chosen) ?? explorers[0];
 };
 
-// Where a pool is shown on its protocol's own site, each pattern opened with a real pool on 2026-10-24
-// (`invictus-research/2026-10-url-patterns`). A protocol, chain or version with no page for one pool gets the
-// protocol's site: Aerodrome's pools are found by their two tokens, which this link does not have. PancakeSwap's
-// Infinity pools and its chains other than BSC follow the same route, unopened (INFERRED).
+// Where a pool is shown on its protocol's own site, each pattern opened with a real pool. A protocol, chain or version
+// with no page for one pool gets the protocol's site: Aerodrome's pools are found by their two tokens, which this link
+// does not have. PancakeSwap's Infinity pools and its chains other than BSC follow the same route, unopened (INFERRED).
 const UNISWAP_CHAINS: Record<string, string> = {
   ethereum: 'ethereum',
   base: 'base',
@@ -295,10 +293,9 @@ export const protocolPoolUrl = (protocol: string, chainId: string | undefined, v
   PROTOCOL_SITES[protocol]?.(chainId, variant, key);
 
 // The launchpads, by the id the API sends, each with its site and, where it has one, the page of a token it launched,
-// on the chains that page serves. The pages are in `invictus-research/2026-10-url-patterns` with the source of each:
-// most were read in the launchpad's own site; some come only from a third party's registry and were not opened. Mint
-// Club and Hoodit have no page by token address, and Moonshot none of its own.
-// A site's own name of a chain, where it serves it.
+// on the chains that page serves. Most were read in the launchpad's own site; some come only from a third party's
+// registry and were not opened. Mint Club and Hoodit have no page by token address, and Moonshot none of its own. A
+// site's own name of a chain, where it serves it.
 const on = (slugs: Record<string, string>, chainId: string) => slugs[chainId];
 type Launchpad = { site: string; token?: (chainId: string, address: string) => string | undefined };
 const LAUNCHPADS: Record<string, Launchpad> = {
@@ -400,7 +397,7 @@ export const launchpadUrl = (id: string, chainId: string | undefined, token: str
   return (chainId && token ? launchpad.token?.(chainId, token) : undefined) ?? launchpad.site;
 };
 
-// The trading terminals a pool or its token can be opened in (owner, 2026-10-23: the quick links of the pool's
+// The trading terminals a pool or its token can be opened in (the quick links of the pool's
 // Overview), each on the chains it serves, by its own name of the chain. A link needs the pool's address, or the base
 // token's; a native coin has no token page.
 type QuickSite = {
@@ -409,9 +406,8 @@ type QuickSite = {
   logo: string;
   url: (chainId: string, pool: string, token: string | null) => string | undefined;
 };
-// The trading terminals first, then the screeners (owner, 2026-10-23); BasedBot in Birdeye's place, after Axiom (owner,
-// 2026-10-24). Each chain name was opened with a real pool or token on 2026-10-24 (`invictus-research/2026-10-url-patterns`);
-// DexScreener did not find an Arc pool.
+// The trading terminals first, then the screeners; BasedBot in Birdeye's place, after Axiom. Each chain name was opened
+// with a real pool or token; DexScreener did not find an Arc pool.
 const QUICK_SITES: readonly QuickSite[] = [
   {
     id: 'gmgn',
@@ -437,7 +433,7 @@ const QUICK_SITES: readonly QuickSite[] = [
     id: 'axiom',
     name: 'Axiom',
     logo: '/images/links/axiom.webp',
-    // The page of the token (owner, 2026-10-23: `axiom.trade/token/<address>?chain=eth`; 2026-10-24: the chain names).
+    // The page of the token (`axiom.trade/token/<address>?chain=eth`; the chain names).
     url: (chainId, _pool, token) => {
       const slug = on(
         {
@@ -535,7 +531,7 @@ const QUICK_SITES: readonly QuickSite[] = [
   },
 ];
 /**
- * The quick links of a pool, every site in the same order on every pool (owner, 2026-10-23): the page of the pool or
+ * The quick links of a pool, every site in the same order on every pool: the page of the pool or
  * of its base token, or no `href` where the site does not serve the chain or the base is the chain's own coin.
  */
 export const quickLinksOf = (chainId: string | undefined, pool: string, token: string | null) =>
@@ -546,7 +542,7 @@ export const quickLinksOf = (chainId: string | undefined, pool: string, token: s
     href: chainId ? site.url(chainId, pool, token) : undefined,
   }));
 
-// The swap sources Invictus compares (`SWAP_SOURCES`), each by its own name and logo (owner, 2026-10-23: real logos).
+// The swap sources Invictus compares (`SWAP_SOURCES`), each by its own name and logo (real logos).
 const SWAP_SOURCE_INFO: Record<string, { name: string; logo: string }> = {
   jupiter: { name: 'Jupiter', logo: '/images/providers/jupiter.webp' },
   kyberswap: { name: 'KyberSwap', logo: '/images/providers/kyberswap.webp' },

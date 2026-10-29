@@ -1,4 +1,4 @@
-// The edge's half of the static shells (owner, 2026-10-28; invictus-research 2026-10-rendering-security): which shell
+// The edge's half of the static shells: which shell
 // answers which path, and the headers of each page, with a CSP that allows only the inline scripts of that page by
 // their hashes. Next writes those scripts, so their hashes are known only after the build. Pure.
 import { createHash } from 'node:crypto';

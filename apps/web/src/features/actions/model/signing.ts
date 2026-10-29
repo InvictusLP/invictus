@@ -1,4 +1,4 @@
-// The last check before anything is signed (ADR-0111, ADR-0112): the plan the API answers to a confirmation must be
+// The last check before anything is signed: the plan the API answers to a confirmation must be
 // the review the user confirmed, step for step, from the operation's own wallet, inside its time. The server decodes
 // and simulates; this refuses a plan that does not match what was shown, so nothing else is ever signed. Pure.
 import type { Operation, OperationReview, SigningPlan, ToSign } from '@invictus/contracts';
@@ -120,7 +120,7 @@ export const planProblem = (
   return null;
 };
 
-/** Why a review cannot be confirmed here as it stands, or null. A setting never lifts any of these (ADR-0110). */
+/** Why a review cannot be confirmed here as it stands, or null. A setting never lifts any of these. */
 export const reviewProblem = (review: OperationReview): string | null => {
   const [block] = review.blocks;
   if (block) return block.reason;

@@ -82,7 +82,7 @@ type ProfileTabProps = {
 };
 
 /**
- * Profile, after the reference screen the owner gave (2026-10-15): the user centred with their standing, then "Claim"
+ * Profile, after the reference screen: the user centred with their standing, then "Claim"
  * with the tier, the claim and the quests as three cards, then "Activity" with the people referred.
  */
 export function ProfileTab({ data }: ProfileTabProps) {

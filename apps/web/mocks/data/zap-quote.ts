@@ -37,7 +37,7 @@ export const GAS_USD: Record<string, number> = {
 };
 export const SPEED: Record<ZapQuoteQuery['speed'], number> = { standard: 1, fast: 1.3, turbo: 1.8 };
 
-/** ADR-0189: a quote is signed within 20 seconds, or made again. */
+/** A quote is signed within 20 seconds, or made again. */
 const QUOTE_SECONDS = 20;
 /** How much worse each router after the best one fills, as a part of what is swapped. */
 const ROUTE_GAP = 0.0006;
@@ -227,7 +227,7 @@ export const zapQuote = (
       )
     : null;
   const routes = route ? route.compared.length : solana ? 2 : 3;
-  // ADR-0186: a zap's own swap pays no swap fee, so only its price impact is lost on the way.
+  // A zap's own swap pays no swap fee, so only its price impact is lost on the way.
   const lost = (symbol: string) =>
     legs.filter((leg) => leg.to === symbol).reduce((sum, leg) => sum + (leg.usd * impact(leg.usd)) / 100, 0);
   const baseIn = Math.max(0, wantBase - lost(pool.base.symbol));
@@ -252,7 +252,7 @@ export const zapQuote = (
             savedUsd: exactAt(money(swappedUsd * ROUTE_GAP * (routes - 1)), now),
           };
   const slippage = slippageOf(query.slippage, category);
-  // ADR-0188: taken from the zap's swap when it swaps, otherwise by a fee step of its own.
+  // Taken from the zap's swap when it swaps, otherwise by a fee step of its own.
   const platform = platformFeeOf(total, now);
   const takenBy = legs.length > 0 ? ('swap' as const) : ('fee-step' as const);
   const shape = !range

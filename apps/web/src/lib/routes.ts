@@ -21,7 +21,7 @@ export const poolRoute = ({ chain, protocol, variant, deployment, poolKey }: Poo
 
 /**
  * The parts of a pool's identity in a path under `/pool/`, decoded, as {@link poolRoute} wrote them; empty when the
- * path holds none or does not decode. The one pool shell reads its pool from here (owner, 2026-10-28).
+ * path holds none or does not decode. The one pool shell reads its pool from here.
  */
 export const poolPartsOf = (pathname: string): string[] => {
   if (!pathname.startsWith('/pool/')) return [];

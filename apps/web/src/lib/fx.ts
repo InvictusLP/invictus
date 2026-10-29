@@ -1,5 +1,5 @@
 // How an amount is written in the currency a user chose. The rates come from the API (`GET /v1/rates`), never from a
-// rate source in the browser (ADR-0123). Until a rate is exact, amounts stay in US dollars with their own sign: a
+// rate source in the browser. Until a rate is exact, amounts stay in US dollars with their own sign: a
 // figure is never shown in a currency it was not converted to.
 import type { ExchangeRates } from '@invictus/contracts';
 import type { CURRENCIES } from './preference-values';
@@ -14,7 +14,7 @@ export type Money = Written & { currency: Currency; rate: string | null };
 
 const ENGLISH_UNITS = ['K', 'M', 'B', 'T'] as const;
 /**
- * The rupiah as it is written in Indonesia (owner, 2026-10-24): a point between thousands and a comma before
+ * The rupiah as it is written in Indonesia: a point between thousands and a comma before
  * decimals, the units ribu, juta, miliar and triliun, and no cents, which are not in use.
  */
 export const WRITTEN: Record<Currency, Written> = {

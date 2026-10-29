@@ -36,7 +36,7 @@ type InboxRules = {
 };
 
 /**
- * The most alerts kept: the ten newest, which the panel of the bell shows without scrolling (owner, 2026-10-14).
+ * The most alerts kept: the ten newest, which the panel of the bell shows without scrolling.
  * An older one drops off, and no longer counts as unread.
  */
 const MOST_ALERTS = 10;

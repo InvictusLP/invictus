@@ -1,4 +1,4 @@
-// The operations this tab sent, and what to say and do as each one goes (owner, 2026-10-15: every action shows its
+// The operations this tab sent, and what to say and do as each one goes (every action shows its
 // progress where it was pressed). This is the client's own memory of what it asked for, not the operation's state:
 // that is read from the API (`GET /v1/operations/{id}`) and only from there. An operation ends here when the API says
 // it is final, or when the account that sent it signs out.

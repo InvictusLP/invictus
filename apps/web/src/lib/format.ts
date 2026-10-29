@@ -105,7 +105,7 @@ export const formatTokenAmount = (value: string): string | null => {
 export const formatCount = (value: string): string | null =>
   /^\d+$/.test(value) ? group(value.replace(/^0+(?=\d)/, '')) : null;
 
-/** `$116,002`: a USD amount in full, to the dollar, for a large total a view is about (owner, 2026-10-15). */
+/** `$116,002`: a USD amount in full, to the dollar, for a large total a view is about. */
 export const formatUsdDollars = (value: string, money: Money = USD): string | null => {
   const parts = parse(inMoney(value, money));
   return parts ? signed(parts.negative, written(money, fixed(parts, 0))) : null;
@@ -138,7 +138,7 @@ const subscriptZeros = (text: string): string => {
 
 /**
  * A price: two decimals from 2 up, four between 1 and 2, four significant digits below 1. A long run of zeros after
- * the point is counted in subscript (owner, 2026-10-23), so a tiny price does not take up the width of the view.
+ * the point is counted in subscript, so a tiny price does not take up the width of the view.
  */
 export const formatPrice = (value: string): string | null => {
   const parts = parse(value);

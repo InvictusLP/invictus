@@ -133,7 +133,7 @@ export const calendarCard = (data: PortfolioCalendar, money: Money): CardContent
     subtitle: `${totals.profitDays} profit days · ${totals.lossDays} loss days`,
     value,
     loss: value.startsWith('-'),
-    // Five figures under the month (owner, 2026-10-15): what it moved and earned, how many days ended either way, and
+    // Five figures under the month: what it moved and earned, how many days ended either way, and
     // its best day, when a day ended in profit.
     stats: [
       { label: 'Volume', value: exactUsd(totals.volumeUsd) },
@@ -194,11 +194,11 @@ export const dayCard = (data: PortfolioCalendar, day: string, money: Money): Car
   };
 };
 
-/** How many candles of the market before a position its replay shows: a few, gone by quickly (owner, 2026-10-24). */
+/** How many candles of the market before a position its replay shows: a few, gone by quickly. */
 const MARKET_CANDLES = 6;
 
 /**
- * The replay of a position as candles, when the API gave them (owner, 2026-10-24), else as its price. Only the last
+ * The replay of a position as candles, when the API gave them, else as its price. Only the last
  * few candles before the position opened are kept. The result of each candle is written here, so the card only reads
  * it; before the opening the time is zero and the result is the zero of the currency.
  */

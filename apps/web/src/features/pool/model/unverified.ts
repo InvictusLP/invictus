@@ -1,5 +1,5 @@
-// A token off the INVICTUS list in a swap (owner, 2026-10-28): it may be swapped once the user confirms it is
-// unverified, as other swap apps ask, but never when its security has a danger check or no answer (ADR-0110).
+// A token off the INVICTUS list in a swap: it may be swapped once the user confirms it is
+// unverified, as other swap apps ask, but never when its security has a danger check or no answer.
 import type { SwapQuote, TokenLookup } from '@invictus/contracts';
 
 /** Why an unverified token cannot be used at all, in words, or null when the user may confirm it. */

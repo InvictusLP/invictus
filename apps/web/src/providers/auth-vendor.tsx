@@ -298,7 +298,7 @@ export const VendorAuth = memo(function VendorAuth(props: BridgeProps) {
     <PrivyProvider
       appId={privyAppId}
       config={{
-        // Google, Telegram, or a wallet the browser already has (owner, 2026-10-24: detected wallets sign in too).
+        // Google, Telegram, or a wallet the browser already has (detected wallets sign in too).
         loginMethods: ['google', 'telegram', 'wallet'],
         appearance: {
           // The panel's colour: the vendor derives its surfaces from it (`theme` takes a hex colour).

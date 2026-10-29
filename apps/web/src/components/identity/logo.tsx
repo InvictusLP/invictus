@@ -3,7 +3,7 @@ import Image from 'next/image';
 import { cn } from '@/lib/cn';
 import { logoSrcOf } from '@/lib/origins.mjs';
 
-// `aspect-square` keeps it a circle wherever a flex parent would stretch one side (owner, 2026-10-22: avatars were
+// `aspect-square` keeps it a circle wherever a flex parent would stretch one side (avatars were
 // not quite round).
 const logoVariants = cva(
   'relative inline-flex aspect-square shrink-0 items-center justify-center overflow-hidden bg-raised align-middle',
@@ -40,7 +40,7 @@ export function Logo({ name, src, shape, size, className }: LogoProps) {
         <Image src={logoSrc} alt="" width={pixels} height={pixels} className="size-full object-cover" />
       ) : (
         // Its own font and a line as tall as the letter, so the capital sits in the middle of the shape whatever the
-        // text around it (owner, 2026-10-22: the letter sat low); a faint ring draws the edge on a dark field.
+        // text around it (the letter sat low); a faint ring draws the edge on a dark field.
         <span aria-hidden className="font-sans font-semibold text-fg-soft uppercase leading-none">
           {name.slice(0, 1)}
         </span>

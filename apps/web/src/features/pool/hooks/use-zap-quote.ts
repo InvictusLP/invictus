@@ -2,7 +2,7 @@ import { type PoolPathIdentity, zapQuoteSchema } from '@invictus/contracts';
 import { useQuote } from './use-quote';
 
 /**
- * The quote of a zap, kept current by ADR-0189 (`useQuote`). `query` null is a request that cannot be made as it
+ * The quote of a zap, kept current (`useQuote`). `query` null is a request that cannot be made as it
  * stands (a problem the panel already says): nothing is asked for.
  */
 export const useZapQuote = (
