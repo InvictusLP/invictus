@@ -1,6 +1,6 @@
 import type { Measured } from '@invictus/contracts';
 import { describe, expect, it } from 'vitest';
-import { exactValue, shownNumber, shownValue } from './measured.ts';
+import { exactValue, shownNumber, shownText, shownValue } from './measured.ts';
 
 const at = 1_792_108_800;
 
@@ -38,5 +38,11 @@ describe('measured values', () => {
     expect(shownNumber({ status: 'stale', value: '1.5', observedAt: at })).toBe(1.5);
     expect(shownNumber({ status: 'unavailable', reason: 'not read' })).toBeNull();
     expect(shownNumber(undefined)).toBeNull();
+  });
+
+  it('writes a shown value with its format, and nothing for a value it does not have', () => {
+    const percent = (text: string) => `${text}%`;
+    expect(shownText({ status: 'stale', value: '5', observedAt: at }, percent)).toBe('5%');
+    expect(shownText({ status: 'unavailable', reason: 'not read' }, percent)).toBeNull();
   });
 });

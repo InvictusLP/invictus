@@ -30,3 +30,9 @@ export const shownValue = <T>(measured: Measured<T> | null | undefined): T | nul
  */
 export const shownNumber = (measured: Measured<string> | null | undefined): number | null =>
   hasValue(measured) ? Number(measured.value) : null;
+
+/** A measured value written by `format`, or null when there is no value to show. */
+export const shownText = <T>(measured: Measured<T> | null | undefined, format: (value: T) => string | null) => {
+  const value = shownValue(measured);
+  return value === null ? null : format(value);
+};

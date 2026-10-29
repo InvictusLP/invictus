@@ -1,5 +1,6 @@
 'use client';
 
+import type { Measured } from '@invictus/contracts';
 import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { Logo } from '@/components/identity/logo';
@@ -11,24 +12,25 @@ import { useCopied, useMoney } from '@/hooks';
 import type { ResultRow } from '@/internal/schemas/private';
 import { copyText } from '@/lib/copy';
 import { formatAge, formatAgePair, formatChange, formatFee, formatUsd, shortAddress } from '@/lib/format';
-import { isExact } from '@/lib/measured';
+import { isExact, shownText } from '@/lib/measured';
 import { type Group, usePositionReplay } from '../hooks/use-portfolio';
 import { rowCard } from '../model/cards';
 import { Subject, TwoLines } from './card';
 import { type Column, SimpleTable } from './simple-table';
-import { Money, Result, useHidden } from './values';
+import { MeasuredResult, Usd, useHidden } from './values';
 
 type Total = Pick<ResultRow, 'capitalUsd' | 'feesUsd' | 'realizedUsd' | 'netUsd' | 'closed' | 'wins'>;
 
 const HEADING: Record<Group, string> = { token: 'Token', pair: 'Pair', pool: 'Pool', position: 'Position' };
 
-const money = (value: string) => <Money value={value} className="text-fg-strong" />;
-/** An amount as the quieter second line of a cell, hidden with the others. */
-function Quiet({ value }: { value: string }) {
+/** An amount as the quieter second line of a cell, hidden with the others; a dash when it is not known. */
+function Quiet({ value }: { value: Measured<string> }) {
   const { mask } = useHidden();
   const money = useMoney();
-  return <>{mask(formatUsd(value, money))}</>;
+  return <>{mask(shownText(value, (text) => formatUsd(text, money)))}</>;
 }
+/** A percent as the second line of a cell, or a dash when it is not known. */
+const change = (value: Measured<string>) => shownText(value, formatChange) ?? '—';
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
 
 /**
@@ -66,7 +68,7 @@ function RowSubject({ row }: { row: ResultRow }) {
     return (
       <Subject
         tokens={[subject.token]}
-        chains={[subject.chain]}
+        chains={[subject.token.chain]}
         title={subject.token.symbol}
         under={
           <>
@@ -124,14 +126,22 @@ const columnsOf = (group: Group, total: Total | undefined, asOf: number): Column
     id: 'capital',
     label: 'Capital',
     // What went in, and under it what came out.
-    cell: (row) => <TwoLines under={<Quiet value={row.exitUsd} />}>{money(row.capitalUsd)}</TwoLines>,
-    total: total ? money(total.capitalUsd) : null,
+    cell: (row) => (
+      <TwoLines under={<Quiet value={row.exitUsd} />}>
+        <Usd value={row.capitalUsd} asOf={asOf} />
+      </TwoLines>
+    ),
+    total: total ? <Usd value={total.capitalUsd} asOf={asOf} /> : null,
   },
   {
     id: 'fees',
     label: 'Fees',
-    cell: (row) => <TwoLines under={formatChange(row.feesPercent)}>{money(row.feesUsd)}</TwoLines>,
-    total: total ? money(total.feesUsd) : null,
+    cell: (row) => (
+      <TwoLines under={change(row.feesPercent)}>
+        <Usd value={row.feesUsd} asOf={asOf} />
+      </TwoLines>
+    ),
+    total: total ? <Usd value={total.feesUsd} asOf={asOf} /> : null,
   },
   // The one column that differs: a single position has a time it was held, a group of them a win rate.
   group === 'position'
@@ -164,11 +174,11 @@ const columnsOf = (group: Group, total: Total | undefined, asOf: number): Column
     label: 'Net PnL',
     // Under the result: what it is of the deposit.
     cell: (row) => (
-      <TwoLines under={formatChange(row.netPercent)}>
-        <Result value={row.netUsd} />
+      <TwoLines under={change(row.netPercent)}>
+        <MeasuredResult value={row.netUsd} asOf={asOf} />
       </TwoLines>
     ),
-    total: total ? <Result value={total.netUsd} /> : null,
+    total: total ? <MeasuredResult value={total.netUsd} asOf={asOf} /> : null,
   },
   {
     id: 'share',
