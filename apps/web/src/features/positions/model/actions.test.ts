@@ -49,13 +49,6 @@ describe('rebalance confirmation', () => {
       expect(spec.rows({}).some((row) => row.value === 'Not valued')).toBe(false);
     }
   });
-
-  it('preserves the sending fee limit after the estimate is known', () => {
-    const expensive = { ...ready, pool: { ...ready.pool, identity: { ...ready.pool.identity, chain: 'eip155:1' } } };
-    const spec = rebalanceSpec([expensive], { ...settings, maxGasUsd: '1' }, done);
-    expect(spec.blocked?.({})).toContain('above your fee limit');
-    expect(sendsAtOnce(spec, false)).toBe(false);
-  });
 });
 
 describe('exact rebalance previews', () => {

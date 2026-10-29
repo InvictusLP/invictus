@@ -1,4 +1,5 @@
 'use client';
+import type { ToSign } from '@invictus/contracts';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
@@ -65,10 +66,22 @@ export type AuthState =
        * `POST /v1/me/wallets`. The key never leaves the vendor. Fails when the vendor gives no id: nothing is guessed.
        */
       createWallet: (family: 'evm' | 'solana') => Promise<{ privyWalletId: string }>;
+      /**
+       * Signs one item of a confirmed operation's plan with the wallet that `item.from` names, in the wallet vendor:
+       * the signed bytes for the API, or the hash a linked wallet sent. Only after the plan was checked against the
+       * review the user confirmed (`planProblem`); the key never leaves the vendor.
+       */
+      sign: (item: ToSign) => Promise<Signed>;
       demo: boolean;
     };
 
+/** What signing one step gives back: its signed bytes, or the hash of what a linked wallet sent itself. */
+export type Signed = { bytes: string } | { txHash: string };
+
 export const AuthContext = createContext<AuthState>({ status: 'loading' });
+
+/** The demo account signs nothing: the mock API takes a sample for each step, and sends nothing anywhere. */
+const signDemo = async (item: ToSign): Promise<Signed> => ({ bytes: `demo-signed-${item.index}` });
 
 /** The demo account's wallets are the mock API's: a made wallet is only an id the mock registers. */
 let demoWallets = 0;
@@ -201,6 +214,7 @@ export function DemoSession({
               onExit?.();
             },
             createWallet: createDemoWallet,
+            sign: signDemo,
             demo: true,
           }
         : { status: 'signed-out', signIn: () => set(true) },
@@ -265,6 +279,7 @@ export function AuthProvider({ children, demoAvailable = false }: { children: Re
         link: () => {},
         signOut: signOutDemo,
         createWallet: createDemoWallet,
+        sign: signDemo,
         demo: true,
       };
     if (vendorEnabled && vendor.status === 'loading') return { status: 'loading' };
