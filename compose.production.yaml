@@ -16,8 +16,10 @@ x-redis-auth: &redis-auth
     - /bin/sh
     - -c
     - >-
-      test -s /run/secrets/redis || { echo 'the redis secret is missing or empty' >&2; exit 1; }
-      && printf 'user default on #%s ~* &* +@all\n' "$$(tr -d '\n' < /run/secrets/redis | sha256sum | cut -d' ' -f1)" > /tmp/users.acl
+      password="$$(tr -d '\n' < /run/secrets/redis)"
+      && test -n "$$password" || { echo 'the redis secret is missing or empty' >&2; exit 1; }
+      && printf 'user default on #%s ~* &* +@all\n' "$$(printf %s "$$password" | sha256sum | cut -d' ' -f1)" > /tmp/users.acl
+      && unset password
       && exec redis-server "$$@" --aclfile /tmp/users.acl
     - --
 
