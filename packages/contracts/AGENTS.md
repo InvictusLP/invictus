@@ -26,6 +26,9 @@ pnpm --filter @invictus/contracts check:openapi   # fail when the committed open
 - An operation exists only through `src/registry.ts`, with a request and a response schema that are named in
   `components`. Change a schema or an operation, then run `generate` and commit `openapi.json` with it; never edit
   `openapi.json` by hand.
+- `src/internal/` holds the contracts between indexer, worker and api (outbox events, jobs, Redis keys, due queue,
+  candle rows). It is the separate entry `@invictus/contracts/internal`, not part of `openapi.json`; every object is
+  strict, and key builders take the env as a parameter.
 - Mock-only operations are not part of this contract.
 
 ## Lessons learned
