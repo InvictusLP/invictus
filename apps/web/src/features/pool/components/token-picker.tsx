@@ -1,12 +1,12 @@
 'use client';
 
+import type { RegistryToken } from '@invictus/contracts';
 import { ArrowLeft, Check, Search } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { errorCase } from '@/api';
 import { Logo } from '@/components/identity/logo';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { RegistryToken } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatUsdCents } from '@/lib/format';
 import { shownNumber } from '@/lib/measured';

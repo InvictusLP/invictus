@@ -1,4 +1,4 @@
-import type { Rewards, RewardTier } from '@/internal/schemas/private';
+import type { Rewards, RewardTier } from '@invictus/contracts';
 
 // What the rewards page works out from the stored figures it is given (decision D52): where the user stands on the
 // ladder, what the next tier would save at their pace, and whether there is enough to claim. Pure, so each rule has a
@@ -50,16 +50,6 @@ export const volumeToGo = (tiers: Ladder, level: number, volumeUsd: string) => {
   return dollars(left > 0n ? left : 0n);
 };
 
-/**
- * About how many days the volume left takes at the pace of the last 30 days, rounded up; null with no volume in
- * them, so no page promises a date it cannot know.
- */
-export const daysToGo = (toGoUsd: string, monthVolumeUsd: string) => {
-  const pace = micro(monthVolumeUsd);
-  if (pace <= 0n) return null;
-  return Number((micro(toGoUsd) * 30n + pace - 1n) / pace);
-};
-
 /** The two balances to claim together, and what is missing before the claim minimum is met (decision D7). */
 export const claimOf = (claimable: Rewards['claimable'], minimumUsd: string) => {
   const total = micro(claimable.cashbackUsd) + micro(claimable.referralUsd);
@@ -83,21 +73,4 @@ export const referralShare = (referral: Rewards['referral'], steps: Rewards['ref
 export const tierRate = (bps: number, discountPercent: string) => {
   const kept = (BigInt(bps) * (100n * SCALE - micro(discountPercent))) / (100n * SCALE);
   return `${kept / 100n}.${String(kept % 100n).padStart(2, '0')}`;
-};
-
-/** How far the balances have come towards the claim minimum, in percent with one decimal, rounded down; 100 from it. */
-export const claimFill = (claimable: Rewards['claimable'], minimumUsd: string) => {
-  const total = micro(claimable.cashbackUsd) + micro(claimable.referralUsd);
-  const minimum = micro(minimumUsd);
-  if (total >= minimum) return 100;
-  return total <= 0n ? 0 : Number((total * 1000n) / minimum) / 10;
-};
-
-/** `a − b` as exact decimal text with its sign and no zeros it does not need: `"0.24" − "0.26"` is `"-0.02"`. */
-export const minus = (a: string, b: string) => {
-  const value = micro(a) - micro(b);
-  const sign = value < 0n ? '-' : value > 0n ? '+' : '';
-  const size = value < 0n ? -value : value;
-  const fraction = (size % SCALE).toString().padStart(6, '0').replace(/0+$/, '');
-  return `${sign}${size / SCALE}${fraction ? `.${fraction}` : ''}`;
 };

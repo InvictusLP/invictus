@@ -1,7 +1,6 @@
 // `GET /v1/pools`: one page of the pool list, filtered by tab and chain, sorted, and paged by a cursor (the last sort
 // value plus the pool's key), as docs/web-api.md describes. It reads the generated market and never changes it.
 
-import { base64urlnopad } from '@scure/base';
 import {
   type PoolFacets,
   type PoolListQuery,
@@ -10,7 +9,8 @@ import {
   poolFacetsSchema,
   poolListQuerySchema,
   poolPageSchema,
-} from '@/internal/schemas/public';
+} from '@invictus/contracts';
+import { base64urlnopad } from '@scure/base';
 import { type PoolDefinition, snapshot, TIMEFRAME_SECONDS } from '../data/pools.ts';
 
 export const SCENARIOS = [

@@ -288,3 +288,7 @@ export type PortfolioPerformance = z.infer<typeof portfolioPerformanceSchema>;
 export type PortfolioCalendar = z.infer<typeof portfolioCalendarSchema>;
 export type PositionList = z.infer<typeof positionListSchema>;
 export type PositionReplay = z.infer<typeof positionReplaySchema>;
+export type AllocationSlice = PortfolioSummary['allocation']['chain'][number];
+export type ResultRow = PortfolioPerformance['rows'][number];
+export type PortfolioHistoryPage = z.infer<typeof portfolioHistoryPageSchema>;
+export type OpenPosition = PositionList['positions'][number];

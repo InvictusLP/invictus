@@ -1,7 +1,7 @@
 // Reading an open position as the contract sends it (`positionListSchema`): prices and USD figures are measured,
 // token amounts are base units at each token's decimals. Every screen reads a position through these, so none of them
 // can take a missing figure for zero or write base units as if they were tokens.
-import type { OpenPosition } from '@/internal/schemas/private';
+import type { OpenPosition } from '@invictus/contracts';
 import { hasValue, shownNumber, shownValue } from '@/lib/measured';
 import { unitsText } from '@/lib/units';
 

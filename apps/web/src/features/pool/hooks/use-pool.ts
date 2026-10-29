@@ -1,6 +1,3 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { ApiError, createFrameBatch, get, LANES, type LiveStatus, laneOptions, liveClient, queryKeys } from '@/api';
 import {
   type CandleInterval,
   candlePageSchema,
@@ -8,7 +5,10 @@ import {
   type PoolPathIdentity,
   poolDetailSchema,
   poolStatsSchema,
-} from '@/internal/schemas/public';
+} from '@invictus/contracts';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { ApiError, createFrameBatch, get, LANES, type LiveStatus, laneOptions, liveClient, queryKeys } from '@/api';
 import { poolKeyOf, poolPath, poolTopic } from '../model/listed';
 import { foldDeltas, fromSnapshot, type PoolLive } from '../model/live';
 

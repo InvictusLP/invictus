@@ -2,4 +2,4 @@
 // screen.
 export { AppFrame, PageBody, SubBar } from './components/frame';
 export { SettingsPage } from './components/settings-page';
-export { type ChainFamily, type ChainId, scopeOf, useChainChoice, useChainScope } from './hooks/use-chain-scope';
+export { type ChainId, useChainChoice, useChainScope } from './hooks/use-chain-scope';

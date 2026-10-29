@@ -23,7 +23,7 @@
 // the form offers until then.
 
 /** How a pool places its liquidity, which decides what its creation asks for. */
-export type PoolShape = 'ticks' | 'bins' | 'full-range';
+type PoolShape = 'ticks' | 'bins' | 'full-range';
 
 /** One fee the form offers: its percent, and the tick spacing or bin step it comes with when it has one. */
 export type FeeOption = { percent: number; spacing?: number };

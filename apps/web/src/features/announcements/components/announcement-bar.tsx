@@ -1,9 +1,9 @@
 'use client';
 
+import type { AnnouncementBanner, AnnouncementLevel } from '@invictus/contracts';
 import { ArrowRight, Info, OctagonAlert, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 import { Tooltip } from '@/components/ui/tooltip';
-import type { AnnouncementBanner, AnnouncementLevel } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { useAnnouncements } from '../hooks/use-announcements';
 import { closeBanner, useSeen } from '../model/seen';

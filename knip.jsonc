@@ -14,10 +14,5 @@
     "packages/typescript-config": {
       "ignoreUnresolved": ["next"]
     }
-  },
-  // The web came from invictus-web with these unused files and exports; they are removed while the web moves to
-  // @invictus/contracts, and this exception goes with them.
-  "ignoreIssues": {
-    "apps/web/**": ["files", "exports", "types"]
   }
 }

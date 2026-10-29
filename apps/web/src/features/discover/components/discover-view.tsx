@@ -1,5 +1,6 @@
 'use client';
 
+import { POOL_SORTS, POOL_TABS, POOL_TIMEFRAMES, type PoolSort, type PoolTab } from '@invictus/contracts';
 import { Plus } from 'lucide-react';
 import { parseAsStringLiteral, useQueryState, useQueryStates } from 'nuqs';
 import { useCallback, useMemo, useState } from 'react';
@@ -16,7 +17,6 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { CreatePool, useQuickZap } from '@/features/pool';
 import { PageBody, SubBar, useChainChoice } from '@/features/shell';
 import { useMediaQuery, useRememberedQuery, useRememberTab } from '@/hooks';
-import { POOL_SORTS, POOL_TABS, POOL_TIMEFRAMES, type PoolSort, type PoolTab } from '@/internal/schemas/public';
 import { routes } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { PAGE_SIZE, usePoolPage, usePrefetchPoolPage } from '../hooks/use-pool-list';

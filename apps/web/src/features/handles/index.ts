@@ -3,7 +3,6 @@ export { HandleStatus } from './components/handle-status';
 export {
   claimProblem,
   cooldownText,
-  problemOf,
   useClaimHandle,
   useHandleCheck,
   useProfile,

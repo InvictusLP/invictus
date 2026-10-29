@@ -1,26 +1,6 @@
-// Operations as the contract defines them (`@invictus/contracts`): one request shape per kind, sent to
-// `POST /v1/operations`, and the operation the API answers and reports. The client only shows what the API says of an
-// operation; it never marks one confirmed by a timer or by itself.
-import type { Operation, OperationRequest, subjectSchema } from '@invictus/contracts';
-import type { z } from 'zod';
+// What an operation is about, as the client tracks it before the API answers: the API names the same subjects.
+import type { OperationRequest, Subject } from '@invictus/contracts';
 import { poolKeyOf } from '@/lib/pool-key';
-
-export {
-  FINAL_STATUSES,
-  isFinal,
-  OPERATION_KINDS,
-  type Operation,
-  type OperationKind,
-  type OperationRequest,
-  type OperationStatus,
-  operationListQuerySchema,
-  operationPageSchema,
-  operationRequestSchema,
-  operationSchema,
-} from '@invictus/contracts';
-
-export type OperationStep = Operation['steps'][number]['step'];
-export type Subject = z.infer<typeof subjectSchema>;
 
 /** A subject as one line of text, `type:id`: how the list is filtered and how a button finds its operation. */
 export const subjectKey = (subject: Subject) => `${subject.type}:${subject.id}`;

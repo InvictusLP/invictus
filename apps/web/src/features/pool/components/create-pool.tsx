@@ -1,5 +1,6 @@
 'use client';
 
+import type { OperationRequest, PoolDetail } from '@invictus/contracts';
 import { divideRatios, formatRatio, isDecimal, parseRatio } from '@invictus/core';
 import { Check, ChevronDown, Plus, Search } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
@@ -19,8 +20,6 @@ import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { Tag } from '@/components/ui/tag';
 import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
-import type { OperationRequest } from '@/internal/schemas/private';
-import type { PoolDetail } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice, shortAddress } from '@/lib/format';
 import { isExact } from '@/lib/measured';

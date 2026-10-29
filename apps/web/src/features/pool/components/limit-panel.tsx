@@ -1,13 +1,12 @@
 'use client';
 
+import type { OperationRequest, PoolDetail, PoolPathIdentity } from '@invictus/contracts';
 import { addRatios, createRatio, formatRatio } from '@invictus/core';
 import { LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
 import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
-import type { OperationRequest } from '@/internal/schemas/private';
-import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice, formatTokenAmount, formatUsd } from '@/lib/format';
 import { shownNumber } from '@/lib/measured';

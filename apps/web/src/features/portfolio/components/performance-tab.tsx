@@ -1,5 +1,6 @@
 'use client';
 
+import type { PortfolioPerformance } from '@invictus/contracts';
 import { LoaderCircle } from 'lucide-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { type CSSProperties, useMemo, useState } from 'react';
@@ -7,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
 import { useChainScope } from '@/features/shell';
 import { useMoney } from '@/hooks';
-import type { PortfolioPerformance } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatApr, formatChange, formatDay, formatUsd } from '@/lib/format';
 import { exactValue, isExact, shownNumber } from '@/lib/measured';

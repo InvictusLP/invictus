@@ -1,5 +1,7 @@
 'use client';
 
+import type { PoolDetail, PoolPathIdentity } from '@invictus/contracts';
+import { FINAL_STATUSES, type Operation, type OperationKind } from '@invictus/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Circle, LoaderCircle, X } from 'lucide-react';
 import { useState } from 'react';
@@ -20,8 +22,7 @@ import {
   useOperationList,
   useSendSpec,
 } from '@/features/actions';
-import { FINAL_STATUSES, type Operation, type OperationKind, subjectKey } from '@/internal/schemas/private';
-import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
+import { subjectKey } from '@/features/actions/model/subjects';
 import { cn } from '@/lib/cn';
 import { formatAge, formatPrice, formatUsd } from '@/lib/format';
 import { shownNumber, shownText } from '@/lib/measured';

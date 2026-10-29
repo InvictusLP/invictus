@@ -1,5 +1,6 @@
 'use client';
 
+import { POOL_TIMEFRAMES, type PoolTimeframe } from '@invictus/contracts';
 import { ChevronDown, Columns3 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,7 +13,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip } from '@/components/ui/tooltip';
-import { POOL_TIMEFRAMES, type PoolTimeframe } from '@/internal/schemas/public';
 
 const TIMEFRAME_NAME: Record<PoolTimeframe, string> = {
   '5m': '5 minutes',

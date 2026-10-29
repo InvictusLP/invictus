@@ -1,11 +1,11 @@
 'use client';
 
+import type { Rewards } from '@invictus/contracts';
 import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/ui/pill';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useCopied } from '@/hooks/use-copied';
-import type { Rewards } from '@/internal/schemas/private';
 import { copyText } from '@/lib/copy';
 import { formatDay } from '@/lib/format';
 import { feeText, multiplierText, percentText, roman, tierOf } from '../model/labels';

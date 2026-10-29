@@ -6,23 +6,20 @@
 
 import {
   confirmRequestSchema,
-  type OperationReview,
-  signingPlanSchema,
-  submitTransactionSchema,
-} from '@invictus/contracts';
-import {
   isFinal,
   type Operation,
   type OperationRequest,
+  type OperationReview,
   type OperationStep,
   operationListQuerySchema,
   operationPageSchema,
   operationRequestSchema,
   operationSchema,
   type Subject,
-  subjectKey,
-  subjectsOf,
-} from '@/internal/schemas/private';
+  signingPlanSchema,
+  submitTransactionSchema,
+} from '@invictus/contracts';
+import { subjectKey, subjectsOf } from '../../src/features/actions/model/subjects.ts';
 import { fixed, quoteUsd, usdPriceAt } from '../data/pool-market.ts';
 import type { PoolDefinition } from '../data/pools.ts';
 import { WALLETS } from '../data/portfolio.ts';
