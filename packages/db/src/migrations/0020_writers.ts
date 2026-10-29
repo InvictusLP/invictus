@@ -61,6 +61,7 @@ REVOKE INSERT (chain_no, gas_price, swap_gas_usd, updated_at), UPDATE (gas_price
   ON network.heads FROM worker;
 REVOKE INSERT (chain_no, vm, standard, address) ON asset.tokens FROM indexer;
 GRANT INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA network, market TO indexer;
+REVOKE DELETE ON network.quarantine FROM indexer;  -- 0019 never granted it
 GRANT INSERT, UPDATE ON asset.tokens, asset.metadata, dex.hooks TO indexer;
 GRANT INSERT, UPDATE ON ALL TABLES IN SCHEMA asset, market TO worker;
 REVOKE INSERT, UPDATE ON asset.supply_exclusions, asset.supply_reviews, asset.anchors, asset.groups,

@@ -249,9 +249,10 @@ describe.skipIf(!url)('writers', () => {
       await c.query('RESET ROLE');
       await c.query('SET LOCAL ROLE indexer');
       const insert = (columns: string) =>
-        `INSERT INTO dex.hooks (${columns}) VALUES (1, '\\x01', 0, false${columns.includes('review') ? ", 'allowed'" : ''})`;
+        `INSERT INTO dex.hooks (${columns}) VALUES (1, decode(repeat('01', 20), 'hex'), 0, false${columns.includes('review') ? ", 'allowed'" : ''})`;
       expect(await refused(insert('deployment_id, address, permissions, returns_delta, review'))).toBe('42501');
-      expect(await refused(insert('deployment_id, address, permissions, returns_delta'))).not.toBe('42501');
+      // Past the privilege check, stopped by the foreign key to a deployment this test does not create.
+      expect(await refused(insert('deployment_id, address, permissions, returns_delta'))).toBe('23503');
       expect(await refused('UPDATE dex.hooks SET permissions = 0')).toBe('42501');
     });
   });
