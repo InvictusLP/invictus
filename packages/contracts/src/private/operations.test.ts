@@ -117,6 +117,72 @@ describe('signing', () => {
     updatedAt: 1,
   };
 
+  it('takes a rebalance range around the pool price, its lower edge above -100% and below the upper', () => {
+    const rebalance = (lowPercent: unknown, highPercent: unknown) =>
+      operationRequestSchema.safeParse({
+        kind: 'rebalance',
+        positionId: 'p-1',
+        range: { lowPercent, highPercent },
+        strategy: 'spot',
+        slippage: 'auto',
+        speed: 'standard',
+      });
+    for (const [low, high] of [
+      ['-5', '5'],
+      ['-99.999999999999999999', '-99.999999999999999998'],
+      ['0', '5'],
+      ['9007199254740992', '9007199254740993'],
+    ])
+      expect(rebalance(low, high).success).toBe(true);
+    for (const [low, high] of [
+      ['-100', '5'],
+      ['-101', '5'],
+      ['5', '5'],
+      ['5', '-5'],
+    ])
+      expect(rebalance(low, high).success).toBe(false);
+
+    for (const invalid of ['', 'bad', '1e2', 'NaN', 'Infinity', '5\n', '1'.repeat(81), '1'.repeat(1025), 5, null]) {
+      for (const [low, high, field] of [
+        [invalid, '5', 'lowPercent'],
+        ['-5', invalid, 'highPercent'],
+        [invalid, invalid, 'lowPercent'],
+      ] as const) {
+        const result = rebalance(low, high);
+        expect(result.success).toBe(false);
+        expect(result.error?.issues).toContainEqual(expect.objectContaining({ path: ['range', field] }));
+      }
+    }
+  });
+
+  it('pays claimed fees in the asset asked for, and starts a pool at a price in its quote token', () => {
+    const claim = { kind: 'claim-fees', target: { scope: 'all' }, speed: 'standard' };
+    expect(operationRequestSchema.safeParse(claim).success).toBe(false);
+    expect(operationRequestSchema.safeParse({ ...claim, exitAsset: 'stable' }).success).toBe(true);
+    const create = {
+      kind: 'create-pool',
+      pool: { chain: 'eip155:8453', protocol: 'uniswap', variant: 'v3' },
+      wallet: 'evm:0xabc',
+      base: 'native',
+      quote: `0x${'2'.repeat(40)}`,
+      fee: { feePercent: '0.3', spacing: 60 },
+      startPrice: '0.5',
+      hook: null,
+      amountBase: '0',
+      amountQuote: '0',
+    };
+    expect(operationRequestSchema.safeParse(create).success).toBe(true);
+    expect(operationRequestSchema.safeParse({ ...create, startPrice: undefined, startPriceUsd: '1' }).success).toBe(
+      false,
+    );
+  });
+
+  it('names every position a batch acts on, up to the 100 one request may take', () => {
+    const subjects = (count: number) => Array.from({ length: count }, (_, at) => ({ type: 'position', id: `p-${at}` }));
+    expect(operationSchema.safeParse({ ...operation, subjects: subjects(100) }).success).toBe(true);
+    expect(operationSchema.safeParse({ ...operation, subjects: subjects(101) }).success).toBe(false);
+  });
+
   const order = { state: 'resting', filledPercent: '0', side: 'buy', atUsd: '0.95', inputBasis: 'market-cap' };
 
   it('carries an order on limit orders only, for every operation kind', () => {
