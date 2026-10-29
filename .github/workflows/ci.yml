@@ -40,6 +40,7 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
         run: printf '%s\n' "$TITLE" | pnpm exec commitlint
       - run: pnpm exec biome ci
+      - run: pnpm run check:lint-rules
       - run: pnpm run lint:md
       - name: Advisories in shipped code
         run: pnpm audit --prod --audit-level high

@@ -41,6 +41,7 @@ pnpm exec knip                   # unused files, exports, dependencies
 pnpm run check:licenses
 pnpm run check:audit-ignores
 pnpm run check:openapi            # packages/contracts/openapi.json matches the registry
+pnpm run check:lint-rules         # the security lint plugins (biome-plugins/) still catch their fixture
 ```
 
 Tests run on Vitest (ADR-0016): `pnpm test` at the root, or `pnpm --filter <package> test`.
