@@ -1,14 +1,28 @@
-# Local Postgres 18 with TimescaleDB for packages/db (ADR-0047): `docker compose up -d --wait`, then
-# DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus. Listens on loopback only, with no password.
+# What every environment runs, hardened (ADR-0040). Each environment adds one file:
+#   local       `docker compose up -d --wait` also reads compose.override.yaml: loopback ports, no passwords.
+#   production  the server's .env sets COMPOSE_FILE=compose.yaml:compose.production.yaml: secrets, limits, no ports.
+# Images are pinned by digest here only (ADR-0069); CI's db job runs the same Postgres digest.
+# The fixed project name gives every worktree the same containers and volumes.
+name: invictus-app
+
+x-hardened: &hardened
+  read_only: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  tmpfs: [/tmp]
+  networks: [data]
+
 services:
+  # Postgres 18 with TimescaleDB (ADR-0047); roles.sql creates the per-process roles on first start (ADR-0037).
   postgres:
+    <<: *hardened
     image: timescale/timescaledb:latest-pg18@sha256:e72689191e1c977892c53d6f2c344dbc4a9657a867dc8cc1899229f9d3672b2e
+    user: postgres
+    tmpfs: [/tmp, /var/run/postgresql]
+    shm_size: 256m
     environment:
       POSTGRES_DB: invictus
-      POSTGRES_HOST_AUTH_METHOD: trust
       TIMESCALEDB_TELEMETRY: "off"
-    ports:
-      - "127.0.0.1:5442:5432"
     volumes:
       - ./packages/db/bootstrap/roles.sql:/docker-entrypoint-initdb.d/100_roles.sql:ro
       - pgdata:/var/lib/postgresql
@@ -17,5 +31,37 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+    stop_grace_period: 30s
+
+  # BullMQ's queue: no job is evicted or lost on restart (ADR-0049).
+  queue:
+    <<: *hardened
+    image: &redis redis:8.10.1-alpine@sha256:ef216d85ec44f4fdf7c0e6df2d1757a4734ed32fbb278cabd3181b5a27353b79
+    user: redis
+    # redis-server directly: the image's entrypoint would load the bundled modules (search, JSON, ...), unused here.
+    entrypoint: [redis-server]
+    command: [--appendonly, "yes", --appendfsync, everysec, --maxmemory-policy, noeviction]
+    volumes:
+      - queuedata:/data
+    healthcheck: &redis-health
+      # Production mounts the password as a secret; locally there is none.
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cat /run/secrets/redis 2>/dev/null) redis-cli ping | grep -q PONG"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Warm and cooling reads (ADR-0051, ADR-0159): bounded, least recently used evicted first, rebuilt from Postgres.
+  cache:
+    <<: *hardened
+    image: *redis
+    user: redis
+    entrypoint: [redis-server]
+    command: [--maxmemory, 512mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
+    healthcheck: *redis-health
+
+networks:
+  data:
+
 volumes:
   pgdata:
+  queuedata:
