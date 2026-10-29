@@ -1,0 +1,62 @@
+# Production, on the server only (ADR-0062, ADR-0071). The deploy writes, from the GitHub environment:
+#   .env       COMPOSE_FILE=compose.yaml:compose.production.yaml (and later the image digests), mode 600
+#   .secrets/  one file per secret below, the directory mode 700 (read-only containers take secrets only as files)
+# A missing secret file stops `up`; none appears in a command line, an environment variable or `docker inspect`.
+# Nothing here publishes a port: only Caddy will (ADR-0040).
+x-production: &production
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+# Redis takes its password as a SHA-256 in an ACL file written to tmpfs, so the plain value stays in the secret.
+# Newlines are dropped before hashing, as the healthcheck's `$(cat …)` drops a trailing one.
+x-redis-auth: &redis-auth
+  entrypoint:
+    - /bin/sh
+    - -c
+    - >-
+      password="$$(tr -d '\n' < /run/secrets/redis)"
+      && test -n "$$password" || { echo 'the redis secret is missing or empty' >&2; exit 1; }
+      && printf 'user default on #%s ~* &* +@all\n' "$$(printf %s "$$password" | sha256sum | cut -d' ' -f1)" > /tmp/users.acl
+      && unset password
+      && exec redis-server "$$@" --aclfile /tmp/users.acl
+    - --
+
+services:
+  postgres:
+    <<: *production
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=scram-sha-256
+      # timescaledb-tune sizes memory settings once, at the first start (8 vCPU / 32 GB Droplet).
+      TS_TUNE_MEMORY: 16GB
+      TS_TUNE_NUM_CPUS: "6"
+    secrets: [postgres]
+    mem_limit: 18g
+    shm_size: 4g
+
+  queue:
+    <<: [*production, *redis-auth]
+    # A full queue refuses writes loudly (noeviction) before the container is killed for memory.
+    command: [--appendonly, "yes", --appendfsync, everysec, --maxmemory-policy, noeviction, --maxmemory, 768mb]
+    secrets: [{ source: queue, target: redis }]
+    mem_limit: 1g
+
+  cache:
+    <<: [*production, *redis-auth]
+    command: [--maxmemory, 1536mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
+    secrets: [{ source: cache, target: redis }]
+    mem_limit: 2g
+
+networks:
+  data:
+    internal: true
+
+secrets:
+  postgres:
+    file: .secrets/postgres
+  queue:
+    file: .secrets/queue
+  cache:
+    file: .secrets/cache
