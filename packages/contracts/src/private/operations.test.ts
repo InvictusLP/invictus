@@ -362,12 +362,14 @@ describe('decoded calls', () => {
     const step = transactions(null, null)[0];
     for (const signingPayload of [
       { format: 'evm-call', to: `0x${'2'.repeat(40)}`, data: '0x1234', value: '1' },
+      { format: 'evm-call', to: `0x${'2'.repeat(40)}`, data: '0x1234', value: '1', maxNetworkFee: '6300000000000000' },
       { format: 'solana-message', message: 'AQID' },
     ])
       expect(schema.parse([{ ...step, signingPayload }])[0]?.signingPayload).toEqual(signingPayload);
     for (const signingPayload of [
       { format: 'evm-call', to: `0x${'2'.repeat(40)}`, data: '0x1234', value: '1.5' },
       { format: 'evm-call', to: `0x${'2'.repeat(40)}`, data: '0x1234' },
+      { format: 'evm-call', to: `0x${'2'.repeat(40)}`, data: '0x1234', value: '1', maxNetworkFee: '0.5' },
       { format: 'solana-message', message: 'not base64' },
       { format: 'solana-message', message: '' },
     ])
