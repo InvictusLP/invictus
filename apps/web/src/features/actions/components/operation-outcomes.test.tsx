@@ -14,6 +14,8 @@ const state = vi.hoisted(() => ({
   data: undefined as Pick<Operation, 'status' | 'steps' | 'error'> | undefined,
   effects: [] as EffectCallback[],
   button: null as ComponentProps<typeof Button> | null,
+  /** How many null states this render has seen: only the first, the dialog's operation id, is seeded. */
+  nulls: 0,
 }));
 
 // Run collected effects after rendering; seed the dialog's accepted operation id without a browser DOM.
@@ -21,19 +23,24 @@ vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   useEffect: (effect: EffectCallback) => state.effects.push(effect),
   useEffectEvent: (callback: unknown) => callback,
-  useState: (initial: unknown) => [initial === null ? 'op-outcome' : initial, vi.fn()],
+  useState: (initial: unknown) => [initial === null && state.nulls++ === 0 ? 'op-outcome' : initial, vi.fn()],
 }));
 vi.mock('../hooks/use-operations', () => ({
   useOperation: () => ({ data: state.data }),
   useTracked: () => operations.list(),
-  useSendOperation: () => vi.fn(),
+  usePrepareOperation: () => vi.fn(),
+  useConfirmOperation: () => vi.fn(),
+  abandonOperation: vi.fn(),
 }));
 vi.mock('@/providers/auth', () => ({ useAuth: () => ({ status: 'signed-in', account: { id: 'account-1' } }) }));
 vi.mock('@/components/ui/toast', () => ({
   notices: { actionSteps: vi.fn(), actionConfirmed: vi.fn(), actionFailed: vi.fn() },
 }));
 vi.mock('@/features/alerts', () => ({ inbox: { raise: vi.fn() } }));
-vi.mock('@/lib/sounds', () => ({ soundFor: vi.fn() }));
+vi.mock('@/lib/sounds', async (original) => ({
+  ...(await original<typeof import('@/lib/sounds')>()),
+  soundFor: vi.fn(),
+}));
 vi.mock('@/components/ui/button', () => ({
   Button: (props: ComponentProps<typeof Button>) => {
     state.button = props;
@@ -119,6 +126,7 @@ describe('the action dialog', () => {
   it.each(['expired', 'abandoned'] as const)('shows %s as Not sent with a failure and Close action', (status) => {
     state.data = { status, steps: [], error: null };
     const onClose = vi.fn();
+    state.nulls = 0;
     const html = renderToStaticMarkup(<ActionContent spec={spec} onClose={onClose} />);
     expect(html).toContain('Not sent');
     expect(html).toContain('bg-neg/10');

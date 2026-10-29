@@ -4,7 +4,14 @@ import { dayNumber, generateLedger } from './data/portfolio.ts';
 import { announcements } from './handlers/announcements.ts';
 import { createHandles } from './handlers/handles.ts';
 import { networkStatus } from './handlers/network.ts';
-import { listOperations, readOperation, submitOperation } from './handlers/operations.ts';
+import {
+  abandonOperation,
+  confirmOperation,
+  listOperations,
+  readOperation,
+  submitOperation,
+  submitTransaction,
+} from './handlers/operations.ts';
 import { isPoolRoute, poolRequest } from './handlers/pool.ts';
 import { error, listFacets, listPools, type MockResponse, SCENARIOS, type Scenario } from './handlers/pools.ts';
 import {
@@ -66,6 +73,12 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
     if (wallet?.[1] && method === 'DELETE') return wallets.remove(decodeURIComponent(wallet[1]));
     const operation = /^\/v1\/operations\/([\w-]{1,64})$/.exec(url.pathname);
     if (operation?.[1] && method === 'GET') return readOperation(operation[1], scenario, at);
+    if (operation?.[1] && method === 'DELETE') return abandonOperation(operation[1]);
+    const confirm = /^\/v1\/operations\/([\w-]{1,64})\/confirm$/.exec(url.pathname);
+    if (confirm?.[1] && method === 'POST') return confirmOperation(confirm[1], init.body, at);
+    const signed = /^\/v1\/operations\/([\w-]{1,64})\/transactions\/(\d{1,2})$/.exec(url.pathname);
+    if (signed?.[1] && signed[2] && method === 'POST')
+      return submitTransaction(signed[1], Number(signed[2]), init.body, scenario, at);
     if (method !== 'GET') return error(405, 'method_not_allowed', 'The method is not supported.');
     if (isPoolRoute(url.pathname)) return poolRequest(market, scenario, url.pathname, url.searchParams, seconds, epoch);
     const routes: Record<string, () => MockResponse> = {

@@ -1,0 +1,82 @@
+// The last check before anything is signed (ADR-0111, ADR-0112): the plan the API answers to a confirmation must be
+// the review the user confirmed, step for step, from the operation's own wallet, inside its time. The server decodes
+// and simulates; this refuses a plan that does not match what was shown, so nothing else is ever signed. Pure.
+import type { Operation, OperationReview, SigningPlan, ToSign } from '@invictus/contracts';
+import { compareRatios, parseRatio } from '@invictus/core';
+
+const same = (a: string, b: string) => (a.startsWith('0x') ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+/** The address of a wallet reference (`family:address`), or null. */
+const addressOf = (wallet: string | null) => {
+  if (!wallet) return null;
+  const at = wallet.indexOf(':');
+  return at < 0 ? null : wallet.slice(at + 1);
+};
+
+/** Why one item may not be signed, or null. */
+const itemProblem = (item: ToSign, review: OperationReview, from: string, now: number): string | null => {
+  const shown = review.transactions.find((transaction) => transaction.index === item.index);
+  if (!shown) return `Step ${item.index + 1} was not in the review`;
+  if (shown.step !== item.step || shown.chain !== item.chain) return `Step ${item.index + 1} is not the one reviewed`;
+  if (!same(item.from, from)) return `Step ${item.index + 1} is from another wallet`;
+  if (item.signBy <= now) return 'The time to sign has passed';
+  const targets = shown.decoded.flatMap((call) => (call.to ? [call.to] : []));
+  if (item.format === 'evm-tx' || item.format === 'evm-request') {
+    const tx = item.format === 'evm-tx' ? item.evmTx : item.evmRequest;
+    if (`eip155:${tx.chainId}` !== item.chain) return `Step ${item.index + 1} is on another chain`;
+    if (targets.length > 0 && !targets.some((target) => same(target, tx.to)))
+      return `Step ${item.index + 1} calls a contract the review did not show`;
+  }
+  if (item.format === 'solana-tx' && !item.chain.startsWith('solana:'))
+    return `Step ${item.index + 1} is on another chain`;
+  return null;
+};
+
+/**
+ * Why the plan may not be signed, in words, or null when it is the review the user confirmed: the same operation,
+ * one item for each reviewed step and no other, each from the operation's wallet and on the step's chain, calling
+ * only what the review decoded, and before `signBy`.
+ */
+export const planProblem = (
+  operation: Pick<Operation, 'id' | 'wallet'>,
+  review: OperationReview,
+  plan: SigningPlan,
+  now: number,
+): string | null => {
+  if (plan.operation.id !== operation.id) return 'The plan is for another operation';
+  const from = addressOf(operation.wallet);
+  if (from === null) return 'The operation names no wallet to sign with';
+  const indexes = plan.toSign.map((item) => item.index);
+  if (new Set(indexes).size !== indexes.length) return 'The plan names a step twice';
+  if (indexes.length !== review.transactions.length) return 'The plan does not have every reviewed step';
+  for (const item of plan.toSign) {
+    const problem = itemProblem(item, review, from, now);
+    if (problem) return problem;
+  }
+  return null;
+};
+
+/** Why a review cannot be confirmed here as it stands, or null. A setting never lifts any of these (ADR-0110). */
+export const reviewProblem = (review: OperationReview): string | null => {
+  const [block] = review.blocks;
+  if (block) return block.reason;
+  if (review.walletBusy) return 'Another operation is using this wallet; wait until it ends';
+  // Fail closed until the terminal asks for them: the API would refuse the confirmation without either.
+  if (review.stepUpRequired) return 'This needs a verified step-up, which is not available here yet';
+  if (review.mfaRequired) return 'This needs your second factor, which is not available here yet';
+  return null;
+};
+
+/**
+ * Why the user's own gas limit stops a review, or null: the review's network fee must be exact and within it. Off,
+ * it stops nothing; a fee that is not exact cannot be checked against it, so it stops the review.
+ */
+export const limitProblem = (review: OperationReview, maxGasUsd: string): string | null => {
+  if (maxGasUsd === 'off') return null;
+  const fee = review.fees.networkUsd;
+  if (fee.status !== 'exact')
+    return 'The network fee is not exact, so your gas limit cannot be checked (Settings, Gas)';
+  return compareRatios(parseRatio(fee.value), parseRatio(maxGasUsd)) > 0
+    ? `The network fee of $${fee.value} is above your limit of $${maxGasUsd} (Settings, Gas)`
+    : null;
+};

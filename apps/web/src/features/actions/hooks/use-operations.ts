@@ -1,34 +1,27 @@
 'use client';
 
+import { signingPlanSchema } from '@invictus/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
-import { ApiError, get, LANES, laneOptions, post, queryKeys } from '@/api';
+import { ApiError, get, LANES, laneOptions, post, queryKeys, remove } from '@/api';
 import { notices } from '@/components/ui/toast';
 import {
   isFinal,
+  type Operation,
   type OperationKind,
   type OperationRequest,
   operationPageSchema,
   operationSchema,
   type Subject,
   subjectKey,
-  subjectsOf,
 } from '@/internal/schemas/private';
 import { useAccountId, useAuth } from '@/providers/auth';
 import { operations, type Tracked } from '../model/operations';
+import { planProblem } from '../model/signing';
 
 /** How often an operation in flight is read: the `critical` lane (P0), on even while the tab is hidden. */
 const WATCH_MS = LANES.critical.everyMs;
 const NONE: readonly Tracked[] = [];
-
-/** What a caller sends: the operation as the API takes it, and the words and effect of its progress. */
-export type SendRequest = {
-  /** The operation as the contract takes it: one shape per kind, amounts in base units. */
-  request: OperationRequest;
-  progress: string;
-  done: string;
-  onConfirmed?: () => void;
-};
 
 /** The operations this tab sent, kept current. */
 export const useTracked = () => useSyncExternalStore(operations.subscribe, operations.list, () => NONE);
@@ -48,46 +41,91 @@ export function useOperation(id: string | null) {
   });
 }
 
+/** The words and effect of an operation's progress, for its toast and its button. */
+export type Progress = { progress: string; done: string; onConfirmed?: () => void };
+
 /**
- * Sends an operation the user confirmed: its pending toast at once, then `POST /v1/operations` with an idempotency key,
- * so a double press or a retry does it once. It answers the operation's id, or null when it could not be sent (the
- * toast then says why). From there the watcher of the app reads its status and tells how it ended.
+ * `POST /v1/operations`: the API builds, decodes and simulates the request and answers its review. Nothing is
+ * signable yet; the one idempotency key makes a double press one operation.
  */
-export function useSendOperation() {
+export function usePrepareOperation() {
+  return useCallback(
+    (request: OperationRequest) =>
+      post('/v1/operations', request, operationSchema, { idempotencyKey: `op-${crypto.randomUUID()}` }),
+    [],
+  );
+}
+
+/** `DELETE /v1/operations/{id}`: closes a review the user did not confirm; an operation already signed goes on. */
+export const abandonOperation = (id: string) =>
+  remove(`/v1/operations/${encodeURIComponent(id)}`).catch(() => undefined);
+
+/**
+ * The user's one confirmation of a reviewed operation (ADR-0111): `confirm` with every acknowledgement, the plan
+ * checked against the review shown (`planProblem`), then each step signed in the wallet vendor and handed over in
+ * order. The pending toast is at once; the watcher then reads the operation until it is final. Answers its id, or
+ * null when nothing went (the toast says why; a review nothing was signed of is closed).
+ */
+export function useConfirmOperation() {
   const auth = useAuth();
   const client = useQueryClient();
-  const account = auth.status === 'signed-in' ? auth.account.id : null;
   return useCallback(
-    async ({ request, progress, done, onConfirmed }: SendRequest): Promise<string | null> => {
-      if (account === null) return null;
-      const key = `op-${crypto.randomUUID()}`;
-      // Its button turns from the press, not from the answer: the request itself is part of the wait.
+    async (operation: Operation, acknowledged: readonly string[], words: Progress): Promise<string | null> => {
+      const review = operation.review;
+      if (auth.status !== 'signed-in' || !review) return null;
+      const account = auth.account.id;
+      const { id } = operation;
+      const key = `op-${id}`;
       operations.add({
-        id: key,
-        accepted: false,
+        id,
+        accepted: true,
         key,
-        kind: request.kind,
-        subjects: subjectsOf(request).map(subjectKey),
+        kind: operation.kind,
+        subjects: operation.subjects.map(subjectKey),
         account,
-        progress,
-        done,
-        ...(onConfirmed ? { onConfirmed } : {}),
+        progress: words.progress,
+        done: words.done,
+        ...(words.onConfirmed ? { onConfirmed: words.onConfirmed } : {}),
       });
-      notices.actionPending(progress, key);
+      notices.actionPending(words.progress, key);
+      let signed = 0;
       try {
-        const operation = await post('/v1/operations', request, operationSchema, { idempotencyKey: key });
-        client.setQueryData(queryKeys.operation(account, operation.id), operation);
-        operations.accepted(key, operation.id);
-        return operation.id;
+        const plan = await post(
+          `/v1/operations/${encodeURIComponent(id)}/confirm`,
+          { reviewHash: review.hash, acknowledged: [...acknowledged] },
+          signingPlanSchema,
+          { idempotencyKey: `confirm-${id}` },
+        );
+        const problem = planProblem(operation, review, plan, Math.floor(Date.now() / 1000));
+        if (problem) throw new Error(problem);
+        for (const item of plan.toSign) {
+          const answer = await auth.sign(item);
+          const sent = await post(
+            `/v1/operations/${encodeURIComponent(id)}/transactions/${item.index}`,
+            answer,
+            operationSchema,
+            { idempotencyKey: `step-${id}-${item.index}` },
+          );
+          signed += 1;
+          client.setQueryData(queryKeys.operation(account, id), sent);
+        }
+        return id;
       } catch (cause) {
-        operations.remove(key);
+        // Nothing signed: the review is closed and nothing went. Once a step is signed, the watcher says how it ends.
+        if (signed > 0) return id;
+        operations.remove(id);
+        void abandonOperation(id);
         const reason =
-          cause instanceof ApiError ? (cause.reason ?? 'The API did not take it') : 'The API did not take it';
-        notices.actionFailed(`${progress} did not start`, `${reason}. Nothing was sent.`, key);
+          cause instanceof ApiError
+            ? (cause.reason ?? 'The API did not take it')
+            : cause instanceof Error
+              ? cause.message
+              : 'It could not be signed';
+        notices.actionFailed(`${words.progress} did not start`, `${reason}. Nothing was sent.`, key);
         return null;
       }
     },
-    [account, client],
+    [auth, client],
   );
 }
 

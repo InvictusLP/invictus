@@ -1,12 +1,25 @@
 'use client';
 
-import { PrivyProvider, type User, useCreateWallet, usePrivy } from '@privy-io/react-auth';
-import { toSolanaWalletConnectors, useCreateWallet as useCreateSolanaWallet } from '@privy-io/react-auth/solana';
+import type { ToSign } from '@invictus/contracts';
+import {
+  PrivyProvider,
+  type User,
+  useCreateWallet,
+  usePrivy,
+  useSignTransaction,
+  useWallets,
+} from '@privy-io/react-auth';
+import {
+  toSolanaWalletConnectors,
+  useCreateWallet as useCreateSolanaWallet,
+  useSignTransaction as useSignSolanaTransaction,
+  useWallets as useSolanaWallets,
+} from '@privy-io/react-auth/solana';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { privyAppId } from '@/lib/env';
 
 /** Who is signed in, as the top bar shows them. Every field comes from the account the vendor returned. */
-import type { Account, AuthState, Linkable, SignInMethod } from './auth.tsx';
+import type { Account, AuthState, Linkable, Signed, SignInMethod } from './auth.tsx';
 import { DemoEntry } from './demo-entry.tsx';
 
 type BridgeProps = { demoAvailable: boolean; loginRequest: number; onState: (state: AuthState) => void };
@@ -152,6 +165,69 @@ function PrivyBridge({ demoAvailable, loginRequest, onState }: BridgeProps) {
     },
     [evm, solana],
   );
+  const { signTransaction: signEvm } = useSignTransaction();
+  const { signTransaction: signSolana } = useSignSolanaTransaction();
+  const { wallets: evmWallets } = useWallets();
+  const { wallets: solanaWallets } = useSolanaWallets();
+  const sign = useCallback(
+    async (item: ToSign): Promise<Signed> => {
+      switch (item.format) {
+        case 'evm-tx': {
+          // An embedded wallet signs every field the server fixed; nothing here is chosen by the browser.
+          const { evmTx: tx } = item;
+          const { signature } = await signEvm(
+            {
+              to: tx.to,
+              data: tx.data,
+              value: BigInt(tx.value),
+              nonce: tx.nonce,
+              chainId: tx.chainId,
+              type: tx.type,
+              gasLimit: BigInt(tx.gas),
+              ...(tx.maxFeePerGas === undefined ? {} : { maxFeePerGas: BigInt(tx.maxFeePerGas) }),
+              ...(tx.maxPriorityFeePerGas === undefined
+                ? {}
+                : { maxPriorityFeePerGas: BigInt(tx.maxPriorityFeePerGas) }),
+              ...(tx.gasPrice === undefined ? {} : { gasPrice: BigInt(tx.gasPrice) }),
+            },
+            { address: item.from },
+          );
+          return { bytes: signature };
+        }
+        case 'evm-request': {
+          // A linked EVM wallet signs and sends itself; the API matches what it sent by its hash (H3).
+          const wallet = evmWallets.find((entry) => entry.address.toLowerCase() === item.from.toLowerCase());
+          if (!wallet) throw new Error('The wallet of this step is not connected.');
+          await wallet.switchChain(item.evmRequest.chainId);
+          const provider = await wallet.getEthereumProvider();
+          const txHash: unknown = await provider.request({
+            method: 'eth_sendTransaction',
+            params: [
+              {
+                from: item.from,
+                to: item.evmRequest.to,
+                data: item.evmRequest.data,
+                value: `0x${BigInt(item.evmRequest.value).toString(16)}`,
+              },
+            ],
+          });
+          if (typeof txHash !== 'string') throw new Error('The wallet gave no transaction hash.');
+          return { txHash };
+        }
+        case 'solana-tx': {
+          const wallet = solanaWallets.find((entry) => entry.address === item.from);
+          if (!wallet) throw new Error('The wallet of this step is not connected.');
+          const transaction = Uint8Array.from(atob(item.solanaTx.transaction), (char) => char.charCodeAt(0));
+          const { signedTransaction } = await signSolana({ transaction, wallet });
+          return { bytes: btoa(String.fromCharCode(...signedTransaction)) };
+        }
+        case 'evm-typed-data':
+          // Fail closed: a Permit2 signature is not signed until its domain check is built here.
+          throw new Error('Signing typed data is not supported yet.');
+      }
+    },
+    [signEvm, signSolana, evmWallets, solanaWallets],
+  );
   const value = useMemo<AuthState>(() => {
     if (!ready) return { status: 'loading' };
     if (authenticated && !user) return { status: 'loading' };
@@ -167,9 +243,10 @@ function PrivyBridge({ demoAvailable, loginRequest, onState }: BridgeProps) {
       link: (method) => link[method](),
       signOut: logout,
       createWallet,
+      sign,
       demo: false,
     };
-  }, [ready, authenticated, user, login, logout, privy, createWallet]);
+  }, [ready, authenticated, user, login, logout, privy, createWallet, sign]);
   useLayoutEffect(() => onState(value), [value, onState]);
   const opened = useRef(0);
   useEffect(() => {

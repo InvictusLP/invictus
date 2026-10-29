@@ -20,6 +20,7 @@ const signedIn: AuthState = {
   link: vi.fn(),
   signOut: vi.fn(),
   createWallet,
+  sign: vi.fn(),
   demo: true,
 };
 

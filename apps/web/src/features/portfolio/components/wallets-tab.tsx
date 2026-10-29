@@ -96,9 +96,10 @@ const MUTED: ReadonlySet<Move> = new Set(['distribute', 'bridge', 'consolidate']
 
 /** What the network asks for one action, in the prototype: a fixed figure of the mock. */
 /**
- * What a move costs on the network is the quote's to say (a wallet quote of the backend, not built yet): until there
- * is one it reads as unavailable, never as a guessed figure.
+ * What a move costs on the network, and when a bridge arrives, are the API's to say: the cost in the review the next
+ * press shows, the arrival once a bridge quote exists. Never a guessed figure.
  */
+const IN_REVIEW = 'In the review';
 const NOT_QUOTED = 'Unavailable until quoted';
 const FAMILY = { evm: 'EVM', solana: 'Solana' } as const;
 const chainName = (chain: string) => chainOf(chain)?.name ?? 'an unknown chain';
@@ -166,7 +167,7 @@ const moveSpec = (
     label: 'Network',
     value: chainName(holding(values)?.token.chain ?? ''),
   });
-  const cost = { label: 'Network cost', value: NOT_QUOTED };
+  const cost = { label: 'Network cost', value: IN_REVIEW };
   /**
    * The token and amount a move sends, as the contract takes them: the token by its address (`native` for the chain's
    * coin) on its chain, and the amount typed in its base units; null until both are chosen.

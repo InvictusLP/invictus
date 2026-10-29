@@ -1,4 +1,4 @@
-import { operationPageSchema, operationSchema } from '@invictus/contracts';
+import { operationPageSchema, operationSchema, signingPlanSchema } from '@invictus/contracts';
 import { describe, expect, it } from 'vitest';
 import { phaseOf, settled } from '../src/features/actions/model/operations.ts';
 import { BUILD_EPOCH } from './config.ts';
@@ -34,14 +34,37 @@ const limit = {
 } as const;
 const send = (body: object, key: string, at = BUILD_EPOCH) =>
   runtime.request('/v1/operations', { method: 'POST', body, idempotencyKey: key }, at);
+/** Sends, confirms with every acknowledgement and signs each step, as the user does; answers the operation. */
+const sendAndSign = (body: object, key: string, at = BUILD_EPOCH) => {
+  const made = operationSchema.parse(send(body, key, at).body);
+  const review = made.review;
+  if (!review) throw new Error('no review');
+  const confirm = runtime.request(
+    `/v1/operations/${made.id}/confirm`,
+    { method: 'POST', body: { reviewHash: review.hash, acknowledged: review.acknowledgements.map((item) => item.id) } },
+    at,
+  );
+  const plan = signingPlanSchema.parse(confirm.body);
+  let last = made;
+  for (const item of plan.toSign)
+    last = operationSchema.parse(
+      runtime.request(
+        `/v1/operations/${made.id}/transactions/${item.index}`,
+        { method: 'POST', body: { bytes: `signed-${item.index}` } },
+        at,
+      ).body,
+    );
+  return last;
+};
 const list = (query: string, at: number) =>
   operationPageSchema.parse(runtime.request(`/v1/operations?${query}`, {}, at).body).items;
 
 describe('the mock operations, in the contract shape', () => {
   it('answers a sent operation as the contract reads it, and the same key with the same operation', () => {
     const sent = operationSchema.parse(send(swap, 'op-test-swap-1').body);
+    expect(sent.review?.transactions.length).toBeGreaterThan(0);
     expect([sent.status, sent.kind, sent.order, sent.detail, sent.wallet]).toEqual([
-      'submitted',
+      'review',
       'swap',
       null,
       null,
@@ -70,7 +93,7 @@ describe('the mock operations, in the contract shape', () => {
   });
 
   it('lists a pool subject with its own operations, and filters open from final', () => {
-    const sent = operationSchema.parse(send(zap, 'op-test-zap-1').body);
+    const sent = sendAndSign(zap, 'op-test-zap-1');
     const later = BUILD_EPOCH + 600;
     const items = list(`subject=pool:${encodeURIComponent(pool.id)}`, later);
     expect(items.some((item) => item.id === sent.id)).toBe(true);
@@ -84,7 +107,7 @@ describe('the mock operations, in the contract shape', () => {
   });
 
   it('carries the side and price of a limit order on its order', () => {
-    const placed = operationSchema.parse(send(limit, 'op-test-limit-2').body);
+    const placed = sendAndSign(limit, 'op-test-limit-2');
     // Unplaced until its placement is included, then resting on the book.
     expect(placed.order).toEqual({
       state: 'unplaced',
@@ -98,12 +121,68 @@ describe('the mock operations, in the contract shape', () => {
   });
 
   it('cancels a resting limit order once its cancel is included', () => {
-    const placed = operationSchema.parse(send(limit, 'op-test-cancel-1').body);
+    const placed = sendAndSign(limit, 'op-test-cancel-1');
     const rested = BUILD_EPOCH + 600;
     const cancel = { kind: 'cancel-order', operationId: placed.id };
-    send(cancel, 'op-test-cancel-2', rested);
+    sendAndSign(cancel, 'op-test-cancel-2', rested);
     const read = operationSchema.parse(runtime.request(`/v1/operations/${placed.id}`, {}, rested + 600).body);
     expect([read.status, read.order?.state, read.error?.code]).toEqual(['dropped', 'cancelled', 'cancelled']);
+  });
+});
+
+describe('the review, the one confirmation and the signing', () => {
+  const confirm = (id: string, body: object) =>
+    runtime.request(`/v1/operations/${id}/confirm`, { method: 'POST', body }, BUILD_EPOCH);
+
+  it('confirms only the review it names, with every acknowledgement ticked', () => {
+    const made = operationSchema.parse(send(limit, 'op-test-review-1').body);
+    const review = made.review;
+    if (!review) throw new Error('no review');
+    expect(review.acknowledgements.length).toBeGreaterThan(0);
+    expect(confirm(made.id, { reviewHash: '0'.repeat(64), acknowledged: [] }).status).toBe(409);
+    expect(confirm(made.id, { reviewHash: review.hash, acknowledged: [] }).status).toBe(422);
+    const plan = signingPlanSchema.parse(
+      confirm(made.id, { reviewHash: review.hash, acknowledged: review.acknowledgements.map((item) => item.id) }).body,
+    );
+    expect(plan.toSign.map((item) => item.index)).toEqual(review.transactions.map((item) => item.index));
+    expect(plan.toSign.every((item) => item.from === wallet.split(':')[1])).toBe(true);
+  });
+
+  it('takes the signed steps in order only, and goes to the chain once all are in', () => {
+    const made = operationSchema.parse(send(zap, 'op-test-review-2').body);
+    const review = made.review;
+    if (!review) throw new Error('no review');
+    const plan = signingPlanSchema.parse(confirm(made.id, { reviewHash: review.hash, acknowledged: [] }).body);
+    const step = (index: number) =>
+      runtime.request(
+        `/v1/operations/${made.id}/transactions/${index}`,
+        { method: 'POST', body: { bytes: 'signed' } },
+        BUILD_EPOCH,
+      );
+    if (plan.toSign.length > 1) expect(step(1).status).toBe(409);
+    for (const item of plan.toSign) expect(step(item.index).status).toBe(202);
+    const read = operationSchema.parse(runtime.request(`/v1/operations/${made.id}`, {}, BUILD_EPOCH + 600).body);
+    expect(['finalized', 'confirmed']).toContain(read.status);
+  });
+
+  it('closes a review that was never signed, and never one that was', () => {
+    const made = operationSchema.parse(send(swap, 'op-test-review-3').body);
+    expect(runtime.request(`/v1/operations/${made.id}`, { method: 'DELETE' }).status).toBe(204);
+    expect(operationSchema.parse(runtime.request(`/v1/operations/${made.id}`).body).status).toBe('abandoned');
+    const signed = sendAndSign(swap, 'op-test-review-4');
+    expect(runtime.request(`/v1/operations/${signed.id}`, { method: 'DELETE' }).status).toBe(409);
+  });
+
+  it('asks a step-up before an outside send, and refuses to confirm without it', () => {
+    const made = operationSchema.parse(
+      send({ kind: 'send', wallet, chain, token: 'native', amount: '1', to: `0x${'5'.repeat(40)}` }, 'op-test-review-5')
+        .body,
+    );
+    const review = made.review;
+    if (!review) throw new Error('no review');
+    expect(review.stepUpRequired).toBe(true);
+    const acknowledged = review.acknowledgements.map((item) => item.id);
+    expect(confirm(made.id, { reviewHash: review.hash, acknowledged }).status).toBe(403);
   });
 });
 

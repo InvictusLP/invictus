@@ -1,7 +1,9 @@
 'use client';
 
+import type { OperationReview } from '@invictus/contracts';
 import { Check, ChevronDown, LoaderCircle } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError, errorCase } from '@/api';
 import { Logo } from '@/components/identity/logo';
 import { chainOf } from '@/components/identity/registry';
 import { Button } from '@/components/ui/button';
@@ -18,10 +20,20 @@ import { Input } from '@/components/ui/input';
 import { PanelLabel } from '@/components/ui/panel';
 import { RadioList } from '@/components/ui/radio-list';
 import { StatusPill } from '@/components/ui/status-pill';
-import type { OperationRequest } from '@/internal/schemas/private';
+import { notices } from '@/components/ui/toast';
+import type { Operation, OperationRequest } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
-import { useOperation, useSendOperation } from '../hooks/use-operations';
+import { usePreferences } from '@/providers/preferences';
+import {
+  abandonOperation,
+  type Progress,
+  useConfirmOperation,
+  useOperation,
+  usePrepareOperation,
+} from '../hooks/use-operations';
 import { phaseOf } from '../model/operations';
+import { limitProblem, reviewProblem } from '../model/signing';
+import { ReviewPanel } from './review-panel';
 
 type Values = Record<string, string>;
 
@@ -95,27 +107,72 @@ export type ActionSpec = {
   operation: (values: Values) => OperationRequest | readonly OperationRequest[];
 };
 
+/** Every request a spec sends with the values chosen: one, or one per subject of a batch. */
+const requestsOf = (spec: ActionSpec, values: Values): readonly OperationRequest[] => {
+  const made = spec.operation(values);
+  return Array.isArray(made) ? made : [made as OperationRequest];
+};
+const progressOf = (spec: ActionSpec, values: Values): Progress => ({
+  progress: spec.progress(values),
+  done: spec.done(values),
+  ...(spec.onConfirmed ? { onConfirmed: () => spec.onConfirmed?.(values) } : {}),
+});
+
 /**
- * Sends a spec as an operation with the values chosen; its status is then read from the API by the watcher. Shared
- * by the dialog and by the places that send at once when "Review before sending" is off.
+ * Prepares every request of a spec (`POST /v1/operations`) and answers their operations under review; when one fails,
+ * the ones prepared are closed and it throws, so nothing half-prepared stays open.
+ */
+function usePrepareSpec() {
+  const prepare = usePrepareOperation();
+  return useCallback(
+    async (spec: ActionSpec, values: Values) => {
+      const prepared: Operation[] = [];
+      try {
+        for (const request of requestsOf(spec, values)) prepared.push(await prepare(request));
+        return prepared;
+      } catch (cause) {
+        for (const operation of prepared) void abandonOperation(operation.id);
+        throw cause;
+      }
+    },
+    [prepare],
+  );
+}
+
+/**
+ * Sends a spec at once, for the places that do when "Review before sending" is off: each request is prepared, and
+ * confirmed and signed only when its review asks the user nothing (no acknowledgement) and nothing stops it.
+ * Otherwise nothing is signed and the toast says it needs a review. Answers the first operation's id, or null.
  */
 export function useSendSpec() {
-  const send = useSendOperation();
+  const prepareSpec = usePrepareSpec();
+  const preferences = usePreferences();
+  const confirm = useConfirmOperation();
   return async (spec: ActionSpec, values: Values = spec.initial ?? {}) => {
     // Fail closed at the last step too: a blocked action is never sent, whichever button reached here.
     if (spec.blocked?.(values)) return null;
-    const made = spec.operation(values);
-    const requests: readonly OperationRequest[] = Array.isArray(made) ? made : [made as OperationRequest];
-    let first: string | null = null;
-    for (const request of requests) {
-      const id = await send({
-        request,
-        progress: spec.progress(values),
-        done: spec.done(values),
-        ...(spec.onConfirmed ? { onConfirmed: () => spec.onConfirmed?.(values) } : {}),
-      });
-      first ??= id;
+    const words = progressOf(spec, values);
+    let prepared: Operation[];
+    try {
+      prepared = await prepareSpec(spec, values);
+    } catch (cause) {
+      const reason =
+        cause instanceof ApiError ? (cause.reason ?? 'The API did not take it') : 'It could not be prepared';
+      notices.actionFailed(`${words.progress} did not start`, `${reason}. Nothing was sent.`);
+      return null;
     }
+    const stops = (review: OperationReview) => reviewProblem(review) ?? limitProblem(review, preferences.maxGasUsd);
+    const asks = prepared.find(
+      (operation) => !operation.review || stops(operation.review) || operation.review.acknowledgements.length,
+    );
+    if (asks) {
+      for (const operation of prepared) void abandonOperation(operation.id);
+      const why = asks.review ? (stops(asks.review) ?? 'It asks you to acknowledge something') : 'No review';
+      notices.actionFailed(`${words.progress} needs your review`, `${why}. Nothing was sent.`);
+      return null;
+    }
+    let first: string | null = null;
+    for (const operation of prepared) first ??= await confirm(operation, [], words);
     return first;
   };
 }
@@ -238,9 +295,19 @@ export function ActionContent({
   const [sent, setSent] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const operation = useOperation(sent);
-  const sendSpec = useSendSpec();
+  const prepareSpec = usePrepareSpec();
+  const confirmOperation = useConfirmOperation();
+  const preferences = usePreferences();
+  // The operations the API built for this action, under review until the user confirms them once.
+  const [reviewed, setReviewed] = useState<Operation[] | null>(null);
+  const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
+  const [prepareError, setPrepareError] = useState<string | null>(null);
+  // A review left open when the dialog closes is closed with it: nothing of it was signed.
+  const open = useRef<Operation[] | null>(null);
+  open.current = sent === null ? reviewed : null;
+  useEffect(() => () => open.current?.forEach((item) => void abandonOperation(item.id)), []);
   const status = operation.data?.status;
-  const phase = sent === null && !sending ? 'edit' : phaseOf(status);
+  const phase = sent === null && !sending ? (reviewed ? 'review' : 'edit') : phaseOf(status);
 
   // A choice starts at its first option, so the fields that depend on it are there from the start.
   const fill = (values: Values) => {
@@ -262,11 +329,43 @@ export function ActionContent({
   const failed = phase === 'Failed' || phase === 'Dropped' || phase === 'Not sent';
   const step = phase;
 
-  const confirm = async () => {
+  const reviewProblems =
+    reviewed?.map((item) =>
+      item.review ? (reviewProblem(item.review) ?? limitProblem(item.review, preferences.maxGasUsd)) : 'No review',
+    ) ?? [];
+  const asked =
+    reviewed?.flatMap((item) => item.review?.acknowledgements.map((ack) => `${item.id}/${ack.id}`) ?? []) ?? [];
+  const confirmable =
+    reviewed !== null &&
+    reviewProblems.every((problem) => problem === null) &&
+    asked.every((key) => acknowledged.has(key));
+
+  /** The first press: the API builds and reviews the action; nothing is signable yet. */
+  const prepare = async () => {
     setSending(true);
-    const id = await sendSpec(spec, values);
+    setPrepareError(null);
+    try {
+      setReviewed(await prepareSpec(spec, values));
+      setAcknowledged(new Set());
+    } catch (cause) {
+      setPrepareError(
+        cause instanceof ApiError ? (cause.reason ?? errorCase(cause).message) : 'It could not be prepared',
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+  /** The one confirmation: each reviewed operation confirmed with its acknowledgements and signed, in order. */
+  const confirm = async () => {
+    if (!reviewed || !confirmable) return;
+    setSending(true);
+    let first: string | null = null;
+    for (const item of reviewed) {
+      const ticks = (item.review?.acknowledgements ?? []).map((ack) => ack.id);
+      first ??= await confirmOperation(item, ticks, progressOf(spec, values));
+    }
     setSending(false);
-    setSent(id);
+    setSent(first);
   };
 
   return (
@@ -385,8 +484,40 @@ export function ActionContent({
             </div>
           ))}
         </dl>
+        {step === 'review' && reviewed
+          ? reviewed.map((item, index) =>
+              item.review ? (
+                <ReviewPanel
+                  key={item.id}
+                  review={item.review}
+                  asOf={item.review.builtAt}
+                  problem={reviewProblems[index] ?? null}
+                  acknowledged={
+                    new Set(
+                      [...acknowledged]
+                        .filter((key) => key.startsWith(`${item.id}/`))
+                        .map((key) => key.slice(item.id.length + 1)),
+                    )
+                  }
+                  onAcknowledge={(ack, ticked) =>
+                    setAcknowledged((before) => {
+                      const next = new Set(before);
+                      if (ticked) next.add(`${item.id}/${ack}`);
+                      else next.delete(`${item.id}/${ack}`);
+                      return next;
+                    })
+                  }
+                />
+              ) : null,
+            )
+          : null}
       </div>
       <footer className="flex shrink-0 flex-col gap-2.5 border-line border-t p-4">
+        {prepareError ? (
+          <p role="alert" className="text-center text-meta text-neg">
+            {prepareError}. Nothing was sent.
+          </p>
+        ) : null}
         {blocked && step === 'edit' && (touched || fields.length === 0) ? (
           <p className="text-center text-meta text-neg">{blocked}</p>
         ) : null}
@@ -405,10 +536,15 @@ export function ActionContent({
             Close
           </Button>
         ) : (
-          <Button variant="commit" size="full" disabled={!valid || busy} onClick={() => void confirm()}>
+          <Button
+            variant="commit"
+            size="full"
+            disabled={step === 'review' ? !confirmable || busy : !valid || busy}
+            onClick={() => void (step === 'review' ? confirm() : prepare())}
+          >
             {/* While it is on its way the button turns, so the wait reads as work, not as a stuck button. */}
             {busy ? <LoaderCircle aria-hidden className="animate-spin" /> : null}
-            {busy ? spec.progress(values) : spec.commit(values)}
+            {busy ? spec.progress(values) : step === 'review' ? 'Confirm and sign' : spec.commit(values)}
           </Button>
         )}
         {step === 'edit' && onBack ? (
