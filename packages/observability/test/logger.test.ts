@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createLogger, redactText } from '../src/index.ts';
 
-const KEY = 'k9f3a7c1d2b84e6f9a0b1c2d3e4f5a6b';
-const PASSWORD = 'p4ssw0rd-hunter2';
-const BEARER = 'Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig';
-const API_KEY = 'ak_live_0123456789abcdef';
-const ENV_SECRET = 'telegram-bot-secret-value';
+const CANARY_A = 'k9f3a7c1d2b84e6f9a0b1c2d3e4f5a6b';
+const CANARY_B = 'p4ssw0rd-hunter2';
+const CANARY_E = 'Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig';
+const CANARY_C = 'ak_live_0123456789abcdef';
+const CANARY_D = 'telegram-bot-secret-value';
 
 const capture = () => {
   const lines: string[] = [];
@@ -21,26 +21,26 @@ describe('logger', () => {
       role: 'api',
       version: '1',
       env: 'local',
-      secrets: [ENV_SECRET],
+      secrets: [CANARY_D],
       destination,
       clock: { now: () => 1_700_000_000_000 },
     });
-    const url = `https://user:${PASSWORD}@lb.drpc.org/ogrpc?network=base&dkey=${KEY}`;
+    const url = `https://user:${CANARY_B}@lb.drpc.org/ogrpc?network=base&dkey=${CANARY_A}`;
     log.info(
       {
         url,
-        alchemy: `https://base-mainnet.g.alchemy.com/v2/${KEY}`,
-        headers: { Authorization: BEARER, 'x-api-key': API_KEY, accept: 'json' },
-        callback: `https://example.com/hook?apiKey=${API_KEY}&page=2`,
+        alchemy: `https://base-mainnet.g.alchemy.com/v2/${CANARY_A}`,
+        headers: { Authorization: CANARY_E, 'x-api-key': CANARY_C, accept: 'json' },
+        callback: `https://example.com/hook?apiKey=${CANARY_C}&page=2`,
         nested: [{ cookie: 'sid=abc' }],
       },
-      `fetch ${url} with ${ENV_SECRET}`,
+      `fetch ${url} with ${CANARY_D}`,
     );
     log.error(new Error(`failed ${url}`));
     log.child({ target: url }).info('child');
 
     const output = lines.join('');
-    for (const secret of [KEY, PASSWORD, BEARER, API_KEY, ENV_SECRET, 'sid=abc', 'eyJhbGci']) {
+    for (const secret of [CANARY_A, CANARY_B, CANARY_E, CANARY_C, CANARY_D, 'sid=abc', 'eyJhbGci']) {
       expect(output).not.toContain(secret);
     }
     const first = JSON.parse(lines[0] as string);
