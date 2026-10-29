@@ -13,8 +13,8 @@ import type {
   RangeEstimate,
   Swap,
   TokenSecurity,
-} from '@/internal/schemas/public';
-import { CANDLE_INTERVAL_SECONDS, CANDLE_INTERVALS, SIBLING_LIMIT, SWAP_LIMIT } from '@/internal/schemas/public';
+} from '@invictus/contracts';
+import { CANDLE_INTERVAL_SECONDS, CANDLE_INTERVALS, SIBLING_LIMIT, SWAP_LIMIT } from '@invictus/contracts';
 import { type PoolDefinition, priceUnitsAt, snapshot } from './pools.ts';
 import { createRandom } from './random.ts';
 import { toBaseUnits } from './units.ts';
@@ -74,7 +74,7 @@ const inGap = (traits: PoolTraits, startedAt: number, from: number, to: number) 
  * The candle of the bucket that opens at `start`, from the trades up to `upTo` (the forming candle stops at now). A
  * bucket inside the stretch with no data is `missing`; one that only touches it is `partial`.
  */
-export const candleAt = (
+const candleAt = (
   pool: PoolDefinition,
   interval: CandleInterval,
   start: number,
@@ -264,8 +264,8 @@ export const liveDelta = (
     topic,
     revision,
     asOf: to,
-    price: poolPriceAt(pool, traded),
-    priceUsd: usdPriceAt(pool, traded),
+    price: { status: 'exact', value: poolPriceAt(pool, traded), observedAt: to },
+    priceUsd: { status: 'exact', value: usdPriceAt(pool, traded), observedAt: to },
     candle: candleAt(pool, interval, Math.floor(to / span) * span, to, traits, startedAt),
     ...(swaps.length ? { swaps } : {}),
     ...(liquidityChanged ? { liquidityRevision: liquidityRevisionAt(to) } : {}),

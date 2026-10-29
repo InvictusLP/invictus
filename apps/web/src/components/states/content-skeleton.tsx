@@ -45,7 +45,7 @@ const AXIS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
  * unit at the left and its buttons at the right; the drawing tools down the left (not on a phone); the status line over the pane;
  * the price axis at the right and the time axis under it.
  */
-export function ChartSkeleton() {
+function ChartSkeleton() {
   return (
     <div aria-hidden data-chart-skeleton className="flex min-h-40 flex-1 flex-col overflow-hidden">
       <div className="flex h-10 shrink-0 items-center gap-4 border-line border-b px-4">

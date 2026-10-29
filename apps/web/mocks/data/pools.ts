@@ -2,7 +2,7 @@
 // definition plus a price that moves with time, so the list is alive and every timeframe shows its own change, trend,
 // volume and fees. Every amount leaves here as an exact decimal string, and a derived figure (fees, APR, market cap,
 // the change of a price) is computed from the figures it depends on, so a row never shows two numbers that disagree.
-import type { PoolSummary, PoolTimeframe } from '@/internal/schemas/public';
+import type { PoolSummary, PoolTimeframe } from '@invictus/contracts';
 import { createRandom, type Random } from './random.ts';
 
 type Market = { chain: string; quotes: readonly string[]; protocols: readonly (readonly [string, string])[] };
@@ -213,7 +213,7 @@ export const generatePools = (seed: number, now: number, count = 640): PoolDefin
         chain: market.chain,
         address: address(seed + index * 7919 + 1),
         ...base,
-        logoUrl: null,
+        logo: null,
         decimals: decimalsOf(market.chain, base.symbol),
       },
       // One quote token of a chain has one address, whichever pool it is in.
@@ -225,7 +225,7 @@ export const generatePools = (seed: number, now: number, count = 640): PoolDefin
         ),
         symbol: quoteSymbol,
         name: quoteSymbol,
-        logoUrl: null,
+        logo: null,
         decimals: decimalsOf(market.chain, quoteSymbol),
       },
       // One pool in ten has a token whose supply exclusions are not reviewed yet: its circulating figures are then

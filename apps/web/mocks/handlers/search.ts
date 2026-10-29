@@ -1,6 +1,6 @@
 // `GET /v1/search`: pools by pair or by address, largest first. Pure: the same market, scenario, query and `now` give
 // the same answer.
-import { type SearchHit, type SearchResult, searchQuerySchema, searchResultSchema } from '@/internal/schemas/public';
+import { type SearchHit, type SearchResult, searchQuerySchema, searchResultSchema } from '@invictus/contracts';
 import { type PoolDefinition, snapshot } from '../data/pools.ts';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 

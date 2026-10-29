@@ -6,23 +6,20 @@
 
 import {
   confirmRequestSchema,
-  type OperationReview,
-  signingPlanSchema,
-  submitTransactionSchema,
-} from '@invictus/contracts';
-import {
   isFinal,
   type Operation,
   type OperationRequest,
+  type OperationReview,
   type OperationStep,
   operationListQuerySchema,
   operationPageSchema,
   operationRequestSchema,
   operationSchema,
   type Subject,
-  subjectKey,
-  subjectsOf,
-} from '@/internal/schemas/private';
+  signingPlanSchema,
+  submitTransactionSchema,
+} from '@invictus/contracts';
+import { subjectKey, subjectsOf } from '../../src/features/actions/model/subjects.ts';
 import { fixed, quoteUsd, usdPriceAt } from '../data/pool-market.ts';
 import type { PoolDefinition } from '../data/pools.ts';
 import { WALLETS } from '../data/portfolio.ts';
@@ -30,6 +27,7 @@ import { toBaseUnits } from '../data/units.ts';
 import { planOf, type Reviewed, reviewOf } from './operation-review.ts';
 import { findPool } from './pool.ts';
 import { error, type MockResponse, type Scenario } from './pools.ts';
+import { lookupToken, swapBlockOf } from './tokens.ts';
 
 /** The most operations the mock keeps; the oldest goes first. A real backend keeps them in its database. */
 const KEPT = 500;
@@ -409,6 +407,21 @@ export const submitOperation = (
       return error(404, 'not_found', 'No position of this account has that id.');
     if (subject.type === 'operation' && accepted.get(subject.id)?.request.kind !== 'limit-order')
       return error(404, 'not_found', 'No limit order of this account has that id.');
+  }
+  if (parsed.data.kind === 'swap') {
+    const swap = parsed.data;
+    const acknowledged = new Set((swap.acknowledgedUnverified ?? []).map((ref) => ref.toLowerCase()));
+    for (const ref of [swap.pay, swap.receive]) {
+      if (!ref || ref === 'native') continue;
+      const found = lookupToken(market, swap.pool.chain, ref, now);
+      if (!found) return error(422, 'token_not_found', 'No token is at an address of the swap.');
+      if (found.tier !== null) continue;
+      // Off the registry: refused unless the user acknowledged it, and even then when its security is not clear.
+      if (!acknowledged.has(ref.toLowerCase()))
+        return error(422, 'unverified_token', `${found.token.symbol} is not verified; confirm it to swap it.`);
+      const block = swapBlockOf(found);
+      if (block) return error(422, 'blocked', block);
+    }
   }
   const request = acceptedOf(parsed.data, market, positions);
   if (parsed.data.kind === 'cancel-order') {

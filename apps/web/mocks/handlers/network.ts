@@ -1,6 +1,6 @@
 // `GET /v1/network`: the native prices, the cost of a swap and the RPC providers of each chain. The figures move a
 // little with time and are the same for the same `now`, like the market.
-import { type NetworkStatus, networkStatusSchema } from '@/internal/schemas/public';
+import { type NetworkStatus, networkStatusSchema } from '@invictus/contracts';
 import { decimal } from '../data/pools.ts';
 import { createRandom } from '../data/random.ts';
 import { error, type MockResponse, type Scenario } from './pools.ts';

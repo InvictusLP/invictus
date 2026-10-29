@@ -1,5 +1,6 @@
 'use client';
 
+import type { OpenPosition } from '@invictus/contracts';
 import { ArrowDownToLine, ArrowUpRight, ChevronRight, Plus, RefreshCw } from 'lucide-react';
 import { PANEL } from '@/components/ui/panel';
 import { StatusPill } from '@/components/ui/status-pill';
@@ -20,7 +21,6 @@ import {
   unclaimedUsdOf,
   useRefreshHoldings,
 } from '@/features/positions';
-import type { OpenPosition } from '@/internal/schemas/private';
 import { formatTokenAmount, shortAddress } from '@/lib/format';
 import { usePreferences } from '@/providers/preferences';
 

@@ -21,7 +21,7 @@ const usdc = {
   address: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
   symbol: 'USDC',
   name: 'USD Coin',
-  logoUrl: null,
+  logo: null,
   decimals: 6,
 };
 
@@ -86,11 +86,12 @@ describe('numbers on the wire', () => {
     expect(tokenAmountSchema.safeParse({ ...amount, units: '1.5' }).success).toBe(false);
   });
 
-  it('refuses a token logo that is not https or local', () => {
-    const token = { ...usdc, logoUrl: 'javascript:alert(1)' };
-    expect(
-      tokenAmountSchema.safeParse({ token, units: '1', valueUsd: { status: 'unavailable', reason: 'x' } }).success,
-    ).toBe(false);
+  it('takes a logo only as a content id on the CDN, never an address', () => {
+    const valueUsd = { status: 'unavailable', reason: 'x' };
+    const ok = { ...usdc, logo: 'a'.repeat(64) };
+    expect(tokenAmountSchema.safeParse({ token: ok, units: '1', valueUsd }).success).toBe(true);
+    for (const logo of ['javascript:alert(1)', 'https://evil.example/logo.svg', 'A'.repeat(64), 'a'.repeat(63)])
+      expect(tokenAmountSchema.safeParse({ token: { ...usdc, logo }, units: '1', valueUsd }).success).toBe(false);
   });
 });
 

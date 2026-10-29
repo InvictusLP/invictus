@@ -94,11 +94,14 @@ import {
 import { liveClientMessageSchema, liveConnection, liveServerMessageSchema } from './public/live.ts';
 import {
   announcementsSchema,
+  exchangeRatesSchema,
   networkStatusSchema,
   searchQuerySchema,
   searchResultSchema,
   tokenListQuerySchema,
   tokenListSchema,
+  tokenLookupSchema,
+  tokenPathSchema,
 } from './public/market.ts';
 import {
   candlePageSchema,
@@ -156,8 +159,10 @@ export const components = {
   PoolFacets: poolFacetsSchema,
   SearchResult: searchResultSchema,
   TokenList: tokenListSchema,
+  TokenLookup: tokenLookupSchema,
   NetworkStatus: networkStatusSchema,
   Announcements: announcementsSchema,
+  ExchangeRates: exchangeRatesSchema,
   PoolDetail: poolDetailSchema,
   Candle: candleSchema,
   CandlePage: candlePageSchema,
@@ -358,6 +363,17 @@ export const operations: readonly ContractOperation[] = [
     },
   ),
   get(
+    'getToken',
+    '/v1/tokens/{chain}/{address}',
+    'Market',
+    [
+      'One token by its address.',
+      'Answers one token by its address: whether it is on the verified registry, its security read on the server, and its price. 404 when no token is at the address.',
+    ],
+    tokenLookupSchema,
+    { request: { path: tokenPathSchema }, errors: { 404: p } },
+  ),
+  get(
     'getNetworkStatus',
     '/v1/network',
     'Market',
@@ -373,6 +389,16 @@ export const operations: readonly ContractOperation[] = [
     'Market',
     ['Current updates and banners.', 'Answers the release notes and banners that apply now.'],
     announcementsSchema,
+  ),
+  get(
+    'getExchangeRates',
+    '/v1/rates',
+    'Market',
+    [
+      'What one US dollar is worth.',
+      'Answers what one US dollar is worth in each display currency, as the API last read it from its source; a rate it could not read is unavailable.',
+    ],
+    exchangeRatesSchema,
   ),
   get(
     'getPool',

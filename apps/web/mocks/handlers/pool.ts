@@ -19,7 +19,7 @@ import {
   swapQuoteSchema,
   zapQuoteQuerySchema,
   zapQuoteSchema,
-} from '@/internal/schemas/public';
+} from '@invictus/contracts';
 import {
   candlesBefore,
   NO_TRAITS,
@@ -36,7 +36,7 @@ import type { PoolDefinition } from '../data/pools.ts';
 import { swapQuote } from '../data/swap-quote.ts';
 import { FUNDS, zapQuote } from '../data/zap-quote.ts';
 import { error, type MockResponse, type Scenario } from './pools.ts';
-import { registryOf, registryToken } from './tokens.ts';
+import { lookupToken, registryOf } from './tokens.ts';
 
 const PART = '[^/]+';
 const ROUTE = new RegExp(
@@ -172,15 +172,15 @@ export const poolRequest = (
       if (pay !== undefined || receive !== undefined) {
         if (pay === undefined || receive === undefined)
           return error(400, 'bad_request', 'A swap of two tokens names both: pay and receive.');
-        const registry = registryOf(market, pool.identity.chain, now);
-        const [paid, received] = [registryToken(registry, pay, market), registryToken(registry, receive, market)];
-        if (!paid || !received) return error(400, 'bad_request', 'A token of the swap is not on the registry.');
+        // A token off the registry is quoted too, marked unverified (owner, 2026-10-28).
+        const [paid, received] = [pay, receive].map((ref) => lookupToken(market, pool.identity.chain, ref, now));
+        if (!paid || !received) return error(400, 'bad_request', 'No token is at an address of the swap.');
         // A token without an exact price cannot be quoted: the mock refuses it, as the API would.
         if (paid.priceUsd.status !== 'exact' || received.priceUsd.status !== 'exact')
           return error(409, 'price_unavailable', 'A token of the swap has no price now.');
         pair = {
-          pay: { ref: refOnly(paid), usd: Number(paid.priceUsd.value) },
-          receive: { ref: refOnly(received), usd: Number(received.priceUsd.value) },
+          pay: { ref: paid.token, usd: Number(paid.priceUsd.value), verified: paid.tier !== null },
+          receive: { ref: received.token, usd: Number(received.priceUsd.value), verified: received.tier !== null },
         };
       }
       const answer = swapQuote(pool, now, traits, parsed.data, tokensOn(market, pool, now), pair);

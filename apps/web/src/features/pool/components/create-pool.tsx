@@ -1,5 +1,6 @@
 'use client';
 
+import type { OperationRequest, PoolDetail } from '@invictus/contracts';
 import { divideRatios, formatRatio, isDecimal, parseRatio } from '@invictus/core';
 import { Check, ChevronDown, Plus, Search } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
@@ -19,10 +20,9 @@ import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { Tag } from '@/components/ui/tag';
 import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
-import type { OperationRequest } from '@/internal/schemas/private';
-import type { PoolDetail } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice, shortAddress } from '@/lib/format';
+import { logoSrc } from '@/lib/logos';
 import { isExact } from '@/lib/measured';
 import { typedUnits } from '@/lib/units';
 import { useAuth } from '@/providers/auth';
@@ -140,7 +140,7 @@ const tokenOf = (token: PoolDetail['pool']['base'], usd: number | null): SwapTok
   symbol: token.symbol,
   name: token.name,
   address: token.address,
-  logoUrl: token.logoUrl,
+  logo: token.logo,
   decimals: token.decimals,
   usd,
 });
@@ -237,7 +237,7 @@ function FromAnyToken({ onReview, onSent }: { onReview: (spec: ActionSpec) => vo
                   onClick={() => setBase(swapTokenOf(token))}
                   className="flex h-11 w-full items-center gap-3 rounded-control px-2 text-left transition-colors duration-200 ease-ui hover:bg-fill-2"
                 >
-                  <Logo name={token.symbol} src={token.logoUrl} size={22} />
+                  <Logo name={token.symbol} src={logoSrc(token.logo)} size={22} />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-medium text-white">{token.symbol}</span>
                     <span className="truncate text-fg-dim text-meta">{token.name}</span>
@@ -526,7 +526,7 @@ export function CreatePoolSteps({
                 >
                   {quotes.map((token) => (
                     <DropdownMenuRadioItem key={token.symbol} value={token.symbol}>
-                      <Logo name={token.symbol} src={token.logoUrl} size={16} />
+                      <Logo name={token.symbol} src={logoSrc(token.logo)} size={16} />
                       <span className="flex-1">{token.symbol}</span>
                       <span className="text-fg-dim text-meta">{token.name}</span>
                     </DropdownMenuRadioItem>

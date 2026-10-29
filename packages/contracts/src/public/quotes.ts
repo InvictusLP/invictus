@@ -103,8 +103,8 @@ export const zapQuoteSchema = /* @__PURE__ */ z.object({
 
 export const swapQuoteQuerySchema = /* @__PURE__ */ z.object({
   sell: z.enum(['base', 'quote']).default('quote').meta({ description: 'Which of the pool\'s tokens is sold.' }),
-  /** Any two registry tokens, each by address or `native`; when both are given they are the swap. */
-  pay: z.string().min(1).max(64).optional().meta({ description: 'The token paid, by address or `native`; with receive, any two registry tokens make the swap.' }),
+  /** Any two tokens, each by address or `native`; when both are given they are the swap. */
+  pay: z.string().min(1).max(64).optional().meta({ description: 'The token paid, by address or `native`; with receive, any two tokens make the swap, and one off the registry is marked unverified.' }),
   receive: z.string().min(1).max(64).optional().meta({ description: 'The token received, by address or `native`.' }),
   counter: z.enum(SWAP_COUNTERS).default('quote').meta({ description: 'What stands on the other side of the swap: the pool\'s quote token, or the chain\'s native or stable coin.' }),
   /** Base units of the token sold. */
@@ -127,6 +127,11 @@ export const swapQuoteSchema = /* @__PURE__ */ z.object({
   slippagePercent: decimal,
   slippageAuto: z.boolean(),
   category: z.enum(TOKEN_CATEGORIES),
+  /** The swap's tokens that are not on the verified registry; the swap request must acknowledge each (fail closed). */
+  unverified: z
+    .array(z.enum(['pays', 'receives']))
+    .max(2)
+    .meta({ description: "The swap's tokens that are not on the verified registry; the swap must acknowledge each." }),
   fees: z.object({
     networkUsd: usd,
     swapFeePercent: decimal,
@@ -143,3 +148,6 @@ export type ZapQuoteQuery = z.infer<typeof zapQuoteQuerySchema>;
 export type SwapQuote = z.infer<typeof swapQuoteSchema>;
 export type SwapQuoteQuery = z.infer<typeof swapQuoteQuerySchema>;
 export type SwapRoute = z.infer<typeof swapRouteSchema>;
+export type SwapSource = (typeof SWAP_SOURCES)[number];
+export type ZapStrategy = (typeof ZAP_STRATEGIES)[number];
+export type DepositFund = (typeof DEPOSIT_FUNDS)[number];

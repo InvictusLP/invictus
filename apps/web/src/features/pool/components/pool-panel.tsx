@@ -1,7 +1,6 @@
 'use client';
 
-import type { Measured } from '@invictus/contracts';
-
+import type { Measured, PoolDetail, PoolPathIdentity } from '@invictus/contracts';
 import { Check, ChevronDown, Copy, ExternalLink, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -23,10 +22,10 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useCopied, useLastTab } from '@/hooks';
-import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
 import { formatApr, formatFee, formatPrice, formatUsd, shortAddress } from '@/lib/format';
+import { logoSrc } from '@/lib/logos';
 import { hasValue, isExact, shownNumber, shownValue } from '@/lib/measured';
 import { poolRoute } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
@@ -267,8 +266,8 @@ export function PoolHeader({
       <div className="relative">
         <div className="min-w-0 [&>div>div>div:first-child]:pr-24">
           <PoolCell
-            base={{ symbol: pool.base.symbol, logo: pool.base.logoUrl, address: pool.base.address }}
-            quote={{ symbol: pool.quote.symbol, logo: pool.quote.logoUrl, address: pool.quote.address }}
+            base={{ symbol: pool.base.symbol, logo: logoSrc(pool.base.logo), address: pool.base.address }}
+            quote={{ symbol: pool.quote.symbol, logo: logoSrc(pool.quote.logo), address: pool.quote.address }}
             chain={pool.identity.chain}
             protocol={pool.identity.protocol}
             version={pool.identity.variant}
@@ -377,8 +376,8 @@ function PoolOption({ pool, current }: { pool: PoolDetail['pool']; current?: boo
         <span className="min-w-0 flex-1">
           <PoolCell
             plain
-            base={{ symbol: pool.base.symbol, logo: pool.base.logoUrl, address: pool.base.address }}
-            quote={{ symbol: pool.quote.symbol, logo: pool.quote.logoUrl, address: pool.quote.address }}
+            base={{ symbol: pool.base.symbol, logo: logoSrc(pool.base.logo), address: pool.base.address }}
+            quote={{ symbol: pool.quote.symbol, logo: logoSrc(pool.quote.logo), address: pool.quote.address }}
             chain={pool.identity.chain}
             protocol={pool.identity.protocol}
             version={pool.identity.variant}
@@ -481,7 +480,7 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
         <div className="flex flex-col py-1">
           <Reserve
             symbol={pool.base.symbol}
-            logo={pool.base.logoUrl}
+            logo={logoSrc(pool.base.logo)}
             amount={detail.reserves.base}
             worth={baseWorth}
             share={baseShare}
@@ -489,7 +488,7 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
           />
           <Reserve
             symbol={pool.quote.symbol}
-            logo={pool.quote.logoUrl}
+            logo={logoSrc(pool.quote.logo)}
             amount={detail.reserves.quote}
             worth={quoteWorth}
             share={baseShare === null ? null : 1 - baseShare}

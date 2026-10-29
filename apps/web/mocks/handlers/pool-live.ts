@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { LiveHub } from './live-hub.ts';
 import { error } from './pools.ts';
 
-export { createLiveHub, DROP_EVERY, type LiveHub } from './live-hub.ts';
+export type { LiveHub } from './live-hub.ts';
 /** `GET /v1/live`: holds the response open and writes each message as one event. */
 export const openStream = (hub: LiveHub, request: IncomingMessage, response: ServerResponse) => {
   if (!hub.accepting()) {

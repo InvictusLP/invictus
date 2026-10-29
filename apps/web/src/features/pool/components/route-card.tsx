@@ -1,11 +1,11 @@
 'use client';
 
+import type { SwapRoute, TokenCategory } from '@invictus/contracts';
 import { Check, Info, Sparkles } from 'lucide-react';
 import { Logo } from '@/components/identity/logo';
 import { swapSourceOf } from '@/components/identity/registry';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
-import type { SwapRoute, TokenCategory } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatUsdCents } from '@/lib/format';
 

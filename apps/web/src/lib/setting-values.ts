@@ -21,12 +21,11 @@ export const isGasLimit = (text: string) => within(text, /^\d{1,4}(\.\d{1,2})?$/
 export const RANGE_EDGE_LIMIT = 100;
 
 /** One edge of a range as a signed distance from the price in percent: from -100 to 100, to one decimal. */
-export const isRangeEdge = (text: string) =>
+const isRangeEdge = (text: string) =>
   within(text, /^-?\d{1,3}(\.\d)?$/, -RANGE_EDGE_LIMIT, RANGE_EDGE_LIMIT) && text !== '-0' && text !== '-0.0';
 
 /** A range: two edges, the lower one below the upper one. */
-export const isRange = (low: string, high: string) =>
-  isRangeEdge(low) && isRangeEdge(high) && Number(low) < Number(high);
+const isRange = (low: string, high: string) => isRangeEdge(low) && isRangeEdge(high) && Number(low) < Number(high);
 
 /**
  * The range of a zap: a range that holds the current price, so its lower edge is at or below the price and its upper

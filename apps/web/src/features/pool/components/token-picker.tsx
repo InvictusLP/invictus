@@ -1,21 +1,22 @@
 'use client';
 
+import type { RegistryToken } from '@invictus/contracts';
 import { ArrowLeft, Check, Search } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { errorCase } from '@/api';
 import { Logo } from '@/components/identity/logo';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { RegistryToken } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatUsdCents } from '@/lib/format';
+import { logoSrc } from '@/lib/logos';
 import { shownNumber } from '@/lib/measured';
 import type { Balances } from '../hooks/use-balances';
 import { useTokenList } from '../hooks/use-token-list';
 import { amountText } from '../model/deposit';
 
 /** A token of a swap: what the form shows of it, and its price in US dollars when it is known. */
-export type SwapToken = Pick<RegistryToken, 'symbol' | 'name' | 'address' | 'logoUrl' | 'decimals'> & {
+export type SwapToken = Pick<RegistryToken, 'symbol' | 'name' | 'address' | 'logo' | 'decimals'> & {
   usd: number | null;
 };
 
@@ -23,7 +24,7 @@ export const swapTokenOf = (token: RegistryToken): SwapToken => ({
   symbol: token.symbol,
   name: token.name,
   address: token.address,
-  logoUrl: token.logoUrl,
+  logo: token.logo,
   decimals: token.decimals,
   usd: shownNumber(token.priceUsd),
 });
@@ -132,7 +133,7 @@ export function TokenPicker({
                 onClick={() => onPick(token)}
                 className="flex h-14 w-full items-center gap-3 px-4 text-left transition-colors duration-200 ease-ui hover:bg-fill-2 aria-selected:bg-fill-1"
               >
-                <Logo name={token.symbol} src={token.logoUrl} size={28} />
+                <Logo name={token.symbol} src={logoSrc(token.logo)} size={28} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex items-center gap-1.5 truncate font-semibold text-white">
                     {token.symbol}

@@ -3,7 +3,7 @@
 // those measured in `2026-10-swap-fee-sampling`: 0x 0.15%, LI.FI 0.25%, Relay about 0.145%, the others none. The
 // fee-free ones won almost every comparison there (KyberSwap on EVM, Jupiter on Solana), and the second best was
 // 0.09–0.16% worse: the mock keeps those shapes. Pure: the same pool, legs and amount give the same route.
-import type { SwapRoute, SwapSource } from '@/internal/schemas/public';
+import type { SwapRoute, SwapSource } from '@invictus/contracts';
 import { fixed } from './pool-market.ts';
 import type { PoolDefinition } from './pools.ts';
 import { toBaseUnits } from './units.ts';

@@ -1,10 +1,10 @@
 'use client';
 
+import type { CandleInterval, PoolDetail, PoolPathIdentity } from '@invictus/contracts';
 import { useState } from 'react';
 import { ContentSkeleton } from '@/components/states/content-skeleton.tsx';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
-import type { CandleInterval, PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { exactValue, hasValue } from '@/lib/measured';
 import type { PriceRange } from '../model/deposit';
 import type { PoolLive } from '../model/live';

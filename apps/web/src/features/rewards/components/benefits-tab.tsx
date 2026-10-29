@@ -1,9 +1,9 @@
 'use client';
 
+import type { Rewards } from '@invictus/contracts';
 import { Pill } from '@/components/ui/pill';
 import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
-import type { Rewards } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatDay, formatUsdCents, formatUsdWhole } from '@/lib/format';
 import { CATEGORY_LABEL, feeText, multiplierText, percentText, roman } from '../model/labels';

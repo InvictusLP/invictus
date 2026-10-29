@@ -17,7 +17,7 @@ const token = (symbol: string, decimals: number) => ({
   address: `0x${symbol === 'WETH' ? '4' : '8'}${'2'.repeat(39)}`,
   symbol,
   name: symbol,
-  logoUrl: null,
+  logo: null,
   decimals,
 });
 

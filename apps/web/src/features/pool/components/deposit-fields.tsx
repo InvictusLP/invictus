@@ -1,14 +1,15 @@
 'use client';
 
+import type { DepositFund, PoolDetail } from '@invictus/contracts';
 import { ChevronDown } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useId } from 'react';
 import { Logo } from '@/components/identity/logo';
-import type { DepositFund, PoolDetail } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatUsdCents } from '@/lib/format';
+import { logoSrc } from '@/lib/logos';
 import { amountText } from '../model/deposit';
 
-type Token = Pick<PoolDetail['pool']['base'], 'symbol' | 'logoUrl'>;
+type Token = Pick<PoolDetail['pool']['base'], 'symbol' | 'logo'>;
 
 /** What a zap pays with: the chain's native coin or its stable coin. */
 export type ZapCoin = Exclude<DepositFund, 'tokens'>;
@@ -98,7 +99,7 @@ export function TokenBadge({
 }: { token: Token } & Omit<ComponentProps<'button'>, 'children'>) {
   const content = (
     <>
-      <Logo name={token.symbol} src={token.logoUrl} size={20} />
+      <Logo name={token.symbol} src={logoSrc(token.logo)} size={20} />
       <span className="max-w-24 truncate font-semibold text-white">{token.symbol}</span>
     </>
   );

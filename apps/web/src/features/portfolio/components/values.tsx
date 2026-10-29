@@ -1,8 +1,8 @@
 'use client';
 
+import type { Measured } from '@invictus/contracts';
 import { MeasuredValue } from '@/components/states/measured-value';
 import { useMoney } from '@/hooks';
-import type { Measured } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatResult, formatUsd, formatUsdDollars } from '@/lib/format';
 import { isExact } from '@/lib/measured';

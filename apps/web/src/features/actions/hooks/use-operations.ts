@@ -1,22 +1,23 @@
 'use client';
 
-import { type Operation, signingPlanSchema } from '@invictus/contracts';
-import { queryOptions, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useSyncExternalStore } from 'react';
-import { ApiError, get, LANES, laneOptions, post, queryKeys, remove } from '@/api';
-import { notices } from '@/components/ui/toast';
 import {
   isFinal,
+  type Operation,
   type OperationKind,
   type OperationRequest,
   operationPageSchema,
   operationSchema,
   type Subject,
-  subjectKey,
-} from '@/internal/schemas/private';
+  signingPlanSchema,
+} from '@invictus/contracts';
+import { queryOptions, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useSyncExternalStore } from 'react';
+import { ApiError, get, LANES, laneOptions, post, queryKeys, remove } from '@/api';
+import { notices } from '@/components/ui/toast';
 import { useAccountId, useAuth } from '@/providers/auth';
 import { operations, type Tracked } from '../model/operations';
 import { planProblem } from '../model/signing';
+import { subjectKey } from '../model/subjects';
 
 /** How often an operation in flight is read: the `critical` lane (P0), on even while the tab is hidden. */
 const WATCH_MS = LANES.critical.everyMs;

@@ -1,8 +1,8 @@
 'use client';
 
+import type { RewardQuest, Rewards } from '@invictus/contracts';
 import { EmptyState } from '@/components/states/empty-state';
 import { Pill } from '@/components/ui/pill';
-import type { RewardQuest, Rewards } from '@/internal/schemas/private';
 import { formatCount, formatUsdExact } from '@/lib/format';
 import { questLeft } from '../model/quests';
 import { Card, PointsMark, Row } from './card';

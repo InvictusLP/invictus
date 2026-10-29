@@ -1,9 +1,9 @@
+import type { PoolPathIdentity } from '@invictus/contracts';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { ApiError, get, pollEvery, queryKeys } from '@/api';
 import { useAttention, useSettled } from '@/hooks';
-import type { PoolPathIdentity } from '@/internal/schemas/public';
 import { shownNumber } from '@/lib/measured';
 import { poolKeyOf, poolPath } from '../model/listed';
 import type { PoolLive } from '../model/live';

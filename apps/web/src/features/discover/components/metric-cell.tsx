@@ -1,11 +1,11 @@
 'use client';
 
+import type { Measured } from '@invictus/contracts';
 import { memo } from 'react';
 import { useAnswerTime } from '@/components/states/answer-time';
 import { Change, DirectionMark } from '@/components/states/change';
 import { MeasuredValue } from '@/components/states/measured-value';
 import { HoverCard } from '@/components/ui/hover-card';
-import type { Measured } from '@/internal/schemas/public';
 import { formatChange, formatMoment } from '@/lib/format';
 import { shownValue } from '@/lib/measured';
 

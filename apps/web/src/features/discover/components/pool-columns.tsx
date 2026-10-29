@@ -1,3 +1,4 @@
+import type { Measured, PoolSummary, PoolTimeframe } from '@invictus/contracts';
 import { memo } from 'react';
 import { PoolCell } from '@/components/identity/pool-cell';
 import { useAnswerTime } from '@/components/states/answer-time';
@@ -6,7 +7,6 @@ import { columnHelper } from '@/components/table/data-table';
 import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ZapButton } from '@/components/ui/zap-button';
-import type { Measured, PoolSummary, PoolTimeframe } from '@/internal/schemas/public';
 import {
   formatAgePair,
   formatApr,
@@ -16,6 +16,7 @@ import {
   formatUsd,
   formatUsdExact,
 } from '@/lib/format';
+import { logoSrc } from '@/lib/logos';
 import { isExact, shownValue } from '@/lib/measured';
 import type { ZapSize } from '@/lib/preference-values';
 import { rememberPoolView } from '@/lib/recent-pools';
@@ -276,8 +277,8 @@ const PoolIdentity = memo(function PoolIdentity(pool: PoolIdentityProps) {
   return (
     <PoolCell
       href={poolRoute(pool.identity)}
-      base={{ symbol: pool.base.symbol, logo: pool.base.logoUrl, address: pool.base.address }}
-      quote={{ symbol: pool.quote.symbol, logo: pool.quote.logoUrl, address: pool.quote.address }}
+      base={{ symbol: pool.base.symbol, logo: logoSrc(pool.base.logo), address: pool.base.address }}
+      quote={{ symbol: pool.quote.symbol, logo: logoSrc(pool.quote.logo), address: pool.quote.address }}
       chain={pool.identity.chain}
       protocol={pool.identity.protocol}
       version={pool.identity.variant}
