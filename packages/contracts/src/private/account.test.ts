@@ -46,7 +46,7 @@ describe('account writes', () => {
 
 describe('wallet holdings', () => {
   const holding = {
-    token: { chain: 'eip155:1', address: null, symbol: 'ETH', name: 'Ether', logoUrl: null, decimals: 18 },
+    token: { chain: 'eip155:1', address: null, symbol: 'ETH', name: 'Ether', logo: null, decimals: 18 },
     issuance: null,
     amount: '1500000000000000000',
     reserved: '0',

@@ -71,6 +71,16 @@ export const webUrl = /* @__PURE__ */ z
   .regex(/^(https:\/\/|\/(?!\/))/, 'not https or a local path')
   .meta({ description: "An https URL, or a path on the web app's own origin.", format: 'uri-reference' });
 
+/**
+ * A logo on INVICTUS's own CDN, by the SHA-256 of its bytes. The API fetches a token's logo through the guarded fetch,
+ * re-encodes it as a raster (never SVG) and stores it under this id; the web builds the address from its CDN origin,
+ * so the browser never loads a logo from an address a token chose (ADR-0123, ADR-0036).
+ */
+export const logoId = /* @__PURE__ */ z
+  .string()
+  .regex(/^[0-9a-f]{64}$/, 'not a logo id')
+  .meta({ description: "A logo on INVICTUS's CDN, by the lowercase hex SHA-256 of its bytes." });
+
 export const FAMILIES = ['evm', 'solana'] as const;
 export const family = /* @__PURE__ */ z.enum(FAMILIES).meta({ description: 'The chain family: EVM or Solana.' });
 
@@ -173,7 +183,7 @@ export const tokenRefSchema = /* @__PURE__ */ z
       .meta({ description: 'The contract or mint on its chain; null for the native coin.' }),
     symbol: z.string().min(1).max(64).meta({ description: 'The ticker the token gives itself.' }),
     name: z.string().min(1).max(128).meta({ description: 'The name the token gives itself.' }),
-    logoUrl: webUrl.nullable().meta({ description: 'The logo, or null when there is none.' }),
+    logo: logoId.nullable().meta({ description: "The logo on INVICTUS's CDN, or null when there is none." }),
     decimals: z.number().int().min(0).max(36).meta({ description: 'The decimals its base units are read at.' }),
   })
   .meta({ description: 'A token on its chain, with the decimals of its base units.' });

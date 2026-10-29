@@ -25,6 +25,7 @@ import { ZapButton } from '@/components/ui/zap-button';
 import { useQuickZap } from '@/features/pool';
 import { cn } from '@/lib/cn';
 import { formatAge, formatAgePair, formatApr, formatFee, formatPrice, formatUsd } from '@/lib/format';
+import { logoSrc } from '@/lib/logos';
 import { hasValue, shownValue } from '@/lib/measured';
 import type { ZapSize } from '@/lib/preference-values';
 import { loadRecentPools, type RecentPool, rememberPoolView, saveRecentPools } from '@/lib/recent-pools';
@@ -65,8 +66,8 @@ function Identity({ pool, badges }: { pool: RecentPool | SearchHit; badges?: Rea
     <span className="min-w-0 flex-1">
       <PoolCell
         plain
-        base={{ symbol: pool.base.symbol, logo: pool.base.logoUrl, address: pool.base.address }}
-        quote={{ symbol: pool.quote.symbol, logo: pool.quote.logoUrl, address: pool.quote.address }}
+        base={{ symbol: pool.base.symbol, logo: logoSrc(pool.base.logo), address: pool.base.address }}
+        quote={{ symbol: pool.quote.symbol, logo: logoSrc(pool.quote.logo), address: pool.quote.address }}
         chain={pool.identity.chain}
         protocol={pool.identity.protocol}
         version={pool.identity.variant}

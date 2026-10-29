@@ -20,6 +20,7 @@ import {
   formatUsd,
 } from '@/lib/format';
 import type { Money } from '@/lib/fx';
+import { logoSrc } from '@/lib/logos';
 import { exactValue, isExact } from '@/lib/measured';
 
 /**
@@ -279,6 +280,6 @@ export const rowCard = (row: ResultRow, asOf: number, money: Money, replay?: Pos
     title: pair,
     subtitle: `${venue} · held ${formatAgePair(subject.heldSeconds)}`,
     ...(replay ? { chart: replayChart(replay, signed) } : {}),
-    coins: [pool.base, pool.quote].map((token) => ({ symbol: token.symbol, logo: token.logoUrl })),
+    coins: [pool.base, pool.quote].map((token) => ({ symbol: token.symbol, logo: logoSrc(token.logo) })),
   };
 };

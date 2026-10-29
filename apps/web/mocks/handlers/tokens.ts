@@ -2,7 +2,14 @@
 // chain's coin first, then its stable coins, then every other token of the chain's pools, the most liquid first. The
 // mock draws a fresh address for every pool, so a token here is its symbol on the chain, at the address of its deepest
 // pool (as `siblingsOf` reads it). Pure: the same market, scenario, query and `now` give the same answer.
-import { type RegistryToken, type TokenList, tokenListQuerySchema, tokenListSchema } from '@invictus/contracts';
+import {
+  type RegistryToken,
+  type TokenList,
+  type TokenLookup,
+  tokenListQuerySchema,
+  tokenListSchema,
+  tokenLookupSchema,
+} from '@invictus/contracts';
 import { lastTrade, quoteUsd, usdPriceAt } from '../data/pool-market.ts';
 import type { PoolDefinition } from '../data/pools.ts';
 import { FUNDS, NATIVE_USD } from '../data/zap-quote.ts';
@@ -58,7 +65,7 @@ export const registryOf = (market: readonly PoolDefinition[], chain: string, now
             ? 'Hyperliquid'
             : 'Ether',
     address: null,
-    logoUrl: null,
+    logo: null,
     decimals: solana ? 9 : 18,
     tier: STABLE.has(funds.native) ? 'stable' : 'native',
     priceUsd: observed(NATIVE_USD[funds.native] ?? 1),
@@ -77,22 +84,20 @@ export const registryOf = (market: readonly PoolDefinition[], chain: string, now
  * draws an address per pool, so an address of any pool's token on the chain names that token too, by its symbol, and a
  * wrapped coin names the chain's coin.
  */
-export const registryToken = (
-  tokens: readonly RegistryToken[],
-  ref: string,
-  market: readonly PoolDefinition[] = [],
-) => {
+const registryToken = (tokens: readonly RegistryToken[], ref: string, market: readonly PoolDefinition[] = []) => {
   if (ref === 'native') return tokens.find((token) => token.address === null) ?? null;
   const listed = tokens.find((token) => token.address !== null && same(token.address, ref));
   if (listed) return listed;
   const native = tokens.find((token) => token.address === null);
-  for (const pool of market)
+  for (const pool of market) {
+    if (pool.identity.chain !== tokens[0]?.chain) continue;
     for (const token of [pool.base, pool.quote]) {
       if (token.address === null || !same(token.address, ref)) continue;
       const chain = FUNDS[pool.identity.chain];
       if (native && (token.symbol === chain?.native || chain?.wrapped.includes(token.symbol))) return native;
       return tokens.find((entry) => entry.symbol === token.symbol) ?? null;
     }
+  }
   return null;
 };
 
@@ -133,4 +138,77 @@ export const tokenList = (
           .map((hit) => hit.token);
   const body: TokenList = { chain, tokens: tokens.slice(0, limit), asOf: now };
   return { status: 200, body: tokenListSchema.parse(body), ...(scenario === 'slow' ? { delayMs: 2500 } : {}) };
+};
+
+const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+/**
+ * One token by its address. A registry token is itself, verified. Any other well-formed address is a fixture of an
+ * unverified token, so the warning and the acknowledgement can be tried: an address ending in `dead` is a honeypot,
+ * one ending in `0000` has no security answer; both block a swap. Null when the address is not one of the chain's.
+ */
+export const lookupToken = (
+  market: readonly PoolDefinition[],
+  chain: string,
+  address: string,
+  now: number,
+): TokenLookup | null => {
+  const registry = registryOf(market, chain, now);
+  const listed = registryToken(registry, address, market);
+  const solana = chain.startsWith('solana:');
+  if (listed) {
+    const { tier, priceUsd, ...token } = listed;
+    return {
+      token,
+      tier,
+      security: { status: 'exact', value: { source: 'goplus', checks: [], ...TAXES, ...HOLDERS }, observedAt: now },
+      priceUsd,
+      asOf: now,
+    };
+  }
+  if (!(solana ? SOLANA_ADDRESS : EVM_ADDRESS).test(address)) return null;
+  const lower = address.toLowerCase();
+  const risk = lower.endsWith('dead') ? 'danger' : 'none';
+  return {
+    token: { chain, address, symbol: 'UNLISTED', name: 'Unlisted token', logo: null, decimals: solana ? 6 : 18 },
+    tier: null,
+    security: lower.endsWith('0000')
+      ? { status: 'unavailable', reason: 'The security feed has no answer for this token.' }
+      : {
+          status: 'exact',
+          value: { source: 'goplus', checks: [{ check: 'honeypot', risk }], ...TAXES, ...HOLDERS },
+          observedAt: now,
+        },
+    priceUsd: { status: 'exact', value: '0.01', observedAt: now },
+    asOf: now,
+  };
+};
+
+const TAXES = {
+  buyTaxPercent: { status: 'unavailable', reason: 'unread' },
+  sellTaxPercent: { status: 'unavailable', reason: 'unread' },
+} as const;
+const HOLDERS = { holders: null, topHoldersPercent: null, lockedLiquidityPercent: null } as const;
+
+/** Why a token may not be swapped even when acknowledged, or null: a `danger` check, or no security answer at all. */
+export const swapBlockOf = (found: TokenLookup): string | null => {
+  if (found.security.status !== 'exact' && found.security.status !== 'stale')
+    return `${found.token.symbol} has no security answer, so it cannot be swapped.`;
+  return found.security.value.checks.some((check) => check.risk === 'danger')
+    ? `${found.token.symbol} failed a security check, so it cannot be swapped.`
+    : null;
+};
+
+export const tokenLookup = (
+  market: readonly PoolDefinition[],
+  scenario: Scenario,
+  chain: string,
+  address: string,
+  now: number,
+): MockResponse => {
+  if (scenario === 'error-500') return error(500, 'internal', 'The token could not be read.');
+  const found = lookupToken(market, chain, address, now);
+  if (!found) return error(404, 'not_found', 'No token is at this address.');
+  return { status: 200, body: tokenLookupSchema.parse(found) };
 };

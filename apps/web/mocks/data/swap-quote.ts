@@ -32,7 +32,8 @@ const bad = (message: string): { problem: ZapQuoteProblem } => ({
 });
 
 /** A token of the registry as a swap of two of them reads it: the token and its price in US dollars. */
-export type SwapToken = { ref: TokenRef; usd: number };
+/** A token of a swap and its price; `verified` false for a token off the registry. */
+export type SwapToken = { ref: TokenRef; usd: number; verified?: boolean };
 
 /**
  * The quote, or the problem with the query. Pure: the same pool, time and query give the same answer. `pair` is the
@@ -119,6 +120,12 @@ export const swapQuote = (
       slippagePercent: String(slippage.percent),
       slippageAuto: slippage.auto,
       category,
+      unverified: pair
+        ? [
+            ...(pair.pay.verified === false ? ['pays' as const] : []),
+            ...(pair.receive.verified === false ? ['receives' as const] : []),
+          ]
+        : [],
       fees: {
         networkUsd: exactAt(fixed(networkUsd, 4), now),
         swapFeePercent: fixed(rate, 3),
