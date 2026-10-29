@@ -6,7 +6,14 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/next-env.d.ts", "!**/pnpm-lock.yaml", "!**/public", "!packages/contracts/openapi.json"]
+    "includes": [
+      "**",
+      "!**/next-env.d.ts",
+      "!**/pnpm-lock.yaml",
+      "!**/public",
+      "!packages/contracts/openapi.json",
+      "!biome-plugins/fixtures"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -38,5 +45,13 @@
     "rules": {
       "preset": "recommended"
     }
-  }
+  },
+  "plugins": [
+    "./biome-plugins/no-function-constructor.grit",
+    "./biome-plugins/no-html-sink.grit",
+    "./biome-plugins/no-wildcard-post-message.grit",
+    "./biome-plugins/no-raw-external-fetch.grit",
+    "./biome-plugins/no-string-timer.grit",
+    "./biome-plugins/no-open-with-opener.grit"
+  ]
 }

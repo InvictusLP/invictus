@@ -1,0 +1,9 @@
+language js
+
+`$target.postMessage($message, $origin)` where {
+  $origin <: or {
+    `"*"`,
+    `'*'`
+  },
+  register_diagnostic(span=$origin, message="A message to any origin can reach a page the user did not open. Name the origin it is for.", severity="error")
+}

@@ -1,0 +1,6 @@
+language js
+
+`window.open($...)` as $call where {
+  $call <: not r"(?s).*noopener.*",
+  register_diagnostic(span=$call, message="A page opened this way can reach back to INVICTUS through window.opener. Pass 'noopener' in its features.", severity="error")
+}
