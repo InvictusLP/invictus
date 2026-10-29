@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/build-worker.mjs && next dev -p 3000",
-    "build": "node scripts/clean-export.mjs && node scripts/build-worker.mjs && next build",
+    "build": "node scripts/clean-export.mjs && node scripts/build-worker.mjs && next build && node scripts/write-shells.mjs",
     "check-types": "node scripts/build-worker.mjs && next typegen && tsc --noEmit",
     "preview": "node scripts/preview.mjs",
     "mock:server": "node mocks/server.ts",

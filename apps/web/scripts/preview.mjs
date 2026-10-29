@@ -2,10 +2,20 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
+import { shellFileOf } from './shells.mjs';
 
 const compressed = new Map();
 
 const root = resolve('out');
+// Served as the edge must serve it: one shell per dynamic route, each page with its own headers (scripts/shells.mjs).
+const manifest = JSON.parse(await readFile(resolve(root, '_shells.json'), 'utf8'));
+const pageOf = (file) => {
+  const path = `/${file
+    .slice(root.length + 1)
+    .split(sep)
+    .join('/')}`.replace(/(^|\/)index\.html$/, '$1');
+  return manifest.pages[path] ?? manifest.pages['/404.html'] ?? {};
+};
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
@@ -21,7 +31,8 @@ const types = {
 createServer(async (request, response) => {
   try {
     const url = new URL(request.url ?? '/', 'http://localhost');
-    const candidates = [url.pathname, decodeURIComponent(url.pathname)];
+    const shell = shellFileOf(url.pathname);
+    const candidates = shell ? [shell] : [url.pathname, decodeURIComponent(url.pathname)];
     let file;
     for (const pathname of candidates) {
       let path = resolve(root, `.${pathname}`);
@@ -49,6 +60,7 @@ createServer(async (request, response) => {
       compressed.set(key, payload);
     }
     response.writeHead(status, {
+      ...(file.endsWith('.html') ? pageOf(file) : {}),
       ...(encoding ? { 'content-encoding': encoding, vary: 'Accept-Encoding' } : {}),
       'content-type': types[extname(file)] ?? 'application/octet-stream',
       'cache-control':

@@ -1,6 +1,7 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import Image from 'next/image';
 import { cn } from '@/lib/cn';
+import { logoSrcOf } from '@/lib/origins.mjs';
 
 // `aspect-square` keeps it a circle wherever a flex parent would stretch one side (owner, 2026-10-22: avatars were
 // not quite round).
@@ -32,10 +33,11 @@ type LogoProps = VariantProps<typeof logoVariants> & { name: string; src: string
  */
 export function Logo({ name, src, shape, size, className }: LogoProps) {
   const pixels = size ?? 28;
+  const logoSrc = logoSrcOf(src, process.env.NEXT_PUBLIC_LOGO_ORIGIN, process.env.NEXT_PUBLIC_SITE_ORIGIN);
   return (
-    <span className={cn(logoVariants({ shape, size }), !src && 'inset-ring inset-ring-line', className)}>
-      {src ? (
-        <Image src={src} alt="" width={pixels} height={pixels} className="size-full object-cover" />
+    <span className={cn(logoVariants({ shape, size }), !logoSrc && 'inset-ring inset-ring-line', className)}>
+      {logoSrc ? (
+        <Image src={logoSrc} alt="" width={pixels} height={pixels} className="size-full object-cover" />
       ) : (
         // Its own font and a line as tall as the letter, so the capital sits in the middle of the shape whatever the
         // text around it (owner, 2026-10-22: the letter sat low); a faint ring draws the edge on a dark field.
