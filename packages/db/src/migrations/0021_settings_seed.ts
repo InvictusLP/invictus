@@ -10,7 +10,7 @@ import { asMigrator } from './as-migrator.ts';
 const SETTINGS: Record<string, unknown> = {
   'activity.rate_tau_s': { fast: 60, slow: 900 },
   'activity.class_thresholds_per_min': { busy: 10, active: 1 },
-  'activity.impact_price_move_pct': { value: 0.5 },
+  'activity.impact_price_move_pct': { value: '0.5' },
   'activity.impact_liquidity_change_pct': { value: 10, toMeasure: true },
   'activity.impact_busy_s': { value: 120 },
   // How long a pool's balances and TVL may wait after its event before they are read; idle pools only by anti-entropy.
@@ -46,7 +46,7 @@ async function up(db: Kysely<unknown>): Promise<void> {
   const rows = Object.entries(SETTINGS)
     .map(([key, value]) => `(${literal(key)}, ${literal(JSON.stringify(value))})`)
     .join(',\n  ');
-  await asMigrator(db, `INSERT INTO system.settings (key, value) VALUES\n  ${rows};`);
+  await asMigrator(db, `INSERT INTO system.settings (key, value) VALUES\n  ${rows}\nON CONFLICT (key) DO NOTHING;`);
 }
 
 async function down(db: Kysely<unknown>): Promise<void> {
