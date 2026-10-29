@@ -125,8 +125,8 @@ export const reviewProblem = (review: OperationReview): string | null => {
   const [block] = review.blocks;
   if (block) return block.reason;
   if (review.walletBusy) return 'Another operation is using this wallet; wait until it ends';
-  // Fail closed until the terminal asks for them: the API would refuse the confirmation without either.
-  if (review.stepUpRequired) return 'This needs a verified step-up, which is not available here yet';
+  // Fail closed until the terminal asks for it: the API would refuse the confirmation without it. A step-up is asked at
+  // confirm (`stepUp`).
   if (review.mfaRequired) return 'This needs your second factor, which is not available here yet';
   return null;
 };

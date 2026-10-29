@@ -1,0 +1,8 @@
+language js
+
+or {
+  `new Function($args)`,
+  `Function($args)`
+} as $call where {
+  register_diagnostic(span=$call, message="Code built from a string runs outside review and needs 'unsafe-eval' in the CSP. Write the function instead.", severity="error")
+}

@@ -1,0 +1,12 @@
+language js
+
+or {
+  `$el.innerHTML = $value`,
+  `$el.outerHTML = $value`,
+  `$el.insertAdjacentHTML($where, $html)`,
+  `document.write($html)`,
+  `document.writeln($html)`,
+  `$range.createContextualFragment($html)`
+} as $sink where {
+  register_diagnostic(span=$sink, message="Text parsed as HTML can carry a script (XSS). Render it with React, or set textContent.", severity="error")
+}

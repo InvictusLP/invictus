@@ -147,7 +147,14 @@ export const stepUpRequestSchema = /* @__PURE__ */ z
 export const stepUpChallengeSchema = /* @__PURE__ */ z
   .object({
     challengeId: publicId.meta({ description: "The challenge's id, used to answer it." }),
-    challenge: z.string().max(512).meta({ description: 'The text to sign with an embedded wallet of the account.' }),
+    challenge: z
+      .string()
+      .max(512)
+      .meta({
+        description:
+          'The text to sign with an embedded wallet of the account. Its first line is `INVICTUS step-up`, then ' +
+          '`action: <action>`, for a send `operation: <id>`, then `nonce: <random>`; the web signs nothing else.',
+      }),
     expiresAt: unixSeconds.meta({
       description: 'When the challenge expires, in Unix seconds: 60 seconds after it was made.',
     }),
@@ -173,3 +180,5 @@ export const stepUpGrantSchema = /* @__PURE__ */ z
 export type Account = z.infer<typeof accountSchema>;
 export type AccountWallet = z.infer<typeof accountWalletSchema>;
 export type SessionPage = z.infer<typeof sessionPageSchema>;
+export type StepUpRequest = z.infer<typeof stepUpRequestSchema>;
+export type StepUpChallenge = z.infer<typeof stepUpChallengeSchema>;

@@ -17,6 +17,7 @@ export const queryKeys = {
   fx: () => ['fx'] as const,
   search: (text: string) => ['search', text] as const,
   tokens: (chain: string, text: string) => ['tokens', chain, text] as const,
+  token: (chain: string, address: string) => ['token', chain, address] as const,
   // A user's own data, under `me` and the account it belongs to: one account never reads another's from the cache,
   // and every key of an account is dropped together when it signs out (`providers/auth.tsx`).
   me: (account: string) => ['me', account] as const,

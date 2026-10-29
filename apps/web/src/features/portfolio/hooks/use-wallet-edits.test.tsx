@@ -21,6 +21,8 @@ const signedIn: AuthState = {
   signOut: vi.fn(),
   createWallet,
   sign: vi.fn(),
+  signChallenge: vi.fn(),
+  exportKey: vi.fn(),
   demo: true,
 };
 

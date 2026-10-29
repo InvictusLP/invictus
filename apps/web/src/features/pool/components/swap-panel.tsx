@@ -22,6 +22,7 @@ import { amountText } from '../model/deposit';
 import { impactBlocked } from '../model/deposit-preview';
 import { poolSubject } from '../model/listed';
 import { sumOf } from '../model/prices';
+import { acknowledgementOf } from '../model/unverified';
 import { AmountRow, FIELD, FieldFoot, FieldHead, TokenBadge } from './deposit-fields';
 import {
   CATEGORY_WORD,
@@ -104,6 +105,9 @@ export function SwapPanel({
   const [receivePick, setReceivePick] = useState<SwapToken | null>(draft?.receive ?? null);
   const [amount, setAmount] = useState(draft?.amount ?? '');
   const [picking, setPicking] = useState<'pay' | 'receive' | null>(null);
+  // Confirmations stay in this panel, grouped by chain with lowercase token addresses.
+  const [confirmed, setConfirmed] = useState<Partial<Record<string, ReadonlySet<string>>>>({});
+  const confirmedOnChain = confirmed[chain] ?? new Set<string>();
   const [review, setReview] = useState<ActionSpec | null>(null);
   useEffect(() => {
     onDraftChange?.({ pay: payPick, receive: receivePick, amount });
@@ -122,7 +126,14 @@ export function SwapPanel({
   const held = balances.of(pay.symbol);
   const receiveHeld = balances.of(receive.symbol);
   /** A token chosen for one side; the token of the other side takes this one's place, so the two never match. */
-  const choose = (side: 'pay' | 'receive', token: SwapToken) => {
+  const choose = (side: 'pay' | 'receive', token: SwapToken, unverified = false) => {
+    if (unverified && token.address) {
+      const address = token.address.toLowerCase();
+      setConfirmed((previous) => ({
+        ...previous,
+        [chain]: new Set([...(previous[chain] ?? []), address]),
+      }));
+    }
     const other = side === 'pay' ? receive : pay;
     const current = side === 'pay' ? pay : receive;
     if (sameToken(token, other)) {
@@ -157,7 +168,14 @@ export function SwapPanel({
   const stale = sendable && quote.data !== undefined && !quote.waiting && (quote.expired || quote.paused);
   const shown = sendable ? quote.data : undefined;
   const shownImpact = shown ? shownNumber(shown.priceImpactPercent) : null;
-  const blocked = current ? blockedBy(current, preferences) : null;
+  const acknowledgement = current
+    ? acknowledgementOf(current, { pays: pay, receives: receive }, confirmedOnChain)
+    : { addresses: [], missing: null };
+  const blocked = current
+    ? acknowledgement.missing
+      ? `${acknowledgement.missing} is unverified: pick it again to confirm it`
+      : blockedBy(current, preferences)
+    : null;
   const short = balances.status === 'ready' && typed > (held?.amount ?? 0) + 1e-9;
 
   const [turns, setTurns] = useState(0);
@@ -178,6 +196,8 @@ export function SwapPanel({
     const pair = `${fresh.pays.token.symbol} for ${fresh.receives.token.symbol}`;
     // What is sent is what was quoted: the same two tokens, amount in base units, slippage and speed.
     const wallet = balances.walletId;
+    // A token off the list is named only when the user confirmed it; one not confirmed stops the swap.
+    const acknowledged = acknowledgementOf(fresh, { pays: pay, receives: receive }, confirmedOnChain);
     const request: OperationRequest | null = wallet
       ? {
           kind: 'swap',
@@ -185,6 +205,7 @@ export function SwapPanel({
           wallet,
           sell: sameToken(pay, baseToken) ? 'base' : 'quote',
           ...query,
+          ...(acknowledged.addresses.length ? { acknowledgedUnverified: acknowledged.addresses } : {}),
         }
       : null;
     const impact = shownValue(fresh.priceImpactPercent);
@@ -206,9 +227,21 @@ export function SwapPanel({
           label: 'Fees',
           value: fees === null ? 'Unknown' : cents(fees),
         },
+        ...(fresh.unverified.length
+          ? [
+              {
+                label: 'Unverified',
+                value: fresh.unverified.map((side) => fresh[side].token.symbol).join(' and '),
+              },
+            ]
+          : []),
       ],
       blocked: () =>
-        request === null ? 'There is no wallet of this chain to swap from' : blockedBy(fresh, preferences),
+        request === null
+          ? 'There is no wallet of this chain to swap from'
+          : acknowledged.missing
+            ? `${acknowledged.missing} is unverified: pick it again to confirm it`
+            : blockedBy(fresh, preferences),
       commit: () => `Swap ${tokenAmountText(fresh.pays)}`,
       progress: () => `Swapping ${pair}`,
       done: () => `Swapped ${tokenAmountText(fresh.pays)} for ${fresh.receives.token.symbol}`,
@@ -395,6 +428,13 @@ export function SwapPanel({
                     : 'Barely moves the price'
               }
             />
+            {shown.unverified.length ? (
+              <p role="alert" className="flex gap-2 text-caution text-meta">
+                <TriangleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                {shown.unverified.map((side) => shown[side].token.symbol).join(' and ')} is not on the Invictus list:
+                unverified
+              </p>
+            ) : null}
             {shown.warnings.length ? (
               <ul className="flex flex-col gap-1.5">
                 {shown.warnings.map((warning) => (
@@ -430,7 +470,7 @@ export function SwapPanel({
           chain={chain}
           balances={balances}
           selected={picking === 'pay' ? pay : receive}
-          onPick={(token) => choose(picking, token)}
+          onPick={(token, unverified) => choose(picking, token, unverified)}
           onClose={() => setPicking(null)}
         />
       ) : null}
