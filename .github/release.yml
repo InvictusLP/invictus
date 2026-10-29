@@ -1,0 +1,24 @@
+# Generated release notes: merged PRs grouped by their labels (roadmap and release strategy: issue #21).
+changelog:
+  exclude:
+    labels: [dependencies]
+    authors: [dependabot]
+  categories:
+    - title: Security
+      labels: [security]
+    - title: Features
+      labels: [feature]
+    - title: Fixes
+      labels: [bug]
+    - title: Debt paid
+      labels: [debt]
+    - title: Web, Telegram and console
+      labels: ['area: web', 'area: telegram', 'area: console']
+    - title: API, worker, indexer and data
+      labels: ['area: api', 'area: worker', 'area: indexer', 'area: data', 'area: chains', 'area: protocols', 'area: providers', 'area: transactions']
+    - title: Contract and database
+      labels: ['area: contracts', 'area: db', 'area: core']
+    - title: Infrastructure, observability and CI
+      labels: ['area: infra', 'area: observability', 'area: ci']
+    - title: Other changes
+      labels: ['*']
