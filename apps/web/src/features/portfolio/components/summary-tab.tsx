@@ -13,7 +13,7 @@ import { useMoney } from '@/hooks';
 import type { AllocationSlice, PortfolioSummary } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatApr, formatResult, formatUsd } from '@/lib/format';
-import { isExact } from '@/lib/measured';
+import { hasValue, isExact, shownNumber } from '@/lib/measured';
 import { type Period, usePortfolioSummary } from '../hooks/use-portfolio';
 import { Card, Figure, Figures, Meter, Region, ResultBar, ShareBar } from './card';
 import { ReadoutDay } from './chart';
@@ -165,6 +165,11 @@ function Top({ data }: { data: PortfolioSummary }) {
 }
 
 /** The state of the ranges: the share of the liquidity in range, and a row for each state. */
+/** A share in percent as text, or null when there is no whole to take it of. */
+const shareText = (percent: string | null) => (percent === null ? null : formatApr(percent));
+/** A share as the width of its bar: an unknown share draws no bar. */
+const barOf = (percent: string | null) => (percent === null ? 0 : Number(percent));
+
 function Health({ data }: { data: PortfolioSummary }) {
   const buckets = [
     { state: 'in-range', ...data.health.inRange },
@@ -174,7 +179,7 @@ function Health({ data }: { data: PortfolioSummary }) {
   return (
     <Region
       title="Range health"
-      lead={<span className="num font-medium text-white">{formatApr(data.health.inRange.percent)}</span>}
+      lead={<span className="num font-medium text-white">{shareText(data.health.inRange.percent) ?? '—'}</span>}
       caption="In range"
     >
       <ul className="flex flex-col gap-4">
@@ -184,11 +189,11 @@ function Health({ data }: { data: PortfolioSummary }) {
             mark={<span aria-hidden className={cn('size-2 shrink-0 rounded-full', STATE[bucket.state].dot)} />}
             name={STATE[bucket.state].label}
             count={bucket.positions}
-            value={<Money value={bucket.valueUsd} />}
-            share={formatApr(bucket.percent)}
+            value={<Usd value={bucket.valueUsd} asOf={data.asOf} />}
+            share={shareText(bucket.percent)}
             quiet={bucket.positions === 0}
           >
-            <ShareBar percent={Number(bucket.percent)} fill={STATE[bucket.state].fill} />
+            <ShareBar percent={barOf(bucket.percent)} fill={STATE[bucket.state].fill} />
           </Meter>
         ))}
       </ul>
@@ -228,7 +233,7 @@ function Allocation({ data }: { data: PortfolioSummary }) {
       control={<Segmented aria-label="Allocation by" value={by} onValueChange={setBy} options={ALLOCATIONS} />}
       lead={
         <span className="num font-medium text-white">
-          {largest ? <Roll text={formatApr(largest.percent) ?? '—'} amount={largest.percent} /> : '—'}
+          {largest?.percent ? <Roll text={formatApr(largest.percent) ?? '—'} amount={largest.percent} /> : '—'}
         </span>
       }
       caption={largest ? partOf(by, largest).name : 'No liquidity'}
@@ -242,10 +247,10 @@ function Allocation({ data }: { data: PortfolioSummary }) {
               key={rank}
               mark={<Logo name={part.name} src={part.logo} shape={part.square ? 'square' : 'circle'} size={16} />}
               name={part.name}
-              value={<Money value={slice.valueUsd} />}
-              share={formatApr(slice.percent)}
+              value={<Usd value={slice.valueUsd} asOf={data.asOf} />}
+              share={shareText(slice.percent)}
             >
-              <ShareBar percent={Number(slice.percent)} fill={ALLOCATION_FILL[rank] ?? 'bg-white/28'} />
+              <ShareBar percent={barOf(slice.percent)} fill={ALLOCATION_FILL[rank] ?? 'bg-white/28'} />
             </Meter>
           );
         })}
@@ -257,15 +262,16 @@ function Allocation({ data }: { data: PortfolioSummary }) {
 /** The pools the result of the period came from: the best of them, and a row for each of the largest four. */
 function Pools({ data }: { data: PortfolioSummary }) {
   const pools = data.pools.slice(0, ROWS);
-  const largest = Math.max(...pools.map((item) => Math.abs(Number(item.netUsd))), 0);
-  const best = data.pools.reduce<(typeof data.pools)[number] | null>(
-    (top, item) => (top === null || Number(item.netUsd) > Number(top.netUsd) ? item : top),
-    null,
-  );
+  const largest = Math.max(...pools.map((item) => Math.abs(shownNumber(item.netUsd) ?? 0)), 0);
+  // The best of the pools whose result is known; one that is not known is never ranked.
+  const best = data.pools.reduce<(typeof data.pools)[number] | null>((top, item) => {
+    const net = shownNumber(item.netUsd);
+    return net !== null && (top === null || net > (shownNumber(top.netUsd) ?? Number.NEGATIVE_INFINITY)) ? item : top;
+  }, null);
   return (
     <Region
       title="PnL by pool"
-      lead={best ? <Result value={best.netUsd} /> : <span className="text-fg-dim">—</span>}
+      lead={best ? <MeasuredResult value={best.netUsd} asOf={data.asOf} /> : <span className="text-fg-dim">—</span>}
       caption={best ? `${best.pool.base.symbol} / ${best.pool.quote.symbol}` : 'No close'}
     >
       <ul className="flex flex-col gap-4">
@@ -283,9 +289,9 @@ function Pools({ data }: { data: PortfolioSummary }) {
                 </>
               }
               count={item.closed}
-              value={<Result value={item.netUsd} />}
+              value={<MeasuredResult value={item.netUsd} asOf={data.asOf} />}
             >
-              <ResultBar value={Number(item.netUsd)} largest={largest} />
+              {hasValue(item.netUsd) ? <ResultBar value={Number(item.netUsd.value)} largest={largest} /> : null}
             </Meter>
           );
         })}

@@ -13,13 +13,13 @@ import { useMoney } from '@/hooks';
 import type { PortfolioCalendar } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatAgePair, formatChange, formatMonth, formatResult, formatUsd } from '@/lib/format';
-import { isExact } from '@/lib/measured';
+import { isExact, shownText } from '@/lib/measured';
 import { usePortfolioCalendar } from '../hooks/use-portfolio';
 import { closedOn, dayCard } from '../model/cards';
 import { placesOf } from './calendar-grid.ts';
 import { Subject } from './card';
 import { RowShare } from './result-table';
-import { Money, Result, useHidden } from './values';
+import { MeasuredResult, Money, Result, Usd, useHidden } from './values';
 import { FindPool, ViewState } from './view-state';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
@@ -180,16 +180,18 @@ function DayBreakdown({ data, day, onClose }: { data: PortfolioCalendar; day: st
                         under={`Held ${formatAgePair(row.subject.heldSeconds)}`}
                       />
                       <span className="flex flex-col items-end gap-0.5">
-                        <Result value={row.netUsd} />
-                        <span className="num text-fg-muted text-meta">{formatChange(row.netPercent)}</span>
+                        <MeasuredResult value={row.netUsd} asOf={data.asOf} />
+                        <span className="num text-fg-muted text-meta">
+                          {shownText(row.netPercent, formatChange) ?? '—'}
+                        </span>
                       </span>
                     </div>
                     <div className="flex items-end gap-3">
                       <dl className="grid flex-1 grid-cols-3 gap-3 text-meta">
                         {[
-                          ['Deposited', mask(formatUsd(row.capitalUsd, money))],
-                          ['Exit value', mask(formatUsd(row.exitUsd, money))],
-                          ['Fees', mask(formatUsd(row.feesUsd, money))],
+                          ['Deposited', mask(shownText(row.capitalUsd, (text) => formatUsd(text, money)))],
+                          ['Exit value', mask(shownText(row.exitUsd, (text) => formatUsd(text, money)))],
+                          ['Fees', mask(shownText(row.feesUsd, (text) => formatUsd(text, money)))],
                         ].map(([name, text]) => (
                           <div key={name} className="flex flex-col gap-0.5">
                             <dt className="text-fg-muted">{name}</dt>
@@ -227,7 +229,7 @@ function Month({ data, onMonth }: { data: PortfolioCalendar; onMonth: (month: st
         <header className="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-2">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 className="font-semibold text-pair text-white">{formatMonth(data.month)}</h2>
-            <Result value={totals.realizedUsd} />
+            <MeasuredResult value={totals.realizedUsd} asOf={data.asOf} />
             <span className="num text-fg-muted text-meta">
               <span className="font-semibold text-bull">{totals.profitDays}</span>
               <span className="px-1.5 text-fg-faint">/</span>
@@ -293,10 +295,10 @@ function Month({ data, onMonth }: { data: PortfolioCalendar; onMonth: (month: st
           <span className="num text-fg-dim">UTC</span>
           <div className="flex items-center gap-5">
             <span className="inline-flex items-baseline gap-1.5">
-              Volume <Money value={totals.volumeUsd} />
+              Volume <Usd value={totals.volumeUsd} asOf={data.asOf} />
             </span>
             <span className="inline-flex items-baseline gap-1.5">
-              Fees <Money value={totals.feesUsd} />
+              Fees <Usd value={totals.feesUsd} asOf={data.asOf} />
             </span>
           </div>
         </footer>

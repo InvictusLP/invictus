@@ -10,7 +10,7 @@ import { useMoney } from '@/hooks';
 import type { PortfolioPerformance } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatApr, formatChange, formatDay, formatUsd } from '@/lib/format';
-import { exactValue, isExact } from '@/lib/measured';
+import { exactValue, isExact, shownNumber } from '@/lib/measured';
 import { type Period, usePortfolioHistory, usePortfolioPerformance } from '../hooks/use-portfolio';
 import { Card, CardHead, Figure, Figures, Meter, Region, ShareBar } from './card';
 import { Chart, ReadoutDay, ReadoutItem } from './chart';
@@ -167,7 +167,11 @@ const BANDS = 16;
  * of a loss. It shows whether the result came from many small gains or a few large ones.
  */
 function Returns({ data }: { data: PortfolioPerformance }) {
-  const returns = data.closes.map((close) => Number(close.netPercent));
+  // Only the returns that are known are sorted into bands: one not known is left out, never counted as zero.
+  const returns = data.closes.flatMap((close) => {
+    const value = shownNumber(close.netPercent);
+    return value === null ? [] : [value];
+  });
   // The axis is as wide either way as the largest return, so zero is in its middle.
   const reach = Math.max(...returns.map(Math.abs), 1);
   const counts = new Array<number>(BANDS).fill(0);

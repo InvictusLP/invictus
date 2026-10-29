@@ -50,6 +50,24 @@ export const ok = <T>(value: T, now: number) => ({ status: 'exact' as const, val
 const missing = (reason: string) => ({ status: 'unavailable' as const, reason });
 /** `part` of `whole` in percent with two decimals, or null when there is no whole to be a part of. */
 const share = (part: bigint, whole: bigint) => (whole === 0n ? null : decimal((part * 10_000n) / whole, 2));
+/** A cent figure as a measured USD value, read at `at`. */
+const usdAt = (cents: bigint, at: number) => ok(usd(cents), at);
+/** Exact results are written by `usd` with two decimals; unknown results sort last. */
+const compareNetUsd = (a: ResultRow, b: ResultRow, absolute = false) => {
+  const cents = (row: ResultRow) => (row.netUsd.status === 'exact' ? BigInt(row.netUsd.value.replace('.', '')) : null);
+  const left = cents(a);
+  const right = cents(b);
+  if (left === null) return right === null ? 0 : 1;
+  if (right === null) return -1;
+  const first = absolute && left < 0n ? -left : left;
+  const second = absolute && right < 0n ? -right : right;
+  return first === second ? 0 : first > second ? -1 : 1;
+};
+/** A part of a whole as a measured percent; unavailable when there is no whole to take it of. */
+const shareAt = (part: bigint, whole: bigint, at: number) => {
+  const percent = share(part, whole);
+  return percent === null ? missing('There is nothing to take it as a part of.') : ok(percent, at);
+};
 const measuredShare = (part: bigint, whole: bigint, now: number, reason: string) => {
   const value = share(part, whole);
   return value === null ? missing(reason) : ok(value, now);
@@ -211,7 +229,7 @@ export const portfolioSummary = (
   const bucket = (state: ReturnType<typeof stateOf>) => {
     const items = open.filter((item) => item.state === state);
     const worth = total(items.map((item) => item.value));
-    return { positions: items.length, valueUsd: usd(worth), percent: share(worth, liquidity) ?? '0.00' };
+    return { positions: items.length, valueUsd: usdAt(worth, now), percent: share(worth, liquidity) };
   };
   const largest = open.reduce<(typeof open)[number] | null>(
     (best, item) => (best === null || item.position.unclaimed > best.position.unclaimed ? item : best),
@@ -233,8 +251,8 @@ export const portfolioSummary = (
     return kept.map((item) => ({
       key: item.key,
       label: item.label,
-      valueUsd: usd(item.value),
-      percent: share(item.value, liquidity) ?? '0.00',
+      valueUsd: usdAt(item.value, now),
+      percent: share(item.value, liquidity),
     }));
   };
 
@@ -278,7 +296,7 @@ export const portfolioSummary = (
       positions: open.filter((item) => item.position.unclaimed > 0n).length,
       largest:
         largest && largest.position.unclaimed > 0n
-          ? { pool: poolRef(largest.position.pool, now), valueUsd: usd(largest.position.unclaimed) }
+          ? { pool: poolRef(largest.position.pool, now), valueUsd: usdAt(largest.position.unclaimed, now) }
           : null,
     },
     health: { inRange: bucket('in-range'), nearEdge: bucket('near-edge'), outOfRange: bucket('out-of-range') },
@@ -318,7 +336,7 @@ export const portfolioSummary = (
       'pool',
       now,
     )
-      .sort((a, b) => Math.abs(Number(b.netUsd)) - Math.abs(Number(a.netUsd)))
+      .sort((a, b) => compareNetUsd(a, b, true))
       .slice(0, 8)
       .flatMap((row) =>
         row.subject.kind === 'pool'
@@ -357,17 +375,18 @@ const rowOf = (
   subject: ResultRow['subject'],
   sum: Contribution,
   counts: { closed: number; wins: number; partial: boolean },
+  at: number,
 ): ResultRow => ({
   key,
   subject,
-  capitalUsd: usd(sum.capital),
-  exitUsd: usd(sum.exit),
-  feesUsd: usd(sum.fees),
-  realizedUsd: usd(sum.realized),
-  gasUsd: usd(sum.gas),
-  netUsd: usd(sum.net),
-  feesPercent: share(sum.fees, sum.capital) ?? '0.00',
-  netPercent: share(sum.net, sum.capital) ?? '0.00',
+  capitalUsd: usdAt(sum.capital, at),
+  exitUsd: usdAt(sum.exit, at),
+  feesUsd: usdAt(sum.fees, at),
+  realizedUsd: usdAt(sum.realized, at),
+  gasUsd: usdAt(sum.gas, at),
+  netUsd: usdAt(sum.net, at),
+  feesPercent: shareAt(sum.fees, sum.capital, at),
+  netPercent: shareAt(sum.net, sum.capital, at),
   ...counts,
 });
 
@@ -457,7 +476,11 @@ const pricesOf = (position: LedgerPosition) => {
   });
   return {
     candles,
-    pnlUsd: pnl,
+    // Measured at each candle's close; null only before the position was opened.
+    pnlUsd: pnl.map((value, index) => {
+      const at = candles[index]?.at;
+      return value === null || at === undefined ? null : ok(value, at);
+    }),
     events,
     prices: prices.map((item) => decimal(item, 6)),
     lead: LEAD - 1,
@@ -481,6 +504,7 @@ const positionRow = (position: LedgerPosition, now: number): ResultRow => {
     },
     sum,
     { closed: 1, wins: sum.net > 0n ? 1 : 0, partial: position.partial },
+    now,
   );
 };
 
@@ -506,9 +530,8 @@ const grouped = (
     const { pool } = position;
     if (group === 'token') {
       // A position holds two tokens; its result is counted half to each, so the rows add up to the total.
-      const { chain } = pool.identity;
-      put(tokenKey(pool, 'base'), { kind: 'token', token: pool.base, chain }, half(whole, true), position);
-      put(tokenKey(pool, 'quote'), { kind: 'token', token: pool.quote, chain }, half(whole, false), position);
+      put(tokenKey(pool, 'base'), { kind: 'token', token: pool.base }, half(whole, true), position);
+      put(tokenKey(pool, 'quote'), { kind: 'token', token: pool.quote }, half(whole, false), position);
     } else if (group === 'pool') {
       put(poolKey(pool), { kind: 'pool', pool: poolRef(pool, now) }, whole, position);
     } else {
@@ -520,7 +543,7 @@ const grouped = (
     }
   }
   return [...entries.entries()].map(([key, entry]) =>
-    rowOf(key, entry.subject, entry.sum, { closed: entry.closed, wins: entry.wins, partial: entry.partial }),
+    rowOf(key, entry.subject, entry.sum, { closed: entry.closed, wins: entry.wins, partial: entry.partial }, now),
   );
 };
 
@@ -532,7 +555,7 @@ const ordered = (rows: ResultRow[], group: (typeof PORTFOLIO_GROUPS)[number]) =>
           (b.subject.kind === 'position' ? b.subject.closedAt : 0) -
           (a.subject.kind === 'position' ? a.subject.closedAt : 0),
       )
-    : rows.sort((a, b) => Number(b.netUsd) - Number(a.netUsd));
+    : rows.sort(compareNetUsd);
 
 /** How many rows of the history a page holds. */
 const HISTORY_PAGE = 25;
@@ -618,9 +641,9 @@ export const portfolioPerformance = (
         const part = contributionOf(position);
         return {
           heldSeconds: position.days.length * DAY,
-          capitalUsd: usd(part.capital),
-          netUsd: usd(part.net),
-          netPercent: share(part.net, part.capital) ?? '0.00',
+          capitalUsd: usdAt(part.capital, now),
+          netUsd: usdAt(part.net, now),
+          netPercent: shareAt(part.net, part.capital, now),
         };
       }),
     counts: {
@@ -631,10 +654,10 @@ export const portfolioPerformance = (
     },
     ...(historyPage(ordered(grouped(closed, group, now), group), null) ?? { rows: [], nextCursor: null }),
     total: {
-      capitalUsd: usd(sum.capital),
-      feesUsd: usd(sum.fees),
-      realizedUsd: usd(sum.realized),
-      netUsd: usd(sum.net),
+      capitalUsd: usdAt(sum.capital, now),
+      feesUsd: usdAt(sum.fees, now),
+      realizedUsd: usdAt(sum.realized, now),
+      netUsd: usdAt(sum.net, now),
       closed: closed.length,
       wins,
     },
@@ -718,9 +741,9 @@ export const portfolioCalendar = (
           ),
     })),
     totals: {
-      realizedUsd: usd(total(valued.map((day) => day.realized))),
-      feesUsd: usd(total(valued.map((day) => day.fees))),
-      volumeUsd: usd(total(valued.map((day) => day.volume))),
+      realizedUsd: usdAt(total(valued.map((day) => day.realized)), now),
+      feesUsd: usdAt(total(valued.map((day) => day.fees)), now),
+      volumeUsd: usdAt(total(valued.map((day) => day.volume)), now),
       profitDays: valued.filter((day) => day.realized > 0n).length,
       lossDays: valued.filter((day) => day.realized < 0n).length,
     },
