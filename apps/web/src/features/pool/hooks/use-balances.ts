@@ -1,4 +1,4 @@
-import { useWallets } from '@/features/portfolio';
+import { holdingText, useWallets } from '@/features/portfolio';
 import type { WalletList } from '@/internal/schemas/private';
 import { hasValue, shownNumber } from '@/lib/measured';
 import { useAuth } from '@/providers/auth';
@@ -16,7 +16,7 @@ export type Balances = {
 };
 
 const holdingsOn = (wallet: WalletList['wallets'][number], chain: string) =>
-  wallet.holdings.filter((holding) => holding.chain === chain);
+  wallet.holdings.filter((holding) => holding.token.chain === chain);
 
 /**
  * The balances a deposit into a pool on `chain` can be paid from (the `Bal` of the `rebuild` branch's deposit boxes),
@@ -50,7 +50,7 @@ export function useBalances(chain: string): Balances {
       const price = held.find((holding) => hasValue(holding.priceUsd))?.priceUsd;
       return {
         // What may be spent: an operation in flight holds the rest, and a bridge still arriving is not here yet.
-        amount: held.reduce((sum, holding) => sum + Number(holding.available), 0),
+        amount: held.reduce((sum, holding) => sum + Number(holdingText(holding, 'available')), 0),
         priceUsd: shownNumber(price),
       };
     },

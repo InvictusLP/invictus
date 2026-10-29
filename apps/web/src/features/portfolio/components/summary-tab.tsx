@@ -18,7 +18,7 @@ import { type Period, usePortfolioSummary } from '../hooks/use-portfolio';
 import { Card, Figure, Figures, Meter, Region, ResultBar, ShareBar } from './card';
 import { ReadoutDay } from './chart';
 import { Heatmap } from './heatmap';
-import { MeasuredResult, Money, Result, Usd, useHidden } from './values';
+import { MeasuredResult, Usd, useHidden } from './values';
 import { FindPool, ViewState } from './view-state';
 
 const STATE = {
