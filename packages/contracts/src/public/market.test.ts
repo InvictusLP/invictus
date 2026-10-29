@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TOKEN_LIST_LIMIT, tokenListSchema } from './market.ts';
+import { exchangeRatesSchema, TOKEN_LIST_LIMIT, tokenListSchema } from './market.ts';
 
 const token = {
   chain: 'eip155:8453',
@@ -30,5 +30,34 @@ describe('token list', () => {
       { ...token, tier: 'untrusted' },
     ])
       expect(tokenListSchema.safeParse({ ...list, tokens: [invalid] }).success).toBe(false);
+  });
+});
+
+describe('exchange rates', () => {
+  const rates = {
+    base: 'USD',
+    rates: [
+      { currency: 'EUR', perUsd: { status: 'exact', value: '0.92', observedAt: 1 } },
+      { currency: 'IDR', perUsd: { status: 'unavailable', reason: 'No rate source answered.' } },
+    ],
+    source: { name: 'ExchangeRate-API', url: 'https://www.exchangerate-api.com', publishedOn: '2026-10-29' },
+  };
+
+  it('takes measured rates from USD, with their source or none', () => {
+    expect(exchangeRatesSchema.safeParse(rates).success).toBe(true);
+    expect(exchangeRatesSchema.safeParse({ ...rates, source: null }).success).toBe(true);
+  });
+
+  it('refuses another base, a currency twice or not ISO 4217, a bare number, or a source of no day', () => {
+    const [eur] = rates.rates;
+    for (const invalid of [
+      { ...rates, base: 'EUR' },
+      { ...rates, rates: [eur, eur] },
+      { ...rates, rates: [{ ...eur, currency: 'eur' }] },
+      { ...rates, rates: [{ ...eur, perUsd: 0.92 }] },
+      { ...rates, source: { ...rates.source, publishedOn: '29/10/2026' } },
+      { ...rates, source: { ...rates.source, url: 'javascript:alert(1)' } },
+    ])
+      expect(exchangeRatesSchema.safeParse(invalid).success).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
-// `GET /v1/search`, `/v1/tokens`, `/v1/network` and `/v1/announcements`: the same answer for every user, read from
+// `GET /v1/search`, `/v1/tokens`, `/v1/network`, `/v1/announcements` and `/v1/rates`: the same answer for every user, read from
 // what the API stored. A request never causes an upstream call.
 import { z } from 'zod';
-import { caip2, count, measured, tokenRefSchema, unixSeconds, usd, webUrl } from '../common.ts';
+import { caip2, count, decimal, measured, tokenRefSchema, unixSeconds, usd, webUrl } from '../common.ts';
 import { circulatingNeedsReview, poolSummaryObject } from './pools.ts';
 
 const SEARCH_LIMIT = 20;
@@ -126,8 +126,42 @@ export const announcementsSchema = /* @__PURE__ */ z.object({
   asOf: unixSeconds,
 }).meta({ description: 'Release notes and banners that apply now.' });
 
+/**
+ * What one US dollar is worth in each currency a user may show figures in (ADR-0123: the browser never reads a rate
+ * source itself). A rate the API could not read is `unavailable`, and the web then keeps US dollars: a figure is
+ * never shown in a currency it was not converted to.
+ */
+export const exchangeRatesSchema = /* @__PURE__ */ z
+  .object({
+    base: z.literal('USD').meta({ description: 'The currency every rate converts from.' }),
+    rates: z
+      .array(
+        z.object({
+          currency: z
+            .string()
+            .regex(/^[A-Z]{3}$/)
+            .meta({ description: 'The currency, as an ISO 4217 code.' }),
+          perUsd: measured(decimal).meta({ description: 'How much of the currency one US dollar buys.' }),
+        }),
+      )
+      .max(32)
+      .refine((rates) => new Set(rates.map((rate) => rate.currency)).size === rates.length, {
+        message: 'a currency is named once',
+      }),
+    source: z
+      .object({
+        name: z.string().min(1).max(40),
+        url: webUrl,
+        publishedOn: z.iso.date().meta({ description: 'The day the source published these rates.' }),
+      })
+      .nullable()
+      .meta({ description: 'Where the rates come from, named where they are shown; null when none was read.' }),
+  })
+  .meta({ description: 'What one US dollar is worth in each display currency, from one source.' });
+
 export type SearchResult = z.infer<typeof searchResultSchema>;
 export type TokenList = z.infer<typeof tokenListSchema>;
 export type RegistryToken = z.infer<typeof registryTokenSchema>;
 export type NetworkStatus = z.infer<typeof networkStatusSchema>;
 export type Announcements = z.infer<typeof announcementsSchema>;
+export type ExchangeRates = z.infer<typeof exchangeRatesSchema>;
