@@ -1,5 +1,7 @@
 'use client';
 
+import type { OpenPosition } from '@invictus/contracts';
+import { RANGE_STATES } from '@invictus/contracts';
 import { ArrowDownToLine, Eye, EyeOff, LoaderCircle, LogOut, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
@@ -12,8 +14,6 @@ import { ActionDialog, type ActionSpec, useBusyAny, useSendSpec } from '@/featur
 import { ViewState } from '@/features/portfolio';
 import { PageBody, SubBar, useChainScope } from '@/features/shell';
 import { useRememberTab } from '@/hooks';
-import type { OpenPosition } from '@/internal/schemas/private';
-import { RANGE_STATES } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { routes } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';

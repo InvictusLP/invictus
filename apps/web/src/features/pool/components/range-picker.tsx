@@ -1,10 +1,10 @@
 'use client';
 
+import { BIN_WARNING, type Depth } from '@invictus/contracts';
 import { Minus, Plus } from 'lucide-react';
 import { type CSSProperties, useState } from 'react';
 import { PanelLabel } from '@/components/ui/panel';
 import { Segmented } from '@/components/ui/segmented';
-import { BIN_WARNING, type Depth } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';
 import {

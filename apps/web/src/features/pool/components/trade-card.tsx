@@ -1,8 +1,8 @@
 'use client';
 
+import type { PoolDetail, PoolPathIdentity } from '@invictus/contracts';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useLastTab } from '@/hooks';
-import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { LimitPanel } from './limit-panel';
 import { SwapPanel } from './swap-panel';

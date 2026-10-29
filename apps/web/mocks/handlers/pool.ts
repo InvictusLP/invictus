@@ -19,7 +19,7 @@ import {
   swapQuoteSchema,
   zapQuoteQuerySchema,
   zapQuoteSchema,
-} from '@/internal/schemas/public';
+} from '@invictus/contracts';
 import {
   candlesBefore,
   NO_TRAITS,

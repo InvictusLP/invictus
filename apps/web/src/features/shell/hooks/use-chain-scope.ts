@@ -5,9 +5,6 @@ import { CHAINS } from '@/components/identity/registry';
 import { useRememberedQuery } from '@/hooks';
 
 export type ChainId = (typeof CHAINS)[number]['id'];
-/** The two families of chain a wallet belongs to: the EVM chains, and Solana (the SVM). */
-export type ChainFamily = 'evm' | 'svm';
-
 const chainParser = parseAsArrayOf(parseAsStringLiteral(CHAINS.map((chain) => chain.id)));
 const ALL: ChainId[] = [];
 
@@ -18,7 +15,7 @@ const ALL: ChainId[] = [];
 export const useChainChoice = () => useRememberedQuery('chain', chainParser, ALL);
 
 /** The chains a choice covers: every chain for no choice, as the selector shows "All chains". */
-export const scopeOf = (chosen: readonly ChainId[]) => {
+const scopeOf = (chosen: readonly ChainId[]) => {
   const ids = chosen.length === 0 ? CHAINS.map((chain) => chain.id) : chosen;
   const caips: ReadonlySet<string> = new Set(
     CHAINS.filter((chain) => ids.includes(chain.id)).map((chain) => chain.caip2),

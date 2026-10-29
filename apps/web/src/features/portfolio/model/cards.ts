@@ -1,14 +1,14 @@
 // The share card of each result of the portfolio: what it says, built from the figures already on screen.
 
-import { protocolOf, versionLabel } from '@/components/identity/registry';
-import type { CardContent } from '@/features/share';
 import type {
   PortfolioCalendar,
   PortfolioPerformance,
   PortfolioSummary,
   PositionReplay,
   ResultRow,
-} from '@/internal/schemas/private';
+} from '@invictus/contracts';
+import { protocolOf, versionLabel } from '@/components/identity/registry';
+import type { CardContent } from '@/features/share';
 import {
   formatAgePair,
   formatApr,

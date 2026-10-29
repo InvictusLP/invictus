@@ -78,7 +78,7 @@ export type AuthState =
 /** What signing one step gives back: its signed bytes, or the hash of what a linked wallet sent itself. */
 export type Signed = { bytes: string } | { txHash: string };
 
-export const AuthContext = createContext<AuthState>({ status: 'loading' });
+const AuthContext = createContext<AuthState>({ status: 'loading' });
 
 /** The demo account signs nothing: the mock API takes a sample for each step, and sends nothing anywhere. */
 const signDemo = async (item: ToSign): Promise<Signed> => ({ bytes: `demo-signed-${item.index}` });
@@ -169,64 +169,6 @@ const DEMO_ACCOUNT: Account = {
   method: 'wallet',
 };
 const DEMO_KEY = 'invictus.demo-session';
-
-/**
- * The session of a build without the vendor: "Sign in" opens the demo account at once, kept in this browser so a
- * reload keeps it. Storage may be refused: then it lasts until the page is left.
- */
-export function DemoSession({
-  children,
-  initialOn = false,
-  onExit,
-}: {
-  children: ReactNode;
-  initialOn?: boolean;
-  onExit?: () => void;
-}) {
-  const [on, setOn] = useState(initialOn);
-  useEffect(() => {
-    if (initialOn) return;
-    try {
-      setOn(window.localStorage.getItem(DEMO_KEY) === '1');
-    } catch {
-      setOn(false);
-    }
-  }, [initialOn]);
-  const set = useCallback((next: boolean) => {
-    setOn(next);
-    try {
-      if (next) window.localStorage.setItem(DEMO_KEY, '1');
-      else window.localStorage.removeItem(DEMO_KEY);
-    } catch {
-      // Not kept past this visit.
-    }
-  }, []);
-  const value = useMemo<AuthState>(
-    () =>
-      on
-        ? {
-            status: 'signed-in',
-            account: DEMO_ACCOUNT,
-            methods: [{ key: 'demo', label: 'Wallet', detail: '0x7a4e…3f2c' }],
-            link: () => {},
-            signOut: async () => {
-              set(false);
-              onExit?.();
-            },
-            createWallet: createDemoWallet,
-            sign: signDemo,
-            demo: true,
-          }
-        : { status: 'signed-out', signIn: () => set(true) },
-    [on, set, onExit],
-  );
-  return (
-    <AuthContext.Provider value={value}>
-      <PrivateCache>{children}</PrivateCache>
-      <SessionTransition />
-    </AuthContext.Provider>
-  );
-}
 
 export function AuthProvider({ children, demoAvailable = false }: { children: ReactNode; demoAvailable?: boolean }) {
   const pathname = usePathname();

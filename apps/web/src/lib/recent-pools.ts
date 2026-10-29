@@ -39,7 +39,7 @@ const keyOf = (pool: Pick<RecentPool, 'identity'>) =>
   ].join('/');
 
 /** The pools in a stored text: only valid ones, each once, the newest first, ten at most. */
-export const readRecentPools = (stored: string | null): RecentPool[] => {
+const readRecentPools = (stored: string | null): RecentPool[] => {
   if (!stored || stored.length > 64_000) return [];
   try {
     const parsed: unknown = JSON.parse(stored);
@@ -58,7 +58,7 @@ export const readRecentPools = (stored: string | null): RecentPool[] => {
 };
 
 /** The list with one pool put first, as viewed now, with what names it and its figures that need no timeframe. */
-export const withRecentPool = (
+const withRecentPool = (
   recent: readonly RecentPool[],
   pool: Omit<RecentPool, 'viewedAt'>,
   viewedAt: number,

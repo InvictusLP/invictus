@@ -1,4 +1,4 @@
-import type { HandleKind, HandleState } from '@/internal/schemas/private';
+import type { HandleKind, HandleState } from '@invictus/contracts';
 import { cn } from '@/lib/cn';
 import { problemOf } from '../hooks/use-handles';
 

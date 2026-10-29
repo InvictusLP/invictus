@@ -1,7 +1,6 @@
 'use client';
 
-import type { Measured } from '@invictus/contracts';
-
+import type { Measured, PoolDetail, PoolPathIdentity } from '@invictus/contracts';
 import { Check, ChevronDown, Copy, ExternalLink, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -23,7 +22,6 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useCopied, useLastTab } from '@/hooks';
-import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
 import { formatApr, formatFee, formatPrice, formatUsd, shortAddress } from '@/lib/format';

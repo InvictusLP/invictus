@@ -1,6 +1,6 @@
 // What the trade panel of the workstation sends for a deposit quote, and the rules it checks before it asks: the two
 // amounts, what pays for them, the range by the kind of pool, and the bins one position may hold.
-import { BIN_WARNING, type DepositFund, type Depth, ZAP_LIMIT_USD, type ZapStrategy } from '@/internal/schemas/public';
+import { BIN_WARNING, type DepositFund, type Depth, ZAP_LIMIT_USD, type ZapStrategy } from '@invictus/contracts';
 import { typedUnits } from '@/lib/units';
 
 export type Grid = Depth['grid'];

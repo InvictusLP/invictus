@@ -4,7 +4,7 @@
 // on one side of the price, where it takes one token only. Every figure here is a display figure in floating point:
 // the API's quote decides the exact amounts, and what is sent is its decimal strings.
 
-import { BIN_WARNING, type ZapStrategy } from '@/internal/schemas/public';
+import { BIN_WARNING, type ZapStrategy } from '@invictus/contracts';
 
 /** Which tokens a range takes at this price: the quote token below it, the base token above it, or both. */
 export type Side = 'down' | 'up' | 'both';
@@ -36,7 +36,7 @@ export const quoteShareOf = (range: PriceRange, price: number) => {
 };
 
 /** The amount of the other token a two-sided range needs to match the one typed, in token units. */
-export const pairedAmount = (range: PriceRange, price: number, typed: 'quote' | 'base', amount: number) => {
+const pairedAmount = (range: PriceRange, price: number, typed: 'quote' | 'base', amount: number) => {
   const unit = amountsIn(1, range, price);
   if (typed === 'quote') return unit.quote > 0 ? (amount / unit.quote) * unit.base : 0;
   return unit.base > 0 ? (amount / unit.base) * unit.quote : 0;
@@ -114,7 +114,7 @@ export const afterTyping = (
 };
 
 /** An edge moved onto the pool's grid: the nearest bin edge of a bin pool, the price itself elsewhere. */
-export const snapEdge = (grid: Grid, price: number) => {
+const snapEdge = (grid: Grid, price: number) => {
   if (grid.kind !== 'bins' || !(price > 0) || !(grid.origin > 0) || !(grid.step > 0)) return price;
   const factor = Math.log(1 + grid.step);
   return grid.origin * Math.exp(Math.round(Math.log(price / grid.origin) / factor) * factor);
@@ -228,7 +228,7 @@ export const SHAPE_ROWS = 8;
  * Spot the same in every bin, Curve most at the price and less towards the ends, Bid-ask least at the price and most
  * at the ends. `distance` is how far the bin is from the price, from 0 at it to 1 at the farther end of its side.
  */
-export const strategyWeight = (strategy: ShapePreset, distance: number) => {
+const strategyWeight = (strategy: ShapePreset, distance: number) => {
   const far = Math.min(1, Math.max(0, distance));
   return strategy === 'spot' ? 1 : strategy === 'curve' ? 1 - 0.8 * far : 0.2 + 0.8 * far;
 };
@@ -352,7 +352,7 @@ export const binEdge = (grid: BinGrid, index: number) => grid.origin * (1 + grid
  * (`both`), or from the active bin down (`down`, the quote token but for the bin of the price) or up from it (`up`, the
  * base token but for it). Every one holds the active bin, as a position must.
  */
-export const binRange = (grid: BinGrid, price: number, count: number, side: Side): PriceRange => {
+const binRange = (grid: BinGrid, price: number, count: number, side: Side): PriceRange => {
   const active = binIndexOf(grid, price);
   const bins = Math.max(1, Math.round(count));
   const low = side === 'down' ? active - bins + 1 : side === 'up' ? active : active - Math.floor((bins - 1) / 2);

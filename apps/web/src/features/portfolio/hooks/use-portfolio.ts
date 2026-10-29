@@ -1,6 +1,3 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { ApiError, get, queryKeys } from '@/api';
-import { useChainScope } from '@/features/shell';
 import {
   portfolioCalendarSchema,
   portfolioHistoryPageSchema,
@@ -8,7 +5,10 @@ import {
   portfolioSummarySchema,
   positionReplaySchema,
   walletListSchema,
-} from '@/internal/schemas/private';
+} from '@invictus/contracts';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { ApiError, get, queryKeys } from '@/api';
+import { useChainScope } from '@/features/shell';
 import { useAccountId } from '@/providers/auth';
 
 export type Period = '7d' | '14d' | '30d';

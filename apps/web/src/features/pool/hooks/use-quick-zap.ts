@@ -1,9 +1,9 @@
 'use client';
 
+import type { PoolSummary } from '@invictus/contracts';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useCallback } from 'react';
-import type { PoolSummary } from '@/internal/schemas/public';
 import { zapRoute } from '@/lib/routes';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';

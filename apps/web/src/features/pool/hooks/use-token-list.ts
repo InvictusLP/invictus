@@ -1,7 +1,7 @@
+import { TOKEN_QUERY_LENGTH, tokenListSchema } from '@invictus/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { ApiError, get, queryKeys } from '@/api';
-import { TOKEN_QUERY_LENGTH, tokenListSchema } from '@/internal/schemas/public';
 
 /** How long typing has to pause before a search of the registry is sent. */
 const PAUSE_MS = 220;

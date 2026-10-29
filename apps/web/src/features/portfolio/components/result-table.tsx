@@ -1,6 +1,6 @@
 'use client';
 
-import type { Measured } from '@invictus/contracts';
+import type { Measured, ResultRow } from '@invictus/contracts';
 import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { Logo } from '@/components/identity/logo';
@@ -9,7 +9,6 @@ import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ShareCard } from '@/features/share';
 import { useCopied, useMoney } from '@/hooks';
-import type { ResultRow } from '@/internal/schemas/private';
 import { copyText } from '@/lib/copy';
 import { formatAge, formatAgePair, formatChange, formatFee, formatUsd, shortAddress } from '@/lib/format';
 import { isExact, shownText } from '@/lib/measured';

@@ -1,3 +1,4 @@
+import { PORTFOLIO_PERIODS } from '@invictus/contracts';
 import { ChevronDown } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Logo } from '@/components/identity/logo';
@@ -15,7 +16,6 @@ import {
 import { PANEL } from '@/components/ui/panel';
 import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
-import { PORTFOLIO_PERIODS } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import type { Period } from '../hooks/use-portfolio';
 

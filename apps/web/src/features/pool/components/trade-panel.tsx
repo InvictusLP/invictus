@@ -1,5 +1,6 @@
 'use client';
 
+import { BIN_WARNING, type DepositFund, type Depth, type PoolDetail, type PoolPathIdentity } from '@invictus/contracts';
 import { ArrowDownUp, LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Logo } from '@/components/identity/logo';
@@ -17,13 +18,6 @@ import {
 import { Segmented } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
-import {
-  BIN_WARNING,
-  type DepositFund,
-  type Depth,
-  type PoolDetail,
-  type PoolPathIdentity,
-} from '@/internal/schemas/public';
 import { formatUsdWhole } from '@/lib/format';
 import { hasValue, shownNumber } from '@/lib/measured';
 import type { Preferences } from '@/lib/preference-values';

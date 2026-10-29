@@ -15,7 +15,7 @@ import { usePreferences } from '@/providers/preferences';
 const sign = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '');
 
 /** A preset as a chip says it: `−50%` below the price, `+50%` above it, `±10%` around it, else both edges. */
-export const presetLabel = ({ low, high }: RangePreset) => {
+const presetLabel = ({ low, high }: RangePreset) => {
   const below = Number(low);
   const above = Number(high);
   if (above === 0) return `${sign(below)}${Math.abs(below)}%`;

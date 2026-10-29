@@ -232,3 +232,4 @@ export const slippage = /* @__PURE__ */ z.union([z.literal('auto'), decimal]).me
   description: "Slippage in percent, or `auto` for the default of the token's category; never widened by the API.",
 });
 export const SPEEDS = ['standard', 'fast', 'turbo'] as const;
+export type Subject = z.infer<typeof subjectSchema>;

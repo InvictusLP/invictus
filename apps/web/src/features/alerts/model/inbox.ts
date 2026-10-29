@@ -28,7 +28,7 @@ export type Alert = {
 };
 
 /** Which kinds are on, from the settings, and how to open a page. Set by the alert center of the app. */
-export type InboxRules = {
+type InboxRules = {
   on: Record<Exclude<AlertKind, 'file'>, boolean>;
   /** Shows a raised alert as a toast. A transaction has its own toast where it was confirmed, so it has none here. */
   toast: (alert: Alert, open: (() => void) | null) => void;
@@ -39,11 +39,11 @@ export type InboxRules = {
  * The most alerts kept: the ten newest, which the panel of the bell shows without scrolling (owner, 2026-10-14).
  * An older one drops off, and no longer counts as unread.
  */
-export const MOST_ALERTS = 10;
+const MOST_ALERTS = 10;
 
 type Listener = () => void;
 
-export const createInbox = (now: () => number = Date.now) => {
+const createInbox = (now: () => number = Date.now) => {
   let alerts: readonly Alert[] = [];
   let rules: InboxRules | null = null;
   let count = 0;

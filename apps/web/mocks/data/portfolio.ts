@@ -6,7 +6,7 @@ import { createRandom } from './random.ts';
 
 const DAY = 86_400;
 /** How far back the account's history goes. */
-export const HISTORY_DAYS = 182;
+const HISTORY_DAYS = 182;
 /**
  * How many positions the account has closed: about two a day, so most days of the daily chart have a result, and
  * many have a gain and a loss side by side.
@@ -17,7 +17,7 @@ const CLOSED = 340;
 export const dayNumber = (seconds: number) => Math.floor(seconds / DAY);
 export const dayText = (day: number) => new Date(day * DAY * 1000).toISOString().slice(0, 10);
 
-export type LedgerDay = {
+type LedgerDay = {
   fees: bigint;
   /** What the deposit gained or lost by price alone, had it only been held. */
   hold: bigint;

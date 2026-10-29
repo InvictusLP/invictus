@@ -1,4 +1,4 @@
-import { type PoolPathIdentity, zapQuoteSchema } from '@/internal/schemas/public';
+import { type PoolPathIdentity, zapQuoteSchema } from '@invictus/contracts';
 import { useQuote } from './use-quote';
 
 /**

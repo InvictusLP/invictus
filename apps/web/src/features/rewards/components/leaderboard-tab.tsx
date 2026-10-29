@@ -1,5 +1,6 @@
 'use client';
 
+import type { LeaderboardPage } from '@invictus/contracts';
 import { useState } from 'react';
 import { errorCase } from '@/api';
 import { ContentSkeleton } from '@/components/states/content-skeleton.tsx';
@@ -10,7 +11,6 @@ import { HeroDots } from '@/components/ui/hero-dots';
 import { Pill } from '@/components/ui/pill';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip } from '@/components/ui/tooltip';
-import type { LeaderboardPage } from '@/internal/schemas/private';
 import { cn } from '@/lib/cn';
 import { formatCount, formatMoment } from '@/lib/format';
 import { useAuth } from '@/providers/auth';

@@ -3,18 +3,20 @@
 // thresholds are the starting values of those decisions, which the real API reads from its settings. The account's own
 // figures are generated from a fixed seed, so a screenshot reads the same every time; the named scenarios change who
 // the account is (a new user, the top tier, a rank past 10,000, not listed, a claim below the minimum).
-import { type Claim, claimRequestSchema, claimSchema } from '@invictus/contracts';
 import {
+  type Claim,
   type ClaimPage,
   claimPageSchema,
+  claimRequestSchema,
+  claimSchema,
   type LeaderboardPage,
   leaderboardPageSchema,
   type ReferredPage,
   type Rewards,
   referredPageSchema,
   rewardsSchema,
-} from '@/internal/schemas/private';
-import { TOKEN_CATEGORIES } from '@/internal/schemas/public';
+  TOKEN_CATEGORIES,
+} from '@invictus/contracts';
 import {
   ATTACHED_DAYS_AGO,
   DISCOUNT_DAYS,

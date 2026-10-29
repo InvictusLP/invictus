@@ -46,7 +46,7 @@ const matches = (head: Uint8Array, at: number, bytes: readonly (number | null)[]
   bytes.every((byte, index) => byte === null || head[at + index] === byte);
 
 /** The kind and type of a file from its first bytes, or null when it is none of the formats taken. */
-export const sniff = (head: Uint8Array): { kind: MediaKind; type: string } | null => {
+const sniff = (head: Uint8Array): { kind: MediaKind; type: string } | null => {
   if (matches(head, 4, FTYP)) {
     const brand = String.fromCharCode(...head.slice(8, 12));
     return BRANDS[brand] ?? { kind: 'video', type: 'video/mp4' };

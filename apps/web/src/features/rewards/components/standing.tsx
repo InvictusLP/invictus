@@ -1,12 +1,12 @@
 'use client';
 
+import type { Rewards } from '@invictus/contracts';
 import { ChevronsUp, Crown, Users } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { HeroDots } from '@/components/ui/hero-dots';
 import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useHidden } from '@/features/portfolio';
-import type { Rewards } from '@/internal/schemas/private';
 import { formatCount, formatDay, formatUsdCents, formatUsdExact } from '@/lib/format';
 import { multiplierText, percentText, roman, tierOf } from '../model/labels';
 import { ladderFill, referralShare, volumeToGo } from '../model/tiers';

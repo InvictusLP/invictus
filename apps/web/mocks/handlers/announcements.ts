@@ -1,6 +1,6 @@
 // `GET /v1/announcements`: the launch slides of Invictus and one bar that warns of an update of the servers. The
 // recordings are of this web app itself (`public/images/updates`), as the API's would be files of its own.
-import { type Announcements, announcementsSchema } from '@/internal/schemas/public';
+import { type Announcements, announcementsSchema } from '@invictus/contracts';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 
 const DAY = 86_400;

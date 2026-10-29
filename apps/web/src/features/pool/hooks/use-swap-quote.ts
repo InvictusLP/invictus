@@ -1,4 +1,4 @@
-import { type PoolPathIdentity, swapQuoteSchema } from '@/internal/schemas/public';
+import { type PoolPathIdentity, swapQuoteSchema } from '@invictus/contracts';
 import { useQuote } from './use-quote';
 
 /** The quote of a swap in the pool, kept current as a zap's quote is (`useQuote`, ADR-0189). */

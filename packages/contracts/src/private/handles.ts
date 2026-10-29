@@ -57,3 +57,5 @@ export const handleCheckSchema = /* @__PURE__ */ z
 
 export type Profile = z.infer<typeof profileSchema>;
 export type HandleCheck = z.infer<typeof handleCheckSchema>;
+export type HandleKind = (typeof HANDLE_KINDS)[number];
+export type HandleState = (typeof HANDLE_STATES)[number];

@@ -1,6 +1,13 @@
 'use client';
 
 import type { Measured } from '@invictus/contracts';
+import {
+  type PoolDetail,
+  type PoolStats,
+  STATS_WINDOWS,
+  type StatsWindow,
+  type TokenSecurity,
+} from '@invictus/contracts';
 import { ToggleGroup } from 'radix-ui';
 import { useState } from 'react';
 import { Logo } from '@/components/identity/logo';
@@ -8,13 +15,6 @@ import { Change } from '@/components/states/change';
 import { ErrorState } from '@/components/states/error-state';
 import { MeasuredValue } from '@/components/states/measured-value';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  type PoolDetail,
-  type PoolStats,
-  STATS_WINDOWS,
-  type StatsWindow,
-  type TokenSecurity,
-} from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatAgePair, formatChange, formatCount, formatUsd } from '@/lib/format';
 import { hasValue, isExact } from '@/lib/measured';

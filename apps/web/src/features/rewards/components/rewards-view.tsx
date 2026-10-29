@@ -1,5 +1,6 @@
 'use client';
 
+import type { Rewards } from '@invictus/contracts';
 import { Eye, EyeOff } from 'lucide-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { Button } from '@/components/ui/button';
@@ -8,7 +9,6 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { ViewState } from '@/features/portfolio';
 import { PageBody, SubBar } from '@/features/shell';
 import { useRememberTab } from '@/hooks';
-import type { Rewards } from '@/internal/schemas/private';
 import { routes } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { useRewards } from '../hooks/use-rewards';

@@ -1,5 +1,6 @@
 'use client';
 
+import type { PoolFacets, PoolTimeframe } from '@invictus/contracts';
 import { ChevronDown, SlidersHorizontal, X } from 'lucide-react';
 import { parseAsArrayOf, parseAsBoolean, parseAsString } from 'nuqs';
 import { type ReactNode, useEffect, useId, useState } from 'react';
@@ -11,7 +12,6 @@ import { Drawer, DrawerClose, DrawerContent, DrawerSection, DrawerTrigger } from
 import { Skeleton } from '@/components/ui/skeleton';
 import { notices } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
-import type { PoolFacets, PoolTimeframe } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { usePoolFacets } from '../hooks/use-pool-list';
 
