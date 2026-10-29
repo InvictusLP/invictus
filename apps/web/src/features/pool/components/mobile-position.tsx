@@ -6,7 +6,6 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { type ActionSpec, useBusy } from '@/features/actions';
 import { Money, Usd, useHidden } from '@/features/portfolio';
 import {
-  addSpec,
   amountsOf,
   claimSpec,
   closeSpec,
@@ -91,10 +90,13 @@ export function MobilePositionDetail({
   position,
   asOf,
   onReview,
+  onAdd,
 }: {
   position: OpenPosition;
   asOf: number;
   onReview: (spec: ActionSpec) => void;
+  /** Opens the add of this position, which is quoted by the pool before it is shown. */
+  onAdd: () => void;
 }) {
   const preferences = usePreferences();
   const refresh = useRefreshHoldings();
@@ -105,27 +107,27 @@ export function MobilePositionDetail({
   const actions = [
     {
       label: 'Add liquidity',
-      note: 'Increase this position',
+      note: 'Increase this position, quoted by the pool',
       icon: Plus,
-      spec: () => addSpec(position, preferences, refresh),
+      open: onAdd,
     },
     {
       label: 'Claim fees',
       note: 'Collect earned tokens',
       icon: ArrowDownToLine,
-      spec: () => claimSpec([position], preferences, refresh),
+      open: () => onReview(claimSpec([position], preferences, refresh)),
     },
     {
       label: 'Rebalance',
       note: 'Move the price range',
       icon: RefreshCw,
-      spec: () => rebalanceSpec([position], preferences, refresh),
+      open: () => onReview(rebalanceSpec([position], preferences, refresh)),
     },
     {
       label: 'Close position',
       note: 'Withdraw liquidity and fees',
       icon: ArrowUpRight,
-      spec: () => closeSpec([position], preferences, refresh),
+      open: () => onReview(closeSpec([position], preferences, refresh)),
     },
   ];
   return (
@@ -170,13 +172,13 @@ export function MobilePositionDetail({
       <div className="flex flex-col divide-y divide-line overflow-hidden rounded-panel bg-well inset-ring inset-ring-line">
         {actions
           .filter(({ label }) => label !== 'Rebalance' || !isFullRange(position))
-          .map(({ label, note, icon: Icon, spec }) => (
+          .map(({ label, note, icon: Icon, open }) => (
             <button
               type="button"
               key={label}
               aria-label={label}
               disabled={Boolean(busy) || (label === 'Claim fees' && !hasFees(position))}
-              onClick={() => onReview(spec())}
+              onClick={open}
               className="flex min-h-18 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-200 ease-ui hover:bg-fill-2 disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0"
             >
               <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-fill-2">

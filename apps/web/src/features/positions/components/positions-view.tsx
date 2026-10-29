@@ -3,7 +3,7 @@
 import { ArrowDownToLine, Eye, EyeOff, LoaderCircle, LogOut, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
-import { useMemo, useState } from 'react';
+import { type ComponentType, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/states/empty-state';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -19,7 +19,7 @@ import { routes } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { usePositions } from '../hooks/use-positions';
 import { useRefreshHoldings } from '../hooks/use-refresh-holdings';
-import { addSpec, claimSpec, closeSpec, rebalanceSpec, sendsAtOnce } from '../model/actions';
+import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce } from '../model/actions';
 import { hasFees, isFullRange } from '../model/read';
 import { COLUMNS, PositionRow, type RowAction } from './position-row';
 
@@ -34,12 +34,16 @@ const FILTER_LABEL: Record<Filter, string> = {
 
 const NO_POSITIONS: OpenPosition[] = [];
 
-function List({ query }: { query: ReturnType<typeof usePositions> }) {
+/** The dialog that adds to a position, given by the page: it is quoted by the pool, which this feature does not read. */
+export type AddDialog = ComponentType<{ position: OpenPosition; onClose: () => void; onDone: () => void }>;
+
+function List({ query, AddDialog }: { query: ReturnType<typeof usePositions>; AddDialog?: AddDialog }) {
   const rows = query.data?.positions ?? NO_POSITIONS;
   const preferences = usePreferences();
   const [filter, setFilter] = useQueryState('state', parseAsStringLiteral(FILTERS).withDefault('all'));
   useRememberTab(routes.positions, filter);
   const [action, setAction] = useState<ActionSpec | null>(null);
+  const [adding, setAdding] = useState<OpenPosition | null>(null);
   const sendSpec = useSendSpec();
 
   const scope = useChainScope();
@@ -81,7 +85,7 @@ function List({ query }: { query: ReturnType<typeof usePositions> }) {
     if (kind === 'claim') run(claimSpec([position], preferences, done));
     if (kind === 'close') run(closeSpec([position], preferences, done));
     if (kind === 'rebalance') run(rebalanceSpec([position], preferences, done));
-    if (kind === 'add') run(addSpec(position, preferences, done));
+    if (kind === 'add') setAdding(position);
   };
 
   return (
@@ -214,6 +218,7 @@ function List({ query }: { query: ReturnType<typeof usePositions> }) {
         </ViewState>
       </TabsContent>
       {action ? <ActionDialog spec={action} open onOpenChange={(open) => !open && setAction(null)} /> : null}
+      {adding && AddDialog ? <AddDialog position={adding} onClose={() => setAdding(null)} onDone={done} /> : null}
     </Tabs>
   );
 }
@@ -222,13 +227,13 @@ function List({ query }: { query: ReturnType<typeof usePositions> }) {
  * Positions: every open position of the account, to be managed one at a time or many at once. The filter by range
  * state lives in the URL. Each action opens the same preview, filled from the user's settings.
  */
-export function PositionsView() {
+export function PositionsView({ AddDialog }: { AddDialog?: AddDialog } = {}) {
   const { density, live } = usePreferences();
   const query = usePositions(live);
   return (
     <main data-density={density} className="responsive-discover flex min-h-0 flex-1 flex-col">
       <h1 className="sr-only">Positions</h1>
-      <List query={query} />
+      <List query={query} {...(AddDialog ? { AddDialog } : {})} />
     </main>
   );
 }

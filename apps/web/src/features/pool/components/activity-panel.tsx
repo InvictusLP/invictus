@@ -11,7 +11,6 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions';
 import {
-  addSpec,
   claimSpec,
   closeSpec,
   PositionActions,
@@ -32,6 +31,7 @@ import { routes } from '@/lib/routes';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { poolKeyOf } from '../model/listed';
+import { AddLiquidityDialog } from './add-liquidity.tsx';
 import { type OrderMarket, PoolHistory } from './pool-history';
 
 const ACTIVITY_TABS = ['positions', 'orders', 'history'] as const;
@@ -54,16 +54,17 @@ function Positions({ identity }: { identity: PoolPathIdentity }) {
   const refresh = useRefreshHoldings();
   const { live } = preferences;
   const [review, setReview] = useState<ActionSpec | null>(null);
+  const [adding, setAdding] = useState<OpenPosition | null>(null);
   const send = useSendSpec();
   const onAction = (position: OpenPosition, kind: RowAction) => {
+    // An add is quoted by the pool first, in its own dialog.
+    if (kind === 'add') return setAdding(position);
     const spec =
-      kind === 'add'
-        ? addSpec(position, preferences, refresh)
-        : kind === 'claim'
-          ? claimSpec([position], preferences, refresh)
-          : kind === 'close'
-            ? closeSpec([position], preferences, refresh)
-            : rebalanceSpec([position], preferences, refresh);
+      kind === 'claim'
+        ? claimSpec([position], preferences, refresh)
+        : kind === 'close'
+          ? closeSpec([position], preferences, refresh)
+          : rebalanceSpec([position], preferences, refresh);
     if (sendsAtOnce(spec, preferences.confirmTransactions)) void send(spec);
     else setReview(spec);
   };
@@ -150,6 +151,7 @@ function Positions({ identity }: { identity: PoolPathIdentity }) {
         </tbody>
       </table>
       {review ? <ActionDialog spec={review} open onOpenChange={(open) => !open && setReview(null)} /> : null}
+      {adding ? <AddLiquidityDialog position={adding} onClose={() => setAdding(null)} onDone={refresh} /> : null}
     </>
   );
 }

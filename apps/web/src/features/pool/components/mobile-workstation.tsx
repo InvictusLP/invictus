@@ -1,7 +1,9 @@
 'use client';
 
+import type { PoolDetail, PositionList, poolPathSchema } from '@invictus/contracts';
 import { ArrowDownUp, Clock, Plus } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
+import type { z } from 'zod';
 import type { LiveStatus } from '@/api';
 import { chainOf } from '@/components/identity/registry';
 import { EmptyState } from '@/components/states/empty-state';
@@ -12,14 +14,14 @@ import { BottomSheet } from '@/components/ui/bottom-sheet.tsx';
 import { Button } from '@/components/ui/button';
 import { TabsContent } from '@/components/ui/tabs';
 import { ActionContent, type ActionSpec, useSendSpec } from '@/features/actions';
-import { sendsAtOnce, usePositions } from '@/features/positions';
+import { sendsAtOnce, usePositions, useRefreshHoldings } from '@/features/positions';
 import { useLastTab } from '@/hooks';
-import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { poolKeyOf } from '../model/listed.ts';
 import type { PoolLive } from '../model/live.ts';
+import { AddLiquidityDialog } from './add-liquidity.tsx';
 import { LimitPanel } from './limit-panel.tsx';
 import { MobilePosition, MobilePositionDetail } from './mobile-position.tsx';
 import { MOBILE_TABS, MobileWorkstationPanels } from './mobile-workstation-panels.tsx';
@@ -28,6 +30,8 @@ import { PoolHeader, PoolSection } from './pool-panel.tsx';
 import { type SwapDraft, SwapPanel } from './swap-panel.tsx';
 import { type RangeDraft, type TradeDraft, TradePanel } from './trade-panel.tsx';
 
+type OpenPosition = PositionList['positions'][number];
+type PoolPathIdentity = z.infer<typeof poolPathSchema>;
 type Props = {
   identity: PoolPathIdentity;
   detail: PoolDetail;
@@ -65,6 +69,8 @@ export function MobileWorkstation({
   const sendSpec = useSendSpec();
   const [selected, setSelected] = useState<string | null>(null);
   const [review, setReview] = useState<ActionSpec | null>(null);
+  const [adding, setAdding] = useState<OpenPosition | null>(null);
+  const refreshHoldings = useRefreshHoldings();
   const [tradeDraft, setTradeDraft] = useState<TradeDraft>();
   const [swapDraft, setSwapDraft] = useState<SwapDraft>();
   const loginAfterClose = useRef(false);
@@ -227,6 +233,7 @@ export function MobileWorkstation({
           {sheet === 'manage' && position ? (
             <MobilePositionDetail
               position={position}
+              onAdd={() => setAdding(position)}
               asOf={query.data?.asOf ?? detail.asOf}
               onReview={(spec) => {
                 if (sendsAtOnce(spec, preferences.confirmTransactions)) void sendSpec(spec);
@@ -241,6 +248,9 @@ export function MobileWorkstation({
           <ActionContent key={review.title} spec={review} onClose={dismiss} onBack={() => setReview(null)} />
         ) : null}
       </BottomSheet>
+      {adding ? (
+        <AddLiquidityDialog position={adding} onClose={() => setAdding(null)} onDone={refreshHoldings} />
+      ) : null}
     </main>
   );
 }
