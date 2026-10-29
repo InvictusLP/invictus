@@ -10,31 +10,30 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Tooltip } from '@/components/ui/tooltip';
-import { ActionDialog, type ActionSpec, phaseOf, useBusy, useOperationList, useSendSpec } from '@/features/actions';
-import { FINAL_STATUSES, type Operation, type OperationKind, type OperationStep } from '@/internal/schemas/private';
+import {
+  ActionDialog,
+  type ActionSpec,
+  markOf,
+  phaseOf,
+  STEP_LABEL,
+  useBusy,
+  useOperationList,
+  useSendSpec,
+} from '@/features/actions';
+import { FINAL_STATUSES, type Operation, type OperationKind, subjectKey } from '@/internal/schemas/private';
 import type { PoolDetail, PoolPathIdentity } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
-import { formatAge, formatPrice, formatTokenAmount, formatUsd } from '@/lib/format';
-import { shownNumber } from '@/lib/measured';
+import { formatAge, formatPrice, formatUsd } from '@/lib/format';
+import { shownNumber, shownText } from '@/lib/measured';
+import { tokensText } from '@/lib/units';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
-import { poolKeyOf } from '../model/listed';
+import { poolSubject } from '../model/listed';
 import type { PoolLive } from '../model/live';
 import { ExplorerLink, useExplorer } from './explorer-link';
 
 const TH = 'sticky top-0 z-10 h-9 border-line-soft border-b bg-panel px-3 text-left font-normal text-fg-dim text-meta';
 const TD = 'h-11 px-3';
-
-const STEP_LABEL: Record<OperationStep, string> = {
-  approve: 'Approve',
-  wrap: 'Wrap',
-  swap: 'Swap',
-  mint: 'Deposit',
-  withdraw: 'Withdraw',
-  collect: 'Collect',
-  order: 'Place order',
-  fee: 'Fee',
-};
 
 /**
  * Each kind of operation as the Type column names and colours it, in the Invictus palette only (owner, 2026-10-23: no
@@ -53,37 +52,32 @@ const KIND: Record<OperationKind, { word: string; tone: string }> = {
   'limit-order': { word: 'Limit order', tone: 'text-fg' },
   'cancel-order': { word: 'Cancel order', tone: 'text-fg' },
   'create-pool': { word: 'Create pool', tone: 'text-fg' },
-  'claim-rewards': { word: 'Claim rewards', tone: 'text-fg' },
   send: { word: 'Send', tone: 'text-fg' },
   transfer: { word: 'Transfer', tone: 'text-fg' },
   distribute: { word: 'Distribute', tone: 'text-fg' },
   consolidate: { word: 'Consolidate', tone: 'text-fg' },
   bridge: { word: 'Bridge', tone: 'text-fg' },
-  'export-key': { word: 'Export key', tone: 'text-fg' },
+  revoke: { word: 'Revoke', tone: 'text-fg' },
 };
 
 const typeOf = (operation: Operation) => {
-  const side = operation.detail?.order?.side;
+  const side = operation.order?.side;
   if (operation.kind === 'limit-order' && side)
     return side === 'buy' ? { word: 'Limit buy', tone: 'text-bull' } : { word: 'Limit sell', tone: 'text-bear' };
   return KIND[operation.kind];
 };
 
-/** The tokens an operation moved, as "1.2 WETH + 300 SHA", or null when it says none. */
+/** The tokens an operation moved, as "1.2 WETH + 300 SHA", or null when it says none. The row's kind says which way. */
 const amountsOf = (operation: Operation) =>
   operation.detail?.amounts.length
-    ? operation.detail.amounts
-        .map((item) => `${formatTokenAmount(item.amount) ?? item.amount} ${item.symbol}`)
-        .join(' + ')
+    ? operation.detail.amounts.map((item) => tokensText(item.units.replace(/^-/, ''), item.token)).join(' + ')
     : null;
 
-/** What a limit order fills at: a price, or a market cap. */
+/** What a limit order fills at: the price it stores, whatever the user typed it as (GAP-028). */
 const targetOf = (operation: Operation) => {
-  const order = operation.detail?.order;
+  const order = operation.order;
   if (!order) return null;
-  return order.target === 'price'
-    ? { label: 'Price', value: `$${formatPrice(order.atUsd) ?? order.atUsd}` }
-    : { label: 'MC', value: formatUsd(order.atUsd) ?? `$${order.atUsd}` };
+  return { label: 'Price', value: `$${formatPrice(order.atUsd) ?? order.atUsd}` };
 };
 
 const STEP_ICON = { waiting: Circle, pending: LoaderCircle, done: Check, failed: X } as const;
@@ -110,7 +104,7 @@ const singleStep = (operation: Operation) =>
 function Steps({ operation }: { operation: Operation }) {
   const rows =
     operation.steps.length > 0
-      ? operation.steps.map((row) => ({ label: STEP_LABEL[row.step], status: row.status }))
+      ? operation.steps.map((row) => ({ label: STEP_LABEL[row.step], status: markOf(row.status) }))
       : [singleStep(operation)];
   return (
     <ol className="flex items-center gap-2 text-meta">
@@ -173,7 +167,7 @@ function CancelOrder({ operation, pool }: { operation: Operation; pool: string }
   const client = useQueryClient();
   const preferences = usePreferences();
   const sendSpec = useSendSpec();
-  const busy = useBusy(operation.id, 'cancel-order');
+  const busy = useBusy({ type: 'operation', id: operation.id }, 'cancel-order');
   const [review, setReview] = useState<ActionSpec | null>(null);
   const type = typeOf(operation);
   const target = targetOf(operation);
@@ -183,7 +177,7 @@ function CancelOrder({ operation, pool }: { operation: Operation; pool: string }
     fields: () => [],
     rows: () => [
       ...(amounts ? [{ label: 'Back to your wallet', value: amounts }] : []),
-      ...(target ? [{ label: `Target ${target.label === 'MC' ? 'market cap' : 'price'}`, value: target.value }] : []),
+      ...(target ? [{ label: 'Target price', value: target.value }] : []),
       { label: 'Fills', value: 'Never: the order leaves the book' },
     ],
     commit: () => 'Cancel order',
@@ -194,9 +188,11 @@ function CancelOrder({ operation, pool }: { operation: Operation; pool: string }
     onConfirmed: () => void client.invalidateQueries({ predicate: (query) => query.queryKey[2] === 'operations' }),
     operation: () => ({
       kind: 'cancel-order',
-      subjects: [operation.id, pool],
+      subjects: [
+        { type: 'operation', id: operation.id },
+        { type: 'pool', id: pool },
+      ],
       chain: operation.chain,
-      ...(operation.detail ? { detail: operation.detail } : {}),
     }),
   };
   const press = () => (preferences.confirmTransactions ? setReview(spec) : void sendSpec(spec));
@@ -239,7 +235,10 @@ export function PoolHistory({
   market?: OrderMarket;
 }) {
   const auth = useAuth();
-  const query = useOperationList({ pool: poolKeyOf(identity), ...(orders ? { kind: 'limit-order' as const } : {}) });
+  const query = useOperationList({
+    subject: subjectKey(poolSubject(identity)),
+    ...(orders ? { kind: 'limit-order' as const } : {}),
+  });
   const explorer = useExplorer(identity.chain);
   if (auth.status === 'signed-out') return <SignInState context={orders ? 'orders' : 'history'} compact />;
   if (query.isPending)
@@ -326,9 +325,9 @@ export function PoolHistory({
           const type = typeOf(operation);
           const amounts = amountsOf(operation);
           const target = targetOf(operation);
-          const value = operation.detail?.valueUsd ? formatUsd(operation.detail.valueUsd) : null;
-          const order = operation.detail?.order;
-          const now = order ? (order.target === 'price' ? market?.priceUsd : market?.marketCapUsd) : null;
+          const value = shownText(operation.detail?.valueUsd, formatUsd);
+          const order = operation.order;
+          const now = order ? market?.priceUsd : null;
           const away = order && now ? ((Number(order.atUsd) - now) / now) * 100 : null;
           return (
             <tr
@@ -342,7 +341,7 @@ export function PoolHistory({
                   what="the transaction"
                   tip="View tx"
                 >
-                  {formatAge(Math.max(asOf - operation.submittedAt, 0))}
+                  {formatAge(Math.max(asOf - operation.createdAt, 0))}
                 </ExplorerLink>
               </td>
               <td className={cn(TD, type.tone)}>{type.word}</td>
@@ -360,15 +359,7 @@ export function PoolHistory({
                     )}
                   </td>
                   <td className={cn(TD, 'num text-right text-fg-soft')}>
-                    {now ? (
-                      order?.target === 'price' ? (
-                        `$${formatPrice(String(now)) ?? now}`
-                      ) : (
-                        formatUsd(now.toFixed(2))
-                      )
-                    ) : (
-                      <Dash />
-                    )}
+                    {now ? `$${formatPrice(String(now)) ?? now}` : <Dash />}
                   </td>
                   <td
                     className={cn(
@@ -394,7 +385,7 @@ export function PoolHistory({
               {orders ? (
                 <td className={cn(TD, 'text-right')}>
                   {operation.status === 'confirmed' ? (
-                    <CancelOrder operation={operation} pool={poolKeyOf(identity)} />
+                    <CancelOrder operation={operation} pool={poolSubject(identity).id} />
                   ) : null}
                 </td>
               ) : null}

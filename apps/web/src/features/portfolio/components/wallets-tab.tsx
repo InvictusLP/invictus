@@ -169,7 +169,7 @@ const moveSpec = (
   /** What a move of a token of this wallet is sent as: the wallet, and the chain of the token chosen. */
   const onWallet = (kind: OperationKind) => (values: Record<string, string>) => ({
     kind,
-    subjects: [wallet.id],
+    subjects: [{ type: 'wallet' as const, id: wallet.id }],
     chain: holding(values)?.token.chain ?? null,
   });
   /** The checks every move shares: a token of this wallet is chosen. */
@@ -340,7 +340,14 @@ const moveSpec = (
     progress: (values) => `Consolidating ${nameOf(values.from)} into ${wallet.name}`,
     done: (values) => `Consolidated ${nameOf(values.from)} into ${wallet.name}`,
     // Every token of the other wallet, on each of its chains: one batch the backend splits by chain.
-    operation: (values) => ({ kind: 'consolidate', subjects: [values.from ?? '', wallet.id], chain: null }),
+    operation: (values) => ({
+      kind: 'consolidate',
+      subjects: [
+        { type: 'wallet', id: values.from ?? '' },
+        { type: 'wallet', id: wallet.id },
+      ],
+      chain: null,
+    }),
   };
 };
 
@@ -649,7 +656,6 @@ function CopyAddress({ address }: { address: string }) {
 function Wallets({ data }: { data: WalletList }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const edits = useWalletEdits();
-  const [exporting, setExporting] = useState<Row | null>(null);
   const wide = useMediaQuery('(width >= 1024px)');
   const phone = !useMediaQuery('(width >= 700px)');
   const { chain, allowed, setChain } = useWalletChain();
@@ -679,22 +685,6 @@ function Wallets({ data }: { data: WalletList }) {
     }
     setChosen(id);
   };
-
-  const spec: ActionSpec | null = exporting
-    ? {
-        title: `Export ${exporting.name}`,
-        fields: () => [],
-        rows: () => [
-          { label: 'Wallet', value: shortAddress(exporting.address) },
-          { label: 'Shown by', value: 'Your wallet provider' },
-          { label: 'Seen by Invictus', value: 'Never' },
-        ],
-        commit: () => 'Export key',
-        progress: () => `Exporting the key of ${exporting.name}`,
-        done: () => 'Key shown by your wallet provider',
-        operation: () => ({ kind: 'export-key', subjects: [exporting.id], chain: null }),
-      }
-    : null;
 
   if (!wallet)
     return (
@@ -759,15 +749,14 @@ function Wallets({ data }: { data: WalletList }) {
               <CopyAddress address={item.address} />
               <Rename wallet={item} onRename={(name) => void edits.rename(item.id, name)} />
               {item.kind === 'embedded' ? (
-                <Tooltip content="Export key">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Export the key of ${item.name}`}
-                    onClick={() => setExporting(item)}
-                  >
-                    <KeyRound aria-hidden />
-                  </Button>
+                // Export rests until it goes through the wallet provider's own export after a step-up
+                // (`/v1/me/step-up`): the key is shown by the provider, never by the terminal (ADR-0026).
+                <Tooltip content="Export comes with a verified step-up">
+                  <span className="flex">
+                    <Button variant="ghost" size="icon" aria-label={`Export the key of ${item.name}`} disabled>
+                      <KeyRound aria-hidden />
+                    </Button>
+                  </span>
                 </Tooltip>
               ) : (
                 // Only a wallet that was linked can be taken off: one the provider made stays with the account.
@@ -811,9 +800,6 @@ function Wallets({ data }: { data: WalletList }) {
       </div>
     </>
   );
-  const overlay = (
-    <>{spec ? <ActionDialog spec={spec} open onOpenChange={(open) => !open && setExporting(null)} /> : null}</>
-  );
   // Panes side by side need room: below 1024px the three parts stand one under the other and the page scrolls.
   if (!wide)
     return (
@@ -821,7 +807,6 @@ function Wallets({ data }: { data: WalletList }) {
         <section className={cn('flex flex-col overflow-hidden', PANEL)}>{list}</section>
         <section className={cn('flex min-h-72 flex-col overflow-hidden', PANEL)}>{actions}</section>
         <section className={cn('flex flex-col overflow-hidden', PANEL)}>{holdings}</section>
-        {overlay}
       </div>
     );
   return (
@@ -843,7 +828,6 @@ function Wallets({ data }: { data: WalletList }) {
           <section className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', PANEL)}>{holdings}</section>
         </ResizablePanel>
       </Group>
-      {overlay}
     </div>
   );
 }

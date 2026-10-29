@@ -12,6 +12,7 @@ export type Tracked = {
   /** The `Idempotency-Key` it was sent with, which also names its toast. */
   key: string;
   kind: OperationKind;
+  /** What it acts on, each as `type:id`. */
   subjects: readonly string[];
   /** The account that sent it: another account's operations are never shown. */
   account: string;
@@ -83,17 +84,35 @@ export const operations = {
 };
 
 /** How a status reads on a button or in a dialog, in the words of DESIGN.md 7 (Action status). */
-export const phaseOf = (status: Operation['status'] | undefined) =>
-  status === undefined || status === 'submitted'
-    ? 'Sending'
-    : status === 'pending'
-      ? 'Confirming'
-      : status === 'confirmed' || status === 'finalized'
-        ? 'Confirmed'
-        : status === 'dropped'
-          ? 'Dropped'
-          : 'Failed';
+export const phaseOf = (status: Operation['status'] | undefined) => {
+  switch (status) {
+    case undefined:
+    case 'review':
+    case 'submitted':
+      return 'Sending';
+    case 'pending':
+      return 'Confirming';
+    case 'confirmed':
+    case 'finalized':
+      return 'Confirmed';
+    case 'dropped':
+      return 'Dropped';
+    case 'expired':
+    case 'abandoned':
+      return 'Not sent';
+    case 'failed':
+      return 'Failed';
+  }
+};
 
-/** Whether the user's part is over: it went through, or it will not. Watching goes on until the status is final. */
+/**
+ * Whether the user's part is over: it went through, or it will not. Watching goes on until the status is final. A
+ * review that expired or was abandoned was never signed: nothing was sent.
+ */
 export const settled = (status: Operation['status'] | undefined) =>
-  status === 'confirmed' || status === 'finalized' || status === 'failed' || status === 'dropped';
+  status === 'confirmed' ||
+  status === 'finalized' ||
+  status === 'failed' ||
+  status === 'dropped' ||
+  status === 'expired' ||
+  status === 'abandoned';

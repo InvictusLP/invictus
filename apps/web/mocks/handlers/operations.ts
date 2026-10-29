@@ -1,18 +1,23 @@
-// `POST /v1/operations` and `GET /v1/operations/{id}` (WP-39 draft): what the backend will say of an operation the user
-// confirmed. A sample: nothing is sent, every operation says `source: 'preview'`, and its status is a pure function of
-// the time since it was accepted and the scenario, so a test reads the same answer twice. The client shows only what
-// this says; it never finishes an operation by itself.
+// `POST /v1/operations`, `GET /v1/operations` and `GET /v1/operations/{id}`: what the backend says of an operation the
+// user confirmed, in the contract's shape. A sample: nothing is sent, and its status is a pure function of the time
+// since it was accepted and the scenario, so a test reads the same answer twice. The client shows only what this
+// says; it never finishes an operation by itself. INTERIM: the POST takes the web's draft request
+// (`draftOperationRequestSchema`) until the web sends the contract's request with its review and signing.
 import {
+  type DraftOperationRequest,
+  draftOperationRequestSchema,
+  isFinal,
   type Operation,
-  type OperationRequest,
   type OperationStep,
   operationListQuerySchema,
-  operationListSchema,
-  operationRequestSchema,
+  operationPageSchema,
   operationSchema,
+  type Subject,
+  subjectKey,
 } from '@/internal/schemas/private';
 import { fixed, quoteUsd, usdPriceAt } from '../data/pool-market.ts';
 import type { PoolDefinition } from '../data/pools.ts';
+import { toBaseUnits } from '../data/units.ts';
 import { findPool } from './pool.ts';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 
@@ -37,7 +42,7 @@ const STEP_S = 0.9;
  * 2026-10-22: no atomic zap contract yet). A zap approves the coin, swaps it and mints, its fee taken from the swap;
  * a deposit of the two tokens approves, mints and pays its fee step. Solana sends either as one transaction.
  */
-const STEPS: Partial<Record<OperationRequest['kind'], readonly OperationStep[]>> = {
+const STEPS: Partial<Record<Operation['kind'], readonly OperationStep[]>> = {
   zap: ['approve', 'swap', 'mint'],
   'create-position': ['approve', 'mint', 'fee'],
   add: ['approve', 'mint'],
@@ -47,7 +52,7 @@ const STEPS: Partial<Record<OperationRequest['kind'], readonly OperationStep[]>>
   rebalance: ['withdraw', 'swap', 'mint'],
   'limit-order': ['approve', 'order'],
 };
-const stepsOf = (request: Pick<OperationRequest, 'kind' | 'chain'>): readonly OperationStep[] =>
+const stepsOf = (request: Pick<DraftOperationRequest, 'kind' | 'chain'>): readonly OperationStep[] =>
   request.chain?.startsWith('eip155:') ? (STEPS[request.kind] ?? []) : [];
 /** In words, for a failure that names its step. */
 const STEP_WORD: Record<OperationStep, string> = {
@@ -59,9 +64,11 @@ const STEP_WORD: Record<OperationStep, string> = {
   collect: 'collection',
   order: 'order',
   fee: 'fee step',
+  transfer: 'transfer',
+  revoke: 'revocation',
 };
 
-type Entry = { request: OperationRequest; id: string; at: number; key: string };
+type Entry = { request: DraftOperationRequest; id: string; at: number; key: string };
 const accepted = new Map<string, Entry>();
 const byKey = new Map<string, string>();
 
@@ -73,12 +80,48 @@ const hash = (text: string, alphabet: string, length: number) => {
   }).join('');
 };
 
+type Order = NonNullable<Operation['order']>;
+/**
+ * An operation as the mock builds it, its kind and order not yet tied together: each answer is checked by
+ * `operationSchema` (a limit order has its order, no other kind has one) before it leaves.
+ */
+type Draft = Omit<Operation, 'kind' | 'order'> & { kind: Operation['kind']; order: Order | null };
+const PLACED = new Set(['confirmed', 'finalized']);
+/** A limit order is `unplaced` until its placement is included on chain. */
+const placed = (operation: Draft): Draft =>
+  operation.order && !PLACED.has(operation.status) && operation.order.state === 'resting'
+    ? { ...operation, order: { ...operation.order, state: 'unplaced' } }
+    : operation;
+
+/** What every state of an accepted operation shares. */
+const baseOf = (entry: Entry, now: number, state: Order['state'] = 'resting') => {
+  const { request } = entry;
+  const order = request.order ? { state, filledPercent: '0', ...request.order } : null;
+  return {
+    id: entry.id,
+    kind: request.kind,
+    subjects: request.subjects,
+    chain: request.chain,
+    wallet: null,
+    review: null,
+    awaiting: null,
+    summary: request.summary,
+    // What it moved is composed by the server from the decoded transaction; the mock decodes nothing.
+    detail: null,
+    order,
+    source: 'chain' as const,
+    createdAt: Math.floor(entry.at),
+    submittedAt: Math.floor(entry.at),
+    updatedAt: Math.floor(now),
+  };
+};
+
 /**
  * An operation of several transactions as it stands: each step pending for `STEP_S` and then done, one after another;
  * in the failing scenario its second step fails and those after it never start, and in the dropping one the step
  * pending at the deadline is dropped.
  */
-const stepped = (entry: Entry, steps: readonly OperationStep[], now: number, scenario: Scenario): Operation => {
+const stepped = (entry: Entry, steps: readonly OperationStep[], now: number, scenario: Scenario): Draft => {
   const elapsed = now - entry.at;
   const at = Math.min(steps.length, Math.floor(elapsed / STEP_S));
   const stuck = scenario === 'operations-stuck' ? Math.min(1, steps.length - 1) : null;
@@ -88,6 +131,7 @@ const stepped = (entry: Entry, steps: readonly OperationStep[], now: number, sce
   const hashOf = (index: number) => `0x${hash(`${entry.id}-${index}`, '0123456789abcdef', 64)}`;
   const ended = failing !== null && at > failing;
   const rows = steps.map((step, index) => ({
+    index,
     step,
     status:
       index < reached
@@ -101,47 +145,26 @@ const stepped = (entry: Entry, steps: readonly OperationStep[], now: number, sce
   }));
   const failed = rows.find((row) => row.status === 'failed');
   const last = rows.findLast((row) => row.txHash !== null);
-  const base = {
-    id: entry.id,
-    kind: entry.request.kind,
-    subjects: entry.request.subjects,
-    chain: entry.request.chain,
-    summary: entry.request.summary,
-    detail: entry.request.detail,
-    steps: rows,
-    txHash: last?.txHash ?? null,
-    required: 1,
-    source: 'preview' as const,
-    submittedAt: Math.floor(entry.at),
-    updatedAt: Math.floor(now),
-  };
+  const base = { ...baseOf(entry, now), steps: rows, txHash: last?.txHash ?? null, includedAt: null };
   if (failed && scenario === 'operations-drop')
     return {
       ...base,
       status: 'dropped',
-      confirmations: 0,
-      includedAt: null,
+      confirmations: null,
       error: { code: 'deadline', message: `The ${STEP_WORD[failed.step]} was not included before its deadline` },
     };
   if (failed)
     return {
       ...base,
       status: 'failed',
-      confirmations: 0,
-      includedAt: null,
+      confirmations: null,
       error: {
         code: 'reverted',
         message: `The ${STEP_WORD[failed.step]} reverted: the price moved past your slippage. The steps before it stand`,
       },
     };
   if (reached < steps.length)
-    return {
-      ...base,
-      status: reached === 0 ? 'submitted' : 'pending',
-      confirmations: 0,
-      includedAt: null,
-      error: null,
-    };
+    return { ...base, status: reached === 0 ? 'submitted' : 'pending', confirmations: null, error: null };
   return {
     ...base,
     // A limit order placed rests on the book, open: the mock never fills it.
@@ -153,7 +176,10 @@ const stepped = (entry: Entry, steps: readonly OperationStep[], now: number, sce
 };
 
 /** The operation as it stands `now` seconds (fractional) after the epoch, in the scenario chosen. */
-const statusOf = (entry: Entry, now: number, scenario: Scenario): Operation => {
+const statusOf = (entry: Entry, now: number, scenario: Scenario): Draft => placed(builtOf(entry, now, scenario));
+
+/** The operation as it stands, before a limit order's state follows its placement. */
+const builtOf = (entry: Entry, now: number, scenario: Scenario): Draft => {
   const { request } = entry;
   const steps = stepsOf(request);
   if (steps.length > 0) return stepped(entry, steps, now, scenario);
@@ -170,31 +196,16 @@ const statusOf = (entry: Entry, now: number, scenario: Scenario): Operation => {
       : solana
         ? hash(entry.id, '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz', 88)
         : `0x${hash(entry.id, '0123456789abcdef', 64)}`;
-  const base = {
-    id: entry.id,
-    kind: request.kind,
-    subjects: request.subjects,
-    chain: request.chain,
-    summary: request.summary,
-    detail: request.detail,
-    steps: [],
-    txHash,
-    required,
-    source: 'preview' as const,
-    submittedAt: Math.floor(entry.at),
-    updatedAt: Math.floor(now),
-  };
-  if (elapsed < broadcastAfter)
-    return { ...base, status: 'submitted', confirmations: 0, includedAt: null, error: null };
+  const base = { ...baseOf(entry, now), steps: [], txHash, includedAt: null };
+  if (elapsed < broadcastAfter) return { ...base, status: 'submitted', confirmations: null, error: null };
   // Left unclear: broadcast and never seen included, as when an RPC loses it; the client keeps watching.
   if (scenario === 'operations-stuck' || elapsed < includedAfter)
-    return { ...base, status: 'pending', confirmations: 0, includedAt: null, error: null };
+    return { ...base, status: 'pending', confirmations: null, error: null };
   if (scenario === 'operations-fail')
     return {
       ...base,
       status: 'failed',
-      confirmations: 0,
-      includedAt: null,
+      confirmations: null,
       error: { code: 'reverted', message: 'The price moved past your slippage before it was included' },
     };
   if (scenario === 'operations-drop')
@@ -202,8 +213,7 @@ const statusOf = (entry: Entry, now: number, scenario: Scenario): Operation => {
       ...base,
       txHash: null,
       status: 'dropped',
-      confirmations: 0,
-      includedAt: null,
+      confirmations: null,
       error: { code: 'deadline', message: 'Not included before its deadline; nothing was spent' },
     };
   const confirmationStep = quick ? 0.5 / Math.max(1, required - 1) : PER_CONFIRMATION_S;
@@ -214,7 +224,7 @@ const statusOf = (entry: Entry, now: number, scenario: Scenario): Operation => {
       request.kind !== 'limit-order' && (request.chain === null || confirmations >= required)
         ? 'finalized'
         : 'confirmed',
-    confirmations,
+    confirmations: request.chain === null ? null : confirmations,
     includedAt: request.chain === null ? null : String(300_000_000 + Math.floor(entry.at)),
     error: null,
   };
@@ -222,18 +232,21 @@ const statusOf = (entry: Entry, now: number, scenario: Scenario): Operation => {
 
 /**
  * An open limit order taken off the book (owner, 2026-10-23): once a `cancel-order` naming it is included, the order
- * reads `dropped` with the code `cancelled`. Any other operation is as it stands.
+ * reads `dropped` with the code `cancelled`, and its order `cancelled`. Any other operation is as it stands.
  */
-const withCancel = (operation: Operation, now: number, scenario: Scenario): Operation => {
-  if (operation.kind !== 'limit-order' || operation.status !== 'confirmed') return operation;
+const withCancel = (operation: Draft, now: number, scenario: Scenario): Draft => {
+  if (operation.kind !== 'limit-order' || operation.status !== 'confirmed' || !operation.order) return operation;
   const cancel = [...accepted.values()].find(
-    (entry) => entry.request.kind === 'cancel-order' && entry.request.subjects[0] === operation.id,
+    (entry) =>
+      entry.request.kind === 'cancel-order' &&
+      entry.request.subjects.some((subject) => subject.type === 'operation' && subject.id === operation.id),
   );
   const cancelled = cancel ? statusOf(cancel, now, scenario).status : null;
   if (cancelled !== 'confirmed' && cancelled !== 'finalized') return operation;
   return {
     ...operation,
     status: 'dropped',
+    order: { ...operation.order, state: 'cancelled' },
     updatedAt: Math.floor(now),
     error: { code: 'cancelled', message: 'Cancelled: nothing filled, and the tokens are back in your wallet' },
   };
@@ -255,8 +268,11 @@ export const submitOperation = (
   const known = byKey.get(key);
   const repeat = known ? accepted.get(known) : undefined;
   if (repeat) return { status: 200, body: operationSchema.parse(statusOf(repeat, now, scenario)) };
-  const parsed = operationRequestSchema.safeParse(body);
+  const parsed = draftOperationRequestSchema.safeParse(body);
   if (!parsed.success) return error(400, 'bad_request', 'An operation is a kind, its subjects, a chain and a summary.');
+  // A limit order carries its side and price, and only a limit order does (contract: `order`).
+  if ((parsed.data.kind === 'limit-order') !== (parsed.data.order !== undefined))
+    return error(400, 'bad_request', 'A limit order names its side and price; no other operation does.');
   const id = `op-${hash(key, '0123456789abcdefghijklmnopqrstuvwxyz', 20)}`;
   const entry = { request: parsed.data, id, at: now, key };
   accepted.set(id, entry);
@@ -288,7 +304,7 @@ const keyOf = (pool: PoolDefinition) =>
     pool.identity.poolKey.value,
   ].join('/');
 
-type Detail = Operation['detail'];
+type Detail = NonNullable<Operation['detail']>;
 
 /** Dollar amounts the past actions of a pool were made of, picked by the pool's key. */
 const PAST_USD = [50, 120, 250, 500, 1000, 2500];
@@ -298,122 +314,130 @@ const PAST_USD = [50, 120, 250, 500, 1000, 2500];
  * limit orders together): past operations, about a day apart, the newest a limit order still open. On an EVM chain
  * the first zap failed at its swap, so the history shows how a failure reads.
  */
-const pastOfPool = (pool: PoolDefinition, positionId: string | null, now: number): Operation[] => {
-  const subject = keyOf(pool);
+const pastOfPool = (pool: PoolDefinition, positionId: string | null, now: number): Draft[] => {
+  const key = keyOf(pool);
+  const poolSubject: Subject = { type: 'pool', id: key };
   const pair = `${pool.base.symbol} / ${pool.quote.symbol}`;
   const evm = pool.identity.chain.startsWith('eip155:');
-  const seed = hash(subject, '0123456789', 8);
+  const seed = hash(key, '0123456789', 8);
   const dollars = (index: number) => PAST_USD[(Number(seed[index]) + index) % PAST_USD.length] ?? 100;
   const usd = (index: number) => dollars(index).toLocaleString('en-US');
   const priceUsd = Number(usdPriceAt(pool, now));
   const quotePrice = Number(quoteUsd(pool));
-  const amount = (value: number, price: number) => fixed(value / price, value / price < 1 ? 8 : 4);
+  const at = (value: number) => ({ status: 'exact' as const, value: fixed(value, 2), observedAt: Math.floor(now) });
+  // A change of a token: negative went out of the wallet, positive came in.
+  const moved = (token: PoolDefinition['base'], value: number, price: number, sign: -1 | 1) => {
+    const units = toBaseUnits(value / price, token.decimals);
+    return { token, units: sign < 0 && units !== '0' ? `-${units}` : units };
+  };
   // What a row moves: both tokens, half of the worth each, or one token for all of it.
-  const both = (value: number): Detail => ({
-    amounts: [
-      { symbol: pool.base.symbol, amount: amount(value / 2, priceUsd) },
-      { symbol: pool.quote.symbol, amount: amount(value / 2, quotePrice) },
-    ],
-    valueUsd: fixed(value, 2),
-    order: null,
+  const both = (value: number, sign: -1 | 1): Detail => ({
+    amounts: [moved(pool.base, value / 2, priceUsd, sign), moved(pool.quote, value / 2, quotePrice, sign)],
+    valueUsd: at(value),
   });
-  const one = (value: number, symbol: string, price: number, order: NonNullable<Detail>['order'] = null): Detail => ({
-    amounts: [{ symbol, amount: amount(value, price) }],
-    valueUsd: fixed(value, 2),
-    order,
+  const one = (value: number, token: PoolDefinition['base'], price: number): Detail => ({
+    amounts: [moved(token, value, price, -1)],
+    valueUsd: at(value),
   });
-  const marketCap = priceUsd * Number(pool.circulatingSupply);
   // A transaction's hash on an EVM chain, its signature (base58) on Solana.
   const tx = (index: number, step: number) =>
     evm
-      ? `0x${hash(`${subject}-${index}-${step}`, '0123456789abcdef', 64)}`
-      : hash(`${subject}-${index}-${step}`, '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz', 88);
-  const position = positionId ?? subject;
+      ? `0x${hash(`${key}-${index}-${step}`, '0123456789abcdef', 64)}`
+      : hash(`${key}-${index}-${step}`, '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz', 88);
+  const position: Subject = positionId ? { type: 'position', id: positionId } : poolSubject;
   const plan: {
     kind: Operation['kind'];
     summary: string;
-    subject: string;
+    subject: Subject;
     detail: Detail;
+    order?: Omit<Order, 'state' | 'filledPercent'>;
     failed?: boolean;
     open?: boolean;
   }[] = [
     {
       kind: 'limit-order',
       summary: `Limit buy ${pool.base.symbol} with $${usd(5)} at -5% market cap`,
-      subject,
-      detail: one(dollars(5), pool.quote.symbol, quotePrice, {
-        side: 'buy',
-        target: 'market-cap',
-        atUsd: fixed(marketCap * 0.95, 2),
-      }),
+      subject: poolSubject,
+      detail: one(dollars(5), pool.quote, quotePrice),
+      // The stored target is a price: a market cap 5% lower is the price 5% lower (GAP-028).
+      order: { side: 'buy', atUsd: fixed(priceUsd * 0.95, priceUsd < 1 ? 12 : 6), inputBasis: 'market-cap' },
       open: true,
     },
-    { kind: 'claim-fees', summary: `Claim fees of ${pair}`, subject: position, detail: both(12.4) },
-    { kind: 'remove', summary: `Remove 25% of ${pair}`, subject: position, detail: both(dollars(0)) },
+    { kind: 'claim-fees', summary: `Claim fees of ${pair}`, subject: position, detail: both(12.4, 1) },
+    { kind: 'remove', summary: `Remove 25% of ${pair}`, subject: position, detail: both(dollars(0), 1) },
     {
       kind: 'limit-order',
       summary: `Limit sell ${pool.base.symbol} for $${usd(1)} at +8%`,
-      subject,
-      detail: one(dollars(1), pool.base.symbol, priceUsd, {
-        side: 'sell',
-        target: 'price',
-        atUsd: fixed(priceUsd * 1.08, priceUsd < 1 ? 10 : 4),
-      }),
+      subject: poolSubject,
+      detail: one(dollars(1), pool.base, priceUsd),
+      order: { side: 'sell', atUsd: fixed(priceUsd * 1.08, priceUsd < 1 ? 12 : 6), inputBasis: 'price' },
     },
     {
       kind: 'zap',
       summary: `Zap $${usd(2)} into ${pair}`,
-      subject,
-      detail: one(dollars(2), 'USDC', 1),
+      subject: poolSubject,
+      detail: one(dollars(2), pool.quote, quotePrice),
       failed: evm,
     },
-    { kind: 'add', summary: `Add $${usd(3)} to ${pair}`, subject: position, detail: both(dollars(3)) },
-    { kind: 'rebalance', summary: `Rebalance ${pair}`, subject: position, detail: both(dollars(6)) },
-    { kind: 'zap', summary: `Zap $${usd(4)} into ${pair}`, subject, detail: one(dollars(4), 'USDC', 1) },
+    { kind: 'add', summary: `Add $${usd(3)} to ${pair}`, subject: position, detail: both(dollars(3), -1) },
+    { kind: 'rebalance', summary: `Rebalance ${pair}`, subject: position, detail: both(dollars(6), -1) },
+    {
+      kind: 'zap',
+      summary: `Zap $${usd(4)} into ${pair}`,
+      subject: poolSubject,
+      detail: one(dollars(4), pool.quote, quotePrice),
+    },
   ];
   // A pool with no price grid (v2, CPMM) pays its fees into the liquidity: nothing to claim and no range to rebalance.
   const fits = (kind: Operation['kind']) => pool.spacing !== null || (kind !== 'claim-fees' && kind !== 'rebalance');
   return plan
     .filter((item) => fits(item.kind))
-    .map((item, index) => {
-      const at = Math.floor(now) - (index + 1) * 50_000 - (Number(seed.slice(4)) % 3600);
+    .map((item, index): Draft => {
+      const time = Math.floor(now) - (index + 1) * 50_000 - (Number(seed.slice(4)) % 3600);
       // A failed one stops at its second step: the first stands, the ones after never ran.
       const steps: Operation['steps'] = stepsOf({ kind: item.kind, chain: pool.identity.chain }).map((step, place) => ({
+        index: place,
         step,
         status: item.failed ? (place === 0 ? 'done' : place === 1 ? 'failed' : 'waiting') : 'done',
         txHash: item.failed && place > 1 ? null : tx(index, place),
       }));
       return {
-        id: `op-past-${hash(`${subject}-${index}`, '0123456789abcdefghijklmnopqrstuvwxyz', 14)}`,
+        id: `op-past-${hash(`${key}-${index}`, '0123456789abcdefghijklmnopqrstuvwxyz', 14)}`,
         kind: item.kind,
         subjects: [item.subject],
         chain: pool.identity.chain,
+        wallet: null,
+        review: null,
+        awaiting: null,
         summary: item.summary,
         detail: item.detail,
         steps,
+        order: item.order
+          ? { state: item.open ? 'resting' : 'filled', filledPercent: item.open ? '0' : '100', ...item.order }
+          : null,
         // An open limit order is placed and still resting: confirmed, not yet filled.
         status: item.failed ? 'failed' : item.open ? 'confirmed' : 'finalized',
         txHash: tx(index, item.failed ? 1 : Math.max(steps.length - 1, 0)),
-        confirmations: item.failed ? 0 : 1,
-        required: 1,
-        includedAt: item.failed ? null : String(300_000_000 + at),
+        confirmations: item.failed ? null : 1,
+        includedAt: item.failed ? null : String(300_000_000 + time),
         error: item.failed
           ? {
               code: 'reverted',
               message: 'The swap reverted: the price moved past your slippage. The steps before it stand',
             }
           : null,
-        source: 'preview',
-        submittedAt: at,
-        updatedAt: at + 8,
+        source: 'chain',
+        createdAt: time,
+        submittedAt: time,
+        updatedAt: time + 8,
       };
     });
 };
 
 /**
- * `GET /v1/operations`: the operations this mock accepted, newest first, of a kind, a subject or a pool when asked.
- * A pool's operations are those on the pool and on the account's positions in it. A pool's history starts with a
- * few past ones, so it is not empty on a first visit.
+ * `GET /v1/operations`: the operations this mock accepted, newest first, of a kind or a subject (`type:id`) when
+ * asked. A pool's subject also matches the account's positions in it, and its history starts with a few past
+ * operations, so it is not empty on a first visit. One page: the mock keeps few enough to answer at once.
  */
 export const listOperations = (
   market: readonly PoolDefinition[],
@@ -424,24 +448,23 @@ export const listOperations = (
 ): MockResponse => {
   if (scenario === 'error-500') return error(500, 'internal', 'The API failed.');
   const parsed = operationListQuerySchema.safeParse(Object.fromEntries(params));
-  if (!parsed.success)
-    return error(400, 'bad_request', 'A kind of operation, a subject, a pool and a limit of 1 to 50.');
-  const { kind, subject, pool: poolKey, limit } = parsed.data;
+  if (!parsed.success) return error(400, 'bad_request', 'A kind of operation, a subject as type:id and a limit.');
+  const { kind, subject, status, limit } = parsed.data;
+  const poolKey = subject?.startsWith('pool:') ? subject.slice('pool:'.length) : undefined;
   // The account's positions in the pool count as the pool's.
   const own = poolKey ? positions().filter((position) => keyOf(position.pool) === poolKey) : [];
-  const inPool = (subjects: readonly string[]) =>
-    subjects.some((item) => item === poolKey || own.some((position) => position.id === item));
-  const wanted = (operation: Operation) =>
+  const keys = new Set([...(subject ? [subject] : []), ...own.map((position) => `position:${position.id}`)]);
+  const wanted = (operation: Draft) =>
     (kind === undefined || operation.kind === kind) &&
-    (subject === undefined || operation.subjects.includes(subject)) &&
-    (poolKey === undefined || inPool(operation.subjects));
+    (subject === undefined || operation.subjects.some((item) => keys.has(subjectKey(item)))) &&
+    (status === undefined || (status === 'final') === isFinal(operation.status));
   const mine = [...accepted.values()].map((entry) => statusOf(entry, now, scenario));
   const pool = poolKey ? findPool(market, poolKey.split('/'))?.pool : undefined;
   const past = pool && scenario !== 'empty' ? pastOfPool(pool, own[0]?.id ?? null, now) : [];
   const items = [...mine, ...past]
     .map((operation) => withCancel(operation, now, scenario))
     .filter(wanted)
-    .sort((a, b) => b.submittedAt - a.submittedAt)
+    .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, limit);
-  return { status: 200, body: operationListSchema.parse({ items, asOf: Math.floor(now) }) };
+  return { status: 200, body: operationPageSchema.parse({ items, nextCursor: null, asOf: Math.floor(now) }) };
 };

@@ -10,3 +10,4 @@ export {
   useSendOperation,
 } from './hooks/use-operations';
 export { phaseOf } from './model/operations';
+export { markOf, STEP_LABEL } from './model/steps';

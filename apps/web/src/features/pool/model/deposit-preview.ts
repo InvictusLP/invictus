@@ -7,7 +7,7 @@ import type { Preferences } from '@/lib/preference-values';
 import { tokenAmountText, tokensText } from '@/lib/units';
 import { cents } from '../components/quote-view.tsx';
 import { type PriceRange, priceText } from './deposit.ts';
-import { poolKeyOf } from './listed.ts';
+import { poolSubject } from './listed.ts';
 import { sumOf } from './prices.ts';
 
 /**
@@ -89,6 +89,6 @@ export function depositPreview(
     summary: () => (zapping ? `Zap ${total} into ${pair}` : `Add ${total} to ${pair}`),
     progress: () => (zapping ? `Zapping ${total} into ${pair}` : `Creating a position in ${pair}`),
     done: () => (zapping ? `Zapped ${total} into ${pair}` : `Created a position of ${total} in ${pair}`),
-    operation: () => ({ kind: zapping ? 'zap' : 'create-position', subjects: [poolKeyOf(identity)], chain }),
+    operation: () => ({ kind: zapping ? 'zap' : 'create-position', subjects: [poolSubject(identity)], chain }),
   };
 }

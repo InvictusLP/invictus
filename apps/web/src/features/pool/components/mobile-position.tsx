@@ -44,7 +44,7 @@ export function MobilePosition({
   asOf: number;
   onManage: () => void;
 }) {
-  const busy = useBusy(position.id);
+  const busy = useBusy({ type: 'position', id: position.id });
   return (
     <button
       type="button"
@@ -101,7 +101,7 @@ export function MobilePositionDetail({
   const amounts = amountsOf(position);
   const unclaimedUsd = unclaimedUsdOf(position);
   const { mask } = useHidden();
-  const busy = useBusy(position.id);
+  const busy = useBusy({ type: 'position', id: position.id });
   const actions = [
     {
       label: 'Add liquidity',
