@@ -1,9 +1,8 @@
-import { z } from 'zod';
-
-export const ENVIRONMENTS = ['local', 'staging', 'production'] as const;
+import { invictusEnv } from '@invictus/contracts/internal';
+import type { z } from 'zod';
 
 /** The fragment every process composes. `NODE_ENV` is not used to tell environments apart. */
-export const baseEnv = { INVICTUS_ENV: z.enum(ENVIRONMENTS) };
+export const baseEnv = { INVICTUS_ENV: invictusEnv };
 
 /** Names the variables that failed and why in a word, never what they held. */
 export class EnvError extends Error {

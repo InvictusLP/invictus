@@ -13,10 +13,12 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@invictus/contracts": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@invictus/typescript-config": "workspace:*",
+    "@types/node": "26.6.4",
     "vitest": "5.0.5"
   }
 }

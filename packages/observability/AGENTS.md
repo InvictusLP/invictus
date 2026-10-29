@@ -1,6 +1,6 @@
 # observability
 
-The logger and what keeps secrets out of it, plus the injectable clock. Tracing and metrics come later (T24).
+The logger and what keeps secrets out of it, plus the injectable clock. Tracing and metrics are not here yet.
 
 ## Commands
 
@@ -14,7 +14,7 @@ pnpm --filter @invictus/observability test
 - `observability` imports nothing from the workspace. `pnpm run boundaries` enforces it.
 - Every argument of every log call goes through `redact` before pino sees it; nothing writes to the output around the
   logger.
-- A secret never reaches a log, a metric label or an error message (AGENTS.md at the root). The caller passes the
+- A secret never reaches a log, a metric label or an error message. The caller passes the
   values of its secret variables to `createLogger`; URL userinfo, key-bearing paths and query strings, and
   credential-named fields are removed whether or not they are listed.
 - Time comes from a `Clock`, so a test fixes it.
