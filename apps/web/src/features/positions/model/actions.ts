@@ -1,21 +1,13 @@
 import type { ActionSpec } from '@/features/actions';
 import type { OpenPosition, OperationKind } from '@/internal/schemas/private';
 import { formatPrice, formatUsdCents } from '@/lib/format';
-import { isExact } from '@/lib/measured';
+import { isExact, shownValue } from '@/lib/measured';
 import type { Preferences } from '@/lib/preference-values';
+import { amountsOf, isFullRange, priceOf, rangeOf, unclaimedOf } from './read';
 
 // The actions on open positions, one or many at once, each built from the user's settings (DESIGN.md 7, Settings
 // dialog): what a close pays out in, the range a rebalance moves to, the amount an add starts at, and the slippage,
 // time limit, speed, private route and fee limit every transaction is sent with. Pure, so the rules can be tested.
-
-/** What changes on screen once an action went through. The demo signer moves no funds. */
-export type Outcome =
-  | { kind: 'claimed'; ids: string[] }
-  | { kind: 'closed'; ids: string[] }
-  | { kind: 'withdrawn'; id: string; percent: number }
-  /** The new edges of each position, by id, fixed at the price it was rebalanced at. */
-  | { kind: 'ranged'; ranges: Record<string, { low: number; high: number }> }
-  | { kind: 'added'; id: string; cents: bigint };
 
 type Settings = Pick<
   Preferences,
@@ -50,6 +42,30 @@ const tokens = (value: number) => value.toLocaleString('en-US', { maximumSignifi
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const worthOf = (position: OpenPosition) => (isExact(position.valueUsd) ? cents(position.valueUsd.value) : null);
 const sumOf = (values: readonly bigint[]) => values.reduce((sum, value) => sum + value, 0n);
+/** The sum, or null when one part is not known: a part that is missing is never added as zero. */
+const knownSum = (values: readonly (bigint | null)[]) =>
+  values.every((value) => value !== null) ? sumOf(values.map((value) => value ?? 0n)) : null;
+/** The unclaimed fees of the positions together, in cents, or null while one of them is not read. */
+const feesOf = (positions: readonly OpenPosition[]) =>
+  knownSum(
+    positions.map((position) => {
+      const fees = shownValue(position.unclaimedUsd);
+      return fees === null ? null : cents(fees);
+    }),
+  );
+/** A cent amount in words, or what is missing. */
+const usdOrUnknown = (amount: bigint | null) => (amount === null ? 'Not read' : usd(amount));
+/** The tokens a single position pays out with a part of its liquidity, or null while one of them is not read. */
+const tokensOut = (position: OpenPosition, percent: number) => {
+  const unclaimed = unclaimedOf(position);
+  if (unclaimed === null) return null;
+  const held = amountsOf(position);
+  return {
+    base: (Number(held.base) * percent) / 100 + Number(unclaimed.base),
+    quote: (Number(held.quote) * percent) / 100 + Number(unclaimed.quote),
+    position,
+  };
+};
 const pairOf = (position: OpenPosition) => `${position.pool.base.symbol} / ${position.pool.quote.symbol}`;
 
 /** The network cost of one transaction on a position's chain, in cents, at the chosen speed. `MEASURED`: none; a stand-in. */
@@ -158,13 +174,9 @@ const onPositions = (kind: OperationKind, positions: readonly OpenPosition[]) =>
   return { kind, subjects: positions.map((position) => position.id), chain: chains.size === 1 ? (only ?? null) : null };
 };
 
-export const claimSpec = (
-  positions: readonly OpenPosition[],
-  settings: Settings,
-  done: (outcome: Outcome) => void,
-): ActionSpec => {
-  const total = sumOf(positions.map((position) => cents(position.unclaimedUsd)));
-  const fees = usd(total);
+export const claimSpec = (positions: readonly OpenPosition[], settings: Settings, onDone: () => void): ActionSpec => {
+  const total = feesOf(positions);
+  const fees = usdOrUnknown(total);
   const single = positions.length === 1 ? positions[0] : undefined;
   return {
     title: single ? `Claim fees · ${pairOf(single)}` : `Claim fees of ${plural(positions.length, 'position')}`,
@@ -174,36 +186,30 @@ export const claimSpec = (
       const send = sending(positions, settings, swapsFor(values.receive));
       return [
         { label: 'Fees', value: fees },
-        ...payout(
-          Number(total) / 100,
-          values.receive,
-          settings,
-          single
-            ? { base: Number(single.unclaimed.base), quote: Number(single.unclaimed.quote), position: single }
-            : null,
-        ),
+        ...(total === null
+          ? []
+          : payout(Number(total) / 100, values.receive, settings, single ? tokensOut(single, 0) : null)),
         ...send.rows,
       ];
     },
-    blocked: (values) => sending(positions, settings, swapsFor(values.receive)).blocked(),
+    blocked: (values) =>
+      total === null
+        ? 'The unclaimed fees are not read yet.'
+        : sending(positions, settings, swapsFor(values.receive)).blocked(),
     commit: () => `Claim ${fees}`,
     // A claim in progress says what it does, not how much (owner, 2026-10-15): the amount is in its preview.
     progress: () => 'Claiming fees',
     done: () => `Claimed ${fees} in fees`,
-    onConfirmed: () => done({ kind: 'claimed', ids: positions.map((position) => position.id) }),
+    onConfirmed: onDone,
     operation: onPositions('claim-fees', positions),
   };
 };
 
-export const closeSpec = (
-  positions: readonly OpenPosition[],
-  settings: Settings,
-  done: (outcome: Outcome) => void,
-): ActionSpec => {
+export const closeSpec = (positions: readonly OpenPosition[], settings: Settings, onDone: () => void): ActionSpec => {
   const single = positions.length === 1 ? positions[0] : undefined;
   const values = positions.map(worthOf);
   const value = values.every((item) => item !== null) ? sumOf(values.map((item) => item ?? 0n)) : null;
-  const fees = sumOf(positions.map((position) => cents(position.unclaimedUsd)));
+  const fees = feesOf(positions);
   // One position can be taken out in part; several are closed whole.
   const percentOf = (chosen: string | undefined) => (single ? Number(chosen ?? '100') : 100);
   const name = single ? `Close · ${pairOf(single)}` : `Close ${plural(positions.length, 'position')}`;
@@ -236,27 +242,16 @@ export const closeSpec = (
           label: percent < 100 ? `${percent}% of the position` : 'Position',
           value: part === null ? 'Not valued' : usd(part),
         },
-        { label: 'Unclaimed fees', value: usd(fees) },
-        ...(part === null
+        { label: 'Unclaimed fees', value: usdOrUnknown(fees) },
+        ...(part === null || fees === null
           ? []
-          : payout(
-              Number(part + fees) / 100,
-              chosen.receive,
-              settings,
-              single
-                ? {
-                    base: (Number(single.amounts.base) * percent) / 100 + Number(single.unclaimed.base),
-                    quote: (Number(single.amounts.quote) * percent) / 100 + Number(single.unclaimed.quote),
-                    position: single,
-                  }
-                : null,
-            )),
+          : payout(Number(part + fees) / 100, chosen.receive, settings, single ? tokensOut(single, percent) : null)),
         ...send.rows,
       ];
     },
     blocked: (chosen) =>
-      value === null
-        ? 'The value of a position is not known, so what it pays out cannot be shown.'
+      value === null || fees === null
+        ? 'The value or the fees of a position are not known, so what it pays out cannot be shown.'
         : sending(positions, settings, swapsFor(chosen.receive)).blocked(),
     progress: (chosen) => {
       const percent = percentOf(chosen.percent);
@@ -277,14 +272,7 @@ export const closeSpec = (
         ? `Withdrew ${percent}% of ${single ? pairOf(single) : 'the position'}`
         : `Closed ${plural(positions.length, 'position')}`;
     },
-    onConfirmed: (chosen) => {
-      const percent = percentOf(chosen.percent);
-      done(
-        single && percent < 100
-          ? { kind: 'withdrawn', id: single.id, percent }
-          : { kind: 'closed', ids: positions.map((position) => position.id) },
-      );
-    },
+    onConfirmed: onDone,
     // Part of one position is a withdrawal; all of it, or several, a close.
     operation: (chosen) => onPositions(single && percentOf(chosen.percent) < 100 ? 'remove' : 'close', positions)(),
   };
@@ -321,18 +309,19 @@ export const baseShareAt = (price: number, low: number, high: number) => {
 
 const priceText = (value: number) => formatPrice(String(value)) ?? '—';
 /** A range in words: its two edges, or "Full range" for liquidity across every price. */
-export const rangeText = (position: OpenPosition) =>
-  position.rangeLow === null || position.rangeHigh === null
-    ? 'Full range'
-    : `${priceText(Number(position.rangeLow))} – ${priceText(Number(position.rangeHigh))}`;
+export const rangeText = (position: OpenPosition) => {
+  if (isFullRange(position)) return 'Full range';
+  const range = rangeOf(position);
+  return range === null ? 'Not known' : `${priceText(range.low)} – ${priceText(range.high)}`;
+};
 
 /** What a rebalance has to swap so the position fits its new range: the dollars and the direction. */
 const swapFor = (position: OpenPosition, width: string, settings: Settings) => {
   const value = worthOf(position);
-  if (value === null || value <= 0n) return null;
-  const price = Number(position.price);
+  const price = priceOf(position);
+  if (value === null || value <= 0n || price === null) return null;
   const range = rangeAround(price, width, settings);
-  const now = (Number(position.amounts.base) * price) / (Number(value) / 100);
+  const now = (Number(amountsOf(position).base) * price) / (Number(value) / 100);
   const wanted = baseShareAt(price, range.low, range.high);
   const dollars = (Math.abs(now - wanted) * Number(value)) / 100;
   const [from, to] =
@@ -345,7 +334,7 @@ const swapFor = (position: OpenPosition, width: string, settings: Settings) => {
 export const rebalanceSpec = (
   positions: readonly OpenPosition[],
   settings: Settings,
-  done: (outcome: Outcome) => void,
+  onDone: () => void,
 ): ActionSpec => {
   const single = positions.length === 1 ? positions[0] : undefined;
   const mine = `${settings.zapRangeLow}% to +${settings.zapRangeHigh}%`;
@@ -368,44 +357,51 @@ export const rebalanceSpec = (
       const width = values.width ?? 'settings';
       const send = sending(positions, settings, true);
       if (single) {
-        const range = rangeAround(Number(single.price), width, settings);
+        const price = priceOf(single);
+        if (price === null) return [{ label: 'Price', value: 'Not known' }, ...send.rows];
+        const range = rangeAround(price, width, settings);
         return [
-          { label: 'Price', value: priceText(Number(single.price)) },
+          { label: 'Price', value: priceText(price) },
           { label: 'Range', value: `${rangeText(single)} → ${priceText(range.low)} – ${priceText(range.high)}` },
           { label: 'Swap', value: swapFor(single, width, settings)?.text ?? 'Not valued' },
           ...send.rows,
         ];
       }
-      const swaps = positions.map((position) => swapFor(position, width, settings)?.dollars ?? 0);
+      const swaps = positions.map((position) => swapFor(position, width, settings)?.dollars ?? null);
+      const known = swaps.every((item) => item !== null);
       return [
         { label: 'Positions', value: String(positions.length) },
-        { label: 'Swaps', value: usdOf(swaps.reduce((sum, item) => sum + item, 0)) },
+        {
+          label: 'Swaps',
+          value: known ? usdOf(swaps.reduce<number>((sum, item) => sum + (item ?? 0), 0)) : 'Not valued',
+        },
         ...send.rows,
       ];
     },
-    blocked: () => sending(positions, settings, true).blocked(),
+    blocked: (values) =>
+      positions.some((position) => priceOf(position) === null)
+        ? 'The price of a position is not known, so its new range cannot be set.'
+        : positions.some((position) => swapFor(position, values.width ?? 'settings', settings) === null)
+          ? 'The swap for a position is not valued, so it cannot be rebalanced.'
+          : sending(positions, settings, true).blocked(),
     commit: () => (single ? 'Rebalance' : `Rebalance ${plural(positions.length, 'position')}`),
     progress: () => (single ? `Rebalancing ${pairOf(single)}` : `Rebalancing ${plural(positions.length, 'position')}`),
     done: () => (single ? `Rebalanced ${pairOf(single)}` : `Rebalanced ${plural(positions.length, 'position')}`),
     operation: onPositions('rebalance', positions),
-    onConfirmed: (values) => {
-      const width = values.width ?? 'settings';
-      const ranges = Object.fromEntries(
-        positions.map((position) => [position.id, rangeAround(Number(position.price), width, settings)]),
-      );
-      done({ kind: 'ranged', ranges });
-    },
+    onConfirmed: onDone,
   };
 };
 
-export const addSpec = (position: OpenPosition, settings: Settings, done: (outcome: Outcome) => void): ActionSpec => {
+export const addSpec = (position: OpenPosition, settings: Settings, onDone: () => void): ActionSpec => {
   const pair = pairOf(position);
-  const price = Number(position.price);
-  // The split the range takes at the price: a full range is half and half by value.
-  const share =
-    position.rangeLow === null || position.rangeHigh === null
-      ? 0.5
-      : baseShareAt(price, Number(position.rangeLow), Number(position.rangeHigh));
+  const price = priceOf(position);
+  const range = rangeOf(position);
+  // The split the range takes at the price: a full range is half and half by value; null while either is not known.
+  const share = isFullRange(position)
+    ? 0.5
+    : price === null || range === null
+      ? null
+      : baseShareAt(price, range.low, range.high);
   const extras = [
     ...(settings.autoWrapNative ? ['auto-wrap'] : []),
     ...(settings.gasReserve ? ['gas reserve kept'] : []),
@@ -420,7 +416,10 @@ export const addSpec = (position: OpenPosition, settings: Settings, done: (outco
         { label: 'Range', value: rangeText(position) },
         {
           label: 'Split',
-          value: `${usdOf(dollars * share)} ${position.pool.base.symbol} + ${usdOf(dollars * (1 - share))} ${position.pool.quote.symbol}`,
+          value:
+            share === null
+              ? 'Not known'
+              : `${usdOf(dollars * share)} ${position.pool.base.symbol} + ${usdOf(dollars * (1 - share))} ${position.pool.quote.symbol}`,
         },
         {
           label: 'Swap',
@@ -433,7 +432,7 @@ export const addSpec = (position: OpenPosition, settings: Settings, done: (outco
     commit: (values) => `Add $${values.amount ?? ''}`,
     progress: (values) => `Adding $${values.amount ?? ''} to ${pair}`,
     done: (values) => `Added $${values.amount ?? ''} to ${pair}`,
-    onConfirmed: (values) => done({ kind: 'added', id: position.id, cents: cents(values.amount ?? '0') }),
+    onConfirmed: onDone,
     operation: onPositions('add', [position]),
   };
 };
@@ -449,85 +448,3 @@ export const sendsAtOnce = (spec: ActionSpec, review: boolean) => {
   const known = spec.fields(initial).every((field) => field.kind === 'choice' || Boolean(initial[field.id]));
   return known && !spec.blocked?.(initial);
 };
-
-/** Where a price is against a range, by the API's rule: near an edge in the outer tenth at either end. */
-const stateIn = (price: number, low: number, high: number): OpenPosition['state'] => {
-  const at = (price - low) / (high - low);
-  return at < 0 || at > 1 ? 'out-of-range' : at <= 0.1 || at >= 0.9 ? 'near-edge' : 'in-range';
-};
-
-const centsText = (amount: bigint) =>
-  `${amount < 0n ? '-' : ''}${(amount < 0n ? -amount : amount) / 100n}.${String((amount < 0n ? -amount : amount) % 100n).padStart(2, '0')}`;
-/** A token amount scaled by a whole percent, as text. A stand-in for the amounts the API sends after a change. */
-const scaleText = (text: string, percent: number) => String((Number(text) * percent) / 100);
-
-/**
- * The list as it stands after the actions that went through, until the next answer of the API says the same. The
- * demo signer moves no funds, so this is the only place an action shows.
- */
-export const applyOutcomes = (positions: readonly OpenPosition[], outcomes: readonly Outcome[]): OpenPosition[] =>
-  outcomes.reduce<OpenPosition[]>(
-    (list, outcome) =>
-      list.flatMap((position): OpenPosition[] => {
-        const ids = 'ids' in outcome ? outcome.ids : 'ranges' in outcome ? Object.keys(outcome.ranges) : [outcome.id];
-        if (!ids.includes(position.id)) return [position];
-        const claimed = { ...position, unclaimedUsd: '0.00', unclaimed: { base: '0', quote: '0' } };
-        const value = worthOf(position);
-        switch (outcome.kind) {
-          case 'closed':
-            return [];
-          case 'claimed':
-            return [claimed];
-          case 'withdrawn': {
-            const kept = 100 - outcome.percent;
-            return [
-              {
-                ...claimed,
-                valueUsd:
-                  value === null || !isExact(position.valueUsd)
-                    ? position.valueUsd
-                    : { ...position.valueUsd, value: centsText((value * BigInt(kept)) / 100n) },
-                depositUsd: centsText((cents(position.depositUsd) * BigInt(kept)) / 100n),
-                amounts: {
-                  base: scaleText(position.amounts.base, kept),
-                  quote: scaleText(position.amounts.quote, kept),
-                },
-              },
-            ];
-          }
-          case 'ranged': {
-            const range = outcome.ranges[position.id];
-            if (!range) return [position];
-            return [
-              {
-                ...position,
-                state: stateIn(Number(position.price), range.low, range.high),
-                rangeLow: String(range.low),
-                rangeHigh: String(range.high),
-              },
-            ];
-          }
-          case 'added':
-            return [
-              {
-                ...position,
-                valueUsd:
-                  value === null || !isExact(position.valueUsd)
-                    ? position.valueUsd
-                    : { ...position.valueUsd, value: centsText(value + outcome.cents) },
-                depositUsd: centsText(cents(position.depositUsd) + outcome.cents),
-                ...(value === null || value <= 0n
-                  ? {}
-                  : {
-                      amounts: {
-                        base: String((Number(position.amounts.base) * Number(value + outcome.cents)) / Number(value)),
-                        quote: String((Number(position.amounts.quote) * Number(value + outcome.cents)) / Number(value)),
-                      },
-                    }),
-              },
-            ];
-        }
-        return [position];
-      }),
-    [...positions],
-  );

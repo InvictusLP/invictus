@@ -12,10 +12,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions';
 import {
   addSpec,
-  applyOutcomes,
   claimSpec,
   closeSpec,
-  type Outcome,
   PositionActions,
   PositionFees,
   PositionRange,
@@ -24,6 +22,7 @@ import {
   rebalanceSpec,
   sendsAtOnce,
   usePositions,
+  useRefreshHoldings,
 } from '@/features/positions';
 import { useLastTab } from '@/hooks';
 import type { OpenPosition } from '@/internal/schemas/private';
@@ -50,28 +49,21 @@ const TD = 'h-11 px-4';
 const sameIdentity = (position: OpenPosition, identity: PoolPathIdentity) =>
   poolKeyOf(position.pool.identity) === poolKeyOf(identity);
 
-function Positions({
-  identity,
-  outcomes,
-  onOutcome,
-}: {
-  identity: PoolPathIdentity;
-  outcomes: readonly Outcome[];
-  onOutcome: (outcome: Outcome) => void;
-}) {
+function Positions({ identity }: { identity: PoolPathIdentity }) {
   const preferences = usePreferences();
+  const refresh = useRefreshHoldings();
   const { live } = preferences;
   const [review, setReview] = useState<ActionSpec | null>(null);
   const send = useSendSpec();
   const onAction = (position: OpenPosition, kind: RowAction) => {
     const spec =
       kind === 'add'
-        ? addSpec(position, preferences, onOutcome)
+        ? addSpec(position, preferences, refresh)
         : kind === 'claim'
-          ? claimSpec([position], preferences, onOutcome)
+          ? claimSpec([position], preferences, refresh)
           : kind === 'close'
-            ? closeSpec([position], preferences, onOutcome)
-            : rebalanceSpec([position], preferences, onOutcome);
+            ? closeSpec([position], preferences, refresh)
+            : rebalanceSpec([position], preferences, refresh);
     if (sendsAtOnce(spec, preferences.confirmTransactions)) void send(spec);
     else setReview(spec);
   };
@@ -91,7 +83,7 @@ function Positions({
     return (
       <ErrorState title="Your positions could not be loaded" error={query.error} onRetry={() => void query.refetch()} />
     );
-  const mine = applyOutcomes(query.data.positions, outcomes).filter((position) => sameIdentity(position, identity));
+  const mine = query.data.positions.filter((position) => sameIdentity(position, identity));
   if (mine.length === 0)
     return (
       <EmptyState
@@ -165,8 +157,6 @@ function Positions({
 type ActivityPanelProps = {
   identity: PoolPathIdentity;
   market: OrderMarket;
-  outcomes: readonly Outcome[];
-  onOutcome: (outcome: Outcome) => void;
 };
 
 /**
@@ -174,7 +164,7 @@ type ActivityPanelProps = {
  * user's positions in this pool, their limit orders, and their own history in it. What the user sends is told by its
  * toast and the inbox, and lands in the history.
  */
-export function ActivityPanel({ identity, market, outcomes, onOutcome }: ActivityPanelProps) {
+export function ActivityPanel({ identity, market }: ActivityPanelProps) {
   const [tab, setTab] = useLastTab<Tab>('pool-activity', ACTIVITY_TABS, 'positions');
   return (
     <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)} className="flex min-h-0 flex-1 flex-col">
@@ -187,7 +177,7 @@ export function ActivityPanel({ identity, market, outcomes, onOutcome }: Activit
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         <TabsContent value="positions" className="flex flex-1 flex-col">
-          <Positions identity={identity} outcomes={outcomes} onOutcome={onOutcome} />
+          <Positions identity={identity} />
         </TabsContent>
         <TabsContent value="orders" className="flex flex-1 flex-col">
           <PoolHistory identity={identity} orders market={market} />

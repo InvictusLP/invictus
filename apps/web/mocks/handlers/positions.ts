@@ -10,6 +10,7 @@ import type { ZapStrategy } from '@/internal/schemas/public';
 import { lastTrade, NO_TRAITS, poolDepth, quoteUsd as quoteUsdOf, usdPriceAt } from '../data/pool-market.ts';
 import { decimal, type PoolDefinition } from '../data/pools.ts';
 import { type LedgerPosition, WALLETS } from '../data/portfolio.ts';
+import { toBaseUnits } from '../data/units.ts';
 import type { MockResponse, Scenario } from './pools.ts';
 import { ok, poolRef, prepare, stateOf } from './portfolio.ts';
 
@@ -88,7 +89,7 @@ const liquidityOf = (
     bars: raw.map((bar) => ({
       low: text(bar.low),
       high: text(bar.high),
-      poolUsd: bar.poolUsd.toFixed(2),
+      poolUsd: ok(bar.poolUsd.toFixed(2), now),
       mine: (bar.mine / most).toFixed(4),
     })),
   };
@@ -139,16 +140,28 @@ const openPosition = (position: LedgerPosition, now: number): OpenPosition => {
     wallet: WALLETS[Number(capital % BigInt(WALLETS.length))]?.name ?? 'Main',
     openedAt: position.opened * DAY,
     state: full ? 'in-range' : stateOf(pricePosition),
-    price: text(price),
-    rangeLow: full ? null : text(low),
-    rangeHigh: full ? null : text(high),
+    price: ok(text(price), now),
+    rangeLow: full ? null : ok(text(low), now),
+    rangeHigh: full ? null : ok(text(high), now),
     valueUsd: ok(decimal(value, 2), now),
     changePercent: ok(decimal((moved * 10_000n) / capital, 2), now),
-    depositUsd: decimal(capital, 2),
-    amounts: { base: text(baseTokens), quote: text(quoteDollars / quoteUsd) },
-    unclaimedUsd: decimal(unclaimedCents, 2),
-    unclaimed: { base: text(unclaimed / 2 / price), quote: text(unclaimed / 2 / quoteUsd) },
-    aprPercent: value > 0n ? ok(decimal((lastFees * 365n * 10_000n) / value, 2), now) : ok('0', now),
+    depositUsd: ok(decimal(capital, 2), now),
+    amounts: {
+      base: toBaseUnits(baseTokens, pool.base.decimals),
+      quote: toBaseUnits(quoteDollars / quoteUsd, pool.quote.decimals),
+    },
+    unclaimedUsd: ok(decimal(unclaimedCents, 2), now),
+    unclaimed: ok(
+      {
+        base: toBaseUnits(unclaimed / 2 / price, pool.base.decimals),
+        quote: toBaseUnits(unclaimed / 2 / quoteUsd, pool.quote.decimals),
+      },
+      now,
+    ),
+    aprPercent:
+      value > 0n
+        ? ok(decimal((lastFees * 365n * 10_000n) / value, 2), now)
+        : { status: 'unavailable', reason: 'The position holds nothing to earn on.' },
     liquidity: liquidityOf(pool, now, { low, high }, STRATEGIES[Number(capital % 3n)] ?? 'spot'),
   };
 };

@@ -15,7 +15,6 @@ const NOT_YET_CONTRACT = new Set<string>([
   'quoteZap',
   'quoteSwap',
   'listWallets',
-  'listPositions',
   'getPositionReplay',
   'getPortfolioSummary',
   'getPortfolioPerformance',
