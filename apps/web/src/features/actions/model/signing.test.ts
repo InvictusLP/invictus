@@ -240,7 +240,8 @@ describe('the check before signing', () => {
       'The token cannot be sold',
     );
     expect(reviewProblem({ ...review, walletBusy: { operationId: 'op-busy-123' } })).toContain('Another operation');
-    expect(reviewProblem({ ...review, stepUpRequired: true })).toContain('step-up');
+    // A step-up is asked at confirm, so it no longer stops the review here.
+    expect(reviewProblem({ ...review, stepUpRequired: true })).toBeNull();
     expect(reviewProblem({ ...review, mfaRequired: true })).toContain('second factor');
   });
 

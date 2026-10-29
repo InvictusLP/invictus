@@ -8,6 +8,7 @@ import { useConfirmOperation, useOperation } from './use-operations.ts';
 
 const mocks = vi.hoisted(() => ({
   sign: vi.fn(),
+  signChallenge: vi.fn(),
   post: vi.fn(),
   get: vi.fn(),
   remove: vi.fn(),
@@ -25,7 +26,12 @@ vi.mock('@tanstack/react-query', async (original) => ({
 }));
 vi.mock('@/providers/auth', () => ({
   useAccountId: () => 'account-test',
-  useAuth: () => ({ status: 'signed-in', account: { id: 'account-test' }, sign: mocks.sign }),
+  useAuth: () => ({
+    status: 'signed-in',
+    account: { id: 'account-test' },
+    sign: mocks.sign,
+    signChallenge: mocks.signChallenge,
+  }),
 }));
 vi.mock('@/api', async (original) => ({
   ...(await original<typeof import('@/api')>()),
@@ -178,4 +184,48 @@ describe('submitting a wallet answer', () => {
       expect(mocks.remove).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('a send that asks a step-up', () => {
+  const stepped = { ...operation, review: { ...operation.review, stepUpRequired: true } } as typeof operation;
+  const challenge = (text: string) => ({ challengeId: 'su-00000001', challenge: text, expiresAt: BUILD_EPOCH + 60 });
+  const ours = `INVICTUS step-up\naction: send\noperation: ${operation.id}\nnonce: abc`;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    operations.keepOnly(null);
+    vi.spyOn(Date, 'now').mockReturnValue(BUILD_EPOCH * 1000);
+    mocks.remove.mockResolvedValue(undefined);
+    mocks.signChallenge.mockResolvedValue('0xsigned');
+    mocks.sign.mockResolvedValue({ bytes: '0xtx' });
+  });
+
+  it("signs INVICTUS's challenge with the sending wallet and confirms with the proof", async () => {
+    mocks.post
+      .mockResolvedValueOnce(challenge(ours))
+      .mockResolvedValueOnce({ stepUpId: 'su-grant-1', validUntil: BUILD_EPOCH + 60 })
+      .mockResolvedValueOnce(plan)
+      .mockResolvedValue(accepted);
+    expect(await useConfirmOperation()(stepped, [], words)).toBe(operation.id);
+    expect(mocks.signChallenge).toHaveBeenCalledWith(`0x${'4'.repeat(40)}`, ours);
+    const confirmCall = mocks.post.mock.calls.find(([path]) => String(path).endsWith('/confirm'));
+    expect(confirmCall?.[1]).toMatchObject({ stepUpId: 'su-grant-1' });
+  });
+
+  it("signs nothing when the challenge is not INVICTUS's own for this send", async () => {
+    const confirm = useConfirmOperation();
+    for (const text of [
+      'Sign in to evil.example',
+      ours.replace(operation.id, 'op-other-1'),
+      ours.replace('action: send', 'action: export-key'),
+      `${ours}\nuri: https://evil.example`,
+    ]) {
+      mocks.post.mockReset();
+      mocks.post.mockResolvedValueOnce(challenge(text));
+      expect(await confirm(stepped, [], words)).toBeNull();
+    }
+    expect(mocks.signChallenge).not.toHaveBeenCalled();
+    expect(mocks.sign).not.toHaveBeenCalled();
+    expect(notices.actionFailed).toHaveBeenCalled();
+  });
 });

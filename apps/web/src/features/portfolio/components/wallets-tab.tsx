@@ -28,8 +28,9 @@ import { Pill } from '@/components/ui/pill';
 import { Popover, PopoverContent, PopoverHeader, PopoverTrigger } from '@/components/ui/popover';
 import { ResizeHandle } from '@/components/ui/resize-handle';
 import { Tag } from '@/components/ui/tag';
+import { notices } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
-import { ActionDialog, type ActionSpec } from '@/features/actions';
+import { ActionDialog, type ActionSpec, stepUp } from '@/features/actions';
 import { useCopied, useMediaQuery, useMoney } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
@@ -38,6 +39,7 @@ import type { Money } from '@/lib/fx';
 import { logoSrc } from '@/lib/logos';
 import { hasValue, shownNumber } from '@/lib/measured';
 import { typedUnits } from '@/lib/units';
+import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { useWallets } from '../hooks/use-portfolio';
 import { useWalletChain } from '../hooks/use-wallet-chain';
@@ -784,15 +786,7 @@ function Wallets({ data }: { data: WalletList }) {
               <CopyAddress address={item.address} />
               <Rename wallet={item} onRename={(name) => void edits.rename(item.id, name)} />
               {item.kind === 'embedded' ? (
-                // Export rests until it goes through the wallet provider's own export after a step-up
-                // (`/v1/me/step-up`): the key is shown by the provider, never by the terminal (ADR-0026).
-                <Tooltip content="Export comes with a verified step-up">
-                  <span className="flex">
-                    <Button variant="ghost" size="icon" aria-label={`Export the key of ${item.name}`} disabled>
-                      <KeyRound aria-hidden />
-                    </Button>
-                  </span>
-                </Tooltip>
+                <ExportKey address={item.address} family={item.family} name={item.name} />
               ) : (
                 // Only a wallet that was linked can be taken off: one the provider made stays with the account.
                 <Tooltip content="Unlink">
@@ -884,5 +878,44 @@ export function WalletsTab() {
     >
       {(data) => <Wallets data={data} />}
     </ViewState>
+  );
+}
+
+/**
+ * The export of an embedded wallet's key: a step-up signed with that wallet (`/v1/me/step-up`, action `export-key`),
+ * then the wallet vendor's own export, whose frame on the vendor's domain shows the key. The terminal never reads it
+ * (ADR-0026). Any failure stops before the key is shown, and says why.
+ */
+function ExportKey({ address, family, name }: { address: string; family: 'evm' | 'solana'; name: string }) {
+  const auth = useAuth();
+  const [busy, setBusy] = useState(false);
+  if (auth.status !== 'signed-in') return null;
+  const run = async () => {
+    setBusy(true);
+    try {
+      await stepUp({ action: 'export-key' }, address, auth.signChallenge);
+      await auth.exportKey(address, family);
+    } catch (cause) {
+      notices.actionFailed(
+        `The key of ${name} was not shown`,
+        cause instanceof Error ? cause.message : 'The step-up did not finish',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Tooltip content="Export the key, after you sign a step-up">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Export the key of ${name}`}
+        disabled={busy || auth.demo}
+        aria-busy={busy}
+        onClick={() => void run()}
+      >
+        <KeyRound aria-hidden />
+      </Button>
+    </Tooltip>
   );
 }
