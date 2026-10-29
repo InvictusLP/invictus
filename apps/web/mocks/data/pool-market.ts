@@ -17,6 +17,7 @@ import type {
 import { CANDLE_INTERVAL_SECONDS, CANDLE_INTERVALS, SIBLING_LIMIT, SWAP_LIMIT } from '@/internal/schemas/public';
 import { type PoolDefinition, priceUnitsAt, snapshot } from './pools.ts';
 import { createRandom } from './random.ts';
+import { toBaseUnits } from './units.ts';
 
 /** How a scenario changes one pool: data missing for a stretch of time, or every bit of liquidity withdrawn. */
 export type PoolTraits = { gap: boolean; drained: boolean };
@@ -86,7 +87,7 @@ export const candleAt = (
   const gapFrom = startedAt - GAP.from;
   const gapTo = startedAt - GAP.to;
   if (inGap(traits, startedAt, start, start + span) && start >= gapFrom && start + span <= gapTo)
-    return { time: start, kind: 'missing', coverage: 'missing' };
+    return { time: start, kind: 'missing', coverage: 'missing', reason: 'no-data' };
   const times = tradesIn(pool, start, end, SAMPLES).filter((time) => !inGap(traits, startedAt, time, time + 1));
   if (times.length === 0) return { time: start, kind: 'no_trades', coverage: 'complete' };
   // A candle opens at the close of the one before it, the price of the last trade before the bucket, as the charts of
@@ -114,7 +115,7 @@ export const candleAt = (
     high: write(high, POOL_PLACES),
     low: write(low, POOL_PLACES),
     close: write(last, POOL_PLACES),
-    volumeUsd: write(volume, 2),
+    volumeUsd: { status: 'exact', value: write(volume, 2), observedAt: Math.min(end - 1, upTo) },
   };
 };
 
@@ -318,7 +319,11 @@ const securityOf = (pool: PoolDefinition, now: number, index: number): PoolDetai
         { check: 'blacklist', risk: risk(0, 0.4) },
         { check: 'transfer-pausable', risk: risk(0.1) },
       ];
-  const tax = (most: number) => (solana ? null : fixed(risky ? random.next() * most : 0, 1));
+  // Solana has no buy or sell tax of a token's own: its transfer fee is a check above.
+  const tax = (most: number) =>
+    solana
+      ? { status: 'unavailable' as const, reason: 'not-applicable' }
+      : { status: 'exact' as const, value: fixed(risky ? random.next() * most : 0, 1), observedAt: now };
   return {
     status: 'exact',
     value: {
@@ -331,6 +336,22 @@ const securityOf = (pool: PoolDefinition, now: number, index: number): PoolDetai
       lockedLiquidityPercent: random.chance(0.2) ? null : fixed(random.next() * 100, 1),
     },
     observedAt: now,
+  };
+};
+
+const EMPTY = 'The pool holds no liquidity, so it has no price to trade at.';
+/** What can be prepared on the pool: an empty pool takes nothing that needs its price; leaving it always works. */
+const actionsOf = (drained: boolean): PoolDetail['actions'] => {
+  const needsPrice = (enabled: boolean) =>
+    enabled ? { enabled: true as const } : { enabled: false as const, reason: EMPTY };
+  return {
+    deposit: needsPrice(!drained),
+    add: needsPrice(!drained),
+    remove: { enabled: true },
+    'claim-fees': { enabled: true },
+    rebalance: needsPrice(!drained),
+    swap: needsPrice(!drained),
+    'limit-order': needsPrice(!drained),
   };
 };
 
@@ -354,15 +375,23 @@ export const poolDetail = (
     quotePriceUsd: ok(quoteUsd(pool).toString()),
     reserves: drained
       ? { base: ok('0'), quote: ok('0') }
-      : { base: ok(fixed(halfUsd / priceUsd, 4)), quote: ok(fixed(halfUsd / Number(quoteUsd(pool)), 4)) },
+      : {
+          base: ok(toBaseUnits(halfUsd / priceUsd, pool.base.decimals)),
+          quote: ok(toBaseUnits(halfUsd / Number(quoteUsd(pool)), pool.quote.decimals)),
+        },
+    supply: {
+      total: ok((pool.totalSupply * 10n ** BigInt(pool.base.decimals)).toString()),
+      circulating:
+        pool.supplyReview === null
+          ? { status: 'unavailable', reason: 'The circulating supply is not reviewed yet.' }
+          : ok((pool.circulatingSupply * 10n ** BigInt(pool.base.decimals)).toString()),
+    },
     liquidity: drained ? 'none' : 'active',
     orientation: { reason: `${pool.quote.symbol} is the quote: it has the stronger price anchor of the two tokens.` },
     trust: { base: index % 4 === 0 ? 'community_verified' : 'unknown', quote: 'trusted' },
     security: securityOf(pool, now, index),
     intervals: [...CANDLE_INTERVALS],
-    deposit: drained
-      ? { allowed: false, reason: 'The pool holds no liquidity, so it has no price to deposit at.' }
-      : { allowed: true },
+    actions: actionsOf(drained),
     siblings: siblings.map((sibling) => snapshot(sibling, now, '1d')),
     asOf: now,
   };
@@ -473,27 +502,26 @@ export const poolDepth = (pool: PoolDefinition, now: number, traits: PoolTraits)
     return {
       low: fixed(low, places),
       high: fixed(high, places),
-      base: fixed((valueUsd * baseShare) / priceUsd, 6),
-      quote: fixed((valueUsd * (1 - baseShare)) / Number(quoteUsd(pool)), 6),
-      valueUsd: fixed(valueUsd, 2),
+      base: toBaseUnits((valueUsd * baseShare) / priceUsd, pool.base.decimals),
+      quote: toBaseUnits((valueUsd * (1 - baseShare)) / Number(quoteUsd(pool)), pool.quote.decimals),
+      valueUsd: { status: 'exact' as const, value: fixed(valueUsd, 2), observedAt: now },
     };
   });
   return { grid: pool.spacing.kind === 'bin-step' ? 'bins' : 'ticks', price, bins, active: half, asOf: now };
 };
 
-/** Fees and volume a day over the last 30 days, from the list snapshot of each day. A day before the pool is null. */
+/** Fees and volume a day over the last 30 days, from the list snapshot of each day; a day before the pool has none. */
 export const poolAnalytics = (pool: PoolDefinition, now: number): PoolAnalytics => {
   const days = 30;
   const today = Math.floor(now / 86_400) * 86_400;
   const rows = Array.from({ length: days }, (_, index) => {
     const day = today - (days - 1 - index) * 86_400;
-    if (day < pool.createdAt) return { day, fees: null, volume: null };
+    if (day < pool.createdAt) {
+      const none = { status: 'unavailable' as const, reason: 'The pool did not exist yet.' };
+      return { day, fees: none, volume: none };
+    }
     const row = snapshot(pool, day + 86_399, '1d');
-    return {
-      day,
-      fees: row.feesUsd.status === 'exact' ? row.feesUsd.value : null,
-      volume: row.volumeUsd.status === 'exact' ? row.volumeUsd.value : null,
-    };
+    return { day, fees: row.feesUsd, volume: row.volumeUsd };
   });
   const row = snapshot(pool, now, '1d');
   const ratio =

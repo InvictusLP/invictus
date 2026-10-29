@@ -2,6 +2,7 @@
 // amounts, what pays for them, the range by the kind of pool, and the bins one position may hold.
 import { BIN_WARNING, type DepositFund, type Depth, ZAP_LIMIT_USD, type ZapStrategy } from '@/internal/schemas/public';
 import type { Preferences } from '@/lib/preference-values';
+import { typedUnits } from '@/lib/units';
 
 export type Grid = Depth['grid'];
 
@@ -69,6 +70,8 @@ export const rangeProblem = (grid: Grid, bins: number | null, full: boolean): st
 
 type QuoteRequest = {
   amounts: { base: string; quote: string };
+  /** The decimals of the pool's two tokens, which the typed amounts are sent at as base units. */
+  decimals: { base: number; quote: number };
   fund: DepositFund;
   balance: boolean;
   grid: Grid;
@@ -85,12 +88,16 @@ type QuoteRequest = {
 
 /**
  * The query of a quote. A pool with no grid, or a full range, is `range=full`; otherwise the two prices are sent, and a
- * bin pool also sends its strategy and the weight of each bin. Null when a custom range has no prices to stand on.
+ * bin pool also sends its strategy and the weight of each bin. Null when a custom range has no prices to stand on, or
+ * an amount is not one.
  */
 export const quoteQuery = (request: QuoteRequest): Record<string, string> | null => {
+  const amountBase = typedUnits(request.amounts.base, request.decimals.base);
+  const amountQuote = typedUnits(request.amounts.quote, request.decimals.quote);
+  if (amountBase === null || amountQuote === null) return null;
   const common = {
-    amountBase: request.amounts.base.trim() || '0',
-    amountQuote: request.amounts.quote.trim() || '0',
+    amountBase,
+    amountQuote,
     fund: request.fund,
     balance: request.balance ? 'on' : 'off',
     slippage: request.slippage,
