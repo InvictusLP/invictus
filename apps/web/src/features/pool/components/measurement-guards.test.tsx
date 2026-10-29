@@ -1,25 +1,26 @@
-// The swap panel still takes the web's own pool identity until the pool domain moves to @invictus/core.
-
+import type { Measured } from '@invictus/contracts';
+import { createPoolIdentity, type PoolIdentityInput } from '@invictus/core';
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ActionSpec } from '@/features/actions';
-import { createPoolIdentity, type PoolIdentityInput } from '@/internal/core';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
 import { BUILD_EPOCH } from '../../../../mocks/config';
 import { createMockRuntime } from '../../../../mocks/runtime';
-import { depositBlocked } from '../model/deposit-preview';
+import { depositBlocked, depositPreview, impactBlocked } from '../model/deposit-preview';
 import { poolPath } from '../model/listed';
+import { QuoteView } from './quote-view';
 import { SecurityCard } from './security-card';
-import { SwapPanel } from './swap-panel';
+import { fromPool, SwapPanel } from './swap-panel';
 
 const state = vi.hoisted(() => ({
   send: vi.fn(),
   latest: vi.fn(),
   preferences: {} as typeof DEFAULT_PREFERENCES,
   quote: null as unknown,
+  query: null as unknown,
   button: null as ComponentProps<typeof Button> | null,
 }));
 vi.mock('@/features/actions', () => ({ useSendSpec: () => state.send, useBusy: () => null, ActionDialog: () => null }));
@@ -30,7 +31,10 @@ vi.mock('../hooks/use-balances', () => ({
 }));
 vi.mock('../hooks/use-token-list', () => ({ useTokenList: () => ({ data: { tokens: [] } }) }));
 vi.mock('../hooks/use-swap-quote', () => ({
-  useSwapQuote: () => ({ data: state.quote, latest: state.latest, refreshAt: null }),
+  useSwapQuote: (_identity: unknown, query: unknown) => {
+    state.query = query;
+    return { data: state.quote, latest: state.latest, refreshAt: null };
+  },
 }));
 vi.mock('@/components/ui/button', async (original) => {
   const actual = await original<typeof import('@/components/ui/button')>();
@@ -49,14 +53,16 @@ if (!first) throw new Error('The mock market is empty');
 const identity = createPoolIdentity(first.identity as PoolIdentityInput);
 const path = poolPath(identity);
 const detail = runtime.request(path).body as ComponentProps<typeof SwapPanel>['detail'];
-const swap = runtime.request(`${path}/swap-quote?side=buy&amount=10`).body as NonNullable<
+/** Ten whole tokens of the pool's quote token, in its base units. */
+const tenQuote = (10n * 10n ** BigInt(first.quote.decimals)).toString();
+const swap = runtime.request(`${path}/swap-quote?sell=quote&amount=${tenQuote}`).body as NonNullable<
   ReturnType<typeof import('../hooks/use-swap-quote').useSwapQuote>['data']
 >;
-const deposit = runtime.request(`${path}/zap-quote?amountQuote=1000000&range=full`).body as Parameters<
+const deposit = runtime.request(`${path}/zap-quote?amountQuote=${tenQuote}&range=full`).body as Parameters<
   typeof depositBlocked
 >[0];
 const exactFee = (value: string) => ({ status: 'exact', value, observedAt: BUILD_EPOCH }) as const;
-const nonExact = [
+const nonExact: Measured<string>[] = [
   { status: 'stale', value: '0.01', observedAt: BUILD_EPOCH },
   { status: 'provisional', value: '0.01', observedAt: BUILD_EPOCH, source: 'single-feed' },
   {
@@ -68,13 +74,17 @@ const nonExact = [
     observedAt: BUILD_EPOCH,
   },
   { status: 'unavailable', reason: 'Not read' },
-] as const;
+];
 const withFee = (fee: unknown) =>
-  ({ ...swap, priceImpactPercent: '0', fees: { ...swap.fees, networkUsd: fee } }) as typeof swap;
-const showSwap = () =>
+  ({ ...swap, priceImpactPercent: exactFee('0'), fees: { ...swap.fees, networkUsd: fee } }) as typeof swap;
+const showSwap = (amount = '1') =>
   renderToStaticMarkup(
     <TooltipProvider>
-      <SwapPanel identity={identity} detail={detail} draft={{ pay: null, receive: null, amount: '1' }} />
+      <SwapPanel
+        identity={identity}
+        detail={detail}
+        draft={{ pay: fromPool(detail.pool.quote, 1), receive: null, amount }}
+      />
     </TooltipProvider>,
   );
 
@@ -83,6 +93,96 @@ beforeEach(() => {
   state.preferences = { ...DEFAULT_PREFERENCES, confirmTransactions: false };
   state.quote = withFee(exactFee('1'));
   state.button = null;
+  state.query = null;
+});
+
+describe('unsendable swap amounts', () => {
+  const decimals = detail.pool.quote.decimals;
+  const tooSmall = `0.${'0'.repeat(decimals)}1`;
+
+  it.each([tooSmall, '1e-7', '1.', 'invalid', '0', ''])('does not wait for a quote for "%s"', (amount) => {
+    state.quote = undefined;
+    const html = showSwap(amount);
+    expect(state.query).toBeNull();
+    expect(state.button?.children).toContain('Enter an amount');
+    expect(state.button?.disabled).toBe(true);
+    expect(html).not.toContain('Asking every route');
+    if (amount) expect(html).toContain('<span class="text-neg">Enter an amount</span>');
+    else expect(html).not.toContain('<span class="text-neg">Enter an amount</span>');
+  });
+
+  it('hides a retained quote and cannot send it for an amount below one base unit', async () => {
+    const html = showSwap(tooSmall);
+    expect(html).not.toContain('Least received');
+    state.button?.onClick?.({} as never);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(state.latest).not.toHaveBeenCalled();
+    expect(state.send).not.toHaveBeenCalled();
+  });
+
+  it('quotes the smallest sendable amount', () => {
+    showSwap(`0.${'0'.repeat(decimals - 1)}1`);
+    expect(state.query).toMatchObject({ amount: '1' });
+    expect(state.button?.children).toContain('Swap');
+    expect(state.button?.disabled).toBe(false);
+  });
+});
+
+describe('USD totals', () => {
+  it('adds swap fees before rounding to cents', async () => {
+    const fresh = {
+      ...withFee(exactFee('0.1')),
+      fees: { ...swap.fees, networkUsd: exactFee('0.1'), swapFeeUsd: exactFee('0.345') },
+    };
+    state.latest.mockResolvedValue(fresh);
+    showSwap();
+    state.button?.onClick?.({} as never);
+    await vi.waitFor(() => expect(state.send).toHaveBeenCalledOnce());
+    const spec = state.send.mock.calls[0]?.[0] as ActionSpec;
+    expect(spec.rows({})).toContainEqual({ label: 'Fees', value: '$0.45' });
+  });
+
+  it.each([
+    { network: exactFee('0.1'), platform: exactFee('0.345'), expected: '$0.45' },
+    { network: exactFee('9007199254740992.01'), platform: exactFee('0.02'), expected: '$9,007,199,254,740,992.03' },
+    { network: nonExact[3], platform: exactFee('1'), expected: 'Unknown' },
+  ])('preserves the deposit preview total: $expected', ({ network, platform, expected }) => {
+    const quote = {
+      ...deposit,
+      fees: { ...deposit.fees, networkUsd: network, platformOpenUsd: platform },
+    } as typeof deposit;
+    const spec = depositPreview(identity, detail.pool, quote, null, state.preferences, '$10', false);
+    expect(spec.rows({})).toContainEqual({ label: 'Cost to open', value: expected });
+  });
+
+  it('preserves large deposit totals and fee rounding in the quote view', () => {
+    const quote = {
+      ...deposit,
+      pays: [
+        { ...deposit.deposit.base, valueUsd: exactFee('9007199254740992.01') },
+        { ...deposit.deposit.quote, valueUsd: exactFee('0.02') },
+      ],
+      fees: { ...deposit.fees, networkUsd: exactFee('0.1'), platformOpenUsd: exactFee('0.345') },
+    };
+    const html = renderToStaticMarkup(
+      <TooltipProvider>
+        <QuoteView
+          quote={quote}
+          pending={false}
+          updating={false}
+          paused={false}
+          expired={false}
+          refreshAt={null}
+          error={null}
+          problem={null}
+          onRetry={() => {}}
+          onRefresh={() => {}}
+        />
+      </TooltipProvider>,
+    );
+    expect(html).toContain('$9,007,199,254,740,992.03');
+    expect(html).toContain('<span class="num font-medium text-white">$0.45</span>');
+  });
 });
 
 describe('gas limits', () => {
@@ -138,12 +238,41 @@ describe('gas limits', () => {
   });
 });
 
+describe('price impact', () => {
+  it.each(nonExact)('blocks a $status impact whatever the limit', (impact) => {
+    expect(impactBlocked(impact, '100')).toBe('The price impact is not measured, so the swap cannot be checked');
+    state.quote = { ...withFee(exactFee('1')), priceImpactPercent: impact };
+    expect(showSwap()).toContain('price impact is not measured');
+    expect(state.button?.disabled).toBe(true);
+  });
+
+  it('blocks a deposit whose swap impact is not exact, and never one without a swap', () => {
+    const base = { ...deposit, fees: { ...deposit.fees, networkUsd: exactFee('1') } } as typeof deposit;
+    expect(depositBlocked({ ...base, swap: null }, state.preferences)).toBeNull();
+    const swapped = base.swap ?? {
+      from: base.deposit.quote,
+      to: [base.deposit.base],
+      priceImpactPercent: exactFee('0'),
+      routes: 1,
+      savedUsd: exactFee('0'),
+      route: swap.route,
+    };
+    const unmeasured = { ...swapped, priceImpactPercent: { status: 'unavailable', reason: 'Not read' } } as const;
+    expect(depositBlocked({ ...base, swap: unmeasured }, state.preferences)).toContain('price impact is not measured');
+    expect(
+      depositBlocked({ ...base, swap: { ...swapped, priceImpactPercent: exactFee('9') } }, state.preferences),
+    ).toBe(
+      `The swap moves the price 9.00%, above your limit of ${state.preferences.priceImpactPercent}% (Settings, Trading)`,
+    );
+  });
+});
+
 describe('security card', () => {
   const value = {
     source: 'goplus',
     checks: [{ check: 'honeypot', risk: 'none' }],
-    buyTaxPercent: '1',
-    sellTaxPercent: null,
+    buyTaxPercent: { status: 'exact', value: '1', observedAt: BUILD_EPOCH },
+    sellTaxPercent: { status: 'unavailable', reason: 'not-applicable' },
     holders: null,
     topHoldersPercent: null,
     lockedLiquidityPercent: null,
@@ -171,5 +300,18 @@ describe('security card', () => {
       show({ status: 'exact', value: { ...value, checks: [...value.checks] }, observedAt: BUILD_EPOCH }),
     ).toContain('Honeypot');
     expect(show({ status: 'unavailable', reason: 'Not supported' })).toContain('Not supported');
+  });
+  it('leaves out a tax the chain does not have, and never writes an unread one as nothing', () => {
+    const exact = (sellTaxPercent: (typeof value)['sellTaxPercent'] | { status: 'unavailable'; reason: 'unread' }) =>
+      show({
+        status: 'exact',
+        value: { ...value, checks: [...value.checks], sellTaxPercent },
+        observedAt: BUILD_EPOCH,
+      });
+    const html = exact(value.sellTaxPercent);
+    expect(html).toContain('Buy tax');
+    expect(html).toContain('1%');
+    expect(html).not.toContain('Sell tax');
+    expect(exact({ status: 'unavailable', reason: 'unread' })).toContain('Sell tax');
   });
 });

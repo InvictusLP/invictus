@@ -15,13 +15,16 @@ import { useTokenList } from '../hooks/use-token-list';
 import { amountText } from '../model/deposit';
 
 /** A token of a swap: what the form shows of it, and its price in US dollars when it is known. */
-export type SwapToken = Pick<RegistryToken, 'symbol' | 'name' | 'address' | 'logoUrl'> & { usd: number | null };
+export type SwapToken = Pick<RegistryToken, 'symbol' | 'name' | 'address' | 'logoUrl' | 'decimals'> & {
+  usd: number | null;
+};
 
 export const swapTokenOf = (token: RegistryToken): SwapToken => ({
   symbol: token.symbol,
   name: token.name,
   address: token.address,
   logoUrl: token.logoUrl,
+  decimals: token.decimals,
   usd: shownNumber(token.priceUsd),
 });
 

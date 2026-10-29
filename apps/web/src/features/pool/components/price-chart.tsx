@@ -32,7 +32,6 @@ const TIMEFRAME: Record<CandleInterval, string> = {
   '1h': '60',
   '4h': '240',
   '1d': '1D',
-  '1w': '1W',
 };
 const INTERVAL_OF = Object.fromEntries(Object.entries(TIMEFRAME).map(([interval, tf]) => [tf, interval])) as Record<
   string,

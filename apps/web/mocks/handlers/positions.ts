@@ -56,7 +56,7 @@ const liquidityOf = (
   const book = depth.bins.map((bin) => ({
     low: Math.log(Number(bin.low) * quoteUsd),
     high: Math.log(Number(bin.high) * quoteUsd),
-    value: Number(bin.valueUsd),
+    value: bin.valueUsd.status === 'exact' ? Number(bin.valueUsd.value) : null,
   }));
   const [low, high] = [Math.log(range.low), Math.log(range.high)];
   // A bin pool's bars stand on its bin grid, which the depth answer's edges share; a tick pool's on the range's slices.
@@ -75,8 +75,16 @@ const liquidityOf = (
   const raw = Array.from({ length: last - first }, (_, index) => {
     const a = origin + (first + index) * width;
     const b = a + width;
-    let poolUsd = 0;
-    for (const bin of book) poolUsd += (bin.value * overlap(a, b, bin.low, bin.high)) / (bin.high - bin.low);
+    let poolUsd: number | null = 0;
+    for (const bin of book) {
+      const covered = overlap(a, b, bin.low, bin.high);
+      if (covered === 0) continue;
+      if (bin.value === null) {
+        poolUsd = null;
+        break;
+      }
+      poolUsd += (bin.value * covered) / (bin.high - bin.low);
+    }
     const share = overlap(a, b, low, high) / width;
     const far = Math.min(1, Math.abs((a + b) / 2 - centre) / half);
     const shape = !bins || strategy === 'spot' ? 1 : strategy === 'curve' ? 1 - 0.8 * far : 0.2 + 0.8 * far;
@@ -89,7 +97,10 @@ const liquidityOf = (
     bars: raw.map((bar) => ({
       low: text(bar.low),
       high: text(bar.high),
-      poolUsd: ok(bar.poolUsd.toFixed(2), now),
+      poolUsd:
+        bar.poolUsd === null
+          ? { status: 'unavailable', reason: 'The liquidity of the pool is not measured.' }
+          : ok(bar.poolUsd.toFixed(2), now),
       mine: (bar.mine / most).toFixed(4),
     })),
   };

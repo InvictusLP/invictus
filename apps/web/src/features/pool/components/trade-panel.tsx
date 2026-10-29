@@ -410,7 +410,8 @@ export function TradePanel({
 
   const amountIssue = amountsProblem(amounts, worth);
   const rangeIssue = rangeProblem(grid.kind, bins, range === 'full');
-  const depositIssue = detail.deposit.allowed ? null : detail.deposit.reason;
+  const gate = detail.actions.deposit;
+  const depositIssue = gate.enabled ? null : gate.reason;
   const shapeIssue =
     shaped && !shaped.weights.some((weight) => weight > 0) ? 'Paint at least one bin of the shape.' : null;
   // The live price can leave a bin pool's range after it was set; a position always holds the active bin.
@@ -423,6 +424,7 @@ export function TradePanel({
     problem === null && range !== null
       ? quoteQuery({
           amounts,
+          decimals: { base: pool.base.decimals, quote: pool.quote.decimals },
           fund,
           // A zap swaps the coin into the two tokens; a deposit pays each token as typed, with no swap.
           balance: zapping,
@@ -740,8 +742,6 @@ export function TradePanel({
           problem={problem}
           onRetry={() => void quote.refetch()}
           onRefresh={quote.resume}
-          base={pool.base.symbol}
-          quoteSymbol={pool.quote.symbol}
         />
       </div>
 

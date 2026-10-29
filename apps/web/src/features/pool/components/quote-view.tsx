@@ -10,9 +10,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
 import { BIN_WARNING, type TokenCategory, type ZapQuote } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
-import { formatPrice, formatUsdCents } from '@/lib/format';
-import { shownNumber } from '@/lib/measured';
+import { formatUsdCents } from '@/lib/format';
+import { shownNumber, shownText, shownValue } from '@/lib/measured';
+import { tokenAmountText, tokensText } from '@/lib/units';
 import { QUIET_MS } from '../hooks/use-quote';
+import { sumOf } from '../model/prices';
 import { RouteCard } from './route-card';
 
 /** A small amount of dollars to the cent, and under a cent as such, never as `$0.00` that reads as nothing. */
@@ -21,8 +23,8 @@ export const cents = (value: string) => {
   if (amount > 0 && amount < 0.01) return '<$0.01';
   return formatUsdCents(value) ?? '—';
 };
-const tokens = (amount: string, symbol: string) => `${formatPrice(amount) ?? amount} ${symbol}`;
-
+/** A measured dollar figure to the cent, or a dash when there is none to show. */
+const usdText = (value: Parameters<typeof shownText<string>>[0]) => shownText(value, cents) ?? '—';
 export const CATEGORY_WORD: Record<TokenCategory, string> = {
   pegged: 'pegged',
   high: 'high-cap',
@@ -276,8 +278,6 @@ type QuoteViewProps = {
   onRetry: () => void;
   /** Asks for a new quote once this one expired or paused. */
   onRefresh: () => void;
-  base: string;
-  quoteSymbol: string;
 };
 
 /**
@@ -297,8 +297,6 @@ export function QuoteView({
   problem,
   onRetry,
   onRefresh,
-  base,
-  quoteSymbol,
 }: QuoteViewProps) {
   if (problem) return null;
   if (error && !quote) {
@@ -319,10 +317,10 @@ export function QuoteView({
   if (pending || !quote) return <QuoteSkeleton note="Asking every route for this deposit" />;
 
   const { fees, swap } = quote;
-  const total = quote.pays.reduce((sum, paid) => sum + Number(paid.valueUsd), 0);
-  const network = shownNumber(fees.networkUsd);
-  const opening = network === null ? null : network + Number(fees.platformOpenUsd);
-  const discounted = Number(fees.platformDiscountUsd) > 0;
+  const total = sumOf(quote.pays.map((paid) => shownValue(paid.valueUsd)));
+  const opening = sumOf([shownValue(fees.networkUsd), shownValue(fees.platformOpenUsd)]);
+  const discounted = (shownNumber(fees.platformDiscountUsd) ?? 0) > 0;
+  const impact = swap ? shownNumber(swap.priceImpactPercent) : null;
   return (
     <div className="content-enter flex flex-col gap-3">
       <section aria-label="Deposit" className="trade-well flex flex-col overflow-hidden rounded-panel">
@@ -339,24 +337,25 @@ export function QuoteView({
             />
           </div>
           <span
-            key={total.toFixed(2)}
+            key={total ?? 'unpriced'}
             className={cn(
               'num animate-roll-up font-semibold text-title text-white transition-opacity duration-200',
               (updating || paused || expired) && 'opacity-50',
             )}
           >
-            {cents(String(total))}
+            {total === null ? '—' : cents(total)}
           </span>
         </div>
         <div className="flex flex-col border-line-soft border-t px-3 py-1.5">
           <Line label="Into the position">
-            {tokens(quote.deposit.base.amount, base)} + {tokens(quote.deposit.quote.amount, quoteSymbol)}
+            {tokenAmountText(quote.deposit.base)} + {tokenAmountText(quote.deposit.quote)}
           </Line>
           <Line
             label="Least received"
             hint={`Below this, at ${slippageWords(quote.slippagePercent, quote.slippageAuto, quote.category)}, the deposit stops`}
           >
-            {tokens(quote.minimum.base, base)} + {tokens(quote.minimum.quote, quoteSymbol)}
+            {tokensText(quote.minimum.base, quote.deposit.base.token)} +{' '}
+            {tokensText(quote.minimum.quote, quote.deposit.quote.token)}
           </Line>
           {quote.bins !== null ? <BinCount bins={quote.bins} /> : null}
         </div>
@@ -365,11 +364,15 @@ export function QuoteView({
       {swap ? (
         <RouteCard
           route={swap.route}
-          savedUsd={swap.savedUsd}
+          savedUsd={shownValue(swap.savedUsd)}
           scanning={updating}
           fee={{ kind: 'zap', platformPercent: fees.platformFeePercent }}
-          note={`Balances ${cents(swap.from.valueUsd)} of ${swap.from.symbol}${
-            Number(swap.priceImpactPercent) >= 0.01 ? `, moving the price ${swap.priceImpactPercent}%` : ''
+          note={`Balances ${tokenAmountText(swap.from)}${
+            impact === null
+              ? ', its price impact not measured'
+              : impact >= 0.01
+                ? `, moving the price ${impact.toFixed(2)}%`
+                : ''
           }`}
         />
       ) : null}
@@ -380,7 +383,7 @@ export function QuoteView({
           summary={
             <>
               <span className="text-fg-soft">Cost to open</span>
-              <span className="num font-medium text-white">{opening === null ? '—' : cents(String(opening))}</span>
+              <span className="num font-medium text-white">{opening === null ? '—' : cents(opening)}</span>
             </>
           }
         >
@@ -401,11 +404,11 @@ export function QuoteView({
           >
             {discounted ? (
               <span className="flex items-baseline gap-1.5">
-                <s className="text-fg-dim text-meta">{cents(fees.platformFeeUsd)}</s>
-                {cents(fees.platformOpenUsd)}
+                <s className="text-fg-dim text-meta">{usdText(fees.platformFeeUsd)}</s>
+                {usdText(fees.platformOpenUsd)}
               </span>
             ) : (
-              cents(fees.platformOpenUsd)
+              usdText(fees.platformOpenUsd)
             )}
           </Line>
           {discounted ? (
@@ -417,7 +420,7 @@ export function QuoteView({
                   : 'For 90 days from the code you used'
               }
             >
-              <span className="text-pos">−{cents(fees.platformDiscountUsd)}</span>
+              <span className="text-pos">−{usdText(fees.platformDiscountUsd)}</span>
             </Line>
           ) : null}
         </Disclosure>

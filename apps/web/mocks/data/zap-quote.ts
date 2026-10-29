@@ -1,12 +1,15 @@
 // What a deposit into one pool of the mock market would do (WP-44, WP-45, decision D52), as the deposit of the
 // `rebuild` branch: two token amounts, paid as they are or from the chain's native or stable coin, fitted to the range
 // by a swap when auto-balance is on. A pure function of the pool, the time and the query. Floating-point numbers are
-// used only inside the generator; every figure leaves as a decimal string, as elsewhere in the mock.
+// used only inside the generator; a token amount leaves as base units of its token, every other figure as a decimal
+// string, as elsewhere in the mock.
+import type { TokenAmount, TokenRef } from '@invictus/contracts';
 import { BIN_WARNING, ZAP_LIMIT_USD, type ZapQuote, type ZapQuoteQuery } from '@/internal/schemas/public';
 import { categoryOf, platformFeeOf, slippageOf } from './fees.ts';
 import { fixed, lastTrade, type PoolTraits, poolPriceAt, quoteUsd, usdPriceAt } from './pool-market.ts';
 import type { PoolDefinition } from './pools.ts';
 import { routeOf } from './routes.ts';
+import { toBaseUnits } from './units.ts';
 
 /** The chain's native coin and the forms of it a pool may hold, and the stable coin a deposit may be paid with. */
 export const FUNDS: Record<string, { native: string; wrapped: readonly string[]; stable: string }> = {
@@ -44,7 +47,16 @@ const FIT_TOLERANCE = 0.02;
 export type ZapQuoteProblem = { status: 400 | 409; code: string; message: string };
 
 const money = (value: number) => fixed(Math.max(0, value), 2);
-const amountOf = (usd: number, priceUsd: number) => fixed(priceUsd > 0 ? usd / priceUsd : 0, 8);
+/** A figure the mock read now. */
+export const exactAt = (value: string, now: number) => ({ status: 'exact' as const, value, observedAt: now });
+/** Base units read as a number of tokens, for the generator's arithmetic only. */
+export const tokensOf = (units: string, decimals: number) => Number(units) / 10 ** decimals;
+/** An amount of `token` drawn as a number of tokens, with its worth in US dollars. */
+export const tokenAmountOf = (token: TokenRef, tokens: number, usd: string, now: number): TokenAmount => ({
+  token,
+  units: toBaseUnits(tokens, token.decimals),
+  valueUsd: exactAt(usd, now),
+});
 const bad = (message: string): { problem: ZapQuoteProblem } => ({
   problem: { status: 400, code: 'bad_request', message },
 });
@@ -109,6 +121,7 @@ export const zapQuote = (
   now: number,
   traits: PoolTraits,
   query: ZapQuoteQuery,
+  tokenOf: (symbol: string) => TokenRef,
 ): { quote: ZapQuote } | { problem: ZapQuoteProblem } => {
   if (traits.drained)
     return {
@@ -143,8 +156,8 @@ export const zapQuote = (
   if (bins !== null && bins > BIN_WARNING.most)
     return bad(`A deposit here spans at most ${BIN_WARNING.most} bins; this range is ${bins}.`);
 
-  const typedBase = Number(query.amountBase);
-  const typedQuote = Number(query.amountQuote);
+  const typedBase = tokensOf(query.amountBase, pool.base.decimals);
+  const typedQuote = tokensOf(query.amountQuote, pool.quote.decimals);
   const total = typedBase * baseUsd + typedQuote * quoteTokenUsd;
   if (!(total > 0)) return bad('Type an amount of either token.');
   if (total < ZAP_LIMIT_USD.min || total > ZAP_LIMIT_USD.max)
@@ -164,11 +177,8 @@ export const zapQuote = (
   const tvl = Number(pool.tvlCents) / 100;
   const impact = (usd: number) => Math.min(99, (usd / Math.max(tvl / 2, 1)) * 100);
   const solana = pool.identity.chain.startsWith('solana:');
-  const token = (symbol: string, usd: number, priceUsd: number) => ({
-    symbol,
-    amount: amountOf(usd, priceUsd),
-    valueUsd: money(usd),
-  });
+  const token = (symbol: string, usd: number, priceUsd: number) =>
+    tokenAmountOf(tokenOf(symbol), priceUsd > 0 ? usd / priceUsd : 0, money(usd), now);
 
   // What leaves the wallet, and the legs that fit it to the range.
   type Leg = { from: string; to: string; usd: number };
@@ -213,6 +223,7 @@ export const zapQuote = (
         firstLeg.to,
         (firstLeg.usd * (1 - impact(firstLeg.usd) / 100)) /
           (firstLeg.to === pool.base.symbol ? baseUsd : firstLeg.to === pool.quote.symbol ? quoteTokenUsd : 1),
+        tokenOf(firstLeg.to).decimals,
       )
     : null;
   const routes = route ? route.compared.length : solana ? 2 : 3;
@@ -236,9 +247,9 @@ export const zapQuote = (
               ReturnType<typeof token>,
               ...ReturnType<typeof token>[],
             ],
-            priceImpactPercent: fixed(worstImpact, 2),
+            priceImpactPercent: exactAt(fixed(worstImpact, 2), now),
             routes,
-            savedUsd: money(swappedUsd * ROUTE_GAP * (routes - 1)),
+            savedUsd: exactAt(money(swappedUsd * ROUTE_GAP * (routes - 1)), now),
           };
   const slippage = slippageOf(query.slippage, category);
   // ADR-0188: taken from the zap's swap when it swaps, otherwise by a fee step of its own.
@@ -254,7 +265,7 @@ export const zapQuote = (
 
   // The network: one transaction on Solana; on an EVM chain the wrap, an approval and a call per swap, an approval
   // of each token paid that is not the native coin, the deposit, and the fee step when no swap carries the fee.
-  const approvals = pays.filter((paid) => paid.symbol !== funds.native).length;
+  const approvals = pays.filter((paid) => paid.token.address !== null).length;
   const feeStep = takenBy === 'fee-step' ? 1 : 0;
   const transactions = solana ? 1 : Math.min(8, (wrap ? 1 : 0) + legs.length * 2 + approvals + 1 + feeStep);
   const networkUsd = (GAS_USD[pool.identity.chain] ?? 0.05) * transactions * SPEED[query.speed];
@@ -280,20 +291,20 @@ export const zapQuote = (
       wrap,
       swap,
       minimum: {
-        base: amountOf(baseIn * (1 - slippage.percent / 100), baseUsd),
-        quote: amountOf(quoteIn * (1 - slippage.percent / 100), quoteTokenUsd),
+        base: toBaseUnits((baseIn * (1 - slippage.percent / 100)) / baseUsd, pool.base.decimals),
+        quote: toBaseUnits((quoteIn * (1 - slippage.percent / 100)) / quoteTokenUsd, pool.quote.decimals),
       },
       slippagePercent: String(slippage.percent),
       slippageAuto: slippage.auto,
       category,
       bins,
       fees: {
-        networkUsd: { status: 'exact', value: fixed(networkUsd, 4), observedAt: now },
+        networkUsd: exactAt(fixed(networkUsd, 4), now),
         transactions,
         platformFeePercent: fixed(platform.percent, 2),
-        platformFeeUsd: money(platform.fee),
-        platformDiscountUsd: money(platform.discount),
-        platformOpenUsd: money(platform.charged),
+        platformFeeUsd: exactAt(money(platform.fee), now),
+        platformDiscountUsd: exactAt(money(platform.discount), now),
+        platformOpenUsd: exactAt(money(platform.charged), now),
         discountEndsAt: platform.endsAt,
         takenBy,
       },
