@@ -9,7 +9,7 @@ import { formatUsdWhole } from '@/lib/format';
 import { poolRoute, zapRoute } from '@/lib/routes';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
-import { poolKeyOf } from '../model/listed';
+import { poolSubject } from '../model/listed';
 
 type ZapPool = Pick<PoolSummary, 'identity' | 'base' | 'quote'>;
 
@@ -37,7 +37,7 @@ export function useQuickZap() {
       const amount = formatUsdWhole(zapUsd);
       void send({
         kind: 'zap',
-        subjects: [poolKeyOf(pool.identity)],
+        subjects: [poolSubject(pool.identity)],
         chain: pool.identity.chain,
         summary: `Zap ${amount} into ${pair}`,
         progress: `Zapping ${amount} into ${pair}`,

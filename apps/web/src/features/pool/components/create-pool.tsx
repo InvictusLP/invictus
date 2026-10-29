@@ -18,6 +18,7 @@ import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { Tag } from '@/components/ui/tag';
 import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
+import type { Subject } from '@/internal/schemas/private';
 import type { PoolDetail } from '@/internal/schemas/public';
 import { cn } from '@/lib/cn';
 import { formatPrice, shortAddress } from '@/lib/format';
@@ -130,6 +131,9 @@ type Origin = {
   /** Goes back to the choice of the token, when it was chosen in the form. */
   onChange?: () => void;
 };
+
+/** A token as an operation's subject: its address, or `native` for the chain's coin. */
+const tokenSubject = (token: Pick<SwapToken, 'address'>): Subject => ({ type: 'token', id: token.address ?? 'native' });
 
 const tokenOf = (token: PoolDetail['pool']['base'], usd: number | null): SwapToken => ({
   symbol: token.symbol,
@@ -267,7 +271,7 @@ function CreatePoolSteps({
   const auth = useAuth();
   const preferences = usePreferences();
   const sendSpec = useSendSpec();
-  const sending = useBusy(base.address ?? base.symbol, 'create-pool');
+  const sending = useBusy(tokenSubject(base), 'create-pool');
   const recipes = recipesOf(chain);
   const list = useTokenList(chain, '');
   const baseUsd = base.usd;
@@ -409,22 +413,8 @@ function CreatePoolSteps({
       done: () => `${pair} created on ${name}`,
       operation: () => ({
         kind: 'create-pool',
-        subjects: [base.address ?? base.symbol, quote.address ?? quote.symbol],
+        subjects: [tokenSubject(base), tokenSubject(quote)],
         chain,
-        detail:
-          recipe.priceByDeposit || recipe.seed
-            ? {
-                amounts: [
-                  { symbol: base.symbol, amount: amountText(Number(baseAmount)) || '0' },
-                  {
-                    symbol: quote.symbol,
-                    amount: amountText(Number(quoteAmount) || Number(baseAmount) * startPrice) || '0',
-                  },
-                ],
-                valueUsd: null,
-                order: null,
-              }
-            : null,
       }),
     };
     if (preferences.confirmTransactions) return onReview(spec);

@@ -19,7 +19,7 @@ import { useSwapQuote } from '../hooks/use-swap-quote';
 import { useTokenList } from '../hooks/use-token-list';
 import { amountText } from '../model/deposit';
 import { impactBlocked } from '../model/deposit-preview';
-import { poolKeyOf } from '../model/listed';
+import { poolSubject } from '../model/listed';
 import { sumOf } from '../model/prices';
 import { speedOf } from '../model/zap';
 import { AmountRow, FIELD, FieldFoot, FieldHead, TokenBadge } from './deposit-fields';
@@ -92,7 +92,7 @@ export function SwapPanel({
   const preferences = usePreferences();
   const auth = useAuth();
   const sendSpec = useSendSpec();
-  const sending = useBusy(poolKeyOf(identity), 'swap');
+  const sending = useBusy(poolSubject(identity), 'swap');
   const { pool } = detail;
   const chain = pool.identity.chain;
   const balances = useBalances(chain);
@@ -200,7 +200,7 @@ export function SwapPanel({
       commit: () => `Swap ${tokenAmountText(fresh.pays)}`,
       progress: () => `Swapping ${pair}`,
       done: () => `Swapped ${tokenAmountText(fresh.pays)} for ${fresh.receives.token.symbol}`,
-      operation: () => ({ kind: 'swap', subjects: [poolKeyOf(identity)], chain: pool.identity.chain }),
+      operation: () => ({ kind: 'swap', subjects: [poolSubject(identity)], chain: pool.identity.chain }),
     };
     if (preferences.confirmTransactions) return onReview ? onReview(spec) : setReview(spec);
     if (blockedBy(fresh, preferences)) return;

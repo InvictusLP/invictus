@@ -3,36 +3,15 @@
 import { useEffect, useEffectEvent } from 'react';
 import { notices, type ToastStep } from '@/components/ui/toast';
 import { inbox } from '@/features/alerts';
-import { isFinal, type Operation, type OperationStep } from '@/internal/schemas/private';
+import { isFinal, type Operation } from '@/internal/schemas/private';
 import { soundFor } from '@/lib/sounds';
 import { useAuth } from '@/providers/auth';
 import { useOperation, useTracked } from '../hooks/use-operations';
 import { operations, settled, type Tracked } from '../model/operations';
-
-/** Each step of an operation of several transactions, in the words of its toast. */
-const STEP_LABEL: Record<OperationStep, string> = {
-  approve: 'Approve',
-  wrap: 'Wrap',
-  swap: 'Swap',
-  mint: 'Deposit',
-  withdraw: 'Withdraw',
-  collect: 'Collect',
-  order: 'Place order',
-  fee: 'Fee',
-};
-const STEP_NOUN: Record<OperationStep, string> = {
-  approve: 'approval',
-  wrap: 'wrap',
-  swap: 'swap',
-  mint: 'deposit',
-  withdraw: 'withdrawal',
-  collect: 'collection',
-  order: 'order',
-  fee: 'fee step',
-};
+import { markOf, STEP_LABEL, STEP_NOUN } from '../model/steps';
 
 const stepsOf = (operation: Operation): ToastStep[] =>
-  operation.steps.map((row) => ({ label: STEP_LABEL[row.step], status: row.status }));
+  operation.steps.map((row) => ({ label: STEP_LABEL[row.step], status: markOf(row.status) }));
 
 /** One operation in flight: read until final, and told once when the user's part is over. */
 function Watch({ item }: { item: Tracked }) {
@@ -51,7 +30,12 @@ function Watch({ item }: { item: Tracked }) {
   useEffect(() => {
     if (!data || item.told || !settled(data.status) || (item.kind === 'zap' && !isFinal(data.status))) return;
     operations.told(item.id);
-    if (data.status === 'failed' || data.status === 'dropped') {
+    if (
+      data.status === 'failed' ||
+      data.status === 'dropped' ||
+      data.status === 'expired' ||
+      data.status === 'abandoned'
+    ) {
       // A failure of one step names it: the steps before it went through, and stay done.
       const at = data.steps.find((row) => row.status === 'failed');
       const where = at ? ` at the ${STEP_NOUN[at.step]}` : '';

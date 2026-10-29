@@ -53,7 +53,7 @@ function Top({ data }: { data: PortfolioSummary }) {
     progress: () => 'Claiming fees',
     done: () => `Claimed ${fees} in fees`,
     // Every position with fees, which the backend lists from the account: the summary holds only their count.
-    operation: () => ({ kind: 'claim-fees', subjects: ['account:all-positions'], chain: null }),
+    operation: () => ({ kind: 'claim-fees', subjects: [{ type: 'account', id: 'all-positions' }], chain: null }),
   };
   const cells = useMemo(
     () => data.heat.map(({ day, valueUsd }) => ({ day, value: isExact(valueUsd) ? Number(valueUsd.value) : null })),

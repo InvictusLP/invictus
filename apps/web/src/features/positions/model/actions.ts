@@ -171,7 +171,11 @@ const payout = (
 const onPositions = (kind: OperationKind, positions: readonly OpenPosition[]) => () => {
   const chains = new Set(positions.map((position) => position.pool.identity.chain));
   const [only] = chains;
-  return { kind, subjects: positions.map((position) => position.id), chain: chains.size === 1 ? (only ?? null) : null };
+  return {
+    kind,
+    subjects: positions.map((position) => ({ type: 'position' as const, id: position.id })),
+    chain: chains.size === 1 ? (only ?? null) : null,
+  };
 };
 
 export const claimSpec = (positions: readonly OpenPosition[], settings: Settings, onDone: () => void): ActionSpec => {
