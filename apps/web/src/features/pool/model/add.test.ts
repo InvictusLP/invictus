@@ -109,6 +109,33 @@ describe('adding to a position', () => {
     });
   });
 
+  it.each([
+    ['0', '4', '2', '0', '2'],
+    [
+      '9007199254740993.123456789',
+      '9007199254740994.123456789',
+      '1',
+      '9007199254740993.123456789',
+      '9007199254740994.123456789',
+    ],
+    [
+      '0.000000000000000000000001',
+      '0.000000000000000000000004',
+      '2',
+      '0.0000000000000000000000005',
+      '0.000000000000000000000002',
+    ],
+    ['1.000000000000000001', '2.000000000000000002', '1.000000000000000001', '1', '2'],
+    ['1', '2', '3', `0.${'3'.repeat(36)}`, `0.${'6'.repeat(36)}`],
+  ])('quotes the USD range %s–%s at price %s as %s–%s', (low, high, price, expectedLow, expectedHigh) => {
+    const ranged = { ...position, rangeLow: exact(low), rangeHigh: exact(high) };
+    const priced = { ...detail, quotePriceUsd: exact(price) };
+    const made = addQuery(ranged, priced, '100', settings);
+    if (!('query' in made)) throw new Error(made.problem);
+    expect(made.query).toMatchObject({ range: 'custom', low: expectedLow, high: expectedHigh });
+    expect(addRequest(ranged, made.query)?.kind).toBe('add');
+  });
+
   it.each(nonExact)('rejects bounded adds with a $status range or price', (measurement) => {
     for (const edge of ['rangeLow', 'rangeHigh'] as const) {
       expect(addQuery({ ...position, [edge]: measurement }, detail, '100', settings)).toEqual({

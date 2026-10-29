@@ -5,7 +5,6 @@ import { divideRatios, formatRatio, multiplyRatios, parseRatio, subtractRatios }
 import { baseShareAt } from '@/features/positions';
 import { exactValue } from '@/lib/measured';
 import { type Preferences, speedOf } from '@/lib/preference-values';
-import { priceText } from './deposit.ts';
 import { quoteQuery } from './zap.ts';
 
 type OpenPosition = PositionList['positions'][number];
@@ -65,14 +64,16 @@ export const addQuery = (
           'toward-zero',
         ),
       ];
+  const priceInQuote = (usd: string) =>
+    formatRatio(divideRatios(parseRatio(usd), quoteUsd), 36, 'toward-zero').replace(/\.?0+$/, '');
   const query = quoteQuery({
     amounts: { base, quote },
     decimals: { base: position.pool.base.decimals, quote: position.pool.quote.decimals },
     fund: 'tokens',
     balance: settings.zapAutoBalance,
     grid,
-    low: full ? '' : priceText(Number(lowUsd ?? 0) / Number(quotePrice)),
-    high: full ? '' : priceText(Number(highUsd ?? 0) / Number(quotePrice)),
+    low: full ? '' : priceInQuote(lowUsd ?? ''),
+    high: full ? '' : priceInQuote(highUsd ?? ''),
     full,
     strategy: position.liquidity.strategy ?? 'spot',
     weights: null,
