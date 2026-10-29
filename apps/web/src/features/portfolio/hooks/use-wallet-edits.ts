@@ -17,8 +17,8 @@ export const useWalletEdits = () => {
   const auth = useAuth();
   const account = useAccountId();
   const client = useQueryClient();
-  // Keep provider wallets whose registration failed, separately for each account and family.
-  const pending = useRef(new Map<string, string>());
+  // Share provider creation, then keep its ID for registration retries, per account and family.
+  const pending = useRef(new Map<string, string | Promise<string>>());
   const refresh = useCallback(() => {
     if (account === null) return;
     void client.invalidateQueries({ queryKey: queryKeys.wallets(account) });
@@ -30,18 +30,28 @@ export const useWalletEdits = () => {
       if (auth.status !== 'signed-in') return null;
       const key = `${auth.account.id}/${family}`;
       try {
-        let privyWalletId = pending.current.get(key);
-        if (!privyWalletId) {
-          ({ privyWalletId } = await auth.createWallet(family));
-          pending.current.set(key, privyWalletId);
+        let provider = pending.current.get(key);
+        if (!provider) {
+          provider = auth.createWallet(family).then(
+            ({ privyWalletId }) => {
+              pending.current.set(key, privyWalletId);
+              return privyWalletId;
+            },
+            (cause) => {
+              pending.current.delete(key);
+              throw cause;
+            },
+          );
+          pending.current.set(key, provider);
         }
+        const privyWalletId = await provider;
         const wallet = await post(
           '/v1/me/wallets',
           { family, name, privyWalletId, origin: 'created' },
           accountWalletSchema,
           { idempotencyKey: `wallet-${privyWalletId}` },
         );
-        pending.current.delete(key);
+        if (pending.current.get(key) === privyWalletId) pending.current.delete(key);
         notices.actionConfirmed(`${wallet.name} created`);
         refresh();
         return wallet.id;
