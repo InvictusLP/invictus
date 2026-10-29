@@ -1,9 +1,9 @@
 // Every worker job kind, declared once: queue, payload, job id, attempts, backoff, concurrency, timeout and
 // dead-letter queue (etl.md §3.2, §7). The worker registers them; a test fails if a kind lacks a field.
 import { z } from 'zod';
-import { caip2, count, poolIdentitySchema, publicId, walletRef } from '../common.ts';
+import { caip2, count, publicId, walletRef } from '../common.ts';
 import { providerId } from './observations.ts';
-import { jobIdOf, poolDiscovered, poolKeyParts, tokenDiscovered } from './outbox.ts';
+import { jobIdOf, poolDiscovered, poolKeyParts, strictPoolIdentity, tokenDiscovered } from './outbox.ts';
 
 export type JobDefinition<P extends z.ZodType> = {
   queue: string;
@@ -57,7 +57,7 @@ export const enrich = /* @__PURE__ */ defineJob({
 });
 export const poolHistory = /* @__PURE__ */ defineJob({
   queue: 'pool-history',
-  payload: z.strictObject({ pool: poolIdentitySchema }),
+  payload: z.strictObject({ pool: strictPoolIdentity }),
   jobId: ({ pool }) => poolKeyParts(pool).join(':'),
   attempts: 3,
   backoff: exponential,

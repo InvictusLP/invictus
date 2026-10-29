@@ -75,6 +75,16 @@ describe('internal contracts are strict', () => {
     expect(outboxEvent.safeParse({ ...poolEvent, chain: 'eip155:1' }).success).toBe(false);
   });
 
+  it('refuses an extra key inside pool or pool.poolKey', () => {
+    expect(outboxEvent.safeParse({ ...poolEvent, pool: { ...pool, extra: 1 } }).success).toBe(false);
+    expect(
+      outboxEvent.safeParse({ ...poolEvent, pool: { ...pool, poolKey: { ...pool.poolKey, extra: 1 } } }).success,
+    ).toBe(false);
+    expect(
+      JOBS['pool-history'].payload.safeParse({ pool: { ...pool, poolKey: { ...pool.poolKey, extra: 1 } } }).success,
+    ).toBe(false);
+  });
+
   it('refuses an unknown event type or version', () => {
     expect(outboxEvent.safeParse({ type: 'pool.removed', v: 1 }).success).toBe(false);
     expect(outboxEvent.safeParse({ ...poolEvent, v: 2 }).success).toBe(false);

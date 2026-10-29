@@ -1,13 +1,38 @@
 // Outbox events: what the indexer commits beside its rows and the worker dispatches as jobs (etl.md §3.1). An event
 // carries keys, never state: the consumer reads the current state, so a late event cannot write old data.
 import { createHash } from 'node:crypto';
+import { createPoolIdentity } from '@invictus/core';
 import { z } from 'zod';
-import { caip2, count, poolIdentitySchema, walletRef } from '../common.ts';
+import { caip2, count, walletRef } from '../common.ts';
 
 const blockRef = /* @__PURE__ */ z.strictObject({
   number: count,
   hash: z.string().min(1).max(128),
 });
+/** A pool by its five parts, with no key beyond them at any depth; the public `poolIdentitySchema` is not strict. */
+export const strictPoolIdentity = /* @__PURE__ */ z
+  .strictObject({
+    chain: caip2,
+    protocol: z.string().min(1).max(32),
+    variant: z.string().min(1).max(32),
+    deployment: z.string().min(1).max(64),
+    poolKey: z.strictObject({
+      kind: z.enum(['address', 'id', 'account']),
+      value: z.string().min(1).max(96),
+    }),
+  })
+  .refine(
+    (input) => {
+      try {
+        createPoolIdentity(input as Parameters<typeof createPoolIdentity>[0]);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    { message: 'not a pool identity' },
+  );
+
 const tokenKey = /* @__PURE__ */ z.string().min(1).max(64);
 
 export const poolDiscovered = /* @__PURE__ */ z
@@ -15,7 +40,7 @@ export const poolDiscovered = /* @__PURE__ */ z
     type: z.literal('pool.discovered'),
     v: z.literal(1),
     chain: caip2,
-    pool: poolIdentitySchema,
+    pool: strictPoolIdentity,
     block: blockRef,
     tokens: z.tuple([tokenKey, tokenKey]),
   })
@@ -38,7 +63,7 @@ export const outboxEvent = /* @__PURE__ */ z.discriminatedUnion('type', [poolDis
 export type OutboxEvent = z.infer<typeof outboxEvent>;
 
 /** The natural key of a subject, as an ordered list: it does not depend on the order of an object's keys. */
-export const poolKeyParts = (pool: z.infer<typeof poolIdentitySchema>): string[] => [
+export const poolKeyParts = (pool: z.infer<typeof strictPoolIdentity>): string[] => [
   pool.chain,
   pool.protocol,
   pool.variant,
