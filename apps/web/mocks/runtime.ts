@@ -22,6 +22,7 @@ import {
   positionReplay,
 } from './handlers/portfolio.ts';
 import { positionList } from './handlers/positions.ts';
+import { exchangeRates } from './handlers/rates.ts';
 import { claimPage, createClaims, leaderboardPage, referredPage, rewards } from './handlers/rewards.ts';
 import { searchPools } from './handlers/search.ts';
 import { tokenList, tokenLookup } from './handlers/tokens.ts';
@@ -81,8 +82,17 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       return submitTransaction(signed[1], Number(signed[2]), init.body, scenario, at);
     if (method !== 'GET') return error(405, 'method_not_allowed', 'The method is not supported.');
     const token = /^\/v1\/tokens\/([^/]{1,64})\/([^/]{1,64})$/.exec(url.pathname);
-    if (token?.[1] && token[2])
-      return tokenLookup(market, scenario, decodeURIComponent(token[1]), decodeURIComponent(token[2]), seconds);
+    if (token?.[1] && token[2]) {
+      let chain: string;
+      let address: string;
+      try {
+        chain = decodeURIComponent(token[1]);
+        address = decodeURIComponent(token[2]);
+      } catch {
+        return error(400, 'bad_request', 'The token chain or address has invalid path encoding.');
+      }
+      return tokenLookup(market, scenario, chain, address, seconds);
+    }
     if (isPoolRoute(url.pathname)) return poolRequest(market, scenario, url.pathname, url.searchParams, seconds, epoch);
     const routes: Record<string, () => MockResponse> = {
       '/v1/pools': () => listPools(market, scenario, url.searchParams, Math.floor(at / 2) * 2),
@@ -91,6 +101,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       '/v1/tokens': () => tokenList(market, scenario, url.searchParams, seconds),
       '/v1/network': () => networkStatus(scenario, seconds),
       '/v1/announcements': () => announcements(scenario, seconds),
+      '/v1/rates': () => exchangeRates(scenario, seconds),
       '/v1/me/positions': () => positionList(positions(), scenario, seconds),
       '/v1/me/wallets': () => wallets.list(seconds),
       '/v1/me/rewards': () => rewards(scenario, seconds, handles.code(seconds), claims.claimed()),

@@ -937,6 +937,59 @@
         }
       }
     },
+    "/v1/rates": {
+      "get": {
+        "operationId": "getExchangeRates",
+        "tags": [
+          "Market"
+        ],
+        "summary": "What one US dollar is worth.",
+        "description": "Answers what one US dollar is worth in each display currency, as the API last read it from its source; a rate it could not read is unavailable.",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeRates"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (RFC 9110).",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}": {
       "get": {
         "operationId": "getPool",
@@ -11209,6 +11262,305 @@
           "asOf"
         ],
         "description": "Release notes and banners that apply now."
+      },
+      "ExchangeRates": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "string",
+            "const": "USD",
+            "description": "The currency every rate converts from."
+          },
+          "rates": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$",
+                  "description": "The currency, as an ISO 4217 code."
+                },
+                "perUsd": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "exact",
+                          "description": "Current and from a trusted read."
+                        },
+                        "value": {
+                          "allOf": [
+                            {
+                              "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+                            },
+                            {
+                              "pattern": "^(?!-)(?=.*[1-9])"
+                            }
+                          ],
+                          "$ref": "#/components/schemas/Decimal"
+                        },
+                        "observedAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "When the value was read, in Unix seconds.",
+                          "examples": [
+                            1793145600
+                          ]
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "value",
+                        "observedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "stale",
+                          "description": "Older than its freshness bound; shown with its age."
+                        },
+                        "value": {
+                          "allOf": [
+                            {
+                              "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+                            },
+                            {
+                              "pattern": "^(?!-)(?=.*[1-9])"
+                            }
+                          ],
+                          "$ref": "#/components/schemas/Decimal"
+                        },
+                        "observedAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "When the value was read, in Unix seconds.",
+                          "examples": [
+                            1793145600
+                          ]
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "value",
+                        "observedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "provisional",
+                          "description": "Resting on one source, not yet confirmed."
+                        },
+                        "value": {
+                          "allOf": [
+                            {
+                              "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+                            },
+                            {
+                              "pattern": "^(?!-)(?=.*[1-9])"
+                            }
+                          ],
+                          "$ref": "#/components/schemas/Decimal"
+                        },
+                        "observedAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "When the value was read, in Unix seconds.",
+                          "examples": [
+                            1793145600
+                          ]
+                        },
+                        "source": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40,
+                          "description": "The source the value rests on."
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "value",
+                        "observedAt",
+                        "source"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "disputed",
+                          "description": "Two sources disagree; both values are given."
+                        },
+                        "values": {
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "allOf": [
+                                    {
+                                      "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+                                    },
+                                    {
+                                      "pattern": "^(?!-)(?=.*[1-9])"
+                                    }
+                                  ],
+                                  "$ref": "#/components/schemas/Decimal"
+                                },
+                                "source": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 40,
+                                  "description": "The source the value rests on."
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "source"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "value": {
+                                  "allOf": [
+                                    {
+                                      "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+                                    },
+                                    {
+                                      "pattern": "^(?!-)(?=.*[1-9])"
+                                    }
+                                  ],
+                                  "$ref": "#/components/schemas/Decimal"
+                                },
+                                "source": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 40,
+                                  "description": "The source the value rests on."
+                                }
+                              },
+                              "required": [
+                                "value",
+                                "source"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "description": "The two values that disagree, each with its source."
+                        },
+                        "observedAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "When the value was read, in Unix seconds.",
+                          "examples": [
+                            1793145600
+                          ]
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "values",
+                        "observedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "unavailable",
+                          "description": "No value; never shown as zero."
+                        },
+                        "reason": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "Why there is no value; it is never zero."
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ],
+                  "description": "How much of the currency one US dollar buys; strictly positive."
+                }
+              },
+              "required": [
+                "currency",
+                "perUsd"
+              ]
+            }
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "url": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^(https:\\/\\/|\\/(?!\\/))",
+                    "description": "An https URL, or a path on the web app's own origin.",
+                    "format": "uri-reference"
+                  },
+                  "publishedOn": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "The day the source published these rates."
+                  }
+                },
+                "required": [
+                  "name",
+                  "url",
+                  "publishedOn"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the rates come from, named where they are shown; null when none was read."
+          }
+        },
+        "required": [
+          "base",
+          "rates",
+          "source"
+        ],
+        "description": "What one US dollar is worth in each display currency, from one source."
       },
       "PoolDetail": {
         "type": "object",
@@ -22849,7 +23201,7 @@
                   ]
                 },
                 "signingPayload": {
-                  "description": "Transaction data decoded and simulated for this review, covered by its hash. Required to sign; absent on older reviews. EVM binds to, data and value; chain and wallet are checked separately. Solana binds the full compiled message, including accounts, roles and instruction data; only its recent blockhash may change at confirm. Address lookup tables require resolved account verification.",
+                  "description": "Transaction data decoded and simulated for this review, covered by its hash. Required to sign; absent on older reviews. EVM binds to, data, value and the most it may pay; chain and wallet are checked separately. Solana binds the full compiled message, including accounts, roles and instruction data; only its recent blockhash may change at confirm. Address lookup tables require resolved account verification.",
                   "oneOf": [
                     {
                       "type": "object",
@@ -22869,6 +23221,10 @@
                           "description": "Bytes as lowercase hex with 0x."
                         },
                         "value": {
+                          "$ref": "#/components/schemas/Units"
+                        },
+                        "maxNetworkFee": {
+                          "description": "The most this step may pay the network, in base units of the native coin: gas times the fee per gas. The reviewed network fee is priced from it. Required to sign a transaction the server fills in; a wallet that sets its own gas shows its fee itself.",
                           "$ref": "#/components/schemas/Units"
                         }
                       },

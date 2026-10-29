@@ -19,6 +19,7 @@ import { Segmented } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
 import { formatUsdWhole } from '@/lib/format';
+import { logoSrc } from '@/lib/logos';
 import { hasValue, shownNumber } from '@/lib/measured';
 import type { Preferences } from '@/lib/preference-values';
 import { speedOf } from '@/lib/preference-values';
@@ -610,7 +611,7 @@ export function TradePanel({
                       <DropdownMenuRadioGroup value={coin} onValueChange={(next) => chooseCoin(next as ZapCoin)}>
                         {coins.map(([value, symbol]) => (
                           <DropdownMenuRadioItem key={value} value={value}>
-                            <Logo name={symbol} src={logoOf(symbol)} size={16} />
+                            <Logo name={symbol} src={logoSrc(logoOf(symbol))} size={16} />
                             <span className="flex-1">{symbol}</span>
                             <span className="num text-fg-dim text-meta">
                               {amountText(usable(symbol)?.amount ?? 0) || '0'}

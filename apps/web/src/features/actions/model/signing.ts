@@ -18,6 +18,18 @@ const addressOf = (wallet: string | null) => {
   return at < 0 ? null : wallet.slice(at + 1);
 };
 
+/**
+ * Whether a transaction the server filled in may pay more gas than the review priced: its gas at its highest fee per
+ * gas must be within the reviewed most, and the tip within that fee. No reviewed most cannot be checked: it fails.
+ */
+const feeProblem = (tx: Extract<ToSign, { format: 'evm-tx' }>['evmTx'], most: string | undefined): boolean => {
+  const perGas = tx.type === 2 ? tx.maxFeePerGas : tx.gasPrice;
+  if (most === undefined || perGas === undefined) return true;
+  if (tx.type === 2 && (tx.maxPriorityFeePerGas === undefined || BigInt(tx.maxPriorityFeePerGas) > BigInt(perGas)))
+    return true;
+  return BigInt(tx.gas) * BigInt(perGas) > BigInt(most);
+};
+
 /** Why one item may not be signed, or null. */
 const itemProblem = (item: ToSign, review: OperationReview, from: string, now: number): string | null => {
   const shown = review.transactions.find((transaction) => transaction.index === item.index);
@@ -40,6 +52,8 @@ const itemProblem = (item: ToSign, review: OperationReview, from: string, now: n
       payload.value !== tx.value
     )
       return mismatch;
+    if (item.format === 'evm-tx' && feeProblem(item.evmTx, payload.maxNetworkFee))
+      return `Step ${item.index + 1} may pay more network fee than the review showed`;
   }
   if (item.format === 'solana-tx') {
     if (!item.chain.startsWith('solana:')) return `Step ${item.index + 1} is on another chain`;

@@ -89,13 +89,15 @@ const registryToken = (tokens: readonly RegistryToken[], ref: string, market: re
   const listed = tokens.find((token) => token.address !== null && same(token.address, ref));
   if (listed) return listed;
   const native = tokens.find((token) => token.address === null);
-  for (const pool of market)
+  for (const pool of market) {
+    if (pool.identity.chain !== tokens[0]?.chain) continue;
     for (const token of [pool.base, pool.quote]) {
       if (token.address === null || !same(token.address, ref)) continue;
       const chain = FUNDS[pool.identity.chain];
       if (native && (token.symbol === chain?.native || chain?.wrapped.includes(token.symbol))) return native;
       return tokens.find((entry) => entry.symbol === token.symbol) ?? null;
     }
+  }
   return null;
 };
 
