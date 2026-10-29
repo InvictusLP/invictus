@@ -1,80 +1,138 @@
 # AGENTS.md
 
-Guidance for agents and people working in this repository; `CLAUDE.md` only imports this file. INVICTUS is a
+How to work in this repository, for people and agents. `CLAUDE.md` files only import their `AGENTS.md`. INVICTUS is a
 multichain terminal for liquidity providers: discover pools, analyze them and manage positions on seven chains.
 
-## Code is the specification
+The code, its contract (`packages/contracts`) and its tests are the specification. Read the nearest `AGENTS.md` before
+changing code under it: it narrows these rules for its folder and never loosens them.
 
-This repository holds code only. The code, its contract (`packages/contracts`, from the web's OpenAPI and zod) and its
-tests say what INVICTUS does. Design records, ADRs, requirements and research live in the private repositories
-[invictus-specs](https://github.com/frzxw/invictus-specs) and `invictus-research`; read them for the reason behind a
-choice, not as a gate. Where they disagree with code and tests, code and tests win, except for the rules below.
+## Rules that bind
 
-## Rules that are easy to break
+Changing one of these is the maintainers' decision, never a side effect of a change.
 
-These bind; changing one is the owner's decision.
+- **No invented values.** A value is exact, `stale`, `unavailable` (with a reason) or `disputed`, never a placeholder
+  zero. A measured zero is data; a missing figure is absent, not 0.
+- **Exact numbers.** Amounts are `bigint` with their decimals; prices and USD values are ratios with a named rounding
+  until stored. On the wire a token amount is its base units as an integer string beside its decimals; prices and
+  percents are decimal text. No binary floats for money, anywhere.
+- **No custody.** INVICTUS holds no user key and signs nothing without the user's confirmation; the one exception is
+  automation through a signer acting within a policy the user approved. Every transaction is decoded, validated and
+  simulated before it is offered for signing.
+- **Fail closed.** Where a check is not proven to pass, the action stops.
+- **One way out.** The browser calls only INVICTUS's own API, never an RPC endpoint or a third party. Every URL INVICTUS
+  does not control is fetched through the guarded fetch (scheme, resolved address, redirects, size, type, timeout).
+- **User data is kept.** Only the user's own erasure request removes personal data.
+- **The console is private.** It is reachable only on the private network; maintainers are not user accounts.
+- **Dependencies.** A new one is added only with the code that uses it, at least seven days after its release, with a
+  licence on the allowlist (`pnpm run check:licenses`). Verify that a suggested package name exists and is the
+  intended one before installing it.
 
-- Never invent a value: a value is exact, `stale`, `unavailable` or `disputed`, never a placeholder zero. Amounts are
-  `bigint` in code; token amounts on the wire are base-unit integer strings with their decimals (ADR-0024).
-- INVICTUS holds no user key and signs nothing without the user's confirmation (ADR-0026, ADR-0111); the one exception
-  is automation through a signer within the policy the user approved (ADR-0167). Every transaction is decoded,
-  validated and simulated first (ADR-0112).
-- Where a check is not proven, fail closed (ADR-0110, ADR-0113, ADR-0118).
-- The browser never calls an RPC endpoint or a third party (ADR-0123); any URL INVICTUS does not control goes through
-  the guarded fetch (ADR-0036).
-- User data is kept; only the user's erasure request removes personal data (ADR-0025, ADR-0080).
-- The console is reachable only on the tailnet, and maintainers are not user accounts (ADR-0173, ADR-0205).
-- Dependencies: add one only when its code is written, at least seven days old, license on the allowlist
-  (ADR-0012, ADR-0013); a package name suggested by a model is checked before it is installed (ADR-0015).
+## Architecture
+
+```text
+apps/      web · api · worker · indexer · telegram · console      (composition roots; an app never imports an app)
+packages/  contracts · ui                                         (shared by the browser and the server)
+           data · protocols · chains · providers · transactions · wallets · db
+           config · observability · core                          (foundations)
+```
+
+- `pnpm run boundaries` (`.dependency-cruiser.cjs`) holds the import graph; it is the authority, this map is a guide.
+  The web imports only `contracts`, `core` and `ui`; `core` imports nothing; a package never imports an app.
+- Each concern has one owner: chain access in `chains`, decoding and pool math in `protocols`, third-party answers in
+  `providers`, derivation (registry, prices, candles, windows) in `data`, persistence in `db`, wire shapes in
+  `contracts`, transaction safety in `transactions`. Reuse the owner's export; a second copy of a shape, a formula or
+  a normalisation is a defect.
+- **One writer.** Each table and each Redis key or channel pattern has exactly one writing process; others read. Where
+  two processes write parts of one record, each part carries its own revision and Postgres grants (per column or per
+  row) enforce the split. Redis users are per process with only their key patterns.
+- **Pure core.** Code in `data`, `protocols` and every handler takes time and I/O as parameters, so live work, backfill
+  and replay give the same rows from the same inputs.
+- **Settings, not constants.** Thresholds, intervals, cadences and budgets come from `system.settings` through
+  `config`, each with a default and a test.
+- A folder holds one responsibility; a file name never repeats its folder (`orient/pair.ts`). Chains and protocols are
+  one folder each, one file per protocol variant (`uniswap/v3.ts`). Adding a chain, protocol or provider touches its
+  own folder and its registration, nothing unrelated.
+
+## Data, I/O and reliability
+
+- **Untrusted input** (chain data, provider answers, token metadata, request bodies) is parsed once at the boundary by
+  a strict zod schema with bounds; text is stored and shown as text.
+- **Identities** are structural: CAIP-2 chains, chain-qualified tokens and accounts, the five-part pool identity, the
+  pool-qualified position. A native asset has its own reference, never a zero address. Market cap is never FDV, and
+  one pool's figure never stands in for another's.
+- **I/O is expensive.** Batch reads (Multicall, `IN` lists, one query per page), coalesce identical requests, cache only
+  with a revision and a TTL, and bound every concurrency, queue, buffer and response size. No N+1 query or call.
+- **Idempotent.** Every insert and job is keyed so a retry, a redelivery or a replay writes the same rows; a write that
+  races another carries a revision and loses when older. Retries are finite, with backoff; nothing is swallowed.
+- **Algorithms** state their input size and cost; the simplest one meeting the bound wins, and it ships with a
+  property test against a naive oracle.
+- **Secrets** come from the environment (files in production), are named by id, and never reach a log, a metric label,
+  an error message or a URL that is logged.
+
+## Database
+
+`packages/db/AGENTS.md` holds the schema rules. In short: a migration goes up, down and up again; it never locks a busy
+table; every index serves a named read path; every foreign key is indexed; constraints encode the business rule; app
+roles own nothing and get only the grants their writes need.
+
+## Environments
+
+`compose.yaml` runs Postgres with TimescaleDB, the queue Redis (`noeviction`, AOF) and the cache Redis (bounded, LRU).
+
+- **Local:** `docker compose up -d --wait`; Postgres on `127.0.0.1:5442`, Redis on `6389` (queue) and `6390` (cache),
+  no passwords.
+- **Production:** `COMPOSE_FILE=compose.yaml:compose.production.yaml`; secrets as files in `.secrets/`; no port is
+  published but the edge proxy's.
+- `INVICTUS_ENV` (`local`, `staging`, `production`) names the environment and prefixes every Redis key; `NODE_ENV`
+  never tells environments apart. Environments share no database, Redis, key or wallet-vendor app.
 
 ## Commands
 
 ```sh
-pnpm install                     # also installs the git hooks (lefthook)
+pnpm install                     # also installs the git hooks
 pnpm lint                        # Biome
 pnpm format                      # Biome, applying fixes
 pnpm check-types                 # TypeScript, per workspace
+pnpm test                        # Vitest; database tests need TEST_DATABASE_URL
 pnpm build
 pnpm run lint:md                 # markdownlint
 pnpm run boundaries              # dependency-cruiser
 pnpm exec knip                   # unused files, exports, dependencies
 pnpm run check:licenses
 pnpm run check:audit-ignores
-pnpm run check:openapi            # packages/contracts/openapi.json matches the registry
-pnpm run check:lint-rules         # the security lint plugins (biome-plugins/) still catch their fixture
+pnpm run check:openapi           # packages/contracts/openapi.json matches the registry
+pnpm run check:lint-rules        # the security lint plugins still catch their fixture
 ```
 
-Tests run on Vitest (ADR-0016): `pnpm test` at the root, or `pnpm --filter <package> test`.
-
-## Repository map
-
-`apps/` holds web, api, worker, indexer, telegram and console; `packages/` the layered packages (ADR-0174). A package
-or app is created when its first code is written, with a short `AGENTS.md` (what it is, its commands, rules that apply
-only there) and a `CLAUDE.md` that holds only `@AGENTS.md`. Read the nearest `AGENTS.md` before changing code under it.
+Iterate on the narrowest check (`pnpm --filter <package> test`), then run the full set below before a pull request.
+Turborepo follows its installed version: read `node_modules/turbo/docs` before changing `turbo.json`.
 
 ## Making a change
 
-- Branch from `main`; `main` takes squash-merged pull requests that pass CI (ADR-0023).
-- Commits: `type(scope): outcome`, the scope an app or package, `deps` or `ci`, or none (ADR-0017).
-- Keep a pull request near 400 changed lines (ADR-0018). Anything that moves money, signs or authenticates waits for
-  the owner's approval (ADR-0171).
-- Report what was run, with its output; say what was not verified.
+1. Find the owner of the concept and read its code, exports and tests; reuse or extend it before adding anything.
+2. Write the test of the behaviour first where it is practical: a unit test beside its source (`pair.ts`,
+   `pair.test.ts`), an integration test in its package's `test/`. Deterministic tests never call a live provider.
+3. Make the smallest change that meets the task; no speculative abstraction, wrapper or option.
+4. Done when all of these pass, with their output in the pull request:
+
+   ```sh
+   pnpm lint && pnpm check-types && pnpm test && pnpm run boundaries && pnpm exec knip && pnpm run lint:md
+   ```
+
+- Branch from `main`; `main` takes squash-merged pull requests that pass CI and review.
+- Commits and pull request titles: `type(scope): outcome`; the scope is an app or package name, `deps` or `ci`, or
+  none.
+- A pull request stays near 400 changed lines, closes its issue and follows `.github/pull_request_template.md`. One
+  that moves money, signs or authenticates opens as a draft with its plan and waits for approval.
+- Every review comment is fixed or answered with a reason before merge. History on a shared branch is never
+  rewritten; a false secret-scan finding goes in `.gitleaksignore` by fingerprint.
+- Report what was run with its output, and what was not verified.
+- A new app or package gets its `AGENTS.md` (what it is, its commands, its own rules) and a `CLAUDE.md` holding only
+  `@AGENTS.md`. A planned one already has its folder with these two files; `package.json` and code arrive with its
+  first task.
 
 ## Lessons learned
 
-Rules added after an incident or a check that failed twice for the same reason, each with its source.
+Rules added after an incident or a check that failed twice for the same reason, each with what happened.
 
 - None yet.
-
-<!-- markdownlint-disable MD013 MD025 -->
-<!-- BEGIN:turborepo-agent-rules -->
-
-# This is NOT the Turborepo you know
-
-Turborepo configuration, task behavior, and CLI commands can vary between installed versions and may differ from your training data. Resolve the `turbo` package from this file's directory or relevant workspace; in monorepos, it may not be visible from the repository root. For example, run `node -p "require.resolve('turbo/package.json')"` from a workspace that depends on `turbo`.
-
-Read `docs/README.md` inside that installed package first, then read the relevant pages from its `docs/` directory before changing Turborepo configuration or commands. Heed deprecation notices. These bundled docs match the installed package version and are available without network access.
-
-This block is written and re-added by `turbo` before repository-scoped commands when an AI agent is detected. In the Turborepo source repository, its template is defined in `crates/turborepo-cli/src/cli/agent_guidance.rs`. Removing the managed block while updates are enabled means a later qualifying invocation will add it again. Set `"agentGuidance": false` in the root `turbo.json` or `turbo.jsonc` to opt out; this does not remove an existing block. Keep the block committed with your work to avoid an uncommitted change on the next agent invocation.
-<!-- END:turborepo-agent-rules -->
-<!-- markdownlint-enable MD013 MD025 -->

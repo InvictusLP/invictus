@@ -1,9 +1,8 @@
 # db
 
-`@invictus/db`: the INVICTUS database as code. One Postgres 18 with TimescaleDB (ADR-0047), its cluster roles, and the
-Kysely migrations that build every schema, table, grant and row-level security policy (ADR-0048). The design behind it
-is `invictus-specs/docs/design/data-model.md` with the e2e review's delta of 2026-10-26; where they disagree with the
-migrations and tests here, the migrations and tests win.
+`@invictus/db`: the INVICTUS database as code. One Postgres 18 with TimescaleDB, its cluster roles, and the
+Kysely migrations that build every schema, table, grant and row-level security policy. The migrations and their tests
+are the data model.
 
 ## Files
 
@@ -31,12 +30,13 @@ docker compose down -v                             # removes the container and i
 ## Rules here
 
 - A migration is never edited once a deployed database has run it: a change is then a new migration. Until the first
-  deployment no database keeps these migrations, so one on main is still edited in place (owner, 2026-10-28). Every
-  migration has a working `down`, and the test runs up, down to empty and up again (ADR-0067).
-- Never lock a busy table (ADR-0055): add a column without a volatile default, build an index `CONCURRENTLY` in a
+  production deployment, one on main is still edited in place. Every migration has a working `down`, and the test
+  runs up, down to empty and up again.
+- Never lock a busy table: add a column without a volatile default, build an index `CONCURRENTLY` in a
   migration of its own, add a constraint `NOT VALID` and validate it in a later one.
 - Hypertables only gain columns: a type change goes through a new column. No foreign key points at a hypertable.
-- Every object is owned by `migrator` (`asMigrator`); app roles own nothing and get only what `0016_grants` names.
+- Every object is owned by `migrator` (`asMigrator`); app roles own nothing and get only the grants
+  their writes need.
 - Every table with `principal_id` has row-level security enabled and forced, with its policies; a child references
   its parent by `(parent_id, principal_id)`. No foreign key cascades; append-only tables carry the `append_only`
   trigger. The tests check all of this from the catalog, so a new table that breaks a rule fails CI.
@@ -47,8 +47,15 @@ docker compose down -v                             # removes the container and i
   table listed in the test.
 - A value the contract also carries is spelled as the contract spells it (`speed-up`, `spl-delegate`); a value only
   the database knows is snake_case.
-- A closed set is a check, not an enum; a missing figure is NULL, never a placeholder zero (ADR-0024). A seed carries
-  only a decided value.
+- A closed set is a check, not an enum; a missing figure is NULL, never a placeholder zero. A seed carries only a
+  decided value.
+- Every index names the read path it serves in a comment; an index nothing reads is dropped. Prefer one composite
+  index matching the query's equality-then-range order over several single-column ones.
+- One writer per table: a role gets INSERT, UPDATE or DELETE only on what it owns. Where two roles write one table,
+  column-level grants or row-level policies split it, and a test checks the grants against the table
+  of writers.
+- A trigger or function enforces only an invariant the application cannot (append-only, revision order); business
+  logic stays in code.
 
 ## Lessons learned
 

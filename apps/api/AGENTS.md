@@ -1,0 +1,32 @@
+# api
+
+`@invictus/api`: serves every contract operation over HTTP and the live WebSocket, resolves callers and sessions,
+records the user's own writes, and plans and simulates operations for review. It reads and it opens doors; it does
+not compute market data or move money.
+
+Planned: this folder holds only its guidance until its first task adds `package.json` and code.
+
+## Commands
+
+```sh
+pnpm --filter @invictus/api check-types
+pnpm --filter @invictus/api test
+```
+
+## Rules here
+
+- One handler per `operationId`, bound through a typed, exhaustive map of the registry; auth, callers and idempotency
+  come from the registry entry, never from the handler.
+- Two listeners from one route table: the public one behind the edge proxy, and an internal one on the private
+  network for service callers (the Telegram app). A service credential is accepted only on the internal listener.
+- Callers are `anon`, `session`, `service` or `key`. Row-level security is forced; another principal's id answers 404.
+- Work for other processes is asked only through an outbox row written in the same transaction as its cause, or a
+  bounded Redis mark. A GET writes no outbox row. The queue client is never imported (enforced by boundaries).
+- Session, rate limit and touch resolve in one Redis call; Postgres answers a miss.
+- The api writes no `market`, `asset` or `network` table (bar its own RPC usage counts), calls no third party per
+  request, never signs or broadcasts, and never imports the signing entry of `wallets`.
+- A review is bound by its hash, expires, and a step-up is single-use.
+
+## Lessons learned
+
+- None yet.
