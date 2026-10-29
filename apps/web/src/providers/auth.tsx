@@ -72,6 +72,13 @@ export type AuthState =
        * review the user confirmed (`planProblem`); the key never leaves the vendor.
        */
       sign: (item: ToSign) => Promise<Signed>;
+      /**
+       * Signs a step-up challenge with the embedded wallet at `address`, in the wallet vendor's own prompt: an EVM
+       * signature in hex, a Solana one in base58. Only after `challengeProblem` found it to be INVICTUS's own.
+       */
+      signChallenge: (address: string, text: string) => Promise<string>;
+      /** Opens the wallet vendor's own export of the key of the embedded wallet at `address`; the key never reaches the terminal. */
+      exportKey: (address: string, family: 'evm' | 'solana') => Promise<void>;
       demo: boolean;
     };
 
@@ -82,6 +89,14 @@ const AuthContext = createContext<AuthState>({ status: 'loading' });
 
 /** The demo account signs nothing: the mock API takes a sample for each step, and sends nothing anywhere. */
 const signDemo = async (item: ToSign): Promise<Signed> => ({ bytes: `demo-signed-${item.index}` });
+
+/** The demo account signs a challenge with a sample signature; the mock API takes it. */
+const signDemoChallenge = async (address: string) => `demo-signature-${address.slice(-6)}`;
+
+/** The demo account's wallets have no key: there is nothing to export. */
+const exportDemoKey = async () => {
+  throw new Error('The demo account has no key to export.');
+};
 
 /** The demo account's wallets are the mock API's: a made wallet is only an id the mock registers. */
 let demoWallets = 0;
@@ -222,6 +237,8 @@ export function AuthProvider({ children, demoAvailable = false }: { children: Re
         signOut: signOutDemo,
         createWallet: createDemoWallet,
         sign: signDemo,
+        signChallenge: signDemoChallenge,
+        exportKey: exportDemoKey,
         demo: true,
       };
     if (vendorEnabled && vendor.status === 'loading') return { status: 'loading' };
