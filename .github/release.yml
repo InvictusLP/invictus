@@ -1,0 +1,24 @@
+# Generated release notes: merged PRs grouped by their labels (roadmap and release strategy: issue #21).
+changelog:
+  exclude:
+    labels: [dependencies]
+    authors: [dependabot]
+  categories:
+    - title: Security
+      labels: [security]
+    - title: Features
+      labels: [feature]
+    - title: Fixes
+      labels: [bug]
+    - title: Debt paid
+      labels: [debt]
+    - title: Web, Telegram and console
+      labels: ['app:web', 'app:telegram', 'app:console']
+    - title: API, worker, indexer and data
+      labels: ['app:api', 'app:worker', 'app:indexer', 'pkg:data', 'pkg:chains', 'pkg:protocols', 'pkg:providers', 'pkg:transactions']
+    - title: Contract and database
+      labels: ['pkg:contracts', 'pkg:db', 'pkg:core']
+    - title: Infrastructure, observability and CI
+      labels: ['area:infra', 'area:ci', 'pkg:observability', 'pkg:config']
+    - title: Other changes
+      labels: ['*']
