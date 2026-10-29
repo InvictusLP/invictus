@@ -27,6 +27,10 @@ export const candleRow = /* @__PURE__ */ z
   .refine((row) => row.usd_coverage !== 'none' || (row.token0_usd === null && row.token1_usd === null), {
     message: 'a bucket without USD coverage carries no USD value',
     path: ['usd_coverage'],
+  })
+  .refine((row) => row.usd_coverage !== 'complete' || (row.token0_usd !== null && row.token1_usd !== null), {
+    message: 'a bucket with complete USD coverage carries both USD values',
+    path: ['usd_coverage'],
   });
 export type CandleRow = z.infer<typeof candleRow>;
 

@@ -61,7 +61,7 @@ const samples: [string, z.ZodType, unknown][] = [
   ['usage', providerUsage, { provider: 'mobula', day: '2026-10-30', spent: 5 }],
   ['budget', providerBudget, { provider: 'mobula', monthCap: 10_000, dailyShare: 300 }],
   ['pool topic', poolTopicPayload, { writer: 'event', rev: 1, fields: { tick: '5' } }],
-  ['token price topic', tokenPriceTopicPayload, { rev: 1, price: '1.5', state: 'exact', asOf: 1 }],
+  ['token price topic', tokenPriceTopicPayload, { rev: 1, price: { status: 'exact', value: '1.5', observedAt: 1 } }],
   ['observation', observation(watermark), { unavailable: 'no answer' }],
 ];
 
@@ -69,6 +69,10 @@ describe('internal contracts are strict', () => {
   it.each(samples)('%s parses and refuses an unknown key', (_name, schema, sample) => {
     expect(schema.safeParse(sample).success).toBe(true);
     expect(schema.safeParse({ ...(sample as object), extra: 1 }).success).toBe(false);
+  });
+
+  it('refuses a pool event whose chain differs from the pool chain', () => {
+    expect(outboxEvent.safeParse({ ...poolEvent, chain: 'eip155:1' }).success).toBe(false);
   });
 
   it('refuses an unknown event type or version', () => {
@@ -135,6 +139,10 @@ describe('candles', () => {
     );
   });
 
+  it('refuses complete USD coverage with a missing side', () => {
+    expect(candleRow.safeParse({ ...candle, token1_usd: null }).success).toBe(false);
+  });
+
   it('refuses an empty coverage range', () => {
     expect(coverageRange.safeParse({ interval: '1m', from: 60, to: 60, basis: 'swap' }).success).toBe(false);
   });
@@ -153,6 +161,11 @@ describe('due queue and keys', () => {
     expect(attentionKey('local', 'hot', 'eip155:1')).toBe('local:att:hot:eip155:1');
     expect(budgetKey('production', 'mobula', '2026-10-30')).toBe('production:budget:mobula:2026-10-30');
     expect(topicChannel('local', 'pool/x')).toBe('local:t:pool/x');
+  });
+
+  it('refuses a day that is not on the calendar', () => {
+    expect(providerUsage.safeParse({ provider: 'mobula', day: '2026-02-30', spent: 1 }).success).toBe(false);
+    expect(providerUsage.safeParse({ provider: 'mobula', day: '2028-02-29', spent: 1 }).success).toBe(true);
   });
 
   it('refuses a budget daily share over the month cap', () => {

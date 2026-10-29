@@ -10,14 +10,16 @@ const blockRef = /* @__PURE__ */ z.strictObject({
 });
 const tokenKey = /* @__PURE__ */ z.string().min(1).max(64);
 
-export const poolDiscovered = /* @__PURE__ */ z.strictObject({
-  type: z.literal('pool.discovered'),
-  v: z.literal(1),
-  chain: caip2,
-  pool: poolIdentitySchema,
-  block: blockRef,
-  tokens: z.tuple([tokenKey, tokenKey]),
-});
+export const poolDiscovered = /* @__PURE__ */ z
+  .strictObject({
+    type: z.literal('pool.discovered'),
+    v: z.literal(1),
+    chain: caip2,
+    pool: poolIdentitySchema,
+    block: blockRef,
+    tokens: z.tuple([tokenKey, tokenKey]),
+  })
+  .refine((event) => event.chain === event.pool.chain, { message: 'the pool is on another chain', path: ['pool'] });
 export const tokenDiscovered = /* @__PURE__ */ z.strictObject({
   type: z.literal('token.discovered'),
   v: z.literal(1),

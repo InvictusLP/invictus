@@ -1,7 +1,7 @@
 // Redis keys and pub/sub channels, each prefixed by the environment (etl.md §3.3). The env is a parameter: contracts
 // never read the process environment. Writes go through Lua that drops a write with a lower revision.
 import { z } from 'zod';
-import { count, decimal, VALUE_STATES } from '../common.ts';
+import { count, decimal, measured } from '../common.ts';
 import type { ProviderId } from './observations.ts';
 
 export const INVICTUS_ENVS = ['local', 'staging', 'production'] as const;
@@ -40,7 +40,5 @@ export type PoolTopicPayload = z.infer<typeof poolTopicPayload>;
 
 export const tokenPriceTopicPayload = /* @__PURE__ */ z.strictObject({
   rev: count,
-  price: decimal,
-  state: z.enum(VALUE_STATES),
-  asOf: count,
+  price: measured(decimal),
 });
