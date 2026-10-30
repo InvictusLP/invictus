@@ -92,7 +92,7 @@ export function WorkstationPaneToggle({
   collapseToward?: 'left' | 'right' | 'up' | 'down';
   placement?: string;
   onToggle?: () => void;
-  /** What a minimized pane shows in place of the arrow that brings it back: its own mark (owner, 2026-10-23). */
+  /** What a minimized pane shows in place of the arrow that brings it back: its own mark. */
   icon?: LucideIcon;
 }) {
   const horizontal = collapseToward === 'left' || collapseToward === 'right';

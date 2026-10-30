@@ -140,14 +140,14 @@ const POOL_TABS = ['overview', 'token', 'metrics'] as const;
 type Tab = (typeof POOL_TABS)[number];
 
 /**
- * The left card of the workstation (D59; the three tabs of the `rebuild` branch, owner 2026-10-15): which pool this
+ * The left card of the workstation (D59; the three tabs of the `rebuild` branch): which pool this
  * is and its price as it moves, then Overview (the pool, its liquidity, volume and yield), Token (the base token and
  * how each window traded) and Metrics (active liquidity, providers, fee). Every figure is in the state it arrived in;
  * a missing one is a dash with its reason, and a tab whose figures failed says so with a retry.
  */
 export function PoolPanel({ identity, detail, live, status, onReconnect }: PoolPanelProps) {
   const [tab, setTab] = useLastTab<Tab>('pool-info', POOL_TABS, 'overview');
-  // The other pools of the token open in place of the tabs, as wide as the card above them (owner, 2026-10-23).
+  // The other pools of the token open in place of the tabs, as wide as the card above them.
   const [others, setOthers] = useState(false);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -233,7 +233,7 @@ function SiblingList({ detail, onClose }: { detail: PoolDetail; onClose: () => v
 
 /**
  * The pool identity and live state, shared by the desktop card and the mobile page header. The card is one control
- * (owner, 2026-10-23): pressed anywhere but its own buttons, it opens the other pools of the base token on this chain,
+ *: pressed anywhere but its own buttons, it opens the other pools of the base token on this chain,
  * in place of the tabs under it on the desktop (`onExpand`), or as a menu as wide as the card on a phone.
  */
 export function PoolHeader({
@@ -285,7 +285,7 @@ export function PoolHeader({
             hook={pool.hook?.address ?? null}
           />
         </div>
-        {/* The stream's state, then the way to the other pools at the corner (owner, 2026-10-23). */}
+        {/* The stream's state, then the way to the other pools at the corner. */}
         <div className="absolute top-0 right-0 flex h-5 items-center gap-2">
           <span className="relative z-20">
             <LiveBadge status={status} onReconnect={onReconnect} />
@@ -358,7 +358,7 @@ function OptionFigure({ label, value }: { label: string; value: string | null })
 }
 
 /**
- * One pool of the base token in the menu of the header, drawn as the header's own card (owner, 2026-10-23): the pair
+ * One pool of the base token in the menu of the header, drawn as the header's own card: the pair
  * with its protocol, fee and tick spacing or bin step, the price and the day's change, then the figures the Discover
  * list leads with. The pool open now is marked and is not a link.
  */
@@ -539,7 +539,7 @@ function Overview({ detail, live, status }: Pick<PoolPanelProps, 'detail' | 'liv
 }
 
 /**
- * The terminals the pool can be opened in, at the foot of Overview (owner, 2026-10-23): each its logo and name, the
+ * The terminals the pool can be opened in, at the foot of Overview: each its logo and name, the
  * same six on every pool. A site that does not serve the pool's chain stays in its place, dimmed, and says so.
  */
 function QuickLinks({ links, pair, chain }: { links: ReturnType<typeof quickLinksOf>; pair: string; chain: string }) {

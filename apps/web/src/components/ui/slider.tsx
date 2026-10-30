@@ -18,7 +18,7 @@ type RangeSliderProps = {
 
 /**
  * A range on a line, with a handle at each end (DESIGN.md 7, Range slider). The part between the handles is green, as
- * the chosen segment of a selector is (owner, 2026-10-23), and white read-only, as in the settings; nothing about it
+ * the chosen segment of a selector is, and white read-only, as in the settings; nothing about it
  * is red. A thin mark stands at the middle of the line, the point the range is measured from. The
  * handles cannot cross, and each moves by `step` with the pointer or the arrow keys. Read-only, it is a picture of a
  * range: the same line, with marks for handles.

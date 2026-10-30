@@ -2,8 +2,8 @@ import type { Kysely } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
-// Pairs with their locked orientation (ADR-0104), pools of every family, incentives, state, depth, risks, and the read
-// models of the list: cards, windows and directory counts (ADR-0101, ADR-0103).
+// Pairs with their locked orientation, pools of every family, incentives, state, depth, risks, and the read
+// models of the list: cards, windows and directory counts.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
@@ -52,7 +52,7 @@ CREATE INDEX ON market.orientation_changes (pair_id);
 CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON market.orientation_changes
   FOR EACH ROW EXECUTE FUNCTION types.reject_change();
 
-CREATE TABLE market.pools (                                     -- indexer, from creation events (ADR-0101)
+CREATE TABLE market.pools (                                     -- indexer, from creation events
   pool_id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   chain_no        smallint NOT NULL,
   variant_id      smallint NOT NULL,
@@ -203,7 +203,7 @@ CREATE TABLE market.pool_cards (                                -- worker; the r
   liquidity         text NOT NULL CHECK (liquidity IN ('active', 'none')),
   trading_starts_at timestamptz,                              -- a pool not yet open is never offered for deposit
   gaps              types.doc NOT NULL DEFAULT '{}',          -- field: reason, for every NULL figure
-  sources           types.doc NOT NULL DEFAULT '{}',          -- field: method, provider, exclusion set (ADR-0177)
+  sources           types.doc NOT NULL DEFAULT '{}',          -- field: method, provider, exclusion set
   as_of             timestamptz NOT NULL
 );
 CREATE INDEX ON market.pool_cards (chain_no, tvl_usd DESC NULLS LAST, pool_id);
@@ -230,7 +230,7 @@ CREATE TABLE market.pool_windows (                              -- worker; one r
   swaps            integer,
   buys             integer,
   net_flow_usd     numeric,
-  traders_low      integer,                                   -- distinct traders are a range (ADR-0103)
+  traders_low      integer,                                   -- distinct traders are a range
   traders_high     integer,
   volatility_pct   numeric,                                   -- spread of the price over the window (FR-026)
   active_tvl_usd   numeric,                                   -- liquidity within 2% of the price

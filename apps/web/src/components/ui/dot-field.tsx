@@ -8,7 +8,7 @@ const PATTERN = { halftone: 'halftone', 'dot-grid': 'dot-grid', kpi: 'dot-kpi' }
 
 /**
  * A decoration of dots (`halftone`, `dot-grid`, `dot-kpi`) that lights up around the pointer while the pointer is
- * over the region that holds it, as the dots of the landing site do (owner, 2026-10-15). It is drawn by the `dots-lit`
+ * over the region that holds it, as the dots of the landing site do. It is drawn by the `dots-lit`
  * utility; this only tells it where the pointer is. It listens on its parent, since the field itself takes no pointer. A screen
  * that cannot hover never lights it.
  */

@@ -12,7 +12,7 @@ const SettingsDialog = dynamic(() => import('./settings-dialog').then((module) =
 
 /**
  * The settings that are changed often, opened in place from the top bar: the two slippages, the speed and the ready
- * price ranges (owner, 2026-10-23: tidy), one line each with the name at the left and the control at the right. The
+ * price ranges (tidy), one line each with the name at the left and the control at the right. The
  * hints, the range's edges and everything else are in "All settings", the dialog that holds every setting.
  */
 export function QuickSettings() {

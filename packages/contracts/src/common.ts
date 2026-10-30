@@ -12,7 +12,7 @@ export const decimal = /* @__PURE__ */ z
 
 /**
  * A token amount in base units: a nonnegative integer string that fits a uint256, read beside the token's
- * `decimals` (ADR-0024, owner decision D-1). `1.5` USDC travels as `1500000`.
+ * `decimals` (D-1). `1.5` USDC travels as `1500000`.
  */
 export const units = /* @__PURE__ */ z
   .string()
@@ -74,7 +74,7 @@ export const webUrl = /* @__PURE__ */ z
 /**
  * A logo on INVICTUS's own CDN, by the SHA-256 of its bytes. The API fetches a token's logo through the guarded fetch,
  * re-encodes it as a raster (never SVG) and stores it under this id; the web builds the address from its CDN origin,
- * so the browser never loads a logo from an address a token chose (ADR-0123, ADR-0036).
+ * so the browser never loads a logo from an address a token chose.
  */
 export const logoId = /* @__PURE__ */ z
   .string()
@@ -107,7 +107,7 @@ const observedAt = /* @__PURE__ */ unixSeconds.meta({ description: 'When the val
 const source = /* @__PURE__ */ z.string().min(1).max(40).meta({ description: 'The source the value rests on.' });
 
 /**
- * A value with the state it was delivered in (ADR-0024, ADR-0185). `exact` and `stale` carry the value; `provisional`
+ * A value with the state it was delivered in. `exact` and `stale` carry the value; `provisional`
  * carries it with the one source it rests on; `disputed` carries both values that disagree, each with its source;
  * `unavailable` carries a reason and no value at all, so it can never be read as zero. Every branch is closed: a
  * field outside it is refused.
@@ -237,7 +237,7 @@ export const subjectSchema = /* @__PURE__ */ z
   })
   .meta({ description: 'What an operation, an alert or a notification is about.' });
 
-/** `auto` is the default of the token's category (ADR-0189); a number is the user's own, never widened. */
+/** `auto` is the default of the token's category; a number is the user's own, never widened. */
 export const slippage = /* @__PURE__ */ z.union([z.literal('auto'), decimal]).meta({
   description: "Slippage in percent, or `auto` for the default of the token's category; never widened by the API.",
 });

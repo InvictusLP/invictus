@@ -1,5 +1,5 @@
-// The route of a mock swap and the sources it was compared with (owner, 2026-10-23: the route is shown, with its fee
-// scheme). The sources are those Invictus plans to ask (`invictus-research/2026-10-swap-ranking`); their own fees are
+// The route of a mock swap and the sources it was compared with (the route is shown, with its fee
+// scheme). The sources are those Invictus plans to ask; their own fees are
 // those measured in `2026-10-swap-fee-sampling`: 0x 0.15%, LI.FI 0.25%, Relay about 0.145%, the others none. The
 // fee-free ones won almost every comparison there (KyberSwap on EVM, Jupiter on Solana), and the second best was
 // 0.09–0.16% worse: the mock keeps those shapes. Pure: the same pool, legs and amount give the same route.

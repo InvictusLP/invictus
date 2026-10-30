@@ -22,14 +22,14 @@ const KIND: Record<AlertKind, { Icon: LucideIcon; tone: string }> = {
 /**
  * The bell of the top bar and its panel (DESIGN.md 7, Inbox): every alert the inbox kept, newest first, each with
  * the icon of its kind in its colour, what happened, and how long ago. An unread one has a small green dot, green
- * for new (owner, 2026-10-14); the bell shows how many are unread on a crimson chip (owner, the same day), with no
+ * for new; the bell shows how many are unread on a crimson chip, with no
  * animation. Clicking an alert opens its page and marks it
  * read; "Mark all read" marks the rest.
  */
 export function InboxMenu() {
   const alerts = useInbox();
   const [open, setOpen] = useState(false);
-  // A dropdown on every screen (owner, 2026-10-24: no sheet on a phone); there its rows are a touch target's height.
+  // A dropdown on every screen (no sheet on a phone); there its rows are a touch target's height.
   const wide = useMediaQuery('(width >= 1024px)');
   const unread = alerts.filter((alert) => !alert.read).length;
   const bell = (

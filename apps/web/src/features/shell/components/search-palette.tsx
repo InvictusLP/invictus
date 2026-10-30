@@ -194,10 +194,10 @@ function RowZap({
 
 /**
  * Search (DESIGN.md 7, Search): a field with a button that pastes, and under it at most ten pools as rows of the pool
- * list, each with the zap of the list. With nothing typed it opens with the ten pools viewed last (owner,
- * 2026-10-15), or, before any was viewed, the largest pools. The API does the finding; the list is not filtered
- * again here. Every state is a real one: a search that is running, one that found nothing and one that failed each
- * say so. Its code is loaded when it is first opened, not with every page.
+ * list, each with the zap of the list. With nothing typed it opens with the ten pools viewed last, or, before any was
+ * viewed, the largest pools. The API does the finding; the list is not filtered again here. Every state is a real one:
+ * a search that is running, one that found nothing and one that failed each say so. Its code is loaded when it is first
+ * opened, not with every page.
  */
 export default function SearchPalette({ open, onOpenChange, onGo }: SearchPaletteProps) {
   const [text, setText] = useState('');
@@ -386,7 +386,7 @@ export default function SearchPalette({ open, onOpenChange, onGo }: SearchPalett
         )}
       </CommandList>
       <footer className="flex h-10 shrink-0 items-center justify-end gap-4 border-line border-t px-4 text-fg-soft text-meta md:justify-between">
-        {/* The keys mean nothing on a touch screen, where the panel is closed by its own button (owner, 2026-10-23). */}
+        {/* The keys mean nothing on a touch screen, where the panel is closed by its own button. */}
         <span className="hidden items-center gap-3 md:flex">
           <span className="flex items-center gap-1.5">
             <Kbd>↑</Kbd>

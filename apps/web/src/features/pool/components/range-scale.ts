@@ -3,7 +3,7 @@ import type { NativeIndicator, NativeIndicatorContext, NativeIndicatorDescriptor
 /** The type of the chart's native indicator that keeps the prices of the range being chosen in view. */
 export const RANGE_SCALE = 'invictus-range-scale';
 /** The prices it holds: the two edges of the range being chosen, then the lowest and highest of the user's open
- * positions and orders in the pool (owner, 2026-10-23: they are kept on screen too). */
+ * positions and orders in the pool (they are kept on screen too). */
 const MOST = 4;
 
 /**
@@ -20,7 +20,7 @@ export const scaleInputs = (prices: readonly number[]) =>
 
 /**
  * A native indicator that paints nothing and sits on the price scale only, with a level at each price it is given, so
- * the chart's autoscale keeps the range being chosen in view (owner, 2026-10-15: the range is
+ * the chart's autoscale keeps the range being chosen in view (the range is
  * chosen on the chart too, by dragging its lines, which a scale fitted to the candles alone would leave off screen).
  * The library has no per-drawing autoscale yet (`OFFICIAL`, `Drawing.priceRange` of 0.8.3: "reserved for a future
  * per-drawing autoscale opt-in"); a series off the pane but on the price scale is its documented way to stretch it

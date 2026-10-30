@@ -68,7 +68,7 @@ export const referralShare = (referral: Rewards['referral'], steps: Rewards['ref
 
 /**
  * The swap fee of a category at a tier, in percent with two decimals: the category's rate less the tier's discount,
- * rounded down to a whole basis point (ADR-0186). `15` bps at a 5% discount is 14 bps, `0.14`.
+ * rounded down to a whole basis point. `15` bps at a 5% discount is 14 bps, `0.14`.
  */
 export const tierRate = (bps: number, discountPercent: string) => {
   const kept = (BigInt(bps) * (100n * SCALE - micro(discountPercent))) / (100n * SCALE);

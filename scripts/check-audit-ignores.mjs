@@ -1,4 +1,4 @@
-// ADR-0013: an ignored advisory carries a review date at most 30 days ahead and a reason, as in
+// An ignored advisory carries a review date at most 30 days ahead and a reason, as in
 //   - GHSA-xxxx-xxxx-xxxx # 2026-11-18 no patched release; reached only by the build
 // Fails when an entry lacks them, is dated too far ahead, or is past its review date.
 import { readFileSync } from 'node:fs';

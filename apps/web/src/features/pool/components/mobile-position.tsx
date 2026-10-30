@@ -29,7 +29,7 @@ const TONE = { 'in-range': 'pos', 'near-edge': 'caution', 'out-of-range': 'neg' 
 
 function State({ position }: { position: OpenPosition }) {
   return (
-    // A full range is always in range, and says so as the others do (owner, 2026-10-23).
+    // A full range is always in range, and says so as the others do.
     <StatusPill tone={TONE[position.state]}>{WORD[position.state]}</StatusPill>
   );
 }
@@ -71,7 +71,7 @@ export function MobilePosition({
         </span>
       </span>
       <PositionRange position={position} />
-      {/* The shape of the liquidity over the pool's, as the positions list shows it (owner, 2026-10-24). */}
+      {/* The shape of the liquidity over the pool's, as the positions list shows it. */}
       <span className="flex items-center justify-between gap-3">
         <span className="text-fg-dim text-meta">Shape</span>
         <PositionShape position={position} className="w-36 items-end" />

@@ -1,4 +1,4 @@
-// Exact numbers and identifiers. Imports nothing from the workspace (ADR-0174). This file is the package's public API
+// Exact numbers and identifiers. Imports nothing from the workspace. This file is the package's public API
 // and nothing more.
 
 export { type ChainId, createChainId, type EvmChainId, type SolanaChainId } from './chain/identity.ts';

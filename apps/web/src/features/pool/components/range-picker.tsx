@@ -36,7 +36,7 @@ const shown = (value: number) => {
   return text ? (formatPrice(text) ?? text) : '';
 };
 
-/** What the range is typed in (owner, 2026-10-22): the pool price, the base token's market cap, or bins from the active bin. */
+/** What the range is typed in: the pool price, the base token's market cap, or bins from the active bin. */
 export type RangeUnit = 'price' | 'mc' | 'bins';
 
 const SUFFIX: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9, t: 1e12 };
@@ -56,10 +56,10 @@ const parseFigure = (text: string) => {
 
 /**
  * One end of the range, as the `rebuild` branch's price box: its name and how far it sits from the price (`price` at
- * it), the edge to type, and a step down and up (a bin of a bin pool, a percent elsewhere), nothing more (owner,
- * 2026-10-22). The edge is typed in the unit the picker shows (owner, 2026-10-22): the price; the base token's market
- * cap at that price; or on a bin pool the bin it ends at, counted from the active bin (0), negative below it. Min is
- * always at the left and Max at the right, whichever side of the price the range is on.
+ * it), the edge to type, and a step down and up (a bin of a bin pool, a percent elsewhere), nothing more. The edge is
+ * typed in the unit the picker shows: the price; the base token's market cap at that price; or on a bin pool the bin it
+ * ends at, counted from the active bin (0), negative below it. Min is always at the left and Max at the right,
+ * whichever side of the price the range is on.
  */
 function Bound({
   edge,
@@ -236,8 +236,8 @@ type RangePickerProps = {
 };
 
 /**
- * The range of a deposit, as the `rebuild` branch picks it (owner, 2026-10-15): the picture with its two handles, the
- * five presets with the spread of the range and the icon that edits them (owner, 2026-10-22), the Min and Max boxes,
+ * The range of a deposit, as the `rebuild` branch picks it: the picture with its two handles, the
+ * five presets with the spread of the range and the icon that edits them, the Min and Max boxes,
  * then the mix of the two tokens. A preset is the price range of the settings too, so the two always agree; a range
  * moved by hand on the picture, the chart, the boxes or the mix is the deposit's own, and no preset is lit. A range
  * may lie on one side of the price, where it takes one token. On a tick pool the range is rounded to its tick spacing when it is
@@ -325,7 +325,7 @@ export function RangePicker({
     </>
   );
 
-  // A bin pool (owner, 2026-10-22: the picker of a liquidity book, kept simple): where first, then how. Where is the
+  // A bin pool (the picker of a liquidity book, kept simple): where first, then how. Where is the
   // range: the presets of the settings, as every pool has them, the map of the pool's liquidity it sits on, its two
   // edges typed in price, market cap or bins, and the bins it holds of the protocol's limit, the bin step and the
   // active bin. How is the shape of the deposit over those bins and the split of the two tokens it makes.
@@ -409,10 +409,10 @@ export function RangePicker({
 }
 
 /**
- * How the deposit splits between the two tokens in the range chosen (owner, 2026-10-22: it follows the range and
+ * How the deposit splits between the two tokens in the range chosen (it follows the range and
  * never moves it): the quote token's part, held below the price, in the chart's colour for that side, and the base
  * token's part above it. A range on one side of the price holds one token only. On a bin pool whose range holds the
- * price the split is the user's to set (owner, 2026-10-22): the knob lowers the bins of the side that has too much
+ * price the split is the user's to set: the knob lowers the bins of the side that has too much
  * (`BinShape.mix`), and Reset gives the shape its own split again.
  */
 function TokenSplit({

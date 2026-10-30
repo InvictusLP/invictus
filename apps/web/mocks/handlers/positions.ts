@@ -34,7 +34,7 @@ const RANGE_SLICES = 40;
 const STRATEGIES: readonly ZapStrategy[] = ['spot', 'curve', 'bid-ask'];
 
 /**
- * The position's liquidity on the pool's (DRAFT, owner 2026-10-23), on the US-dollar price of the range: bars of the
+ * The position's liquidity on the pool's, on the US-dollar price of the range: bars of the
  * pool's own bins on a bin pool, of even slices of the range on a tick pool, over the range. A bar's pool value is the depth answer's, shared out by how much of each depth bin it covers in log
  * price; the position's own part is its shape: even on a tick pool, by its strategy on a bin pool (as `bookOf` shapes
  * the book's positions: Curve thins to its ends, Bid-ask grows to them).

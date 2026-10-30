@@ -6,7 +6,7 @@ import { createRandom } from '../data/random.ts';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 
 // The price is in cents, the cost of a swap in hundredths of a cent, a latency in milliseconds. The providers are the
-// owner's (2026-10-23): Alchemy and dRPC on every EVM chain, Triton and Helius on Solana.
+// Alchemy and dRPC on every EVM chain, Triton and Helius on Solana.
 const CHAINS = [
   {
     chain: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',

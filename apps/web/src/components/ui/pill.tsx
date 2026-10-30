@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
-// A figure in a pill (owner, 2026-10-15: the rows of Rewards, then of every page). Colour is used where it means
+// A figure in a pill (the rows of Rewards, then of every page). Colour is used where it means
 // something: the brand red for what is the user's own, and no green.
 type Tone = 'neutral' | 'quiet' | 'accent';
 

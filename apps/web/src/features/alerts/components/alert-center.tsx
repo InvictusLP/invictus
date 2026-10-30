@@ -21,7 +21,7 @@ export const useInbox = () => useSyncExternalStore(inbox.subscribe, inbox.list, 
 export function AlertCenter() {
   const { alertOutOfRange, alertNearEdge, alertTransactions, alertSound, alertSounds } = usePreferences();
   const router = useRouter();
-  // The sound of each event, from the settings (owner, 2026-10-23); the master switch turns them all off.
+  // The sound of each event, from the settings; the master switch turns them all off.
   useEffect(() => configureSounds({ enabled: alertSound, choices: alertSounds }), [alertSound, alertSounds]);
   useEffect(() => {
     inbox.configure({

@@ -77,7 +77,7 @@ export function usePaneFrame(host: RefObject<HTMLDivElement | null>) {
 }
 
 /**
- * The range being chosen, over the candles (owner, 2026-10-15: a range picker with its area coloured, not two drawn
+ * The range being chosen, over the candles (a range picker with its area coloured, not two drawn
  * lines). A band in a faint `--pos` wash across the price pane from Min to Max, with a 1px edge at each end and a
  * handle at the right, over the price axis, that names the edge and its price: a slider of its own, dragged up and
  * down or moved by the arrow keys. A handle whose price is off screen waits at the pane's edge. The band takes no

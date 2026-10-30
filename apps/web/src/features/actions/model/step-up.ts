@@ -1,4 +1,4 @@
-// A step-up (ADR-0165): before an action that moves funds out or shows a key, the user signs a one-time challenge
+// A step-up: before an action that moves funds out or shows a key, the user signs a one-time challenge
 // with an embedded wallet, and the API answers a proof usable once. The web signs only a challenge for the action it
 // asked: any other text could be a sign-in to some other site.
 import { type StepUpRequest, stepUpChallengeSchema, stepUpGrantSchema } from '@invictus/contracts';

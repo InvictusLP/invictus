@@ -83,7 +83,7 @@ const EXIT_LABEL = { auto: 'Both tokens', native: 'Native token', stable: 'Stabl
 
 /**
  * What every preview ends with: in one line the settings the transaction is sent with, so a user sees which of their
- * choices apply without a row for each (owner, 2026-10-14). Slippage and the price impact limit are named only when
+ * choices apply without a row for each. Slippage and the price impact limit are named only when
  * the action swaps. The network fee is the API's, in the review the next press shows, and the fee limit is checked
  * there (`limitProblem`): the browser no longer guesses a cost.
  */
@@ -190,7 +190,7 @@ export const claimSpec = (positions: readonly OpenPosition[], settings: Settings
         ? 'The unclaimed fees are not read yet.'
         : sending(positions, settings, swapsFor(values.receive)).blocked(),
     commit: () => `Claim ${fees}`,
-    // A claim in progress says what it does, not how much (owner, 2026-10-15): the amount is in its preview.
+    // A claim in progress says what it does, not how much: the amount is in its preview.
     progress: () => 'Claiming fees',
     done: () => `Claimed ${fees} in fees`,
     onConfirmed: onDone,
@@ -480,7 +480,7 @@ export const rebalanceSpec = (
 };
 
 /**
- * Whether an action goes at once, with no preview (owner, 2026-10-14): only when "Review before sending" is off,
+ * Whether an action goes at once, with no preview: only when "Review before sending" is off,
  * only when everything it needs is already known from the settings (a choice has its option, an amount its
  * value), and only when no limit stops it. Otherwise the preview opens, so nothing is sent on a guess.
  */

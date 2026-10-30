@@ -26,7 +26,7 @@ const pageQuery = (params: Params, cursor: string | undefined) => ({
 /**
  * One page of the pool list: one request, and the same request again in the `visible` lane (P2) while live updates
  * are on, and at once when the tab is shown again or the network comes back, so a ranking that changed meanwhile is
- * never left on screen as it was (owner, 2026-10-15: the ranking must change without a reload). An answer that
+ * never left on screen as it was (the ranking must change without a reload). An answer that
  * arrives after a newer one is dropped (`newestFirst`). A page is found by the cursor the page before it gave, never
  * by a row offset.
  */

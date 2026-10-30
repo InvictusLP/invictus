@@ -33,7 +33,7 @@ const change = (value: Measured<string>) => shownText(value, formatChange) ?? 'â
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
 
 /**
- * The address of a token, short, with a button before it that copies the whole of it (owner, 2026-10-15): the button
+ * The address of a token, short, with a button before it that copies the whole of it: the button
  * stands where the other groupings show the protocol, so every row reads the same. A native asset has no address.
  */
 function TokenAddress({ address }: { address: string | null }) {

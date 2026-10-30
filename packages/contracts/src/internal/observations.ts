@@ -25,7 +25,7 @@ export const observed = <T extends z.ZodType>(value: T) =>
     providerTime: unixSeconds.optional(),
   });
 
-/** No value, and why; never read as zero (ADR-0024). */
+/** No value, and why; never read as zero. */
 export const unavailable = /* @__PURE__ */ z.strictObject({ unavailable: z.string().min(1).max(200) });
 
 /** The only shape a provider adapter returns. */

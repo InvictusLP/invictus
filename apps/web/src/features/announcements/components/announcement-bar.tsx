@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 import { useAnnouncements } from '../hooks/use-announcements';
 import { closeBanner, useSeen } from '../model/seen';
 
-// Each level in its colour of the theme (owner, 2026-10-24: centred and as premium as the rest): a band of light
+// Each level in its colour of the theme (centred and as premium as the rest): a band of light
 // that fades out to both sides, a hairline in the same colour, and a small tag that names the level.
 const LOOK: Record<AnnouncementLevel, { icon: typeof Info; band: string; line: string; tag: string; name: string }> = {
   info: {

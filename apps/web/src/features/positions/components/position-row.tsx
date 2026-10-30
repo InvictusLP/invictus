@@ -66,7 +66,7 @@ const tokens = (value: string) =>
   Number(value).toLocaleString('en-US', { notation: 'compact', maximumSignificantDigits: 4 });
 
 /**
- * The position's liquidity as a field of thin bars of one height, after the reference the owner gave and the bins
+ * The position's liquidity as a field of thin bars of one height, after the reference and the bins
  * of Meteora (DESIGN.md 7, Positions). Each bar of the range is a bin, a slice of a tick range, or a part of a full
  * range (`liquidityOf`). A bar is green for the part held in the quote token, at its foot, and light for the part
  * held in the base token, so the bars below the price are green, those above it light, and the bar the price is in
@@ -189,7 +189,7 @@ export function PositionRange({ position }: { position: OpenPosition }) {
 }
 
 /**
- * How the position's liquidity is spread over its range (owner, 2026-10-23: a column of its own beside the range): its
+ * How the position's liquidity is spread over its range (a column of its own beside the range): its
  * own bars in front, as tall as each holds of its fullest up to three quarters of the field, the pool's depth faint
  * behind them and above them, and the name of the
  * shape: a bin pool's strategy, Uniform on a tick pool, Full range on a pool with no price grid. A bar below the price
@@ -338,8 +338,8 @@ const ACTIONS = [
 type PositionRowProps = { position: OpenPosition; onAction: (action: RowAction) => void };
 
 /**
- * How long a position has been open, as of the list's reading, with the moment it opened in its tooltip (owner,
- * 2026-10-23). A column of its own beside the state, in the list and the workstation alike.
+ * How long a position has been open, as of the list's reading, with the moment it opened in its tooltip. A column of
+ * its own beside the state, in the list and the workstation alike.
  */
 export function PositionAge({ position, asOf }: { position: OpenPosition; asOf: number }) {
   return (
@@ -456,7 +456,7 @@ export function PositionRow({ position, asOf, onAction }: PositionRowProps & { a
         <Pool position={position} />
       </div>
       <div data-area="status" className="whitespace-nowrap">
-        {/* A full range is always in range, and says so as the others do (owner, 2026-10-23). */}
+        {/* A full range is always in range, and says so as the others do. */}
         <StatusPill tone={STATE_TONE[position.state]}>{STATE_WORD[position.state]}</StatusPill>
       </div>
       <div data-area="age" className="flex flex-col gap-1 text-meta">

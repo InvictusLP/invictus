@@ -59,7 +59,7 @@
   --color-pos: #3fc4ac;
   --color-neg: #f74551;
   /* Market direction: a rising or falling candle, a signed change, a profit or a loss. */
-  /* Up and down: Crimson keeps its own vivid pair (owner, 2026-10-23); the other themes set pairs that stay apart for
+  /* Up and down: Crimson keeps its own vivid pair; the other themes set pairs that stay apart for
      every kind of colour vision. Up and down are never told by colour alone: a triangle and a sign go with them. */
   --color-bull: #10b981;
   --color-on-bull: #0b0d12;
@@ -67,14 +67,14 @@
   --color-on-bear: #0b0d12;
   /* A notice that is neither a state nor a direction: a pool with a hook. The value of the earlier terminal. */
   --color-caution: #f59e0b;
-  /* The two tokens of a pool as parts of a whole (owner, 2026-10-23: in the theme's colours, not grey and green): the
+  /* The two tokens of a pool as parts of a whole (in the theme's colours, not grey and green): the
      quote token's part, also the range being chosen, in the theme's accent, and the base token's part, a light tint of
      the same hue, apart from it in lightness for every kind of colour vision. `on-range` is the text on the range. */
   --color-mix-quote: #e8161f;
   --color-mix-base: #f5d5d4;
   --color-range: #e8161f;
   --color-on-range: #ffffff;
-  /* The user's positions over the chart, one colour each in turn (owner, 2026-10-23): none the green of the range
+  /* The user's positions over the chart, one colour each in turn: none the green of the range
      being chosen, the red of a position out of range, or the colours of the orders. */
   --color-mark-1: #c084fc;
   --color-mark-2: #f472b6;
@@ -82,7 +82,7 @@
   --color-mark-4: #a3e635;
   --color-mark-5: #e879f9;
   --color-mark-6: #cbd5e1;
-  /* The user's limit orders over the chart (owner, 2026-10-23): a buy in sky blue, a sell in amber, apart from the
+  /* The user's limit orders over the chart: a buy in sky blue, a sell in amber, apart from the
      green and red of the candles. */
   --color-order-buy: #38bdf8;
   --color-order-sell: #fbbf24;
@@ -127,7 +127,7 @@
   --radius-pill: 999px;
 
   /* The shadows there are: under the red button, and under a toast. */
-  /* The red button of the landing site's "Launch App", read from its computed style (2026-10-15): a light edge at the
+  /* The red button of the landing site's "Launch App", read from its computed style: a light edge at the
      top, a dark one at the foot, a one-pixel ring in the darker red, a small drop, and a soft red light under it. */
   --shadow-commit:
     inset 0 1px 0 0 rgb(255 255 255 / 0.3), inset 0 -1px 0 0 rgb(0 0 0 / 0.22), 0 0 0 1px var(--color-accent-edge),
@@ -202,7 +202,7 @@
 }
 
 /* A field of fine dots behind the figure a view is about (DESIGN.md 5): wider apart than the halftone of the frame,
-   only in the top right corner (owner, 2026-10-15: a pattern never covers a whole card), so it is never behind a
+   only in the top right corner (a pattern never covers a whole card), so it is never behind a
    figure. */
 @utility dot-grid {
   background-image: radial-gradient(
@@ -214,8 +214,8 @@
   mask-image: radial-gradient(50% 80% at 100% 0%, black 0%, transparent 100%);
 }
 
-/* The dots of a KPI card of Portfolio (owner, 2026-10-15): only a corner of the card, the top right, away from the
-   figure at the left (owner, 2026-10-15: a pattern never covers a whole card). The light that follows the pointer
+/* The dots of a KPI card of Portfolio: only a corner of the card, the top right, away from the
+   figure at the left (a pattern never covers a whole card). The light that follows the pointer
    (`dots-lit`) shows in that corner. */
 @utility dot-kpi {
   background-image: radial-gradient(
@@ -228,7 +228,7 @@
 }
 
 /* The same dots in the top left corner of a card, as the cards of the landing site have them (the Rewards cards,
-   owner 2026-10-15): fainter, and gone before the middle of the card. */
+   fainter, and gone before the middle of the card. */
 @utility dot-corner {
   background-image: radial-gradient(
     circle at center,
@@ -240,7 +240,7 @@
 }
 
 /* The face of a link of the top bar: the see-through white of the first navigation (7 percent, 4 under the pointer)
-   laid on the black of the bar instead of on what is behind it (owner, 2026-10-15), so it keeps its look and the
+   laid on the black of the bar instead of on what is behind it, so it keeps its look and the
    halftone of the bar does not show through it. */
 @utility nav-face {
   background-color: var(--color-app);
@@ -251,7 +251,7 @@
   background-image: linear-gradient(var(--color-fill-2), var(--color-fill-2));
 }
 
-/* A row of a list that moves to its new place when the ranking changes (owner, 2026-10-15): the row glides to it
+/* A row of a list that moves to its new place when the ranking changes: the row glides to it
    over half a second instead of jumping, so two pools that swap are seen swapping. The reduced-motion rule below
    stops it. */
 @utility row-glide {
@@ -261,7 +261,7 @@
 }
 
 /* A pool that came into the list since the last answer: it rises into its place without a colour flash
-   (owner, 2026-10-16). */
+. */
 @keyframes row-arrive {
   from {
     opacity: 0;
@@ -286,7 +286,7 @@
   }
 }
 
-/* The dots light up around the pointer (`DotField`, owner 2026-10-15, after the landing site): the same dots again,
+/* The dots light up around the pointer (`DotField`, after the landing site): the same dots again,
    brighter, seen through a soft circle at the pointer. The field's own mask still shapes them, so they fade where the
    field fades. They come and go over 0.4s, the landing's hover time. */
 @utility dots-lit {
@@ -366,7 +366,7 @@
 }
 
 /* On a phone the library makes a toast 32px narrower than its stack and keeps it at the left, so it sat off the
-   middle (owner, 2026-10-15); a stronger selector gives it the whole stack again. */
+   middle; a stronger selector gives it the whole stack again. */
 [data-sonner-toaster][data-x-position="center"] [data-sonner-toast] {
   right: 0;
   left: 0;
@@ -751,7 +751,7 @@
   }
 }
 
-/* Privy: the vendor's sign-in dialog in the terminal's design (owner, 2026-10-15; DESIGN.md 7, Account). The vendor
+/* Privy: the vendor's sign-in dialog in the terminal's design (see DESIGN.md). The vendor
    sets its variables on the root of its dialog; these, on the dialog and its content, are nearer to what they paint,
    so they win. Its surfaces are the panel and the translucent fills, its lines the hairlines, its type the terminal's,
    its radii those of DESIGN.md 6, and its one accent the brand red. No shadow: depth is fill and line (DESIGN.md 5). */
@@ -959,7 +959,7 @@
 
 /* A skeleton block settles in, then breathes slowly, so a wait reads as work under way. Only its opacity moves, which
    the compositor runs: a band of light across every block (the sweep before it) repainted all of them each frame, and a
-   page loading shows two hundred of them (owner, 2026-10-24: the terminal was heavy). */
+   page loading shows two hundred of them (the terminal was heavy). */
 @utility skeleton-pulse {
   animation:
     skeleton-settle 0.6s var(--ease-ui) both,
@@ -996,7 +996,7 @@
   display: none !important;
 }
 
-/* The chart's toolbars scroll without a bar (owner, 2026-10-23): the drawing tools down the side, the top bar across. */
+/* The chart's toolbars scroll without a bar: the drawing tools down the side, the top bar across. */
 .vela-dtb,
 .vela-widget-topbar {
   scrollbar-width: none;
@@ -1077,7 +1077,7 @@
 }
 
 /* The chart's dialogs (its settings, an indicator's settings) are taller than the chart panel, which clips: they are
-   laid over the whole window instead (owner, 2026-10-23). */
+   laid over the whole window instead. */
 .vela-workspace > .vela-dialog-positioner[data-contained],
 .vela-workspace > .vela-dialog-backdrop[data-contained] {
   position: fixed;
@@ -1089,7 +1089,7 @@
   pointer-events: none;
 }
 
-/* The route card, the one card that stands out in the trade panel (owner, 2026-10-22: an AI recommendation card in
+/* The route card, the one card that stands out in the trade panel (an AI recommendation card in
    the colours of Invictus). Its edge is a band of red light running round it (`edge-spin`), with a soft glow of the
    same light outside; while a new quote is asked (`data-scanning`) it runs faster. Its face is the panel lit red from
    the corner of its orb, with the light edge at the top that the red button has. */
@@ -1146,7 +1146,7 @@
   }
 }
 
-/* A button that invites one action in a list (owner, 2026-10-23: Create pool on Discover): the red light edge of the
+/* A button that invites one action in a list (Create pool on Discover): the red light edge of the
    route card, a band running round its one-pixel frame with a faint glow of the same light outside. */
 @utility glow-edge {
   position: relative;
@@ -1262,7 +1262,7 @@
   transition: flex-grow 0.5s var(--ease-ui);
 }
 
-/* The podium of the leaderboard (owner, 2026-10-23): each metal from its light top to its dark foot, and its edge;
+/* The podium of the leaderboard: each metal from its light top to its dark foot, and its edge;
    the ink of the rank on a medal, and the light ring struck inside it. Plain variables, not theme tokens: the medals'
    gradients read them by a name built in code, which the theme cannot see, so it would leave them out. */
 :root {
@@ -1282,7 +1282,7 @@
   --color-medal-shine: rgb(255 255 255 / 0.45);
 }
 
-/* The name of the logo, without its mark (owner, 2026-10-23: the mark follows the theme). The artwork is 1090×229, the
+/* The name of the logo, without its mark (the mark follows the theme). The artwork is 1090×229, the
    name from x = 300 to its end; drawn 26px tall, it is 123.8px wide and the name its last 89.7px, shown through the
    artwork's alpha in the element's own colour. */
 @utility wordmark-name {
@@ -1293,7 +1293,7 @@
   mask-repeat: no-repeat;
 }
 
-/* A soft light of the accent from the top-left corner of a card: its one touch of colour (owner, 2026-10-24). */
+/* A soft light of the accent from the top-left corner of a card: its one touch of colour. */
 @utility accent-corner {
   background: radial-gradient(
     120% 120% at 0% 0%,
@@ -1302,7 +1302,7 @@
   );
 }
 
-/* The text and the shade of a share card, the same in every theme (owner, 2026-10-24): a card is a picture shared
+/* The text and the shade of a share card, the same in every theme: a card is a picture shared
    beyond the terminal, white words on a darkened picture even when the terminal is light. Only its gain and loss follow
    the theme. */
 :root {
@@ -1310,8 +1310,7 @@
   --color-card-shade: #060708;
 }
 
-/* A strip that scrolls sideways on a phone fades out at its right end, so it shows there is more of it (owner,
-   2026-10-24: the chains of Wallets read as cut off). */
+/* A strip that scrolls sideways on a phone fades out at its right end, so it shows there is more of it (the chains of Wallets read as cut off). */
 @utility edge-fade {
   @media (width < 768px) {
     mask-image: linear-gradient(to right, black 82%, transparent);

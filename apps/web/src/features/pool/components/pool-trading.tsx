@@ -319,10 +319,10 @@ function ChangeValue({ change }: { change: Measured<string> }) {
 }
 
 /**
- * The Metrics tab (owner, 2026-10-22: few figures, the ones an LP decides by, each from data already read; owner,
- * 2026-10-23: nothing the pool card above already shows). First what sizes a range: how far the price swings and how
- * long the pool has been around. Then the liquidity that earns now and which way the whole is going. Last what the
- * liquidity earned in the last day and how hard it worked, with which way the volume and the yield went.
+ * The Metrics tab (few figures, the ones an LP decides by, each from data already read; nothing the pool card above
+ * already shows). First what sizes a range: how far the price swings and how long the pool has been around. Then the
+ * liquidity that earns now and which way the whole is going. Last what the liquidity earned in the last day and how
+ * hard it worked, with which way the volume and the yield went.
  */
 export function MetricsTab({ detail, stats }: { detail: PoolDetail; stats: StatsQuery }) {
   const { pool } = detail;

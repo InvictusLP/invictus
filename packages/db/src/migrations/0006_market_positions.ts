@@ -2,7 +2,7 @@ import type { Kysely } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
-// Onchain positions of followed addresses, with no account (ADR-0102): latest values, ranges over their life, shares
+// Onchain positions of followed addresses, with no account: latest values, ranges over their life, shares
 // per bin, and onchain limit orders with their levels.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
@@ -46,7 +46,7 @@ CREATE TABLE market.positions (                                 -- indexer, work
 CREATE INDEX ON market.positions (incentive_id);
 CREATE INDEX ON market.positions (owner, status);
 
-CREATE TABLE market.position_values (                          -- worker; latest valuation (ADR-0180)
+CREATE TABLE market.position_values (                          -- worker; latest valuation
   position_id  bigint PRIMARY KEY REFERENCES market.positions,
   block_number bigint NOT NULL,
   amount0      types.uint256,                                 -- what a withdrawal would pay now

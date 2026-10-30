@@ -23,7 +23,7 @@ function Line({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /**
- * What the API built, decoded and simulated for one operation, as the user confirms it once (ADR-0111): the steps to
+ * What the API built, decoded and simulated for one operation, as the user confirms it once: the steps to
  * sign, what leaves and arrives, the least it may come to, the fees and bounds, warnings, and every acknowledgement,
  * each ticked before the confirmation can go. Display only: nothing here is signed.
  */

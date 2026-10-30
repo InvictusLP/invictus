@@ -2,9 +2,9 @@ import type { Kysely } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
-// users: principals, identities, own revocable sessions (owner, 2026-10-26), consents, step-ups, data requests, the
+// users: principals, identities, own revocable sessions, consents, step-ups, data requests, the
 // access gate and reserved handles; wallet: wallets and the grants for automations, API keys and agents; settings: the
-// user's preferences and lists; social.shares, the frozen cards a user shares (ADR-0037, ADR-0083).
+// user's preferences and lists; social.shares, the frozen cards a user shares.
 // Every table of user data carries principal_id; a child references its parent by (parent_id, principal_id).
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
@@ -15,7 +15,7 @@ CREATE TABLE users.principals (                               -- api; RLS on id
   privy_user_id       text UNIQUE,                            -- NULL after erasure
   username            text CHECK (username ~ '^[a-z0-9_]{3,20}$'),
   username_set_at     timestamptz,
-  referral_code       text CHECK (referral_code ~ '^[A-Za-z0-9]{3,24}$'), -- ADR-0143
+  referral_code       text CHECK (referral_code ~ '^[A-Za-z0-9]{3,24}$'),
   code_set_at         timestamptz,
   public_id           text NOT NULL UNIQUE DEFAULT substr(md5(gen_random_uuid()::text), 1, 8)
                         CHECK (public_id ~ '^[0-9a-f]{8}$'),  -- pseudonym on the leaderboard
@@ -41,7 +41,7 @@ CREATE TABLE users.identities (                               -- api; RLS
   principal_id uuid NOT NULL REFERENCES users.principals,
   provider     text NOT NULL CHECK (provider IN ('google', 'telegram', 'wallet')),
   subject      text NOT NULL,                                 -- Privy's id of the account; Telegram: an HMAC
-  chat_id_encrypted bytea,                                    -- Telegram chat id, AES-256-GCM (ADR-0041)
+  chat_id_encrypted bytea,                                    -- Telegram chat id, AES-256-GCM
   linked_at    timestamptz NOT NULL DEFAULT now(),
   unlinked_at  timestamptz,
   CHECK (provider = 'telegram' OR chat_id_encrypted IS NULL)
@@ -68,7 +68,7 @@ CREATE TABLE settings.preferences (                              -- api; RLS; on
   principal_id   uuid PRIMARY KEY REFERENCES users.principals,
   data           types.doc NOT NULL DEFAULT '{}',             -- only what the user changed; zod: Settings
   schema_version smallint NOT NULL,
-  revision       bigint NOT NULL DEFAULT 0,                   -- optimistic locking (ADR-0056)
+  revision       bigint NOT NULL DEFAULT 0,                   -- optimistic locking
   updated_at     timestamptz NOT NULL DEFAULT now()
 );
 
@@ -132,7 +132,7 @@ CREATE TABLE wallet.grants (                                   -- api; RLS; who 
   name            text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 40),
   scopes          text[] NOT NULL CHECK (cardinality(scopes) > 0), -- read, alerts.write, prepare, transact, ...
   wallet_id       uuid,                                       -- the wallet a transacting grant signs with
-  wallet_kind     text,                                       -- a signer acts on embedded wallets only (ADR-0167)
+  wallet_kind     text,                                       -- a signer acts on embedded wallets only
   cap_per_tx_usd  numeric CHECK (cap_per_tx_usd > 0),
   cap_per_day_usd numeric CHECK (cap_per_day_usd > 0),
   policy          types.doc NOT NULL DEFAULT '{}',            -- as approved: pools, actions, the signer's policy
@@ -155,7 +155,7 @@ CREATE INDEX ON wallet.grants (consent_id, principal_id);
 CREATE INDEX ON wallet.grants (wallet_id, principal_id, wallet_kind);
 CREATE INDEX ON wallet.grants (principal_id) WHERE revoked_at IS NULL;
 
-CREATE TABLE users.step_ups (                                 -- api; RLS; kept as a record (ADR-0165)
+CREATE TABLE users.step_ups (                                 -- api; RLS; kept as a record
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   public_id    text NOT NULL UNIQUE DEFAULT types.new_public_id(),
   principal_id uuid NOT NULL REFERENCES users.principals,
@@ -192,7 +192,7 @@ CREATE TABLE settings.liquidity_shapes (                         -- api; RLS; a 
   CHECK (0 <= ALL (weights_x) AND 0 <= ALL (weights_y))
 );
 
-CREATE TABLE settings.pair_settings (                            -- api; RLS; a pair's inversion (ADR-0129)
+CREATE TABLE settings.pair_settings (                            -- api; RLS; a pair's inversion
   principal_id uuid REFERENCES users.principals,
   pair_id      bigint REFERENCES market.pairs,
   inverted     boolean NOT NULL,
@@ -228,7 +228,7 @@ CREATE TABLE settings.saved_views (                              -- api; RLS (FR
 );
 CREATE INDEX ON settings.saved_views (principal_id);
 
-CREATE TABLE social.shares (                                   -- api; RLS; figures frozen when shared (ADR-0140)
+CREATE TABLE social.shares (                                   -- api; RLS; figures frozen when shared
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   public_id    text NOT NULL UNIQUE DEFAULT types.new_public_id(), -- the public link carries it
   principal_id uuid NOT NULL REFERENCES users.principals,
@@ -249,7 +249,7 @@ CREATE TABLE users.data_requests (                            -- api, worker; RL
   status       text NOT NULL CHECK (status IN ('requested', 'verified', 'running', 'done', 'failed')),
   params       types.doc NOT NULL DEFAULT '{}',               -- period, wallets, format
   file_key     text,                                          -- in object storage; also sent as a Telegram file
-  rows         integer CHECK (rows BETWEEN 0 AND 100000),     -- ADR-0072
+  rows         integer CHECK (rows BETWEEN 0 AND 100000),
   requested_at timestamptz NOT NULL DEFAULT now(),
   verified_at  timestamptz,
   done_at      timestamptz,
@@ -259,7 +259,7 @@ CREATE TABLE users.data_requests (                            -- api, worker; RL
 CREATE INDEX ON users.data_requests (principal_id, requested_at DESC);
 
 CREATE TABLE users.invitations (                              -- console (FR-110)
-  code_hash  bytea PRIMARY KEY CHECK (octet_length(code_hash) = 32), -- only compared (ADR-0041)
+  code_hash  bytea PRIMARY KEY CHECK (octet_length(code_hash) = 32), -- only compared
   created_by uuid NOT NULL REFERENCES console.maintainers,
   expires_at timestamptz,
   used_by    uuid UNIQUE REFERENCES users.principals,

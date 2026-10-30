@@ -45,7 +45,7 @@
   }
 }
 
-/* The edge of the route card (owner, 2026-10-22, after the energy edge of a WebGL button): an angle that turns, so a
+/* The edge of the route card (after the energy edge of a WebGL button): an angle that turns, so a
    conic band of red light runs round the card. Registered, so it animates. */
 @property --edge-angle {
   syntax: "<angle>";

@@ -39,10 +39,10 @@ import {
   ZapSizeSetting,
 } from './settings-controls';
 
-// The sections of FR-092 (owner, 2026-10-23), by what a user wants to decide, and Display for how the terminal looks on
+// The sections of FR-092, by what a user wants to decide, and Display for how the terminal looks on
 // this device. Inside a section the settings stand in small groups, each named by what it governs. Who the user is and
-// what belongs to them (username, sign-in, wallets, sessions) opens from the profile menu (owner, 2026-10-13; the
-// username moved there from Settings, owner, 2026-10-24).
+// what belongs to them (username, sign-in, wallets, sessions) opens from the profile menu (the username moved there
+// from Settings).
 type Group = { label: string | null; settings: readonly (() => ReactNode)[] };
 const SECTIONS = [
   {
@@ -110,7 +110,7 @@ type SectionId = (typeof SECTIONS)[number]['id'];
 
 /**
  * One section: its title after a short line of the brand red, as on the Rewards pages, what it is about, then its
- * settings as rows split by hairlines, with no card around them (owner, 2026-10-15: a dialog has no floating cards).
+ * settings as rows split by hairlines, with no card around them (a dialog has no floating cards).
  */
 function Section({ title, about, groups }: { title: string; about: string; groups: readonly Group[] }) {
   return (
@@ -162,7 +162,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 }
 
 /**
- * Reset to defaults puts back every setting at once, so it asks first (owner, 2026-10-24): the button turns into the
+ * Reset to defaults puts back every setting at once, so it asks first: the button turns into the
  * question in place, with Cancel beside the reset, as Sign out does in the drawer. Nothing is offered to undo it after.
  */
 export function ResetSettingsButton() {

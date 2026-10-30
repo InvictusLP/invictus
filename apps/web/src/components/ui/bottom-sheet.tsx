@@ -17,7 +17,7 @@ type BottomSheetProps = {
 
 /**
  * One modal surface for a mobile task: fixed chrome, independently scrolling content, keyboard-aware height. Its head
- * says what it is and how to leave it (owner, 2026-10-23): the title, the line under it, and a close button, beside the
+ * says what it is and how to leave it: the title, the line under it, and a close button, beside the
  * handle that can be dragged down.
  */
 export function BottomSheet({ open, onOpenChange, title, description, children, onClosed, fit }: BottomSheetProps) {

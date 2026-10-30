@@ -249,7 +249,7 @@ function TradePlaceholder() {
 }
 
 /**
- * The workstation while it loads, slot for slot as it is drawn once loaded (owner, 2026-10-23: one to one with the
+ * The workstation while it loads, slot for slot as it is drawn once loaded (one to one with the
  * panels as they are now). The phone and the desktop layout are both in the page and the width picks one in CSS: a
  * loading page is drawn on the server, where the width is not known, so a choice made in script would show the phone
  * layout on a desktop until the page woke. The desktop panels keep the shares the resizable panels open with.

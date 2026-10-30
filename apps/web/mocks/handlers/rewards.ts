@@ -32,7 +32,7 @@ import { error, type MockResponse, type Scenario } from './pools.ts';
 
 const DAY = 86_400;
 /**
- * The code made for an account that chose none (DRAFT, owner, 2026-10-24: letters and digits): eight of them, with
+ * The code made for an account that chose none (letters and digits): eight of them, with
  * none that read alike (0 and o, 1 and l), the same for the same seed.
  */
 const CODE_CHARACTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -44,7 +44,7 @@ const generatedCode = (seed: number) => {
 const SEED = 20_261_014;
 
 /**
- * ADR-0186 and ADR-0188: each tier takes 0 to 20% off the swap fee of every category and pays back 0 to 10% of the
+ * Each tier takes 0 to 20% off the swap fee of every category and pays back 0 to 10% of the
  * user's own platform fees as cashback; the platform fee is the same at every tier.
  */
 const CASHBACK = ['0', '2', '4', '6', '8', '10'];
@@ -64,7 +64,7 @@ const TIERS: Rewards['tiers'] = [
   pointsMultiplier: pointsMultiplier ?? '1',
 }));
 
-/** ADR-0188: 20% to 35% in steps of 3 points by the volume brought; 50% by partnership agreement only. */
+/** 20% to 35% in steps of 3 points by the volume brought; 50% by partnership agreement only. */
 const REFERRAL_TIERS: Rewards['referralTiers'] = [
   { level: 1, sharePercent: '20', volumeUsd: '0' },
   { level: 2, sharePercent: '23', volumeUsd: '50000' },
@@ -76,7 +76,7 @@ const REFERRAL_TIERS: Rewards['referralTiers'] = [
 ];
 
 const WALLET = '0x7a4e19c3b5d2f8a6e0c4b7d9f1a3e5c7b9d13f2c';
-/** Rewards are paid on Solana only (owner, 2026-10-28), to the account's Solana wallet. */
+/** Rewards are paid on Solana only, to the account's Solana wallet. */
 export const PAYOUT_CHAIN = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
 const PAYOUT_WALLET = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
 /** How many accounts the leaderboard snapshot ranks. */
@@ -279,7 +279,7 @@ export const rewards = (
       endsAt: fresh ? null : (Math.floor(now / DAY) - ATTACHED_DAYS_AGO + DISCOUNT_DAYS) * DAY,
     },
     rewardsCapPercent: '60',
-    // ADR-0186: claims from $10.
+    // Claims from $10.
     claimMinimumUsd: '10',
     pointRules: { pointsPerCent: '1', referralSharePercent: { direct: '100', indirect: '25' } },
     profile: { publicId: ME_ID, wallet: WALLET, listed: account.listed },
@@ -307,7 +307,7 @@ export const rewards = (
           monthPositionEnds: 22,
           savedUsd: account === ACCOUNT.top ? '9120.55' : '214.36',
         },
-    // A code the user chose, or, on a new account that chose none, the one made for it (owner, 2026-10-24).
+    // A code the user chose, or, on a new account that chose none, the one made for it.
     referral: {
       code: handle.code,
       link: referralLink(handle.code),
@@ -315,7 +315,7 @@ export const rewards = (
       tier: fresh ? 1 : account === ACCOUNT.top ? 4 : 2,
       volumeUsd: fresh ? '0' : account === ACCOUNT.top ? '1840000' : '143950',
       earnedUsd: decimal(referralEarned, 2),
-      // ADR-0188: a beta tester starts at level 6 (35%) for 90 days from the day the seat was given.
+      // A beta tester starts at level 6 (35%) for 90 days from the day the seat was given.
       beta: fresh ? null : { sharePercent: '35', endsAt: now + 61 * DAY },
       userCount: referred.length,
     },
