@@ -12,8 +12,8 @@ import {
   releaseLease,
   renewLease,
   startCheckpoint,
-} from '../src/index.ts';
-import type { Candles, Swaps } from '../src/schema.ts';
+} from '../../src/index.ts';
+import type { Candles, Swaps } from '../../src/schema.ts';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) console.warn('Skipping database integration tests: TEST_DATABASE_URL is unset');

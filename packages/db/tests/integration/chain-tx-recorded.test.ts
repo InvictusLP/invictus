@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { type Insertable, Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { type ChainBatch, chainTx, createMigrator, type DB, startCheckpoint } from '../src/index.ts';
-import type { PoolState, Swaps } from '../src/schema.ts';
-import recorded from './fixtures/robinhood-swaps.json' with { type: 'json' };
+import { type ChainBatch, chainTx, createMigrator, type DB, startCheckpoint } from '../../src/index.ts';
+import type { PoolState, Swaps } from '../../src/schema.ts';
+import recorded from '../fixtures/robinhood-swaps.json' with { type: 'json' };
 
 // Four Swap logs read from Robinhood Chain (chain id 4663): one Uniswap v3 pool and two v4 pools, with the block hash
 // and timestamp of each block. `args` are the event arguments read by hand from the same logs.
