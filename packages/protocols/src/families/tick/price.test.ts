@@ -32,8 +32,12 @@ describe('priceToSqrtPrice', () => {
 });
 
 describe('properties', () => {
-  const tick = fc.integer({ min: MIN_TICK, max: MAX_TICK - 1 });
+  const tick = fc.integer({ min: MIN_TICK, max: MAX_TICK });
   const decimals = fc.integer({ min: 0, max: 24 });
+
+  it.each([MIN_TICK, MAX_TICK])('round-trips the extreme tick %i', (extreme) => {
+    expect(priceToTick(tickToPrice(extreme, 18, 6), 18, 6)).toBe(extreme);
+  });
 
   it('price from tick and tick from price round-trip over the full tick range', () => {
     fc.assert(

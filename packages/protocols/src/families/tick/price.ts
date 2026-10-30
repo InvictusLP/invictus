@@ -1,5 +1,5 @@
 import { createRatio, type Ratio } from '@invictus/core';
-import { MAX_SQRT_PRICE, MIN_SQRT_PRICE, sqrtPriceToTick, tickToSqrtPrice } from './sqrt-price.ts';
+import { MAX_SQRT_PRICE, MAX_TICK, MIN_SQRT_PRICE, sqrtPriceToTick, tickToSqrtPrice } from './sqrt-price.ts';
 
 const Q192 = 1n << 192n;
 
@@ -30,7 +30,7 @@ export function tickToPrice(tick: number, decimals0: number, decimals1: number):
   return sqrtPriceToPrice(tickToSqrtPrice(tick), decimals0, decimals1);
 }
 
-/** The sqrt price whose square is the greatest not above `price`. */
+/** The sqrt price whose square is the greatest not above `price`; the price of MAX_TICK itself is accepted. */
 export function priceToSqrtPrice(price: Ratio, decimals0: number, decimals1: number): bigint {
   validateDecimals(decimals0, decimals1);
   const scale = decimals1 - decimals0;
@@ -38,11 +38,12 @@ export function priceToSqrtPrice(price: Ratio, decimals0: number, decimals1: num
     (price.numerator * Q192 * 10n ** BigInt(Math.max(scale, 0))) /
     (price.denominator * 10n ** BigInt(Math.max(-scale, 0)));
   const sqrtPrice = integerSquareRoot(raw);
-  if (sqrtPrice < MIN_SQRT_PRICE || sqrtPrice >= MAX_SQRT_PRICE) throw new RangeError('Price out of range');
+  if (sqrtPrice < MIN_SQRT_PRICE || sqrtPrice > MAX_SQRT_PRICE) throw new RangeError('Price out of range');
   return sqrtPrice;
 }
 
-/** The greatest tick whose price is at most `price`. */
+/** The greatest tick whose price is at most `price`. A pool's own tick stays below MAX_TICK; a price may sit on it. */
 export function priceToTick(price: Ratio, decimals0: number, decimals1: number): number {
-  return sqrtPriceToTick(priceToSqrtPrice(price, decimals0, decimals1));
+  const sqrtPrice = priceToSqrtPrice(price, decimals0, decimals1);
+  return sqrtPrice === MAX_SQRT_PRICE ? MAX_TICK : sqrtPriceToTick(sqrtPrice);
 }

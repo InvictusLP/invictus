@@ -13,7 +13,7 @@ if (!url)
 
 const SLOW = 120_000;
 const TABLES: Record<string, number> = {
-  network: 10,
+  network: 11,
   dex: 5,
   asset: 13,
   market: 23,
@@ -27,7 +27,7 @@ const TABLES: Record<string, number> = {
   alert: 3,
   reward: 12,
   compliance: 3,
-  system: 8,
+  system: 9,
   content: 3,
   audit: 3,
 };
