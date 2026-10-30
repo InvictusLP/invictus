@@ -138,6 +138,20 @@ describe('transport', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('says which endpoint failed and how when none can serve', async () => {
+    const { head } = setup([primary, secondary, free], (c) =>
+      c.url === URL_A
+        ? { status: 429, headers: { 'retry-after': '5' } }
+        : c.url === URL_B
+          ? { status: 500 }
+          : rpcError(-32701, 'specify an address'),
+    );
+    const error = await head().catch((e: ChainError) => e);
+    expect(error).toMatchObject({ kind: 'unavailable' });
+    expect((error as Error).message).toContain('a-primary: rate, b-secondary: provider, c-free: provider');
+    expect(urlsIn((error as Error).message)).toEqual([]);
+  });
+
   it('keeps backfill off the free tier', async () => {
     const { transport, calls } = setup([free], () => result('0x6'));
     await expect(

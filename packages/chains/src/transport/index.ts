@@ -45,15 +45,19 @@ export function createTransport(options: TransportOptions): Transport {
   async function route(request: CallRequest): Promise<unknown> {
     const { channel, methodClass, method, params, validate } = request;
     const candidates = endpoints.filter((e) => channelTiers[channel].includes(e.tier) && e.serves(methodClass));
+    const tried: string[] = [];
     for (const endpoint of candidates) {
       try {
         return await endpoint.call(methodClass, method, params, validate);
       } catch (error) {
         if (error instanceof ChainError && error.kind === 'request') throw error;
+        tried.push(`${endpoint.id}: ${error instanceof ChainError ? error.kind : 'provider'}`);
         // Any other kind was settled by the endpoint; try the next one.
       }
     }
-    throw new ChainError('unavailable', `${spec.id}: no endpoint could serve ${methodClass} on ${channel}`);
+    // Ids and kinds only: never a URL or the provider's text.
+    const why = tried.length > 0 ? ` (${tried.join(', ')})` : ' (none configured for this channel)';
+    throw new ChainError('unavailable', `${spec.id}: no endpoint could serve ${methodClass} on ${channel}${why}`);
   }
 
   return {

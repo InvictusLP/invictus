@@ -1,23 +1,31 @@
 // Manual probe against one live, keyless endpoint; never run by `pnpm test`. Three calls in all.
-// Usage: RPC_ROBINHOOD_OFFICIAL=<url> pnpm --filter @invictus/chains probe
+// Usage: RPC_<SLUG>_<TIER>=<url> pnpm --filter @invictus/chains probe [slug]   (slug defaults to robinhood)
 import {
   createHeaderRing,
   createTransport,
   defaultTransportSettings,
   endpointsFromEnv,
+  evmChains,
   getLogs,
   type Member,
   MULTICALL3,
   multicall,
   readHead,
 } from '../src/index.ts';
-import { robinhood } from '../src/registry/robinhood.ts';
 
-const endpoints = endpointsFromEnv(robinhood, process.env);
-if (endpoints.length === 0) throw new Error('Set RPC_ROBINHOOD_OFFICIAL to a keyless endpoint');
+const slug = (process.argv[2] ?? 'robinhood').toUpperCase();
+const spec = evmChains.find((chain) => chain.slug === slug);
+if (!spec) throw new Error(`Unknown chain; known: ${evmChains.map((c) => c.slug.toLowerCase()).join(', ')}`);
+const endpoints = endpointsFromEnv(spec, process.env);
+if (endpoints.length === 0) throw new Error(`Set RPC_${slug}_<TIER> to a keyless endpoint`);
+
+// A Swap on the Uniswap v4 PoolManager, filtered by address and topic as the indexer will: public endpoints refuse
+// or rate-limit an unfiltered query.
+const POOL_MANAGER = '0x498581ff718922c3f8e6a244956af099b2652b2b';
+const SWAP = '0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f';
 
 const transport = createTransport({
-  spec: robinhood,
+  spec,
   endpoints,
   settings: defaultTransportSettings,
   clock: { now: () => Date.now() },
@@ -30,23 +38,15 @@ console.log('endpoints', endpoints.map((e) => `${e.id}(${e.tier})`).join(','));
 const head = await readHead(transport, 'live', ring);
 console.log('head', head.number, 'hash ok');
 
-const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
-const logs = await getLogs(
-  transport,
-  'live',
-  { fromBlock: head.number - 20, toBlock: head.number, topics: [TRANSFER] },
-  ring,
-);
-console.log('getLogs blocks', head.number - 20, '-', head.number, 'logs', logs.length, 'validation passed');
+const query = { fromBlock: head.number - 20, toBlock: head.number, address: [POOL_MANAGER], topics: [SWAP] };
+const logs = await getLogs(transport, 'live', query, ring);
+console.log('getLogs blocks', query.fromBlock, '-', query.toBlock, 'logs', logs.length, 'validation passed');
 
 const members: Member[] = [
-  { target: MULTICALL3, callData: '0x42cbb15c' as const }, // getBlockNumber()
-  { target: MULTICALL3, callData: '0x3408e470' as const }, // getChainId()
+  { target: MULTICALL3, callData: '0x42cbb15c' }, // getBlockNumber()
+  { target: MULTICALL3, callData: '0x3408e470' }, // getChainId()
 ];
-const results = await multicall(transport, 'live', members, {
-  gasPerMember: 1_000_000,
-  maxReturnBytes: 1024,
-  maxMembers: 100,
-});
+const limits = { gasPerMember: 1_000_000, maxReturnBytes: 1024, maxMembers: 100 };
+const results = await multicall(transport, 'live', members, limits);
 console.log('multicall', results.map((r) => (r.ok ? `ok ${BigInt(r.data)}` : 'failed')).join(', '));
 console.log('stats', JSON.stringify(transport.stats()));
