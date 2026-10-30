@@ -13,7 +13,11 @@ export interface LeaseKey {
   holder: string;
 }
 
-const expiry = (ttlMs: number) => sql<Date>`now() + make_interval(secs => ${ttlMs / 1000})`;
+const expiry = (ttlMs: number) => {
+  if (!Number.isFinite(ttlMs) || ttlMs <= 0)
+    throw new RangeError(`lease ttl must be a positive number of ms, got ${ttlMs}`);
+  return sql<Date>`now() + make_interval(secs => ${ttlMs / 1000})`;
+};
 
 /** Takes the lease when it is free or lapsed; false when another holder's has not expired. */
 export const acquireLease = async (db: Kysely<DB>, lease: LeaseKey, ttlMs: number): Promise<boolean> => {

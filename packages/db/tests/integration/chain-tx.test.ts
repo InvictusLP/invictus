@@ -225,6 +225,13 @@ describe.skipIf(!url)('chain-tx', () => {
       expect(await acquireLease(indexer, lease('b'), 60_000)).toBe(true);
     });
 
+    it('rejects a ttl that is not positive before it queries', async () => {
+      for (const ttl of [0, -1, Number.NaN]) {
+        await expect(acquireLease(indexer, lease('t'), ttl)).rejects.toBeInstanceOf(RangeError);
+        await expect(renewLease(indexer, lease('t'), ttl)).rejects.toBeInstanceOf(RangeError);
+      }
+    });
+
     it('lets a lapsed lease be taken and keeps the worker out of the indexer kind', async () => {
       expect(await acquireLease(indexer, { ...lease('a'), scope: 'short' }, 1)).toBe(true);
       await sql`SELECT pg_sleep(0.05)`.execute(indexer);
