@@ -1,5 +1,5 @@
-// `GET` and `PATCH /v1/me/settings`: account settings the server applies (FR-092). Device preferences
-// (panel sizes, recent pools, seen announcements) stay in the browser; the theme is dark only (owner, D-3).
+// `GET` and `PATCH /v1/me/settings`: account settings the server applies. Device preferences
+// (panel sizes, recent pools, seen announcements) stay in the browser; the theme is dark only.
 import { z } from 'zod';
 import { caip2, decimal, SPEEDS, slippage, units, unixSeconds } from '../common.ts';
 
@@ -48,7 +48,7 @@ const settingsShape = {
   exitAsset: z
     .enum(['auto', 'native', 'stable'])
     .meta({ description: 'What a position is paid out in when it is closed.' }),
-  /** The review popup (FR-082); the checks never skip. */
+  /** The review popup; the checks never skip. */
   confirmTransactions: z
     .boolean()
     .meta({ description: 'Show each transaction for a last look before it is sent; the checks run either way.' }),

@@ -109,7 +109,7 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
   );
 
   // The user's open limit orders in this pool, for the chart: each at the price it fills at, in the quote token. The
-  // order stores a price whatever the user typed it as (GAP-028).
+  // order stores a price whatever the user typed it as.
   const orderList = useOperationList({ subject: `pool:${key}`, kind: 'limit-order' });
   const orders = useMemo(
     () =>
@@ -267,7 +267,7 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
 }
 
 /**
- * The pool workstation (WP-44, WP-45, D59): one URL per pool, read from the five parts of its link. A link that is not
+ * The pool workstation: one URL per pool, read from the five parts of its link. A link that is not
  * a pool identity, or a pool the API does not know, is "not found"; any other failure says what failed and offers
  * the step that helps.
  */

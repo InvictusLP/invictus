@@ -135,7 +135,7 @@ const hex = /* @__PURE__ */ z
   .regex(/^0x[0-9a-f]*$/)
   .meta({ description: 'Bytes as lowercase hex with 0x.' });
 
-/** What the user asks for, per kind (GAP-021). Token amounts are base units (D-1); the summary is the server's. */
+/** What the user asks for, per kind. Token amounts are base units; the summary is the server's. */
 export const operationRequestSchema = /* @__PURE__ */ z
   .discriminatedUnion('kind', [
     z.object({
@@ -275,7 +275,7 @@ export const operationRequestSchema = /* @__PURE__ */ z
       wallet: walletRef,
       side: z.enum(['buy', 'sell']).meta({ description: "Buy or sell the pool's base token." }),
       amount: units,
-      /** The server stores a price; `inputBasis` is the label of what the user typed (GAP-028). */
+      /** The server stores a price; `inputBasis` is the label of what the user typed. */
       target: z
         .object({
           basis: z.literal('price').meta({ description: 'The order is stored as a price.' }),
@@ -331,7 +331,7 @@ export const operationRequestSchema = /* @__PURE__ */ z
       amountBase: units,
       amountQuote: units,
     }),
-    /** Embedded wallets only, after a step-up (F GAP-034). */
+    /** Embedded wallets only, after a step-up. */
     z.object({
       kind: z
         .literal('send')
@@ -401,7 +401,7 @@ export const operationReviewSchema = /* @__PURE__ */ z
       .regex(/^[0-9a-f]{64}$/)
       .meta({ description: 'The digest of the decoded calls and bounds; confirm echoes it.' }),
     builtAt: unixSeconds.meta({ description: 'When the review was built, in Unix seconds.' }),
-    /** Past it the server rebuilds; the status stays `review` (F GAP-026). */
+    /** Past it the server rebuilds; the status stays `review`. */
     expiresAt: unixSeconds.meta({
       description:
         'When the review expires, in Unix seconds; past it the server rebuilds and the status stays `review`.',
@@ -525,7 +525,7 @@ const limitOrderOperationSchema = /* @__PURE__ */ z.object({
   review: operationReviewSchema.nullable().meta({ description: 'Present while the status is `review`.' }),
   /** The next step whose signed bytes are missing. */
   awaiting: z.object({ index }).nullable().meta({ description: 'The next step whose signed bytes are missing.' }),
-  /** The latest attempt of the last step started (GAP-038). */
+  /** The latest attempt of the last step started. */
   txHash: z.string().max(128).nullable().meta({ description: 'The latest attempt of the last step started.' }),
   /** Display depth only; null on chains without a confirmed signal. */
   confirmations: z
@@ -555,9 +555,9 @@ const limitOrderOperationSchema = /* @__PURE__ */ z.object({
     )
     .max(STEP_LIMIT),
   /**
-   * Limit orders only; `status` stays the placement's lifecycle (GAP-027). The side and the stored price are what
+   * Limit orders only; `status` stays the placement's lifecycle. The side and the stored price are what
    * the request asked for, so a history shows the order without parsing the summary; `inputBasis` labels what the
-   * user typed (GAP-028).
+   * user typed.
    */
   order: z
     .object({
