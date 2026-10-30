@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { uniswapLogs } from '../../testing/uniswap-logs.ts';
+import { uniswapLogs } from '../../../tests/uniswap-logs.ts';
 import { singletonSwapFlow } from './deltas.ts';
 
 const big = (value: string | number | undefined): bigint => BigInt(value as string);

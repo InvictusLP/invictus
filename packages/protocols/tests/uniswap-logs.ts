@@ -1,4 +1,4 @@
-import logs from './uniswap-logs.json' with { type: 'json' };
+import logs from './fixtures/uniswap-logs.json' with { type: 'json' };
 
 export type RecordedLog = Readonly<{
   chain: string;

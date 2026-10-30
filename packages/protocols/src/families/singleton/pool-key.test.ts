@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { uniswapLogs } from '../../testing/uniswap-logs.ts';
+import { uniswapLogs } from '../../../tests/uniswap-logs.ts';
 import { type PoolKey, poolKeyToId } from './pool-key.ts';
 
 const ZERO = '0x0000000000000000000000000000000000000000';

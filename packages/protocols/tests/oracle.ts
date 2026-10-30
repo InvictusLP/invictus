@@ -1,5 +1,5 @@
 // Naive exact references for the pool math: the definition of each function with no shortcut.
-import { tickToSqrtPrice } from '../families/tick/sqrt-price.ts';
+import { tickToSqrtPrice } from '../src/families/tick/sqrt-price.ts';
 
 function floorSqrt(value: bigint): bigint {
   let low = 0n;

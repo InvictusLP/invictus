@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { oracleMulDiv } from '../../testing/oracle.ts';
+import { oracleMulDiv } from '../../../tests/oracle.ts';
 import { amount0Delta, amount1Delta, inRange } from './liquidity.ts';
 import { MAX_SQRT_PRICE, MIN_SQRT_PRICE } from './sqrt-price.ts';
 

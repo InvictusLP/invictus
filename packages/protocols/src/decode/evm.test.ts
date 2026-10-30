@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { uniswapLogs } from '../testing/uniswap-logs.ts';
+import { uniswapLogs } from '../../tests/uniswap-logs.ts';
 import { v3 } from '../uniswap/v3.ts';
 import { v4 } from '../uniswap/v4.ts';
 import { createEvmDecoder } from './evm.ts';

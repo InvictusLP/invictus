@@ -4,9 +4,10 @@
 tick, singleton, bin). Pure: no I/O.
 
 Layout: `src/families/<family>/` holds the shared math of a family (`tick`, `singleton`); `src/<protocol>/` holds one
-protocol (`abi/`, `deployments.ts`, one file per variant); `src/decode/` holds the strict decoders; `src/testing/` holds
-the naive exact oracles and the recorded logs the tests compare against. Imports: `core` and `chains` only, plus `viem`
-for keccak, ABI encoding and event decoding, and `zod` for the log shape.
+protocol (`abi/`, `deployments.ts`, one file per variant); `src/decode/` holds the strict decoders; `tests/` holds the
+naive exact oracles and `tests/fixtures/` the recorded logs the tests compare against. Unit tests sit beside their
+source; shared helpers are exported as `@invictus/protocols/tests` and imported only from tests. Imports: `core` and
+`chains` only, plus `viem` for keccak, ABI encoding and event decoding, and `zod` for the log shape.
 
 ## Commands
 
@@ -24,7 +25,7 @@ pnpm --filter @invictus/protocols test
 - An ABI is copied from a verified source (Sourcify first, then Etherscan v2) and never written by hand; its
   `abi/sources.json` entry records the source URL, match, verification date and fetch date. Nothing is fetched at
   runtime.
-- Recorded logs in `src/testing` carry the arguments they must decode to, from a stored row or read by hand from the
+- Recorded logs in `tests/fixtures` carry the arguments they must decode to, from a stored row or read by hand from the
   words of the log, never from the decoder under test.
 - Math is exact `bigint` with the protocol's own rounding, property-tested against a `bigint` oracle. `number` never
   holds an amount or a price; a tick, a fee and a decimals count are the only integers it holds.
