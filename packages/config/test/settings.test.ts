@@ -82,6 +82,7 @@ describe('loadSettings', () => {
     vi.useFakeTimers();
     try {
       let calls = 0;
+      const onError = vi.fn();
       let release: () => void = () => {};
       const loaded = await loadSettings({
         schemas,
@@ -95,7 +96,7 @@ describe('loadSettings', () => {
           return [{ key: 'activity.tau', value: 5 }];
         },
         onInvalid: vi.fn(),
-        onError: vi.fn(),
+        onError,
         refreshMs: 1_000,
       });
       await vi.advanceTimersByTimeAsync(5_000);
@@ -103,6 +104,39 @@ describe('loadSettings', () => {
       release();
       await vi.advanceTimersByTimeAsync(0);
       expect(loaded.current()['activity.tau']).toBe(5);
+      expect(onError).not.toHaveBeenCalled();
+      loaded.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('loadSettings failing read', () => {
+  it('reports a read that spans several ticks and then fails once', async () => {
+    vi.useFakeTimers();
+    try {
+      let calls = 0;
+      let fail: () => void = () => {};
+      const onError = vi.fn();
+      const loaded = await loadSettings({
+        schemas,
+        defaults,
+        read: async () => {
+          calls += 1;
+          if (calls === 1) return [];
+          return new Promise<never>((_, reject) => {
+            fail = () => reject(new Error('db down'));
+          });
+        },
+        onInvalid: vi.fn(),
+        onError,
+        refreshMs: 1_000,
+      });
+      await vi.advanceTimersByTimeAsync(5_000);
+      fail();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(onError).toHaveBeenCalledOnce();
       loaded.stop();
     } finally {
       vi.useRealTimers();

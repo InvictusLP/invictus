@@ -51,18 +51,24 @@ describe('logger', () => {
 });
 
 describe('logger fields without listed secrets', () => {
-  it('redacts setBindings, token-like names and toJSON output', () => {
+  it('redacts setBindings and token-like names, and ignores a custom toJSON', () => {
     const { lines, destination } = capture();
     const log = createLogger({ service: 's', role: 'r', version: '1', env: 'local', destination });
     log.setBindings({ authorization: CANARY_E });
     log.info({
       accessToken: CANARY_A,
       nested: { refresh_token: CANARY_B, dbPassword: CANARY_C },
-      payload: { toJSON: () => ({ token: CANARY_D, ok: 1 }) },
+      payload: {
+        ok: 1,
+        password: CANARY_D,
+        toJSON() {
+          return { value: this.password };
+        },
+      },
     });
     const output = lines.join('');
     for (const canary of [CANARY_A, CANARY_B, CANARY_C, CANARY_D, CANARY_E]) expect(output).not.toContain(canary);
-    expect(JSON.parse(lines[0] as string).payload.ok).toBe(1);
+    expect(JSON.parse(lines[0] as string).payload).toEqual({ ok: 1, password: '[redacted]' });
   });
 });
 

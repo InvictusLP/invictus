@@ -66,6 +66,9 @@ export async function loadSettings<const S extends Schemas>(options: SettingsOpt
   };
 
   await refresh();
-  const timer = setInterval(() => refresh().catch(onError), refreshMs);
+  // A tick during a read is skipped, so one failed read reports once.
+  const timer = setInterval(() => {
+    if (!running) refresh().catch(onError);
+  }, refreshMs);
   return { current: () => values, refresh, stop: () => clearInterval(timer) };
 }

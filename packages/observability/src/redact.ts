@@ -57,16 +57,12 @@ export function redact(value: unknown, secrets: readonly string[] = [], seen = n
     );
   }
   if (value instanceof URL) return redactText(value.href, secrets);
-  if ('toJSON' in value && typeof value.toJSON === 'function') {
-    // pino would call it after redaction and write whatever it returns, so redact that instead.
-    try {
-      return redact(value.toJSON(), secrets, seen);
-    } catch {
-      return '[unserializable]';
-    }
-  }
+  // Never a custom `toJSON`: it can rename a credential past the field rules, and pino would call it again on the copy.
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
   if (value instanceof Headers) return redact(Object.fromEntries(value), secrets, seen);
   return Object.fromEntries(
-    Object.entries(value).map(([key, inner]) => [key, isSecretField(key) ? REDACTED : redact(inner, secrets, seen)]),
+    Object.entries(value)
+      .filter(([, inner]) => typeof inner !== 'function')
+      .map(([key, inner]) => [key, isSecretField(key) ? REDACTED : redact(inner, secrets, seen)]),
   );
 }
