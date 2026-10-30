@@ -5,7 +5,7 @@ import { useSettled } from '@/hooks';
 
 /** How long typing has to pause before a search is sent. */
 const PAUSE_MS = 220;
-/** How many pools a search shows (owner, 2026-10-15: ten at most). The API allows up to 20. */
+/** How many pools a search shows (ten at most). The API allows up to 20. */
 const SHOWN = 10;
 
 /**

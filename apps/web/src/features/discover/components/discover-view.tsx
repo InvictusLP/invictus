@@ -25,7 +25,7 @@ import { ColumnsMenu, TimeframeMenu } from './list-tools';
 import { POOL_COLUMN_CLASS, POOL_COLUMN_CLASS_ULTRA, type PoolRow, poolColumnHints, poolColumns } from './pool-columns';
 import { ZapAmount } from './zap-amount';
 
-// Only `all` in 0.1 (owner, 2026-10-25); a tab the contract adds gets its label and hint here.
+// Only `all` in 0.1; a tab the contract adds gets its label and hint here.
 const TAB_LABEL: Record<PoolTab, string> = { all: 'All' };
 const TAB_HINT: Record<PoolTab, string> = { all: 'All pools' };
 const NO_ROWS: PoolRow[] = [];
@@ -131,8 +131,8 @@ export function DiscoverView() {
               <ColumnsMenu hidden={hiddenPoolColumns} onChange={(hidden) => set({ hiddenPoolColumns: hidden })} />
             </div>
             <FiltersDrawer value={filters} timeframe={timeframe} scope={scope} onChange={setFilters} />
-            {/* The page's one action, at the end of its tools (owner, 2026-10-23): a pool of any token. On a phone it is
-                one more icon of the row, with no glow of its own (owner, the same day). */}
+            {/* The page's one action, at the end of its tools: a pool of any token. On a phone it is
+                one more icon of the row, with no glow of its own. */}
             <CreatePool
               trigger={(open) =>
                 phone ? (

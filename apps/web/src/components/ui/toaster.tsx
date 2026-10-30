@@ -4,7 +4,7 @@ import { Toaster as Sonner } from 'sonner';
 
 /**
  * Where toasts appear: the top of the whole app, in the middle of the window, 16px from its edge, over the frame of
- * the terminal and over any drawer or dialog (owner, 2026-10-13). They are a layer of their own, above everything,
+ * the terminal and over any drawer or dialog. They are a layer of their own, above everything,
  * not a part of the top bar. They stack: the newest in front, up to two more showing as plates under it, and the
  * stack spreads out while the pointer or the focus is on it. At most three are shown; each is drawn by `toast.tsx`, so this sets
  * no look of its own.

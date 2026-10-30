@@ -82,7 +82,7 @@ export const abandonOperation = (id: string) =>
   remove(`/v1/operations/${encodeURIComponent(id)}`).catch(() => undefined);
 
 /**
- * The user's one confirmation of a reviewed operation (ADR-0111): `confirm` with every acknowledgement, the plan
+ * The user's one confirmation of a reviewed operation: `confirm` with every acknowledgement, the plan
  * checked against the review shown (`planProblem`), then each step signed in the wallet vendor and handed over in
  * order. The pending toast is at once; the watcher then reads the operation until it is final. Answers its id, or
  * null when nothing went (the toast says why; a review nothing was signed of is closed).
@@ -111,7 +111,7 @@ export function useConfirmOperation() {
       notices.actionPending(words.progress, key);
       let signed = 0;
       try {
-        // An outside send asks a step-up first, signed by the wallet the operation sends from (ADR-0165).
+        // An outside send asks a step-up first, signed by the wallet the operation sends from.
         const from = operation.wallet?.slice(operation.wallet.indexOf(':') + 1);
         if (review.stepUpRequired && !from) throw new Error('The operation names no wallet to step up with');
         const stepUpId =

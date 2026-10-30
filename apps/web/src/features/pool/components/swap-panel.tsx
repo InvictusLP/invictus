@@ -68,7 +68,7 @@ export const fromPool = (token: PoolDetail['pool']['base'], usd: number | null):
 });
 
 /**
- * The Swap tab of the workstation's right card (owner, 2026-10-15): one of the pool's two tokens sold for the other,
+ * The Swap tab of the workstation's right card: one of the pool's two tokens sold for the other,
  * the side turned by the arrow between them. The amount is typed or filled from the balance; the quote (`GET
  * …/swap-quote`, a draft) gives what is received, the least at the user's slippage, the price, the saving of the
  * route Invictus found, and the fee and the network. One red button opens the preview, or sends at once when "Review
@@ -113,7 +113,7 @@ export function SwapPanel({
     onDraftChange?.({ pay: payPick, receive: receivePick, amount });
   }, [payPick, receivePick, amount, onDraftChange]);
   const receive = receivePick ?? baseToken;
-  // Paid by default (owner, 2026-10-23): of every token of the registry and the pool's quote token, the one the
+  // Paid by default: of every token of the registry and the pool's quote token, the one the
   // wallet holds the most of by value, never the token received.
   const worthHeld = (token: SwapToken) => {
     const holding = balances.of(token.symbol);
@@ -162,7 +162,7 @@ export function SwapPanel({
         }
       : null;
   const quote = useSwapQuote(identity, query);
-  // ADR-0189: a quote past its 20 s is never sent; the button asks for a new one first.
+  // A quote past its 20 s is never sent; the button asks for a new one first.
   const current =
     sendable && quote.data && !quote.waiting && !quote.isPlaceholderData && !quote.expired ? quote.data : undefined;
   const stale = sendable && quote.data !== undefined && !quote.waiting && (quote.expired || quote.paused);
@@ -186,7 +186,7 @@ export function SwapPanel({
     setAmount(current ? unitsText(current.receives.units, current.receives.token.decimals) : '');
   };
 
-  // Swap asks the quote once more and sends that answer (owner, 2026-10-22: always the latest quote).
+  // Swap asks the quote once more and sends that answer (always the latest quote).
   const [confirming, setConfirming] = useState(false);
   const send = async () => {
     if (!current) return;
@@ -287,7 +287,7 @@ export function SwapPanel({
             {closed}
           </p>
         ) : null}
-        {/* The form of the reference swap (owner, 2026-10-23): each side a box with its amount and its token, the
+        {/* The form of the reference swap: each side a box with its amount and its token, the
             balance above the box at its right, and the arrow between the two that turns them round. */}
         <section aria-label="Swap amounts" className="flex flex-col gap-1">
           <AmountRow

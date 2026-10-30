@@ -23,7 +23,7 @@ export const pingLevel = (ms: number): Level => (ms <= 150 ? 'good' : ms <= 400 
 const fpsLevel = (fps: number): Level => (fps >= 50 ? 'good' : fps >= 30 ? 'fair' : 'poor');
 const BARS = { good: 4, fair: 2, poor: 1 } as const;
 
-/** A swap that costs less than this is not worth a place in the footer (owner, 2026-10-24). */
+/** A swap that costs less than this is not worth a place in the footer. */
 const GAS_WORTH_SHOWING_USD = 0.1;
 const STABLECOINS = new Set(['USDC', 'USDT', 'USDG', 'DAI']);
 
@@ -206,8 +206,8 @@ export function StatusBar() {
     wasLost.current = lost;
   }, [lost]);
   return (
-    // On a phone the bar gives its row back to the page; its gas and round trip are in the menu (`NetworkLine`, owner
-    // 2026-10-23). It stays mounted, so a lost connection is still told.
+    // On a phone the bar gives its row back to the page; its gas and round trip are in the menu (`NetworkLine`). It
+    // stays mounted, so a lost connection is still told.
     <footer className="num hidden h-8.5 shrink-0 items-center lg:flex justify-between gap-6 overflow-x-auto border-line border-t bg-status-bar px-5 font-medium text-fg-label text-meta">
       <div className="hidden shrink-0 items-center gap-3.5 whitespace-nowrap md:flex">
         {/* The chosen chain is read from the URL, which a prerendered page does not have. */}

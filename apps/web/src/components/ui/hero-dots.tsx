@@ -34,11 +34,11 @@ const paint = (dot: Dot, width: number, height: number, box = { x0: 0, y0: 0, x1
 const ink = () => getComputedStyle(document.documentElement).getPropertyValue('--color-white').trim() || 'white';
 
 /**
- * The ring of halftone dots of the landing site's hero (`src/components/hero/hero-dots.tsx` of invictus-landing, read
- * on 2026-10-15), to fill the room around what it frames (owner, 2026-10-15: the empty sides of Rewards). The field is
- * painted once per size on one canvas; a small second canvas follows the pointer and repaints only the dots under it,
- * brighter and a little larger, so hovering never repaints the whole field. A screen that cannot hover, or a user who
- * asked for less motion, sees the field without the light. It takes no pointer: it listens on its parent.
+ * The ring of halftone dots of the landing site's hero (`src/components/hero/hero-dots.tsx`), to fill the room around
+ * what it frames (the empty sides of Rewards). The field is painted once per size on one canvas; a small second canvas
+ * follows the pointer and repaints only the dots under it, brighter and a little larger, so hovering never repaints the
+ * whole field. A screen that cannot hover, or a user who asked for less motion, sees the field without the light. It
+ * takes no pointer: it listens on its parent.
  */
 export function HeroDots() {
   const field = useRef<HTMLCanvasElement>(null);

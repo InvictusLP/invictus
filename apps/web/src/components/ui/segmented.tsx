@@ -5,7 +5,7 @@ import { ToggleGroup } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
-// A dark well with square-ish segments; the chosen one is lit faintly white with white text (owner, 2026-10-23: the
+// A dark well with square-ish segments; the chosen one is lit faintly white with white text (the
 // Buy/Sell selector of the trade panel, for every selector of the app; only Buy and Sell are lit green and red).
 const trackVariants = cva('inline-flex items-center gap-1 rounded-frame bg-well p-1 inset-ring inset-ring-line', {
   variants: { stretch: { true: 'flex w-full', false: '' } },
@@ -28,7 +28,7 @@ const itemVariants = cva(
 );
 
 /**
- * The light of the chosen segment (owner, 2026-10-23): white, or green and red for the two sides of an order.
+ * The light of the chosen segment: white, or green and red for the two sides of an order.
  */
 export const TINT = {
   pos: 'data-[state=on]:bg-pos/10',

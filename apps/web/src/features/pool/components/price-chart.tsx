@@ -100,7 +100,7 @@ declare global {
 }
 /**
  * A price under 0.001 with its run of zeros counted in subscript (0.0₅1051), in the status line's open, high, low and
- * close, the price labels and the axis alike (owner, 2026-10-23); any other price as the library writes it.
+ * close, the price labels and the axis alike; any other price as the library writes it.
  */
 globalThis.__velaPriceLabel = (value) => (value !== 0 && Math.abs(value) < 0.001 ? formatChartPrice(value) : null);
 
@@ -109,7 +109,7 @@ const UNIT_ACTION = 'invictus-unit';
 const SETTINGS_ACTION = 'invictus-settings';
 const SCREEN_ACTION = 'invictus-fullscreen';
 const ICONS = {
-  // The indicators button reads as a function (owner, 2026-10-23): an italic "fx".
+  // The indicators button reads as a function: an italic "fx".
   indicators:
     '<text x="8" y="12" text-anchor="middle" font-family="Georgia, \'Times New Roman\', serif" font-style="italic" font-size="12" fill="currentColor" stroke="none">fx</text>',
   // Two arrows turning round a dollar sign: the prices swapped between the quote token and US dollars.
@@ -139,7 +139,7 @@ const tickOf = (price: string | null) => {
 };
 
 /**
- * The candles of one pool in the workspace of `@luxalgo/vela` (owner, 2026-10-15; D59): its own bar of timeframes,
+ * The candles of one pool in the workspace of `@luxalgo/vela` (D59): its own bar of timeframes,
  * chart styles, indicators, undo and a screenshot, its drawing tools at the left, and its status line with the open,
  * high, low, close and volume. It is fed by a provider of our own: the history from our API through the query cache,
  * older pages as it scrolls back, and the forming candle from the live state, so it moves with every swap. The
@@ -162,7 +162,7 @@ export function PriceChart({
 }: PriceChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
-  // Prices in US dollars (owner, 2026-10-23): the candles are asked for in USD, and what the page draws over them (the
+  // Prices in US dollars: the candles are asked for in USD, and what the page draws over them (the
   // range, the positions, the forming candle) is turned at the quote token's dollar price.
   const [usd, setUsd] = useState(false);
   const [full, setFull] = useState(false);
@@ -170,7 +170,7 @@ export function PriceChart({
   const rated = useRef(rate);
   rated.current = rate;
   const workspaceRef = useRef<VelaWorkspace | null>(null);
-  // A theme picked in the settings repaints the chart in its colours, keeping what is drawn on it (owner, 2026-10-23).
+  // A theme picked in the settings repaints the chart in its colours, keeping what is drawn on it.
   const { theme } = usePreferences();
   useEffect(() => {
     if (!theme) return;
@@ -223,7 +223,7 @@ export function PriceChart({
             registerWidgetAction({
               id: UNIT_ACTION,
               target: 'topbar',
-              // The unit the prices are in, as text beside the icon (owner, 2026-10-23); a click swaps it.
+              // The unit the prices are in, as text beside the icon; a click swaps it.
               label: state.usd ? 'USD' : named.current.quote,
               icon: UNIT_ACTION,
               align: 'left',
@@ -314,7 +314,7 @@ export function PriceChart({
           statusline: true,
           // No symbol search (one pool per page, D12), no layouts of several charts, no alerts of the library.
           // Prices in USD or the quote token beside the indicators, and the chart's settings beside the screenshot, are
-          // ours (`actions`, owner, 2026-10-23). No undo and redo (owner, 2026-10-23). No bottom bar: its range chips
+          // ours. No undo and redo. No bottom bar: its range chips
           // and clock are not wanted.
           topbar: {
             left: ['timeframes', 'style', 'indicators', UNIT_ACTION],
@@ -339,7 +339,7 @@ export function PriceChart({
         });
         workspaceRef.current = workspace;
         // The status line names the pair, the timeframe and the venue (Invictus) before the open, high, low and close
-        // (owner, 2026-10-23: shown again).
+        // (shown again).
         const prefs = workspace.active.statusPrefs();
         workspace.active.applyStatusPrefs({
           ...prefs,
@@ -388,7 +388,7 @@ export function PriceChart({
       );
   }, [chart, range, dragging, rate, heldLow, heldHigh]);
 
-  // The indicators listed under the status line fold away with the arrow under them (owner, 2026-10-23). The list is
+  // The indicators listed under the status line fold away with the arrow under them. The list is
   // the library's own, so the arrow follows its foot as indicators are added or removed.
   const [legendOpen, setLegendOpen] = useState(true);
   const [legendFoot, setLegendFoot] = useState<{ top: number; left: number } | null>(null);

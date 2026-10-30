@@ -47,9 +47,9 @@ const REQUIRED: Record<string, number> = { 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZK
 /** How long each step of an operation of several transactions takes in the mock, in seconds. */
 const STEP_S = 0.9;
 /**
- * The steps of an operation the mock sends as several transactions: a zap or a deposit on an EVM chain (owner,
- * 2026-10-22: no atomic zap contract yet). A zap approves the coin, swaps it and mints, its fee taken from the swap;
- * a deposit of the two tokens approves, mints and pays its fee step. Solana sends either as one transaction.
+ * The steps of an operation the mock sends as several transactions: a zap or a deposit on an EVM chain (no atomic zap
+ * contract yet). A zap approves the coin, swaps it and mints, its fee taken from the swap; a deposit of the two tokens
+ * approves, mints and pays its fee step. Solana sends either as one transaction.
  */
 const STEPS: Partial<Record<Operation['kind'], readonly OperationStep[]>> = {
   zap: ['approve', 'swap', 'mint'],
@@ -361,7 +361,7 @@ const builtOf = (entry: Entry, now: number, scenario: Scenario): Draft => {
 };
 
 /**
- * An open limit order taken off the book (owner, 2026-10-23): once a `cancel-order` naming it is included, the order
+ * An open limit order taken off the book: once a `cancel-order` naming it is included, the order
  * reads `dropped` with the code `cancelled`, and its order `cancelled`. Any other operation is as it stands.
  */
 const withCancel = (operation: Draft, now: number, scenario: Scenario): Draft => {
@@ -540,7 +540,7 @@ type Detail = NonNullable<Operation['detail']>;
 const PAST_USD = [50, 120, 250, 500, 1000, 2500];
 
 /**
- * What a pool's history starts with, before anything sent in this tab (owner, 2026-10-22: zaps, position actions and
+ * What a pool's history starts with, before anything sent in this tab (zaps, position actions and
  * limit orders together): past operations, about a day apart, the newest a limit order still open. On an EVM chain
  * the first zap failed at its swap, so the history shows how a failure reads.
  */

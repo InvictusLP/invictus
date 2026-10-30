@@ -16,7 +16,7 @@ import { PointsMark } from './card';
 const dayOf = (seconds: number) => formatDay(new Date(seconds * 1000).toISOString().slice(0, 10)) ?? '—';
 
 /**
- * The top of Profile, after the reference screen (owner, 2026-10-15): the user centred with their rewards rate, their
+ * The top of Profile, after the reference screen: the user centred with their rewards rate, their
  * referral rate and tier; then their points and earnings at the left and the referral actions at the right; then what
  * the next level brings and how far it is, over one line of progress across the page.
  */
@@ -30,7 +30,7 @@ export function Standing({ data, code, actions }: { data: Rewards; code: string;
   const gradient = useId();
   return (
     <section aria-label="Your profile" className="flex flex-col gap-5">
-      {/* The ring of dots of the landing site's hero fills the room on either side of the user (owner, 2026-10-15). */}
+      {/* The ring of dots of the landing site's hero fills the room on either side of the user. */}
       <div className="relative isolate -mx-4 flex flex-col items-center gap-1 px-4 py-4 text-center">
         <HeroDots />
         <Avatar level={data.me.tier} levels={data.tiers.length} />

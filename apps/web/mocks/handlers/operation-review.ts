@@ -18,7 +18,7 @@ import { GAS_USD } from '../data/zap-quote.ts';
 
 type OperationStep = Operation['steps'][number]['step'];
 
-/** A review is confirmed within this many seconds, or built again (ADR-0189). */
+/** A review is confirmed within this many seconds, or built again. */
 const REVIEW_SECONDS = 20;
 /** About 8 s on Solana from the blockhash taken at confirm, 20 s elsewhere (B2). */
 const SIGN_SECONDS = { solana: 8, evm: 20 } as const;

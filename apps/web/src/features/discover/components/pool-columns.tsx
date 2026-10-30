@@ -126,10 +126,10 @@ const usdColumn = (timeframe: PoolTimeframe, column: UsdColumn) =>
   });
 
 /**
- * The columns of Discover for a timeframe and a Zap amount, in order (D23 in docs/decisions.md, as changed on
- * 2026-10-13): first what identifies the pool, then the token (price, its trend beside it, market cap), the age,
- * then the pool's own figures in the order one causes the next (liquidity, volume, fees, APR), and the action beside
- * the yield it acts on. Every metric has two lines: its figure, and under it the change of that figure or a figure beside it.
+ * The columns of Discover for a timeframe and a Zap amount, in order (D23 in docs/decisions.md): first what identifies
+ * the pool, then the token (price, its trend beside it, market cap), the age, then the pool's own figures in the order
+ * one causes the next (liquidity, volume, fees, APR), and the action beside the yield it acts on. Every metric has two
+ * lines: its figure, and under it the change of that figure or a figure beside it.
  */
 export const poolColumns = (
   timeframe: PoolTimeframe,
@@ -325,7 +325,7 @@ export const POOL_COLUMN_CLASS: Record<string, string> = {
 };
 
 /**
- * The columns with an ultra zap (owner, 2026-10-15; 2026-10-24): the zap is the column, its full width and height
+ * The columns with an ultra zap: the zap is the column, its full width and height
  * with no edge, not a button sitting in a wider cell.
  */
 export const POOL_COLUMN_CLASS_ULTRA: Record<string, string> = {

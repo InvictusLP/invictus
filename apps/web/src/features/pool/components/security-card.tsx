@@ -8,7 +8,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { hasValue } from '@/lib/measured';
 
 /**
- * Each check as the grid names it, and what it means (owner, 2026-10-22). A check named by a risk (a honeypot, an
+ * Each check as the grid names it, and what it means. A check named by a risk (a honeypot, an
  * authority still held) is safe when the answer is No, so No is the green answer there and Yes the red; only a check
  * named by a good thing (open source) is green on Yes. `inverse` marks the risks.
  */
@@ -104,7 +104,7 @@ function Grid({ security, asOf }: { security: TokenSecurity; asOf: number }) {
 }
 
 /**
- * The security card of the Token tab (owner, 2026-10-22; DI-006): what GoPlus says of the base token, each check a
+ * The security card of the Token tab (DI-006): what GoPlus says of the base token, each check a
  * Yes or a No in a grid of three, then its taxes and how its supply and liquidity are held. A check GoPlus did not
  * answer is left out, never shown as Yes, and no answer at all says so: the simulation, not this card, decides a
  * trade.

@@ -22,7 +22,7 @@ import { FindPool, ViewState } from './view-state';
 export const GROUPS = ['token', 'pool', 'position'] as const;
 const GROUP_LABEL = { token: 'Token', pool: 'Pool', position: 'Position' } as const;
 
-/** The figures of the period as cards of one size (owner, 2026-10-15), the realized result first. */
+/** The figures of the period as cards of one size, the realized result first. */
 function Top({ data }: { data: PortfolioPerformance }) {
   const roi = isExact(data.roiPercent) ? formatChange(data.roiPercent.value) : null;
   const none = <span className="text-fg-dim">—</span>;

@@ -77,7 +77,7 @@ const BINNED = new Set(['dlmm', 'infinity-bin']);
 const UNSTEPPED = new Set(['v2', 'cpmm', 'damm-v2']);
 /**
  * Versions a protocol does not run on a chain: Ramses runs its DLMM on Robinhood Chain only, and on HyperEVM its V3 and
- * legacy pools (owner, 2026-10-22; Ramses docs, `ramses.xyz/docs/dlmm`). A pool drawn as one is a pool of the
+ * legacy pools (Ramses docs, `ramses.xyz/docs/dlmm`). A pool drawn as one is a pool of the
  * protocol's V3 instead, and the bin step it would have drawn is drawn all the same, so every other pool of the market
  * keeps the figures it had.
  */

@@ -1,4 +1,4 @@
-// Reading a measured value (ADR-0024): a value with the state it arrived in, never a placeholder zero. The contract's
+// Reading a measured value: a value with the state it arrived in, never a placeholder zero. The contract's
 // states are exact, stale, provisional, disputed and unavailable (`@invictus/contracts`).
 import type { Measured } from '@invictus/contracts';
 

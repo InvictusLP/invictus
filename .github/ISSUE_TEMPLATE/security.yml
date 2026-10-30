@@ -1,13 +1,14 @@
 name: Security (collaborators only)
-description: A vulnerability, reported inside this private repository (SECURITY.md, ADR-0156).
+description: A vulnerability, reported inside this private repository (SECURITY.md).
 title: "security: "
 labels: [security, safety]
+projects: ["frzxw/5"]
 body:
   - type: markdown
     attributes:
       value: >-
         Only for collaborators of this private repository. Never paste keys, seed phrases, tokens or other users'
-        data. If it is being exploited now, or funds or user data are at risk, open an incident (SEV1, ADR-0076).
+        data. If it is being exploited now, or funds or user data are at risk, open an incident (SEV1).
   - type: textarea
     id: affected
     attributes:

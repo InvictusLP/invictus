@@ -1,4 +1,4 @@
-# ADR-0014: weekly, grouped, and never a release younger than pnpm's seven-day minimum (ADR-0012).
+# Weekly, grouped, and never a release younger than pnpm's seven-day minimum.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -23,3 +23,14 @@ updates:
         patterns: ['*']
     commit-message:
       prefix: chore(ci)
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      images:
+        patterns: ['*']
+    commit-message:
+      prefix: chore(deps)

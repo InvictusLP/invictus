@@ -225,7 +225,7 @@ export function DataTable<T extends RowData>({
                       role="columnheader"
                       aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}
                       className={cn(
-                        // Plain words, as the heads of every table of the terminal (owner, 2026-10-15: no capitals).
+                        // Plain words, as the heads of every table of the terminal (no capitals).
                         'flex items-center font-normal text-fg-dim text-meta',
                         cellEdge(index, headers.length),
                         index === 0 && 'sticky left-0 z-10 bg-app',

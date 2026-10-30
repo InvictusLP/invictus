@@ -34,7 +34,7 @@ const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '
 const ROWS = 4;
 
 /**
- * The opening of the view: five figures as cards of one size (owner, 2026-10-15: KPI cards on top, none larger than
+ * The opening of the view: five figures as cards of one size (KPI cards on top, none larger than
  * another), the value of the portfolio first, then under them the days of the last 26 weeks as a heatmap beside
  * the state of the ranges.
  */
@@ -102,7 +102,7 @@ function Top({ data }: { data: PortfolioSummary }) {
           label="Unclaimed"
           under={plural(positions, 'position')}
           aside={
-            // Red, as every claim of the terminal is (owner, 2026-10-15); its preview still confirms what is claimed.
+            // Red, as every claim of the terminal is; its preview still confirms what is claimed.
             // On a phone it moves to a card of its own, the sixth, so it never crowds the name of this one.
             <span className="hidden md:inline-flex">
               <Button
@@ -118,7 +118,7 @@ function Top({ data }: { data: PortfolioSummary }) {
         >
           <Usd value={data.unclaimedFeesUsd} asOf={data.asOf} />
         </Figure>
-        {/* On a phone the claim is a row of its own under the figures (owner, 2026-10-15). */}
+        {/* On a phone the claim is a row of its own under the figures. */}
         <div className={cn('col-span-2 flex min-w-0 items-center justify-between gap-3 px-4 py-4 md:hidden', PANEL)}>
           <span className="text-fg-soft">Claim fees</span>
           <Button

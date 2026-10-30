@@ -3,7 +3,7 @@ import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
 // Chains with their finality, explorers, blocks, heads, provider health, cursors, reorgs and upstream usage
-// (ADR-0094, ADR-0095); protocols, variants, deployments, contracts by role and hooks (ADR-0099, ADR-0100).
+//; protocols, variants, deployments, contracts by role and hooks.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
@@ -25,7 +25,7 @@ CREATE TABLE network.chains (                                   -- migrate
   UNIQUE (chain_no, vm),                                       -- target of composite FKs that pin the VM
   CHECK (blockhash_margin_slots IS NULL OR vm = 'svm')
 );
-COMMENT ON COLUMN network.chains.confirmations IS 'display depth only; nothing waits on it (ADR-0113)';
+COMMENT ON COLUMN network.chains.confirmations IS 'display depth only; nothing waits on it';
 
 CREATE TABLE network.explorers (                                -- console; several per chain (FR-123)
   chain_no    smallint REFERENCES network.chains,
@@ -67,7 +67,7 @@ CREATE TABLE network.rpc_health (                               -- worker; inter
   PRIMARY KEY (chain_no, provider)
 );
 
-CREATE TABLE network.checkpoints (                              -- indexer, by compare-and-swap (ADR-0094)
+CREATE TABLE network.checkpoints (                              -- indexer, by compare-and-swap
   chain_no      smallint REFERENCES network.chains,
   dataset       text CHECK (dataset ~ '^[a-z0-9_.]{1,48}$'),
   scope         text DEFAULT '' CHECK (char_length(scope) <= 64), -- '' for a chain, a pool account on Solana
@@ -87,7 +87,7 @@ CREATE TABLE network.reorgs (                                   -- indexer; appe
   detected_at  timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE network.day_blocks (                               -- worker; the block at each UTC day boundary (ADR-0098)
+CREATE TABLE network.day_blocks (                               -- worker; the block at each UTC day boundary
   chain_no     smallint REFERENCES network.chains,
   day          date,
   block_number bigint NOT NULL,
@@ -138,7 +138,7 @@ CREATE TABLE dex.variants (                                     -- migrate; one 
   has_hooks      boolean NOT NULL DEFAULT false,
   traits         types.doc NOT NULL DEFAULT '{}',             -- price format, bin id origin, event source, quirks
   capabilities   types.doc NOT NULL DEFAULT '{}',             -- grid, rangeKind, hardMaxBins, binsPerTx, ... (zod)
-  proven_at      timestamptz,                                 -- positions proven exact on a chain (ADR-0102)
+  proven_at      timestamptz,                                 -- positions proven exact on a chain
   UNIQUE (protocol_id, slug),
   UNIQUE (variant_id, vm),
   UNIQUE (variant_id, family, pool_model),                    -- target of pools' composite FK
@@ -147,7 +147,7 @@ CREATE TABLE dex.variants (                                     -- migrate; one 
   CHECK (NOT has_hooks OR pool_model = 'singleton')
 );
 
-CREATE TABLE dex.deployments (                                  -- migrate (ADR-0100); one variant on one chain
+CREATE TABLE dex.deployments (                                  -- migrate; one variant on one chain
   deployment_id   integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   chain_no        smallint NOT NULL,
   vm              text NOT NULL,
@@ -170,7 +170,7 @@ CREATE TABLE dex.contracts (                                    -- migrate; the 
                       'quoter', 'state_view', 'program', 'gauge_factory', 'voter', 'farm')),
   vm                text NOT NULL,
   address           types.address NOT NULL,
-  start_block       bigint,                                   -- creation scans start here (ADR-0101)
+  start_block       bigint,                                   -- creation scans start here
   expected_codehash types.bytes32,
   checked_at        timestamptz,
   PRIMARY KEY (deployment_id, role),

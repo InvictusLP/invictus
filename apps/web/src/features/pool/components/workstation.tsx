@@ -65,7 +65,7 @@ function Loaded({ identity, detail }: { identity: PoolPathIdentity; detail: Pool
   const roomy = useMediaQuery('(width >= 1280px)');
   const base = detail.pool.base.symbol;
   const panes = useWorkstationPanes(PANE_LABELS, [], 'workstation');
-  // The columns and the split of chart and activities are kept, so the user sets them once (owner, 2026-10-24).
+  // The columns and the split of chart and activities are kept, so the user sets them once.
   const columns = useDefaultLayout({ id: 'workstation-columns', storage: paneLayoutStorage });
   const rows = useDefaultLayout({ id: 'workstation-rows', storage: paneLayoutStorage });
   const [poolPane, chartPane, activitiesPane, tradePane] = panes;
@@ -304,7 +304,7 @@ function WithPool({ identity }: { identity: PoolPathIdentity }) {
       </main>
     );
   }
-  // The tab names the pair and the pool, as its address shortened (owner, 2026-10-23), so two pools of one pair and
+  // The tab names the pair and the pool, as its address shortened, so two pools of one pair and
   // two tabs of one token can be told apart.
   const { base, quote } = detail.data.pool;
   return (

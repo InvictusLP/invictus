@@ -3,8 +3,7 @@ import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
 // Tokens per chain with their equivalents, groups, launchpads, metadata per declarer, anchors, risks, lists, prices
-// (ADR-0104, ADR-0105), and supply read on chain: snapshots, the exclusion registry and its reviews (owner,
-// 2026-10-26: circulating supply is unavailable for a token without a checked review).
+//, and supply read on chain: snapshots, the exclusion registry and its reviews (circulating supply is unavailable for a token without a checked review).
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
@@ -43,7 +42,7 @@ CREATE TABLE asset.tokens (                                     -- indexer, work
   trust_tier      text NOT NULL DEFAULT 'unknown'
                     CHECK (trust_tier IN ('trusted', 'community_verified', 'unknown', 'suspect')),
   tier_reason     text,
-  fee_category    text CHECK (fee_category IN ('pegged', 'high', 'mid', 'low', 'micro', 'fresh')), -- ADR-0186
+  fee_category    text CHECK (fee_category IN ('pegged', 'high', 'mid', 'low', 'micro', 'fresh')),
   fee_category_at timestamptz,
   traits          types.doc NOT NULL DEFAULT '{}',            -- Token-2022 extensions, transfer fee, ui multiplier
   created_block   bigint,
@@ -79,7 +78,7 @@ CREATE TABLE asset.metadata (                                   -- worker; one r
   PRIMARY KEY (token_id, source)
 );
 
-CREATE TABLE asset.anchors (                                    -- console; the orientation registry (ADR-0104)
+CREATE TABLE asset.anchors (                                    -- console; the orientation registry
   token_id         bigint PRIMARY KEY REFERENCES asset.tokens,
   tier             text NOT NULL CHECK (tier IN ('stable', 'native', 'hub', 'index_fund', 'equity')),
   rank             smallint NOT NULL,
@@ -93,7 +92,7 @@ CREATE TABLE asset.tags (                                       -- worker (FR-00
   PRIMARY KEY (token_id, tag)
 );
 
-CREATE TABLE asset.risks (                                      -- worker; one row per checker (FR-048, ADR-0110)
+CREATE TABLE asset.risks (                                      -- worker; one row per checker (FR-048)
   token_id     bigint REFERENCES asset.tokens,
   source       text,                                          -- simulation, goplus, rugcheck, ...
   verdict      text NOT NULL CHECK (verdict IN ('ok', 'warn', 'blocked', 'unknown')), -- what execution reads
@@ -136,7 +135,7 @@ CREATE TABLE asset.prices (                                     -- worker; lates
   CHECK (circulating_supply IS NULL OR (total_supply IS NOT NULL AND circulating_supply <= total_supply))
 );
 
-CREATE TABLE asset.fiat_rates (                                 -- worker; hourly (ADR-0164)
+CREATE TABLE asset.fiat_rates (                                 -- worker; hourly
   currency    text PRIMARY KEY CHECK (currency ~ '^[A-Z]{3}$'),
   rate        numeric NOT NULL CHECK (rate > 0),               -- units of the currency per US dollar
   observed_at timestamptz NOT NULL

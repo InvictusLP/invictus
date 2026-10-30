@@ -163,8 +163,7 @@ export function MobileWorkstation({
         aria-label="Pool actions"
         className="mobile-workstation-actions flex shrink-0 gap-2 border-line border-t bg-panel px-3 py-2"
       >
-        {/* Swap and Limit are one pill of two halves, the quieter way to trade beside the one red action (owner,
-            2026-10-23). */}
+        {/* Swap and Limit are one pill of two halves, the quieter way to trade beside the one red action. */}
         <div className="flex h-12 shrink-0 items-center rounded-full bg-raised inset-ring inset-ring-line">
           <button type="button" aria-label="Swap" className={SEGMENT} onClick={() => open('swap')}>
             <ArrowDownUp aria-hidden />
@@ -176,7 +175,7 @@ export function MobileWorkstation({
             <span data-mobile-action-label>Limit</span>
           </button>
         </div>
-        {/* One word on a phone, so the button keeps its room beside the Swap and Limit pill (owner, 2026-10-23). */}
+        {/* One word on a phone, so the button keeps its room beside the Swap and Limit pill. */}
         <Button
           aria-label="Create position"
           variant="commit"

@@ -1,4 +1,4 @@
-// `GET /v1/tokens`: the token registry of one chain (DRAFT, owner, 2026-10-23), for the token picker of the swap. The
+// `GET /v1/tokens`: the token registry of one chain, for the token picker of the swap. The
 // chain's coin first, then its stable coins, then every other token of the chain's pools, the most liquid first. The
 // mock draws a fresh address for every pool, so a token here is its symbol on the chain, at the address of its deepest
 // pool (as `siblingsOf` reads it). Pure: the same market, scenario, query and `now` give the same answer.

@@ -2,16 +2,17 @@ name: Bug
 description: Something behaves differently from what it should.
 title: "bug: "
 labels: [bug]
+projects: ["frzxw/5"]
 body:
   - type: markdown
     attributes:
       value: >-
-        Triage adds the area and severity labels (ADR-0156). If funds or user data are at risk, or the product or a
-        major feature is down, this is SEV1 or SEV2: open an incident instead (ADR-0076).
+        Triage adds the area and severity labels. If funds or user data are at risk, or the product or a
+        major feature is down, this is SEV1 or SEV2: open an incident instead.
   - type: dropdown
     id: severity
     attributes:
-      label: Severity (ADR-0076)
+      label: Severity
       options:
         - SEV3 minor
         - SEV2 major feature down or degraded

@@ -42,7 +42,7 @@ export function TopBar() {
         <TerminalMenu />
         <div className="flex shrink-0 items-center gap-1 lg:gap-2">
           {/* On a phone the chain filter and quick settings are rows of the menu, so the bar keeps four targets and a
-              wide search (owner, 2026-10-23). */}
+              wide search. */}
           <div className="hidden items-center gap-2 lg:flex">
             <Suspense fallback={null}>
               <ChainSelector />

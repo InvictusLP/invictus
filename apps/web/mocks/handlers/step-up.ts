@@ -1,5 +1,5 @@
 // `POST /v1/me/step-up` and `/v1/me/step-up/{id}`: a one-time challenge of 60 s bound to an action, answered with a
-// signature for a proof usable once, as the API would (ADR-0165). The mock checks no signature: it takes any answer
+// signature for a proof usable once, as the API would. The mock checks no signature: it takes any answer
 // from a wallet of the account, but a proof is spent once and only for the action and operation it was made for.
 import {
   type StepUpRequest,

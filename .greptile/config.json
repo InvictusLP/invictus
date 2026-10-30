@@ -11,7 +11,7 @@
     {
       "id": "no-invented-values",
       "severity": "high",
-      "rule": "Never invent a value: a value is exact, stale, unavailable or disputed, never a placeholder zero, empty string or default number standing in for missing data (ADR-0024)."
+      "rule": "Never invent a value: a value is exact, stale, unavailable or disputed, never a placeholder zero, empty string or default number standing in for missing data."
     },
     {
       "id": "no-binary-float-money",
@@ -21,37 +21,37 @@
     {
       "id": "no-unconfirmed-signing",
       "severity": "high",
-      "rule": "INVICTUS holds no user key and signs nothing without the user's confirmation; the only exception is the automation signer within the policy the user approved (ADR-0026, ADR-0111, ADR-0167). Every transaction is decoded, validated and simulated before it is offered (ADR-0112)."
+      "rule": "INVICTUS holds no user key and signs nothing without the user's confirmation; the only exception is the automation signer within the policy the user approved. Every transaction is decoded, validated and simulated before it is offered."
     },
     {
       "id": "fail-closed",
       "severity": "high",
-      "rule": "Where a check cannot be proven (timeout, missing data, unknown state), the code must refuse rather than allow (ADR-0110, ADR-0113, ADR-0118). Flag catch blocks or defaults that turn a failed check into a pass."
+      "rule": "Where a check cannot be proven (timeout, missing data, unknown state), the code must refuse rather than allow. Flag catch blocks or defaults that turn a failed check into a pass."
     },
     {
       "id": "guarded-outbound",
       "severity": "high",
-      "rule": "The browser never calls an RPC endpoint or a third party (ADR-0123). A URL INVICTUS does not control is fetched only through the guarded fetch (ADR-0036)."
+      "rule": "The browser never calls an RPC endpoint or a third party. A URL INVICTUS does not control is fetched only through the guarded fetch."
     },
     {
       "id": "keep-user-data",
       "severity": "high",
-      "rule": "User data is kept; only the user's erasure request removes personal data (ADR-0025, ADR-0080). Flag deletes, truncates or retention jobs that touch user data outside that path."
+      "rule": "User data is kept; only the user's erasure request removes personal data. Flag deletes, truncates or retention jobs that touch user data outside that path."
     },
     {
       "id": "money-auth-owner-approval",
       "severity": "medium",
-      "rule": "A change that moves money, signs or authenticates needs the owner's approval (ADR-0171): say so in the review when the PR does any of these."
+      "rule": "A change that moves money, signs or authenticates needs the owner's approval: say so in the review when the PR does any of these."
     },
     {
       "id": "dependency-policy",
       "severity": "medium",
-      "rule": "A new dependency must be needed by code in the same PR, have a release at least seven days old and an allowed licence (ADR-0012, ADR-0013); check that a package name is the real, intended package (ADR-0015)."
+      "rule": "A new dependency must be needed by code in the same PR, have a release at least seven days old and an allowed licence; check that a package name is the real, intended package."
     },
     {
       "id": "workspace-boundaries",
       "severity": "medium",
-      "rule": "An app never imports another app, a package never imports an app, and core imports nothing from the workspace (ADR-0174)."
+      "rule": "An app never imports another app, a package never imports an app, and core imports nothing from the workspace."
     },
     {
       "id": "db-naming",

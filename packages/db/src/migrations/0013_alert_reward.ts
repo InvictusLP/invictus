@@ -6,9 +6,8 @@ const ALERT_KINDS = `'out-of-range', 'back-in-range', 'near-edge', 'fees-ready',
   'price-level', 'price-move', 'pool-metric', 'new-pool', 'token-change', 'transaction', 'funds-moved', 'new-login',
   'key-export', 'source-stale'`;
 
-// Alert rules on a subject, the inbox and Telegram deliveries (ADR-0149); versioned reward programs, referral
-// overrides, totals, entries, referrals to two levels, quests, claims, treasury and the points leaderboard (ADR-0143,
-// ADR-0144, ADR-0187).
+// Alert rules on a subject, the inbox and Telegram deliveries; versioned reward programs, referral
+// overrides, totals, entries, referrals to two levels, quests, claims, treasury and the points leaderboard.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
@@ -167,7 +166,7 @@ CREATE TABLE reward.quest_progress (                            -- worker; RLS
 );
 CREATE INDEX ON reward.quest_progress (quest_id);
 
-CREATE TABLE reward.claims (                                    -- api creates, the worker or console pays (ADR-0144)
+CREATE TABLE reward.claims (                                    -- api creates, the worker or console pays
   id                  uuid PRIMARY KEY DEFAULT uuidv7(),
   public_id           text NOT NULL UNIQUE DEFAULT types.new_public_id(),
   principal_id        uuid NOT NULL,
@@ -179,7 +178,7 @@ CREATE TABLE reward.claims (                                    -- api creates, 
   recipient_wallet_id uuid NOT NULL,
   status              text NOT NULL CHECK (status IN ('queued', 'pending', 'paid', 'unknown')),
   tx_hash             types.hash,
-  paid_by             uuid REFERENCES console.maintainers,    -- NULL when the worker paid it (ADR-0187)
+  paid_by             uuid REFERENCES console.maintainers,    -- NULL when the worker paid it
   requested_at        timestamptz NOT NULL DEFAULT now(),
   paid_at             timestamptz,
   FOREIGN KEY (recipient_wallet_id, principal_id) REFERENCES wallet.wallets (id, principal_id),
@@ -189,7 +188,7 @@ CREATE INDEX ON reward.claims (recipient_wallet_id, principal_id);
 CREATE INDEX ON reward.claims (token_id);
 CREATE INDEX ON reward.claims (principal_id, requested_at DESC, id);
 
-CREATE TABLE reward.treasury_addresses (                        -- console (ADR-0187): each chain's payout wallet
+CREATE TABLE reward.treasury_addresses (                        -- console: each chain's payout wallet
   chain_no       smallint REFERENCES network.chains,
   starts_at      timestamptz,
   address        types.address NOT NULL,

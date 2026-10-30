@@ -5,7 +5,7 @@ import { asMigrator } from './as-migrator.ts';
 
 const ROLES = 'api, worker, indexer, console, readonly';
 
-// Least privilege per component (ADR-0037), deny by default: a role reads or writes only what is granted here. The
+// Least privilege per component, deny by default: a role reads or writes only what is granted here. The
 // api cannot delete user records, write market data or read the audit log; the indexer reads no account data except
 // wallet.tracked_addresses; the worker cannot write configuration; readonly sees no user rows. Erasure runs as the
 // owner. Row-level security on top of these grants is the next migration.
@@ -76,7 +76,7 @@ GRANT INSERT ON system.outbox TO api, indexer, console;
 GRANT USAGE ON SCHEMA wallet, system, content TO indexer;
 GRANT SELECT ON wallet.tracked_addresses TO indexer;  -- the only user data the indexer reads
 
--- Maintainers (ADR-0173, ADR-0205): their own schema, configuration, and the records they act on.
+-- Maintainers: their own schema, configuration, and the records they act on.
 GRANT USAGE ON SCHEMA console, users, execution, reward, social, compliance, system, content TO console;
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA console TO console;
 GRANT SELECT, INSERT, UPDATE ON users.invitations, users.access_rules, users.reserved_handles,
@@ -87,7 +87,7 @@ GRANT SELECT, UPDATE (status, tx_hash, paid_by, paid_at) ON reward.claims TO con
 GRANT SELECT, UPDATE (decision, decided_by, decided_at) ON compliance.suspensions TO console;
 GRANT SELECT, UPDATE (status, status_reason) ON social.traders TO console;
 
--- The audit log is written, never read, by the components (ADR-0080).
+-- The audit log is written, never read, by the components.
 GRANT USAGE ON SCHEMA audit TO api, worker, console;
 GRANT INSERT ON audit.log, audit.ips TO api, worker, console;
 `,

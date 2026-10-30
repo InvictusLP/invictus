@@ -54,7 +54,7 @@ import { pingLevel } from './status-bar';
 type ChainId = (typeof CHAINS)[number]['id'];
 
 /**
- * Whether the settings are drawn in the quick settings of the top bar (owner, 2026-10-23: tidy): each a small name over
+ * Whether the settings are drawn in the quick settings of the top bar (tidy): each a small name over
  * its control at the panel's full width, with no hint, which the settings dialog keeps.
  */
 const Quick = createContext(false);
@@ -199,7 +199,7 @@ type Custom = {
 
 /**
  * A setting with a few ready values and "Custom". The field for the user's own value appears under the control only
- * once "Custom" is chosen (owner, 2026-10-15: lighter panels; a field that mirrored the ready value said it twice).
+ * once "Custom" is chosen (lighter panels; a field that mirrored the ready value said it twice).
  * What is typed becomes the setting only while it is a value that can be kept, and the line under the field says so
  * when it is not.
  */
@@ -299,7 +299,7 @@ export function SlippageSetting() {
   );
 }
 
-/** A swap's own slippage (FR-092), `auto` by the token's category (ADR-0189). */
+/** A swap's own slippage (FR-092), `auto` by the token's category. */
 export function SwapSlippageSetting() {
   const { swapSlippagePercent, set } = usePreferences();
   return (
@@ -317,7 +317,7 @@ export function SwapSlippageSetting() {
   );
 }
 
-/** How much a swap may give up when its best route fails and the next ones are tried (ADR-0189). */
+/** How much a swap may give up when its best route fails and the next ones are tried. */
 export function MaxSwapLossSetting() {
   const { maxSwapLossPercent, set } = usePreferences();
   return (
@@ -388,7 +388,7 @@ export function ZapHoldSetting() {
 const ZAP_AFTER_LABEL = { nothing: 'Nothing', open: 'Open', 'new-tab': 'New tab' } as const;
 
 /**
- * What a zap from a list does once pressed (owner, 2026-10-15, "Click Zap Behavior"): stay, open the pool, or open it
+ * What a zap from a list does once pressed ("Click Zap Behavior"): stay, open the pool, or open it
  * in a new tab. One setting, shown in quick settings and in the settings dialog, so the two always agree.
  */
 export function ZapAfterSetting() {
@@ -456,9 +456,9 @@ export function ZapAmountSetting() {
 const signed = (percent: number) => `${percent > 0 ? '+' : percent < 0 ? '−' : ''}${Math.abs(percent)}%`;
 
 /**
- * Where a zap places its liquidity: one of the five ready ranges, which the sliders icon changes (owner, 2026-10-22,
- * the same row as the deposit panel). Under it a picture of the range: its two edges in figures, and a line from -100
- * to +100 percent of the price with a mark at the price.
+ * Where a zap places its liquidity: one of the five ready ranges, which the sliders icon changes (the same row as the
+ * deposit panel). Under it a picture of the range: its two edges in figures, and a line from -100 to +100 percent of
+ * the price with a mark at the price.
  */
 export function ZapRangeSetting() {
   const { zapRangeLow: low, zapRangeHigh: high, set } = usePreferences();
@@ -602,7 +602,7 @@ const SOUND_EVENT = {
 } as const satisfies Record<SoundEvent, { title: string; hint: string }>;
 
 /**
- * The sound of one kind of event (owner, 2026-10-23): a menu of the sounds there are, or none, and a button that plays
+ * The sound of one kind of event: a menu of the sounds there are, or none, and a button that plays
  * the one chosen. Choosing a sound plays it too, so it is heard before it is kept.
  */
 function SoundRow({ event }: { event: SoundEvent }) {
@@ -687,7 +687,7 @@ export function SoundSwitchSetting() {
 }
 
 /**
- * The sound of each kind of event (owner, 2026-10-23: a section of its own in the settings). The rows stay in sight
+ * The sound of each kind of event (a section of its own in the settings). The rows stay in sight
  * while sounds are off, dimmed, so what each event would play can still be seen and chosen.
  */
 export function SoundSettings() {
@@ -714,7 +714,7 @@ function Latency({ ms }: { ms: number }) {
 }
 
 /**
- * The RPC providers a chain's transactions can be sent through (owner, 2026-10-23): on an EVM chain dRPC or Alchemy,
+ * The RPC providers a chain's transactions can be sent through: on an EVM chain dRPC or Alchemy,
  * with QuickNode shown but not open yet; on Solana Triton or Helius. The first open one of a family is the default, as
  * the RPC rules have it (Alchemy for EVM writes, Triton first on Solana). Your own endpoint comes with FR-094 (1.1).
  */
@@ -803,7 +803,7 @@ export function NetworkSettings() {
         }))}
       />
       {explorer ? (
-        // A list like the RPC's (owner, 2026-10-23): each explorer by its name in words, its address beside it.
+        // A list like the RPC's: each explorer by its name in words, its address beside it.
         <Row title="Block explorer" hint={`Where addresses and transactions on ${chain.name} open`} tall>
           <RadioList
             aria-label={`Block explorer for ${chain.name}`}
@@ -878,8 +878,8 @@ export function ThemeSetting() {
 
 const ZAP_SIZE_LABEL = { small: 'Small', medium: 'Medium', large: 'Large', ultra: 'Ultra' } as const;
 /**
- * How large the zap button of a pool row is: four cards, each with the button as it stands in a pool row (owner,
- * 2026-10-24, back from one row of choices); pointed at, a preview opens as the button does.
+ * How large the zap button of a pool row is: four cards, each with the button as it stands in a pool row (back from one
+ * row of choices); pointed at, a preview opens as the button does.
  */
 export function ZapSizeSetting() {
   const { zapSize, zapUsd, set } = usePreferences();
@@ -944,7 +944,7 @@ export function CurrencySetting() {
 
 const LANGUAGE_LABEL = { en: 'English', id: 'Indonesia' } as const;
 
-/** Shown and locked to English (owner, 2026-10-24: translations are the last item of the roadmap). */
+/** Shown and locked to English (translations are the last item of the roadmap). */
 export function LanguageSetting() {
   return (
     <Choices

@@ -1,4 +1,4 @@
-// A token amount on the wire is base-unit integer text read beside the token's decimals (ADR-0024). The screens write
+// A token amount on the wire is base-unit integer text read beside the token's decimals. The screens write
 // it as decimal text; the arithmetic stays in bigint (`@invictus/core`).
 import type { TokenAmount } from '@invictus/contracts';
 import { formatAmount, fromUnits, parseAmount, toUnits } from '@invictus/core';

@@ -17,7 +17,7 @@ const stepsOf = (operation: Operation): ToastStep[] =>
 function Watch({ item }: { item: Tracked }) {
   // Read until final (`useOperation` stops by itself then), so a status shown in a dialog is the last one.
   const { data } = useOperation(item.id);
-  // While an operation of several transactions goes, its toast shows each step as it moves (owner, 2026-10-22).
+  // While an operation of several transactions goes, its toast shows each step as it moves.
   const trail = data && data.steps.length > 0 ? data.steps.map((row) => row.status).join() : null;
   // The toast changes only when a step does (`trail`).
   const showSteps = useEffectEvent(() => {

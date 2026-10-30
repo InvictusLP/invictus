@@ -37,10 +37,10 @@ export const sameToken = (a: SwapToken, b: SwapToken) =>
   a.address === null || b.address === null ? a.address === b.address && a.symbol === b.symbol : a.address === b.address;
 
 /**
- * The token picker of the swap (owner, 2026-10-23): the Invictus registry of the pool's chain, searched by name,
+ * The token picker of the swap: the Invictus registry of the pool's chain, searched by name,
  * ticker or address, each token with what the wallet holds of it. It lies over the swap form, with a way back; Escape
  * goes back too. A pasted address of a token off the list is offered too, marked unverified, and is picked only once
- * the user confirms it (owner, 2026-10-28); one that failed a security check, or was not checked, is not offered.
+ * the user confirms it; one that failed a security check, or was not checked, is not offered.
  */
 export function TokenPicker({
   chain,

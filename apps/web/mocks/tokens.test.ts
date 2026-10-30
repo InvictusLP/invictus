@@ -5,7 +5,7 @@ import type { PoolDefinition } from './data/pools.ts';
 import { lookupToken } from './handlers/tokens.ts';
 import { createMockRuntime } from './runtime.ts';
 
-// A token off the verified registry (owner, 2026-10-28): it can be looked up and quoted, marked unverified, and is
+// A token off the verified registry: it can be looked up and quoted, marked unverified, and is
 // swapped only when the request acknowledges it and its security is clear.
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
 const pool = runtime.market.find((entry) => entry.identity.chain.startsWith('eip155:'));

@@ -13,7 +13,7 @@ import { useAnnouncements } from '../hooks/use-announcements';
 import { markVersionSeen, onOpenUpdates, useSeen } from '../model/seen';
 
 /**
- * "What's new": the slides of a release, laid out as BasedBot's (owner, 2026-10-24): the recording of the feature
+ * "What's new": the slides of a release, laid out as BasedBot's: the recording of the feature
  * across the top, its name and what it does centred under it, the dots of the slides, and Next at the corner. No
  * header: Escape or a press beside the panel closes it. It opens by itself once per version, when the browser is idle
  * so it never holds up the first paint, and again whenever the menu asks. Closing it marks the version as seen.

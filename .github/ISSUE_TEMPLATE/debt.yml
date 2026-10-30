@@ -1,7 +1,8 @@
 name: Debt
-description: A shortcut taken on purpose, with its reason and the trigger to pay it (ADR-0018).
+description: A shortcut taken on purpose, with its reason and the trigger to pay it.
 title: "debt: "
 labels: [debt]
+projects: ["frzxw/5"]
 body:
   - type: textarea
     id: what

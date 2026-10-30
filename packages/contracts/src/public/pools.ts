@@ -12,7 +12,7 @@ export const POOL_PAGE_LIMIT = 100;
 export const POOL_PROTOCOLS = ['uniswap', 'pancake', 'aerodrome', 'ramses', 'meteora', 'raydium'] as const;
 
 /**
- * How the base token's supply is read, all on chain (owner, 2026-10-26): total supply from the ERC-20 `totalSupply`
+ * How the base token's supply is read, all on chain: total supply from the ERC-20 `totalSupply`
  * or the SPL mint; circulating as total less burnt and less the reviewed lock and vesting registry. `exclusions` is
  * the version of that registry the token was checked against, null until a maintainer checked it; while it is null,
  * circulating supply, market cap and circulating percent are `unavailable`, never total supply in disguise.

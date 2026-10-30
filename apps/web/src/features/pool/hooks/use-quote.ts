@@ -11,12 +11,12 @@ import type { PoolLive } from '../model/live';
 /** How long typing has to pause before a quote is asked for. */
 const PAUSE_MS = 350;
 /**
- * ADR-0189 (owner, 2026-10-22): a shown quote is asked again every 15 seconds; it stops when the tab is hidden or the
+ * A shown quote is asked again every 15 seconds; it stops when the tab is hidden or the
  * user is idle for 60 seconds, and the page then offers to refresh it. The quote holds 20 seconds (`expiresAt`): an
- * older one is not signed. The refresh does not follow the price (owner, 2026-10-22: "15 seconds is enough, as long
+ * older one is not signed. The refresh does not follow the price ("15 seconds is enough, as long
  * as it refreshes"); instead the quote is asked once more when the user sends (`latest`), so what is sent is current.
  *
- * One clock (owner, 2026-10-22: the timer and the refresh did not agree): the next ask is `refreshAt`, on the
+ * One clock (the timer and the refresh did not agree): the next ask is `refreshAt`, on the
  * browser's own clock from the moment the answer came, and the panel counts down to exactly that.
  */
 const SWAP_GAP_MS = 2000;
@@ -39,14 +39,14 @@ export function useLivePrice(identity: PoolPathIdentity) {
 }
 
 /**
- * A quote of the pool (`zap-quote`, `swap-quote`), asked once typing pauses and kept current by ADR-0189: every 15 s
+ * A quote of the pool (`zap-quote`, `swap-quote`), asked once typing pauses and kept current: every 15 s
  * at `refreshAt`, and not while the user is away. Once
  * away, it stays `paused` until `resume`, or until the question changes. `expired` is true once the quote is past
  * its `expiresAt`, so a panel never sends one older than its signing window. `query` null asks for nothing; a
  * refusal (400, 409) is not tried again: the same question gets the same answer.
  *
  * `drift` tells a question that changed only because the price moved (a range that follows it) from one the user
- * changed. The quote keeps the rhythm of the backend's (owner, 2026-10-23: no new quote on a small move of the price):
+ * changed. The quote keeps the rhythm of the backend's (no new quote on a small move of the price):
  * a drifted question waits for the next 15 s ask, or for `latest` and `resume`, which ask it as it is then.
  */
 export function useQuote<T extends { expiresAt: number }>(

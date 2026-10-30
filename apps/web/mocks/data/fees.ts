@@ -1,6 +1,6 @@
-// The fees and the default slippage of a quote, as the mock user stands (owner, 2026-10-22): the swap fee by the
-// token's category at the user's volume tier (ADR-0186), the flat platform fee with the referred user's discount
-// (ADR-0188), and the slippage of the category (ADR-0189). Every rate is a stored setting on the backend; these are
+// The fees and the default slippage of a quote, as the mock user stands: the swap fee by the
+// token's category at the user's volume tier, the flat platform fee with the referred user's discount
+//, and the slippage of the category. Every rate is a stored setting on the backend; these are
 // the starting values of the ADRs.
 import type { TokenCategory } from '@invictus/contracts';
 import type { PoolDefinition } from './pools.ts';
@@ -9,7 +9,7 @@ const DAY = 86_400;
 
 /** The mock user's volume tier, as `GET /v1/me/rewards` gives it in the healthy scenario. */
 const MOCK_TIER = 3;
-/** ADR-0186: the swap fee of each category, in basis points. */
+/** The swap fee of each category, in basis points. */
 export const SWAP_FEE_BPS: Record<TokenCategory, number> = {
   pegged: 0,
   high: 10,
@@ -18,11 +18,11 @@ export const SWAP_FEE_BPS: Record<TokenCategory, number> = {
   micro: 30,
   fresh: 50,
 };
-/** ADR-0186: what the volume tiers 1 to 6 leave of the rate, in percent, rounded down to a whole basis point. */
+/** What the volume tiers 1 to 6 leave of the rate, in percent, rounded down to a whole basis point. */
 export const TIER_SHARE = [100, 100, 95, 90, 85, 80];
-/** ADR-0189: the default slippage of each category, in percent. */
+/** The default slippage of each category, in percent. */
 const SLIPPAGE: Record<TokenCategory, number> = { pegged: 0.1, high: 0.5, mid: 0.5, low: 1, micro: 1, fresh: 3 };
-/** ADR-0188: the platform fee, its least amount, and the referred user's discount and how long it lasts. */
+/** The platform fee, its least amount, and the referred user's discount and how long it lasts. */
 export const PLATFORM_PERCENT = 0.1;
 export const PLATFORM_MIN_USD = 0.1;
 export const DISCOUNT_PERCENT = 10;

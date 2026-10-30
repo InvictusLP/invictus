@@ -44,15 +44,15 @@ import {
 import { checkFile, fitsCard, LIMITS, MediaError, within } from '../model/media';
 
 const LOGO = '/images/logo.webp';
-/** The name over a group of choices: plain words in the quiet colour, no capitals (owner, 2026-10-15). */
+/** The name over a group of choices: plain words in the quiet colour, no capitals. */
 const LABEL = 'text-fg-dim text-meta';
 const BLUR_OPTIONS = [
   { value: 'blur', label: 'Blur' },
   { value: 'sharp', label: 'Sharp' },
 ] as const;
-/** The longest video a card is recorded for (owner, 2026-10-15: thirty seconds; a longer video is cut there). */
+/** The longest video a card is recorded for (thirty seconds; a longer video is cut there). */
 const VIDEO_SECONDS = 30;
-/** The kinds of file a card is recorded as, best first: MP4 with its sound (owner, 2026-10-15), else WebM. */
+/** The kinds of file a card is recorded as, best first: MP4 with its sound, else WebM. */
 const RECORDINGS = [
   // AAC sound plays everywhere; a browser without an AAC encoder (Chromium) puts Opus sound in the MP4 instead.
   { type: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', extension: 'mp4' },
@@ -68,7 +68,7 @@ const SOUND_TYPES =
   'audio/mpeg,audio/wav,audio/ogg,audio/flac,audio/mp4,audio/x-m4a,audio/webm,.mp3,.wav,.ogg,.m4a,.flac';
 
 /**
- * The sound of the studio: one audio graph that every sound goes through (owner, 2026-10-24: a video's sound was not
+ * The sound of the studio: one audio graph that every sound goes through (a video's sound was not
  * heard in the preview). Each sound goes both to the speakers, through a gain the preview can turn down, and to a
  * track a recording carries, which is never turned down. A video element gives its sound to one graph only, once.
  */
@@ -249,7 +249,7 @@ const chainPictures = () => {
 };
 
 /**
- * The figure chip of the referral, named without the code itself (owner, 2026-10-15): on, the card points to the user's
+ * The figure chip of the referral, named without the code itself: on, the card points to the user's
  * referral link; off, to the site.
  */
 const REFERRAL = 'Referral code';
@@ -454,7 +454,7 @@ function CardStudio({ content, onRecording }: { content: CardContent; onRecordin
    * and the sound the user put under it. A video behind the card is recorded to its end or for thirty seconds,
    * whichever comes first. The file is an MP4 where the browser can make one, and a WebM where it cannot, which the
    * status line says. It is saved only once the recorder has stopped and handed over all of it, after the last frame
-   * has been held, so it is never cut short (owner, 2026-10-24); it is then saved by itself, and its toast and its
+   * has been held, so it is never cut short; it is then saved by itself, and its toast and its
    * row in the notifications save it again. The dialog cannot be closed while it records, and a recording the tab
    * was hidden during is given up, as its frames stopped while its clock ran.
    */
@@ -717,7 +717,7 @@ function CardStudio({ content, onRecording }: { content: CardContent; onRecordin
               </div>
             ) : null}
             {canRecord ? (
-              // The sound of the video (owner, 2026-10-24): one the user puts under it, with the video's own, and
+              // The sound of the video: one the user puts under it, with the video's own, and
               // whether the preview is heard.
               <div className="flex min-h-12 items-center justify-between gap-3 py-2">
                 <span className="shrink-0 text-fg">Sound</span>
@@ -789,7 +789,7 @@ function CardStudio({ content, onRecording }: { content: CardContent; onRecordin
           </div>
         </div>
 
-        {/* The ways to take the card away, in one row (owner, 2026-10-15): Share and Copy as icons, then Video and
+        {/* The ways to take the card away, in one row: Share and Copy as icons, then Video and
             "Save PNG", the light primary, side by side at the end. */}
         <footer className="flex shrink-0 items-center gap-2 border-line border-t p-4">
           {canShare ? (
@@ -816,7 +816,7 @@ function CardStudio({ content, onRecording }: { content: CardContent; onRecordin
             }
           >
             {/* The two wide buttons share the row evenly whatever their words, so a longer label never pushes the
-                other out of the dialog (owner, 2026-10-24). */}
+                other out of the dialog. */}
             <span className="flex min-w-0 flex-1 basis-0">
               <Button
                 variant="chip"

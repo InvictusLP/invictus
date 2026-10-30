@@ -2,8 +2,8 @@ import type { Kysely } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
-// Hypertables: swaps and position events (raw, 30 days), candles (ADR-0097), daily rows (ADR-0098). No foreign key
-// points at a hypertable. An event's identity is (chain, block hash, tx hash, ordinal in its transaction) (ADR-0184);
+// Hypertables: swaps and position events (raw, 30 days), candles, daily rows. No foreign key
+// points at a hypertable. An event's identity is (chain, block hash, tx hash, ordinal in its transaction);
 // its order is (block, tx index, event index) as read. No 1 s candle is stored: seconds are built on read from swaps,
 // and 4 h from 1 h; no weekly candle. Chunks follow rows per day; compression starts past the reorg window.
 const CANDLE_COLUMNS = `
@@ -39,7 +39,7 @@ CREATE TABLE market.swaps (                                     -- indexer; 30 d
   block_time     timestamptz NOT NULL,
   block_hash     types.bytes32 NOT NULL,
   tx_hash        types.hash NOT NULL,                         -- the signature on Solana
-  event_ordinal  integer NOT NULL,                            -- within its transaction (ADR-0184)
+  event_ordinal  integer NOT NULL,                            -- within its transaction
   block_number   bigint NOT NULL,
   tx_index       integer NOT NULL,                            -- order in the block, as read
   event_index    integer NOT NULL,
@@ -170,7 +170,7 @@ SELECT add_compression_policy('market.candles_htf', interval '60 days');
 SELECT add_compression_policy('market.pool_days', interval '360 days');
 SELECT add_compression_policy('market.position_days', interval '360 days');
 
--- Raw events 30 days on self-hosted Timescale (owner, 2026-10-26); lower-timeframe candles 7 days (ADR-0097).
+-- Raw events 30 days on self-hosted Timescale; lower-timeframe candles 7 days.
 SELECT add_retention_policy('market.swaps', interval '30 days');
 SELECT add_retention_policy('market.position_events', interval '30 days');
 SELECT add_retention_policy('market.candles_ltf', interval '7 days');

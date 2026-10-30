@@ -13,8 +13,8 @@ export function useExplorer(chain: string) {
 }
 
 /**
- * A value that opens its page in the explorer when pressed, in a new tab, with no icon beside it (owner, 2026-10-22:
- * the traders and transactions of Activities and History); it lights on hover. Without a page, the value alone.
+ * A value that opens its page in the explorer when pressed, in a new tab, with no icon beside it (the traders and
+ * transactions of Activities and History); it lights on hover. Without a page, the value alone.
  */
 export function ExplorerLink({
   href,
