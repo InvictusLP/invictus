@@ -3,7 +3,7 @@
 // settings, keeps it in a list the bell of the top bar reads, and shows it as a toast when it is news the user did
 // not cause. So the toast, the dropdown and the settings never disagree about what was told.
 //
-// The list lives in this browser tab until the inbox of the API exists (WP-76); then it is read from there.
+// The list lives in this browser tab until the inbox of the API exists; then it is read from there.
 
 /**
  * What an alert is about. Each kind but a file has an alert in the settings that turns it on or off; a file the user

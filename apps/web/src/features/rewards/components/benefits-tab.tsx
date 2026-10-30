@@ -229,7 +229,7 @@ function ReferralSteps({ data }: { data: Rewards }) {
   );
 }
 
-/** How points are earned (D58), one row each, the rule in a pill. */
+/** How points are earned, one row each, the rule in a pill. */
 function Earning({ data }: { data: Rewards }) {
   const current = data.tiers.find((tier) => tier.level === data.me.tier);
   const { pointRules } = data;

@@ -39,7 +39,7 @@ import {
   ZapSizeSetting,
 } from './settings-controls';
 
-// The sections of FR-092, by what a user wants to decide, and Display for how the terminal looks on
+// The sections of the settings, by what a user wants to decide, and Display for how the terminal looks on
 // this device. Inside a section the settings stand in small groups, each named by what it governs. Who the user is and
 // what belongs to them (username, sign-in, wallets, sessions) opens from the profile menu (the username moved there
 // from Settings).

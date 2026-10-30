@@ -128,7 +128,7 @@ type TradePanelProps = {
 /**
  * Deposit editor shared by the desktop card and mobile task sheet. The workstation holds its range for the chart;
  * a mobile parent also holds its draft across dismissals. Quotes and transaction limits follow the existing
- * deposit flow (D59, WP-45); review is shown unless the user turned it off and nothing stops the operation.
+ * deposit flow; review is shown unless the user turned it off and nothing stops the operation.
  */
 export function TradePanel({
   identity,

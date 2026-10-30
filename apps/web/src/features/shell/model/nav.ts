@@ -11,7 +11,7 @@ export type NavItem = {
   tab?: string;
 };
 
-// The menu, decided in D22 (docs/decisions.md). A pool or a token page is part of Discover.
+// The menu: a pool or a token page is part of Discover.
 export const NAV_ITEMS: NavItem[] = [
   {
     label: 'Discover',

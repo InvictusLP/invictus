@@ -5,7 +5,7 @@ import { cn } from '@/lib/cn';
 /** The default picture of a user (`public/images/avatar.svg`): a head and shoulders in grey. Nothing is uploaded. */
 const AVATAR = '/images/avatar.svg';
 
-// The frame of the avatar (D58: a frame that changes with the tier), in the language of the army:
+// The frame of the avatar (a frame that changes with the tier), in the language of the army:
 // each tier adds to the one before, so a higher tier always has the finer frame. One line of white at a strength that
 // rises with the tier; the plates are the surface of the page. Cadet: a plain frame. Soldier and Sergeant: corner
 // brackets and one or three chevrons on a plate under the picture. Lieutenant and Captain: a second frame, and one or

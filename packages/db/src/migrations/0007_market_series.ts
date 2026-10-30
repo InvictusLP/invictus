@@ -123,9 +123,9 @@ CREATE TABLE market.pool_days (                                 -- worker, at ea
   volume_usd     numeric,
   fees_usd       numeric,
   fee_apr        numeric,
-  volatility_pct numeric,                                     -- realized, from hourly prices (FR-026)
+  volatility_pct numeric,                                     -- realized, from hourly prices
   active_tvl_usd numeric,
-  in_range_share numeric CHECK (in_range_share BETWEEN 0 AND 1), -- for range estimates (FR-027)
+  in_range_share numeric CHECK (in_range_share BETWEEN 0 AND 1), -- for range estimates
   PRIMARY KEY (pool_id, day)
 );
 
