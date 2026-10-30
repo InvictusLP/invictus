@@ -38,9 +38,12 @@ export type Endpoint = {
   readonly tier: Tier;
   readonly serves: (methodClass: MethodClass) => boolean;
   /** One JSON-RPC call; returns `result`. Throws `ChainError`, which never carries the URL or provider text. */
-  readonly call: (methodClass: MethodClass, method: string, params: readonly unknown[]) => Promise<unknown>;
-  /** Counts an answer that failed validation against this endpoint. */
-  readonly markInvalid: (methodClass: MethodClass, reason: string) => void;
+  readonly call: (
+    methodClass: MethodClass,
+    method: string,
+    params: readonly unknown[],
+    validate?: (result: unknown) => void,
+  ) => Promise<unknown>;
   readonly stats: () => Readonly<EndpointStats>;
 };
 
@@ -69,11 +72,18 @@ function parseRetryAfter(value: string | null, now: number): number | undefined 
   return Number.isFinite(ms) && ms >= 0 ? Math.min(ms, MAX_RETRY_AFTER_MS) : undefined;
 }
 
+// What is the caller's doing and fails the same on every endpoint: a revert, bad parameters, a malformed request.
+// A call that reverts or burns its gas does so on any endpoint.
+const REQUEST_WORDS = /revert|out of gas|gas required exceeds/i;
+const REQUEST_CODES = new Set([3, -32600, -32602, -32700]);
+
 function classifyRpcError(code: number, message: string): ErrorKind {
+  // A revert reason is the contract's text: it must never match the wording below.
+  if (REQUEST_CODES.has(code) || REQUEST_WORDS.test(message)) return 'request';
   if (FATAL.test(message)) return 'fatal';
   if (code === -32601 || code === -32004) return 'capability';
-  if (code === -32603) return 'provider';
-  return 'request';
+  // Anything else (-32000 "header not found", a pruned node, a limit) may be answered by another endpoint.
+  return 'provider';
 }
 
 export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endpoint {
@@ -120,7 +130,7 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
     id,
     tier,
     serves: (methodClass) => config.classes === undefined || config.classes.includes(methodClass),
-    async call(methodClass, method, params) {
+    async call(methodClass, method, params, validate) {
       if (clock.now() < disabledUntil || !breakerOf(methodClass).allow())
         throw new ChainError('open', `${id}: open`, { endpoint: id });
       stats.calls += 1;
@@ -146,7 +156,7 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
       if (status === 401 || status === 402 || status === 403) return fail(methodClass, 'fatal', `http ${status}`);
       if (status === 413) return fail(methodClass, 'request', 'http 413');
       if (status >= 500 || status === 408) return fail(methodClass, 'provider', `http ${status}`);
-      if (status < 200 || status >= 300) return fail(methodClass, 'request', `http ${status}`);
+      if (status < 200 || status >= 300) return fail(methodClass, 'provider', `http ${status}`);
       if (text.length > settings.maxResponseBytes) return fail(methodClass, 'provider', 'answer over the size cap');
       let body: z.infer<typeof envelope>;
       try {
@@ -159,14 +169,19 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
         return fail(methodClass, kind, `rpc error ${body.error.code}`);
       }
       if (!('result' in body)) return fail(methodClass, 'provider', 'malformed answer');
+      try {
+        validate?.(body.result);
+      } catch (error) {
+        // A refused answer counts against the endpoint and must not reset its fault count.
+        stats.invalid += 1;
+        if (breakerOf(methodClass).failure()) log.warn({ chain, endpoint: id, methodClass }, 'breaker opened');
+        log.warn({ chain, endpoint: id, methodClass }, 'answer refused');
+        throw error instanceof ChainError
+          ? error
+          : new ChainError('invalid', `${id}: answer rejected`, { endpoint: id });
+      }
       breakerOf(methodClass).success();
       return body.result;
-    },
-    markInvalid(methodClass, reason) {
-      stats.invalid += 1;
-      const breaker = breakerOf(methodClass);
-      if (breaker.failure()) log.warn({ chain, endpoint: id, methodClass }, 'breaker opened');
-      log.warn({ chain, endpoint: id, reason }, 'answer refused');
     },
     stats: () => ({ ...stats }),
   };

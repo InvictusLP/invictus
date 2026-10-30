@@ -46,19 +46,10 @@ export function createTransport(options: TransportOptions): Transport {
     const { channel, methodClass, method, params, validate } = request;
     const candidates = endpoints.filter((e) => channelTiers[channel].includes(e.tier) && e.serves(methodClass));
     for (const endpoint of candidates) {
-      let result: unknown;
       try {
-        result = await endpoint.call(methodClass, method, params);
-        validate?.(result);
-        return result;
+        return await endpoint.call(methodClass, method, params, validate);
       } catch (error) {
-        if (!(error instanceof ChainError)) {
-          endpoint.markInvalid(methodClass, 'rejected');
-        } else if (error.kind === 'request') {
-          throw error;
-        } else if (error.kind === 'invalid') {
-          endpoint.markInvalid(methodClass, error.message);
-        }
+        if (error instanceof ChainError && error.kind === 'request') throw error;
         // Any other kind was settled by the endpoint; try the next one.
       }
     }
