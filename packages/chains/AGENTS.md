@@ -20,7 +20,7 @@ pnpm --filter @invictus/chains test
 - Endpoints come from `registry/`: one optional URL per chain and tier in the environment fragment `chainsEnv`, parsed
   by `@invictus/config`. An endpoint URL is a secret: it appears only in the fetch call, and its value goes in the
   logger's `secrets` list.
-- Time and `fetch` are parameters; tests use `src/testing` (fake `fetch`, manual clock), never a live endpoint.
+- Time and `fetch` are parameters; tests use `tests/fakes` (fake `fetch`, manual clock), never a live endpoint.
 - An error never carries an endpoint URL or key; endpoints are named by id. Nothing here reads `process.env`.
 - Live, backfill and send have separate budgets; backfill uses the paid tiers only. Calls never multiply: no per-swap
   subscription, no `newHeads` on fast chains, no sub-second poll, and every cheap path keeps a fallback tier.
