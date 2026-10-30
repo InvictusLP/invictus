@@ -15,7 +15,8 @@
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:audit-ignores": "node scripts/check-audit-ignores.mjs",
     "check:openapi": "pnpm --filter @invictus/contracts check:openapi",
-    "check:lint-rules": "node scripts/check-lint-rules.mjs"
+    "check:lint-rules": "node scripts/check-lint-rules.mjs",
+    "check:neutral": "node scripts/check-neutral.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

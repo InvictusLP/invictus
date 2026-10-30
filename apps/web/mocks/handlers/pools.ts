@@ -21,19 +21,19 @@ export const SCENARIOS = [
   'error-500',
   'error-429',
   'hostile',
-  // What the pool workstation meets (WP-44): a stretch of candles with no data, a pool with no liquidity, a live stream
+  // What the pool workstation meets: a stretch of candles with no data, a pool with no liquidity, a live stream
   // that loses a delta now and then, and one that is down. Every other endpoint answers them as `healthy`.
   'pool-gaps',
   'pool-drained',
   'live-drops',
   'live-down',
-  // Who the account of the rewards pages is (WP-100); every other endpoint answers them as `healthy`.
+  // Who the account of the rewards pages is; every other endpoint answers them as `healthy`.
   'rewards-new',
   'rewards-top',
   'rewards-far',
   'rewards-unlisted',
   'rewards-short',
-  // What an operation the user confirmed meets (WP-98: completed, failed, left unclear): it reverts, it is dropped at
+  // What an operation the user confirmed meets (completed, failed, left unclear): it reverts, it is dropped at
   // its deadline, or it stays pending. `healthy` confirms and finalizes it.
   'operations-fail',
   'operations-drop',

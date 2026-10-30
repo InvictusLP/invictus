@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLogger, redactText } from '../src/index.ts';
+import { createLogger, redactText } from './index.ts';
 
 const CANARY_A = 'k9f3a7c1d2b84e6f9a0b1c2d3e4f5a6b';
 const CANARY_B = 'p4ssw0rd-hunter2';

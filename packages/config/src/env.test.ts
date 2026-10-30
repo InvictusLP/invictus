@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { EnvError, parseEnv } from '../src/index.ts';
+import { EnvError, parseEnv } from './index.ts';
 
 const fragment = { DATABASE_URL: z.url(), PORT: z.coerce.number().int() };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { loadSettings, type SettingsRow } from '../src/index.ts';
+import { loadSettings, type SettingsRow } from './index.ts';
 
 const schemas = { 'activity.tau': z.number().positive(), 'bounds.pools': z.object({ max: z.number().int() }) };
 const defaults = { 'activity.tau': 60, 'bounds.pools': { max: 10 } };

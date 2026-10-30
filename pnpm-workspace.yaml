@@ -32,6 +32,9 @@ allowBuilds:
   es5-ext: false
   msw: false
   '@reown/appkit': false
+  # packages/db: Testcontainers' Docker client; the native SSH add-ons are unused over the local socket.
+  cpu-features: false
+  ssh2: false
 
 # apps/web: wallet-library advisories pinned past their fixes, MetaMask SDK removed.
 overrides:

@@ -299,7 +299,7 @@ export function SlippageSetting() {
   );
 }
 
-/** A swap's own slippage (FR-092), `auto` by the token's category. */
+/** A swap's own slippage, `auto` by the token's category. */
 export function SwapSlippageSetting() {
   const { swapSlippagePercent, set } = usePreferences();
   return (
@@ -332,7 +332,7 @@ export function MaxSwapLossSetting() {
   );
 }
 
-/** Whether a deposit stops when the price leaves the tick it was quoted at (FR-092). */
+/** Whether a deposit stops when the price leaves the tick it was quoted at. */
 export function TickDriftSetting() {
   const { abortOnTickDrift, set } = usePreferences();
   return (
@@ -716,7 +716,7 @@ function Latency({ ms }: { ms: number }) {
 /**
  * The RPC providers a chain's transactions can be sent through: on an EVM chain dRPC or Alchemy,
  * with QuickNode shown but not open yet; on Solana Triton or Helius. The first open one of a family is the default, as
- * the RPC rules have it (Alchemy for EVM writes, Triton first on Solana). Your own endpoint comes with FR-094 (1.1).
+ * the RPC rules have it (Alchemy for EVM writes, Triton first on Solana). Your own endpoint comes in 1.1.
  */
 const RPC_CHOICES = {
   evm: [
