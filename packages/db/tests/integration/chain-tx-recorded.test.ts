@@ -93,7 +93,7 @@ describe('chain-tx on recorded Robinhood swaps', () => {
         INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id,
           token0_id, token1_id, fee_kind, fee_ppb, tick_spacing)
         VALUES (${CHAIN_NO}, ${v3 ? 1 : 2}, 'tick', ${v3 ? 'contract' : 'singleton'}, ${v3 ? 1 : 2}, ${hex(ref)}, 1, 1, 2,
-          ${v3 ? 'fixed' : 'dynamic'}, ${v3 ? 3000000 : null}, 60)`.execute(owner);
+          ${v3 ? 'fixed' : 'dynamic'}, ${v3 ? '3000000' : null}, 60)`.execute(owner);
     }
     indexer = connect('indexer');
   }, 60_000);
@@ -181,7 +181,7 @@ describe('chain-tx on recorded Robinhood swaps', () => {
           sqrt_price: r.args.sqrtPriceX96,
           liquidity: r.args.liquidity,
           tick: r.args.tick,
-          fee_ppb: 'fee' in r.args ? String(Number(r.args.fee) * 1000) : null,
+          fee_ppb: 'fee' in r.args ? String(BigInt(r.args.fee) * 1000n) : null,
         };
       }),
     );
