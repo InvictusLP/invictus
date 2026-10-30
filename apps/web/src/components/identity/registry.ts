@@ -1,7 +1,7 @@
 // How a chain and a protocol are named and drawn. Display only: which chains and protocols exist, and what a pool
 // belongs to, comes from the API. A logo that is not in `public/` is null, and the caller draws the first letter.
 
-// The coin that pays gas on each chain, checked on 2026-10-24 (Alchemy and BitGo for Robinhood Chain, docs.arc.io and
+// The coin that pays gas on each chain (Alchemy and BitGo for Robinhood Chain, docs.arc.io and
 // Bitquery for Arc). `mark` when the chain is drawn with this coin's own picture (ETH on Ethereum), so the two are not
 // shown twice. `same` lists the token contracts that are the native balance itself, never a second one: Arc's USDC
 // ERC-20 at 0x3600…0000 reads the same USDC that pays its gas, so the two are never added up.

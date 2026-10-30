@@ -42,7 +42,7 @@ GRANT DELETE ON settings.watchlist, settings.pair_settings, settings.saved_views
 GRANT SELECT ON users.access_rules, users.reserved_handles TO api;
 GRANT SELECT, UPDATE (used_by, used_at) ON users.invitations TO api;
 GRANT SELECT ON ALL TABLES IN SCHEMA portfolio TO api;
-GRANT INSERT ON portfolio.ledger TO api;                                            -- a manual correction (FR-071)
+GRANT INSERT ON portfolio.ledger TO api;                                            -- a manual correction
 GRANT SELECT, INSERT, UPDATE ON execution.operations, execution.operation_subjects, execution.steps,
   execution.attempts, execution.nonces, execution.reservations, execution.fee_charges, execution.orders,
   execution.automations, execution.copy_subscriptions TO api;

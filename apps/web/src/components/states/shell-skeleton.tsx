@@ -1,6 +1,6 @@
 import { Skeleton } from '@/components/ui/skeleton';
 
-// The Trading section of the settings, as it opens: its groups and their settings (FR-092).
+// The Trading section of the settings, as it opens: its groups and their settings.
 const SETTINGS = [
   { group: 'Swaps', names: ['Swap slippage', 'Max swap loss', 'Price impact limit'] },
   { group: 'Deposits and withdrawals', names: ['Slippage', 'Abort on tick drift'] },

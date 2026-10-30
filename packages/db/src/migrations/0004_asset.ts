@@ -16,7 +16,7 @@ CREATE TABLE asset.groups (                                     -- console; one 
   peg      text CHECK (peg ~ '^[A-Z]{3}$')
 );
 
-CREATE TABLE asset.launchpads (                                 -- migrate (FR-009)
+CREATE TABLE asset.launchpads (                                 -- migrate
   launchpad_id smallint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   slug         text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9][a-z0-9-]{0,31}$'),
   name         text NOT NULL,
@@ -46,7 +46,7 @@ CREATE TABLE asset.tokens (                                     -- indexer, work
   fee_category_at timestamptz,
   traits          types.doc NOT NULL DEFAULT '{}',            -- Token-2022 extensions, transfer fee, ui multiplier
   created_block   bigint,
-  created_on_chain_at timestamptz,                            -- token age (FR-002)
+  created_on_chain_at timestamptz,                            -- token age
   created_at      timestamptz NOT NULL DEFAULT now(),
   UNIQUE (chain_no, address),
   UNIQUE (token_id, chain_no),                                -- target of same-chain FKs
@@ -63,11 +63,11 @@ CREATE TABLE asset.tokens (                                     -- indexer, work
 );
 CREATE INDEX ON asset.tokens (equivalent_id, chain_no);
 CREATE UNIQUE INDEX ON asset.tokens (chain_no) WHERE standard = 'native';
-CREATE INDEX ON asset.tokens USING gin (symbol gin_trgm_ops);   -- search (FR-005)
+CREATE INDEX ON asset.tokens USING gin (symbol gin_trgm_ops);   -- search
 CREATE INDEX ON asset.tokens USING gin (name gin_trgm_ops);
 CREATE INDEX ON asset.tokens (address);                         -- an address found on any chain
 
-CREATE TABLE asset.metadata (                                   -- worker; one row per declarer (FR-008)
+CREATE TABLE asset.metadata (                                   -- worker; one row per declarer
   token_id    bigint REFERENCES asset.tokens,
   source      text,                                           -- onchain, issuer, list:<name>, ...
   symbol      text CHECK (char_length(symbol) <= 64),
@@ -85,14 +85,14 @@ CREATE TABLE asset.anchors (                                    -- console; the 
   registry_version integer NOT NULL
 );
 
-CREATE TABLE asset.tags (                                       -- worker (FR-009)
+CREATE TABLE asset.tags (                                       -- worker
   token_id bigint REFERENCES asset.tokens,
   tag      text CHECK (tag IN ('rwa', 'stock', 'index_fund', 'meme')),
   source   text NOT NULL,
   PRIMARY KEY (token_id, tag)
 );
 
-CREATE TABLE asset.risks (                                      -- worker; one row per checker (FR-048)
+CREATE TABLE asset.risks (                                      -- worker; one row per checker
   token_id     bigint REFERENCES asset.tokens,
   source       text,                                          -- simulation, goplus, rugcheck, ...
   verdict      text NOT NULL CHECK (verdict IN ('ok', 'warn', 'blocked', 'unknown')), -- what execution reads

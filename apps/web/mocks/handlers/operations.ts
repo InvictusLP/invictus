@@ -589,7 +589,7 @@ const pastOfPool = (pool: PoolDefinition, positionId: string | null, now: number
       summary: `Limit buy ${pool.base.symbol} with $${usd(5)} at -5% market cap`,
       subject: poolSubject,
       detail: one(dollars(5), pool.quote, quotePrice),
-      // The stored target is a price: a market cap 5% lower is the price 5% lower (GAP-028).
+      // The stored target is a price: a market cap 5% lower is the price 5% lower.
       order: { side: 'buy', atUsd: fixed(priceUsd * 0.95, priceUsd < 1 ? 12 : 6), inputBasis: 'market-cap' },
       open: true,
     },

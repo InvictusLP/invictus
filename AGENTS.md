@@ -102,6 +102,7 @@ pnpm run check:licenses
 pnpm run check:audit-ignores
 pnpm run check:openapi           # packages/contracts/openapi.json matches the registry
 pnpm run check:lint-rules        # the security lint plugins still catch their fixture
+pnpm run check:neutral           # no ADR, spec or other-repository citations in tracked files
 ```
 
 Iterate on the narrowest check (`pnpm --filter <package> test`), then run the full set below before a pull request.

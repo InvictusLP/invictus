@@ -1,5 +1,5 @@
 // The pool page: chart, depth, analytics, range estimate.
-// Filled by WP-44, WP-56, WP-97, WP-98.
+// Filled as the pool screens arrive.
 
 export { AddLiquidityDialog } from './components/add-liquidity';
 export { CreatePool } from './components/create-pool';
