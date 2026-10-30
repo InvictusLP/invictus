@@ -16,7 +16,7 @@ services:
   # Postgres 18 with TimescaleDB; roles.sql creates the per-process roles on first start.
   postgres:
     <<: *hardened
-    image: timescale/timescaledb:latest-pg18@sha256:e72689191e1c977892c53d6f2c344dbc4a9657a867dc8cc1899229f9d3672b2e
+    image: timescale/timescaledb:latest-pg18@sha256:0fcff5761363809d1242f2261a3482197b5a5337407f8b97a976fb174206d579
     user: postgres
     tmpfs: [/tmp, /var/run/postgresql]
     shm_size: 256m
