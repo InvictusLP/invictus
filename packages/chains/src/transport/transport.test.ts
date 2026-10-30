@@ -107,6 +107,31 @@ describe('transport', () => {
     expect(calls.filter((c) => c.url === URL_A)).toHaveLength(before + 2);
   });
 
+  it("treats a revert reason that reads like a fatal answer as the caller's", async () => {
+    const { head, calls, transport } = setup([primary, secondary], () =>
+      rpcError(3, 'execution reverted: Unauthorized'),
+    );
+    await expect(head()).rejects.toMatchObject({ kind: 'request' });
+    expect(calls).toHaveLength(1);
+    expect(transport.stats()['a-primary']?.disabled).toBe(0);
+  });
+
+  it('fails over on a node-side error such as a missing header', async () => {
+    const { head } = setup([primary, secondary], (c) =>
+      c.url === URL_A ? rpcError(-32000, 'header not found') : result('0x9'),
+    );
+    expect(await head()).toBe('0x9');
+  });
+
+  it('opens the breaker on repeated invalid answers', async () => {
+    const { head, calls } = setup([primary, secondary], (c) => result(c.url === URL_A ? 'bad' : 'ok'));
+    const validate = (r: unknown) => {
+      if (r === 'bad') throw new ChainError('invalid', 'refused');
+    };
+    for (let i = 0; i < defaultTransportSettings.failureThreshold + 2; i += 1) await head(validate);
+    expect(calls.filter((c) => c.url === URL_A)).toHaveLength(defaultTransportSettings.failureThreshold);
+  });
+
   it('does not retry a request fault elsewhere', async () => {
     const { head, calls } = setup([primary, secondary], () => rpcError(3, 'execution reverted'));
     await expect(head()).rejects.toMatchObject({ kind: 'request' });
