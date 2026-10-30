@@ -1,0 +1,28 @@
+# data
+
+`@invictus/data`: the pure domain: pool and token registry, orientation, prices and routes, USD valuation, candles,
+windows, activity, live keys and their Lua scripts, search.
+
+Planned: this folder holds only its guidance until its first task adds `package.json` and code.
+
+## Commands
+
+```sh
+pnpm --filter @invictus/data check-types
+pnpm --filter @invictus/data test
+```
+
+## Rules here
+
+- No clock, network or process state: time and I/O come in as parameters, so live, backfill and replay agree.
+- A pool is registered only from a verified creation event; identical tokens and self-pairs are refused.
+- Orientation is decided once, with its reason; a flip is recorded.
+- The candle fold is commutative (open by lowest revision, close by highest); short intervals derive exactly from the
+  base interval.
+- Reference prices use a liquidity-weighted median with a minimum liquidity and an outlier rule; USD is valued swap by
+  swap at the quote's price at its place in the order.
+- Redis writes are compare-and-set by revision through set-if-newer scripts.
+
+## Lessons learned
+
+- None yet.

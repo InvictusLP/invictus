@@ -19,7 +19,7 @@ pnpm knip          # unused files, exports and dependencies
 the message, type checks and boundaries before a push. gitleaks runs from `PATH` if installed, otherwise from its
 pinned Docker image. CI runs every check again, plus `pnpm audit` and the license allowlist.
 
-Environments (ADR-0065) share `compose.yaml` and add one file each; they never share a database, Redis or key:
+Environments share `compose.yaml` and add one file each; they never share a database, Redis or key:
 
 - **Local:** `docker compose up -d --wait` also reads `compose.override.yaml`. Postgres listens on `127.0.0.1:5442`,
   the queue Redis on `6389` and the cache Redis on `6390`, without passwords.
