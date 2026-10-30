@@ -1,7 +1,7 @@
 import { decodeFunctionData, encodeAbiParameters, parseAbi } from 'viem';
 import { describe, expect, it } from 'vitest';
+import { createFakeFetch, createManualClock, result, rpcError } from '../../tests/index.ts';
 import { ethereum } from '../registry/ethereum.ts';
-import { createFakeFetch, createManualClock, result, rpcError } from '../testing/index.ts';
 import { createTransport } from '../transport/index.ts';
 import { defaultTransportSettings } from '../transport/settings.ts';
 import { bloomBits, bloomHas } from './bloom.ts';

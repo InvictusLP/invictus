@@ -6,6 +6,7 @@ import {
   defaultTransportSettings,
   endpointsFromEnv,
   getLogs,
+  type Member,
   MULTICALL3,
   multicall,
   readHead,
@@ -38,7 +39,7 @@ const logs = await getLogs(
 );
 console.log('getLogs blocks', head.number - 20, '-', head.number, 'logs', logs.length, 'validation passed');
 
-const members = [
+const members: Member[] = [
   { target: MULTICALL3, callData: '0x42cbb15c' as const }, // getBlockNumber()
   { target: MULTICALL3, callData: '0x3408e470' as const }, // getChainId()
 ];
