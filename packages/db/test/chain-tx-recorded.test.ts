@@ -121,7 +121,7 @@ describe.skipIf(!url)('chain-tx on recorded Robinhood swaps', () => {
     const swaps = recorded.map((entry) => toSwap(entry, idOf(entry)));
     const latest = new Map<string, Insertable<PoolState>>();
     for (const s of swaps) {
-      latest.set(s.pool_id, {
+      latest.set(String(s.pool_id), {
         pool_id: s.pool_id,
         block_number: s.block_number,
         block_time: s.block_time,
