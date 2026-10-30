@@ -74,7 +74,7 @@ export const poolStats = (pool: PoolDefinition, now: number, traits: PoolTraits)
 
   const random = createRandom(pool.noiseSeed + 31);
   const dayTrading = day ?? { total: 0 };
-  // Distinct traders are known within a range (ADR-0103): one wallet may trade through several routers.
+  // Distinct traders are known within a range: one wallet may trade through several routers.
   const traders = Math.round(dayTrading.total * (0.18 + random.next() * 0.2));
 
   return {

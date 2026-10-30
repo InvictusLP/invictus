@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 // The subnav tab last chosen on each page and in each workstation panel, kept so going back opens where the user
-// left off (owner, 2026-10-24). Storage that is not there (the server) or refuses (a private window) only means
+// left off. Storage that is not there (the server) or refuses (a private window) only means
 // nothing is kept.
 
 const KEY = 'invictus:last-tabs';

@@ -10,15 +10,15 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary: 'bg-light text-ink hover:-translate-y-px hover:bg-white active:scale-95',
-        // Disabled, it turns a quiet grey rather than a dim red (owner, 2026-10-23): the red is kept for when it can go.
+        // Disabled, it turns a quiet grey rather than a dim red: the red is kept for when it can go.
         commit:
           'sheen bg-linear-to-b from-accent-top to-accent-bottom text-on-accent shadow-commit hover:-translate-y-px active:scale-95 disabled:bg-none disabled:bg-fill-3 disabled:text-fg-dim disabled:opacity-100 disabled:shadow-none',
         quiet: 'bg-raised text-fg inset-ring inset-ring-line hover:text-white hover:inset-ring-line-hover',
         // The fast path into a pool: a round chip of the base with the bolt in the brand red, as the zap amount of the
-        // sub bar (owner, 2026-10-15), which opens out to show its amount in white when it is pointed at or focused.
+        // sub bar, which opens out to show its amount in white when it is pointed at or focused.
         // Its outline warms towards the red; it is never the solid red of the one committing button.
         zap: 'group/zap bg-surface font-semibold text-white inset-ring inset-ring-line hover:bg-raised hover:inset-ring-accent/50 focus-visible:bg-raised focus-visible:inset-ring-accent/50 active:scale-95 [&_svg]:fill-current',
-        // The ultra zap is its whole column (owner, 2026-10-24): no chip, only the bolt and the amount at rest; the
+        // The ultra zap is its whole column: no chip, only the bolt and the amount at rest; the
         // column lights, edged in the theme's red, when it is pointed at, focused or held.
         zapBare:
           'group/zap font-semibold text-white inset-ring inset-ring-transparent hover:bg-raised hover:inset-ring-accent/50 focus-visible:bg-raised focus-visible:inset-ring-accent/50 [&_svg]:fill-current',
@@ -30,7 +30,7 @@ const buttonVariants = cva(
         danger: 'bg-neg text-white inset-ring inset-ring-neg hover:brightness-110',
         icon: 'bg-surface text-fg-soft inset-ring inset-ring-line hover:bg-raised hover:text-white hover:inset-ring-line-hover',
       },
-      // Every button is round, as the search field, the pills and the cards' buttons of Rewards (owner, 2026-10-15).
+      // Every button is round, as the search field, the pills and the cards' buttons of Rewards.
       size: {
         sm: 'h-6 rounded-full px-2.5',
         md: 'h-8 rounded-full px-3.5',
@@ -41,8 +41,8 @@ const buttonVariants = cva(
         touchFull: 'h-12 w-full rounded-full px-4',
         icon: 'size-9 rounded-full',
         iconTouch: 'size-11 rounded-full',
-        // The zap in its four sizes (a setting, owner 2026-10-15), one step of height apart. `zapLg` is a pill that
-        // shows its amount at rest, the ultra before it; `zapUltra` fills its column (owner, 2026-10-24).
+        // The zap in its four sizes, one step of height apart. `zapLg` is a pill that
+        // shows its amount at rest, the ultra before it; `zapUltra` fills its column.
         zapSm: 'h-7 min-w-7 rounded-full px-1.5 [&_svg]:size-3.5',
         zap: 'h-8 min-w-8 rounded-full px-2',
         zapLg: 'h-9 min-w-9 rounded-full px-3 [&_svg]:size-4.5',

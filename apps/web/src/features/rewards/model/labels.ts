@@ -29,7 +29,7 @@ export const tierOf = (tiers: readonly RewardTier[], level: number) => ({
   top: tiers.at(-1)?.level === level,
 });
 
-/** A token category as the fees card names it, with the rule that puts a token in it (ADR-0186). */
+/** A token category as the fees card names it, with the rule that puts a token in it. */
 export const CATEGORY_LABEL: Record<TokenCategory, { name: string; rule: string }> = {
   pegged: { name: 'Pegged', rule: 'Native, wrapped and stable coins only' },
   high: { name: 'Large cap', rule: 'Market cap $500M and above' },

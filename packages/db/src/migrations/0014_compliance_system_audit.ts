@@ -2,9 +2,9 @@ import type { Kysely } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
-// Sanctions screening (ADR-0168); the outbox, processed events, queue epoch, idempotency keys, webhooks, contract
-// checks, settings and announcements (ADR-0050, ADR-0083, ADR-0102, ADR-0169, ADR-0180); the hash-chained audit log,
-// a monthly-chunked hypertable kept two years, with IP addresses apart for 90 days (ADR-0080, ADR-0081).
+// Sanctions screening; the outbox, processed events, queue epoch, idempotency keys, webhooks, contract
+// checks, settings and announcements; the hash-chained audit log,
+// a monthly-chunked hypertable kept two years, with IP addresses apart for 90 days.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
@@ -41,10 +41,10 @@ CREATE TABLE compliance.suspensions (                           -- worker opens,
 );
 CREATE INDEX ON compliance.suspensions (principal_id);
 
-CREATE TABLE system.outbox (                                    -- every writer, in the same transaction (ADR-0050)
+CREATE TABLE system.outbox (                                    -- every writer, in the same transaction
   id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   topic         text NOT NULL,
-  key           text NOT NULL,                                -- the job id is derived from it (ADR-0049)
+  key           text NOT NULL,                                -- the job id is derived from it
   payload       types.payload NOT NULL,
   created_at    timestamptz NOT NULL DEFAULT now(),
   dispatched_at timestamptz
@@ -58,13 +58,13 @@ CREATE TABLE system.processed_events (
   PRIMARY KEY (consumer, event_id)
 );
 
-CREATE TABLE system.queue_epoch (                               -- ADR-0169: one row
+CREATE TABLE system.queue_epoch (                               -- One row
   one        boolean PRIMARY KEY DEFAULT true CHECK (one),
   epoch      uuid NOT NULL,
   written_at timestamptz NOT NULL
 );
 
-CREATE TABLE system.idempotency_keys (                          -- api; RLS; every write by any caller (ADR-0083)
+CREATE TABLE system.idempotency_keys (                          -- api; RLS; every write by any caller
   principal_id    uuid REFERENCES users.principals,
   key             text CHECK (key ~ '^[\x21-\x7e]{8,128}$'),
   route           text NOT NULL,                              -- method and route template
@@ -84,7 +84,7 @@ CREATE TABLE system.inbound_webhooks (                          -- api; a webhoo
   PRIMARY KEY (provider, event_id)
 );
 
-CREATE TABLE system.checks (                                    -- worker; append-only (ADR-0102)
+CREATE TABLE system.checks (                                    -- worker; append-only
   id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   deployment_id integer NOT NULL REFERENCES dex.deployments,
   name          text NOT NULL,                                -- pool_state, position.liquidity, swaps.window

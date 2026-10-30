@@ -1,5 +1,5 @@
 // Adding to an open position (`add`): the dollars the user types become two token amounts by the pool's quote, the
-// same quote a deposit is asked with (ADR-0189), at the position's own range. What is sent is what was quoted.
+// same quote a deposit is asked with, at the position's own range. What is sent is what was quoted.
 import { type OperationRequest, type PoolDetail, type PositionList, zapQuoteQuerySchema } from '@invictus/contracts';
 import { divideRatios, formatRatio, multiplyRatios, parseRatio, subtractRatios } from '@invictus/core';
 import { baseShareAt } from '@/features/positions';

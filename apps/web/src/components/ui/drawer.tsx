@@ -42,7 +42,7 @@ export function DrawerContent({
         data-mobile-panel="drawer"
         className={cn(
           // Its edge is a border, not an inset ring: a ring is painted under the content, so a sticky bar with a fill hid
-          // the line at its sides (owner, 2026-10-15).
+          // the line at its sides.
           'fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-edge border-x bg-panel text-body text-fg outline-none duration-300 ease-ui',
           'data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right data-[state=closed]:animate-out data-[state=open]:animate-in',
           className,

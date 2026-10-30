@@ -1,4 +1,4 @@
-// DRAFT (owner, 2026-10-23): how a new pool is made on each protocol and version Invictus trades, for the Create pool
+// DRAFT: how a new pool is made on each protocol and version Invictus trades, for the Create pool
 // form. Every protocol is asked for different things; what each is asked for, and the choices offered, are from the
 // protocols' own contracts, docs and live configs, read on 2026-10-23:
 // - Uniswap v2: one fee (0.3%); the first deposit sets the price.
@@ -239,7 +239,7 @@ export const FEE_COLLECTION = [
 ] as const;
 
 /**
- * The highest fee the form takes when one is typed (owner, 2026-10-23: up to 20%). The contracts allow more (Uniswap v4
+ * The highest fee the form takes when one is typed (up to 20%). The contracts allow more (Uniswap v4
  * and Infinity up to 100%); a pool above this is not one Invictus helps make.
  */
 export const MAX_CUSTOM_FEE = 20;

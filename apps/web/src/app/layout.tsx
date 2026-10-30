@@ -21,7 +21,7 @@ const jetbrainsMono = localFont({
 });
 
 const DESCRIPTION = 'Invictus: discover liquidity pools, swap, and create and manage liquidity positions.';
-/** The one link preview of every page, shares included (owner, 2026-10-28): fixed, so no page renders on a server. */
+/** The one link preview of every page, shares included: fixed, so no page renders on a server. */
 const PREVIEW = { url: '/android-chrome-512x512.png', width: 512, height: 512, alt: 'Invictus' };
 
 export const metadata: Metadata = {

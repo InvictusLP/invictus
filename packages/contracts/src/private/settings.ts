@@ -1,4 +1,4 @@
-// `GET` and `PATCH /v1/me/settings`: account settings the server applies (ADR-0129, FR-092). Device preferences
+// `GET` and `PATCH /v1/me/settings`: account settings the server applies (FR-092). Device preferences
 // (panel sizes, recent pools, seen announcements) stay in the browser; the theme is dark only (owner, D-3).
 import { z } from 'zod';
 import { caip2, decimal, SPEEDS, slippage, units, unixSeconds } from '../common.ts';
@@ -67,7 +67,7 @@ const settingsShape = {
       transactions: z.boolean().meta({ description: 'When a transaction of the account is included or fails.' }),
     })
     .meta({ description: 'Account-wide notifications to receive.' }),
-  /** Pair key to inverted (ADR-0129). */
+  /** Pair key to inverted. */
   pairInversions: bounded(z.string().min(1).max(200), z.boolean(), 200).meta({
     description: 'Pairs the user shows the other way round, by pair key.',
   }),
@@ -95,7 +95,7 @@ export const settingsPatchSchema = /* @__PURE__ */ z
   .strictObject(resettable(settingsShape))
   .refine((patch) => Object.keys(patch).length > 0, 'nothing to change');
 
-/** Optimistic locking: a stale `revision` is refused with 409 `stale_revision` (ADR-0056). */
+/** Optimistic locking: a stale `revision` is refused with 409 `stale_revision`. */
 export const settingsChangeSchema = /* @__PURE__ */ z
   .object({
     revision: z

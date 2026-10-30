@@ -34,7 +34,7 @@ const scopeOf = (chosen: readonly ChainId[]) => {
 };
 
 /**
- * The chains the top bar's selector chose, for every page that follows it (owner, 2026-10-15: Positions and Portfolio
+ * The chains the top bar's selector chose, for every page that follows it (Positions and Portfolio
  * as Discover does).
  */
 export function useChainScope() {

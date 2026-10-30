@@ -1,4 +1,4 @@
-// The sounds of the alerts (owner, 2026-10-23): each kind of event plays the sound the user chose for it, or none. The
+// The sounds of the alerts: each kind of event plays the sound the user chose for it, or none. The
 // files are in `public/sounds`, each as Opus in WebM (small) and AAC in M4A for a browser that cannot play Opus.
 
 /** The sounds there are, by the name of their file. */
@@ -20,7 +20,7 @@ export type SoundEvent = (typeof SOUND_EVENTS)[number];
 export type SoundChoice = Sound | 'off';
 
 /**
- * What each event plays until the user picks another (owner, 2026-10-23: a successful trade is "order filled"). A
+ * What each event plays until the user picks another (a successful trade is "order filled"). A
  * failed trade has no sound of its own yet and uses the default one.
  */
 export const DEFAULT_SOUNDS: Record<SoundEvent, SoundChoice> = {

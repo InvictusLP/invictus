@@ -1,12 +1,12 @@
 // The last pools a user opened, kept in this browser so the search can offer them again with one press. With what
-// names a pool, the figures that do not depend on a timeframe are kept as they were when it was viewed (owner,
-// 2026-10-15: the rows show figures, as a search does); the search marks them as old once they are. Volume and APR
-// are left out: the list reads them over the timeframe chosen, so a stored one could not say which. Like every text
-// read back from storage, it is checked before it is shown: storage is not trusted.
+// names a pool, the figures that do not depend on a timeframe are kept as they were when it was viewed (the rows show
+// figures, as a search does); the search marks them as old once they are. Volume and APR are left out: the list reads
+// them over the timeframe chosen, so a stored one could not say which. Like every text read back from storage, it is
+// checked before it is shown: storage is not trusted.
 import { poolSummaryObject, unixSeconds } from '@invictus/contracts';
 
 const KEY = 'invictus:recent-pools';
-/** How many pools are kept (owner, 2026-10-15: the last ten). */
+/** How many pools are kept (the last ten). */
 const MOST = 10;
 
 const recentPoolSchema = poolSummaryObject

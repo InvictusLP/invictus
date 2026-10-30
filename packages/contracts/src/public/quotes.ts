@@ -1,5 +1,5 @@
 // `GET /v1/pools/{pool}/zap-quote` and `/swap-quote`: what a deposit or a swap would do now. A quote is shown, never
-// signed: the operation's confirm re-quotes (ADR-0189). Token amounts are base units with their token's decimals.
+// signed: the operation's confirm re-quotes. Token amounts are base units with their token's decimals.
 import { z } from 'zod';
 import { decimal, percent, SPEEDS, slippage, tokenAmountSchema, units, unixSeconds, usd } from '../common.ts';
 import { TOKEN_CATEGORIES } from './pool-detail.ts';
@@ -85,7 +85,7 @@ export const zapQuoteSchema = /* @__PURE__ */ z.object({
   slippageAuto: z.boolean(),
   category: z.enum(TOKEN_CATEGORIES),
   bins: z.number().int().positive().max(BIN_WARNING.most).nullable(),
-  /** What opening the position costs: the network and the platform fee (ADR-0186, ADR-0188). */
+  /** What opening the position costs: the network and the platform fee. */
   fees: z.object({
     networkUsd: usd,
     transactions: z.number().int().positive().max(8),

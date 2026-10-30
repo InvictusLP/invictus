@@ -3,7 +3,7 @@ import { shownNumber } from '@/lib/measured';
 import { isFullRange, priceOf, rangeOf } from './read';
 
 // How a position's range is drawn as bars, the same way for every kind of pool (DESIGN.md 7, Positions). Its shape on
-// the pool's depth is a column of its own (`shapeOf`, owner 2026-10-23).
+// the pool's depth is a column of its own (`shapeOf`).
 //
 // - a bin pool (Meteora and Ramses DLMM, PancakeSwap LBAMM) gets one bar for each real bin of the range, from its
 //   bin step, as many as 72; past that, neighbouring bins share a bar;
@@ -102,7 +102,7 @@ export type Shape = {
 };
 
 /**
- * The position's shape on the pool's depth, from the bars the API sends (owner, 2026-10-23): over its range, the pool's
+ * The position's shape on the pool's depth, from the bars the API sends: over its range, the pool's
  * liquidity in each bar as a part of the fullest, and the position's own as a part of its fullest. A bar below the
  * price holds the quote token, one above it the base token, and the bar of the price both.
  */

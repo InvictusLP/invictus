@@ -83,7 +83,7 @@ function Step({
 const sameFee = (a: FeeOption, b: FeeOption | null) => b !== null && a.percent === b.percent && a.spacing === b.spacing;
 
 /**
- * Create pool (owner, 2026-10-23): a new pool of this pool's base token, made in steps that open one after another.
+ * Create pool: a new pool of this pool's base token, made in steps that open one after another.
  * The pair (the base is this token; the quote is chosen), then the protocol and version, then what that version asks
  * for: a fee tier and its tick spacing, a base fee and bin step, a curve, or any fee and spacing with a hook. Then the
  * price it starts at, or the first deposit that sets it, and the options of that version. A pool that already exists
@@ -171,7 +171,7 @@ function CreatePoolForm({
 }
 
 /**
- * From Discover (owner, 2026-10-23): the chain, as tiles, and the token first, searched in the Invictus registry by name, ticker
+ * From Discover: the chain, as tiles, and the token first, searched in the Invictus registry by name, ticker
  * or address; then the same steps as from a pool. The pools there are of the token are not known here.
  */
 function FromAnyToken({ onReview, onSent }: { onReview: (spec: ActionSpec) => void; onSent: () => void }) {
@@ -197,7 +197,7 @@ function FromAnyToken({ onReview, onSent }: { onReview: (spec: ActionSpec) => vo
   return (
     <div className="scroll-quiet flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain p-5">
       <Step index={1} title="Chain" done>
-        {/* Every chain at once as tiles, as the protocols are (owner, 2026-10-23). */}
+        {/* Every chain at once as tiles, as the protocols are. */}
         <fieldset aria-label="Chain" className="grid min-w-0 grid-cols-2 gap-2 md:grid-cols-4">
           {CREATE_CHAINS.map((item) => (
             <button

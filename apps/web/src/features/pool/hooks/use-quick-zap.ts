@@ -12,7 +12,7 @@ type ZapPool = Pick<PoolSummary, 'identity'>;
 
 /**
  * A list's zap opens the pool's workstation with the user's zap amount filled in, in a new tab when the user asked
- * for that. Nothing is sent from the list: a zap goes in its tokens' base units at a quote of the pool (ADR-0189),
+ * for that. Nothing is sent from the list: a zap goes in its tokens' base units at a quote of the pool,
  * which only the workstation asks for and shows.
  */
 export function useQuickZap() {

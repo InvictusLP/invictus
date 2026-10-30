@@ -1,5 +1,5 @@
 #!/bin/sh
-# gitleaks from PATH, else its container image pinned by digest (ADR-0021).
+# gitleaks from PATH, else its container image pinned by digest.
 set -e
 if command -v gitleaks >/dev/null 2>&1; then exec gitleaks "$@"; fi
 exec docker run --rm -v "$PWD:/repo" -w /repo --user "$(id -u):$(id -g)" -e HOME=/tmp \

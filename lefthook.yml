@@ -1,4 +1,4 @@
-# ADR-0020: fast checks on what changed. Hooks can be skipped, so CI runs every one of them again.
+# Fast checks on what changed. Hooks can be skipped, so CI runs every one of them again.
 pre-commit:
   parallel: true
   jobs:

@@ -66,7 +66,7 @@ const StillFigure = memo(function StillFigure({
 /**
  * One metric of a pool in the list: its figure, and a second figure under it. Both lines are always there, so the rows
  * keep one rhythm, and both end in the slot of the triangle, so the figures of a column line up. A figure that just
- * moved gets no red or green mark (owner, 2026-10-15): the change under it already says which way the period went by
+ * moved gets no red or green mark: the change under it already says which way the period went by
  * its sign and its colour. Pointing at the cell opens a card with the figure in full, the figure under
  * it by name, what the metric is and when it was read. It sits above the row's link, so it is its own control.
  */
@@ -111,7 +111,7 @@ export const MetricCell = memo(function MetricCell(props: MetricCellProps) {
             <StillFigure value={value} format={format} roll={roll} />
           )}
           {/* The slot of the triangle stays, so the figures of a column line up; a figure that moved is not marked
-              red or green (owner, 2026-10-15): its digits roll, when the setting asks, and the list reorders. */}
+              red or green: its digits roll, when the setting asks, and the list reorders. */}
           <DirectionMark direction="flat" />
         </span>
         <span className="num flex h-4.5 items-center text-fg-dim text-meta">

@@ -41,7 +41,7 @@ const TOOLS = ['cursor', 'line', 'lines', 'wave', 'box', 'brush', 'text', 'flag'
 const AXIS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
 /**
- * The chart as the library draws it (owner, 2026-10-23: one to one): the top bar of timeframe, style, indicators and
+ * The chart as the library draws it (one to one): the top bar of timeframe, style, indicators and
  * unit at the left and its buttons at the right; the drawing tools down the left (not on a phone); the status line over the pane;
  * the price axis at the right and the time axis under it.
  */

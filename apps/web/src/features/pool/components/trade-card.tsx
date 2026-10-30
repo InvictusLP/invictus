@@ -21,9 +21,10 @@ type TradeCardProps = {
 };
 
 /**
- * The right card of the workstation (owner, 2026-10-15): "Create position", the deposit, "Swap", one token of the
- * pool for the other, and "Limit" (owner, 2026-10-22), a limit order of the base token at a price or a market cap. Its head names how the pool places liquidity, which shapes the range a position takes: ticks,
- * bins or full range. The deposit stays mounted while Swap is shown, so what was typed is still there on return.
+ * The right card of the workstation: "Create position", the deposit, "Swap", one token of the
+ * pool for the other, and "Limit", a limit order of the base token at a price or a market cap. Its head names how the
+ * pool places liquidity, which shapes the range a position takes: ticks, bins or full range. The deposit stays mounted
+ * while Swap is shown, so what was typed is still there on return.
  */
 export function TradeCard(props: TradeCardProps) {
   const [tab, setTab] = useLastTab<Tab>('pool-trade', TRADE_TABS, 'position');

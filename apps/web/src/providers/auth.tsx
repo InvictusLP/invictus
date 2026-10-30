@@ -34,7 +34,7 @@ export type Account = {
   method: string;
 };
 
-/** The ways a user may sign in with and add (owner, 2026-10-24: Google or Telegram only). */
+/** The ways a user may sign in with and add (Google or Telegram only). */
 export const LINKABLE = ['google', 'telegram'] as const;
 export type Linkable = (typeof LINKABLE)[number];
 

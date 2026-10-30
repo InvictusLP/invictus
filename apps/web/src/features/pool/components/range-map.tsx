@@ -49,12 +49,12 @@ type RangeMapProps = {
 };
 
 /**
- * The range on a map of the pool's liquidity, alike on every pool with a range to place (owner, 2026-10-22, for a bin
- * pool; 2026-10-23, for every kind, as Meteora's zooms). The map frames the range and the price with room either side,
- * so it zooms in as the range narrows and out as it widens, gliding to its new frame rather than jumping; the room left
- * either side is where an edge is dragged to widen the range further. While a drag lasts the map stands still under
- * the pointer, and an edge can be drawn out past its end. The range is a window over the bars: its two grips resize
- * it, and the window dragged moves it, its width kept. A press on the map brings the nearer edge there.
+ * The range on a map of the pool's liquidity, alike on every pool with a range to place (for every kind, as Meteora's
+ * zooms). The map frames the range and the price with room either side, so it zooms in as the range narrows and out as
+ * it widens, gliding to its new frame rather than jumping; the room left either side is where an edge is dragged to
+ * widen the range further. While a drag lasts the map stands still under the pointer, and an edge can be drawn out past
+ * its end. The range is a window over the bars: its two grips resize it, and the window dragged moves it, its width
+ * kept. A press on the map brings the nearer edge there.
  *
  * By the kind of pool: on a bin pool (a liquidity book) the scale is its bins, a column each or a few side by side,
  * and the range moves by whole bins and never lets go of the active bin. On a tick pool (concentrated liquidity) the

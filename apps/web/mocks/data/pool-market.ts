@@ -100,7 +100,7 @@ const candleAt = (
   const last = prices[prices.length - 1] ?? 0n;
   const high = prices.reduce((a, b) => (b > a ? b : a), first);
   const low = prices.reduce((a, b) => (b < a ? b : a), first);
-  // The volume of the bucket is what its swaps were worth (owner, 2026-10-15: volume that moves with the swaps), from
+  // The volume of the bucket is what its swaps were worth (volume that moves with the swaps), from
   // the swaps sampled, scaled up to every swap of the bucket: a forming candle grows with each swap it takes.
   const firstTrade = Math.ceil(Math.max(start, pool.createdAt) / pool.tradeEvery) * pool.tradeEvery;
   const trades = Math.max(0, Math.floor((end - 1 - firstTrade) / pool.tradeEvery) + 1);
@@ -179,7 +179,7 @@ const txHashOf = (pool: PoolDefinition, time: number) => {
 };
 
 /**
- * The activity of the pool at a trade time (owner, 2026-10-22): mostly swaps, and one trade in six a provider adding or
+ * The activity of the pool at a trade time: mostly swaps, and one trade in six a provider adding or
  * removing liquidity, half its worth in each token. The figures of the pool still count every trade as a swap.
  */
 const activityAt = (pool: PoolDefinition, time: number): Swap => {
@@ -420,7 +420,7 @@ const BOOK_SCALE = 70;
 
 /**
  * The liquidity of a book of `2 * half + 1` bins, the price's in the middle, as the sum of the positions LPs hold in
- * it (owner, 2026-10-22: "not representative of reality"). Read from five Meteora DLMM pools on chain that day
+ * it ("not representative of reality"). Read from five Meteora DLMM pools on chain that day
  * (SOL-USDC bin step 4, TRUMP-USDC 10, STONK-SOL 20, JUP-SOL 80, Dacity-SOL 80; 80 bins either side of the active
  * bin): no bin in reach is empty; the book is flat steps, not noise, as each position spreads its deposit over a run
  * of bins (most Spot, some Curve or Bid-ask); it leans to one side of the price more often than not, sometimes nearly

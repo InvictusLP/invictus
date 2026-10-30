@@ -1,6 +1,5 @@
-// The range and the two amounts of a deposit, as the deposit panel of the `rebuild` branch works them out (owner,
-// 2026-10-15: "the behaviour of invictus rebuild is right, the deposit logic included";
-// `web/components/app/workstation-view.tsx:3216-3800` and `range-picker.tsx:29-83`). A range is two prices and may lie
+// The range and the two amounts of a deposit, as the deposit panel of the `rebuild` branch works them out
+// (`web/components/app/workstation-view.tsx:3216-3800` and `range-picker.tsx:29-83`). A range is two prices and may lie
 // on one side of the price, where it takes one token only. Every figure here is a display figure in floating point:
 // the API's quote decides the exact amounts, and what is sent is its decimal strings.
 
@@ -142,7 +141,7 @@ export const moveEdge = (
   range: PriceRange,
   edge: 'low' | 'high',
   price: number,
-  /** The pool price: on a bin pool the range always holds its active bin (owner, 2026-10-22, as Meteora's does). */
+  /** The pool price: on a bin pool the range always holds its active bin (as Meteora's does). */
   poolPrice = Number.NaN,
 ): PriceRange => {
   if (!(price > 0)) return range;
@@ -205,7 +204,7 @@ export const priceText = (value: number) => {
 /** A shape a bin pool deposit starts from: every strategy but the user's own. */
 export type ShapePreset = Exclude<ZapStrategy, 'custom'>;
 /**
- * The shape of a bin pool deposit (owner, 2026-10-22: the "Shape it" of Meteora's DLMM Pro): a preset, and the bins
+ * The shape of a bin pool deposit (the "Shape it" of Meteora's DLMM Pro): a preset, and the bins
  * the user painted over it, by their index from the grid's origin. A painted bin keeps its height while the range
  * moves; a bin never painted takes the preset's.
  */
@@ -213,9 +212,9 @@ export type BinShape = {
   preset: ShapePreset;
   painted: Readonly<Record<number, number>>;
   /**
-   * The part of the deposit's value the user wants in the quote token, or null for the shape's own (owner,
-   * 2026-10-22: the token mix is the user's to set). It lowers the bins of one side of the price until the split is
-   * that, so Spot stands at two levels, Curve leans to one side and slopes away, Bid-ask the other way round.
+   * The part of the deposit's value the user wants in the quote token, or null for the shape's own (the token mix is
+   * the user's to set). It lowers the bins of one side of the price until the split is that, so Spot stands at two
+   * levels, Curve leans to one side and slopes away, Bid-ask the other way round.
    */
   mix: number | null;
 };
@@ -319,7 +318,7 @@ export const shapeCells = (grid: BinGrid, range: PriceRange, price: number, shap
 export type Shaped = ReturnType<typeof shapeCells>;
 
 /**
- * The part of a deposit's value in the quote token, in the range the user chose (owner, 2026-10-22: it follows the
+ * The part of a deposit's value in the quote token, in the range the user chose (it follows the
  * range and never moves it). On a bin pool each bin of the range takes its cells of the shape, the bins below the
  * price hold the quote token, those above it the base token, and the bin at the price both, split where the price
  * stands in it. Elsewhere it is the curve's share (`quoteShareOf`).
@@ -348,7 +347,7 @@ export const binIndexOf = (grid: BinGrid, price: number) =>
 export const binEdge = (grid: BinGrid, index: number) => grid.origin * (1 + grid.step) ** index;
 
 /**
- * A range of `count` bins at the price, as a liquidity book places it (owner, 2026-10-22): centred on the active bin
+ * A range of `count` bins at the price, as a liquidity book places it: centred on the active bin
  * (`both`), or from the active bin down (`down`, the quote token but for the bin of the price) or up from it (`up`, the
  * base token but for it). Every one holds the active bin, as a position must.
  */
@@ -360,7 +359,7 @@ const binRange = (grid: BinGrid, price: number, count: number, side: Side): Pric
 };
 
 /**
- * A preset of the settings on a bin pool (owner, 2026-10-22: the presets of the settings, as every pool has them):
+ * A preset of the settings on a bin pool (the presets of the settings, as every pool has them):
  * `below` and `above` percent of the price in whole bins, the active bin always held. A preset wider than a deposit
  * takes (`BIN_WARNING.most`) is narrowed to it, on the preset's own side of the price: one below the price stays below, one above stays
  * above, one around it stays centred. `narrowed` says it was.

@@ -1,4 +1,4 @@
-// Token logos come only from INVICTUS's own CDN, by the content id the API answers (ADR-0123): the browser never loads
+// Token logos come only from INVICTUS's own CDN, by the content id the API answers: the browser never loads
 // a logo from an address a token chose. Without a CDN origin configured there is no logo, and the letter shows.
 const ORIGIN = process.env.NEXT_PUBLIC_LOGO_ORIGIN ?? '';
 const ID = /^[0-9a-f]{64}$/;

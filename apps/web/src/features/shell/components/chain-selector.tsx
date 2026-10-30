@@ -103,7 +103,7 @@ const ROW =
   'flex min-h-12 w-full items-center gap-3 rounded-control px-3 text-left text-fg transition-colors duration-200 ease-ui hover:bg-fill-2 hover:text-white';
 
 /**
- * The chain filter as a list of rows, for the phone's menu (owner, 2026-10-23): the same choice as `ChainSelector`,
+ * The chain filter as a list of rows, for the phone's menu: the same choice as `ChainSelector`,
  * in the URL, each row a check that turns its chain on or off, and "All chains" that clears them.
  */
 export function ChainList() {

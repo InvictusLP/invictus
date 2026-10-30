@@ -20,12 +20,12 @@ export const budgetKey = (env: InvictusEnv, provider: ProviderId, day: string) =
 
 /** A public delta channel; `topic` is for example `pool/<id>`. */
 export const topicChannel = (env: InvictusEnv, topic: string) => `${env}:t:${topic}`;
-/** A private topic; never published on a public channel (ADR-0158). */
+/** A private topic; never published on a public channel. */
 export const privateTopicChannel = (env: InvictusEnv, principal: string, topic: string) =>
   `${env}:u:${principal}:${topic}`;
 export const attentionChangedChannel = (env: InvictusEnv, chain: string) => `${env}:attn:changed:${chain}`;
 
-/** The fields a topic carries, as text so a value is exact (ADR-0024). */
+/** The fields a topic carries, as text so a value is exact. */
 const fields = /* @__PURE__ */ z.record(z.string().min(1).max(40), z.string().max(200));
 
 /**

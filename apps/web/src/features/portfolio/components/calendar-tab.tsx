@@ -224,7 +224,7 @@ function Month({ data, onMonth }: { data: PortfolioCalendar; onMonth: (month: st
   const heatOf = (entry: Entry | undefined) => (size(entry) > largest * 0.6 ? 2 : size(entry) > largest * 0.2 ? 1 : 0);
   return (
     <>
-      {/* One card that still fills the page (owner, 2026-10-15). */}
+      {/* One card that still fills the page. */}
       <section aria-label="Calendar" className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', PANEL)}>
         <header className="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-2">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">

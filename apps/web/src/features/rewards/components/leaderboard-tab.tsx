@@ -20,7 +20,7 @@ import { Card, ColumnHead, OWN_ROW, PointsMark, YouTag } from './card';
 
 const rankText = (rank: number) => formatCount(String(rank)) ?? String(rank);
 /**
- * The podium (owner, 2026-10-23: premium and gamified): gold, silver and bronze, each a metal from its light top to its
+ * The podium (premium and gamified): gold, silver and bronze, each a metal from its light top to its
  * dark foot with a darker edge, and the row it marks: an edge of the metal at the left and a wash of it fading out.
  */
 const METAL = [
@@ -158,12 +158,12 @@ function Me({ board, listed, onListed }: { board: LeaderboardPage; listed: boole
 }
 
 /**
- * Leaderboard, after the reference screen (owner, 2026-10-15): the user centred with their own stored rank, then one
+ * Leaderboard, after the reference screen: the user centred with their own stored rank, then one
  * card with the top 100 of a stored snapshot under pseudonymous ids, total points in a pill. Nothing counts the rows:
  * the top 100 is the first page of the snapshot, one request.
  */
 export function LeaderboardTab() {
-  // The first page of the snapshot is the top 100 (owner, 2026-10-15): the view shows it alone, with no page steps.
+  // The first page of the snapshot is the top 100: the view shows it alone, with no page steps.
   const query = useLeaderboard(null);
   const board = query.data;
   // The prototype has no API to write to: the switch is kept on this page. Null while it was not touched.

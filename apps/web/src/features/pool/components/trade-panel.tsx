@@ -69,7 +69,7 @@ const FULL_SPLIT = (price: number): PriceRange => ({ low: price * 1e-6, high: pr
 /** What a native coin keeps back for the next transaction when the setting asks for it, in US dollars. */
 const GAS_RESERVE_USD = 2;
 const CHIPS = [25, 50, 75, 100] as const;
-/** Zap pays from one coin, swapped into the two tokens; Deposit pays each token as typed (owner, 2026-10-22). */
+/** Zap pays from one coin, swapped into the two tokens; Deposit pays each token as typed. */
 const MODES = [
   { value: 'zap', label: 'Zap' },
   { value: 'deposit', label: 'Deposit' },
@@ -152,7 +152,7 @@ export function TradePanel({
   const balances = useBalances(chain);
   const native = NATIVE_SYMBOL[chain] ?? 'Native';
   const stable = STABLE_SYMBOL[chain] ?? 'USDC';
-  // Zap is the mode a deposit opens in (owner, 2026-10-23), paid with the coin the wallet holds the most of by value,
+  // Zap is the mode a deposit opens in, paid with the coin the wallet holds the most of by value,
   // until the user picks one; the pick is kept while Deposit is shown, so a return to Zap finds it again.
   const [zapMode, setZapMode] = useState(() => (draft ? draft.fund !== 'tokens' : true));
   const [coinPick, setCoinPick] = useState<ZapCoin | null>(() =>
@@ -177,7 +177,7 @@ export function TradePanel({
   // The part of the spendable coin a chip chose (100 for MAX), kept while the fee it leaves out moves; typing ends it.
   const [chosen, setChosen] = useState<number | null>(null);
   const [review, setReview] = useState<ActionSpec | null>(null);
-  // The token a deposit is short of, swapped for in the modal of the swap (owner, 2026-10-23: no auto-balance swap).
+  // The token a deposit is short of, swapped for in the modal of the swap (no auto-balance swap).
   const [topUp, setTopUp] = useState<'base' | 'quote' | null>(null);
 
   useEffect(() => {
@@ -221,7 +221,7 @@ export function TradePanel({
   useEffect(() => {
     if (range === null && depth.data && Number.isFinite(price) && price > 0) place(preferences);
   }, [range, depth.data, price, preferences, place]);
-  // The presets and the price range of quick settings are one setting (owner, 2026-10-15): a change made there places
+  // The presets and the price range of quick settings are one setting: a change made there places
   // the range here.
   const settingKey = `${preferences.zapRangeLow}:${preferences.zapRangeHigh}`;
   const seenSetting = useRef(settingKey);
@@ -276,7 +276,7 @@ export function TradePanel({
     });
   }, [rangeKey, effective, priced, price, prices, binShare]);
 
-  // The range follows the price (owner, 2026-10-22: the range is aware of the price and moves with it, in the chart as
+  // The range follows the price (the range is aware of the price and moves with it, in the chart as
   // in this panel): as the live price moves, the range moves the same way and keeps its distance from it, a whole
   // number of bins on a bin pool, the same ratio elsewhere, with the bins painted in its shape. A preset stays lit, and
   // the amounts are left as typed: only the user's own moves rebalance them.
@@ -322,7 +322,7 @@ export function TradePanel({
   const type = (which: 'base' | 'quote', text: string) => {
     if (!effective) return setAmounts({ ...amounts, [which]: text });
     // A bin pool whose range holds the price: the other amount follows the shape's split, so the two always fit the
-    // range. A deposit pays them as typed, with no swap (owner, 2026-10-23): a token the wallet is short of is swapped
+    // range. A deposit pays them as typed, with no swap: a token the wallet is short of is swapped
     // for first, from the field's Swap.
     if (binShare !== null && sideOf(effective, livePrice) === 'both') {
       const value = Number(text) || 0;
@@ -435,7 +435,7 @@ export function TradePanel({
         })
       : null;
   // Only the price moved the question when the range and shape are the ones it moved, and the rest is as asked: the
-  // range and the weights then wait for the quote's next ask (owner, 2026-10-23).
+  // range and the weights then wait for the quote's next ask.
   const byPrice = moved.current !== null && moved.current.range === priceRange && moved.current.shape === shape;
   // A zap's two amounts are what its coin buys at the price, so they move with it too: while the coin and its amount
   // are as asked, a new split of them waits as well. Each question keeps the coin and amount it was made of.
@@ -456,11 +456,11 @@ export function TradePanel({
     };
     return rest(asked) === rest(next);
   });
-  // ADR-0189: a quote past its 20 s is never sent; the button asks for a new one first.
+  // A quote past its 20 s is never sent; the button asks for a new one first.
   const current = quote.data && !quote.waiting && !quote.isPlaceholderData && !quote.expired ? quote.data : undefined;
   const stale = quote.data !== undefined && !quote.waiting && (quote.expired || quote.paused);
 
-  // The network fee in the native coin that pays it (owner, 2026-10-23: MAX leaves the fees out, so a zap of all of a
+  // The network fee in the native coin that pays it (MAX leaves the fees out, so a zap of all of a
   // coin is short only in a gas spike): the quote's own, or the gas reserve's estimate before there is a quote. A zap
   // in the native coin spends what is left after it, or after the gas reserve when that is more.
   const nativeUsd = balances.of(native)?.priceUsd || poolPriceOf(native) || null;
@@ -503,7 +503,7 @@ export function TradePanel({
   const blocked = current ? depositBlocked(current, preferences) : null;
   const total = worth === null ? '' : formatUsdWhole(Math.round(worth));
 
-  // Add asks the quote once more and sends that answer (owner, 2026-10-22: the latest quote, above all on Add).
+  // Add asks the quote once more and sends that answer (the latest quote, above all on Add).
   const [confirming, setConfirming] = useState(false);
   const send = async () => {
     if (!current) return;
@@ -523,7 +523,7 @@ export function TradePanel({
 
   // The one red button: what it says follows what stands in the way. A pool that takes no deposit comes first, as no
   // sign-in would change it; then the session, then what the user can fix in the panel.
-  // While a deposit sent from here is on its way, the button says so and turns (owner, 2026-10-15: every action shows
+  // While a deposit sent from here is on its way, the button says so and turns (every action shows
   // its progress where it was pressed); it comes back when the API says how it ended.
   const action = sending
     ? { label: sending.progress, run: () => {}, disabled: true, busy: true }
@@ -677,7 +677,7 @@ export function TradePanel({
           ) : null}
         </section>
 
-        {/* The amounts come first (owner, 2026-10-22), so the shape and the token mix below start from them. */}
+        {/* The amounts come first, so the shape and the token mix below start from them. */}
         <section aria-label="Price range" className="flex flex-col gap-2 border-line-soft border-t pt-4">
           {depth.isPending ? (
             <Skeleton className="h-60 w-full" />

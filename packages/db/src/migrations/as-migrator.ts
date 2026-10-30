@@ -1,7 +1,7 @@
 import { type Kysely, sql } from 'kysely';
 
 /**
- * Runs a migration's SQL as `migrator`, which owns every object (ADR-0037), then returns to the session's role so
+ * Runs a migration's SQL as `migrator`, which owns every object, then returns to the session's role so
  * Kysely's own bookkeeping is written by the connecting user. Kysely runs migrations in a transaction on Postgres, so
  * `SET LOCAL` ends with it even when the SQL fails.
  */

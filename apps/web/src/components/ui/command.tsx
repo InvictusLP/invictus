@@ -13,7 +13,7 @@ export function CommandDialog({ className, label, children, ...props }: CommandD
     <Primitive.Dialog
       label={label}
       overlayClassName="fixed inset-0 z-50 bg-canvas/70 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0"
-      // Centred in the window (owner, 2026-10-15). The dialog box is the palette itself and no larger: Radix lets the
+      // Centred in the window. The dialog box is the palette itself and no larger: Radix lets the
       // box take the pointer, so a box around the palette would swallow a press beside it, which must close it.
       contentClassName="fixed inset-x-4 top-1/2 z-50 mx-auto flex max-h-full max-w-4xl -translate-y-1/2 flex-col outline-none"
       className={cn(

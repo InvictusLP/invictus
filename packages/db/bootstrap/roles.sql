@@ -1,4 +1,4 @@
--- Run once per cluster, as a superuser, before the first migration (ADR-0037, ADR-0053). Roles per component, each
+-- Run once per cluster, as a superuser, before the first migration. Roles per component, each
 -- with its timeouts; none is a superuser or bypasses row-level security. The app roles are NOLOGIN here: in production
 -- each gets LOGIN and its password from the secret store. `migrator` owns every object the migrations create.
 \set ON_ERROR_STOP on
@@ -26,7 +26,7 @@ ALTER ROLE console  SET lock_timeout = '5s';
 ALTER ROLE console  SET idle_in_transaction_session_timeout = '30s';
 ALTER ROLE readonly SET statement_timeout = '30s';
 ALTER ROLE readonly SET default_transaction_read_only = on;
--- A migration waits briefly for a lock, then fails rather than queueing traffic behind it (ADR-0055).
+-- A migration waits briefly for a lock, then fails rather than queueing traffic behind it.
 ALTER ROLE migrator SET lock_timeout = '10s';
 
 -- The database the migrations run in: migrator creates its schemas there.

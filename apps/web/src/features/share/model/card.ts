@@ -26,7 +26,7 @@ type CardChart =
   | { kind: 'line'; values: readonly (number | null)[] }
   | {
       /**
-       * A position replayed as candles (owner, 2026-10-24, after the replays traders share): a few candles of the
+       * A position replayed as candles (after the replays traders share): a few candles of the
        * market before it, quick, then the range opening out of the price it was opened at, then the position's own
        * candles. Each candle has the seconds since the position opened, which the clock of the card runs through
        * smoothly, and the position's net result at its close, already written; before the opening the time is zero
@@ -77,7 +77,7 @@ export type CardContent = {
   chart?: CardChart;
   calendar?: CardCalendar;
   /**
-   * The tokens of the pair, whose avatars a candle replay throws as coins (owner, 2026-10-24): each its logo, or the
+   * The tokens of the pair, whose avatars a candle replay throws as coins: each its logo, or the
    * first letter of its symbol where it has none or it does not load, as the avatars of the terminal are.
    */
   coins?: readonly { symbol: string; logo: string | null }[];
@@ -88,7 +88,7 @@ const shownStats = (stats: readonly CardStat[], hidden: readonly string[], most 
   stats.filter((stat) => !hidden.includes(stat.label)).slice(0, most);
 
 /** The address a card points to: the site, or the user's referral link on it when they keep it on the card. */
-// The code is written as it is kept, letters and digits in their own case (owner, 2026-10-24: not in capitals).
+// The code is written as it is kept, letters and digits in their own case (not in capitals).
 export const linkOf = (referral: string | null) => (referral ? `invictus.trade/@${referral}` : 'invictus.trade');
 
 /** A file name from the name of a card: `invictus-realized-pnl-30d.png`. */
@@ -222,7 +222,7 @@ function drawLine(plot: Plot, chart: Extract<CardChart, { kind: 'line' }>) {
   ctx.strokeStyle = tone;
   ctx.stroke();
 
-  // No dot on the line, replayed or at rest (owner, 2026-10-15): a clean line and its shade.
+  // No dot on the line, replayed or at rest: a clean line and its shade.
 }
 
 /** How long a stretch of the position takes on a replay, against a stretch in its range at the busiest pace. */
@@ -231,7 +231,7 @@ const QUIET_PACE = 0.6;
 
 /**
  * Where a replay of a position stands, as a part of the way from its opening to its close, after `run` of its time
- * (owner, 2026-10-15: fast where the price is out of range, slow to medium where it earns). Each step between two
+ * (fast where the price is out of range, slow to medium where it earns). Each step between two
  * points takes a time of its own: a step out of the range is quick, as it earns nothing; a step in the range takes
  * longer the more the price moves in it, the moves being what trades and so what pays the fees. The answer is the
  * inverse of those times, so the line slows where the position earns and hurries where it does not.
@@ -263,12 +263,12 @@ const OPENING = 0.46;
 const settle = (part: number) => 1 - (1 - part) ** 3;
 
 /**
- * The price around one position, after the share cards of trading terminals (owner, 2026-10-15: rebuilt so a shared
+ * The price around one position, after the share cards of trading terminals (rebuilt so a shared
  * replay tells the story). First the market before the position draws in as a faint white sparkline, up to the
  * price the position was opened at; then the range opens out of that price to its two ends, with a dashed line where
  * the position starts; then the price runs on in the colour of the result over a shade that fades out, quickly where
  * it is out of the range and slower where it earns (`heldAt`). The end glows; there are no dots and no labels on the
- * chart (owner, 2026-10-15).
+ * chart.
  */
 function drawPrice(plot: Plot, chart: Extract<CardChart, { kind: 'price' }>) {
   const { ctx, fill, white, tone } = plot;
@@ -388,17 +388,17 @@ function drawPrice(plot: Plot, chart: Extract<CardChart, { kind: 'price' }>) {
 /** How long a candle replay runs, so a coin falls at the same speed in the preview and in the video. */
 export const CANDLE_REPLAY_MS = 9000;
 /**
- * The parts of a candle replay (owner, 2026-10-24): the few candles of the market before the position go by quickly,
+ * The parts of a candle replay: the few candles of the market before the position go by quickly,
  * then the range opens out of the opening price, then the position's candles run to its close.
  */
 const CANDLE_MARKET = 0.1;
 const CANDLE_OPENING = 0.18;
-/** The place of a candle replay: the empty right of the card, beside the words, with no plate (owner, 2026-10-24). */
+/** The place of a candle replay: the empty right of the card, beside the words, with no plate. */
 const CANDLE_AREA = { left: 960, top: 200, right: CARD_WIDTH - EDGE, bottom: 810 };
 
 /**
  * The time a position had run, as a clock in hours: `04:12:18`, and `123:04:05` past 99 hours. It is never turned into
- * days (owner, 2026-10-24): the hours keep counting, with as many digits as they need.
+ * days: the hours keep counting, with as many digits as they need.
  */
 const clockOf = (seconds: number) => {
   // A time that could not be read is shown as no time, never as `NaN`.
@@ -463,7 +463,7 @@ function drawCoin(ctx: CanvasRenderingContext2D, coin: Coin, paint: CardPaint, s
 }
 
 /**
- * A position replayed as candles (owner, 2026-10-24): in the empty right of the card, straight on the picture, with no plate,
+ * A position replayed as candles: in the empty right of the card, straight on the picture, with no plate,
  * no grid, no labels and no depth. The few candles of the market before the position are faint and quick; then the
  * range opens out of the opening price to its two ends, as a panel expands; then each candle of the position is in
  * the colour of its move, the one being formed growing from its open to its close. Where the user added liquidity or
@@ -635,11 +635,11 @@ export function drawCard(ctx: CanvasRenderingContext2D, content: CardContent, pa
 
   text(content.stamp, CARD_WIDTH - EDGE, 112, `500 22px ${mono}`, 0.7, 'right');
 
-  // A card of a month is the month itself, across the whole card (owner, 2026-10-15): its name and year with the
+  // A card of a month is the month itself, across the whole card: its name and year with the
   // result at the right above it, and no text beside it. Every other card has its words at the left and its chart at
   // the right.
   const wide = options.chart && content.calendar !== undefined;
-  // A candle replay (owner, 2026-10-24): the time the position has run and its result move with the candles.
+  // A candle replay: the time the position has run and its result move with the candles.
   const candles = options.chart && content.chart?.kind === 'candles' ? content.chart : null;
   if (candles) {
     drawCandles(
@@ -745,7 +745,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, content: CardContent, pa
     if (index > 0) fill(white, 0.16, () => ctx.fillRect(EDGE + column * index, 866, 2, 84));
   });
 
-  // The foot (owner, 2026-10-15): the seven chains the terminal trades on, and where to find it, with the user's
+  // The foot: the seven chains the terminal trades on, and where to find it, with the user's
   // referral when they keep it on the card.
   const size = 34;
   paint.chains.forEach((chain, index) => {
@@ -765,7 +765,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, content: CardContent, pa
   text(options.link, CARD_WIDTH - EDGE, 1021, `500 26px ${mono}`, 0.85, 'right');
 
   // The logo is drawn last, over the chart and any coin, with a soft shadow, so it stays clear on any picture
-  // (owner, 2026-10-24).
+  //.
   const logoHeight = 52;
   ctx.save();
   ctx.shadowColor = dark;

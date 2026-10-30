@@ -6,7 +6,7 @@
     },
     {
       "path": ".dependency-cruiser.cjs",
-      "description": "Which app or package may import which (ADR-0174)."
+      "description": "Which app or package may import which."
     },
     {
       "path": "commitlint.config.mjs",

@@ -5,7 +5,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { localText } from '@/lib/local-text';
 
 // The choices of a view that live in the URL, so a link carries them, and are kept too, so a page reached without
-// them (a link of the nav, the workstation of a pool) opens as the user left it (owner, 2026-10-24: the chain filter
+// them (a link of the nav, the workstation of a pool) opens as the user left it (the chain filter
 // was lost on the way to a workstation). Each is kept as the URL writes it and read back by the same parser, so
 // what is kept is checked as a link is.
 

@@ -15,7 +15,7 @@ type Token = Pick<PoolDetail['pool']['base'], 'symbol' | 'logo'>;
 export type ZapCoin = Exclude<DepositFund, 'tokens'>;
 
 /**
- * The one small button of the trade panel (owner, 2026-10-23): a share of the balance, a step from the price, a reset.
+ * The one small button of the trade panel: a share of the balance, a step from the price, a reset.
  * Square and quiet, without a ring, so the figures around it stay the loudest thing.
  */
 export const CHIP =
@@ -156,7 +156,7 @@ type AmountRowProps = {
 };
 
 /**
- * The amount field of the trade panel (owner, 2026-10-23: one field for Zap, Deposit, Swap and Limit): what it is and
+ * The amount field of the trade panel (one field for Zap, Deposit, Swap and Limit): what it is and
  * the balance above it; inside, the figure and the token, then its worth and the chips for 25, 50, 75 percent and MAX.
  */
 export function AmountRow({

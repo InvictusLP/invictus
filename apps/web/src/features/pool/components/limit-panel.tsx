@@ -42,7 +42,7 @@ const targetText = (value: number, target: Target) =>
 const DECIMAL = /^\d+(\.\d+)?$/;
 
 /**
- * The Limit tab of the workstation's right card (owner, 2026-10-22): a limit order of the pool's base token, bought
+ * The Limit tab of the workstation's right card: a limit order of the pool's base token, bought
  * below or sold above where it trades now, at a price or at a market cap. The amount is what is paid (the quote token
  * for a buy, the base token for a sell); the order rests until the target is reached, and shows in Orders until then.
  * One red button opens the preview, or sends at once when "Review before sending" is off; the demo signer sends

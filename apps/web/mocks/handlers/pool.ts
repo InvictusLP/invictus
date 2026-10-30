@@ -167,12 +167,12 @@ export const poolRequest = (
       const parsed = swapQuoteQuerySchema.safeParse(query);
       if (!parsed.success) return error(400, 'bad_request', 'A swap is a side to sell and an amount as a decimal.');
       const { pay, receive } = parsed.data;
-      // Two tokens of the registry (a draft, owner 2026-10-23): each must be listed on the pool's chain.
+      // Two tokens of the registry (a draft): each must be listed on the pool's chain.
       let pair: Parameters<typeof swapQuote>[5];
       if (pay !== undefined || receive !== undefined) {
         if (pay === undefined || receive === undefined)
           return error(400, 'bad_request', 'A swap of two tokens names both: pay and receive.');
-        // A token off the registry is quoted too, marked unverified (owner, 2026-10-28).
+        // A token off the registry is quoted too, marked unverified.
         const [paid, received] = [pay, receive].map((ref) => lookupToken(market, pool.identity.chain, ref, now));
         if (!paid || !received) return error(400, 'bad_request', 'No token is at an address of the swap.');
         // A token without an exact price cannot be quoted: the mock refuses it, as the API would.

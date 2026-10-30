@@ -1,8 +1,8 @@
-// What a swap of one of a pool's two tokens for the other would give (the Swap tab of the workstation, owner,
-// 2026-10-15): the pool's last price, an impact by the size against the pool, the swap fee of the token's category at
-// the mock user's tier (ADR-0186), the slippage of the category unless the user set their own (ADR-0189), and the
-// network of one transaction (and an approval on an EVM chain). A pure function of the pool, the time and the query;
-// token amounts leave as base units of their token, every other figure as a decimal string.
+// What a swap of one of a pool's two tokens for the other would give (the Swap tab of the workstation): the pool's last
+// price, an impact by the size against the pool, the swap fee of the token's category at the mock user's tier, the
+// slippage of the category unless the user set their own, and the network of one transaction (and an approval on an EVM
+// chain). A pure function of the pool, the time and the query; token amounts leave as base units of their token, every
+// other figure as a decimal string.
 import type { TokenRef } from '@invictus/contracts';
 import { type SwapQuote, type SwapQuoteQuery, ZAP_LIMIT_USD } from '@invictus/contracts';
 import { categoryOf, slippageOf, swapFeePercentOf } from './fees.ts';
@@ -21,7 +21,7 @@ import {
   type ZapQuoteProblem,
 } from './zap-quote.ts';
 
-/** ADR-0189: a quote is signed within 20 seconds, or made again. */
+/** A quote is signed within 20 seconds, or made again. */
 const QUOTE_SECONDS = 20;
 const ROUTE_GAP = 0.0006;
 const STABLE = new Set(['USDC', 'USDT', 'USDG']);

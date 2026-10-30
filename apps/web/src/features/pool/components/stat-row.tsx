@@ -21,7 +21,7 @@ export function StatRow({ label, hint, children }: { label: ReactNode; hint?: st
 }
 
 /**
- * A figure of a row, as plain mono text in white (owner, 2026-10-15: the figures of the pool card are numbers alone,
+ * A figure of a row, as plain mono text in white (the figures of the pool card are numbers alone,
  * with no pill, badge or chip around them).
  */
 export function StatValue({ children }: { children: ReactNode }) {
