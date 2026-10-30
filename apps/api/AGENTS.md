@@ -1,6 +1,6 @@
 # api
 
-`@invictus/api`: serves every contract operation over HTTP and the live event stream (SSE), resolves callers and
+`@invictus/api`: serves every contract operation over HTTP and one live WebSocket per browser tab, resolves callers and
 sessions, records the user's own writes, and plans and simulates operations for review. It reads and it opens doors; it
 does not compute market data or move money.
 
