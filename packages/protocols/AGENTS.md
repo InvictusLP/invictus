@@ -3,8 +3,9 @@
 `@invictus/protocols`: per-protocol ABIs and IDLs, deployments, strict decoders and pool math per family (product,
 tick, singleton, bin). Pure: no I/O.
 
-Layout: `src/families/<family>/` holds the shared math of a family (`tick`, `singleton`); `src/testing/` holds the
-naive exact oracles the property tests compare against. Imports: `core` and `chains` only, plus `viem` for keccak and
+Layout: `src/families/<family>/` holds the shared math of a family (`tick`, `singleton`); `tests/` holds the naive exact
+oracles the property tests compare against. Unit tests sit beside their source; shared helpers are exported as
+`@invictus/protocols/tests` and imported only from tests. Imports: `core` and `chains` only, plus `viem` for keccak and
 ABI encoding.
 
 ## Commands

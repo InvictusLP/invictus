@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { exactSqrtPrice, oracleTick } from '../../testing/oracle.ts';
+import { exactSqrtPrice, oracleTick } from '../../../tests/oracle.ts';
 import { MAX_SQRT_PRICE, MAX_TICK, MIN_SQRT_PRICE, MIN_TICK, sqrtPriceToTick, tickToSqrtPrice } from './sqrt-price.ts';
 
 const tick = fc.integer({ min: MIN_TICK, max: MAX_TICK - 1 });
