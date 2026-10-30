@@ -13,7 +13,6 @@
     },
     "test": {
       "dependsOn": ["^check-types"],
-      "env": ["TEST_DATABASE_URL"],
       "outputs": []
     },
     "dev": {

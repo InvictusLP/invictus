@@ -60,7 +60,7 @@
         "packages/**",
         "!packages/config/**",
         "!packages/db/src/migrate.ts",
-        "!**/test/**",
+        "!**/tests/**",
         "!**/scripts/**",
         "!**/*.test.ts"
       ],
