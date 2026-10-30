@@ -13,6 +13,8 @@ export type RecordedLog = Readonly<{
     logIndex: number;
     transactionHash: string;
   }>;
+  /** The pool's sqrt price before this swap, recorded where a test needs the direction the swap moved it. */
+  previousSqrtPriceX96?: string;
   /** The event arguments with every integer as a decimal string, as stored. */
   args: Readonly<Record<string, string | number>>;
 }>;
