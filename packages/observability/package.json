@@ -1,0 +1,23 @@
+{
+  "name": "@invictus/observability",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "check-types": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "pino": "10.4.0"
+  },
+  "devDependencies": {
+    "@invictus/typescript-config": "workspace:*",
+    "@types/node": "26.6.4",
+    "vitest": "5.0.5"
+  }
+}
