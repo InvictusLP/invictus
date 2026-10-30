@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type Insertable, Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import {
   acquireLease,
   CasError,
@@ -15,8 +15,7 @@ import {
 } from '../../src/index.ts';
 import type { Candles, Swaps } from '../../src/schema.ts';
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) console.warn('Skipping database integration tests: TEST_DATABASE_URL is unset');
+const url = inject('databaseUrl');
 
 const HOUR = 3_600_000;
 const bytes = (hex: string, length: number) => Buffer.from(hex.repeat(length), 'hex');
@@ -77,7 +76,7 @@ const fold: ChainBatch['fold'] = async (inserted, trx) => {
   };
 };
 
-describe.skipIf(!url)('chain-tx', () => {
+describe('chain-tx', () => {
   const database = `chain_tx_${randomUUID().replaceAll('-', '')}`;
   let admin: pg.Pool;
   let owner: Kysely<DB>;
@@ -85,7 +84,7 @@ describe.skipIf(!url)('chain-tx', () => {
 
   /** A connection set to an application role for every statement, as the real process connects. */
   const as = (role: 'indexer' | 'worker'): Kysely<DB> => {
-    const testUrl = new URL(url as string);
+    const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;
     const pool = new pg.Pool({ connectionString: testUrl.href, max: 2 });
     pool.on('connect', (c) => void c.query(`SET ROLE ${role}`));
@@ -114,7 +113,7 @@ describe.skipIf(!url)('chain-tx', () => {
     admin = new pg.Pool({ connectionString: url });
     await admin.query(`CREATE DATABASE ${database}`);
     await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${database} TO migrator`);
-    const testUrl = new URL(url as string);
+    const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;
     const pool = new pg.Pool({ connectionString: testUrl.href, max: 2 });
     pools.push(pool);

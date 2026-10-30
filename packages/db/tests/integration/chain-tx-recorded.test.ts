@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { type Insertable, Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { type ChainBatch, chainTx, createMigrator, type DB, startCheckpoint } from '../../src/index.ts';
 import type { PoolState, Swaps } from '../../src/schema.ts';
 import recorded from '../fixtures/robinhood-swaps.json' with { type: 'json' };
 
 // Four Swap logs read from Robinhood Chain (chain id 4663): one Uniswap v3 pool and two v4 pools, with the block hash
 // and timestamp of each block. `args` are the event arguments read by hand from the same logs.
-const url = process.env.TEST_DATABASE_URL;
-if (!url) console.warn('Skipping database integration tests: TEST_DATABASE_URL is unset');
+const url = inject('databaseUrl');
 
 const CHAIN_NO = 2;
 const hex = (value: string) => Buffer.from(value.slice(2), 'hex');
@@ -42,7 +41,7 @@ const toSwap = (entry: (typeof recorded)[number], poolId: string): Insertable<Sw
   };
 };
 
-describe.skipIf(!url)('chain-tx on recorded Robinhood swaps', () => {
+describe('chain-tx on recorded Robinhood swaps', () => {
   const database = `chain_tx_recorded_${randomUUID().replaceAll('-', '')}`;
   let admin: pg.Pool;
   let owner: Kysely<DB>;
@@ -50,7 +49,7 @@ describe.skipIf(!url)('chain-tx on recorded Robinhood swaps', () => {
   const pools: pg.Pool[] = [];
 
   const connect = (role?: string) => {
-    const testUrl = new URL(url as string);
+    const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;
     const pool = new pg.Pool({ connectionString: testUrl.href, max: 2 });
     if (role) pool.on('connect', (c) => void c.query(`SET ROLE ${role}`));
