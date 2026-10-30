@@ -53,5 +53,24 @@
     "./biome-plugins/no-raw-external-fetch.grit",
     "./biome-plugins/no-string-timer.grit",
     "./biome-plugins/no-open-with-opener.grit"
+  ],
+  "overrides": [
+    {
+      "includes": [
+        "packages/**",
+        "!packages/config/**",
+        "!packages/db/src/migrate.ts",
+        "!**/test/**",
+        "!**/scripts/**",
+        "!**/*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noProcessEnv": "error"
+          }
+        }
+      }
+    }
   ]
 }

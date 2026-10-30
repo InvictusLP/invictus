@@ -1,8 +1,7 @@
 # core
 
-Exact numbers and identifiers every other package builds on: token amounts as `bigint` with their decimals, base
-units on the wire, ratios with a named rounding, and the lexical identities of chains, pools and tokens. Brought over
-from `invictus-web/packages/core` with only what the contract needs.
+`@invictus/core`: exact numbers and identifiers every other workspace builds on: token amounts as `bigint` with their
+decimals, base units on the wire, ratios with a named rounding, and the lexical identities of chains, pools and tokens.
 
 ## Commands
 
@@ -13,13 +12,14 @@ pnpm --filter @invictus/core test
 
 ## Rules here
 
-- `core` imports nothing from the workspace (ADR-0174); `pnpm run boundaries` enforces it.
+- `core` imports nothing from the workspace and has no runtime dependency; `pnpm run boundaries` enforces the first.
 - No floating point: amounts are `bigint` atoms with decimals, ratios are `bigint` fractions, and every division names
-  its rounding (ADR-0024).
+  its rounding.
 - A token amount on the wire is its base units (`toUnits`, `fromUnits`): an integer string that fits a uint256, read
   beside the token's decimals.
 - An identity here is lexical only; that a contract or account is the right one is proven on chain.
-- No runtime dependency. A function lands here with its test.
+- Only a deterministic, I/O-free primitive used across owners belongs here, and it lands with its test. A business
+  rule stays with its owner.
 
 ## Lessons learned
 
