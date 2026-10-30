@@ -1,5 +1,5 @@
 // One pool for the workstation: `GET /v1/pools/{pool}`, its candles, depth, analytics, stats and range estimate.
-// Every price of a pool is one base token in the quote token (the pair is oriented once on the server, D48); a price
+// Every price of a pool is one base token in the quote token (the pair is oriented once on the server); a price
 // in US dollars says so in its name. Token amounts are base units at the decimals of `pool.base` and `pool.quote`.
 import { createPoolIdentity } from '@invictus/core';
 import { z } from 'zod';
@@ -131,14 +131,14 @@ export const poolDetailSchema = /* @__PURE__ */ z
     pool: poolSummarySchema.meta({ description: 'The pool as a list row shows it, for the last day.' }),
     /** One base token in the quote token. */
     poolPrice: measured(decimal).meta({ description: 'One base token in the quote token.' }),
-    /** The quote token's price in US dollars, from its reference route (D14). */
+    /** The quote token's price in US dollars, from its reference route. */
     quotePriceUsd: usd.meta({ description: 'The quote token\'s price in US dollars, from its reference route.' }),
     /** The tokens the pool holds, in base units of each. */
     reserves: z.object({ base: measured(units), quote: measured(units) }).meta({ description: 'The tokens the pool holds, in base units of each.' }),
     /** The base token's supply, in its base units, read on chain (`pool.sources.supply`). */
     supply: z.object({ total: measured(units), circulating: measured(units) }).meta({ description: 'The base token\'s supply, in its base units, read on chain (`pool.sources.supply`).' }),
     liquidity: z.enum(['active', 'none']),
-    /** Why the pair is the way round it is. Decided once on the server and never flipped by a view (D48). */
+    /** Why the pair is the way round it is. Decided once on the server and never flipped by a view. */
     orientation: z.object({ reason: z.string().min(1).max(160) }).meta({ description: 'Why the pair is the way round it is. Decided once on the server and never flipped by a view.' }),
     trust: z.object({ base: z.enum(TRUST_TIERS), quote: z.enum(TRUST_TIERS) }),
     security: measured(tokenSecuritySchema),

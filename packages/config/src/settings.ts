@@ -36,7 +36,7 @@ function deepFreeze<T>(value: T): T {
 
 /**
  * Loads settings once, then again every `refreshMs`. A row that is missing or fails its schema gives the default for
- * that key and reports it; rows for unknown keys are ignored (ADR-0206).
+ * that key and reports it; rows for unknown keys are ignored.
  */
 export async function loadSettings<const S extends Schemas>(options: SettingsOptions<S>): Promise<Settings<S>> {
   const { schemas, defaults, read, onInvalid, onError, refreshMs } = options;

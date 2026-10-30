@@ -1,6 +1,6 @@
 // `GET /v1/me/rewards` and its lists: the reward tier, points, quests and referral program of the mock account, the
-// people it referred, its claims, and the leaderboard (decisions D52 and D58). The rates, shares, multipliers and
-// thresholds are the starting values of those decisions, which the real API reads from its settings. The account's own
+// people it referred, its claims, and the leaderboard. The rates, shares, multipliers and
+// thresholds are the starting values, which the real API reads from its settings. The account's own
 // figures are generated from a fixed seed, so a screenshot reads the same every time; the named scenarios change who
 // the account is (a new user, the top tier, a rank past 10,000, not listed, a claim below the minimum).
 import {
@@ -167,7 +167,7 @@ export const delayOf = (scenario: Scenario) => (scenario === 'slow' ? 1500 : 0);
 /** The points at a rank of the snapshot: they fall with the rank, so the order of the ranking is the order of points. */
 const pointsAt = (rank: number) => BigInt(Math.floor(337_000_000 / rank));
 
-/** The pseudonymous id at a rank: eight hex characters from a hash, never an address (D58). */
+/** The pseudonymous id at a rank: eight hex characters from a hash, never an address. */
 const idAt = (rank: number) => {
   const random = createRandom(SEED ^ Math.imul(rank, 2_654_435_761));
   return Array.from({ length: 8 }, () => random.int(0, 15).toString(16)).join('');
@@ -207,7 +207,7 @@ const referredOf = (account: Account, now: number) => {
   }));
 };
 
-/** The account's quests (D58): a goal, how far it has come, the bonus it gives once. */
+/** The account's quests: a goal, how far it has come, the bonus it gives once. */
 const questsOf = (account: Account, now: number): Rewards['quests'] => {
   const fresh = account.rank === null && account.listed;
   return [

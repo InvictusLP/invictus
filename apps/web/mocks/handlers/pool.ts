@@ -1,6 +1,6 @@
 // `GET /v1/pools/{pool}` and what hangs under it: candles, depth, analytics, stats, the range estimate and the zap quote
 // (docs/web-api.md).
-// `{pool}` is the five parts of the pool's link (WP-38 decides the real form). Every answer is checked against its
+// `{pool}` is the five parts of the pool's link (the real form is not fixed yet). Every answer is checked against its
 // shape before it leaves, so the mock cannot drift from the contract.
 import type { TokenRef } from '@invictus/contracts';
 import {

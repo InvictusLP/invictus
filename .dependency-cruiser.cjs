@@ -1,4 +1,4 @@
-// ADR-0174 and ADR-0011: workspace boundaries, declared dependencies and no cycles.
+// Workspace boundaries, declared dependencies and no cycles.
 module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },

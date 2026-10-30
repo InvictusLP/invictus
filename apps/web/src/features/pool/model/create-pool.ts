@@ -1,6 +1,6 @@
 // DRAFT: how a new pool is made on each protocol and version Invictus trades, for the Create pool
 // form. Every protocol is asked for different things; what each is asked for, and the choices offered, are from the
-// protocols' own contracts, docs and live configs, read on 2026-10-23:
+// protocols' own contracts, docs and live configs:
 // - Uniswap v2: one fee (0.3%); the first deposit sets the price.
 // - Uniswap v3: fee tiers 0.01/0.05/0.3/1% with tick spacing 1/10/60/200; `createPool` then `initialize(sqrtPriceX96)`.
 // - Uniswap v4 (developers.uniswap.org, "Create a pool"): `PoolManager.initialize(PoolKey, sqrtPriceX96)`; the key is
