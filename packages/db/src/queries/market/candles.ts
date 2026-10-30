@@ -4,7 +4,9 @@ import { toRecords } from '../records.ts';
 
 // Write path: the indexer stores the candles its fold returns, by the primary key (pool_id, resolution, bucket); 1m to
 // 30m go to candles_ltf, 1h and 1d to candles_htf. A row replaces the stored one whole: the fold, not this query,
-// merges with what is stored, so the result does not depend on the order the batches arrived in.
+// merges with what is stored, so the result does not depend on the order the batches arrived in. The caller sends one
+// row per key (a statement cannot update one row twice), and a pool's candles have one writer at a time: the chain's
+// lease holder, in one transaction.
 const LTF = new Set(['1m', '5m', '15m', '30m']);
 
 const replace = async (
