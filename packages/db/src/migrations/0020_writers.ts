@@ -37,6 +37,17 @@ GRANT INSERT, UPDATE ON network.rpc_health, network.day_blocks, network.rpc_usag
 GRANT INSERT (chain_no, gas_price, swap_gas_usd, updated_at) ON network.heads TO worker;
 GRANT UPDATE (gas_price, swap_gas_usd, updated_at) ON network.heads TO worker;
 
+-- Two writers share a token's price row, so the newer observation always wins: an older write is skipped.
+CREATE FUNCTION asset.keep_newer_price() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  IF NEW.observed_at < OLD.observed_at THEN
+    RETURN NULL;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER keep_newer BEFORE UPDATE ON asset.prices
+  FOR EACH ROW EXECUTE FUNCTION asset.keep_newer_price();
+
 -- A lease row belongs to the process that takes its kind: the indexer the chains' tails, the worker its loops.
 ALTER TABLE system.indexer_lease ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
 CREATE POLICY indexer_kind ON system.indexer_lease TO indexer USING (kind = 'indexer') WITH CHECK (kind = 'indexer');
@@ -50,6 +61,8 @@ async function down(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
     `
+DROP TRIGGER keep_newer ON asset.prices;
+DROP FUNCTION asset.keep_newer_price();
 DROP POLICY worker_kinds ON system.indexer_lease;
 DROP POLICY indexer_kind ON system.indexer_lease;
 ALTER TABLE system.indexer_lease NO FORCE ROW LEVEL SECURITY, DISABLE ROW LEVEL SECURITY;

@@ -39,9 +39,8 @@ const WRITERS: Record<string, Role[]> = {
   'asset.tags': ['worker'],
   'asset.risks': ['worker'],
   'asset.list_entries': ['console', 'worker'],
-  // Route prices the indexer, provider legs the worker, both in the one row of a token. There is no column split; two
-  // writes to a token race for the whole row, and each should carry the row's `revision` and lose when older. Open
-  // open question: split the table, or keep one row and rely on `revision`.
+  // Route prices the indexer, provider legs the worker, in the one row of a token; a trigger skips a write older
+  // than the stored observation, so the newer value always wins.
   'asset.prices': ['indexer', 'worker'],
   'asset.fiat_rates': ['worker'],
   'asset.supply_exclusions': ['console'],
@@ -241,6 +240,16 @@ describe.skipIf(!url)('writers', () => {
 
   it('keeps the review columns of a hook the console only, and the discovery columns the indexer only', async () => {
     await inRolledBack(async (c, refused) => {
+      await c.query(CHAIN);
+      await c.query(
+        `INSERT INTO dex.protocols (protocol_id, slug, name) OVERRIDING SYSTEM VALUE VALUES (1, 'uniswap', 'Uniswap');
+         INSERT INTO dex.variants (variant_id, protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue)
+           OVERRIDING SYSTEM VALUE VALUES (1, 1, 'v3', 'evm', 'tick', 'contract', 'nft', 'fixed', 'claimable');
+         INSERT INTO dex.deployments (deployment_id, chain_no, vm, variant_id, slug, official_source)
+           OVERRIDING SYSTEM VALUE VALUES (1, 1, 'evm', 1, 'base', 'docs');
+         INSERT INTO dex.hooks (deployment_id, address, permissions, returns_delta)
+           VALUES (1, decode(repeat('02', 20), 'hex'), 0, false);`,
+      );
       await c.query('SET LOCAL ROLE console');
       expect(await refused("UPDATE dex.hooks SET review = 'allowed', findings = '{}', reviewed_at = now()")).toBe(
         'none',
@@ -251,8 +260,7 @@ describe.skipIf(!url)('writers', () => {
       const insert = (columns: string) =>
         `INSERT INTO dex.hooks (${columns}) VALUES (1, decode(repeat('01', 20), 'hex'), 0, false${columns.includes('review') ? ", 'allowed'" : ''})`;
       expect(await refused(insert('deployment_id, address, permissions, returns_delta, review'))).toBe('42501');
-      // Past the privilege check, stopped by the foreign key to a deployment this test does not create.
-      expect(await refused(insert('deployment_id, address, permissions, returns_delta'))).toBe('23503');
+      expect(await refused(insert('deployment_id, address, permissions, returns_delta'))).toBe('none');
       expect(await refused('UPDATE dex.hooks SET permissions = 0')).toBe('42501');
     });
   });
@@ -271,6 +279,33 @@ describe.skipIf(!url)('writers', () => {
       await c.query('SET LOCAL ROLE indexer');
       expect((await c.query('SELECT kind FROM system.indexer_lease')).rows).toEqual([{ kind: 'indexer' }]);
       expect(await refused("INSERT INTO system.indexer_lease VALUES ('refresh', 'bsc', 'a', now())")).toBe('42501');
+    });
+  });
+
+  it('keeps the newer price when the indexer and the worker write the same token', async () => {
+    await inRolledBack(async (c) => {
+      await c.query(CHAIN);
+      await c.query(
+        "INSERT INTO asset.tokens (token_id, chain_no, vm, standard, address, decimals) OVERRIDING SYSTEM VALUE VALUES (1, 1, 'evm', 'erc20', decode(repeat('01', 20), 'hex'), 18)",
+      );
+      const write = (price: string, at: string) =>
+        c.query(
+          `INSERT INTO asset.prices AS p (token_id, price_usd, state, observed_at) VALUES (1, ${price}, 'exact', '${at}')
+           ON CONFLICT (token_id) DO UPDATE SET price_usd = excluded.price_usd, observed_at = excluded.observed_at`,
+        );
+      const price = async () => (await c.query('SELECT price_usd::text AS p FROM asset.prices')).rows[0]?.p;
+      await c.query('SET LOCAL ROLE worker');
+      await write('2', '2026-01-01T00:00:10Z');
+      await c.query('RESET ROLE');
+      await c.query('SET LOCAL ROLE indexer');
+      await write('1', '2026-01-01T00:00:05Z'); // older: skipped
+      expect(await price()).toBe('2');
+      await write('3', '2026-01-01T00:00:20Z'); // newer: applied
+      expect(await price()).toBe('3');
+      await c.query('RESET ROLE');
+      await c.query('SET LOCAL ROLE worker');
+      await write('2', '2026-01-01T00:00:10Z'); // older again: skipped
+      expect(await price()).toBe('3');
     });
   });
 
