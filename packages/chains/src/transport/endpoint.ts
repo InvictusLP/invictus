@@ -73,11 +73,13 @@ function parseRetryAfter(value: string | null, now: number): number | undefined 
 }
 
 // What is the caller's doing and fails the same on every endpoint: a revert, bad parameters, a malformed request.
+// A call that reverts or burns its gas does so on any endpoint.
+const REQUEST_WORDS = /revert|out of gas|gas required exceeds/i;
 const REQUEST_CODES = new Set([3, -32600, -32602, -32700]);
 
 function classifyRpcError(code: number, message: string): ErrorKind {
   // A revert reason is the contract's text: it must never match the wording below.
-  if (REQUEST_CODES.has(code) || /revert/i.test(message)) return 'request';
+  if (REQUEST_CODES.has(code) || REQUEST_WORDS.test(message)) return 'request';
   if (FATAL.test(message)) return 'fatal';
   if (code === -32601 || code === -32004) return 'capability';
   // Anything else (-32000 "header not found", a pruned node, a limit) may be answered by another endpoint.
