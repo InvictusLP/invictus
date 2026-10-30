@@ -1,0 +1,27 @@
+# telegram
+
+`@invictus/telegram`: the Telegram bot. A client of the api with no keys and no business logic: commands, webhook
+intake and delivery of alerts and digests.
+
+Planned: this folder holds only its guidance until its first task adds `package.json` and code.
+
+## Commands
+
+```sh
+pnpm --filter @invictus/telegram check-types
+pnpm --filter @invictus/telegram test
+```
+
+## Rules here
+
+- It reaches only the api's internal listener, with its service credential plus the user's linked Telegram identity;
+  it imports `contracts`, `core`, `config` and `observability` only. No database, no queue.
+- The webhook secret header is compared in constant time before the body is parsed.
+- Deliveries are pulled from the api and acknowledged one by one: at least once, deduplicated by id.
+- `Idempotency-Key` is derived from the Telegram update id.
+- A send or withdrawal is answered with a link to its review on the web; the bot never moves funds.
+- One instance runs at a time.
+
+## Lessons learned
+
+- None yet.
