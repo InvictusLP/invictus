@@ -139,7 +139,7 @@ const tickOf = (price: string | null) => {
 };
 
 /**
- * The candles of one pool in the workspace of `@luxalgo/vela` (D59): its own bar of timeframes,
+ * The candles of one pool in the workspace of `@luxalgo/vela`: its own bar of timeframes,
  * chart styles, indicators, undo and a screenshot, its drawing tools at the left, and its status line with the open,
  * high, low, close and volume. It is fed by a provider of our own: the history from our API through the query cache,
  * older pages as it scrolls back, and the forming candle from the live state, so it moves with every swap. The
@@ -312,7 +312,7 @@ export function PriceChart({
           currentPriceLine: true,
           drawingToolbar: true,
           statusline: true,
-          // No symbol search (one pool per page, D12), no layouts of several charts, no alerts of the library.
+          // No symbol search (one pool per page), no layouts of several charts, no alerts of the library.
           // Prices in USD or the quote token beside the indicators, and the chart's settings beside the screenshot, are
           // ours. No undo and redo. No bottom bar: its range chips
           // and clock are not wanted.

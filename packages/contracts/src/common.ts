@@ -12,7 +12,7 @@ export const decimal = /* @__PURE__ */ z
 
 /**
  * A token amount in base units: a nonnegative integer string that fits a uint256, read beside the token's
- * `decimals` (D-1). `1.5` USDC travels as `1500000`.
+ * `decimals`. `1.5` USDC travels as `1500000`.
  */
 export const units = /* @__PURE__ */ z
   .string()
@@ -48,7 +48,7 @@ export const caip2 = /* @__PURE__ */ z
     examples: ['eip155:8453', 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp'],
   });
 
-/** An id the API made: random, never an internal row id (F GAP-096). */
+/** An id the API made: random, never an internal row id. */
 export const publicId = /* @__PURE__ */ z
   .string()
   .regex(/^[A-Za-z0-9_-]{8,64}$/, 'not a public id')
@@ -93,7 +93,7 @@ export const walletRef = /* @__PURE__ */ z
     examples: ['evm:0x4200000000000000000000000000000000000006'],
   });
 
-/** A position by its pool and its reference in the pool (F GAP-096): longer than an id the API makes. */
+/** A position by its pool and its reference in the pool: longer than an id the API makes. */
 export const positionId = /* @__PURE__ */ z
   .string()
   .min(1)
@@ -164,12 +164,12 @@ export type Measured<T> =
     }
   | { status: 'unavailable'; reason: string };
 
-/** A US-dollar figure that can be unvalued: it is never a bare decimal that would show zero (GAP-065). */
+/** A US-dollar figure that can be unvalued: it is never a bare decimal that would show zero. */
 export const usd = /* @__PURE__ */ measured(decimal).meta({ description: 'A US-dollar figure, measured.' });
 export const percent = /* @__PURE__ */ measured(decimal).meta({ description: 'A percent (5 means 5%), measured.' });
 
 /**
- * A token as every shape names it, with the decimals its base units are read at (D-1). `address` is the contract
+ * A token as every shape names it, with the decimals its base units are read at. `address` is the contract
  * or mint on `chain`, null for the chain's native coin.
  */
 export const tokenRefSchema = /* @__PURE__ */ z

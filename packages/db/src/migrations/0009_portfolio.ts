@@ -20,7 +20,7 @@ CREATE TABLE portfolio.balances (                               -- worker: one M
 );
 CREATE INDEX ON portfolio.balances (token_id);
 
-CREATE TABLE portfolio.transfers (                              -- indexer, worker (FR-088, FR-102)
+CREATE TABLE portfolio.transfers (                              -- indexer, worker
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   principal_id uuid NOT NULL,
   wallet_id    uuid NOT NULL,
@@ -39,7 +39,7 @@ CREATE TABLE portfolio.transfers (                              -- indexer, work
 CREATE INDEX ON portfolio.transfers (token_id);
 CREATE INDEX ON portfolio.transfers (wallet_id, occurred_at DESC);
 
-CREATE TABLE portfolio.approvals (                              -- indexer, worker (FR-049): what may spend a wallet's tokens
+CREATE TABLE portfolio.approvals (                              -- indexer, worker; what may spend a wallet's tokens
   wallet_id    uuid,
   token_id     bigint REFERENCES asset.tokens,
   spender      types.address,                                 -- router, Permit2, position manager; Solana delegate
@@ -127,7 +127,7 @@ CREATE TABLE portfolio.replays (                                -- worker, at cl
   FOREIGN KEY (holding_id, principal_id) REFERENCES portfolio.holdings (id, principal_id)
 );
 
-CREATE TABLE portfolio.days (                                   -- worker; a cache rebuilt from the ledger (FR-069)
+CREATE TABLE portfolio.days (                                   -- worker; a cache rebuilt from the ledger
   principal_id  uuid NOT NULL REFERENCES users.principals,
   chain_no      smallint REFERENCES network.chains,           -- NULL: all chains
   day           date NOT NULL,

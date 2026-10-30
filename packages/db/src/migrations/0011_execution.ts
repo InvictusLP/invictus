@@ -22,7 +22,7 @@ CREATE TABLE execution.operations (                             -- api; RLS
                  'confirmed', 'finalized', 'failed', 'dropped')),
   summary      text NOT NULL CHECK (char_length(summary) BETWEEN 1 AND 200),
   request      types.payload NOT NULL,                        -- the input as asked: subjects, amounts, range
-  review       types.payload,                                 -- the review as shown (FR-040)
+  review       types.payload,                                 -- the review as shown
   review_hash  types.bytes32,                                 -- of the review the server built
   confirmed_review_hash types.bytes32,                        -- of the review the user confirmed
   error        types.doc,                                     -- code and message when failed or dropped
@@ -86,7 +86,7 @@ CREATE TABLE execution.attempts (                               -- api, worker; 
   signed_bytes      bytea NOT NULL,                           -- stored before the first broadcast
   signed_bytes_hash bytea GENERATED ALWAYS AS (sha256(signed_bytes)) STORED,
   tx_hash           types.hash NOT NULL,
-  private           boolean NOT NULL,                         -- sent through a private path (FR-051)
+  private           boolean NOT NULL,                         -- sent through a private path
   outcome           text CHECK (outcome IN ('included', 'failed', 'dropped', 'replaced')),
   included_block    bigint,
   replaces_id       uuid,

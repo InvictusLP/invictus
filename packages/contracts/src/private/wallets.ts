@@ -1,5 +1,5 @@
 // The account's wallets: what each holds (`GET /v1/me/wallets`), registering, renaming and removing one, and what may
-// spend its tokens (`GET /v1/me/wallets/{id}/approvals`, FR-049).
+// spend its tokens (`GET /v1/me/wallets/{id}/approvals`).
 import { z } from 'zod';
 import {
   caip2,
@@ -16,7 +16,7 @@ import {
 
 /**
  * A token the wallet holds on the token's chain, in base units at `token.decimals`. Only registry tokens are listed in
- * 0.1 (owner, O-3: no discovered holdings).
+ * 0.1 (no discovered holdings).
  */
 const holdingSchema = /* @__PURE__ */ z.strictObject({
   token: tokenRefSchema,
