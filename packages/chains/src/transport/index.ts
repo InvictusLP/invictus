@@ -1,0 +1,73 @@
+import type { Clock } from '@invictus/observability';
+import { ChainError } from '../errors.ts';
+import type { ChainSpec } from '../registry/spec.ts';
+import { type Channel, channels, channelTiers, createLimiter, type Limiter } from './channels.ts';
+import { createEndpoint, type EndpointConfig, type EndpointStats, type Fetch, type Log } from './endpoint.ts';
+import type { TransportSettings } from './settings.ts';
+import { type MethodClass, tiers } from './tiers.ts';
+
+export type CallRequest = {
+  readonly channel: Channel;
+  readonly methodClass: MethodClass;
+  readonly method: string;
+  readonly params: readonly unknown[];
+  /** Throws a `ChainError('invalid', …)` for an answer that must not be used; it is counted and the next endpoint asked. */
+  readonly validate?: (result: unknown) => void;
+};
+
+export type Transport = {
+  readonly spec: ChainSpec;
+  readonly call: (request: CallRequest) => Promise<unknown>;
+  readonly stats: () => Readonly<Record<string, EndpointStats>>;
+};
+
+export type TransportOptions = {
+  readonly spec: ChainSpec;
+  readonly endpoints: readonly EndpointConfig[];
+  readonly settings: TransportSettings;
+  readonly clock: Clock;
+  readonly fetch: Fetch;
+  readonly log: Log;
+};
+
+/**
+ * One chain's reads: each call tries the endpoints in tier order, skipping those that are open or disabled, and
+ * returns the first answer that validates. A request fault (a revert, a range too large) is the caller's and is not
+ * retried elsewhere.
+ */
+export function createTransport(options: TransportOptions): Transport {
+  const { spec, endpoints: configs, settings, clock, fetch, log } = options;
+  const deps = { chain: spec.id, clock, fetch, log, settings };
+  const ordered = tiers.flatMap((tier) => configs.filter((config) => config.tier === tier));
+  const endpoints = ordered.map((config) => createEndpoint(config, deps));
+  const limiters = Object.fromEntries(channels.map((c) => [c, createLimiter(settings[c])])) as Record<Channel, Limiter>;
+
+  async function route(request: CallRequest): Promise<unknown> {
+    const { channel, methodClass, method, params, validate } = request;
+    const candidates = endpoints.filter((e) => channelTiers[channel].includes(e.tier) && e.serves(methodClass));
+    for (const endpoint of candidates) {
+      let result: unknown;
+      try {
+        result = await endpoint.call(methodClass, method, params);
+        validate?.(result);
+        return result;
+      } catch (error) {
+        if (!(error instanceof ChainError)) {
+          endpoint.markInvalid(methodClass, 'rejected');
+        } else if (error.kind === 'request') {
+          throw error;
+        } else if (error.kind === 'invalid') {
+          endpoint.markInvalid(methodClass, error.message);
+        }
+        // Any other kind was settled by the endpoint; try the next one.
+      }
+    }
+    throw new ChainError('unavailable', `${spec.id}: no endpoint could serve ${methodClass} on ${channel}`);
+  }
+
+  return {
+    spec,
+    call: (request) => limiters[request.channel].run(() => route(request)),
+    stats: () => Object.fromEntries(endpoints.map((e) => [e.id, e.stats()])),
+  };
+}

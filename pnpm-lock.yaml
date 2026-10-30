@@ -330,6 +330,28 @@ importers:
         specifier: 5.0.5
         version: 5.0.5(@types/node@26.6.4)(vite@8.3.4(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/chains:
+    dependencies:
+      '@invictus/core':
+        specifier: workspace:*
+        version: link:../core
+      '@invictus/observability':
+        specifier: workspace:*
+        version: link:../observability
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@invictus/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
+      '@types/node':
+        specifier: 26.6.4
+        version: 26.6.4
+      vitest:
+        specifier: 5.0.5
+        version: 5.0.5(@types/node@26.6.4)(vite@8.3.4(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/config:
     dependencies:
       '@invictus/contracts':
@@ -347,7 +369,7 @@ importers:
         version: 26.6.4
       vitest:
         specifier: 5.0.5
-        version: 5.0.5(@types/node@26.6.5)(vite@8.3.4(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+        version: 5.0.5(@types/node@26.6.4)(vite@8.3.4(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/contracts:
     dependencies:
