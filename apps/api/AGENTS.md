@@ -1,8 +1,8 @@
 # api
 
-`@invictus/api`: serves every contract operation over HTTP and the live WebSocket, resolves callers and sessions,
-records the user's own writes, and plans and simulates operations for review. It reads and it opens doors; it does
-not compute market data or move money.
+`@invictus/api`: serves every contract operation over HTTP and the live event stream (SSE), resolves callers and
+sessions, records the user's own writes, and plans and simulates operations for review. It reads and it opens doors; it
+does not compute market data or move money.
 
 Planned: this folder holds only its guidance until its first task adds `package.json` and code.
 

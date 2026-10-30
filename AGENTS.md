@@ -10,8 +10,8 @@ changing code under it: it narrows these rules for its folder and never loosens 
 
 Changing one of these is the maintainers' decision, never a side effect of a change.
 
-- **No invented values.** A value is exact, `stale`, `unavailable` (with a reason) or `disputed`, never a placeholder
-  zero. A measured zero is data; a missing figure is absent, not 0.
+- **No invented values.** A value is `exact`, `stale`, `provisional` (before confirmation), `disputed` or `unavailable`
+  (with a reason), never a placeholder zero. A measured zero is data; a missing figure is absent, not 0.
 - **Exact numbers.** Amounts are `bigint` with their decimals; prices and USD values are ratios with a named rounding
   until stored. On the wire a token amount is its base units as an integer string beside its decimals; prices and
   percents are decimal text. No binary floats for money, anywhere.

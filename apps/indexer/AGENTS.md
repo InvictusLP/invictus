@@ -1,7 +1,8 @@
 # indexer
 
 `@invictus/indexer`: follows each chain's head, decodes the events of verified pools, and writes what events carry:
-swaps, positions, candles, windows, pool state and warm Redis keys. It calls no third party and serves no client.
+swaps, positions, candles, windows, pool state and warm Redis keys. It reads chains only through `@invictus/chains`,
+calls no other third party and serves no client.
 
 Planned: this folder holds only its guidance until its first task adds `package.json` and code.
 

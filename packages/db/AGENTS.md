@@ -29,9 +29,9 @@ docker compose down -v                             # removes the container and i
 
 ## Rules here
 
-- A migration is never edited once a deployed database has run it: a change is then a new migration. Until the first
-  production deployment, one on main is still edited in place. Every migration has a working `down`, and the test
-  runs up, down to empty and up again.
+- A migration is never edited once a staging or production database has run it: a change is then a new migration. Until
+  then, one on main may be edited in place; reset local databases with `docker compose down -v`. Every migration has a
+  working `down`, and the test runs up, down to empty and up again.
 - Never lock a busy table: add a column without a volatile default, build an index `CONCURRENTLY` in a
   migration of its own, add a constraint `NOT VALID` and validate it in a later one.
 - Hypertables only gain columns: a type change goes through a new column. No foreign key points at a hypertable.
