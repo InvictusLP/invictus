@@ -94,7 +94,7 @@ export const reviewOf = (operation: Reviewed, now: number): OperationReview => {
     expiresAt: Math.floor(now) + REVIEW_SECONDS,
     signer: 'embedded',
     private: solana,
-    // An outside send of an embedded wallet asks a step-up first (F GAP-034).
+    // An outside send of an embedded wallet asks a step-up first.
     stepUpRequired: operation.kind === 'send',
     mfaRequired: false,
     walletBusy: null,

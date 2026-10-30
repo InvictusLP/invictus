@@ -2,14 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { Kysely, PostgresDialect } from 'kysely';
 import { NO_MIGRATIONS } from 'kysely/migration';
 import pg from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createMigrator } from '../src/index.ts';
-import { migrations } from '../src/migrations/index.ts';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { createMigrator } from '../../src/index.ts';
+import { migrations } from '../../src/migrations/index.ts';
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) console.warn('Skipping market integrity tests: TEST_DATABASE_URL is unset');
+const url = inject('databaseUrl');
 
-describe.skipIf(!url)('market integrity', () => {
+describe('market integrity', () => {
   const database = `market_integrity_${randomUUID().replaceAll('-', '')}`;
   let admin: pg.Client;
   let db: Kysely<unknown> | undefined;
@@ -17,7 +16,6 @@ describe.skipIf(!url)('market integrity', () => {
   let created = false;
 
   beforeAll(async () => {
-    if (!url) throw new Error('TEST_DATABASE_URL is required');
     // Use an isolated database so migration round trips never remove the caller's data.
     admin = new pg.Client({ connectionString: url });
     await admin.connect();

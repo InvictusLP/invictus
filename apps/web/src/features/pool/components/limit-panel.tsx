@@ -107,7 +107,7 @@ export function LimitPanel({
     const paid = `${formatTokenAmount(amount) ?? amount} ${pays.symbol}`;
     const got = `${formatTokenAmount(receives) ?? receives} ${gets.symbol}`;
     const where = `${word} ${show(goal)}`;
-    // The amount paid in its token's base units; the target the price it means, whatever it was typed as (GAP-028).
+    // The amount paid in its token's base units; the target the price it means, whatever it was typed as.
     const units = typedUnits(amount, pays.decimals);
     const wallet = balances.walletId;
     const request: OperationRequest | null =

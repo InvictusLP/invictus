@@ -28,7 +28,7 @@ CREATE INDEX ON execution.automations (grant_id, principal_id);
 CREATE INDEX ON execution.automations (holding_id, principal_id);
 CREATE INDEX ON execution.automations (principal_id);
 
-CREATE TABLE execution.orders (                                 -- api, worker; RLS; one-shot orders (FR-029)
+CREATE TABLE execution.orders (                                 -- api, worker; RLS; one-shot orders
   id              uuid PRIMARY KEY DEFAULT uuidv7(),
   principal_id    uuid NOT NULL,
   wallet_id       uuid NOT NULL,

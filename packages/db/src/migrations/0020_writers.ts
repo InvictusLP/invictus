@@ -4,8 +4,8 @@ import { asMigrator } from './as-migrator.ts';
 
 // One writing process per table. The earlier grants let the indexer write all of network and market and the worker all
 // of asset and market; here both lose that and get back only the tables they own. Reads stay as granted.
-// test/writers.test.ts holds the table of writers and checks it against these grants. A table two processes write
-// says so in that table, with the reason.
+// tests/integration/writers.test.ts holds the table of writers and checks it against these grants. A table two
+// processes write says so in that table, with the reason.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,

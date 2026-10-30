@@ -1,4 +1,4 @@
-// What a deposit into one pool of the mock market would do (WP-44, WP-45, decision D52), as the deposit of the
+// What a deposit into one pool of the mock market would do, as the deposit of the
 // `rebuild` branch: two token amounts, paid as they are or from the chain's native or stable coin, fitted to the range
 // by a swap when auto-balance is on. A pure function of the pool, the time and the query. Floating-point numbers are
 // used only inside the generator; a token amount leaves as base units of its token, every other figure as a decimal

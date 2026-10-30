@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { caip2, count, decimal, measured, percent, poolIdentitySchema, tokenRefSchema, unixSeconds, usd } from '../common.ts';
 
 export const POOL_TAGS = ['new', 'dynamic-fee', 'rwa'] as const;
-/** Discover shows `all` only in 0.1 (owner, D-4); Top, New and Trending wait for their own decisions. */
+/** Discover shows `all` only in 0.1; Top, New and Trending wait for their own decisions. */
 export const POOL_TABS = ['all'] as const;
 export const POOL_SORTS = ['tvl', 'volume', 'fees', 'apr', 'price', 'marketCap', 'fdv', 'age'] as const;
 export const POOL_TIMEFRAMES = ['5m', '15m', '30m', '1h', '4h', '1d'] as const;
@@ -144,7 +144,7 @@ export const poolListQuerySchema = /* @__PURE__ */ z.object({
   hasHook: z.enum(['true']).optional().meta({ description: 'Only pools with a hook, when `true`.' }),
 });
 
-/** Facets answer for a chain and a tab only: the stored counts, before any filter (owner, O-2). */
+/** Facets answer for a chain and a tab only: the stored counts, before any filter. */
 export const poolFacetsQuerySchema = /* @__PURE__ */ poolListQuerySchema.pick({ tab: true, chain: true });
 
 /** `GET /v1/pools/facets`: what a filter can be set to, with how many pools each choice has. */

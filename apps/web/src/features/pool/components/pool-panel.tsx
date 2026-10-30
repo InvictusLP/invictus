@@ -140,7 +140,7 @@ const POOL_TABS = ['overview', 'token', 'metrics'] as const;
 type Tab = (typeof POOL_TABS)[number];
 
 /**
- * The left card of the workstation (D59; the three tabs of the `rebuild` branch): which pool this
+ * The left card of the workstation: which pool this
  * is and its price as it moves, then Overview (the pool, its liquidity, volume and yield), Token (the base token and
  * how each window traded) and Metrics (active liquidity, providers, fee). Every figure is in the state it arrived in;
  * a missing one is a dash with its reason, and a tab whose figures failed says so with a retry.

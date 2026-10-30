@@ -74,7 +74,7 @@ const amountsOf = (operation: Operation) =>
     ? operation.detail.amounts.map((item) => tokensText(item.units.replace(/^-/, ''), item.token)).join(' + ')
     : null;
 
-/** What a limit order fills at: the price it stores, whatever the user typed it as (GAP-028). */
+/** What a limit order fills at: the price it stores, whatever the user typed it as. */
 const targetOf = (operation: Operation) => {
   const order = operation.order;
   if (!order) return null;

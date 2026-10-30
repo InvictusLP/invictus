@@ -1,4 +1,4 @@
-// ADR-0174 and ADR-0011: workspace boundaries, declared dependencies and no cycles.
+// Workspace boundaries, declared dependencies and no cycles.
 module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
@@ -111,11 +111,12 @@ module.exports = {
       to: { path: '^packages/', pathNot: '^packages/(protocols|core|chains|typescript-config)/' },
     },
     {
-      name: 'testing-only-from-tests',
-      comment: 'A `testing` entry (fakes, fault injection) is imported only by tests.',
+      name: 'tests-only-from-tests',
+      comment:
+        "Test helpers (fakes, fixtures) in a package's `tests/` are imported only by tests. Unit tests sit beside their source; integration tests are in `tests/integration/`.",
       severity: 'error',
-      from: { path: '^(apps|packages)/[^/]+/src/', pathNot: '(\\.test\\.tsx?$|/testing/)' },
-      to: { path: '^packages/[^/]+/src/testing/' },
+      from: { path: '^(apps|packages)/[^/]+/src/', pathNot: '\\.test\\.tsx?$' },
+      to: { path: '^packages/[^/]+/tests/' },
     },
     {
       name: 'undeclared-dependency',

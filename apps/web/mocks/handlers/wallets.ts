@@ -32,7 +32,7 @@ const unitsOf = (micro: bigint, decimals: number) =>
   (decimals >= 6 ? micro * 10n ** BigInt(decimals - 6) : micro / 10n ** BigInt(6 - decimals)).toString();
 const reservedOf = (holding: Holding) => ('reservedMicro' in holding ? (holding.reservedMicro as bigint) : 0n);
 const inTransitOf = (holding: Holding) => ('inTransitMicro' in holding ? (holding.inTransitMicro as bigint) : 0n);
-/** Only tokens of the registry are listed in 0.1 (owner, O-3): a token found on chain only is never shown. */
+/** Only tokens of the registry are listed in 0.1: a token found on chain only is never shown. */
 const listed = (holding: Holding) => !('listing' in holding);
 
 /** An address the mock gives a wallet it makes: drawn from how many it made, never a real one. */

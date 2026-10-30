@@ -13,7 +13,7 @@ import { localText } from '@/lib/local-text';
 import { DEFAULT_PREFERENCES, type Preferences, readPreferences } from '@/lib/preference-values';
 
 // The settings of this browser, kept in localStorage until accounts exist; then the settings of an account replace
-// them (WP-63). What a setting may be is decided in `lib/preference-values`, on the way in and on the way out.
+// them. What a setting may be is decided in `lib/preference-values`, on the way in and on the way out.
 
 const KEY = 'invictus:preferences';
 const DEFAULTS = DEFAULT_PREFERENCES;
