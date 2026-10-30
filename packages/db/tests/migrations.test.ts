@@ -1,15 +1,13 @@
 import { Kysely, PostgresDialect } from 'kysely';
 import { NO_MIGRATIONS } from 'kysely/migration';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createMigrator } from '../src/index.ts';
 import { SCHEMAS } from '../src/migrations/0001_foundation.ts';
 import { migrations } from '../src/migrations/index.ts';
 
 // Runs against a real Postgres 18 with TimescaleDB whose roles come from bootstrap/roles.sql (compose.yaml).
-const url = process.env.TEST_DATABASE_URL;
-if (!url)
-  process.stderr.write('TEST_DATABASE_URL is not set: the database tests are skipped (see packages/db/AGENTS.md).\n');
+const url = inject('databaseUrl');
 
 const SLOW = 120_000;
 const TABLES: Record<string, number> = {
@@ -113,7 +111,7 @@ INSERT INTO audit.log (actor_kind, action, prev_hash, hash)
   VALUES ('system', 'test', decode(repeat('00', 32), 'hex'), decode(repeat('01', 32), 'hex'));
 `;
 
-describe.skipIf(!url)('migrations', () => {
+describe('migrations', () => {
   const pool = new pg.Pool({ connectionString: url, max: 2 });
   const db = new Kysely<unknown>({
     dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: url, max: 1 }) }),

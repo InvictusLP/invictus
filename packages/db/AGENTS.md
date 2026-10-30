@@ -11,7 +11,7 @@ are the data model.
 | `bootstrap/roles.sql` | Cluster roles and their timeouts, run once by a superuser (compose runs it at init) |
 | `src/migrations/` | One migration per schema group, in dependency order; `index.ts` lists them |
 | `src/migrate.ts` | The migrator entry |
-| `test/` | Integration tests against a real database |
+| `tests/` | Integration tests against a real database; `global-setup.ts` starts it from compose.yaml's image and `roles.sql` |
 | `../../compose.yaml` | Local Postgres on `127.0.0.1:5442`, the image pinned by digest |
 
 ## Commands
@@ -20,10 +20,7 @@ are the data model.
 docker compose up -d --wait                        # from the repository root
 export DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus
 pnpm --filter @invictus/db migrate                 # latest; also up, down (one step) and reset (all)
-export TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus_test
-docker compose exec -T postgres createdb -U postgres invictus_test
-docker compose exec -T postgres psql -U postgres -d invictus_test -f /docker-entrypoint-initdb.d/100_roles.sql
-pnpm --filter @invictus/db test                    # skipped, with a message, when TEST_DATABASE_URL is unset
+pnpm --filter @invictus/db test                    # starts its own Postgres through Testcontainers; Docker must run
 docker compose down -v                             # removes the container and its volume
 ```
 
