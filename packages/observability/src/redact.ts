@@ -19,7 +19,13 @@ const SECRET_FIELDS = new Set([
   'idempotencykey',
 ]);
 
-const isSecretField = (name: string): boolean => SECRET_FIELDS.has(name.toLowerCase().replaceAll(/[-_]/g, ''));
+// Also any name that ends in one of these: accessToken, refresh_token, clientSecret, dbPassword…
+const SECRET_SUFFIX = /(token|secret|password|apikey|privatekey)$/;
+
+const isSecretField = (name: string): boolean => {
+  const normalized = name.toLowerCase().replaceAll(/[-_]/g, '');
+  return SECRET_FIELDS.has(normalized) || SECRET_SUFFIX.test(normalized);
+};
 
 const USERINFO = /(\/\/)[^\s/@?#]+@/g;
 // `/v2/<key>` in the path of an RPC URL: a version segment followed by a long opaque segment.
@@ -51,6 +57,14 @@ export function redact(value: unknown, secrets: readonly string[] = [], seen = n
     );
   }
   if (value instanceof URL) return redactText(value.href, secrets);
+  if ('toJSON' in value && typeof value.toJSON === 'function') {
+    // pino would call it after redaction and write whatever it returns, so redact that instead.
+    try {
+      return redact(value.toJSON(), secrets, seen);
+    } catch {
+      return '[unserializable]';
+    }
+  }
   if (value instanceof Headers) return redact(Object.fromEntries(value), secrets, seen);
   return Object.fromEntries(
     Object.entries(value).map(([key, inner]) => [key, isSecretField(key) ? REDACTED : redact(inner, secrets, seen)]),

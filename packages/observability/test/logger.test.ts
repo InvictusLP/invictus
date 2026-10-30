@@ -50,6 +50,22 @@ describe('logger', () => {
   });
 });
 
+describe('logger fields without listed secrets', () => {
+  it('redacts setBindings, token-like names and toJSON output', () => {
+    const { lines, destination } = capture();
+    const log = createLogger({ service: 's', role: 'r', version: '1', env: 'local', destination });
+    log.setBindings({ authorization: CANARY_E });
+    log.info({
+      accessToken: CANARY_A,
+      nested: { refresh_token: CANARY_B, dbPassword: CANARY_C },
+      payload: { toJSON: () => ({ token: CANARY_D, ok: 1 }) },
+    });
+    const output = lines.join('');
+    for (const canary of [CANARY_A, CANARY_B, CANARY_C, CANARY_D, CANARY_E]) expect(output).not.toContain(canary);
+    expect(JSON.parse(lines[0] as string).payload.ok).toBe(1);
+  });
+});
+
 describe('redactText', () => {
   it('keeps text without secrets unchanged', () => {
     expect(redactText('GET /v1/pools?chain=base 200')).toBe('GET /v1/pools?chain=base 200');

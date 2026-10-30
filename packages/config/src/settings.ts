@@ -11,7 +11,7 @@ export type SettingsOptions<S extends Schemas> = {
   readonly defaults: { readonly [K in keyof S]: z.infer<S[K]> };
   /** Reads the `system.settings` rows; the caller owns the database. */
   readonly read: () => Promise<readonly SettingsRow[]>;
-  /** Called with the key of every row that failed its schema. */
+  /** Called with the key of every setting whose row is missing or failed its schema. */
   readonly onInvalid: (key: string) => void;
   /** Called when a refresh could not read the rows; the last good values stay. */
   readonly onError: (error: unknown) => void;
@@ -42,18 +42,27 @@ export async function loadSettings<const S extends Schemas>(options: SettingsOpt
   const { schemas, defaults, read, onInvalid, onError, refreshMs } = options;
   let values = deepFreeze({ ...defaults });
 
-  const refresh = async (): Promise<void> => {
+  const load = async (): Promise<void> => {
     const rows = new Map((await read()).map((row) => [row.key, row.value]));
     const next: Record<string, unknown> = {};
     for (const [key, schema] of Object.entries(schemas)) {
-      const parsed = rows.has(key) ? schema.safeParse(rows.get(key)) : undefined;
+      const parsed = rows.has(key) ? await schema.safeParseAsync(rows.get(key)) : undefined;
       if (parsed?.success) next[key] = parsed.data;
       else {
-        if (parsed) onInvalid(key);
+        onInvalid(key);
         next[key] = (defaults as Record<string, unknown>)[key];
       }
     }
     values = deepFreeze(next as typeof values);
+  };
+
+  // One read at a time: a refresh asked for while one runs joins it, so a slow read cannot be overtaken by a newer one.
+  let running: Promise<void> | undefined;
+  const refresh = (): Promise<void> => {
+    running ??= load().finally(() => {
+      running = undefined;
+    });
+    return running;
   };
 
   await refresh();

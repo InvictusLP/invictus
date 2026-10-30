@@ -38,11 +38,13 @@ export function createLogger(options: LoggerOptions): Logger {
   return harden(logger, secrets);
 }
 
-/** Child bindings are fields too: redact them, and in every child of a child. */
+/** Bindings are fields too, whether given to `child` or `setBindings`: redact them, in every child of a child. */
 function harden(logger: Logger, secrets: readonly string[]): Logger {
   const child = logger.child.bind(logger) as unknown as (bindings: Bindings, options?: ChildLoggerOptions) => Logger;
   const hardened = (bindings: Bindings, options?: ChildLoggerOptions): Logger =>
     harden(child(redact(bindings, secrets) as Bindings, options), secrets);
   logger.child = hardened as unknown as Logger['child'];
+  const setBindings = logger.setBindings.bind(logger);
+  logger.setBindings = (bindings) => setBindings(redact(bindings, secrets) as Bindings);
   return logger;
 }

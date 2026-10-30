@@ -13,11 +13,11 @@ const setup = (rows: () => Promise<SettingsRow[]>) => {
 };
 
 describe('loadSettings', () => {
-  it('reads valid rows and defaults missing keys without reporting them', async () => {
+  it('reads valid rows and defaults a missing key, reporting it', async () => {
     const { settings, onInvalid } = setup(async () => [{ key: 'activity.tau', value: 120 }]);
     const loaded = await settings;
     expect(loaded.current()).toEqual({ 'activity.tau': 120, 'bounds.pools': { max: 10 } });
-    expect(onInvalid).not.toHaveBeenCalled();
+    expect(onInvalid).toHaveBeenCalledExactlyOnceWith('bounds.pools');
     loaded.stop();
   });
 
@@ -57,6 +57,52 @@ describe('loadSettings', () => {
       await vi.advanceTimersByTimeAsync(1_000);
       expect(onError).toHaveBeenCalledOnce();
       expect(loaded.current()['activity.tau']).toBe(30);
+      loaded.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('treats a row failing an asynchronous schema as invalid instead of rejecting', async () => {
+    const onInvalid = vi.fn();
+    const loaded = await loadSettings({
+      schemas: { 'a.b': z.number().refine(async (n) => n > 0) },
+      defaults: { 'a.b': 1 },
+      read: async () => [{ key: 'a.b', value: -1 }],
+      onInvalid,
+      onError: vi.fn(),
+      refreshMs: 1_000,
+    });
+    expect(loaded.current()['a.b']).toBe(1);
+    expect(onInvalid).toHaveBeenCalledExactlyOnceWith('a.b');
+    loaded.stop();
+  });
+
+  it('never runs two reads at once, so a slow read cannot be overtaken', async () => {
+    vi.useFakeTimers();
+    try {
+      let calls = 0;
+      let release: () => void = () => {};
+      const loaded = await loadSettings({
+        schemas,
+        defaults,
+        read: async () => {
+          calls += 1;
+          if (calls === 1) return [];
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          return [{ key: 'activity.tau', value: 5 }];
+        },
+        onInvalid: vi.fn(),
+        onError: vi.fn(),
+        refreshMs: 1_000,
+      });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(calls).toBe(2);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(loaded.current()['activity.tau']).toBe(5);
       loaded.stop();
     } finally {
       vi.useRealTimers();

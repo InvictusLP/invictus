@@ -18,6 +18,8 @@ pnpm --filter @invictus/config test
   environments apart. It lives in `baseEnv`, which every process composes.
 - A missing or malformed variable fails start naming the variable, never its value. Secrets come only from the
   environment.
+- A boolean variable is an explicit `'true'`/`'false'` choice: `z.coerce.boolean()` turns a missing variable into
+  `false` and is not used.
 - A setting that is missing or fails its schema falls back to its default and reports the key; a settings read that
   fails keeps the last good values.
 
