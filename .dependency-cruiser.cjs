@@ -24,6 +24,20 @@ module.exports = {
       to: { path: '^packages/', pathNot: '^packages/core/' },
     },
     {
+      name: 'config-imports-only-contracts',
+      comment: '`config` imports only `contracts` (the environment names) from the workspace.',
+      severity: 'error',
+      from: { path: '^packages/config/' },
+      to: { path: '^packages/', pathNot: '^packages/(config|contracts|typescript-config)/' },
+    },
+    {
+      name: 'observability-imports-nothing',
+      comment: '`observability` imports nothing from the workspace.',
+      severity: 'error',
+      from: { path: '^packages/observability/' },
+      to: { path: '^packages/', pathNot: '^packages/(observability|typescript-config)/' },
+    },
+    {
       name: 'web-only-contracts-core-and-ui',
       comment: '`web` imports only `contracts`, `core` and `ui`.',
       severity: 'error',
