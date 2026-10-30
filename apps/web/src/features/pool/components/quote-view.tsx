@@ -281,7 +281,7 @@ type QuoteViewProps = {
 };
 
 /**
- * What a deposit would do, read from the quote (WP-45, D52): the total, what reaches the position
+ * What a deposit would do, read from the quote: the total, what reaches the position
  * and the least it may receive; when a swap balances it, that Invictus took the best of the routes it compared and
  * what that saved, with the route and the sources it was compared with; and what opening the position costs, nothing
  * for its close and no estimate of earnings. The cost to open is the sum of the three figures shown under it, for

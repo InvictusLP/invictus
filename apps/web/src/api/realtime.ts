@@ -2,7 +2,7 @@
 //
 // One live client per browser tab, so every subscription of every screen shares one connection (docs/web-api.md, "Fan-
 // out rules"). The protocol is a snapshot per subscription, then deltas with consecutive revisions; a gap asks for one
-// resync. The wire format is a draft (`@invictus/schemas/public`, pool-live.ts) until WP-11 fixes it. The transport is
+// resync. The wire format is a draft (`@invictus/schemas/public`, pool-live.ts) until it is fixed. The transport is
 // behind `LiveTransport`, so the WebSocket of the real API replaces the prototype's event stream without touching a
 // screen.
 import {

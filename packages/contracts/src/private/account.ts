@@ -1,4 +1,4 @@
-// The account: an INVICTUS session made from a verified Privy token (owner, O-1: own revocable sessions, FR-083),
+// The account: an INVICTUS session made from a verified Privy token (its own revocable sessions),
 // the signed-in account, its consents, its devices and the step-up an action that moves funds out needs.
 import { z } from 'zod';
 import { family, nextCursor, publicId, unixSeconds, walletRef, webUrl } from '../common.ts';
@@ -76,7 +76,7 @@ export const accountSchema = /* @__PURE__ */ z
       .array(z.object({ kind: z.enum(CONSENT_KINDS), version: z.string().max(32), acceptedAt: unixSeconds }))
       .max(20)
       .meta({ description: 'The consent texts the account accepted, by version.' }),
-    /** The app is gated until this is empty (FR-081). */
+    /** The app is gated until this is empty. */
     requiredConsents: z
       .array(
         z.object({

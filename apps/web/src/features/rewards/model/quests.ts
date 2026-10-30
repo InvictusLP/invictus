@@ -1,7 +1,7 @@
 import type { RewardQuest } from '@invictus/contracts';
 import { micro } from './tiers.ts';
 
-// How far a quest has come (decision D58): a thin bar and the figure still to go. Exact, in millionths.
+// How far a quest has come a thin bar and the figure still to go. Exact, in millionths.
 
 /** Done once its bonus was credited, or once the progress reached the goal. */
 const doneOf = (quest: RewardQuest) => quest.completedAt !== null || micro(quest.progress) >= micro(quest.goal);

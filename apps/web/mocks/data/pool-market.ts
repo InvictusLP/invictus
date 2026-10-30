@@ -1,5 +1,5 @@
 // One pool of the mock market as the workstation reads it: its price in the quote token, candles, depth, swaps and the
-// live state, each a pure function of the pool and the time (WP-44, WP-56). A pool trades only at its own trade times,
+// live state, each a pure function of the pool and the time. A pool trades only at its own trade times,
 // so a quiet pool has buckets with no trades, and a busy one many swaps a minute. Every amount leaves as an exact
 // decimal string; floating-point numbers are used only inside the generator, as in `pools.ts`.
 import type {
@@ -277,7 +277,7 @@ export const liveDelta = (
  * check; about one in six has a caution or a danger. The checks are those of the chain: a contract's on an EVM chain,
  * a mint's on Solana. One pool in nine has no answer yet, as a token GoPlus has not read.
  */
-/** The chains GoPlus answers for (its `supported_chains`, read 2026-10-22); HyperEVM is not one of them. */
+/** The chains GoPlus answers for (its `supported_chains`); HyperEVM is not one of them. */
 const GOPLUS_CHAINS = new Set([
   'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
   'eip155:1',

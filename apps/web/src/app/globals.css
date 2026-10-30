@@ -314,8 +314,8 @@
   }
 }
 
-/* The sweep of light across the red button on hover, as the landing site's "Launch App" has it (`ui.css:2-19`, read in
-   reports/DSN-agents/landing-source.md on 2026-10-15): a skewed band of white crosses the button in 0.9s. It stays
+/* The sweep of light across the red button on hover, as the landing site's "Launch App" has it: a skewed band of white crosses
+   the button in 0.9s. It stays
    still when the user asks for less motion. */
 @utility sheen {
   position: relative;
@@ -724,7 +724,7 @@
   }
   /* From `lg` to `xl` the liquidity goes under the pool and its status, so the figures keep their width: in one line
      at 1024px the names, the ends of the range and the fees were cut, and at 700px even this left them too little
-     room, so a tablet keeps the layout of a phone (`MEASURED` 2026-10-15). */
+     room, so a tablet keeps the layout of a phone. */
   @media (width >= 1024px) {
     grid-template-areas: "pool status age position fees actions" "range range shape position fees actions";
     grid-template-columns: minmax(0, 1.2fr) 112px 80px minmax(0, 1fr) minmax(0, 1fr) 168px;

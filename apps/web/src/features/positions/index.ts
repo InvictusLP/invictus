@@ -1,5 +1,5 @@
 // Positions with detail and history.
-// Filled by WP-45, WP-62, WP-97, WP-98.
+// Filled as the position screens arrive.
 
 export {
   PositionActions,

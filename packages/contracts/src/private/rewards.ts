@@ -1,17 +1,17 @@
 // `GET /v1/me/rewards` and its lists, and `POST /v1/me/rewards/claims`. Every rate, share, multiplier and threshold
-// is a stored setting sent in the answer (D52, D58); a tier, a total and a rank are stored values read by key.
+// is a stored setting sent in the answer; a tier, a total and a rank are stored values read by key.
 import { z } from 'zod';
 import { caip2, count, decimal, nextCursor, publicId, unixSeconds } from '../common.ts';
 import { TOKEN_CATEGORIES } from '../public/pool-detail.ts';
 import { referralCode } from './handles.ts';
 
-/** `queued` waits for the payout wallet to be refilled (GAP-098); `unknown` while payment cannot be proven. */
+/** `queued` waits for the payout wallet to be refilled; `unknown` while payment cannot be proven. */
 export const CLAIM_STATES = ['queued', 'pending', 'paid', 'unknown'] as const;
 
 const level = /* @__PURE__ */ z.number().int().min(1).max(12);
 /** A whole number of points, as text: points are counted exactly. */
 const points = /* @__PURE__ */ z.string().regex(/^\d{1,20}$/);
-/** The pseudonymous id of a user in the leaderboard: never a wallet address or a handle (D58). */
+/** The pseudonymous id of a user in the leaderboard: never a wallet address or a handle. */
 const rankedId = /* @__PURE__ */ z.string().regex(/^[0-9a-f]{8}$/);
 
 export const rewardsSchema = /* @__PURE__ */ z
@@ -95,7 +95,7 @@ export const referredPageSchema = /* @__PURE__ */ z
       .array(
         z.object({
           id: z.string().min(1).max(64),
-          /** Null while the user has no username (GAP-125). */
+          /** Null while the user has no username. */
           handle: z.string().min(1).max(24).nullable().meta({ description: 'Null while the user has no username.' }),
           joinedAt: unixSeconds,
           kind: z.enum(['direct', 'indirect']),

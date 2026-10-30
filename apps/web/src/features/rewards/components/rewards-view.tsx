@@ -26,7 +26,7 @@ const VIEW_HINT: Record<View, string> = {
 };
 
 /**
- * Rewards (decisions D52 and D58): three views in the sub bar as on every page, the view in the URL, and under it a
+ * Rewards: three views in the sub bar as on every page, the view in the URL, and under it a
  * centred column of cards after the reference screens. Each view asks only for what it
  * shows.
  */
