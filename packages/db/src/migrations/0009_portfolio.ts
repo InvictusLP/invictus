@@ -3,7 +3,7 @@ import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
 // Balances, transfers, approvals, holdings of onchain positions, the ledger, replays, daily results and totals per
-// chain (ADR-0098, ADR-0146). A NULL chain_no is the all-chains rollup row.
+// chain. A NULL chain_no is the all-chains rollup row.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
@@ -83,7 +83,7 @@ CREATE INDEX ON portfolio.holdings (principal_id, closed_at DESC);
 CREATE INDEX ON portfolio.holdings (principal_id, status) WHERE status = 'open';
 CREATE INDEX ON portfolio.holdings (position_id);              -- who holds a position: valuation, copies
 
-CREATE TABLE portfolio.ledger (                                 -- worker, api; append-only (ADR-0146)
+CREATE TABLE portfolio.ledger (                                 -- worker, api; append-only
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   principal_id uuid NOT NULL,
   holding_id   uuid NOT NULL,
@@ -92,7 +92,7 @@ CREATE TABLE portfolio.ledger (                                 -- worker, api; 
                  'transfer_out', 'reward', 'gas', 'correction')),
   token_id     bigint NOT NULL REFERENCES asset.tokens,       -- one row per token moved
   amount       types.int256 NOT NULL,                         -- positive into the position, negative out of it
-  value_usd    numeric,                                       -- at its block (ADR-0098)
+  value_usd    numeric,                                       -- at its block
   value_state  text NOT NULL CHECK (value_state IN ('exact', 'stale', 'unavailable', 'disputed')),
   chain_no     smallint NOT NULL,
   block_number bigint,

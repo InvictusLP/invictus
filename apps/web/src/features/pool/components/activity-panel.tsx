@@ -100,7 +100,7 @@ function Positions({ identity }: { identity: PoolPathIdentity }) {
     );
   return (
     <>
-      {/* No shape and no age here (owner, 2026-10-24): in a panel this narrow they pushed the status, the value and the
+      {/* No shape and no age here: in a panel this narrow they pushed the status, the value and the
           fees out of place. The Positions page and a phone's position still show them. */}
       <table className={cn(TABLE, 'min-w-220')} aria-label="Your positions in this pool">
         <thead>
@@ -130,7 +130,7 @@ function Positions({ identity }: { identity: PoolPathIdentity }) {
           {mine.map((position) => (
             <tr key={position.id} className={TR}>
               <td className={TD}>
-                {/* A full range is always in range, and says so as the others do (owner, 2026-10-23). */}
+                {/* A full range is always in range, and says so as the others do. */}
                 <StatusPill tone={STATE_TONE[position.state]}>{STATE_WORD[position.state]}</StatusPill>
               </td>
               <td className={cn(TD, 'py-4')}>
@@ -161,7 +161,7 @@ type ActivityPanelProps = {
 };
 
 /**
- * The card under the chart (D59; owner 2026-10-22: Positions, Orders and History; 2026-10-23: no Activities): the
+ * The card under the chart (Positions, Orders and History, no Activities): the
  * user's positions in this pool, their limit orders, and their own history in it. What the user sends is told by its
  * toast and the inbox, and lands in the history.
  */

@@ -3,7 +3,7 @@ import { CHAINS } from '@/components/identity/registry';
 import { type ChainId, useChainScope } from '@/features/shell';
 
 /**
- * The one chain the Wallets view manages (owner, 2026-10-23: one chain at a time, switched, never a family), kept in
+ * The one chain the Wallets view manages (one chain at a time, switched, never a family), kept in
  * the URL (`?network=`). Only a chain the top bar's selector covers can be chosen; when the one in the URL is left
  * out, or none is chosen, the view stands on the first chain it covers.
  */

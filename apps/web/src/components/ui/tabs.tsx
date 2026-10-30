@@ -64,7 +64,7 @@ export function TabsTrigger({
       value={value}
       data-subnav=""
       // Radix focuses a tab from its own pointer handler, which Chrome then takes for keyboard focus, so a click drew
-      // the focus ring around the tab (owner, 2026-10-14: a red box on the sub bar after choosing a tab). A tab
+      // the focus ring around the tab (a red box on the sub bar after choosing a tab). A tab
       // focused by the pointer is marked and loses the ring (globals.css); one reached by the keyboard keeps it.
       // The handlers a wrapper passes in (a tooltip's) still run.
       onPointerDown={(event) => {

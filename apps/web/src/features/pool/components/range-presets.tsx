@@ -25,7 +25,7 @@ const presetLabel = ({ low, high }: RangePreset) => {
 };
 
 /**
- * The five ready ranges (owner, 2026-10-22): one press makes a preset the price range of the settings, and the
+ * The five ready ranges: one press makes a preset the price range of the settings, and the
  * sliders icon, the one of the pool filters, opens the five to change. The deposit panel, quick settings and the
  * settings dialog show this same row, so a preset changed in one is changed in all.
  */

@@ -2,14 +2,14 @@ import type { Kysely } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
-// Policies and one-shot orders that act through the user's signature or a grant (ADR-0167), copy trading
-// (ADR-0176), and the configuration a maintainer versions: fee schedules, exemptions and action flags (ADR-0118). The
-// fee address lives in committed config, not here (owner, 2026-10-26).
+// Policies and one-shot orders that act through the user's signature or a grant, copy trading
+//, and the configuration a maintainer versions: fee schedules, exemptions and action flags. The
+// fee address lives in committed config, not here.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
     `
-CREATE TABLE execution.automations (                            -- api; RLS (ADR-0167)
+CREATE TABLE execution.automations (                            -- api; RLS
   id             uuid PRIMARY KEY DEFAULT uuidv7(),
   principal_id   uuid NOT NULL,
   grant_id       uuid NOT NULL,                               -- holds the wallet, the caps and the consent
@@ -201,7 +201,7 @@ CREATE INDEX ON execution.copy_actions (operation_id, principal_id);
 CREATE INDEX ON execution.copy_actions (principal_id, created_at DESC);
 CREATE INDEX ON execution.copy_actions (subscription_id, leader_position_id);
 
-CREATE TABLE execution.fee_schedules (                          -- console; rates per kind and tier (ADR-0142)
+CREATE TABLE execution.fee_schedules (                          -- console; rates per kind and tier
   starts_at      timestamptz PRIMARY KEY,
   data           types.doc NOT NULL,
   schema_version smallint NOT NULL,
@@ -219,7 +219,7 @@ CREATE TABLE execution.fee_exemptions (                         -- console
 );
 CREATE INDEX ON execution.fee_exemptions (principal_id, fee_kind);
 
-CREATE TABLE execution.action_flags (                           -- console (ADR-0118): an action offered per deployment
+CREATE TABLE execution.action_flags (                           -- console: an action offered per deployment
   deployment_id integer REFERENCES dex.deployments,
   action        text,
   enabled       boolean NOT NULL,

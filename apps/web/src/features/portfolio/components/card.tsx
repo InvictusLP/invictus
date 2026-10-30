@@ -22,7 +22,7 @@ import type { Period } from '../hooks/use-portfolio';
 
 /**
  * The head of a card of the portfolio: its name in white and, at the right, its control, as the cards of Rewards
- * have it (owner, 2026-10-15: the portfolio as floating cards, after Rewards).
+ * have it (the portfolio as floating cards, after Rewards).
  */
 export function CardHead({ title, count, children }: { title: string; count?: number; children?: ReactNode }) {
   return (
@@ -51,7 +51,7 @@ type FigureProps = { label: string; children: ReactNode; under?: ReactNode; asid
 /**
  * One figure as a small card: its name in plain words, the figure, and under it a count or a date when it has one.
  * Behind it a field of fine dots, strongest at its right edge and faint under the text, so no KPI card is plain
- * (owner, 2026-10-15). Pointed at, the dots light up around the pointer and the card's hairline brightens over
+ *. Pointed at, the dots light up around the pointer and the card's hairline brightens over
  * 0.4s, the landing site's hover of a card.
  */
 export function Figure({ label, children, under, aside, className }: FigureProps) {

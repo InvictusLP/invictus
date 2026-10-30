@@ -221,11 +221,11 @@ export function TerminalMenu() {
                 </button>
               )}
             </section>
-            {/* Where to go first: the pages, as tiles, before anything to set (owner, 2026-10-24). */}
+            {/* Where to go first: the pages, as tiles, before anything to set. */}
             <div className="px-4 pt-4">
               <NavLinks mobile onNavigate={() => setOpen(false)} />
             </div>
-            {/* The top bar's chain filter and quick settings, which a phone's bar has no room for (owner, 2026-10-23),
+            {/* The top bar's chain filter and quick settings, which a phone's bar has no room for,
                 with the rest of the settings beside them. */}
             <MenuGroup label="Preferences">
               <button type="button" className={ROW} onClick={() => setView('chains')}>

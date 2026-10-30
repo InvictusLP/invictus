@@ -78,7 +78,7 @@ export const poolPathSchema = /* @__PURE__ */ z
 const TRUST_TIERS = ['trusted', 'community_verified', 'unknown', 'suspect'] as const;
 
 /**
- * A token's category (ADR-0186), fixed when a quote is made: `pegged` when both sides are native, wrapped native or
+ * A token's category, fixed when a quote is made: `pegged` when both sides are native, wrapped native or
  * stable; else by the other token's market cap (FDV when none): `high` from $500M, `mid` from $20M, `low` from $1M,
  * `micro` under it; `fresh` while its first pool is under 7 days old. It sets the swap fee and default slippage.
  */
@@ -118,7 +118,7 @@ export const tokenSecuritySchema = /* @__PURE__ */ z.object({
   lockedLiquidityPercent: decimal.nullable(),
 });
 
-/** Whether an action can be prepared on this pool now; a disabled one answers 409 `action_disabled` (ADR-0118). */
+/** Whether an action can be prepared on this pool now; a disabled one answers 409 `action_disabled`. */
 const actionGate = /* @__PURE__ */ z.discriminatedUnion('enabled', [
   z.object({ enabled: z.literal(true) }),
   z.object({ enabled: z.literal(false), reason: z.string().min(1).max(200) }),
@@ -244,7 +244,7 @@ export const poolAnalyticsSchema = /* @__PURE__ */ z.object({
 export const STATS_WINDOWS = ['5m', '1h', '24h'] as const;
 export type StatsWindow = (typeof STATS_WINDOWS)[number];
 
-/** A count that is known only within a range (ADR-0103): distinct traders, where the chain does not say exactly. */
+/** A count that is known only within a range: distinct traders, where the chain does not say exactly. */
 const countRange = /* @__PURE__ */ z
   .object({ low: count, high: count })
   .refine((range) => range.low <= range.high, 'low above high');

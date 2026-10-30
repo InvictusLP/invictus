@@ -47,7 +47,7 @@ function List({ query, AddDialog }: { query: ReturnType<typeof usePositions>; Ad
   const sendSpec = useSendSpec();
 
   const scope = useChainScope();
-  // Only the chains the top bar's selector chose (owner, 2026-10-15), as on Discover.
+  // Only the chains the top bar's selector chose, as on Discover.
   const positions = useMemo(
     () => rows.filter((position) => scope.caips.has(position.pool.identity.chain)),
     [rows, scope.caips],

@@ -4,10 +4,10 @@ import { PANEL } from '@/components/ui/panel';
 import { Tag } from '@/components/ui/tag';
 import { cn } from '@/lib/cn';
 
-// The parts of the Rewards pages (owner, 2026-10-15): every card is drawn as the Activity card of Profile, the one the
-// owner kept — `--panel`, a hairline, a plain title, and rows of a name and a figure in a pill. Colour is used where it
-// means something (owner, the same day: premium, not plain): the brand red for the brand's own mark, for what is the
-// user's own and for the way up; no green (owner, the same day). No icon in a head, no dots.
+// The parts of the Rewards pages: every card is drawn as the Activity card of Profile, the one kept — `--panel`, a
+// hairline, a plain title, and rows of a name and a figure in a pill. Colour is used where it means something (premium,
+// not plain): the brand red for the brand's own mark, for what is the user's own and for the way up; no green. No icon
+// in a head, no dots.
 
 type CardProps = {
   title: string;

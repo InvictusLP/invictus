@@ -75,7 +75,7 @@ export const tokenPathSchema = /* @__PURE__ */ z.object({
 /**
  * One token by its address, as the swap's token picker shows a pasted address: on the registry (verified, with its
  * tier) or not (`tier` null: unverified, swapped only once the user acknowledges it). Its security is read on the
- * server; a `danger` risk, or no answer at all, blocks a swap of an unverified token (ADR-0110). 404 when no token
+ * server; a `danger` risk, or no answer at all, blocks a swap of an unverified token. 404 when no token
  * is at the address.
  */
 export const tokenLookupSchema = /* @__PURE__ */ z
@@ -152,7 +152,7 @@ export const announcementsSchema = /* @__PURE__ */ z.object({
 }).meta({ description: 'Release notes and banners that apply now.' });
 
 /**
- * What one US dollar is worth in each currency a user may show figures in (ADR-0123: the browser never reads a rate
+ * What one US dollar is worth in each currency a user may show figures in (the browser never reads a rate
  * source itself). A rate the API could not read is `unavailable`, and the web then keeps US dollars: a figure is
  * never shown in a currency it was not converted to.
  */

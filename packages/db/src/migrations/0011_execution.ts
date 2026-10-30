@@ -3,12 +3,12 @@ import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
 // Operations with the grant that made them, their subjects, steps and signed attempts, nonces taken at confirm,
-// reservations and fee charges (ADR-0114, ADR-0117, ADR-0142). Kinds and statuses are the web contract's.
+// reservations and fee charges. Kinds and statuses are the web contract's.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
     `
-CREATE TABLE execution.operations (                             -- api; RLS (ADR-0117)
+CREATE TABLE execution.operations (                             -- api; RLS
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   public_id    text NOT NULL UNIQUE DEFAULT types.new_public_id(),
   principal_id uuid NOT NULL,
@@ -103,7 +103,7 @@ CREATE TABLE execution.attempts (                               -- api, worker; 
 CREATE INDEX ON execution.attempts (replaces_id, principal_id);
 CREATE INDEX ON execution.attempts (step_id, principal_id);
 
-CREATE TABLE execution.nonces (                                 -- api; RLS; locked FOR UPDATE at confirm (ADR-0114)
+CREATE TABLE execution.nonces (                                 -- api; RLS; locked FOR UPDATE at confirm
   wallet_id    uuid,
   chain_no     smallint,
   principal_id uuid NOT NULL,
@@ -117,7 +117,7 @@ CREATE TABLE execution.nonces (                                 -- api; RLS; loc
 );
 CREATE INDEX ON execution.nonces (locked_by_operation_id, principal_id);
 
-CREATE TABLE execution.reservations (                           -- api; RLS; released at a final status (ADR-0056)
+CREATE TABLE execution.reservations (                           -- api; RLS; released at a final status
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   principal_id uuid NOT NULL,
   operation_id uuid NOT NULL,
@@ -132,7 +132,7 @@ CREATE INDEX ON execution.reservations (token_id);
 CREATE INDEX ON execution.reservations (wallet_id, token_id) WHERE released_at IS NULL;
 CREATE INDEX ON execution.reservations (operation_id);
 
-CREATE TABLE execution.fee_charges (                            -- api, worker; RLS (ADR-0142, ADR-0186)
+CREATE TABLE execution.fee_charges (                            -- api, worker; RLS
   id               uuid PRIMARY KEY DEFAULT uuidv7(),
   principal_id     uuid NOT NULL,
   operation_id     uuid NOT NULL,

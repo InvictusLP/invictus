@@ -108,7 +108,7 @@ export const referredPageSchema = /* @__PURE__ */ z
   })
   .meta({ description: 'A page of the users the account referred, newest first, masked.' });
 
-/** A claim: a payout record the worker pays from the capped payout wallet (ADR-0187). */
+/** A claim: a payout record the worker pays from the capped payout wallet. */
 export const claimSchema = /* @__PURE__ */ z
   .object({
     id: publicId,

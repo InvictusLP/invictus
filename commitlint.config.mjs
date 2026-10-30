@@ -1,4 +1,4 @@
-// ADR-0017: `type(scope): outcome`, the scope an app or package name, `deps` or `ci`.
+// `type(scope): outcome`, the scope an app or package name, `deps` or `ci`.
 import { readdirSync } from 'node:fs';
 
 const dirs = (parent) => {

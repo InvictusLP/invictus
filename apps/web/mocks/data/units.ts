@@ -1,5 +1,5 @@
 // The mock draws its amounts as numbers; the contract sends a token amount as base-unit integer text with the token's
-// decimals (ADR-0024). Mock data only: a real amount is never a floating-point number.
+// decimals. Mock data only: a real amount is never a floating-point number.
 
 /** A token amount drawn as a number, in the token's base units: whole digits, never exponent form. */
 export const toBaseUnits = (tokens: number, decimals: number): string => {

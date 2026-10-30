@@ -37,7 +37,7 @@ const TH = 'sticky top-0 z-10 h-9 border-line-soft border-b bg-panel px-3 text-l
 const TD = 'h-11 px-3';
 
 /**
- * Each kind of operation as the Type column names and colours it, in the Invictus palette only (owner, 2026-10-23: no
+ * Each kind of operation as the Type column names and colours it, in the Invictus palette only (no
  * purple or blue): liquidity put in in teal, taken out in the signal red, a limit order in the colour of its side, the
  * rest in plain text.
  */
@@ -160,7 +160,7 @@ export const marketOf = (detail: PoolDetail, live: PoolLive | null): OrderMarket
 };
 
 /**
- * Takes an open order off the book (owner, 2026-10-23): a `cancel-order` of it, previewed first when the user reviews
+ * Takes an open order off the book: a `cancel-order` of it, previewed first when the user reviews
  * before sending. While it goes, the button says so; once it is included the order leaves Orders and reads Cancelled in
  * History.
  */
@@ -211,7 +211,7 @@ function Dash() {
 }
 
 /**
- * The user's operations in this pool, as History (owner, 2026-10-22: beside Activities, zaps, position actions and
+ * The user's operations in this pool, as History (beside Activities, zaps, position actions and
  * limit orders together) or as Orders (beside Positions: the limit orders still open, their history staying in
  * History). Each row: when it was sent, its time a link to its transaction, its kind in colour, the tokens it moved and
  * their worth, then the steps and how it ended, or for an order the price or market cap it fills at. Newest first, as

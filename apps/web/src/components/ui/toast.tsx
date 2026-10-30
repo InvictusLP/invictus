@@ -25,7 +25,7 @@ import { cn } from '@/lib/cn';
 
 type Kind = 'success' | 'error' | 'warning' | 'info' | 'pending';
 
-/** One step of an action sent as several transactions, as its toast shows it (owner, 2026-10-22). */
+/** One step of an action sent as several transactions, as its toast shows it. */
 export type ToastStep = { label: string; status: 'waiting' | 'pending' | 'done' | 'failed' };
 
 type Notice = {
@@ -168,18 +168,18 @@ const notify = (notice: Notice) =>
 
 export const notices = {
   /**
-   * Something went to the clipboard. The toast says that and no more (owner, 2026-10-13): which address it was is on
+   * Something went to the clipboard. The toast says that and no more: which address it was is on
    * the control that was pressed, and repeating it here only makes the line longer.
    */
   copied: (what: 'Address' | 'Pool ID' | 'Image' | 'Link' = 'Address') =>
     notify({ kind: 'success', icon: ClipboardCheck, title: `${what} copied to your clipboard` }),
   /**
    * An action on its way, in a verb ending in -ing (`Claiming fees`, `Rebalancing SOL / USDC`), until it
-   * is replaced by its confirmation under the same `id` (owner, 2026-10-14).
+   * is replaced by its confirmation under the same `id`.
    */
   actionPending: (title: string, id: string) => notify({ kind: 'pending', title, id }),
   /**
-   * An action of several transactions on its way (owner, 2026-10-22: EVM has no atomic zap yet): its pending notice,
+   * An action of several transactions on its way (EVM has no atomic zap yet): its pending notice,
    * replaced under the same `id` as each step goes, so the user sees which step it is on.
    */
   actionSteps: (title: string, steps: readonly ToastStep[], id: string) =>
@@ -202,11 +202,11 @@ export const notices = {
     notify({ kind: 'error', title, detail, ...(steps ? { steps } : {}), ...(id ? { id } : {}), duration: 8000 }),
   /**
    * A file being made in the browser, such as the video of a share card: it stays until it is ready or failed, and
-   * then names the file with a step to save it (owner, 2026-10-15).
+   * then names the file with a step to save it.
    */
   fileMaking: (title: string, id: string) => notify({ kind: 'pending', title, id }),
   /**
-   * A file made in the browser and saved by itself (owner, 2026-10-24: no button to press for it). Clicking the
+   * A file made in the browser and saved by itself (no button to press for it). Clicking the
    * notice saves it again, for a download the browser lost or blocked.
    */
   fileSaved: (title: string, id: string, saveAgain: () => void) =>

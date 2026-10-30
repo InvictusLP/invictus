@@ -15,12 +15,12 @@ import { useAccountId } from '@/providers/auth';
 import { claimOf } from '../model/tiers';
 import { Card, Row } from './card';
 
-/** Rewards are paid on Solana only (owner, 2026-10-28), to a Solana wallet of the account. */
+/** Rewards are paid on Solana only, to a Solana wallet of the account. */
 const PAYOUT_CHAIN = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
 
 /**
  * The claim of everything earned at once, cashback and referral credit together (decision D7: from $25), sent with
- * one click and no preview (owner, 2026-10-15): it moves nothing the user could lose, only asks the treasury for a
+ * one click and no preview: it moves nothing the user could lose, only asks the treasury for a
  * payout (D51), through `POST /v1/me/rewards/claims`. The button turns into a turning ring with "Claiming" until the
  * API answers; the balance and the claims are then read again, so they show what the API holds.
  */
@@ -65,7 +65,7 @@ const plus = (usd: string) => (/^0*(\.0*)?$/.test(usd) ? '' : '+');
 type ClaimProps = { data: Rewards };
 
 /**
- * The claim, as a card of rows (owner, 2026-10-15): the two balances and their total, each in a pill, and one wide red
+ * The claim, as a card of rows: the two balances and their total, each in a pill, and one wide red
  * button. Below the minimum (D7) the button rests and says how much is missing.
  */
 export function ClaimCard({ data }: ClaimProps) {

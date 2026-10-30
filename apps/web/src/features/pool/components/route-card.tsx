@@ -18,10 +18,9 @@ const percentText = (value: number | string) => `${Number(Number(value).toPrecis
 const cents = (value: string) => formatUsdCents(value) ?? `$${value}`;
 
 /**
- * The route card (owner, 2026-10-23: minimal, no path, only that Invictus gave the user the best): what it saved, how
- * many sources it checked and which gives the most, and the fee in a few words, with how it works in a tooltip (owner,
- * 2026-10-23: no fee dialog). While a new
- * quote is asked it says so and its edge runs faster.
+ * The route card (minimal, no path, only that Invictus gave the user the best): what it saved, how
+ * many sources it checked and which gives the most, and the fee in a few words, with how it works in a tooltip (no fee
+ * dialog). While a new quote is asked it says so and its edge runs faster.
  */
 export function RouteCard({
   route,

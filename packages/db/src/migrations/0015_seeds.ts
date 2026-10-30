@@ -2,7 +2,7 @@ import type { Kysely } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
-// Stored settings whose values are decided (ADR-0189; e2e review S-2) and the names kept for INVICTUS as a username or
+// Stored settings whose values are decided (e2e review S-2) and the names kept for INVICTUS as a username or
 // a referral code. Settings with no decided value yet (pools.new_tag_days, supply.burn_addresses,
 // supply.refresh_tiers, consents.required) are left out rather than guessed: a process that needs one fails closed.
 const SETTINGS: Record<string, unknown> = {

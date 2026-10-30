@@ -6,7 +6,7 @@ import { PageBody } from './frame';
 import { ResetSettingsButton, SettingsContent } from './settings-dialog';
 
 /**
- * Every setting on a page of its own (owner, 2026-10-24: no screen left unbuilt), the same sections and rows as the
+ * Every setting on a page of its own (no screen left unbuilt), the same sections and rows as the
  * settings dialog and the phone's menu, so the three never differ. A change applies at once; the foot offers the
  * settings a new browser starts with.
  */

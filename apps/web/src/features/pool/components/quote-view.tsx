@@ -35,7 +35,7 @@ export const CATEGORY_WORD: Record<TokenCategory, string> = {
 };
 
 /**
- * The slippage a quote was made at, in words: the user's own, or the default of the token's category (ADR-0189),
+ * The slippage a quote was made at, in words: the user's own, or the default of the token's category,
  * which may be raised by how far the token stepped in the last minute.
  */
 export const slippageWords = (percent: string, auto: boolean, category: TokenCategory) =>
@@ -43,7 +43,7 @@ export const slippageWords = (percent: string, auto: boolean, category: TokenCat
 
 /** A row of figures: a name, with a hint on hover when it needs one, and its value at the right. */
 /**
- * How many bins the deposit spans, under what it receives (owner, 2026-10-22): plain while one position holds them,
+ * How many bins the deposit spans, under what it receives: plain while one position holds them,
  * amber past `BIN_WARNING.caution` and red past `BIN_WARNING.danger`, as a deposit over many bins is sent in several
  * transactions, any of which may fail. The warning says so on hover and what to do about it.
  */
@@ -101,7 +101,7 @@ export function Line({
 }
 
 /**
- * When the quote on screen is asked again, as a small pill beside it (ADR-0189; owner, 2026-10-22: the timer and the
+ * When the quote on screen is asked again, as a small pill beside it (the timer and the
  * refresh are one clock): a ring that empties over the 15 seconds to the next ask and the seconds left, the same
  * `refreshAt` the panel asks at, so it reaches zero as the new quote is asked. While it is asked the pill says so.
  * Once the quote expired, or refreshing paused because the user was away, the pill becomes the button that asks for a
@@ -183,7 +183,7 @@ export function UpdatingBar({ active }: { active: boolean }) {
 }
 
 /**
- * A summary that opens to its details in place (owner, 2026-10-22: the figures of a quote in two levels, what most
+ * A summary that opens to its details in place (the figures of a quote in two levels, what most
  * users read first and the rest one press away). The chevron turns as it opens.
  */
 export function Disclosure({
@@ -281,10 +281,11 @@ type QuoteViewProps = {
 };
 
 /**
- * What a deposit would do, read from the quote (WP-45, D52; owner 2026-10-15): the total, what reaches the position
+ * What a deposit would do, read from the quote (WP-45, D52): the total, what reaches the position
  * and the least it may receive; when a swap balances it, that Invictus took the best of the routes it compared and
- * what that saved, with the route and the sources it was compared with (owner, 2026-10-23); and what opening the position costs, nothing for its close and no
- * estimate of earnings. The cost to open is the sum of the three figures shown under it, for display only.
+ * what that saved, with the route and the sources it was compared with; and what opening the position costs, nothing
+ * for its close and no estimate of earnings. The cost to open is the sum of the three figures shown under it, for
+ * display only.
  */
 export function QuoteView({
   quote,

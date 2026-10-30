@@ -54,12 +54,12 @@ const MOST_COLUMNS = 28;
 
 /**
  * The shape of a bin pool deposit as a grid of cells, a column to each bin of the range, or to a few side by side on a
- * wide one (owner, 2026-10-22: "Shape it" of Meteora's DLMM Pro). A column's height is the share of the deposit its bin takes; the bins below the price hold
- * the quote token and are drawn in its colour, those above the base token in its, and the bin of the price both.
- * A preset fills the grid; a press or a drag over it paints the columns up to the row under the pointer (a press on
- * the top cell of a column takes that cell away), and the shape becomes the user's own. Undo and redo walk back and
- * forth through the changes. From the keyboard the grid is one slider: the arrows left and right pick a bin, up and
- * down change its height.
+ * wide one ("Shape it" of Meteora's DLMM Pro). A column's height is the share of the deposit its bin takes; the bins
+ * below the price hold the quote token and are drawn in its colour, those above the base token in its, and the bin of
+ * the price both. A preset fills the grid; a press or a drag over it paints the columns up to the row under the pointer
+ * (a press on the top cell of a column takes that cell away), and the shape becomes the user's own. Undo and redo walk
+ * back and forth through the changes. From the keyboard the grid is one slider: the arrows left and right pick a bin,
+ * up and down change its height.
  */
 export function BinShaper({
   grid,
@@ -94,7 +94,7 @@ export function BinShaper({
     return () => observer.disconnect();
   }, []);
 
-  // A column is one bin, or on a wide range `group` bins side by side (owner, 2026-10-22: a wide range was too many
+  // A column is one bin, or on a wide range `group` bins side by side (a wide range was too many
   // bins to shape): it stands at their mean height, and painting it paints all of them.
   const { from, levels: binCells } = shaped;
   const binCount = binCells.length;

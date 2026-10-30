@@ -10,7 +10,7 @@ export type PositionMark = { id: string; low: number; high: number; inRange: boo
 export type OrderMark = { id: string; price: number; side: 'buy' | 'sell'; amount: string | null };
 
 /**
- * A colour of its own for each position in range, in the order they are listed (owner, 2026-10-23), none of them the
+ * A colour of its own for each position in range, in the order they are listed, none of them the
  * green of the range being chosen, the red of a position out of range, or the colours of the orders. Written out
  * whole, so the classes are found when the styles are built.
  */
@@ -22,14 +22,14 @@ const TONES = [
   { band: 'border-mark-5/70 bg-mark-5/8', text: 'text-mark-5' },
   { band: 'border-mark-6/70 bg-mark-6/8', text: 'text-mark-6' },
 ] as const;
-/** A position out of range is drawn in red whatever its turn, so it is the one that is seen (owner, 2026-10-23). */
+/** A position out of range is drawn in red whatever its turn, so it is the one that is seen. */
 const OUT = { band: 'border-neg/80 bg-neg/12', text: 'text-neg' } as const;
 
 /** The least room kept between a mark and the pane's top and bottom when its price is off screen. */
 const EDGE = 10;
 
 /**
- * The user's open positions and limit orders over the candles (owner, 2026-10-23): part of the page, not drawings of
+ * The user's open positions and limit orders over the candles: part of the page, not drawings of
  * the chart, so they cannot be selected, moved or deleted with the user's own drawings. A position is a band over its
  * range in a colour of its own, or in red while it is out of range, named at its top left; an order is a dashed line
  * in sky blue (buy) or amber (sell) at the price it fills at, with a label
@@ -75,7 +75,7 @@ export function ChartMarks({
             className={cn('absolute inset-x-0 top-(--top) h-(--height) border-y border-dashed', tone.band)}
             style={{ '--top': `${top}px`, '--height': `${Math.max(1, bottom - top)}px` } as CSSProperties}
           >
-            {/* On a phone the chart is narrow: the label is the position's number alone (owner, 2026-10-24). */}
+            {/* On a phone the chart is narrow: the label is the position's number alone. */}
             <span className={cn('absolute top-1 left-2 font-medium text-caps', tone.text)}>
               <span className="md:hidden">P{index + 1}</span>
               <span className="max-md:hidden">

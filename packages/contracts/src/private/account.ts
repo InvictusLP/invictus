@@ -1,5 +1,5 @@
 // The account: an INVICTUS session made from a verified Privy token (owner, O-1: own revocable sessions, FR-083),
-// the signed-in account, its consents, its devices and the step-up an action that moves funds out needs (ADR-0165).
+// the signed-in account, its consents, its devices and the step-up an action that moves funds out needs.
 import { z } from 'zod';
 import { family, nextCursor, publicId, unixSeconds, walletRef, webUrl } from '../common.ts';
 

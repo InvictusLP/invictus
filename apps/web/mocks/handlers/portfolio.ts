@@ -383,8 +383,8 @@ const rowOf = (
 });
 
 /**
- * How many points of price come before the one a position was opened at: the market a replay shows first (owner,
- * 2026-10-15). The position shares the rest of the 96 points of a replay out over its days.
+ * How many points of price come before the one a position was opened at: the market a replay shows first. The position
+ * shares the rest of the 96 points of a replay out over its days.
  */
 const LEAD = 24;
 const MOST_POINTS = 96;

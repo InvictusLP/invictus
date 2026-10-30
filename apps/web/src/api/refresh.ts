@@ -1,4 +1,4 @@
-// The refresh strategy of the web app, in one place (owner, 2026-10-15): every query that is read again on its own
+// The refresh strategy of the web app, in one place: every query that is read again on its own
 // takes one of these lanes instead of a timer of its own, so the same data is never polled twice at two paces. A lane
 // is a priority, not a promise of latency: the backend owns the global priority, the ranking and the budget, and once
 // the live channel carries a kind of data, its lane stops polling and only resyncs. The targets of publication after

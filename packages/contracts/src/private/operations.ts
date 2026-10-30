@@ -51,7 +51,7 @@ export const OPERATION_KINDS = [
 
 /**
  * `review` until confirmed; `expired` and `abandoned` end a review that was never signed. After signing, the status
- * follows the chain's signals only (ADR-0113): `confirmed` returns to `pending` on a reorg.
+ * follows the chain's signals only: `confirmed` returns to `pending` on a reorg.
  */
 export const OPERATION_STATUSES = [
   'review',
@@ -409,7 +409,7 @@ export const operationReviewSchema = /* @__PURE__ */ z
     signer: z
       .enum(['embedded', 'linked'])
       .meta({ description: "Who signs: an embedded wallet through Privy, or the user's linked wallet." }),
-    /** False for linked EVM wallets and on Arc and HyperEVM, where no private route exists (ADR-0179). */
+    /** False for linked EVM wallets and on Arc and HyperEVM, where no private route exists. */
     private: z
       .boolean()
       .meta({ description: 'False for linked EVM wallets and on Arc and HyperEVM, where no private route exists.' }),
@@ -476,7 +476,7 @@ export const operationReviewSchema = /* @__PURE__ */ z
       .array(tokenAmountSchema)
       .max(4)
       .meta({ description: "The least each token may come to; a mint's amounts come from the swap's minimum." }),
-    /** Exact approvals only (ADR-0112). */
+    /** Exact approvals only. */
     approvals: z
       .array(z.object({ token: tokenRefSchema, spender: z.string().max(64), units, via: z.enum(APPROVAL_VIAS) }))
       .max(8)
@@ -493,7 +493,7 @@ export const operationReviewSchema = /* @__PURE__ */ z
       tipUsd: usd.meta({ description: 'The Solana tip, sized by trade.' }),
       discountUsd: usd,
     }),
-    /** Non-empty: confirm answers 422 `blocked`, and no setting lifts it (ADR-0110). */
+    /** Non-empty: confirm answers 422 `blocked`, and no setting lifts it. */
     blocks: z
       .array(z.object({ code: z.string().max(64), reason: z.string().max(200) }))
       .max(8)
@@ -527,7 +527,7 @@ const limitOrderOperationSchema = /* @__PURE__ */ z.object({
   awaiting: z.object({ index }).nullable().meta({ description: 'The next step whose signed bytes are missing.' }),
   /** The latest attempt of the last step started (GAP-038). */
   txHash: z.string().max(128).nullable().meta({ description: 'The latest attempt of the last step started.' }),
-  /** Display depth only; null on chains without a confirmed signal (ADR-0113). */
+  /** Display depth only; null on chains without a confirmed signal. */
   confirmations: z
     .number()
     .int()
@@ -780,7 +780,7 @@ export const transactionPathSchema = /* @__PURE__ */ z.object({
   index: z.coerce.number().int().pipe(index).meta({ description: "The step's place in the operation, from 0." }),
 });
 
-/** 409 `review_superseded`: the fresh build left the confirmed bounds; here is the new review (ADR-0111). */
+/** 409 `review_superseded`: the fresh build left the confirmed bounds; here is the new review. */
 export const reviewSupersededProblemSchema = /* @__PURE__ */ problemSchema
   .extend({
     code: z.literal('review_superseded'),

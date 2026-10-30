@@ -29,7 +29,7 @@ const view = { staleTime: FRESH_MS, placeholderData: keepPreviousData, retry } a
 
 /**
  * `enabled` is false for a view that is not on screen: only the view shown is asked for. Every view follows the
- * chains of the top bar's selector (owner, 2026-10-15): the API adds up only the positions on those chains, and no
+ * chains of the top bar's selector: the API adds up only the positions on those chains, and no
  * choice is every chain.
  */
 export const usePortfolioSummary = (period: Period, enabled = true) => {

@@ -3,7 +3,7 @@ import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
 // Traders who publish a track record, their published wallets, stats and daily equity for the copy-trading
-// leaderboard, and follows (ADR-0176). Separate from the points leaderboard of reward.
+// leaderboard, and follows. Separate from the points leaderboard of reward.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,

@@ -44,7 +44,7 @@ type ActionField =
       options: readonly { value: string; label: string; aside?: string }[];
     }
   /**
-   * A token the wallet holds (owner, 2026-10-22: the quick actions), picked from a menu that shows each with its
+   * A token the wallet holds (the quick actions), picked from a menu that shows each with its
    * logo, its chain, what can be spent and its worth, instead of a long list of radios.
    */
   | {
