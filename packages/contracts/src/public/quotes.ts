@@ -9,7 +9,7 @@ export const ZAP_STRATEGIES = ['spot', 'curve', 'bid-ask', 'custom'] as const;
 /** What a deposit is paid with: the two tokens, or all of it from the chain's native or stable coin. */
 export const DEPOSIT_FUNDS = ['tokens', 'native', 'stable'] as const;
 export const ZAP_LIMIT_USD = { min: 1, max: 1_000_000 } as const;
-/** Bins a bin pool deposit spans before it is warned of (Meteora DLMM program constants, 2026-10-24). */
+/** Bins a bin pool deposit spans before it is warned of (Meteora DLMM program constants). */
 export const BIN_WARNING = { caution: 70, danger: 434, most: 1400 } as const;
 /** The swap sources asked at once, the best taken. */
 export const SWAP_SOURCES = ['jupiter', 'kyberswap', 'uniswap', '0x', 'lifi', 'velora', 'relay'] as const;

@@ -223,7 +223,7 @@ export const SHAPE_ROWS = 8;
 
 /**
  * The share of a bin pool deposit one bin takes under a strategy, before it is scaled, as the liquidity book pools
- * spread it (Meteora DLMM, PancakeSwap Infinity bins; `INFERRED` from their interfaces until WP-15 reads their SDKs):
+ * spread it (Meteora DLMM, PancakeSwap Infinity bins; `INFERRED` from their interfaces until their SDKs are read):
  * Spot the same in every bin, Curve most at the price and less towards the ends, Bid-ask least at the price and most
  * at the ends. `distance` is how far the bin is from the price, from 0 at it to 1 at the farther end of its side.
  */

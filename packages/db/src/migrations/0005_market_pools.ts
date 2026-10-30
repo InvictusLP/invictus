@@ -71,7 +71,7 @@ CREATE TABLE market.pools (                                     -- indexer, from
   hook_id         bigint,
   params          types.doc NOT NULL DEFAULT '{}',            -- per variant: stable curve, fee split, fee scheduler
   created_block   bigint,
-  created_on_chain_at timestamptz,                            -- pool age (FR-002)
+  created_on_chain_at timestamptz,                            -- pool age
   trading_starts_at    timestamptz,                           -- activation by time; NULL when open from creation
   trading_starts_block bigint,                                -- activation by block or slot
   status          text NOT NULL DEFAULT 'discovered'
@@ -101,7 +101,7 @@ CREATE TABLE market.pools (                                     -- indexer, from
 );
 CREATE INDEX ON market.pools (hook_id);
 CREATE INDEX ON market.pools (pair_id);
-CREATE INDEX ON market.pools (token0_id);                      -- the token page (FR-010)
+CREATE INDEX ON market.pools (token0_id);                      -- the token page
 CREATE INDEX ON market.pools (token1_id);
 CREATE INDEX ON market.pools (pool_ref);                        -- a pool's address or id on any chain
 CREATE INDEX ON market.pools USING gin (pool_ref_hex gin_trgm_ops);
@@ -133,7 +133,7 @@ CREATE TRIGGER guard_pair_members BEFORE UPDATE OF token_a_id, token_b_id ON mar
   FOR EACH ROW WHEN (OLD.token_a_id IS DISTINCT FROM NEW.token_a_id OR OLD.token_b_id IS DISTINCT FROM NEW.token_b_id)
   EXECUTE FUNCTION market.guard_pair_members();
 
-CREATE TABLE market.incentives (                                -- indexer, worker (FR-055): gauges, farms, rewards
+CREATE TABLE market.incentives (                                -- indexer, worker; gauges, farms, rewards
   incentive_id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   pool_id         bigint NOT NULL REFERENCES market.pools,
   kind            text NOT NULL CHECK (kind IN ('gauge', 'farm', 'reward_slot')),
@@ -162,7 +162,7 @@ CREATE TABLE market.pool_state (                                -- indexer; late
   revision      bigint NOT NULL DEFAULT 0
 ) WITH (fillfactor = 50);
 
-CREATE TABLE market.pool_depth (                                -- indexer; latest distribution (FR-023)
+CREATE TABLE market.pool_depth (                                -- indexer; latest distribution
   pool_id      bigint PRIMARY KEY REFERENCES market.pools,
   grid         text NOT NULL CHECK (grid IN ('ticks', 'bins')),
   active_id    integer,                                       -- the active bin id or tick
@@ -171,7 +171,7 @@ CREATE TABLE market.pool_depth (                                -- indexer; late
   revision     bigint NOT NULL DEFAULT 0
 );
 
-CREATE TABLE market.pool_risks (                                -- worker; pool-level checks (GAP-095)
+CREATE TABLE market.pool_risks (                                -- worker; pool-level checks
   pool_id              bigint PRIMARY KEY REFERENCES market.pools,
   source               text NOT NULL,
   locked_liquidity_pct numeric CHECK (locked_liquidity_pct BETWEEN 0 AND 100),
@@ -214,7 +214,7 @@ CREATE INDEX ON market.pool_cards (chain_no, pool_created_at DESC, pool_id);
 CREATE INDEX ON market.pool_cards (base_token_id, tvl_usd DESC NULLS LAST);  -- a token's pools by liquidity
 CREATE INDEX ON market.pool_cards USING gin (tags);
 
-CREATE TABLE market.pool_windows (                              -- worker; one row per pool and window (FR-001-FR-004)
+CREATE TABLE market.pool_windows (                              -- worker; one row per pool and window
   pool_id          bigint REFERENCES market.pools,
   timeframe        text CHECK (timeframe IN ('5m', '15m', '30m', '1h', '4h', '1d')),
   chain_no         smallint NOT NULL,                         -- copied for filtering without a join
@@ -232,9 +232,9 @@ CREATE TABLE market.pool_windows (                              -- worker; one r
   net_flow_usd     numeric,
   traders_low      integer,                                   -- distinct traders are a range
   traders_high     integer,
-  volatility_pct   numeric,                                   -- spread of the price over the window (FR-026)
+  volatility_pct   numeric,                                   -- spread of the price over the window
   active_tvl_usd   numeric,                                   -- liquidity within 2% of the price
-  trending_score   numeric,                                   -- the Trending tab's order (FR-002)
+  trending_score   numeric,                                   -- the Trending tab's order
   trend            numeric[] CHECK (array_length(trend, 1) = 24),
   gaps             types.doc NOT NULL DEFAULT '{}',
   sources          types.doc NOT NULL DEFAULT '{}',
@@ -251,7 +251,7 @@ CREATE INDEX ON market.pool_windows (timeframe, chain_no, price_change_pct DESC 
 CREATE INDEX ON market.pool_windows (timeframe, chain_no, trending_score DESC NULLS LAST, pool_id);
 
 CREATE TABLE market.directory_counts (                          -- worker; totals and facets, never counted per request
-  chain_no   smallint REFERENCES network.chains,                -- NULL for all chains (FR-004)
+  chain_no   smallint REFERENCES network.chains,                -- NULL for all chains
   tab        text NOT NULL CHECK (tab IN ('all', 'top', 'trending', 'new')),
   total      integer NOT NULL CHECK (total >= 0),
   facets     types.doc NOT NULL,                              -- per protocol, variant, launchpad, tag, hooked

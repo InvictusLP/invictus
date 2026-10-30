@@ -27,7 +27,7 @@ CREATE TABLE network.chains (                                   -- migrate
 );
 COMMENT ON COLUMN network.chains.confirmations IS 'display depth only; nothing waits on it';
 
-CREATE TABLE network.explorers (                                -- console; several per chain (FR-123)
+CREATE TABLE network.explorers (                                -- console; several per chain
   chain_no    smallint REFERENCES network.chains,
   name        text,
   rank        smallint NOT NULL,
@@ -53,7 +53,7 @@ CREATE TABLE network.heads (                                    -- indexer, work
   finalized_block bigint,
   latest_time     timestamptz,
   gas_price       types.uint256,                              -- base fee plus tip; lamports per CU on Solana
-  swap_gas_usd    numeric,                                    -- an ordinary swap, for the status panel (FR-122)
+  swap_gas_usd    numeric,                                    -- an ordinary swap, for the status panel
   updated_at      timestamptz NOT NULL DEFAULT now(),
   CHECK (finalized_block <= safe_block AND safe_block <= latest_block)
 ) WITH (fillfactor = 50);
@@ -94,7 +94,7 @@ CREATE TABLE network.day_blocks (                               -- worker; the b
   PRIMARY KEY (chain_no, day)
 );
 
-CREATE TABLE network.event_conflicts (                          -- indexer; append-only (NFR-015)
+CREATE TABLE network.event_conflicts (                          -- indexer; append-only
   conflict_id  bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   chain_no     smallint NOT NULL REFERENCES network.chains,
   source       text NOT NULL,
@@ -105,7 +105,7 @@ CREATE TABLE network.event_conflicts (                          -- indexer; appe
   detected_at  timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE network.rpc_usage (                                -- every process; hourly counts (NFR-070)
+CREATE TABLE network.rpc_usage (                                -- every process; hourly counts
   bucket         timestamptz NOT NULL CHECK (bucket = date_trunc('hour', bucket, 'UTC')),
   chain_no       smallint REFERENCES network.chains,
   provider       text NOT NULL,

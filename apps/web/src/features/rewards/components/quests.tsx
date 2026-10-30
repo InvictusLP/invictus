@@ -11,7 +11,7 @@ import { Card, PointsMark, Row } from './card';
 const leftText = (quest: RewardQuest, left: string) =>
   `${quest.unit === 'usd' ? (formatUsdExact(left) ?? left) : (formatCount(left) ?? left)} to go`;
 
-/** The quests of the account (D58), as rows of the card: the goal, what is left, and the bonus in a pill. */
+/** The quests of the account, as rows of the card: the goal, what is left, and the bonus in a pill. */
 export function Quests({ data }: { data: Rewards }) {
   const open = data.quests.filter((quest) => questLeft(quest) !== null);
   const done = data.quests.filter((quest) => questLeft(quest) === null);

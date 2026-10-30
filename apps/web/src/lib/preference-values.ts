@@ -17,7 +17,7 @@ export const DEADLINE_SECONDS = ['30', '60', '120', '300'] as const;
 export const EXIT_ASSETS = ['auto', 'native', 'stable'] as const;
 export const MAX_GAS_USD = ['1', '5', '20', 'off'] as const;
 export const PRICE_IMPACT_PERCENTS = ['1', '3', '5'] as const;
-/** The ready maximum swap losses (FR-092; DRAFT, 0.5% until WP-26 sets the value). */
+/** The ready maximum swap losses (DRAFT, 0.5% until the value is set). */
 export const SWAP_LOSS_PERCENTS = ['0.1', '0.5', '1'] as const;
 /**
  * The colour themes, by neutral names. `crimson` is the terminal as DESIGN.md describes it; the others are palettes
@@ -66,11 +66,11 @@ export type Preferences = {
   hiddenPoolColumns: string[];
   /** The most a price may move against a deposit, a zap or a withdrawal before it is refused, in percent, or `auto` by the token. */
   slippagePercent: string;
-  /** The same for a swap (FR-092: its own slippage), in percent, or `auto` by the token's category. */
+  /** The same for a swap (its own slippage), in percent, or `auto` by the token's category. */
   swapSlippagePercent: string;
   /** The most a swap may pay below the best route when that route fails and the next ones are tried. */
   maxSwapLossPercent: string;
-  /** Whether a deposit is called off when the pool's price leaves the tick it was quoted at before it lands (FR-092). */
+  /** Whether a deposit is called off when the pool's price leaves the tick it was quoted at before it lands. */
   abortOnTickDrift: boolean;
   /** The most a trade may move the price before it is refused, in percent. */
   priceImpactPercent: string;
