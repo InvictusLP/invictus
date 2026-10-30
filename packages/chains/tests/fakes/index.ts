@@ -1,4 +1,4 @@
-import type { Fetch } from '../transport/endpoint.ts';
+import type { Fetch } from '../../src/transport/endpoint.ts';
 
 export type FakeAnswer = {
   readonly status?: number;

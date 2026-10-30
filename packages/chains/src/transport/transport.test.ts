@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { createFakeFetch, createManualClock, result, rpcError } from '../../tests/index.ts';
 import { ChainError } from '../errors.ts';
 import { ethereum } from '../registry/ethereum.ts';
-import { createFakeFetch, createManualClock, result, rpcError } from '../testing/index.ts';
 import type { EndpointConfig } from './endpoint.ts';
 import { createTransport } from './index.ts';
 import { defaultTransportSettings } from './settings.ts';
