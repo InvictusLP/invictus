@@ -3,8 +3,8 @@ import { Kysely, PostgresDialect } from 'kysely';
 import { NO_MIGRATIONS } from 'kysely/migration';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
-import { createMigrator } from '../src/index.ts';
-import { migrations } from '../src/migrations/index.ts';
+import { createMigrator } from '../../src/index.ts';
+import { migrations } from '../../src/migrations/index.ts';
 
 const url = inject('databaseUrl');
 

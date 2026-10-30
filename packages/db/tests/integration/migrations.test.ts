@@ -2,9 +2,9 @@ import { Kysely, PostgresDialect } from 'kysely';
 import { NO_MIGRATIONS } from 'kysely/migration';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { createMigrator } from '../src/index.ts';
-import { SCHEMAS } from '../src/migrations/0001_foundation.ts';
-import { migrations } from '../src/migrations/index.ts';
+import { createMigrator } from '../../src/index.ts';
+import { SCHEMAS } from '../../src/migrations/0001_foundation.ts';
+import { migrations } from '../../src/migrations/index.ts';
 
 // Runs against a real Postgres 18 with TimescaleDB whose roles come from bootstrap/roles.sql (compose.yaml).
 const url = inject('databaseUrl');

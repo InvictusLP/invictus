@@ -11,7 +11,7 @@ are the data model.
 | `bootstrap/roles.sql` | Cluster roles and their timeouts, run once by a superuser (compose runs it at init) |
 | `src/migrations/` | One migration per schema group, in dependency order; `index.ts` lists them |
 | `src/migrate.ts` | The migrator entry |
-| `tests/` | Integration tests against a real database; `global-setup.ts` starts it from compose.yaml's image and `roles.sql` |
+| `tests/integration/` | Integration tests against a real database; `global-setup.ts` starts it from compose.yaml's image and `roles.sql` |
 | `../../compose.yaml` | Local Postgres on `127.0.0.1:5442`, the image pinned by digest |
 
 ## Commands

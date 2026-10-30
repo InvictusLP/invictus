@@ -111,8 +111,9 @@ Turborepo follows its installed version: read `node_modules/turbo/docs` before c
 
 1. Find the owner of the concept and read its code, exports and tests; reuse or extend it before adding anything.
 2. Write the test of the behaviour first where it is practical: a unit test beside its source (`pair.ts`,
-   `pair.test.ts`), an integration test in its package's `tests/`. Fixtures and fakes live in `tests/` too; helpers
-   shared across packages are exported as the `./tests` subpath. Deterministic tests never call a live provider.
+   `pair.test.ts`), an integration test in its package's `tests/integration/`. Fixtures and fakes live in
+   `tests/fixtures/` and `tests/fakes/`, end-to-end tests of an app in `tests/e2e/`, and helpers shared across packages
+   are exported from `tests/index.ts` as the `./tests` subpath. Deterministic tests never call a live provider.
 3. Make the smallest change that meets the task; no speculative abstraction, wrapper or option.
 4. Done when all of these pass, with their output in the pull request:
 

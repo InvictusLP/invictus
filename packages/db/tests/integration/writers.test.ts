@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { createMigrator } from '../src/index.ts';
+import { createMigrator } from '../../src/index.ts';
 
 // Each table has one writing process, and the grants say so. This file holds the table of writers and checks it
 // against the catalog; a new table in these schemas fails here until its writer is named.

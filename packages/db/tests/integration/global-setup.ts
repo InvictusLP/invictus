@@ -9,8 +9,8 @@ declare module 'vitest' {
   }
 }
 
-const COMPOSE = new URL('../../../compose.yaml', import.meta.url);
-const ROLES = fileURLToPath(new URL('../bootstrap/roles.sql', import.meta.url));
+const COMPOSE = new URL('../../../../compose.yaml', import.meta.url);
+const ROLES = fileURLToPath(new URL('../../bootstrap/roles.sql', import.meta.url));
 const SHARED_MEMORY = 256 * 1024 * 1024;
 
 // The image is the one the `postgres` service of compose.yaml runs, read from that file so the tests and the local
