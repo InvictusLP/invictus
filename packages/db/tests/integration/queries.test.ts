@@ -11,7 +11,7 @@ import {
   quarantineEvents,
   upsertPoolStates,
   upsertPrices,
-} from '../src/index.ts';
+} from '../../src/index.ts';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) console.warn('Skipping database integration tests: TEST_DATABASE_URL is unset');
@@ -78,7 +78,7 @@ describe.skipIf(!url)('queries', () => {
   });
 
   it('has schema.ts types that match the catalog', async () => {
-    const source = readFileSync(new URL('../src/schema.ts', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('../../src/schema.ts', import.meta.url), 'utf8');
     const interfaces = new Map<string, string>(
       [...source.matchAll(/export interface (\w+) \{([^}]*)\}/g)].map((m) => [m[1] as string, m[2] as string]),
     );
