@@ -16,7 +16,7 @@ export interface LeaseKey {
 const expiry = (ttlMs: number) => {
   if (!Number.isFinite(ttlMs) || ttlMs <= 0)
     throw new RangeError(`lease ttl must be a positive number of ms, got ${ttlMs}`);
-  return sql<Date>`now() + make_interval(secs => ${ttlMs / 1000})`;
+  return sql<Date>`clock_timestamp() + make_interval(secs => ${ttlMs / 1000})`;
 };
 
 /** Takes the lease when it is free or lapsed; false when another holder's has not expired. */
@@ -28,7 +28,7 @@ export const acquireLease = async (db: Kysely<DB>, lease: LeaseKey, ttlMs: numbe
       oc
         .columns(['kind', 'scope'])
         .doUpdateSet((eb) => ({ holder: eb.ref('excluded.holder'), expires_at: eb.ref('excluded.expires_at') }))
-        .where(sql<boolean>`system.indexer_lease.expires_at < now()`),
+        .where(sql<boolean>`system.indexer_lease.expires_at < clock_timestamp()`),
     )
     .returning('holder')
     .executeTakeFirst();
@@ -43,7 +43,7 @@ export const renewLease = async (db: Kysely<DB>, lease: LeaseKey, ttlMs: number)
     .where('kind', '=', lease.kind)
     .where('scope', '=', lease.scope)
     .where('holder', '=', lease.holder)
-    .where('expires_at', '>', sql<Date>`now()`)
+    .where('expires_at', '>', sql<Date>`clock_timestamp()`)
     .executeTakeFirst();
   return renewed.numUpdatedRows === 1n;
 };
@@ -52,7 +52,7 @@ export const renewLease = async (db: Kysely<DB>, lease: LeaseKey, ttlMs: number)
 export const releaseLease = async (db: Kysely<DB>, lease: LeaseKey): Promise<void> => {
   await db
     .updateTable('system.indexer_lease')
-    .set({ expires_at: sql<Date>`now()` })
+    .set({ expires_at: sql<Date>`clock_timestamp()` })
     .where('kind', '=', lease.kind)
     .where('scope', '=', lease.scope)
     .where('holder', '=', lease.holder)
