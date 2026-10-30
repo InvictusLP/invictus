@@ -3,7 +3,9 @@ import type { DB, IndexerLease } from '../../schema.ts';
 
 // Write path: a process owns a chain's tail or a loop while it holds the (kind, scope) row, instead of a session
 // advisory lock that PgBouncer's transaction mode would not keep. All three address one row by the primary key. The
-// database role sees only its own kinds (row-level security), so a worker cannot take 'indexer'.
+// database role sees only its own kinds (row-level security), so a worker cannot take
+// 'indexer'. A holder names one process run (a random suffix per start), so a late renew or release from an earlier run
+// never touches a later holder's lease.
 
 export interface LeaseKey {
   kind: IndexerLease['kind'];
