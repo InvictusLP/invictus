@@ -4,6 +4,7 @@ import {
   type AbiParameter,
   decodeEventLog,
   encodeAbiParameters,
+  encodeEventTopics,
   type Hex,
   toEventSelector,
 } from 'viem';
@@ -38,8 +39,8 @@ const isUnindexed = (input: AbiParameter): boolean => !('indexed' in input && in
 
 /**
  * A strict decoder for the events of one ABI. A log decodes completely or not at all: an unknown topic0, a malformed
- * log, a topic count or data that does not fit the event, or data that is not the canonical encoding of what it
- * decodes to gives a `DecodeError` with its reason. Nothing is guessed and nothing throws on chain data.
+ * log, a topic count or data that does not fit the event, or topics or data that are not the canonical encoding of
+ * what they decode to gives a `DecodeError` with its reason. Nothing is guessed and nothing throws on chain data.
  */
 export function createEvmDecoder(abi: Abi): (log: { topics: readonly string[]; data: string }) => DecodeResult {
   const events = new Map<string, AbiEvent>();
@@ -70,6 +71,12 @@ export function createEvmDecoder(abi: Abi): (log: { topics: readonly string[]; d
         unindexed.map((input) => args[input.name as string]),
       );
       if (canonical !== data.toLowerCase()) return failure('malformed-data', `Data of ${event.name} is not canonical`);
+      const indexed = Object.fromEntries(
+        event.inputs.filter((input) => !isUnindexed(input)).map((input) => [input.name, args[input.name as string]]),
+      );
+      const canonicalTopics = encodeEventTopics({ abi: [event], eventName: event.name, args: indexed });
+      if (canonicalTopics.join() !== topics.join().toLowerCase())
+        return failure('malformed-data', `Topics of ${event.name} are not canonical`);
       return { ok: true, eventName: event.name, args };
     } catch {
       return failure('malformed-data', `Topics or data do not fit ${event.name}`);

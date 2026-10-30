@@ -76,6 +76,15 @@ describe('strictness', () => {
     expect(decode({ ...swap.log, data: dirty })).toMatchObject({ ok: false, error: { reason: 'malformed-data' } });
   });
 
+  it('refuses an indexed topic with bits set above its type', () => {
+    const [topic0, sender, recipient] = swap.log.topics as [string, string, string];
+    const dirty = `0x01${sender.slice(4)}`;
+    expect(decode({ ...swap.log, topics: [topic0, dirty, recipient] })).toMatchObject({
+      ok: false,
+      error: { reason: 'malformed-data' },
+    });
+  });
+
   it('never returns a partial object or throws, for any bytes', () => {
     fc.assert(
       fc.property(fc.uint8Array({ maxLength: 200 }), fc.integer({ min: 0, max: 4 }), (bytes, topicCount) => {
