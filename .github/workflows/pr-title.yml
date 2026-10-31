@@ -2,7 +2,7 @@
 name: pr-title
 on:
   pull_request:
-    types: [opened, edited, reopened]
+    types: [opened, edited, reopened, synchronize]
 
 concurrency:
   group: pr-title-${{ github.ref }}
@@ -13,8 +13,6 @@ permissions:
 
 jobs:
   pr-title:
-    # An edit that left the title alone needs no new run.
-    if: github.event.action != 'edited' || github.event.changes.title
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -27,4 +25,6 @@ jobs:
       - name: Commitlint on the title
         env:
           TITLE: ${{ github.event.pull_request.title }}
+          # A title is checked even where it looks like a version or a merge; see commitlint.config.mjs.
+          COMMITLINT_TITLE: 'true'
         run: printf '%s\n' "$TITLE" | pnpm exec commitlint
