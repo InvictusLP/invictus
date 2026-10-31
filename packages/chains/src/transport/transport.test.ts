@@ -152,6 +152,20 @@ describe('transport', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('says which endpoint failed and how when none can serve', async () => {
+    const { head } = setup([primary, secondary, free], (c) =>
+      c.url === URL_A
+        ? { status: 429, headers: { 'retry-after': '5' } }
+        : c.url === URL_B
+          ? { status: 500 }
+          : rpcError(-32701, 'specify an address'),
+    );
+    const error = await head().catch((e: ChainError) => e);
+    expect(error).toMatchObject({ kind: 'unavailable' });
+    expect((error as Error).message).toContain('a-primary: rate, b-secondary: provider, c-free: provider');
+    expect(urlsIn((error as Error).message)).toEqual([]);
+  });
+
   it('stops reading an answer at the size cap and says so', async () => {
     const settings = { ...defaultTransportSettings, maxResponseBytes: 1024 };
     const big = result('x'.repeat(5000));
@@ -166,6 +180,14 @@ describe('transport', () => {
     await expect(
       transport.call({ channel: 'live', methodClass: 'state', method: 'eth_call', params: [] }),
     ).rejects.toMatchObject({ kind: 'request' });
+  });
+
+  it('names a missing method class apart from missing endpoints', async () => {
+    const onlyHead: EndpointConfig = { ...primary, classes: ['head'] };
+    const { transport } = setup([onlyHead], () => result('0x1'));
+    await expect(
+      transport.call({ channel: 'live', methodClass: 'logs', method: 'eth_getLogs', params: [] }),
+    ).rejects.toThrow('no endpoint on this channel serves logs');
   });
 
   it('keeps backfill off the free tier', async () => {
