@@ -694,6 +694,7 @@
    actions in one line from `xl`; from `lg` the liquidity under the pool; on a phone and a tablet the pool and its status, the liquidity under them, the position and the
    fees side by side, and the actions last. */
 @utility position-columns {
+  /* biome-ignore lint/correctness/noInvalidGridAreas: every row has the same cell count; Biome 2.6.2 misreads rows of unequal text length. */
   grid-template-areas: "pool status" "range range" "age shape" "position fees" "actions actions";
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   row-gap: 14px;
@@ -726,6 +727,7 @@
      at 1024px the names, the ends of the range and the fees were cut, and at 700px even this left them too little
      room, so a tablet keeps the layout of a phone. */
   @media (width >= 1024px) {
+    /* biome-ignore lint/correctness/noInvalidGridAreas: every row has the same cell count; Biome 2.6.2 misreads rows of unequal text length. */
     grid-template-areas: "pool status age position fees actions" "range range shape position fees actions";
     grid-template-columns: minmax(0, 1.2fr) 112px 80px minmax(0, 1fr) minmax(0, 1fr) 168px;
     /* Room for the mark of how far the price is outside the range, which stands over the bar. */
@@ -1047,6 +1049,7 @@
 @media (width >= 560px) and (height <= 500px) {
   [data-mobile-workstation] {
     display: grid;
+    /* biome-ignore lint/correctness/noInvalidGridAreas: every row has the same cell count; Biome 2.6.2 misreads rows of unequal text length. */
     grid-template-areas: "identity actions" "panels panels";
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr);
