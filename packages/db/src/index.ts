@@ -5,3 +5,18 @@ import { migrations } from './migrations/index.ts';
 /** A migrator over the static list of migrations, so nothing is read from disk at run time. */
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
   new Migrator({ db, provider: { getMigrations: async () => migrations } });
+export { upsertPrices } from './queries/asset/prices.ts';
+export { upsertCandles } from './queries/market/candles.ts';
+export { upsertPoolStates } from './queries/market/pool-state.ts';
+export { insertSwaps, type SwapRow } from './queries/market/swaps.ts';
+export {
+  CasError,
+  type CheckpointKey,
+  getCheckpoint,
+  moveCheckpoint,
+  startCheckpoint,
+} from './queries/network/checkpoints.ts';
+export { quarantineEvents } from './queries/network/quarantine.ts';
+export { insertOutbox } from './queries/system/outbox.ts';
+export { markProcessed } from './queries/system/processed.ts';
+export type { DB } from './schema.ts';
