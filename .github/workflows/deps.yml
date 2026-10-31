@@ -1,0 +1,43 @@
+# Advisories, ignores and licences of the dependencies; the steps run when manifests or the lockfile change, and on main.
+name: deps
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+concurrency:
+  group: deps-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deps:
+    # A draft waits for ready_for_review; a job skipped by a condition reports success to a required check.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - name: Checkout with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Changes
+        id: changes
+        run: scripts/changes.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
+      - name: Setup
+        if: steps.changes.outputs.deps == 'true' || github.event_name == 'push'
+        uses: ./.github/actions/setup
+      - name: Ignored advisories within their review dates
+        if: steps.changes.outputs.deps == 'true' || github.event_name == 'push'
+        run: pnpm run check:audit-ignores
+      - name: Licences on the allowlist
+        if: steps.changes.outputs.deps == 'true' || github.event_name == 'push'
+        run: pnpm run check:licenses
+      - name: Advisories in shipped code
+        if: steps.changes.outputs.deps == 'true' || github.event_name == 'push'
+        run: pnpm audit --prod --audit-level high
