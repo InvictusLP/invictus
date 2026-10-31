@@ -1,5 +1,6 @@
 // The public API of the package and nothing more.
 
+export { createEvmDecoder, type DecodeError, type DecodeErrorReason, type DecodeResult } from './decode/evm.ts';
 export { singletonSwapFlow } from './families/singleton/deltas.ts';
 export { type HookPermissions, hookPermissions } from './families/singleton/hook-flags.ts';
 export { type PoolKey, poolKeyToId } from './families/singleton/pool-key.ts';
@@ -14,3 +15,4 @@ export {
   tickToSqrtPrice,
 } from './families/tick/sqrt-price.ts';
 export { type SwapFlow, swapFlow } from './families/tick/swap.ts';
+export * as uniswap from './uniswap/index.ts';
