@@ -3,8 +3,6 @@
 `@invictus/chains`: the RPC transport for every chain: endpoints and tiers, circuit breakers, routing and failover,
 head feeds, Multicall planning, broadcast and metering.
 
-Planned: this folder holds only its guidance until its first task adds `package.json` and code.
-
 ## Commands
 
 ```sh
@@ -19,7 +17,13 @@ pnpm --filter @invictus/chains test
   A breaker is kept per provider, chain and method class; a fatal answer disables an endpoint for 15 minutes.
 - Multicall plans respect each chain's size and gas caps, with `allowFailure`.
 - A broadcast sends the same bytes to every path, private where the chain has one.
+- Endpoints come from `registry/`: one optional URL per chain and tier in the environment fragment `chainsEnv`, parsed
+  by `@invictus/config`. An endpoint URL is a secret: it appears only in the fetch call, and its value goes in the
+  logger's `secrets` list.
+- Time and `fetch` are parameters; tests use `tests/fakes` (fake `fetch`, manual clock), never a live endpoint.
 - An error never carries an endpoint URL or key; endpoints are named by id. Nothing here reads `process.env`.
+- Live, backfill and send have separate budgets; backfill uses the paid tiers only. Calls never multiply: no per-swap
+  subscription, no `newHeads` on fast chains, no sub-second poll, and every cheap path keeps a fallback tier.
 
 ## Lessons learned
 
