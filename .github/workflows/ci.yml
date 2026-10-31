@@ -1,28 +1,28 @@
-# Checks of a change, each gated on what the change touches: secrets, lint, contract, dependencies and affected packages.
+# Checks of a pull request, each gated on what it touches: title, secrets, lint, contract, dependencies and affected
+# packages. main runs nothing on push: the required check runs on a branch up to date with main, so the squashed
+# commit is the tree it passed, and the weekly audit covers main's advisories.
 name: ci
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [main]
 
 concurrency:
-  # A push to main has its own group, so a later push never cancels the scan of an earlier one.
-  group: ci-${{ github.event_name == 'push' && github.run_id || github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   ci:
     # A draft waits for ready_for_review; a job skipped by a condition reports success to a required check.
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       # What changed since this commit decides the steps and the packages checked.
-      TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+      TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha }}
     steps:
       - name: Checkout with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,11 +33,21 @@ jobs:
         run: scripts/changes.sh "$TURBO_SCM_BASE" >> "$GITHUB_OUTPUT"
       - name: Secrets in the commits since the base
         run: scripts/gitleaks.sh git --redact --no-banner --log-opts="--diff-merges=first-parent $TURBO_SCM_BASE..HEAD"
-      # Without code to check, only markdownlint, a root devDependency, is needed.
+      # Without code to check, only root devDependencies (commitlint, markdownlint) are needed.
       - name: Setup
         uses: ./.github/actions/setup
         with:
           filter: ${{ steps.changes.outputs.code != 'true' && '.' || '' }}
+      # The title becomes the squashed commit's message; it is read now, so a re-run checks the current one. An edit of
+      # the title alone runs pr-title.
+      - name: Pull request title
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          COMMITLINT_TITLE: 'true'
+        run: |
+          title=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .title)
+          printf '%s\n' "$title" | pnpm exec commitlint
       - name: Markdown
         run: pnpm run lint:md
       - name: Format and lint
@@ -61,13 +71,13 @@ jobs:
           docker compose config -q
           COMPOSE_FILE=compose.yaml:compose.production.yaml docker compose config -q
       - name: Ignored advisories within their review dates
-        if: steps.changes.outputs.deps == 'true' || github.event_name == 'push'
+        if: steps.changes.outputs.deps == 'true'
         run: pnpm run check:audit-ignores
       - name: Licences on the allowlist
-        if: steps.changes.outputs.deps == 'true' || github.event_name == 'push'
+        if: steps.changes.outputs.deps == 'true'
         run: pnpm run check:licenses
       - name: Advisories in shipped code
-        if: steps.changes.outputs.deps == 'true' || github.event_name == 'push'
+        if: steps.changes.outputs.deps == 'true'
         run: pnpm audit --prod --audit-level high
       - name: Turbo cache
         if: steps.changes.outputs.code == 'true'

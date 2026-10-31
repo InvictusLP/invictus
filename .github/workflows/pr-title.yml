@@ -1,8 +1,9 @@
-# The pull request title passes commitlint, since the squash merge keeps it as the commit message.
+# An edited pull request checks its title again; ci checks it on every push. Every edit runs, so an edit of the body
+# alone never replaces a failed title check with a skipped one.
 name: pr-title
 on:
   pull_request:
-    types: [opened, edited, reopened, synchronize]
+    types: [edited]
 
 concurrency:
   group: pr-title-${{ github.ref }}
