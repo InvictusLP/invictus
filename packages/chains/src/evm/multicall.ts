@@ -71,6 +71,7 @@ export async function multicall(
   limits: MulticallLimits,
 ): Promise<MemberResult[]> {
   if (members.length === 0) return [];
+  if (limits.maxMembers < 1) throw new RangeError('maxMembers must be positive');
   if (members.length > limits.maxMembers) {
     const half = Math.ceil(members.length / 2);
     return [

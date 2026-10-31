@@ -1,5 +1,5 @@
 // Manual probe against one live, keyless endpoint; never run by `pnpm test`. Three calls in all.
-// Usage: RPC_<SLUG>_<TIER>=<url> pnpm --filter @invictus/chains probe [slug] [poolManager]   (slug defaults to robinhood)
+// Usage: RPC_<SLUG>_<TIER>=<url> pnpm --filter @invictus/chains probe [slug] [poolManager]   (slug defaults to base)
 // The URL comes from the operator's environment, not from untrusted input, so the plain global `fetch` is used.
 import {
   createHeaderRing,
@@ -14,7 +14,7 @@ import {
   readHead,
 } from '../src/index.ts';
 
-const slug = (process.argv[2] ?? 'robinhood').toUpperCase();
+const slug = (process.argv[2] ?? 'base').toUpperCase();
 const spec = evmChains.find((chain) => chain.slug === slug);
 if (!spec) throw new Error(`Unknown chain; known: ${evmChains.map((c) => c.slug.toLowerCase()).join(', ')}`);
 const endpoints = endpointsFromEnv(spec, process.env);

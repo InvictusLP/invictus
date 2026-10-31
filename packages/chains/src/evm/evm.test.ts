@@ -205,6 +205,11 @@ describe('multicall', () => {
     await expect(multicall(transport, 'live', members(2), limits)).rejects.toMatchObject({ kind: 'unavailable' });
   });
 
+  it('refuses a maxMembers below one rather than recursing', async () => {
+    const { transport } = setup(() => result('0x'));
+    await expect(multicall(transport, 'live', members(1), { ...limits, maxMembers: 0 })).rejects.toThrow(RangeError);
+  });
+
   it('splits a group larger than maxMembers', async () => {
     const { transport, calls } = setup((c) => {
       const [{ data }] = c.params as [{ data: `0x${string}` }];
