@@ -15,7 +15,8 @@ permissions:
 # A failed run is the report.
 jobs:
   audit:
-    runs-on: ubuntu-latest
+    # A repository variable moves the job to a self-hosted runner (its label) while hosted minutes run out.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - name: Checkout
