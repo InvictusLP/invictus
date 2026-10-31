@@ -64,16 +64,16 @@ const ratioOf = (top: Measured<string>, bottom: Measured<string>): Measured<stri
 /** A figure of the security feed as a measured value: unknown where the feed or the figure is missing. */
 const holdersOf = (
   security: PoolDetail['security'],
-  pick: (value: TokenSecurity) => number | string | null,
+  pick: (value: TokenSecurity) => { value: number | string } | null,
 ): Measured<string> => {
   if (security.status === 'disputed') return { status: 'unavailable', reason: 'The security sources disagree.' };
   if (!hasValue(security)) return security;
-  const value = pick(security.value);
-  if (value === null) return { status: 'unavailable', reason: 'GoPlus did not give this figure.' };
+  const figure = pick(security.value);
+  if (figure === null) return { status: 'unavailable', reason: 'GoPlus did not give this figure.' };
   const { observedAt } = security;
   return security.status === 'provisional'
-    ? { status: 'provisional', value: String(value), observedAt, source: security.source }
-    : { status: security.status, value: String(value), observedAt };
+    ? { status: 'provisional', value: String(figure.value), observedAt, source: security.source }
+    : { status: security.status, value: String(figure.value), observedAt };
 };
 
 /** A figure and, beside it, its change over the last day in green or red; a change that is missing is left out. */

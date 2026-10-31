@@ -281,10 +281,9 @@ describe('price impact', () => {
 
 describe('security card', () => {
   const value = {
-    source: 'goplus',
-    checks: [{ check: 'honeypot', risk: 'none' }],
-    buyTaxPercent: { status: 'exact', value: '1', observedAt: BUILD_EPOCH },
-    sellTaxPercent: { status: 'unavailable', reason: 'not-applicable' },
+    checks: [{ check: 'honeypot', risk: 'none', source: 'goplus' }],
+    buyTaxPercent: { source: 'goplus', value: { status: 'exact', value: '1', observedAt: BUILD_EPOCH } },
+    sellTaxPercent: { source: null, value: { status: 'unavailable', reason: 'not-applicable' } },
     holders: null,
     topHoldersPercent: null,
     lockedLiquidityPercent: null,
@@ -314,7 +313,11 @@ describe('security card', () => {
     expect(show({ status: 'unavailable', reason: 'Not supported' })).toContain('Not supported');
   });
   it('leaves out a tax the chain does not have, and never writes an unread one as nothing', () => {
-    const exact = (sellTaxPercent: (typeof value)['sellTaxPercent'] | { status: 'unavailable'; reason: 'unread' }) =>
+    const exact = (
+      sellTaxPercent:
+        | (typeof value)['sellTaxPercent']
+        | { source: null; value: { status: 'unavailable'; reason: 'unread' } },
+    ) =>
       show({
         status: 'exact',
         value: { ...value, checks: [...value.checks], sellTaxPercent },
@@ -324,6 +327,6 @@ describe('security card', () => {
     expect(html).toContain('Buy tax');
     expect(html).toContain('1%');
     expect(html).not.toContain('Sell tax');
-    expect(exact({ status: 'unavailable', reason: 'unread' })).toContain('Sell tax');
+    expect(exact({ source: null, value: { status: 'unavailable', reason: 'unread' } })).toContain('Sell tax');
   });
 });

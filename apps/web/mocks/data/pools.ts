@@ -395,6 +395,7 @@ export const snapshot = (pool: PoolDefinition, now: number, timeframe: PoolTimef
         method: pool.identity.chain.startsWith('solana:') ? 'spl-mint-supply' : 'erc20-total-supply',
         exclusions: pool.supplyReview,
       },
+      figures: {},
     },
   };
 };

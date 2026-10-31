@@ -100,7 +100,7 @@ import {
   searchResultSchema,
   tokenListQuerySchema,
   tokenListSchema,
-  tokenLookupSchema,
+  tokenPageSchema,
   tokenPathSchema,
 } from './public/market.ts';
 import {
@@ -159,7 +159,7 @@ export const components = {
   PoolFacets: poolFacetsSchema,
   SearchResult: searchResultSchema,
   TokenList: tokenListSchema,
-  TokenLookup: tokenLookupSchema,
+  TokenPage: tokenPageSchema,
   NetworkStatus: networkStatusSchema,
   Announcements: announcementsSchema,
   ExchangeRates: exchangeRatesSchema,
@@ -368,9 +368,9 @@ export const operations: readonly ContractOperation[] = [
     'Market',
     [
       'One token by its address.',
-      'Answers one token by its address: whether it is on the verified registry, its security read on the server, and its price. 404 when no token is at the address.',
+      'Answers one token by its address: whether it is on the verified registry, its security read on the server, its price, and what third parties declared about it (description, links, socials, tags, creators, launchpad), each with its source. 404 when no token is at the address.',
     ],
-    tokenLookupSchema,
+    tokenPageSchema,
     { request: { path: tokenPathSchema }, errors: { 404: p } },
   ),
   get(

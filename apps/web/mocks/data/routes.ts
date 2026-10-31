@@ -16,6 +16,7 @@ const OWN_FEE: Record<SwapSource, number> = {
   lifi: 0.25,
   velora: 0,
   relay: 0.145,
+  mobula: 0,
 };
 
 /** The sources asked on a chain, the usual winner first. */
