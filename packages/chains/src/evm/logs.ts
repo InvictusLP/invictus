@@ -1,6 +1,7 @@
 import { ChainError } from '../errors.ts';
 import type { CallRequest, Transport } from '../transport/index.ts';
 import type { HeaderRing } from './headers.ts';
+import { parseQuantity } from './quantity.ts';
 
 const HASH = /^0x[0-9a-f]{64}$/i;
 const ADDRESS = /^0x[0-9a-f]{40}$/i;
@@ -30,29 +31,40 @@ const invalid = (why: string) => new ChainError('invalid', `logs: ${why}`);
 
 /**
  * Throws `ChainError('invalid')` unless every log is well formed, was asked for, lies inside the range, is not past
- * the head and, where the ring knows the block, carries that header's hash.
+ * the head and carries the hash of that block's header in the ring.
  */
 export function validateLogs(logs: unknown, query: LogsQuery, ring: HeaderRing): asserts logs is RawLog[] {
   if (!Array.isArray(logs)) throw invalid('not an array');
   if (logs.length > MAX_LOGS) throw invalid('too many in one answer');
   const asked = new Set(query.topics.map((t) => t.toLowerCase()));
+  const addresses =
+    query.address && query.address.length > 0 ? new Set(query.address.map((a) => a.toLowerCase())) : undefined;
   const head = ring.head();
   for (const log of logs as RawLog[]) {
     if (typeof log !== 'object' || log === null) throw invalid('entry is not an object');
-    if (!ADDRESS.test(log.address) || !Array.isArray(log.topics) || log.topics.length < 1 || log.topics.length > 4)
+    if (
+      typeof log.address !== 'string' ||
+      !ADDRESS.test(log.address) ||
+      !Array.isArray(log.topics) ||
+      log.topics.length < 1 ||
+      log.topics.length > 4
+    )
       throw invalid('bad address or topics');
-    if (!log.topics.every((t) => HASH.test(t))) throw invalid('bad topic');
+    if (!log.topics.every((t) => typeof t === 'string' && HASH.test(t))) throw invalid('bad topic');
     if (!asked.has(log.topics[0]?.toLowerCase() ?? '')) throw invalid('topic0 was not asked for');
     if (typeof log.data !== 'string' || !HEX.test(log.data)) throw invalid('bad data');
+    if (addresses && !addresses.has(log.address.toLowerCase())) throw invalid('address was not asked for');
+    if (typeof log.blockHash !== 'string' || typeof log.transactionHash !== 'string') throw invalid('bad hash');
     if (!HASH.test(log.blockHash) || !HASH.test(log.transactionHash)) throw invalid('bad hash');
+    parseQuantity(log.logIndex, 'log index');
     if (log.removed === true) throw invalid('removed log');
-    const block = Number(log.blockNumber);
-    if (!Number.isSafeInteger(block) || block < query.fromBlock || block > query.toBlock)
-      throw invalid('outside the requested range');
+    const block = parseQuantity(log.blockNumber, 'log block');
+    if (block < query.fromBlock || block > query.toBlock) throw invalid('outside the requested range');
     if (head !== undefined && block > head) throw invalid('past the head');
+    // A block whose header is not known cannot be checked, so its logs are not trusted.
     const header = ring.get(block);
-    if (header && header.hash.toLowerCase() !== log.blockHash.toLowerCase())
-      throw invalid('block hash differs from the header');
+    if (!header) throw invalid('header of the block is not known');
+    if (header.hash.toLowerCase() !== log.blockHash.toLowerCase()) throw invalid('block hash differs from the header');
   }
 }
 

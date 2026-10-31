@@ -56,7 +56,12 @@ export function createTransport(options: TransportOptions): Transport {
       }
     }
     // Ids and kinds only: never a URL or the provider's text.
-    const why = tried.length > 0 ? ` (${tried.join(', ')})` : ' (none configured for this channel)';
+    const why =
+      tried.length > 0
+        ? ` (${tried.join(', ')})`
+        : endpoints.some((e) => channelTiers[channel].includes(e.tier))
+          ? ` (no endpoint on this channel serves ${methodClass})`
+          : ' (no endpoint on this channel)';
     throw new ChainError('unavailable', `${spec.id}: no endpoint could serve ${methodClass} on ${channel}${why}`);
   }
 

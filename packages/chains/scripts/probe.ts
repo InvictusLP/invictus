@@ -1,5 +1,6 @@
 // Manual probe against one live, keyless endpoint; never run by `pnpm test`. Three calls in all.
-// Usage: RPC_<SLUG>_<TIER>=<url> pnpm --filter @invictus/chains probe [slug]   (slug defaults to robinhood)
+// Usage: RPC_<SLUG>_<TIER>=<url> pnpm --filter @invictus/chains probe [slug] [poolManager]   (slug defaults to robinhood)
+// The URL comes from the operator's environment, not from untrusted input, so the plain global `fetch` is used.
 import {
   createHeaderRing,
   createTransport,
@@ -20,8 +21,11 @@ const endpoints = endpointsFromEnv(spec, process.env);
 if (endpoints.length === 0) throw new Error(`Set RPC_${slug}_<TIER> to a keyless endpoint`);
 
 // A Swap on the Uniswap v4 PoolManager, filtered by address and topic as the indexer will: public endpoints refuse
-// or rate-limit an unfiltered query.
-const POOL_MANAGER = '0x498581ff718922c3f8e6a244956af099b2652b2b';
+// or rate-limit an unfiltered query. Only the address verified for a chain is built in; give another as the 2nd argument.
+const POOL_MANAGERS: Readonly<Record<string, string>> = { BASE: '0x498581ff718922c3f8e6a244956af099b2652b2b' };
+const poolManager = process.argv[3] ?? POOL_MANAGERS[slug];
+if (!poolManager)
+  throw new Error(`No PoolManager address known for ${slug.toLowerCase()}; pass it as the 2nd argument`);
 const SWAP = '0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f';
 
 const transport = createTransport({
@@ -38,9 +42,16 @@ console.log('endpoints', endpoints.map((e) => `${e.id}(${e.tier})`).join(','));
 const head = await readHead(transport, 'live', ring);
 console.log('head', head.number, 'hash ok');
 
-const query = { fromBlock: head.number - 20, toBlock: head.number, address: [POOL_MANAGER], topics: [SWAP] };
+// Only the head's header is in the ring, and a log is trusted only against its block's header: ask for that block.
+const query = { fromBlock: head.number, toBlock: head.number, address: [poolManager], topics: [SWAP] };
 const logs = await getLogs(transport, 'live', query, ring);
-console.log('getLogs blocks', query.fromBlock, '-', query.toBlock, 'logs', logs.length, 'validation passed');
+console.log(
+  'getLogs block',
+  head.number,
+  'logs',
+  logs.length,
+  logs.length > 0 ? 'validation passed' : 'none to validate',
+);
 
 const members: Member[] = [
   { target: MULTICALL3, callData: '0x42cbb15c' }, // getBlockNumber()

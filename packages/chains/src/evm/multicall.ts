@@ -35,7 +35,9 @@ async function aggregate(
     functionName: 'aggregate3',
     args: [members.map((m) => ({ target: m.target, allowFailure: true, callData: m.callData }))],
   });
-  const answer = await transport.call({
+  // Decoded once, inside the validation, so a malformed answer fails over to the next endpoint and is counted.
+  let results: ReadonlyArray<{ success: boolean; returnData: Hex }> = [];
+  await transport.call({
     channel,
     methodClass: 'state',
     method: 'eth_call',
@@ -43,10 +45,16 @@ async function aggregate(
       { to: MULTICALL3, data: callData, gas: `0x${(members.length * limits.gasPerMember).toString(16)}` },
       'latest',
     ],
+    validate: (answer) => {
+      if (typeof answer !== 'string') throw new ChainError('invalid', 'multicall: answer is not hex');
+      try {
+        results = decodeFunctionResult({ abi, functionName: 'aggregate3', data: answer as Hex });
+      } catch {
+        throw new ChainError('invalid', 'multicall: answer does not decode');
+      }
+      if (results.length !== members.length) throw new ChainError('invalid', 'multicall: wrong number of results');
+    },
   });
-  if (typeof answer !== 'string') throw new ChainError('invalid', 'multicall: answer is not hex');
-  const results = decodeFunctionResult({ abi, functionName: 'aggregate3', data: answer as Hex });
-  if (results.length !== members.length) throw new ChainError('invalid', 'multicall: wrong number of results');
   return results.map((r) =>
     r.success && (r.returnData.length - 2) / 2 <= limits.maxReturnBytes ? { ok: true, data: r.returnData } : failed,
   );

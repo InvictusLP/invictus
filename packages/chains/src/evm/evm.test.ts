@@ -6,7 +6,7 @@ import { createTransport } from '../transport/index.ts';
 import { defaultTransportSettings } from '../transport/settings.ts';
 import { bloomBits, bloomHas } from './bloom.ts';
 import { readHead } from './head.ts';
-import { createHeaderRing } from './headers.ts';
+import { createHeaderRing, type HeaderRing } from './headers.ts';
 import { getLogs, validateLogs } from './logs.ts';
 import { type Member, multicall } from './multicall.ts';
 
@@ -31,17 +31,25 @@ function ringWith(...headers: Array<[number, string]>) {
 
 describe('validateLogs', () => {
   it('accepts logs in range', () => {
-    expect(() => validateLogs([log(12)], query, ringWith([20, h('9')]))).not.toThrow();
+    expect(() => validateLogs([log(12)], query, ringWith([12, h('1')], [20, h('9')]))).not.toThrow();
   });
-  it.each([
+  it.each<[string, unknown, HeaderRing, string[]?]>([
     ['outside the range', [log(9)], ringWith()],
     ['past the head', [log(15)], ringWith([14, h('9')])],
     ['a hash that differs from the header', [log(12, h('3'))], ringWith([12, h('1')], [20, h('9')])],
     ['a removed log', [{ ...log(12), removed: true }], ringWith()],
     ['a topic0 not asked for', [{ ...log(12), topics: [h('c')] }], ringWith()],
     ['not an array', {}, ringWith()],
-  ])('refuses %s', (_name, logs, ring) => {
-    expect(() => validateLogs(logs, query, ring)).toThrowError(expect.objectContaining({ kind: 'invalid' }));
+    ['a block whose header is not known', [log(12)], ringWith([20, h('9')])],
+    ['a null block number', [{ ...log(12), blockNumber: null }], ringWith([20, h('9')])],
+    ['an empty block number', [{ ...log(12), blockNumber: '' }], ringWith([20, h('9')])],
+    ['a decimal block number', [{ ...log(12), blockNumber: '12' }], ringWith([12, h('1')], [20, h('9')])],
+    ['a missing log index', [{ ...log(12), logIndex: undefined }], ringWith([12, h('1')], [20, h('9')])],
+    ['a log of another address', [log(12)], ringWith([12, h('1')], [20, h('9')]), [`0x${'c'.repeat(40)}`]],
+  ])('refuses %s', (_name, logs, ring, address) => {
+    expect(() => validateLogs(logs, { ...query, ...(address && { address }) }, ring)).toThrowError(
+      expect.objectContaining({ kind: 'invalid' }),
+    );
   });
 });
 
@@ -75,6 +83,11 @@ describe('getLogs and readHead', () => {
     expect(calls[0]?.params).toEqual([{ fromBlock: '0xa', toBlock: '0x14', topics: [[TOPIC]] }]);
   });
 
+  it.each(['', '42', '0x', '0x01', null])('refuses a header whose number is %j', async (number) => {
+    const { transport } = setup(() => result({ number, hash: h('4'), logsBloom: `0x${'0'.repeat(512)}` }));
+    await expect(readHead(transport, 'live', createHeaderRing())).rejects.toMatchObject({ kind: 'unavailable' });
+  });
+
   it('keeps the head header in the ring', async () => {
     const ring = createHeaderRing();
     const { transport } = setup(() => result({ number: '0x2a', hash: h('4'), logsBloom: `0x${'0'.repeat(512)}` }));
@@ -90,6 +103,11 @@ describe('getLogs and readHead', () => {
 });
 
 describe('bloom', () => {
+  it('refuses a malformed bloom or hash rather than answering no', () => {
+    expect(() => bloomHas('0x', [1])).toThrow();
+    expect(() => bloomBits('0x12')).toThrow();
+  });
+
   it('finds the bits it was built from and nothing in an empty bloom', () => {
     const hash = `0x${'0123456789abcdef'.repeat(4)}`;
     const bits = bloomBits(hash);
@@ -151,6 +169,35 @@ describe('multicall', () => {
     expect(out.map((r) => r.ok)).toEqual([true, true, true, false, true]);
     expect(calls.length).toBeLessThan(12);
     expect(calls[0]?.params[0]).toMatchObject({ gas: `0x${(5 * limits.gasPerMember).toString(16)}` });
+  });
+
+  it('fails over from an answer that does not decode and counts it', async () => {
+    const { transport } = setup((c) =>
+      c.url.includes('//a.') ? result('0x1234') : result(encodeResults([{ success: true, returnData: '0x01' }])),
+    );
+    const out = await multicall(transport, 'live', members(1), limits);
+    expect(out.map((r) => r.ok)).toEqual([true]);
+    expect(transport.stats().a?.invalid).toBe(1);
+  });
+
+  it('halves a group whose answer is over the response cap', async () => {
+    const settings = { ...defaultTransportSettings, maxResponseBytes: 4096 };
+    const { fetch } = createFakeFetch((c) => {
+      const [{ data }] = c.params as [{ data: `0x${string}` }];
+      const args = decodeArgs(data);
+      const rows = args.map(() => ({ success: true, returnData: `0x${'ab'.repeat(1500)}` as const }));
+      return result(encodeResults(rows));
+    });
+    const transport = createTransport({
+      spec: ethereum,
+      endpoints: [endpoint('a', 'primary')],
+      settings,
+      clock: createManualClock(),
+      fetch,
+      log: { warn: () => {} },
+    });
+    const out = await multicall(transport, 'live', members(4), { ...limits, maxReturnBytes: 2000 });
+    expect(out.map((r) => r.ok)).toEqual([true, true, true, true]);
   });
 
   it('does not treat an outage as a failed member', async () => {
