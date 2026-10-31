@@ -1,0 +1,26 @@
+{
+  "name": "@invictus/protocols",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tests": "./tests/index.ts"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "check-types": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@invictus/core": "workspace:*",
+    "viem": "2.57.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@invictus/typescript-config": "workspace:*",
+    "fast-check": "4.10.2",
+    "vitest": "5.0.5"
+  }
+}
