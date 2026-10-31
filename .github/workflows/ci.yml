@@ -29,7 +29,7 @@ jobs:
           fetch-depth: 0
       - name: Changes
         id: changes
-        run: scripts/changes.sh "$TURBO_SCM_BASE" | tee -a "$GITHUB_OUTPUT"
+        run: scripts/changes.sh "$TURBO_SCM_BASE" >> "$GITHUB_OUTPUT"
       # Without code to check, only markdownlint, a root devDependency, is needed.
       - name: Setup
         uses: ./.github/actions/setup

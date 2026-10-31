@@ -28,7 +28,7 @@ jobs:
           fetch-depth: 0
       - name: Changes
         id: changes
-        run: scripts/changes.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
+        run: scripts/changes.sh "$BASE" >> "$GITHUB_OUTPUT"
       - name: Setup
         if: steps.changes.outputs.deps == 'true' || github.event_name == 'push'
         uses: ./.github/actions/setup
