@@ -136,6 +136,7 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
     } else if (kind === 'fatal') {
       stats.disabled += 1;
       disabledUntil = clock.now() + settings.disableMs;
+      breaker.shed(settings.disableMs); // Also ends a half-open trial, so a later one can be admitted.
       log.warn({ chain, endpoint: id, what }, 'endpoint disabled');
     } else if (kind === 'capability') {
       breaker.shed(settings.disableMs);
