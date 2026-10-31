@@ -73,6 +73,20 @@ describe('transport', () => {
     expect(calls.filter((c) => c.url === URL_A)).toHaveLength(2);
   });
 
+  it('recovers after a fatal answer to a half-open trial call', async () => {
+    let status = 500;
+    const { head, calls, clock } = setup([primary], () => (status === 200 ? result('0xa') : { status }));
+    for (let i = 0; i < defaultTransportSettings.failureThreshold; i += 1) await head().catch(() => {});
+    clock.advance(defaultTransportSettings.openMs);
+    status = 403;
+    await head().catch(() => {});
+    clock.advance(defaultTransportSettings.disableMs);
+    status = 200;
+    const before = calls.length;
+    expect(await head()).toBe('0xa');
+    expect(calls.length).toBe(before + 1);
+  });
+
   it('disables an endpoint whose error text says the quota is spent', async () => {
     const { head, calls } = setup([primary, secondary], (c) =>
       c.url === URL_A ? rpcError(-32005, 'Monthly quota exhausted') : result('0x4'),
