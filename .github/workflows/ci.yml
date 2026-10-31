@@ -1,78 +1,93 @@
+# Checks of a pull request, each gated on what it touches: title, secrets, lint, contract, dependencies and affected
+# packages. main runs nothing on push: the required check runs on a branch up to date with main, so the squashed
+# commit is the tree it passed, and the weekly audit covers main's advisories.
 name: ci
 on:
   pull_request:
-    # edited: a corrected title is checked again.
-    types: [opened, synchronize, reopened, edited]
-  push:
-    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
 
-# A newer push to the same branch replaces the run in progress.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   ci:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # A draft waits for ready_for_review; a job skipped by a condition reports success to a required check.
+    if: ${{ !github.event.pull_request.draft }}
+    # A repository variable moves the job to a self-hosted runner (its label) while hosted minutes run out.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
     env:
-      # Checks of packages run only for what changed since this commit.
-      TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+      # What changed since this commit decides the steps and the packages checked.
+      TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Secrets
-        run: scripts/gitleaks.sh git --redact --no-banner --log-opts="$TURBO_SCM_BASE..HEAD"
-      # Reads the pnpm version from packageManager in package.json.
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: Changes
+        id: changes
+        run: scripts/changes.sh "$TURBO_SCM_BASE" >> "$GITHUB_OUTPUT"
+      - name: Secrets in the commits since the base
+        run: scripts/gitleaks.sh git --redact --no-banner --log-opts="--diff-merges=first-parent $TURBO_SCM_BASE..HEAD"
+      # Without code to check, only root devDependencies (commitlint, markdownlint) are needed.
+      - name: Setup
+        uses: ./.github/actions/setup
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Pull request title, which becomes the squashed commit's message
-        if: github.event_name == 'pull_request'
+          filter: ${{ steps.changes.outputs.code != 'true' && '.' || '' }}
+      # The title becomes the squashed commit's message; it is read now, so a re-run checks the current one. An edit of
+      # the title alone runs pr-title.
+      - name: Pull request title
         env:
-          TITLE: ${{ github.event.pull_request.title }}
-        run: printf '%s\n' "$TITLE" | pnpm exec commitlint
-      - run: pnpm exec biome ci
-      - run: pnpm run check:lint-rules
-      - run: pnpm run lint:md
-      - name: Advisories in shipped code
-        run: pnpm audit --prod --audit-level high
-      - run: pnpm run check:audit-ignores
-      - run: pnpm run check:licenses
-      - run: pnpm run check:neutral
-      - run: pnpm exec knip
-      - run: pnpm run boundaries
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          COMMITLINT_TITLE: 'true'
+        run: |
+          title=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .title)
+          printf '%s\n' "$title" | pnpm exec commitlint
+      - name: Markdown
+        run: pnpm run lint:md
+      - name: Format and lint
+        if: steps.changes.outputs.code == 'true'
+        run: pnpm exec biome ci
+      - name: Security lint rules still catch their fixture
+        if: steps.changes.outputs.code == 'true'
+        run: pnpm run check:lint-rules
+      - name: Import graph
+        if: steps.changes.outputs.code == 'true'
+        run: pnpm run boundaries
+      - name: Unused files, exports and dependencies
+        if: steps.changes.outputs.code == 'true'
+        run: pnpm exec knip
       - name: OpenAPI document matches the contract registry
+        if: steps.changes.outputs.contracts == 'true'
         run: pnpm run check:openapi
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Compose renders for local and production
+        if: steps.changes.outputs.compose == 'true'
+        run: |
+          docker compose config -q
+          COMPOSE_FILE=compose.yaml:compose.production.yaml docker compose config -q
+      - name: Ignored advisories within their review dates
+        if: steps.changes.outputs.deps == 'true'
+        run: pnpm run check:audit-ignores
+      - name: Licences on the allowlist
+        if: steps.changes.outputs.deps == 'true'
+        run: pnpm run check:licenses
+      - name: Advisories in shipped code
+        if: steps.changes.outputs.deps == 'true'
+        run: pnpm audit --prod --audit-level high
+      - name: Turbo cache
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
-      - run: pnpm exec turbo run check-types build test --affected
-
-  db:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Compose renders for local and production
-        run: |
-          docker compose config -q
-          COMPOSE_FILE=compose.yaml:compose.production.yaml docker compose config -q
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # Testcontainers starts the Postgres image of compose.yaml, with the roles applied at init as compose does.
-      - name: Migrations up, down and up again, roles, RLS and hypertables
-        run: pnpm --filter @invictus/db test
+      # The database tests start Postgres through Testcontainers from the image of compose.yaml, an input of that task.
+      - name: Types, build and tests of the affected packages
+        if: steps.changes.outputs.code == 'true'
+        run: pnpm exec turbo run check-types build test --affected

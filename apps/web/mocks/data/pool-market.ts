@@ -98,7 +98,9 @@ const candleAt = (
   ];
   const first = prices[0] ?? 0n;
   const last = prices[prices.length - 1] ?? 0n;
+  // biome-ignore lint/complexity/useMathMinMax: bigint, which Math.max and Math.min do not take.
   const high = prices.reduce((a, b) => (b > a ? b : a), first);
+  // biome-ignore lint/complexity/useMathMinMax: bigint, which Math.max and Math.min do not take.
   const low = prices.reduce((a, b) => (b < a ? b : a), first);
   // The volume of the bucket is what its swaps were worth (volume that moves with the swaps), from
   // the swaps sampled, scaled up to every swap of the bucket: a forming candle grows with each swap it takes.
