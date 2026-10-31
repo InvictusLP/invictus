@@ -12,6 +12,15 @@ updates:
       tooling:
         patterns: ['*']
         update-types: [minor, patch]
+    ignore:
+      # Patched in patches/; an upgrade comes with a regenerated patch, by hand.
+      - dependency-name: '@luxalgo/vela'
+      # Published without the provenance 2.2.1 has; pnpm's trust policy refuses it.
+      - dependency-name: lefthook
+        versions: ['2.2.2']
+      # A 0.x minor is breaking here: 0.16 and later need @solana/kit 8; they move with kit, by hand.
+      - dependency-name: '@solana-program/*'
+        update-types: [version-update:semver-minor]
     commit-message:
       prefix: chore(deps)
   - package-ecosystem: github-actions
