@@ -1,0 +1,44 @@
+# Policy of the pull request itself; commits inside it are not checked here, since the squash merge keeps only the title.
+name: pr
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review, milestoned, demilestoned]
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr:
+    # An edit that changed neither the title nor the body needs no new run.
+    if: github.event.action != 'edited' || github.event.changes.title || github.event.changes.body
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TITLE: ${{ github.event.pull_request.title }}
+      BODY: ${{ github.event.pull_request.body }}
+      MILESTONE: ${{ github.event.pull_request.milestone.title }}
+      BOT: ${{ github.actor == 'dependabot[bot]' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup, commitlint only
+        uses: ./.github/actions/setup
+        with:
+          filter: .
+      - name: Title, which becomes the squashed commit's message
+        run: printf '%s\n' "$TITLE" | pnpm exec commitlint
+      - name: Milestone, linked issue and template sections
+        # Dependabot writes its own title and body.
+        if: env.BOT != 'true'
+        run: |
+          fail=0
+          [ -n "$MILESTONE" ] || { echo "::error::Set a milestone."; fail=1; }
+          printf '%s' "$BODY" | grep -Eq '(Closes|Refs) #[0-9]+' || { echo "::error::The body needs 'Closes #n' or 'Refs #n'."; fail=1; }
+          for section in Summary 'Type of change' 'Security impact' 'How it was tested' Checklist; do
+            printf '%s' "$BODY" | grep -Fq "## $section" || { echo "::error::The body lacks the '## $section' section."; fail=1; }
+          done
+          exit "$fail"
