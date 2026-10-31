@@ -17,6 +17,8 @@ const NOT_IN_MOCK = new Set<string>([
   'listInbox',
   // Answers only an operation submitted first; covered with the operations domain.
   'getOperation',
+  // The Telegram app's, on the internal listener; the browser never calls it.
+  'listDeliveries',
 ]);
 
 // A query each read needs to be answered at all; the rest take their defaults.
