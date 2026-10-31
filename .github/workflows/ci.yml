@@ -7,7 +7,8 @@ on:
     branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A push to main has its own group, so a later push never cancels the scan of an earlier one.
+  group: ci-${{ github.event_name == 'push' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -31,7 +32,7 @@ jobs:
         id: changes
         run: scripts/changes.sh "$TURBO_SCM_BASE" >> "$GITHUB_OUTPUT"
       - name: Secrets in the commits since the base
-        run: scripts/gitleaks.sh git --redact --no-banner --log-opts="$TURBO_SCM_BASE..HEAD"
+        run: scripts/gitleaks.sh git --redact --no-banner --log-opts="--diff-merges=first-parent $TURBO_SCM_BASE..HEAD"
       # Without code to check, only markdownlint, a root devDependency, is needed.
       - name: Setup
         uses: ./.github/actions/setup
