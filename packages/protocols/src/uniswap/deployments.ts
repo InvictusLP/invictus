@@ -1,0 +1,29 @@
+import { createChainId, type EvmChainId } from '@invictus/core';
+import type { Address } from 'viem';
+
+export type Deployment = Readonly<{
+  chain: EvmChainId;
+  variant: 'v3' | 'v4';
+  role: 'factory' | 'poolManager';
+  address: Address;
+  /** Where the address was read; every address here also has verified source on Sourcify. */
+  source: string;
+}>;
+
+// A deployment changes only through review.
+export const deployments: readonly Deployment[] = [
+  {
+    chain: createChainId('eip155:4663'),
+    variant: 'v3',
+    role: 'factory',
+    address: '0x1f7d7550B1b028f7571E69A784071F0205FD2EfA',
+    source: 'Uniswap sdk-core 7.19.4',
+  },
+  {
+    chain: createChainId('eip155:4663'),
+    variant: 'v4',
+    role: 'poolManager',
+    address: '0x8366a39CC670B4001A1121B8F6A443A643e40951',
+    source: 'Uniswap sdk-core 7.19.4',
+  },
+];
