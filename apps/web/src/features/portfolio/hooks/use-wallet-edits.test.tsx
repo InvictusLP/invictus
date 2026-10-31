@@ -26,18 +26,25 @@ const signedIn: AuthState = {
   demo: true,
 };
 
+type Edits = ReturnType<typeof useWalletEdits>;
+
+function Harness({ onRender }: { onRender: (edits: Edits) => void }) {
+  onRender(useWalletEdits());
+  return null;
+}
+
 // Mount the hook once; its async callbacks can be exercised without a browser DOM.
 function mount() {
   const client = new QueryClient();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
-  let edits: ReturnType<typeof useWalletEdits> | undefined;
-  function Harness() {
-    edits = useWalletEdits();
-    return null;
-  }
+  let edits: Edits | undefined;
   renderToStaticMarkup(
     <QueryClientProvider client={client}>
-      <Harness />
+      <Harness
+        onRender={(rendered) => {
+          edits = rendered;
+        }}
+      />
     </QueryClientProvider>,
   );
   if (!edits) throw new Error('the hook did not render');
