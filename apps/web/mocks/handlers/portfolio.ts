@@ -425,7 +425,9 @@ const pricesOf = (position: LedgerPosition) => {
   const openedAt = position.opened * DAY;
   const candles = prices.map((close, index) => {
     const open = prices[index - 1] ?? close;
+    // biome-ignore lint/complexity/useMathMinMax: bigint, which Math.max and Math.min do not take.
     const top = open > close ? open : close;
+    // biome-ignore lint/complexity/useMathMinMax: bigint, which Math.max and Math.min do not take.
     const bottom = open > close ? close : open;
     const wick = (top * BigInt(random.int(300, 2600))) / 1_000_000n;
     return {
