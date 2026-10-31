@@ -1,4 +1,4 @@
-# Code quality of a change: lint, boundaries, contract and the affected packages' types, build and tests.
+# Checks of a change, each gated on what the change touches: secrets, lint, contract, dependencies and affected packages.
 name: ci
 on:
   pull_request:
@@ -18,57 +18,64 @@ jobs:
     # A draft waits for ready_for_review; a job skipped by a condition reports success to a required check.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     env:
-      # Checks of packages run only for what changed since this commit.
+      # What changed since this commit decides the steps and the packages checked.
       TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
     steps:
       - name: Checkout with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Changes
+        id: changes
+        run: scripts/changes.sh "$TURBO_SCM_BASE" >> "$GITHUB_OUTPUT"
+      - name: Secrets in the commits since the base
+        run: scripts/gitleaks.sh git --redact --no-banner --log-opts="$TURBO_SCM_BASE..HEAD"
+      # Without code to check, only markdownlint, a root devDependency, is needed.
       - name: Setup
         uses: ./.github/actions/setup
+        with:
+          filter: ${{ steps.changes.outputs.code != 'true' && '.' || '' }}
       - name: Markdown
         run: pnpm run lint:md
       - name: Format and lint
+        if: steps.changes.outputs.code == 'true'
         run: pnpm exec biome ci
       - name: Security lint rules still catch their fixture
+        if: steps.changes.outputs.code == 'true'
         run: pnpm run check:lint-rules
-      - name: Advisories in shipped code
-        run: pnpm audit --prod --audit-level high
+      - name: Import graph
+        if: steps.changes.outputs.code == 'true'
+        run: pnpm run boundaries
+      - name: Unused files, exports and dependencies
+        if: steps.changes.outputs.code == 'true'
+        run: pnpm exec knip
+      - name: OpenAPI document matches the contract registry
+        if: steps.changes.outputs.contracts == 'true'
+        run: pnpm run check:openapi
+      - name: Compose renders for local and production
+        if: steps.changes.outputs.compose == 'true'
+        run: |
+          docker compose config -q
+          COMPOSE_FILE=compose.yaml:compose.production.yaml docker compose config -q
       - name: Ignored advisories within their review dates
+        if: steps.changes.outputs.deps == 'true' || github.event_name == 'push'
         run: pnpm run check:audit-ignores
       - name: Licences on the allowlist
+        if: steps.changes.outputs.deps == 'true' || github.event_name == 'push'
         run: pnpm run check:licenses
-      - name: Unused files, exports and dependencies
-        run: pnpm exec knip
-      - name: Import graph
-        run: pnpm run boundaries
-      - name: OpenAPI document matches the contract registry
-        run: pnpm run check:openapi
+      - name: Advisories in shipped code
+        if: steps.changes.outputs.deps == 'true' || github.event_name == 'push'
+        run: pnpm audit --prod --audit-level high
       - name: Turbo cache
+        if: steps.changes.outputs.code == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
+      # The database tests start Postgres through Testcontainers from the image of compose.yaml, an input of that task.
       - name: Types, build and tests of the affected packages
+        if: steps.changes.outputs.code == 'true'
         run: pnpm exec turbo run check-types build test --affected
-
-  db:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Compose renders for local and production
-        run: |
-          docker compose config -q
-          COMPOSE_FILE=compose.yaml:compose.production.yaml docker compose config -q
-      - name: Setup
-        uses: ./.github/actions/setup
-      # Testcontainers starts the Postgres image of compose.yaml, with the roles applied at init as compose does.
-      - name: Migrations up, down and up again, roles, RLS and hypertables
-        run: pnpm --filter @invictus/db test
