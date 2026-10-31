@@ -1,0 +1,227 @@
+import { decodeFunctionData, encodeAbiParameters, parseAbi } from 'viem';
+import { describe, expect, it } from 'vitest';
+import { createFakeFetch, createManualClock, result, rpcError } from '../../tests/index.ts';
+import { ethereum } from '../registry/ethereum.ts';
+import { createTransport } from '../transport/index.ts';
+import { defaultTransportSettings } from '../transport/settings.ts';
+import { bloomBits, bloomHas } from './bloom.ts';
+import { readHead } from './head.ts';
+import { createHeaderRing, type HeaderRing } from './headers.ts';
+import { getLogs, validateLogs } from './logs.ts';
+import { type Member, multicall } from './multicall.ts';
+
+const h = (c: string) => `0x${c.repeat(64)}`;
+const TOPIC = h('a');
+const log = (block: number, blockHash = h('1')) => ({
+  address: `0x${'b'.repeat(40)}`,
+  topics: [TOPIC],
+  data: '0x',
+  blockNumber: `0x${block.toString(16)}`,
+  blockHash,
+  transactionHash: h('2'),
+  logIndex: '0x0',
+});
+const query = { fromBlock: 10, toBlock: 20, topics: [TOPIC] };
+
+function ringWith(...headers: Array<[number, string]>) {
+  const ring = createHeaderRing();
+  for (const [number, hash] of headers) ring.add({ number, hash, logsBloom: `0x${'0'.repeat(512)}` });
+  return ring;
+}
+
+describe('validateLogs', () => {
+  it('accepts logs in range', () => {
+    expect(() => validateLogs([log(12)], query, ringWith([12, h('1')], [20, h('9')]))).not.toThrow();
+  });
+  it.each<[string, unknown, HeaderRing, string[]?]>([
+    ['outside the range', [log(9)], ringWith()],
+    ['past the head', [log(15)], ringWith([14, h('9')])],
+    ['a hash that differs from the header', [log(12, h('3'))], ringWith([12, h('1')], [20, h('9')])],
+    ['a removed log', [{ ...log(12), removed: true }], ringWith()],
+    ['a topic0 not asked for', [{ ...log(12), topics: [h('c')] }], ringWith()],
+    ['not an array', {}, ringWith()],
+    ['a block whose header is not known', [log(12)], ringWith([20, h('9')])],
+    ['a null block number', [{ ...log(12), blockNumber: null }], ringWith([20, h('9')])],
+    ['an empty block number', [{ ...log(12), blockNumber: '' }], ringWith([20, h('9')])],
+    ['a decimal block number', [{ ...log(12), blockNumber: '12' }], ringWith([12, h('1')], [20, h('9')])],
+    ['a missing log index', [{ ...log(12), logIndex: undefined }], ringWith([12, h('1')], [20, h('9')])],
+    ['a log of another address', [log(12)], ringWith([12, h('1')], [20, h('9')]), [`0x${'c'.repeat(40)}`]],
+  ])('refuses %s', (_name, logs, ring, address) => {
+    expect(() => validateLogs(logs, { ...query, ...(address && { address }) }, ring)).toThrowError(
+      expect.objectContaining({ kind: 'invalid' }),
+    );
+  });
+});
+
+const endpoint = (id: string, tier: 'primary' | 'secondary') => ({ id, tier, url: `https://${id}.example.test/k` });
+function setup(answer: Parameters<typeof createFakeFetch>[0]) {
+  const { fetch, calls } = createFakeFetch(answer);
+  const transport = createTransport({
+    spec: ethereum,
+    endpoints: [endpoint('a', 'primary'), endpoint('b', 'secondary')],
+    settings: defaultTransportSettings,
+    clock: createManualClock(),
+    fetch,
+    log: { warn: () => {} },
+  });
+  return { transport, calls };
+}
+
+describe('getLogs and readHead', () => {
+  it('refuses a foreign block hash, counts it and takes the next endpoint', async () => {
+    const ring = ringWith([12, h('1')], [20, h('9')]);
+    const { transport } = setup((c) => (c.url.includes('//a.') ? result([log(12, h('3'))]) : result([log(12)])));
+    const logs = await getLogs(transport, 'live', query, ring);
+    expect(logs).toHaveLength(1);
+    expect(transport.stats().a?.invalid).toBe(1);
+  });
+
+  it('asks once for the whole range', async () => {
+    const { transport, calls } = setup(() => result([]));
+    await getLogs(transport, 'live', query, createHeaderRing());
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.params).toEqual([{ fromBlock: '0xa', toBlock: '0x14', topics: [[TOPIC]] }]);
+  });
+
+  it.each(['', '42', '0x', '0x01', null])('refuses a header whose number is %j', async (number) => {
+    const { transport } = setup(() => result({ number, hash: h('4'), logsBloom: `0x${'0'.repeat(512)}` }));
+    await expect(readHead(transport, 'live', createHeaderRing())).rejects.toMatchObject({ kind: 'unavailable' });
+  });
+
+  it('keeps the head header in the ring', async () => {
+    const ring = createHeaderRing();
+    const { transport } = setup(() => result({ number: '0x2a', hash: h('4'), logsBloom: `0x${'0'.repeat(512)}` }));
+    expect((await readHead(transport, 'live', ring)).number).toBe(42);
+    expect(ring.head()).toBe(42);
+  });
+
+  it('evicts the oldest header past the ring size', () => {
+    const ring = createHeaderRing(2);
+    for (const n of [1, 2, 3]) ring.add({ number: n, hash: h('1'), logsBloom: '0x' });
+    expect([ring.get(1), ring.get(3)].map(Boolean)).toEqual([false, true]);
+  });
+});
+
+describe('bloom', () => {
+  it('refuses a malformed bloom or hash rather than answering no', () => {
+    expect(() => bloomHas('0x', [1])).toThrow();
+    expect(() => bloomBits('0x12')).toThrow();
+  });
+
+  it('finds the bits it was built from and nothing in an empty bloom', () => {
+    const hash = `0x${'0123456789abcdef'.repeat(4)}`;
+    const bits = bloomBits(hash);
+    const bytes = new Uint8Array(256);
+    for (const bit of bits) bytes[255 - (bit >> 3)] = (bytes[255 - (bit >> 3)] ?? 0) | (1 << (bit & 7));
+    const bloom = `0x${Buffer.from(bytes).toString('hex')}`;
+    expect(bloomHas(bloom, bits)).toBe(true);
+    expect(bloomHas(`0x${'0'.repeat(512)}`, bits)).toBe(false);
+  });
+});
+
+const abi = parseAbi([
+  'struct Call3 { address target; bool allowFailure; bytes callData; }',
+  'function aggregate3(Call3[] calls) payable returns ((bool success, bytes returnData)[])',
+]);
+const limits = { gasPerMember: 100_000, maxReturnBytes: 1024, maxMembers: 100 };
+const members = (n: number): Member[] =>
+  Array.from({ length: n }, (_, i) => ({ target: `0x${i.toString(16).padStart(40, '0')}`, callData: '0x' }));
+const encodeResults = (rows: Array<{ success: boolean; returnData: `0x${string}` }>) =>
+  encodeAbiParameters(
+    [
+      {
+        type: 'tuple[]',
+        components: [
+          { type: 'bool', name: 'success' },
+          { type: 'bytes', name: 'returnData' },
+        ],
+      },
+    ],
+    [rows],
+  );
+
+describe('multicall', () => {
+  it('fails a member that returns more than the cap, alone', async () => {
+    const big = `0x${'ab'.repeat(1_000_000)}` as const; // 1 MB
+    const { transport } = setup(() =>
+      result(
+        encodeResults([
+          { success: true, returnData: '0x01' },
+          { success: true, returnData: big },
+          { success: false, returnData: '0x' },
+        ]),
+      ),
+    );
+    const out = await multicall(transport, 'live', members(3), limits);
+    expect(out.map((r) => r.ok)).toEqual([true, false, false]);
+  });
+
+  it('isolates a member that burns the gas by halving the group', async () => {
+    const burner = members(5)[3]?.target;
+    const { transport, calls } = setup((c) => {
+      const [{ data }] = c.params as [{ data: `0x${string}` }];
+      const args = decodeArgs(data);
+      if (args.some((m) => m.target === burner) && args.length > 1) return rpcError(-32000, 'out of gas');
+      if (args.length === 1 && args[0]?.target === burner) return rpcError(-32000, 'out of gas');
+      return result(encodeResults(args.map(() => ({ success: true, returnData: '0x01' as const }))));
+    });
+    const out = await multicall(transport, 'live', members(5), limits);
+    expect(out.map((r) => r.ok)).toEqual([true, true, true, false, true]);
+    expect(calls.length).toBeLessThan(12);
+    expect(calls[0]?.params[0]).toMatchObject({ gas: `0x${(5 * limits.gasPerMember).toString(16)}` });
+  });
+
+  it('fails over from an answer that does not decode and counts it', async () => {
+    const { transport } = setup((c) =>
+      c.url.includes('//a.') ? result('0x1234') : result(encodeResults([{ success: true, returnData: '0x01' }])),
+    );
+    const out = await multicall(transport, 'live', members(1), limits);
+    expect(out.map((r) => r.ok)).toEqual([true]);
+    expect(transport.stats().a?.invalid).toBe(1);
+  });
+
+  it('halves a group whose answer is over the response cap', async () => {
+    const settings = { ...defaultTransportSettings, maxResponseBytes: 4096 };
+    const { fetch } = createFakeFetch((c) => {
+      const [{ data }] = c.params as [{ data: `0x${string}` }];
+      const args = decodeArgs(data);
+      const rows = args.map(() => ({ success: true, returnData: `0x${'ab'.repeat(1500)}` as const }));
+      return result(encodeResults(rows));
+    });
+    const transport = createTransport({
+      spec: ethereum,
+      endpoints: [endpoint('a', 'primary')],
+      settings,
+      clock: createManualClock(),
+      fetch,
+      log: { warn: () => {} },
+    });
+    const out = await multicall(transport, 'live', members(4), { ...limits, maxReturnBytes: 2000 });
+    expect(out.map((r) => r.ok)).toEqual([true, true, true, true]);
+  });
+
+  it('does not treat an outage as a failed member', async () => {
+    const { transport } = setup(() => ({ status: 500 }));
+    await expect(multicall(transport, 'live', members(2), limits)).rejects.toMatchObject({ kind: 'unavailable' });
+  });
+
+  it('refuses a maxMembers below one rather than recursing', async () => {
+    const { transport } = setup(() => result('0x'));
+    await expect(multicall(transport, 'live', members(1), { ...limits, maxMembers: 0 })).rejects.toThrow(RangeError);
+  });
+
+  it('splits a group larger than maxMembers', async () => {
+    const { transport, calls } = setup((c) => {
+      const [{ data }] = c.params as [{ data: `0x${string}` }];
+      return result(encodeResults(decodeArgs(data).map(() => ({ success: true, returnData: '0x' as const }))));
+    });
+    const out = await multicall(transport, 'live', members(5), { ...limits, maxMembers: 2 });
+    expect(out).toHaveLength(5);
+    expect(calls).toHaveLength(3);
+  });
+});
+
+function decodeArgs(data: `0x${string}`) {
+  const { args } = decodeFunctionData({ abi, data });
+  return (args[0] as ReadonlyArray<{ target: string }>) ?? [];
+}
