@@ -138,6 +138,22 @@ describe('transport', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('stops reading an answer at the size cap and says so', async () => {
+    const settings = { ...defaultTransportSettings, maxResponseBytes: 1024 };
+    const big = result('x'.repeat(5000));
+    const { head, calls } = setup([primary], () => big, settings);
+    await expect(head()).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("treats an over-cap state answer as the request's fault", async () => {
+    const settings = { ...defaultTransportSettings, maxResponseBytes: 1024 };
+    const { transport } = setup([primary, secondary], () => result('x'.repeat(5000)), settings);
+    await expect(
+      transport.call({ channel: 'live', methodClass: 'state', method: 'eth_call', params: [] }),
+    ).rejects.toMatchObject({ kind: 'request' });
+  });
+
   it('keeps backfill off the free tier', async () => {
     const { transport, calls } = setup([free], () => result('0x6'));
     await expect(

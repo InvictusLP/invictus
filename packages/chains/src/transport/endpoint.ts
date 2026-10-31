@@ -21,7 +21,11 @@ export type EndpointConfig = z.infer<typeof endpointConfigSchema>;
 export type Fetch = (
   url: string,
   init: { method: 'POST'; headers: Record<string, string>; body: string; signal: AbortSignal },
-) => Promise<{ status: number; headers: { get: (name: string) => string | null }; text: () => Promise<string> }>;
+) => Promise<{
+  status: number;
+  headers: { get: (name: string) => string | null };
+  body: ReadableStream<Uint8Array> | null;
+}>;
 
 export type Log = { readonly warn: (fields: Record<string, unknown>, message: string) => void };
 
@@ -76,6 +80,25 @@ function parseRetryAfter(value: string | null, now: number): number | undefined 
 // A call that reverts or burns its gas does so on any endpoint.
 const REQUEST_WORDS = /revert|out of gas|gas required exceeds/i;
 const REQUEST_CODES = new Set([3, -32600, -32602, -32700]);
+
+/** The body as text, read in chunks; null as soon as it passes `max` bytes, so a huge answer is never held whole. */
+async function readCapped(body: ReadableStream<Uint8Array> | null, max: number): Promise<string | null> {
+  if (body === null) return '';
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    bytes += value.byteLength;
+    if (bytes > max) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
 
 function classifyRpcError(code: number, message: string): ErrorKind {
   // A revert reason is the contract's text: it must never match the wording below.
@@ -135,7 +158,6 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
         throw new ChainError('open', `${id}: open`, { endpoint: id });
       stats.calls += 1;
       let response: Awaited<ReturnType<Fetch>>;
-      let text: string;
       try {
         response = await fetch(config.url, {
           method: 'POST',
@@ -143,12 +165,12 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
           body: JSON.stringify({ jsonrpc: '2.0', id: 0, method, params }),
           signal: AbortSignal.timeout(settings.timeoutMs),
         });
-        text = await response.text();
       } catch {
         // The transport's own error would name the URL: keep nothing of it.
         return fail(methodClass, 'provider', 'network error or timeout');
       }
       const { status } = response;
+      if (status < 200 || status >= 300) void response.body?.cancel().catch(() => {});
       if (status === 429) {
         const retryAfter = parseRetryAfter(response.headers.get('retry-after'), clock.now());
         return fail(methodClass, 'rate', 'http 429', retryAfter);
@@ -157,7 +179,15 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
       if (status === 413) return fail(methodClass, 'request', 'http 413');
       if (status >= 500 || status === 408) return fail(methodClass, 'provider', `http ${status}`);
       if (status < 200 || status >= 300) return fail(methodClass, 'provider', `http ${status}`);
-      if (text.length > settings.maxResponseBytes) return fail(methodClass, 'provider', 'answer over the size cap');
+      let text: string | null;
+      try {
+        text = await readCapped(response.body, settings.maxResponseBytes);
+      } catch {
+        return fail(methodClass, 'provider', 'network error or timeout');
+      }
+      // A state call too big for the cap is the request's doing (too many members): the caller can split it.
+      if (text === null)
+        return fail(methodClass, methodClass === 'state' ? 'request' : 'provider', 'answer over the size cap');
       let body: z.infer<typeof envelope>;
       try {
         body = envelope.parse(JSON.parse(text));

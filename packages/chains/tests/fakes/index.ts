@@ -24,7 +24,7 @@ export function createFakeFetch(answer: (call: FakeCall) => FakeAnswer | Promise
     return {
       status,
       headers: { get: (name) => headers[name.toLowerCase()] ?? null },
-      text: async () => text,
+      body: new Response(text).body,
     };
   };
   return { fetch, calls };
