@@ -39,7 +39,7 @@ const writeDecimal = (units: bigint, scale: number): string => {
 
 /**
  * One over a positive price, to `significant` significant digits, cut towards zero. The pool's own orientation never
- * changes (D48); this is only how an inverted view writes it.
+ * changes; this is only how an inverted view writes it.
  */
 export const invertDecimal = (text: string, significant = 10): string | null => {
   const parsed = parseDecimal(text);

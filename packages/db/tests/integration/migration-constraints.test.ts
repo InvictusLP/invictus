@@ -2,14 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { NO_MIGRATIONS } from 'kysely/migration';
 import pg from 'pg';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createMigrator } from '../src/index.ts';
-import { asMigrator } from '../src/migrations/as-migrator.ts';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { createMigrator } from '../../src/index.ts';
+import { asMigrator } from '../../src/migrations/as-migrator.ts';
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) console.warn('Skipping database integration tests: TEST_DATABASE_URL is unset');
+const url = inject('databaseUrl');
 
-describe.skipIf(!url)('migration constraints', () => {
+describe('migration constraints', () => {
   const database = `constraints_${randomUUID().replaceAll('-', '')}`;
   let admin: pg.Pool;
   let db: Kysely<unknown>;
@@ -18,7 +17,7 @@ describe.skipIf(!url)('migration constraints', () => {
     admin = new pg.Pool({ connectionString: url });
     await admin.query(`CREATE DATABASE ${database}`);
     await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${database} TO migrator`);
-    const testUrl = new URL(url as string);
+    const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;
     db = new Kysely({
       dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: testUrl.href, max: 1 }) }),

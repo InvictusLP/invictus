@@ -1,6 +1,6 @@
 import type { Rewards, RewardTier } from '@invictus/contracts';
 
-// What the rewards page works out from the stored figures it is given (decision D52): where the user stands on the
+// What the rewards page works out from the stored figures it is given: where the user stands on the
 // ladder, what the next tier would save at their pace, and whether there is enough to claim. Pure, so each rule has a
 // test. Amounts are worked out exactly, in millionths of a dollar, and returned as decimal text.
 
@@ -27,7 +27,7 @@ type Ladder = readonly Pick<RewardTier, 'level' | 'volumeUsd'>[];
 /**
  * How far each tier's stretch of the ladder is filled, in percent: a tier below the user's is full, the user's own
  * is filled by how far their volume has come towards the next, and the ones above are empty. The top tier, once
- * reached, is full. The stored tier decides where the user is, never the volume: tiers only go up (WP-31).
+ * reached, is full. The stored tier decides where the user is, never the volume: tiers only go up.
  */
 export const ladderFill = (tiers: Ladder, level: number, volumeUsd: string) =>
   tiers.map((tier, index) => {
@@ -50,7 +50,7 @@ export const volumeToGo = (tiers: Ladder, level: number, volumeUsd: string) => {
   return dollars(left > 0n ? left : 0n);
 };
 
-/** The two balances to claim together, and what is missing before the claim minimum is met (decision D7). */
+/** The two balances to claim together, and what is missing before the claim minimum is met. */
 export const claimOf = (claimable: Rewards['claimable'], minimumUsd: string) => {
   const total = micro(claimable.cashbackUsd) + micro(claimable.referralUsd);
   const short = micro(minimumUsd) - total;

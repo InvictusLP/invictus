@@ -158,8 +158,8 @@ function UsernameField() {
 /**
  * The account of the signed-in user, in the look of the settings: Profile, who they are and the
  * ways they sign in; Security, those ways with one to remove or add. At least one way always stays, so the account can
- * be reached. Locking and revoking a session, and the signer permission, come with the session service (WP-29) and
- * the signer (WP-22), both under a safety review.
+ * be reached. Locking and revoking a session, and the signer permission, come with the session service and
+ * the signer, both under a safety review.
  */
 export function AccountDialog({
   view,

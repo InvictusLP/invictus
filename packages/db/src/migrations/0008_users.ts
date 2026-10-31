@@ -64,7 +64,7 @@ CREATE TABLE users.sessions (                                 -- api; RLS; own o
 );
 CREATE INDEX ON users.sessions (principal_id, last_active_at DESC);
 
-CREATE TABLE settings.preferences (                              -- api; RLS; one document per principal (FR-092)
+CREATE TABLE settings.preferences (                              -- api; RLS; one document per principal
   principal_id   uuid PRIMARY KEY REFERENCES users.principals,
   data           types.doc NOT NULL DEFAULT '{}',             -- only what the user changed; zod: Settings
   schema_version smallint NOT NULL,
@@ -84,7 +84,7 @@ CREATE TABLE users.consents (                                 -- api; RLS
 );
 CREATE INDEX ON users.consents (principal_id, kind);
 
-CREATE TABLE wallet.wallets (                                  -- api; RLS (FR-085)
+CREATE TABLE wallet.wallets (                                  -- api; RLS
   id              uuid PRIMARY KEY DEFAULT uuidv7(),
   principal_id    uuid NOT NULL REFERENCES users.principals,
   vm              text NOT NULL CHECK (vm IN ('evm', 'svm')),
@@ -201,7 +201,7 @@ CREATE TABLE settings.pair_settings (                            -- api; RLS; a 
 );
 CREATE INDEX ON settings.pair_settings (pair_id);
 
-CREATE TABLE settings.rpc_endpoints (                            -- api; RLS (FR-094)
+CREATE TABLE settings.rpc_endpoints (                            -- api; RLS
   id            uuid PRIMARY KEY DEFAULT uuidv7(),
   principal_id  uuid NOT NULL REFERENCES users.principals,
   chain_no      smallint NOT NULL REFERENCES network.chains,
@@ -210,7 +210,7 @@ CREATE TABLE settings.rpc_endpoints (                            -- api; RLS (FR
 );
 CREATE INDEX ON settings.rpc_endpoints (principal_id) WHERE removed_at IS NULL;
 
-CREATE TABLE settings.watchlist (                                -- api; RLS (FR-006)
+CREATE TABLE settings.watchlist (                                -- api; RLS
   principal_id uuid REFERENCES users.principals,
   pool_id      bigint REFERENCES market.pools,
   added_at     timestamptz NOT NULL DEFAULT now(),
@@ -218,7 +218,7 @@ CREATE TABLE settings.watchlist (                                -- api; RLS (FR
 );
 CREATE INDEX ON settings.watchlist (pool_id);
 
-CREATE TABLE settings.saved_views (                              -- api; RLS (FR-011)
+CREATE TABLE settings.saved_views (                              -- api; RLS
   id             uuid PRIMARY KEY DEFAULT uuidv7(),
   principal_id   uuid NOT NULL REFERENCES users.principals,
   name           text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 40),
@@ -241,7 +241,7 @@ CREATE TABLE social.shares (                                   -- api; RLS; figu
 );
 CREATE INDEX ON social.shares (principal_id);
 
-CREATE TABLE users.data_requests (                            -- api, worker; RLS (FR-095)
+CREATE TABLE users.data_requests (                            -- api, worker; RLS
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   principal_id uuid NOT NULL REFERENCES users.principals,
   kind         text NOT NULL CHECK (kind IN ('personal_data', 'erasure', 'csv_positions', 'csv_transactions',
@@ -258,7 +258,7 @@ CREATE TABLE users.data_requests (                            -- api, worker; RL
 );
 CREATE INDEX ON users.data_requests (principal_id, requested_at DESC);
 
-CREATE TABLE users.invitations (                              -- console (FR-110)
+CREATE TABLE users.invitations (                              -- console
   code_hash  bytea PRIMARY KEY CHECK (octet_length(code_hash) = 32), -- only compared
   created_by uuid NOT NULL REFERENCES console.maintainers,
   expires_at timestamptz,
@@ -268,7 +268,7 @@ CREATE TABLE users.invitations (                              -- console (FR-110
   CHECK ((used_by IS NULL) = (used_at IS NULL))
 );
 
-CREATE TABLE users.access_rules (                             -- console (FR-110)
+CREATE TABLE users.access_rules (                             -- console
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   effect       text NOT NULL CHECK (effect IN ('allow', 'ban')),
   subject_kind text NOT NULL CHECK (subject_kind IN ('principal', 'identity', 'address')),

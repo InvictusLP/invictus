@@ -1,5 +1,5 @@
 // Every failed request answers with RFC 9457 problem details (`application/problem+json`), keeping the web's `code`
-// and `retryAfterSeconds` as extension members (GAP-002).
+// and `retryAfterSeconds` as extension members.
 import { z } from 'zod';
 import { caip2, publicId, walletRef } from './common.ts';
 

@@ -24,7 +24,7 @@ type ChartPanelProps = {
 };
 
 /**
- * The middle card of the workstation (D59): the price as candles, the chart's own bar of timeframes and tools on top
+ * The middle card of the workstation: the price as candles, the chart's own bar of timeframes and tools on top
  * (no Price and Depth tabs, no depth chart; the deposit card draws the liquidity). The range being
  * chosen and the user's positions are drawings of the chart. Every state is a real one: loading, no trades yet, a pool
  * with no liquidity, and a failure with a way to try again.

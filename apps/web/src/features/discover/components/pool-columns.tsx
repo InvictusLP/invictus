@@ -126,7 +126,7 @@ const usdColumn = (timeframe: PoolTimeframe, column: UsdColumn) =>
   });
 
 /**
- * The columns of Discover for a timeframe and a Zap amount, in order (D23 in docs/decisions.md): first what identifies
+ * The columns of Discover for a timeframe and a Zap amount, in order: first what identifies
  * the pool, then the token (price, its trend beside it, market cap), the age, then the pool's own figures in the order
  * one causes the next (liquidity, volume, fees, APR), and the action beside the yield it acts on. Every metric has two
  * lines: its figure, and under it the change of that figure or a figure beside it.

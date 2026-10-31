@@ -12,7 +12,7 @@ async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
     String.raw`
-CREATE TABLE alert.rules (                                      -- api; RLS (FR-100-FR-103)
+CREATE TABLE alert.rules (                                      -- api; RLS
   id             uuid PRIMARY KEY DEFAULT uuidv7(),
   public_id      text NOT NULL UNIQUE DEFAULT types.new_public_id(),
   principal_id   uuid NOT NULL REFERENCES users.principals,
