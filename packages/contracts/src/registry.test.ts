@@ -49,7 +49,7 @@ describe('operation registry', () => {
   });
 
   it('keeps the 34 production operations of the web contract and adds the drafted ones', () => {
-    const ids = new Set(operations.map((operation) => operation.operationId));
+    const ids = new Set<string>(operations.map((operation) => operation.operationId));
     for (const id of ['listPools', 'quoteSwap', 'streamLiveEvents', 'submitOperation', 'getOperation', 'listClaims'])
       expect(ids.has(id)).toBe(true);
     for (const id of [
