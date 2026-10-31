@@ -199,23 +199,30 @@ export function BinShaper({
     if (count === 0) return;
     const column = cursor ?? Math.min(count - 1, Math.max(0, Math.floor(priceX / pitch)));
     const height = Math.round(cells[column] ?? 0);
-    const moves: Record<string, () => void> = {
-      ArrowLeft: () => setCursor(Math.max(0, column - 1)),
-      ArrowRight: () => setCursor(Math.min(count - 1, column + 1)),
-      Home: () => setCursor(0),
-      End: () => setCursor(count - 1),
-      ArrowUp: () => {
-        if (height >= SHAPE_ROWS) return;
-        record(shape);
-        onShape(paint(shape, column, column, height + 1));
-      },
-      ArrowDown: () => {
-        if (height <= 0) return;
-        record(shape);
-        onShape(paint(shape, column, column, height - 1));
-      },
-    };
-    const run = moves[event.key];
+    // A Map, so the key names are strings rather than PascalCase properties the linter reads as components.
+    const moves = new Map<string, () => void>([
+      ['ArrowLeft', () => setCursor(Math.max(0, column - 1))],
+      ['ArrowRight', () => setCursor(Math.min(count - 1, column + 1))],
+      ['Home', () => setCursor(0)],
+      ['End', () => setCursor(count - 1)],
+      [
+        'ArrowUp',
+        () => {
+          if (height >= SHAPE_ROWS) return;
+          record(shape);
+          onShape(paint(shape, column, column, height + 1));
+        },
+      ],
+      [
+        'ArrowDown',
+        () => {
+          if (height <= 0) return;
+          record(shape);
+          onShape(paint(shape, column, column, height - 1));
+        },
+      ],
+    ]);
+    const run = moves.get(event.key);
     if (!run) return;
     event.preventDefault();
     setCursor(column);
