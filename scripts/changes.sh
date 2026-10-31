@@ -14,6 +14,6 @@ any() {
 }
 
 echo "code=$(any '.' '(\.md$|^\.github/ISSUE_TEMPLATE/)')"
-echo "deps=$(any '(^|/)package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$|^scripts/check-(licenses|audit-ignores)\.mjs$|^\.github/workflows/deps\.yml$')"
+echo "deps=$(any '(^|/)package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$|^scripts/check-(licenses|audit-ignores)\.mjs$')"
 echo "contracts=$(any '^packages/contracts/')"
 echo "compose=$(any '^compose[^/]*\.yaml$')"
