@@ -2,9 +2,8 @@
 //
 // One live client per browser tab, so every subscription of every screen shares one connection (docs/web-api.md, "Fan-
 // out rules"). The protocol is a snapshot per subscription, then deltas with consecutive revisions; a gap asks for one
-// resync. The wire format is a draft (`@invictus/schemas/public`, pool-live.ts) until it is fixed. The transport is
-// behind `LiveTransport`, so the WebSocket of the real API replaces the prototype's event stream without touching a
-// screen.
+// resync. The wire format is `@invictus/contracts` (public/live.ts). The transport is behind `LiveTransport`: a WebSocket
+// to the API, or the in-page mock, without touching a screen.
 import {
   LIVE_SUBSCRIPTION_LIMIT,
   type LiveClientMessage,
@@ -51,7 +50,7 @@ const reconnectDelay = (attempt: number) => Math.min(16_000, 1000 * 2 ** attempt
  * A client that multiplexes topics over one transport. It is created once per tab (`liveClient`); tests create their
  * own with a fake transport and fake timers.
  */
-function createLiveClient(
+export function createLiveClient(
   connect: LiveTransportFactory,
   timers: { set: (run: () => void, ms: number) => number; clear: (id: number) => void } = {
     set: (run, ms) => window.setTimeout(run, ms),
@@ -209,54 +208,40 @@ function createLiveClient(
 
 type LiveClient = ReturnType<typeof createLiveClient>;
 
+/** The WebSocket address of `GET /v1/live` on an API origin; an empty origin is this page's own. */
+export function liveSocketUrl(apiOrigin: string, page: { protocol: string; host: string }): string {
+  const base = apiOrigin.replace(/\/$/, '') || `${page.protocol}//${page.host}`;
+  return `${base.replace(/^http/, 'ws')}/v1/live`;
+}
+
 /**
- * The prototype's transport: server-sent events from `GET /v1/live`, and the client's messages as `POST`s under the
- * connection's name. No approved package gives the mock API a WebSocket server (`tools/approved-deps.json`), and the
- * Next.js rewrite that brings `/v1` to this origin does not pass a WebSocket upgrade. Every message is checked against
- * its shape; one that does not match is dropped.
+ * The real transport: a WebSocket of JSON text frames to `GET /v1/live`. The browser calls only INVICTUS's own API
+ * origin. The server's `hello` says the stream is ready; every frame is checked against its shape and one that does
+ * not match is dropped.
  */
-const eventStreamTransport: LiveTransportFactory = ({ onOpen, onMessage, onClose }) => {
-  const origin = (process.env.NEXT_PUBLIC_API_ORIGIN ?? '').replace(/\/$/, '');
-  const source = new EventSource(`${origin}/v1/live`, { withCredentials: true });
-  let connection: string | null = null;
-  const queue: LiveClientMessage[] = [];
-  const post = (message: LiveClientMessage) =>
-    fetch(`${origin}/v1/live/${connection}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(message),
-      keepalive: true,
-      credentials: 'include',
-    }).catch(() => undefined);
-  source.onmessage = (event: MessageEvent<string>) => {
-    let data: unknown;
-    try {
-      data = JSON.parse(event.data);
-    } catch {
-      return;
-    }
-    const parsed = liveServerMessageSchema.safeParse(data);
-    if (!parsed.success) return;
-    if (parsed.data.type === 'hello') {
-      connection = parsed.data.connection;
-      onOpen();
-      for (const message of queue.splice(0)) void post(message);
-      return;
-    }
-    onMessage(parsed.data);
+export const webSocketTransport =
+  (url: string, open: (url: string) => WebSocket = (address) => new WebSocket(address)): LiveTransportFactory =>
+  ({ onOpen, onMessage, onClose }) => {
+    const socket = open(url);
+    socket.onmessage = (event: MessageEvent<unknown>) => {
+      let data: unknown;
+      try {
+        data = typeof event.data === 'string' ? JSON.parse(event.data) : null;
+      } catch {
+        return;
+      }
+      const parsed = liveServerMessageSchema.safeParse(data);
+      if (!parsed.success) return;
+      if (parsed.data.type === 'hello') onOpen();
+      else onMessage(parsed.data);
+    };
+    socket.onclose = () => onClose();
+    socket.onerror = () => socket.close();
+    return {
+      send: (message) => socket.send(JSON.stringify(message)),
+      close: () => socket.close(),
+    };
   };
-  source.onerror = () => {
-    source.close();
-    onClose();
-  };
-  return {
-    send: (message) => {
-      if (connection === null) queue.push(message);
-      else void post(message);
-    },
-    close: () => source.close(),
-  };
-};
 
 let shared: LiveClient | null = null;
 /** The one live client of this tab. */
@@ -277,7 +262,11 @@ export const liveClient = () => {
       },
     };
   };
-  shared ??= createLiveClient(process.env.NEXT_PUBLIC_MOCK_MODE === 'false' ? eventStreamTransport : transport);
+  shared ??= createLiveClient(
+    process.env.NEXT_PUBLIC_MOCK_MODE === 'false'
+      ? webSocketTransport(liveSocketUrl(process.env.NEXT_PUBLIC_API_ORIGIN ?? '', window.location))
+      : transport,
+  );
   return shared;
 };
 

@@ -92,7 +92,7 @@ import {
   walletPathSchema,
   walletRenameSchema,
 } from './private/wallets.ts';
-import { liveClientMessageSchema, liveConnection, liveServerMessageSchema } from './public/live.ts';
+import { liveClientMessageSchema, liveServerMessageSchema } from './public/live.ts';
 import {
   announcementsSchema,
   exchangeRatesSchema,
@@ -247,7 +247,7 @@ export const TAGS = [
 ] as const;
 export const TAG_DESCRIPTIONS: Record<(typeof TAGS)[number], string> = {
   Market: 'Pools, tokens, quotes and chain status: the same answer for everyone, read from stored data.',
-  Live: 'The live stream of pool and account changes, as Server-Sent Events.',
+  Live: 'The live stream of pool and account changes, as a WebSocket.',
   Account: 'Sessions, the signed-in account, consents, step-ups, settings and handles.',
   Wallets: "The account's wallets, what they hold and what may spend from them.",
   Portfolio: 'Open positions and the results of the portfolio.',
@@ -280,7 +280,10 @@ export type ContractOperation = {
   idempotent: boolean;
   request: { path?: z.ZodObject; query?: z.ZodObject; body?: z.ZodType };
   /** The answer on success. `schema` is null only for 202 and 204 answers without a body. */
-  response: { status: 200 | 201 | 202 | 204; schema: z.ZodType | null; stream?: 'sse' };
+  response:
+    | { status: 200 | 201 | 202 | 204; schema: z.ZodType | null }
+    /** 101: the connection becomes a WebSocket; `schema` is a server message, `clientSchema` a client message. */
+    | { status: 101; schema: z.ZodType; stream: 'websocket'; clientSchema: z.ZodType };
   /** The errors this operation can answer beyond the ones every operation can (400, 401, 429, 500). */
   errors?: Partial<Record<ErrorStatus, z.ZodType>>;
 };
@@ -573,31 +576,19 @@ export const operations = [
     '/v1/live',
     'Live',
     [
-      'Server-Sent Events of the subscribed topics.',
-      'Opens a Server-Sent Events stream. The first event names the connection; each subscribed topic starts with a snapshot and continues with deltas in revision order. A gap in revisions means the client asks for a resync.',
+      'WebSocket of the subscribed topics.',
+      'Upgrades to a WebSocket of JSON text frames. The client subscribes, unsubscribes or asks a resync; each subscribed topic starts with a snapshot and continues with deltas in revision order. A gap in revisions means the client asks for a resync.',
     ],
     liveServerMessageSchema,
     {
-      response: { status: 200, schema: liveServerMessageSchema, stream: 'sse' },
+      response: {
+        status: 101,
+        schema: liveServerMessageSchema,
+        stream: 'websocket',
+        clientSchema: liveClientMessageSchema,
+      },
     },
   ),
-  {
-    ...write(
-      'post',
-      'sendLiveMessage',
-      '/v1/live/{connection}',
-      'Live',
-      [
-        'Subscribe, unsubscribe or resync a topic.',
-        "Subscribes the connection to a topic, unsubscribes it, or asks a topic's resync. Answers 202 at once; the result arrives on the stream.",
-      ],
-      { path: z.object({ connection: liveConnection }), body: liveClientMessageSchema },
-      { status: 202, schema: null },
-      notFound,
-    ),
-    auth: 'none',
-    idempotent: false,
-  },
   {
     ...write(
       'post',

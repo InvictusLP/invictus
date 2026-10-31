@@ -160,8 +160,8 @@ export const swapAt = (pool: PoolDefinition, time: number): Swap => {
     time,
     side: random.chance(0.52) ? 'buy' : 'sell',
     price: poolPriceAt(pool, time),
-    base: fixed(base, base < 1 ? 8 : 4),
-    quote: fixed(valueUsd / Number(quoteUsd(pool)), 6),
+    base: toBaseUnits(base, pool.base.decimals),
+    quote: toBaseUnits(valueUsd / Number(quoteUsd(pool)), pool.quote.decimals),
     valueUsd: { status: 'exact', value: write(valueCents, 2), observedAt: time },
     trader: pool.identity.chain.startsWith('solana:')
       ? null
@@ -193,8 +193,8 @@ const activityAt = (pool: PoolDefinition, time: number): Swap => {
   return {
     ...swap,
     side: slot === 2 ? 'add' : 'remove',
-    base: fixed(base, base < 1 ? 8 : 4),
-    quote: fixed(valueUsd / 2 / Number(quoteUsd(pool)), 6),
+    base: toBaseUnits(base, pool.base.decimals),
+    quote: toBaseUnits(valueUsd / 2 / Number(quoteUsd(pool)), pool.quote.decimals),
   };
 };
 
