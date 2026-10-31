@@ -27,7 +27,7 @@ export const acquireLease = async (db: Kysely<DB>, lease: LeaseKey, ttlMs: numbe
     .onConflict((oc) =>
       oc
         .columns(['kind', 'scope'])
-        .doUpdateSet((eb) => ({ holder: eb.ref('excluded.holder'), expires_at: eb.ref('excluded.expires_at') }))
+        .doUpdateSet((eb) => ({ holder: eb.ref('excluded.holder'), expires_at: expiry(ttlMs) }))
         .where(sql<boolean>`system.indexer_lease.expires_at < clock_timestamp()`),
     )
     .returning('holder')

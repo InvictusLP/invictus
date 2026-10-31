@@ -224,6 +224,18 @@ describe('chain-tx', () => {
       expect(await acquireLease(indexer, lease('b'), 60_000)).toBe(true);
     });
 
+    it('times a lease from the moment of the write, even in a transaction opened earlier', async () => {
+      expect(await acquireLease(indexer, { ...lease('a'), scope: 'late' }, 1)).toBe(true);
+      const alive = await indexer.transaction().execute(async (trx) => {
+        await sql`SELECT pg_sleep(0.3)`.execute(trx);
+        const taken = await acquireLease(trx, { ...lease('b'), scope: 'late' }, 100);
+        const { rows } = await sql<{ alive: boolean }>`
+          SELECT expires_at > clock_timestamp() AS alive FROM system.indexer_lease WHERE scope = 'late'`.execute(trx);
+        return taken && rows[0]?.alive === true;
+      });
+      expect(alive).toBe(true);
+    });
+
     it('rejects a ttl that is not positive before it queries', async () => {
       for (const ttl of [0, -1, Number.NaN]) {
         await expect(acquireLease(indexer, lease('t'), ttl)).rejects.toBeInstanceOf(RangeError);
