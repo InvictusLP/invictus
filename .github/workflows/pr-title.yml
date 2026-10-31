@@ -10,6 +10,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   pr-title:
@@ -22,9 +23,13 @@ jobs:
         uses: ./.github/actions/setup
         with:
           filter: .
+      # The title is read now, not from the event, so a re-run checks the current one.
       - name: Commitlint on the title
         env:
-          TITLE: ${{ github.event.pull_request.title }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
           # A title is checked even where it looks like a version or a merge; see commitlint.config.mjs.
           COMMITLINT_TITLE: 'true'
-        run: printf '%s\n' "$TITLE" | pnpm exec commitlint
+        run: |
+          title=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .title)
+          printf '%s\n' "$title" | pnpm exec commitlint
