@@ -45,8 +45,7 @@ describe('operation registry', () => {
 
   it('asks an Idempotency-Key of every write that creates or changes state', () => {
     for (const { operationId, method, idempotent } of operations)
-      if (method === 'post' || method === 'patch')
-        expect(idempotent || operationId === 'sendLiveMessage', operationId).toBe(true);
+      if (method === 'post' || method === 'patch') expect(idempotent, operationId).toBe(true);
   });
 
   it('keeps the 34 production operations of the web contract and adds the drafted ones', () => {
@@ -80,7 +79,7 @@ describe('operation registry', () => {
       'getExchangeRates',
     ])
       expect(ids.has(id), id).toBe(true);
-    expect(operations).toHaveLength(65);
+    expect(operations).toHaveLength(64);
   });
 
   it('pins who may call an operation for a user: a write is session-only unless listed', () => {
@@ -127,5 +126,13 @@ describe('operation registry', () => {
     const ack = service.find((operation) => operation.operationId === 'ackDelivery');
     expect(ack?.path).toBe('/v1/telegram/deliveries/{id}/ack');
     expect([ack?.method, ack?.idempotent, ack?.response.status]).toEqual(['post', true, 204]);
+  });
+
+  it('serves live as one WebSocket upgrade and no path names a connection', () => {
+    expect(operations.some((operation) => operation.path.includes('{connection}'))).toBe(false);
+    const live = operations.find((operation) => operation.operationId === 'streamLiveEvents');
+    expect(live?.response).toMatchObject({ status: 101, stream: 'websocket' });
+    for (const schema of live?.response.status === 101 ? [live.response.schema, live.response.clientSchema] : [])
+      expect(named.has(schema)).toBe(true);
   });
 });

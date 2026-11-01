@@ -1,4 +1,5 @@
-import { type ContractOperation, operations, problemSchema } from '@invictus/contracts';
+import { operations, problemSchema } from '@invictus/contracts';
+import { type ConformanceFixtures, conformanceCases } from '@invictus/contracts/tests';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from './config.ts';
 import { createMockRuntime } from './runtime.ts';
@@ -21,51 +22,37 @@ const NOT_IN_MOCK = new Set<string>([
   'listDeliveries',
 ]);
 
-// A query each read needs to be answered at all; the rest take their defaults.
-const QUERY: Record<string, string> = {
-  listTokens: 'chain=eip155:1',
-  checkHandle: 'kind=username&value=satoshi',
-  estimatePoolRange: 'low=0.5&high=2',
-  listPoolCandles: 'interval=1h',
-  quoteZap: 'amountQuote=1000000&range=full',
-  quoteSwap: 'sell=quote&amount=1000000',
-};
-
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
 const first = runtime.market[0];
 if (!first) throw new Error('the mock market is empty');
 const pool = first;
 
-/** The operation's path with its parameters filled from the mock's own data. */
-function pathOf(operation: ContractOperation) {
+/** The mock's own data for the shared cases: its first pool, and the ids of its signed-in account. */
+function fixtures(): ConformanceFixtures {
   const { chain, protocol, variant, deployment, poolKey } = pool.identity;
-  const filled = operation.path
-    .replace('{chain}', chain)
-    .replace('{protocol}', protocol)
-    .replace('{variant}', variant)
-    .replace('{deployment}', deployment)
-    .replace('{poolKey}', poolKey.value)
-    // A token by its address: the pool's base token, on the registry.
-    .replace('{address}', pool.base.address ?? 'native');
-  if (!filled.includes('{id}')) return filled;
-  // Only the replay reads an id here: a closed position's, the first of the history by position.
+  // Only the replay reads a position id here: a closed position's, the first of the history by position.
   const history = runtime.request('/v1/me/portfolio/history?group=position').body as {
     rows: { subject: { kind: string; id?: string } }[];
   };
-  const id = history.rows.find((row) => row.subject.kind === 'position')?.subject.id;
-  if (!id) throw new Error(`no id to read ${operation.operationId} with`);
-  return filled.replace('{id}', id);
+  const positionId = history.rows.find((row) => row.subject.kind === 'position')?.subject.id;
+  const wallets = runtime.request('/v1/me/wallets').body as { wallets: { id: string }[] };
+  const walletId = wallets.wallets[0]?.id;
+  if (!positionId || !walletId) throw new Error('the mock has no position or wallet to read with');
+  return {
+    pool: { chain, protocol, variant, deployment, poolKey: poolKey.value },
+    tokenAddress: pool.base.address ?? 'native',
+    positionId,
+    walletId,
+  };
 }
 
-const reads = operations.filter((operation) => operation.method === 'get' && !NOT_IN_MOCK.has(operation.operationId));
+const reads = conformanceCases(fixtures()).filter((entry) => !NOT_IN_MOCK.has(entry.operationId));
 
 describe('mock answers against the contract', () => {
-  it.each(reads)('$operationId answers its contract shape', (operation) => {
-    const query = QUERY[operation.operationId];
-    const answer = runtime.request(query ? `${pathOf(operation)}?${query}` : pathOf(operation));
-    expect(answer.status).toBe(operation.response.status);
-    const parsed = operation.response.schema?.safeParse(answer.body);
-    expect(parsed?.error?.issues ?? []).toEqual([]);
+  it.each(reads)('$operationId answers its contract shape', (entry) => {
+    const answer = runtime.request(entry.url);
+    expect(answer.status).toBe(entry.status);
+    expect(entry.schema.safeParse(answer.body).error?.issues ?? []).toEqual([]);
   });
 
   it('answers an unknown route with a problem', () => {

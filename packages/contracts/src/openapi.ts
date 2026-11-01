@@ -84,14 +84,17 @@ export function buildOpenApi(): Json {
       : {}),
     content: { 'application/problem+json': { schema: schemaOf(schema) } },
   });
-  const success = ({ schema, stream }: ContractOperation['response']) => {
-    if (!schema) return { description: 'Accepted, without a body.' };
-    if (stream === 'sse')
+  const success = (response: ContractOperation['response']) => {
+    if (response.status === 101)
       return {
-        description: 'Server-Sent Events; each `data` line is one message of `x-event-schema`.',
-        content: { 'text/event-stream': { schema: { type: 'string' }, 'x-event-schema': schemaOf(schema) } },
+        description:
+          'Switching Protocols: the connection becomes a WebSocket of JSON text frames. The client sends ' +
+          '`x-client-message`, the server sends `x-server-message`.',
+        'x-client-message': schemaOf(response.clientSchema),
+        'x-server-message': schemaOf(response.schema),
       };
-    return { description: 'Success.', content: { 'application/json': { schema: schemaOf(schema) } } };
+    if (!response.schema) return { description: 'Accepted, without a body.' };
+    return { description: 'Success.', content: { 'application/json': { schema: schemaOf(response.schema) } } };
   };
 
   /** The Telegram app acts for a user through this header; only a user's own operations take it. */
