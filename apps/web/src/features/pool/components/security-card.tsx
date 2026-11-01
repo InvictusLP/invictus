@@ -78,15 +78,19 @@ function Tax({
   tax: TokenSecurity['buyTaxPercent'];
   asOf: number;
 }) {
-  if (tax.status === 'unavailable' && tax.reason === 'not-applicable') return null;
+  if (tax.value.status === 'unavailable' && tax.value.reason === 'not-applicable') return null;
   return (
     <Cell label={label} hint={hint}>
       <span className="text-white">
-        <MeasuredValue value={tax} format={percent} asOf={asOf} />
+        <MeasuredValue value={tax.value} format={percent} asOf={asOf} />
       </span>
     </Cell>
   );
 }
+
+/** Whether GoPlus answered any check of the security data: its attribution is shown only then. */
+const fromGoPlus = (security: Measured<TokenSecurity>) =>
+  hasValue(security) && security.value.checks.some((item) => item.source === 'goplus');
 
 /** The checks and the figures of the feed, three to a row. */
 function Grid({ security, asOf }: { security: TokenSecurity; asOf: number }) {
@@ -115,7 +119,9 @@ export function SecurityCard({ security }: { security: Measured<TokenSecurity> }
     <section aria-label="Security" className="flex flex-col">
       <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
         <h3 className="font-medium text-fg-dim text-meta">Security</h3>
-        <Image src="/images/providers/goplus.webp" alt="GoPlus" width={60} height={12} className="h-3 w-auto" />
+        {fromGoPlus(security) ? (
+          <Image src="/images/providers/goplus.webp" alt="GoPlus" width={60} height={12} className="h-3 w-auto" />
+        ) : null}
       </div>
       {answered ? (
         <Grid security={security.value} asOf={security.observedAt} />

@@ -1,7 +1,7 @@
 // `GET /v1/pools` and `GET /v1/pools/facets`: the Discover list and what its filters can be set to. Every figure is
 // one the API stored; a request never counts pools or calls upstream.
 import { z } from 'zod';
-import { caip2, count, decimal, measured, percent, poolIdentitySchema, tokenRefSchema, unixSeconds, usd } from '../common.ts';
+import { caip2, count, decimal, measured, percent, poolIdentitySchema, sourceStampSchema, tokenRefSchema, unixSeconds, usd } from '../common.ts';
 
 export const POOL_TAGS = ['new', 'dynamic-fee', 'rwa'] as const;
 /** Discover shows `all` only in 0.1; Top, New and Trending wait for their own decisions. */
@@ -21,6 +21,12 @@ export const supplySourceSchema = /* @__PURE__ */ z.object({
   method: z.enum(['erc20-total-supply', 'spl-mint-supply']).meta({ description: 'How total supply is read on chain: the ERC-20 totalSupply or the SPL mint supply.' }),
   exclusions: z.string().min(1).max(64).nullable().meta({ description: 'The version of the reviewed lock and vesting registry circulating supply was computed with; null until the token was reviewed, and circulating figures are unavailable until then.' }),
 });
+
+/** Every figure not read from our chain data, by field name: where and when it was obtained. */
+export const figureSourcesSchema = /* @__PURE__ */ z
+  .record(z.string().min(1).max(40), sourceStampSchema)
+  .refine((figures) => Object.keys(figures).length <= 64, 'too many figures')
+  .meta({ description: 'Field name to the source and time of each figure not read from our chain data; a field absent here is read from chain data.' });
 
 /** The fields of a pool row. Picked by the shapes that show part of a pool; `poolSummarySchema` adds its rules. */
 export const poolSummaryObject = /* @__PURE__ */ z.object({
@@ -61,7 +67,7 @@ export const poolSummaryObject = /* @__PURE__ */ z.object({
   feeAprChangePercent: percent.meta({ description: 'The fee APR against the timeframe before it, in percent.' }),
   /** Prices over the requested timeframe, oldest first. The last one is `priceUsd`. */
   trend: measured(z.array(decimal).min(2).max(64)).meta({ description: 'Prices over the timeframe, oldest first, for a sparkline; the last is priceUsd.' }),
-  sources: z.object({ supply: supplySourceSchema }).meta({ description: 'How figures of the row were obtained.' }),
+  sources: z.object({ supply: supplySourceSchema, figures: figureSourcesSchema }).meta({ description: 'How figures of the row were obtained.' }),
 });
 
 /** A circulating figure is unavailable until the token's exclusions were checked (`supplySourceSchema`). */

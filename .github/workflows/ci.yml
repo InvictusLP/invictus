@@ -1,14 +1,16 @@
 # Checks of a pull request, each gated on what it touches: title, secrets, lint, contract, dependencies and affected
-# packages. main runs nothing on push: the required check runs on a branch up to date with main, so the squashed
-# commit is the tree it passed, and the weekly audit covers main's advisories.
+# packages. A push to main runs every check on every package, so main itself is proven after each merge.
 name: ci
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
 
+# A new push to a pull request replaces its running check; every run on main finishes.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -17,13 +19,15 @@ permissions:
 jobs:
   ci:
     # A draft waits for ready_for_review; a job skipped by a condition reports success to a required check.
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ github.event_name == 'push' || !github.event.pull_request.draft }}
     # A repository variable moves the job to a self-hosted runner (its label) while hosted minutes run out.
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     env:
-      # What changed since this commit decides the steps and the packages checked.
+      # What changed since this commit decides the steps and the packages checked; empty on main, so all of them run.
       TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha }}
+      # The commits to scan for secrets start here: the pull request's base, or main before the push.
+      SECRETS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
       - name: Checkout with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,7 +37,7 @@ jobs:
         id: changes
         run: scripts/changes.sh "$TURBO_SCM_BASE" >> "$GITHUB_OUTPUT"
       - name: Secrets in the commits since the base
-        run: scripts/gitleaks.sh git --redact --no-banner --log-opts="--diff-merges=first-parent $TURBO_SCM_BASE..HEAD"
+        run: scripts/gitleaks.sh git --redact --no-banner --log-opts="--diff-merges=first-parent $SECRETS_BASE..HEAD"
       # Without code to check, only root devDependencies (commitlint, markdownlint) are needed.
       - name: Setup
         uses: ./.github/actions/setup
@@ -42,6 +46,7 @@ jobs:
       # The title becomes the squashed commit's message; it is read now, so a re-run checks the current one. An edit of
       # the title alone runs pr-title.
       - name: Pull request title
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
@@ -80,14 +85,15 @@ jobs:
       - name: Advisories in shipped code
         if: steps.changes.outputs.deps == 'true'
         run: pnpm audit --prod --audit-level high
+      # Hosted runners only, like the pnpm cache.
       - name: Turbo cache
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.code == 'true' && runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
       # The database tests start Postgres through Testcontainers from the image of compose.yaml, an input of that task.
-      - name: Types, build and tests of the affected packages
+      - name: Types, build and tests of the affected packages, or of all of them on main
         if: steps.changes.outputs.code == 'true'
-        run: pnpm exec turbo run check-types build test --affected
+        run: pnpm exec turbo run check-types build test ${{ github.event_name == 'pull_request' && '--affected' || '' }}

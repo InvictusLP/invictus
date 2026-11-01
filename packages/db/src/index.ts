@@ -5,6 +5,7 @@ import { migrations } from './migrations/index.ts';
 /** A migrator over the static list of migrations, so nothing is read from disk at run time. */
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
   new Migrator({ db, provider: { getMigrations: async () => migrations } });
+export { type ChainBatch, chainTx, type Folded } from './chain-tx.ts';
 export { upsertPrices } from './queries/asset/prices.ts';
 export { upsertCandles } from './queries/market/candles.ts';
 export { upsertPoolStates } from './queries/market/pool-state.ts';
@@ -16,6 +17,7 @@ export {
   moveCheckpoint,
   startCheckpoint,
 } from './queries/network/checkpoints.ts';
+export { acquireLease, type LeaseKey, releaseLease, renewLease } from './queries/network/lease.ts';
 export { quarantineEvents } from './queries/network/quarantine.ts';
 export { insertOutbox } from './queries/system/outbox.ts';
 export { markProcessed } from './queries/system/processed.ts';

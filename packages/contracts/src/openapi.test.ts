@@ -181,13 +181,13 @@ describe('OpenAPI document', () => {
     }
   });
 
-  it('holds every registry operation, with its operationId and a success answer', () => {
+  it('holds every registry operation, with its operationId and a success or upgrade answer', () => {
     const found = Object.values(document.paths).flatMap((methods) => Object.values(methods));
     expect(found.map((operation) => operation.operationId).sort()).toEqual(
       operations.map((operation) => operation.operationId).sort(),
     );
     for (const operation of found)
-      expect(Object.keys(operation.responses).some((status) => status.startsWith('2'))).toBe(true);
+      expect(Object.keys(operation.responses).some((status) => status.startsWith('2') || status === '101')).toBe(true);
   });
 
   // What an agent needs to choose and call an operation without reading the code (agent-ready). Response fields
@@ -245,5 +245,31 @@ describe('OpenAPI document', () => {
   it('is the committed openapi.json', async () => {
     const committed = await readFile(new URL('../openapi.json', import.meta.url), 'utf8');
     expect(committed).toBe(`${JSON.stringify(document, null, 2)}\n`);
+  });
+
+  it('describes the service credential and the operations that take it', () => {
+    const doc = document as unknown as {
+      components: { securitySchemes: Record<string, unknown> };
+      paths: Record<string, Record<string, { security: unknown[]; parameters: { name: string }[] }>>;
+    };
+    expect(doc.components.securitySchemes.service).toMatchObject({ type: 'http', scheme: 'bearer' });
+    expect(doc.paths['/v1/telegram/deliveries']?.get?.security).toEqual([{ service: [] }]);
+    expect(doc.paths['/v1/me/inbox']?.get?.security).toEqual([{ session: [] }, { service: [] }]);
+    expect(doc.paths['/v1/me/inbox']?.get?.parameters.map((parameter) => parameter.name)).toContain('X-Telegram-User');
+    expect(doc.paths['/v1/session']?.post?.security).toEqual([]);
+  });
+
+  it('describes the live upgrade with both message schemas in components', () => {
+    const doc = document as unknown as {
+      components: { schemas: Record<string, unknown> };
+      paths: Record<string, Record<string, { responses: Record<string, Record<string, unknown>> }>>;
+    };
+    const upgrade = doc.paths['/v1/live']?.get?.responses['101'];
+    expect(upgrade?.['x-client-message']).toEqual({ $ref: '#/components/schemas/LiveClientMessage' });
+    expect(upgrade?.['x-server-message']).toEqual({ $ref: '#/components/schemas/LiveServerMessage' });
+    expect(Object.keys(doc.components.schemas)).toEqual(
+      expect.arrayContaining(['LiveClientMessage', 'LiveServerMessage']),
+    );
+    expect(Object.keys(doc.paths).some((path) => path.includes('{connection}'))).toBe(false);
   });
 });
