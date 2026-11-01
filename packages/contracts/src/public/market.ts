@@ -1,7 +1,7 @@
 // `GET /v1/search`, `/v1/tokens`, `/v1/tokens/{chain}/{address}`, `/v1/network`, `/v1/announcements` and
 // `/v1/rates`: the same answer for every user, read from what the API stored. A request never causes an upstream call.
 import { z } from 'zod';
-import { caip2, count, decimal, measured, tokenRefSchema, unixSeconds, usd, webUrl } from '../common.ts';
+import { caip2, count, decimal, measured, sourceStampSchema, tokenRefSchema, unixSeconds, usd, webUrl } from '../common.ts';
 import { tokenSecuritySchema } from './pool-detail.ts';
 import { circulatingNeedsReview, poolSummaryObject } from './pools.ts';
 
@@ -90,6 +90,43 @@ export const tokenLookupSchema = /* @__PURE__ */ z
     asOf: unixSeconds,
   })
   .meta({ description: 'One token by its address: whether it is on the verified registry, its security and price.' });
+
+/** A link a token's issuer declared: https only, never `javascript:`, `data:` or any other scheme. */
+const declaredUrl = /* @__PURE__ */ z
+  .string()
+  .max(500)
+  .regex(/^https:\/\/[^\s\u0000-\u001f\u007f]+$/, 'not an https URL')
+  .meta({ description: 'An https URL declared by the token; shown as text and opened only after the user chooses to.', format: 'uri' });
+const declaredLink = /* @__PURE__ */ z.strictObject({ label: z.string().min(1).max(40), url: declaredUrl });
+
+/** Text a third party declared about a token, with where and when it was read. Absent (null) when nobody declared it. */
+const declared = <T extends z.ZodType>(value: T) => sourceStampSchema.extend({ value });
+
+export const TOKEN_PAGE_LIST_LIMIT = 16;
+
+/**
+ * `GET /v1/tokens/{chain}/{address}`: the token page. Everything a third party declared (description, links, socials,
+ * tags, creators, launchpad) is untrusted text with its source and time, bounded, and null where nothing was declared.
+ */
+export const tokenPageSchema = /* @__PURE__ */ tokenLookupSchema
+  .extend({
+    description: declared(z.string().min(1).max(2000)).nullable().meta({ description: 'What the token says about itself, as declared text.' }),
+    links: declared(z.array(declaredLink).max(TOKEN_PAGE_LIST_LIMIT)).nullable().meta({ description: 'Websites and documents the token declared; https only.' }),
+    socials: declared(z.array(declaredLink).max(TOKEN_PAGE_LIST_LIMIT)).nullable().meta({ description: 'Social accounts the token declared; https only.' }),
+    tags: declared(z.array(z.string().min(1).max(40)).max(TOKEN_PAGE_LIST_LIMIT)).nullable().meta({ description: 'Labels given to the token.' }),
+    creators: declared(z.array(z.string().min(1).max(64)).max(TOKEN_PAGE_LIST_LIMIT)).nullable().meta({ description: 'Addresses that created the token.' }),
+    launchpad: declared(
+      z.strictObject({
+        id: z.string().min(1).max(32),
+        name: z.string().min(1).max(64),
+        graduation: z.discriminatedUnion('graduated', [
+          z.strictObject({ graduated: z.literal(true), graduatedAt: unixSeconds.nullable() }),
+          z.strictObject({ graduated: z.literal(false) }),
+        ]),
+      }),
+    ).nullable().meta({ description: 'The launchpad the token came from and whether it graduated; null when unknown.' }),
+  })
+  .meta({ description: 'One token: registry status, price, security and what third parties declared about it, each with its source.' });
 
 /** `GET /v1/network`: what the frame of the terminal shows about each chain. */
 export const networkStatusSchema = /* @__PURE__ */ z.object({
@@ -188,6 +225,7 @@ export const exchangeRatesSchema = /* @__PURE__ */ z
 
 export type SearchResult = z.infer<typeof searchResultSchema>;
 export type TokenList = z.infer<typeof tokenListSchema>;
+export type TokenPage = z.infer<typeof tokenPageSchema>;
 export type TokenLookup = z.infer<typeof tokenLookupSchema>;
 export type RegistryToken = z.infer<typeof registryTokenSchema>;
 export type NetworkStatus = z.infer<typeof networkStatusSchema>;

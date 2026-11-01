@@ -1,4 +1,4 @@
-import { problemSchema, swapQuoteSchema, tokenLookupSchema } from '@invictus/contracts';
+import { problemSchema, swapQuoteSchema, tokenPageSchema } from '@invictus/contracts';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from './config.ts';
 import type { PoolDefinition } from './data/pools.ts';
@@ -43,8 +43,8 @@ const codeOf = (body: unknown) => problemSchema.parse(body).code;
 
 describe('a token by its address', () => {
   it('is verified with its tier on the registry, unverified off it, and 404 when the address is not one', () => {
-    expect(tokenLookupSchema.parse(lookup(listed).body).tier).not.toBeNull();
-    const found = tokenLookupSchema.parse(lookup(unlisted).body);
+    expect(tokenPageSchema.parse(lookup(listed).body).tier).not.toBeNull();
+    const found = tokenPageSchema.parse(lookup(unlisted).body);
     expect(found.tier).toBeNull();
     expect(found.token.logo).toBeNull();
     expect(lookup('not-an-address').status).toBe(404);
