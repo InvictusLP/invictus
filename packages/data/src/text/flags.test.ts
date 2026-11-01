@@ -1,13 +1,15 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { capLength, searchText, textFlags } from './text.ts';
+import { textFlags } from './flags.ts';
+import { searchText } from './search.ts';
 
 describe('T8: names with bidi overrides, zero-width or confusable characters', () => {
   it('flags a bidi override and keeps the raw text', () => {
-    expect(textFlags('US‮DC')).toEqual(['bidi_override']);
+    expect(textFlags('US\u202EDC')).toEqual(['bidi_override']);
   });
 
   it('flags a zero-width character', () => {
-    expect(textFlags('US​DC')).toEqual(['zero_width']);
+    expect(textFlags('US\u200BDC')).toEqual(['zero_width']);
   });
 
   it('flags Latin mixed with Cyrillic', () => {
@@ -25,14 +27,9 @@ describe('T8: names with bidi overrides, zero-width or confusable characters', (
   });
 });
 
-describe('capLength', () => {
-  it('cuts by code point and reports it', () => {
-    expect(capLength('abcdef', 3)).toEqual({ text: 'abc', truncated: true });
-    expect(capLength('😀😀😀', 2)).toEqual({ text: '😀😀', truncated: true });
-  });
-
-  it('keeps text within the cap and refuses a bad cap', () => {
-    expect(capLength('abc', 3)).toEqual({ text: 'abc', truncated: false });
-    expect(() => capLength('abc', -1)).toThrow(RangeError);
+describe('flags source', () => {
+  it('writes every invisible character as an escape, so the source holds none', () => {
+    const source = readFileSync(new URL('./flags.ts', import.meta.url), 'utf8');
+    expect(source).not.toMatch(/[\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/u);
   });
 });
