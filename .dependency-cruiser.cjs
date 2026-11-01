@@ -10,6 +10,14 @@ module.exports = {
       to: { path: '^apps/', pathNot: '^apps/$1/' },
     },
     {
+      name: 'engine-imports-no-chain-or-protocol-module',
+      comment:
+        "The indexer's `engine/` knows no chain and no protocol by name: it imports nothing under `chains/` or `protocols/`.",
+      severity: 'error',
+      from: { path: '^apps/indexer/src/engine/' },
+      to: { path: '^apps/indexer/src/(chains|protocols)/' },
+    },
+    {
       name: 'package-to-app',
       comment: 'A package never imports an app.',
       severity: 'error',
@@ -130,6 +138,9 @@ module.exports = {
   options: {
     parser: 'swc',
     doNotFollow: { path: 'node_modules' },
+    // The web resolves its `@/` imports through its tsconfig `paths`, which this resolver does not read; its
+    // import rules need that resolved first.
+    exclude: { path: '^apps/web/' },
     tsPreCompilationDeps: true,
     combinedDependencies: false,
     enhancedResolveOptions: {

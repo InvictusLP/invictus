@@ -1,0 +1,20 @@
+import { chainsEnv } from '@invictus/chains';
+import { parseEnv } from '@invictus/config';
+import { z } from 'zod';
+
+const chainId = z.string().regex(/^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$/);
+
+/** This app's variables, composed with the fragments of the packages it uses. This file alone reads the environment. */
+const indexerEnv = {
+  ...chainsEnv,
+  /** Comma-separated chain ids this process follows; absent means every configured chain. */
+  INDEXER_CHAINS: z
+    .string()
+    .max(1024)
+    .transform((text) => text.split(',').map((part) => part.trim()))
+    .pipe(z.array(chainId).min(1).max(16))
+    .optional(),
+};
+
+export const loadEnv = (source: Readonly<Record<string, string | undefined>> = process.env) =>
+  parseEnv(source, indexerEnv);
