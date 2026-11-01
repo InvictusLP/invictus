@@ -17,6 +17,8 @@ const NOT_IN_MOCK = new Set<string>([
   'listInbox',
   // Answers only an operation submitted first; covered with the operations domain.
   'getOperation',
+  // The Telegram app's, on the internal listener; the browser never calls it.
+  'listDeliveries',
 ]);
 
 // A query each read needs to be answered at all; the rest take their defaults.
@@ -73,7 +75,7 @@ describe('mock answers against the contract', () => {
   });
 
   it('covers every read of the contract or names why not', () => {
-    const known = new Set(operations.map((operation) => operation.operationId));
+    const known = new Set<string>(operations.map((operation) => operation.operationId));
     for (const id of NOT_IN_MOCK) expect(known.has(id)).toBe(true);
   });
 });
