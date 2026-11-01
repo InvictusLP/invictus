@@ -97,6 +97,13 @@ module.exports = {
       to: { path: '^packages/', pathNot: '^packages/(contracts|core|typescript-config)/' },
     },
     {
+      name: 'chains-only-core-config-observability',
+      comment: '`chains` imports only `core`, `config` and `observability`.',
+      severity: 'error',
+      from: { path: '^packages/chains/' },
+      to: { path: '^packages/', pathNot: '^packages/(chains|core|config|observability|typescript-config)/' },
+    },
+    {
       name: 'protocols-only-core-and-chains',
       comment: '`protocols` imports only `core` and `chains`.',
       severity: 'error',

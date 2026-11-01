@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { problemSchema, webOnlyProblemSchema } from '../errors.ts';
-import { deliverySchema } from './telegram.ts';
+import { deliveryQuerySchema, deliverySchema } from './telegram.ts';
 
 const delivery = {
   id: 'Xq3v9Kp2LmN8RtY4',
@@ -18,6 +18,11 @@ describe('telegram deliveries', () => {
     expect(deliverySchema.safeParse({ ...delivery, telegramUser: '@name' }).success).toBe(false);
     expect(deliverySchema.safeParse({ ...delivery, href: '//evil.example' }).success).toBe(false);
     expect(deliverySchema.safeParse({ ...delivery, text: 'x'.repeat(4097) }).success).toBe(false);
+  });
+
+  it('refuses an unknown query field instead of reading the first page', () => {
+    expect(deliveryQuerySchema.parse({}).limit).toBe(20);
+    expect(deliveryQuerySchema.safeParse({ cursr: 'abc' }).success).toBe(false);
   });
 });
 
