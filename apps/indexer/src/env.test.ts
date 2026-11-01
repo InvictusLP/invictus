@@ -14,10 +14,14 @@ describe('loadEnv', () => {
     ]);
   });
 
-  it.each([{}, { INVICTUS_ENV: 'dev' }, { INVICTUS_ENV: 'local', INDEXER_CHAINS: 'base' }])(
-    'fails closed on %j',
-    (source) => {
-      expect(() => loadEnv(source)).toThrow(EnvError);
-    },
-  );
+  it.each([
+    {},
+    { INVICTUS_ENV: 'dev' },
+    { INVICTUS_ENV: 'local', INDEXER_CHAINS: 'base' },
+    { INVICTUS_ENV: 'local', INDEXER_CHAINS: 'foo:abc' },
+    { INVICTUS_ENV: 'local', INDEXER_CHAINS: 'eip155:abc' },
+    { INVICTUS_ENV: 'local', INDEXER_CHAINS: 'eip155:4663,eip155:abc' },
+  ])('fails closed on %j', (source) => {
+    expect(() => loadEnv(source)).toThrow(EnvError);
+  });
 });
