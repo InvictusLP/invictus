@@ -12,7 +12,7 @@ import {
   units,
   usd,
 } from './common.ts';
-import { problemSchema, walletBusyProblemSchema } from './errors.ts';
+import { problemSchema, walletBusyProblemSchema, webOnlyProblemSchema } from './errors.ts';
 import {
   accountSchema,
   accountWalletSchema,
@@ -82,6 +82,7 @@ import {
   rewardsSchema,
 } from './private/rewards.ts';
 import { settingsChangeSchema, settingsDocumentSchema, settingsSchema } from './private/settings.ts';
+import { deliveryPageSchema, deliveryQuerySchema } from './private/telegram.ts';
 import {
   approvalPageSchema,
   approvalQuerySchema,
@@ -153,6 +154,7 @@ export const components = {
   WalletBusyProblem: walletBusyProblemSchema,
   ReviewSupersededProblem: reviewSupersededProblemSchema,
   SignWindowProblem: signWindowProblemSchema,
+  WebOnlyProblem: webOnlyProblemSchema,
   ConfirmConflict: confirmConflictSchema,
   SignWindowConflict: signWindowConflictSchema,
   PoolPage: poolPageSchema,
@@ -227,11 +229,22 @@ export const components = {
   InboxPage: inboxPageSchema,
   InboxRead: inboxReadSchema,
   InboxUnread: inboxUnreadSchema,
+  DeliveryPage: deliveryPageSchema,
 } satisfies Record<string, z.ZodType>;
 
 const ERROR_STATUSES = [400, 401, 403, 404, 409, 410, 422, 429, 500] as const;
 export type ErrorStatus = (typeof ERROR_STATUSES)[number];
-export const TAGS = ['Market', 'Live', 'Account', 'Wallets', 'Portfolio', 'Rewards', 'Operations', 'Alerts'] as const;
+export const TAGS = [
+  'Market',
+  'Live',
+  'Account',
+  'Wallets',
+  'Portfolio',
+  'Rewards',
+  'Operations',
+  'Alerts',
+  'Telegram',
+] as const;
 export const TAG_DESCRIPTIONS: Record<(typeof TAGS)[number], string> = {
   Market: 'Pools, tokens, quotes and chain status: the same answer for everyone, read from stored data.',
   Live: 'The live stream of pool and account changes, as Server-Sent Events.',
@@ -241,7 +254,12 @@ export const TAG_DESCRIPTIONS: Record<(typeof TAGS)[number], string> = {
   Rewards: 'Points, tiers, referrals, the leaderboard and claims.',
   Operations: 'Transactions in two phases: a review nothing signs, then one confirmation and the signed steps.',
   Alerts: 'Alert rules and the inbox their notifications land in.',
+  Telegram:
+    "Messages the Telegram app pulls and acknowledges, for the app's service credential on the internal listener.",
 };
+
+export const CALLERS = ['session', 'service', 'key:read', 'key:trade'] as const;
+export type Caller = (typeof CALLERS)[number];
 
 export type ContractOperation = {
   operationId: string;
@@ -251,8 +269,13 @@ export type ContractOperation = {
   summary: string;
   /** What the operation does, its effects and its notable errors, for a person or an agent choosing it. */
   description: string;
-  /** `session`: the INVICTUS session cookie; `none`: open to anyone. */
-  auth: 'none' | 'session';
+  /** `session`: the INVICTUS session cookie; `service`: the Telegram app's bearer credential; `none`: open to anyone. */
+  auth: 'none' | 'session' | 'service';
+  /**
+   * Who may call it for a user. `service` acts for the user named in `X-Telegram-User`; `key:read` and `key:trade`
+   * are API keys by scope. A caller outside the list is refused with 403 `web_only`.
+   */
+  callers: readonly Caller[];
   /** A write repeated with the same `Idempotency-Key` is one write. */
   idempotent: boolean;
   request: { path?: z.ZodObject; query?: z.ZodObject; body?: z.ZodType };
@@ -268,6 +291,20 @@ type Tag = ContractOperation['tag'];
 type Request = ContractOperation['request'];
 type Response = ContractOperation['response'];
 type Errors = NonNullable<ContractOperation['errors']>;
+const ALL_CALLERS: readonly Caller[] = CALLERS;
+const READ_CALLERS: readonly Caller[] = ['session', 'service', 'key:read'];
+const WRITE_CALLERS: readonly Caller[] = ['session'];
+/** The writes that the Telegram app and a trade key may also call; every other write is the web session's alone. */
+const SERVICE_WRITES: ReadonlySet<string> = new Set([
+  'submitOperation',
+  'confirmOperation',
+  'abandonOperation',
+  'createAlertRule',
+  'updateAlertRule',
+  'deleteAlertRule',
+  'markInboxRead',
+  'updateSettings',
+]);
 /** The request of an operation that takes no path, query or body. */
 type NoRequest = { [K in keyof Request]?: never };
 type GetExtras = { request?: Request; response?: Response; errors?: Errors };
@@ -295,6 +332,7 @@ const get = <
   summary,
   description,
   auth: (tag === 'Market' || tag === 'Live' ? 'none' : 'session') as T extends 'Market' | 'Live' ? 'none' : 'session',
+  callers: (tag === 'Market' || tag === 'Live' ? ALL_CALLERS : READ_CALLERS) as readonly Caller[],
   idempotent: false as const,
   request: (more?.request ?? {}) as Pick_<Extras, 'request', NoRequest> & Request,
   response: (more?.response ?? { status: 200, schema }) as Pick_<Extras, 'response', { status: 200; schema: S }>,
@@ -324,6 +362,9 @@ const write = <
   summary,
   description,
   auth: 'session' as const,
+  callers: (SERVICE_WRITES.has(operationId)
+    ? [...WRITE_CALLERS, 'service', 'key:trade']
+    : WRITE_CALLERS) as readonly Caller[],
   idempotent: (method !== 'delete') as M extends 'delete' ? false : true,
   request: request as Req & Request,
   response,
@@ -694,7 +735,7 @@ export const operations = [
     ],
     { body: settingsChangeSchema },
     { status: 200, schema: settingsDocumentSchema },
-    { 409: p },
+    { 403: webOnlyProblemSchema, 409: p },
   ),
   get(
     'getProfile',
@@ -1077,6 +1118,38 @@ export const operations = [
     { body: inboxReadSchema },
     { status: 200, schema: inboxUnreadSchema },
   ),
+  {
+    ...get(
+      'listDeliveries',
+      '/v1/telegram/deliveries',
+      'Telegram',
+      [
+        'Pending messages for the Telegram app.',
+        'Lists the messages stored for Telegram users and not yet acknowledged, oldest first. A message is listed again until it is acknowledged, so the app deduplicates by id.',
+      ],
+      deliveryPageSchema,
+      { request: { query: deliveryQuerySchema } },
+    ),
+    auth: 'service',
+    callers: ['service'],
+  },
+  {
+    ...write(
+      'post',
+      'ackDelivery',
+      '/v1/telegram/deliveries/{id}/ack',
+      'Telegram',
+      [
+        'Acknowledge a delivery.',
+        'Marks a delivery as sent, so it is not listed again. Acknowledging it twice is one acknowledgement.',
+      ],
+      { path: idPathSchema },
+      { status: 204, schema: null },
+      notFound,
+    ),
+    auth: 'service',
+    callers: ['service'],
+  },
 ] as const satisfies readonly ContractOperation[];
 
 /** The id of every operation of the contract. */

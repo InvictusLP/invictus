@@ -94,12 +94,26 @@ export function buildOpenApi(): Json {
     return { description: 'Success.', content: { 'application/json': { schema: schemaOf(schema) } } };
   };
 
+  /** The Telegram app acts for a user through this header; only a user's own operations take it. */
+  const telegramUser = {
+    name: 'X-Telegram-User',
+    in: 'header',
+    required: false,
+    description: 'With the service credential: the linked Telegram user the call acts for.',
+    schema: { type: 'string', pattern: '^[0-9]{1,20}$' },
+  };
+  const security = ({ auth, callers }: ContractOperation): Json[] => {
+    if (auth === 'none') return [];
+    if (auth === 'service') return [{ service: [] }];
+    return [{ session: [] }, ...(callers.includes('service') ? [{ service: [] }] : [])];
+  };
+
   const paths: Record<string, Json> = {};
   for (const operation of operations) {
     const { request } = operation;
     const errors: Partial<Record<ErrorStatus, z.ZodType>> = {
       ...(request.path || request.query || request.body ? { 400: components.Problem } : {}),
-      ...(operation.auth === 'session' ? { 401: components.Problem } : {}),
+      ...(operation.auth === 'none' ? {} : { 401: components.Problem }),
       429: components.Problem,
       500: components.Problem,
       ...operation.errors,
@@ -131,8 +145,13 @@ export function buildOpenApi(): Json {
       tags: [operation.tag],
       summary: operation.summary,
       description: operation.description,
-      security: operation.auth === 'session' ? [{ session: [] }] : [],
-      parameters: [...parameters(request.path, 'path'), ...parameters(request.query, 'query'), ...header],
+      security: security(operation),
+      parameters: [
+        ...parameters(request.path, 'path'),
+        ...parameters(request.query, 'query'),
+        ...header,
+        ...(operation.auth === 'session' && operation.callers.includes('service') ? [telegramUser] : []),
+      ],
       ...(request.body
         ? { requestBody: { required: true, content: { 'application/json': { schema: schemaOf(request.body) } } } }
         : {}),
@@ -160,6 +179,11 @@ export function buildOpenApi(): Json {
           in: 'cookie',
           name: 'session',
           description: 'An opaque, revocable INVICTUS session set by createSession.',
+        },
+        service: {
+          type: 'http',
+          scheme: 'bearer',
+          description: "The Telegram app's service credential, on the internal listener only.",
         },
       },
     },
