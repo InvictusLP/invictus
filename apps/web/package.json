@@ -9,7 +9,7 @@
     "build": "node scripts/clean-export.mjs && node scripts/build-worker.mjs && next build && node scripts/write-shells.mjs",
     "check-types": "node scripts/build-worker.mjs && next typegen && tsc --noEmit",
     "preview": "node scripts/preview.mjs",
-    "mock:server": "node mocks/server.ts",
+    "mock:server": "node --import ./mocks/alias.ts mocks/server.ts",
     "test": "vitest run"
   },
   "dependencies": {
