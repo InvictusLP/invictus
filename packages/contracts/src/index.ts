@@ -10,6 +10,7 @@ export * from './private/operations.ts';
 export * from './private/portfolio.ts';
 export * from './private/rewards.ts';
 export * from './private/settings.ts';
+export * from './private/telegram.ts';
 export * from './private/wallets.ts';
 export * from './public/live.ts';
 export * from './public/market.ts';
@@ -17,6 +18,8 @@ export * from './public/pool-detail.ts';
 export * from './public/pools.ts';
 export * from './public/quotes.ts';
 export {
+  CALLERS,
+  type Caller,
   type ContractOperation,
   components,
   type OperationById,
