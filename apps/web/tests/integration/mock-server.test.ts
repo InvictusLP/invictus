@@ -45,8 +45,10 @@ test('the mock server starts under plain Node and answers a read', { timeout: 30
     output += chunk;
   });
   await new Promise<void>((resolve, reject) => {
+    let announced = '';
     started.stdout.on('data', (chunk) => {
-      if (String(chunk).includes(`:${port}`)) resolve();
+      announced += chunk;
+      if (announced.includes(`:${port}`)) resolve();
     });
     started.once('exit', (code) => reject(new Error(`mock server exited with ${code}: ${output}`)));
   });
