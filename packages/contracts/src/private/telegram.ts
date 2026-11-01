@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { cursor, nextCursor, publicId, unixSeconds } from '../common.ts';
 
-export const deliveryQuerySchema = /* @__PURE__ */ z.object({
+export const deliveryQuerySchema = /* @__PURE__ */ z.strictObject({
   cursor: cursor.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20).meta({ description: 'How many deliveries per page.' }),
 });
