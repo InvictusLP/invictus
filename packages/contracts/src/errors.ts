@@ -86,3 +86,16 @@ export const walletBusyProblemSchema = /* @__PURE__ */ problemSchema
     chain: caip2,
   })
   .meta({ description: 'The wallet is held on this chain by an operation in flight until that operation ends.' });
+
+/** 403 `web_only`: this caller may not do this; the person finishes it on the web, at `webPath`. */
+export const webOnlyProblemSchema = /* @__PURE__ */ problemSchema
+  .extend({
+    status: z.literal(403),
+    code: z.literal('web_only'),
+    webPath: z
+      .string()
+      .max(300)
+      .regex(/^\/(?!\/)/)
+      .meta({ description: 'The path of the web origin where the same screen is.' }),
+  })
+  .meta({ description: 'The caller may not do this; it is done on the web, at `webPath`.' });

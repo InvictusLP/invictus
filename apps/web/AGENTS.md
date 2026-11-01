@@ -11,7 +11,7 @@ route moves from mock to real once the API serves it.
 | `src/app/` | Routes: `(terminal)` holds the app screens; `demo`, `design` and `preview` are internal tools |
 | `src/features/` | One folder per domain (pool, portfolio, rewards, shell, ...) |
 | `src/components/`, `src/hooks/`, `src/providers/`, `src/lib/` | Shared UI, hooks, React providers and helpers |
-| `src/api/` | The fetch and live (SSE) client; in mock mode it loads `mocks/browser/` |
+| `src/api/` | The fetch and live (WebSocket) client; in mock mode it loads `mocks/browser/` |
 | `mocks/` | The mock API: handlers and seeded data, a browser worker (`browser/`) and an optional HTTP server |
 
 ## Commands

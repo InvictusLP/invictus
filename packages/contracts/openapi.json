@@ -12,7 +12,7 @@
     },
     {
       "name": "Live",
-      "description": "The live stream of pool and account changes, as Server-Sent Events."
+      "description": "The live stream of pool and account changes, as a WebSocket."
     },
     {
       "name": "Account",
@@ -37,6 +37,10 @@
     {
       "name": "Alerts",
       "description": "Alert rules and the inbox their notifications land in."
+    },
+    {
+      "name": "Telegram",
+      "description": "Messages the Telegram app pulls and acknowledges, for the app's service credential on the internal listener."
     }
   ],
   "paths": {
@@ -2373,109 +2377,18 @@
         "tags": [
           "Live"
         ],
-        "summary": "Server-Sent Events of the subscribed topics.",
-        "description": "Opens a Server-Sent Events stream. The first event names the connection; each subscribed topic starts with a snapshot and continues with deltas in revision order. A gap in revisions means the client asks for a resync.",
+        "summary": "WebSocket of the subscribed topics.",
+        "description": "Upgrades to a WebSocket of JSON text frames. The client subscribes, unsubscribes or asks a resync; each subscribed topic starts with a snapshot and continues with deltas in revision order. A gap in revisions means the client asks for a resync.",
         "security": [],
         "parameters": [],
         "responses": {
-          "200": {
-            "description": "Server-Sent Events; each `data` line is one message of `x-event-schema`.",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "string"
-                },
-                "x-event-schema": {
-                  "$ref": "#/components/schemas/LiveServerMessage"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              }
+          "101": {
+            "description": "Switching Protocols: the connection becomes a WebSocket of JSON text frames. The client sends `x-client-message`, the server sends `x-server-message`.",
+            "x-client-message": {
+              "$ref": "#/components/schemas/LiveClientMessage"
             },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Server error.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/live/{connection}": {
-      "post": {
-        "operationId": "sendLiveMessage",
-        "tags": [
-          "Live"
-        ],
-        "summary": "Subscribe, unsubscribe or resync a topic.",
-        "description": "Subscribes the connection to a topic, unsubscribes it, or asks a topic's resync. Answers 202 at once; the result arrives on the stream.",
-        "security": [],
-        "parameters": [
-          {
-            "name": "connection",
-            "in": "path",
-            "description": "The live connection, as the hello message of the stream named it.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[\\w-]{8,64}$"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LiveClientMessage"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "Accepted, without a body."
-          },
-          "400": {
-            "description": "Invalid input; `errors` names the fields.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found, or not yours.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
+            "x-server-message": {
+              "$ref": "#/components/schemas/LiveServerMessage"
             }
           },
           "429": {
@@ -2674,9 +2587,23 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -2939,6 +2866,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -2963,6 +2893,16 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -3443,9 +3383,23 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -3508,6 +3462,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -3520,6 +3477,16 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -3560,6 +3527,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed for this account.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebOnlyProblem"
                 }
               }
             }
@@ -3617,9 +3594,23 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -3684,6 +3675,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -3709,6 +3703,16 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 32
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -3895,9 +3899,23 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -4303,6 +4321,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -4354,6 +4375,16 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -4441,9 +4472,23 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -4508,6 +4553,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -4520,6 +4568,16 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -4607,6 +4665,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -4661,6 +4722,16 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}$"
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -4738,6 +4809,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -4792,6 +4866,16 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}$"
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -4869,6 +4953,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -4924,6 +5011,16 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 64
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -5001,6 +5098,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -5055,6 +5155,16 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}$"
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -5132,9 +5242,23 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
@@ -5199,6 +5323,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -5211,6 +5338,16 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 64
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -5288,6 +5425,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -5300,6 +5440,16 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 64
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -5484,6 +5634,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -5496,6 +5649,16 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 64
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -5682,6 +5845,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -5694,6 +5860,16 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -5809,6 +5985,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -5887,6 +6066,16 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            }
           }
         ],
         "responses": {
@@ -5963,6 +6152,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -5977,6 +6169,16 @@
               "examples": [
                 "Xq3v9Kp2LmN8RtY4"
               ]
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -6062,6 +6264,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -6076,6 +6281,16 @@
               "examples": [
                 "Xq3v9Kp2LmN8RtY4"
               ]
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -6166,6 +6381,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -6191,6 +6409,16 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -6613,6 +6841,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -6648,6 +6879,16 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -6723,6 +6964,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -6735,6 +6979,16 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -6832,6 +7086,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -6857,6 +7114,16 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -6962,6 +7229,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -6976,6 +7246,16 @@
               "examples": [
                 "Xq3v9Kp2LmN8RtY4"
               ]
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -7056,6 +7336,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -7092,6 +7375,16 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -7167,6 +7460,9 @@
         "security": [
           {
             "session": []
+          },
+          {
+            "service": []
           }
         ],
         "parameters": [
@@ -7179,6 +7475,16 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            }
+          },
+          {
+            "name": "X-Telegram-User",
+            "in": "header",
+            "required": false,
+            "description": "With the service credential: the linked Telegram user the call acts for.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
             }
           }
         ],
@@ -7215,6 +7521,212 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (RFC 9110).",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/telegram/deliveries": {
+      "get": {
+        "operationId": "listDeliveries",
+        "tags": [
+          "Telegram"
+        ],
+        "summary": "Pending messages for the Telegram app.",
+        "description": "Lists the messages stored for Telegram users and not yet acknowledged, oldest first. A message is listed again until it is acknowledged, so the app deduplicates by id.",
+        "security": [
+          {
+            "service": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque paging text from a previous page; sent back unchanged.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many deliveries per page.",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input; `errors` names the fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session, or it ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (RFC 9110).",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/telegram/deliveries/{id}/ack": {
+      "post": {
+        "operationId": "ackDelivery",
+        "tags": [
+          "Telegram"
+        ],
+        "summary": "Acknowledge a delivery.",
+        "description": "Marks a delivery as sent, so it is not listed again. Acknowledging it twice is one acknowledgement.",
+        "security": [
+          {
+            "service": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The operation's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "examples": [
+                "Xq3v9Kp2LmN8RtY4"
+              ]
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Accepted, without a body."
+          },
+          "400": {
+            "description": "Invalid input; `errors` names the fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session, or it ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not yours.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9084,6 +9596,90 @@
           "plan"
         ],
         "description": "409 sign_window_passed: signBy passed; a fresh plan inside the confirmed bounds is attached."
+      },
+      "WebOnlyProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "A URI reference naming the problem type; `about:blank` when only the status says it.",
+            "format": "uri-reference"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "A short summary of the problem type, the same for every occurrence."
+          },
+          "status": {
+            "type": "number",
+            "const": 403
+          },
+          "detail": {
+            "description": "What went wrong this time, for a person to read.",
+            "type": "string",
+            "maxLength": 500
+          },
+          "instance": {
+            "description": "A URI reference of this occurrence, quoted to support.",
+            "format": "uri-reference",
+            "type": "string",
+            "maxLength": 200
+          },
+          "code": {
+            "type": "string",
+            "const": "web_only"
+          },
+          "retryAfterSeconds": {
+            "description": "Seconds to wait before asking again, on 429 and 503; the Retry-After header agrees.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "errors": {
+            "description": "The fields that were refused, on 400.",
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "The refused field, as a JSON path into the request."
+                },
+                "code": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "Why it was refused, stable across releases."
+                },
+                "message": {
+                  "description": "The reason, for a person to read.",
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "field",
+                "code"
+              ]
+            }
+          },
+          "webPath": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^\\/(?!\\/)",
+            "description": "The path of the web origin where the same screen is."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "webPath"
+        ],
+        "description": "The caller may not do this; it is done on the web, at `webPath`."
       },
       "ConfirmConflict": {
         "anyOf": [
@@ -17658,16 +18254,10 @@
               "type": {
                 "type": "string",
                 "const": "hello"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[\\w-]{8,64}$",
-                "description": "The live connection, as the hello message of the stream named it."
               }
             },
             "required": [
-              "type",
-              "connection"
+              "type"
             ]
           },
           {
@@ -28121,6 +28711,97 @@
           "unread"
         ],
         "description": "How many notifications are unread."
+      },
+      "DeliveryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                  "description": "An opaque id made by the API.",
+                  "examples": [
+                    "Xq3v9Kp2LmN8RtY4"
+                  ]
+                },
+                "telegramUser": {
+                  "type": "string",
+                  "pattern": "^\\d{1,20}$",
+                  "description": "The Telegram user id the message is for."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "alert",
+                    "operation"
+                  ],
+                  "description": "What it reports: an alert, or a change of an operation."
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096,
+                  "description": "The message, as text."
+                },
+                "href": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 300,
+                      "pattern": "^\\/(?!\\/)"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "A path of the web origin to continue on, or null."
+                },
+                "createdAt": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "When the delivery was stored, in unix seconds.",
+                  "examples": [
+                    1793145600
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "telegramUser",
+                "kind",
+                "text",
+                "href",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "description": "Opaque paging text from a previous page; sent back unchanged."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cursor of the next page, or null on the last page."
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "description": "A page of pending deliveries, oldest first."
       }
     },
     "securitySchemes": {
@@ -28129,6 +28810,11 @@
         "in": "cookie",
         "name": "session",
         "description": "An opaque, revocable INVICTUS session set by createSession."
+      },
+      "service": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The Telegram app's service credential, on the internal listener only."
       }
     }
   }
