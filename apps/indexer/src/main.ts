@@ -1,3 +1,4 @@
+import { EnvError } from '@invictus/config';
 import config from '../config.ts';
 import { buildRegistry, ConfigError, selectChains } from './engine/registry.ts';
 import { loadEnv } from './env.ts';
@@ -10,7 +11,7 @@ try {
   );
 } catch (error) {
   // A bad configuration stops the process at start with its reason, not a stack.
-  if (!(error instanceof ConfigError)) throw error;
+  if (!(error instanceof ConfigError || error instanceof EnvError)) throw error;
   process.stderr.write(`${error.message}\n`);
   process.exitCode = 1;
 }

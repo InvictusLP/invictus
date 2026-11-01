@@ -138,9 +138,9 @@ module.exports = {
   options: {
     parser: 'swc',
     doNotFollow: { path: 'node_modules' },
-    // The web resolves its `@/` imports through its tsconfig `paths`, which this resolver does not read; its
-    // import rules need that resolved first.
-    exclude: { path: '^apps/web/' },
+    // The web's `@/` import alias (its tsconfig `paths`): TypeScript 7 has no compiler API for the resolver to read
+    // them, so the alias is stated once in a small webpack-style file.
+    webpackConfig: { fileName: 'depcruise-alias.cjs' },
     tsPreCompilationDeps: true,
     combinedDependencies: false,
     enhancedResolveOptions: {

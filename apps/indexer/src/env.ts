@@ -1,8 +1,17 @@
 import { chainsEnv } from '@invictus/chains';
 import { parseEnv } from '@invictus/config';
+import { createChainId } from '@invictus/core';
 import { z } from 'zod';
 
-const chainId = z.string().regex(/^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$/);
+// `createChainId` owns what a chain id is; it throws on anything else.
+const chainId = z.string().refine((text) => {
+  try {
+    createChainId(text);
+    return true;
+  } catch {
+    return false;
+  }
+});
 
 /** This app's variables, composed with the fragments of the packages it uses. This file alone reads the environment. */
 const indexerEnv = {
