@@ -12,7 +12,7 @@
     },
     {
       "name": "Live",
-      "description": "The live stream of pool and account changes, as Server-Sent Events."
+      "description": "The live stream of pool and account changes, as a WebSocket."
     },
     {
       "name": "Account",
@@ -2377,109 +2377,18 @@
         "tags": [
           "Live"
         ],
-        "summary": "Server-Sent Events of the subscribed topics.",
-        "description": "Opens a Server-Sent Events stream. The first event names the connection; each subscribed topic starts with a snapshot and continues with deltas in revision order. A gap in revisions means the client asks for a resync.",
+        "summary": "WebSocket of the subscribed topics.",
+        "description": "Upgrades to a WebSocket of JSON text frames. The client subscribes, unsubscribes or asks a resync; each subscribed topic starts with a snapshot and continues with deltas in revision order. A gap in revisions means the client asks for a resync.",
         "security": [],
         "parameters": [],
         "responses": {
-          "200": {
-            "description": "Server-Sent Events; each `data` line is one message of `x-event-schema`.",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "string"
-                },
-                "x-event-schema": {
-                  "$ref": "#/components/schemas/LiveServerMessage"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
-              }
+          "101": {
+            "description": "Switching Protocols: the connection becomes a WebSocket of JSON text frames. The client sends `x-client-message`, the server sends `x-server-message`.",
+            "x-client-message": {
+              "$ref": "#/components/schemas/LiveClientMessage"
             },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Server error.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/live/{connection}": {
-      "post": {
-        "operationId": "sendLiveMessage",
-        "tags": [
-          "Live"
-        ],
-        "summary": "Subscribe, unsubscribe or resync a topic.",
-        "description": "Subscribes the connection to a topic, unsubscribes it, or asks a topic's resync. Answers 202 at once; the result arrives on the stream.",
-        "security": [],
-        "parameters": [
-          {
-            "name": "connection",
-            "in": "path",
-            "description": "The live connection, as the hello message of the stream named it.",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[\\w-]{8,64}$"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LiveClientMessage"
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "Accepted, without a body."
-          },
-          "400": {
-            "description": "Invalid input; `errors` names the fields.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found, or not yours.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
+            "x-server-message": {
+              "$ref": "#/components/schemas/LiveServerMessage"
             }
           },
           "429": {
@@ -16040,16 +15949,10 @@
               "type": {
                 "type": "string",
                 "const": "hello"
-              },
-              "connection": {
-                "type": "string",
-                "pattern": "^[\\w-]{8,64}$",
-                "description": "The live connection, as the hello message of the stream named it."
               }
             },
             "required": [
-              "type",
-              "connection"
+              "type"
             ]
           },
           {
