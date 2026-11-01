@@ -3,7 +3,7 @@ import { searchText } from './search.ts';
 export type TextFlag = 'bidi_override' | 'zero_width' | 'confusable';
 
 const BIDI = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
-const ZERO_WIDTH = /[\u180E\u200B-\u200D\u2060\uFEFF]/u;
+const ZERO_WIDTH = /[\u00AD\u180E\u200B-\u200D\u2060\uFEFF]/u;
 const LETTER_SCRIPTS = [/\p{Script=Latin}/u, /\p{Script=Cyrillic}/u, /\p{Script=Greek}/u];
 
 /**

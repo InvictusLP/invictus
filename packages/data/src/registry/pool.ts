@@ -14,16 +14,16 @@ export type Registration =
   | Readonly<{ ok: false; reason: 'unknown_emitter' | 'chain_mismatch' | 'identical_tokens' | 'token_is_pool' }>;
 
 /**
- * A pool is registered only from a creation event emitted by a known deployment (a lookalike contract emitting a real
+ * A pool is registered only from a creation event emitted by the deployment the pool's own protocol, variant and deployment name (a lookalike contract emitting a real
  * signature is refused), and what is registered is what the event announces. Equal tokens and a token equal to the pool
  * are refused. O(1).
  */
 export function registerPool(
   event: CreationEvent,
-  isDeployment: (chain: string, emitter: string) => boolean,
+  isDeployment: (pool: PoolIdentity, emitter: string) => boolean,
 ): Registration {
   const { pool, tokens } = event;
-  if (!isDeployment(event.chain, event.emitter)) return { ok: false, reason: 'unknown_emitter' };
+  if (!isDeployment(pool, event.emitter)) return { ok: false, reason: 'unknown_emitter' };
   if (event.chain !== pool.chain || tokens.some((token) => token.chain !== pool.chain))
     return { ok: false, reason: 'chain_mismatch' };
   const [left, right] = tokens;

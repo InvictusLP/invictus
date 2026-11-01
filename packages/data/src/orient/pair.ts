@@ -41,6 +41,9 @@ function onlyOne(a: boolean, b: boolean): -1 | 0 | 1 {
 
 /** Negative when `a` ranks as the quote; the first differing field decides and names the reason. */
 function decide(a: Candidate, b: Candidate): { order: -1 | 1; reason: OrientationReason } {
+  const aKey = assetKey(a.token);
+  const bKey = assetKey(b.token);
+  if (aKey === bKey) throw new RangeError('Candidates are the same token');
   const steps: [OrientationReason, -1 | 0 | 1][] = [
     [
       'anchor_tier',
@@ -53,10 +56,10 @@ function decide(a: Candidate, b: Candidate): { order: -1 | 1; reason: Orientatio
     ['usd_hop_distance', sign((a.hopDistance ?? 0) - (b.hopDistance ?? 0))],
     ['verified_liquidity', -compareRatios(a.liquidityUsd, b.liquidityUsd) as -1 | 0 | 1],
     ['active_pool_count', sign(b.activePools - a.activePools)],
-    ['address_order', assetKey(a.token) < assetKey(b.token) ? -1 : 1],
+    ['address_order', aKey < bKey ? -1 : 1],
   ];
   for (const [reason, order] of steps) if (order !== 0) return { order, reason };
-  throw new RangeError('Candidates are the same token');
+  throw new RangeError('Candidates tie on every field');
 }
 
 /** Orients a pair once, with the field that decided. O(1). */

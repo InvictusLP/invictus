@@ -48,6 +48,10 @@ describe('orient', () => {
     expect(orient(candidate(2), candidate(1))).toMatchObject({ quote: token(1), reason: 'address_order' });
   });
 
+  it('refuses the same token before ranking, whatever its other fields say', () => {
+    expect(() => orient(candidate(1), candidate(1, { activePools: 9 }))).toThrow(RangeError);
+  });
+
   it('gives the same answer in either argument order', () => {
     const a = candidate(1, { liquidityUsd: createRatio(7n, 2n) });
     const b = candidate(2, { liquidityUsd: createRatio(9n, 2n) });
