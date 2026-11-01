@@ -305,6 +305,8 @@ const SERVICE_WRITES: ReadonlySet<string> = new Set([
   'markInboxRead',
   'updateSettings',
 ]);
+/** The request of an operation that takes no path, query or body. */
+type NoRequest = { [K in keyof Request]?: never };
 type GetExtras = { request?: Request; response?: Response; errors?: Errors };
 /** The fields of `Extras` that `get()` and `write()` keep as written, so the registry keeps exact types. */
 type Pick_<Extras, Key extends keyof GetExtras, Otherwise> = Extras extends { [K in Key]: infer Value }
@@ -332,7 +334,7 @@ const get = <
   auth: (tag === 'Market' || tag === 'Live' ? 'none' : 'session') as T extends 'Market' | 'Live' ? 'none' : 'session',
   callers: (tag === 'Market' || tag === 'Live' ? ALL_CALLERS : READ_CALLERS) as readonly Caller[],
   idempotent: false as const,
-  request: (more?.request ?? {}) as Pick_<Extras, 'request', Request> & Request,
+  request: (more?.request ?? {}) as Pick_<Extras, 'request', NoRequest> & Request,
   response: (more?.response ?? { status: 200, schema }) as Pick_<Extras, 'response', { status: 200; schema: S }>,
   errors: (more?.errors ?? {}) as Pick_<Extras, 'errors', Errors>,
 });
@@ -359,11 +361,11 @@ const write = <
   tag,
   summary,
   description,
-  auth: 'session' as 'none' | 'session' | 'service',
+  auth: 'session' as const,
   callers: (SERVICE_WRITES.has(operationId)
     ? [...WRITE_CALLERS, 'service', 'key:trade']
     : WRITE_CALLERS) as readonly Caller[],
-  idempotent: (method !== 'delete') as boolean,
+  idempotent: (method !== 'delete') as M extends 'delete' ? false : true,
   request: request as Req & Request,
   response,
   errors: errors as Errs & Errors,

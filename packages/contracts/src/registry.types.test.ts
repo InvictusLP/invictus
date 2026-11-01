@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod';
+import type { OperationById, OperationId } from './index.ts';
 import type { poolDetailSchema } from './public/pool-detail.ts';
-import type { OperationById, OperationId } from './registry.ts';
 import { operations } from './registry.ts';
 
 describe('typed registry', () => {
@@ -13,6 +13,10 @@ describe('typed registry', () => {
     >();
     expectTypeOf<OperationById<'getMe'>['auth']>().toEqualTypeOf<'session'>();
     expectTypeOf<OperationById<'deleteAlertRule'>['response']['schema']>().toEqualTypeOf<null>();
+    expectTypeOf<OperationById<'getMe'>['request']['body']>().toEqualTypeOf<undefined>();
+    expectTypeOf<OperationById<'deleteAlertRule'>['auth']>().toEqualTypeOf<'session'>();
+    expectTypeOf<OperationById<'deleteAlertRule'>['idempotent']>().toEqualTypeOf<false>();
+    expectTypeOf<OperationById<'createAlertRule'>['idempotent']>().toEqualTypeOf<true>();
   });
 
   it('rejects an id the registry does not have', () => {
