@@ -23,4 +23,6 @@ export {
   type TrustTier,
   trustOf,
 } from './registry/token.ts';
-export { capLength, searchText, type TextFlag, textFlags } from './text/text.ts';
+export { type TextFlag, textFlags } from './text/flags.ts';
+export { capLength } from './text/length.ts';
+export { searchText } from './text/search.ts';
