@@ -264,52 +264,75 @@ export type ContractOperation = {
 
 const p = problemSchema;
 const pool = '/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}';
-const get = (
-  operationId: string,
+type Tag = ContractOperation['tag'];
+type Request = ContractOperation['request'];
+type Response = ContractOperation['response'];
+type Errors = NonNullable<ContractOperation['errors']>;
+/** The request of an operation that takes no path, query or body. */
+type NoRequest = { [K in keyof Request]?: never };
+type GetExtras = { request?: Request; response?: Response; errors?: Errors };
+/** The fields of `Extras` that `get()` and `write()` keep as written, so the registry keeps exact types. */
+type Pick_<Extras, Key extends keyof GetExtras, Otherwise> = Extras extends { [K in Key]: infer Value }
+  ? Value
+  : Otherwise;
+const get = <
+  const Id extends string,
+  const T extends Tag,
+  S extends z.ZodType,
+  const Extras extends GetExtras = Record<never, never>,
+>(
+  operationId: Id,
   path: ContractOperation['path'],
-  tag: ContractOperation['tag'],
+  tag: T,
   [summary, description]: readonly [string, string],
-  schema: z.ZodType,
-  more: Partial<ContractOperation> = {},
-): ContractOperation => ({
+  schema: S,
+  more?: Extras,
+) => ({
   operationId,
-  method: 'get',
+  method: 'get' as const,
   path,
   tag,
   summary,
   description,
-  auth: tag === 'Market' || tag === 'Live' ? 'none' : 'session',
-  idempotent: false,
-  request: {},
-  response: { status: 200, schema },
-  ...more,
+  auth: (tag === 'Market' || tag === 'Live' ? 'none' : 'session') as T extends 'Market' | 'Live' ? 'none' : 'session',
+  idempotent: false as const,
+  request: (more?.request ?? {}) as Pick_<Extras, 'request', NoRequest> & Request,
+  response: (more?.response ?? { status: 200, schema }) as Pick_<Extras, 'response', { status: 200; schema: S }>,
+  errors: (more?.errors ?? {}) as Pick_<Extras, 'errors', Errors>,
 });
-const write = (
-  method: 'post' | 'patch' | 'delete',
-  operationId: string,
+const write = <
+  const M extends 'post' | 'patch' | 'delete',
+  const Id extends string,
+  const T extends Tag,
+  const Req extends Request,
+  const Res extends Response,
+  const Errs extends Errors = Errors,
+>(
+  method: M,
+  operationId: Id,
   path: ContractOperation['path'],
-  tag: ContractOperation['tag'],
+  tag: T,
   [summary, description]: readonly [string, string],
-  request: ContractOperation['request'],
-  response: ContractOperation['response'],
-  errors: ContractOperation['errors'] = {},
-): ContractOperation => ({
+  request: Req,
+  response: Res,
+  errors: Errs = {} as Errs,
+) => ({
   operationId,
   method,
   path,
   tag,
   summary,
   description,
-  auth: 'session',
-  idempotent: method !== 'delete',
-  request,
+  auth: 'session' as const,
+  idempotent: (method !== 'delete') as M extends 'delete' ? false : true,
+  request: request as Req & Request,
   response,
-  errors,
+  errors: errors as Errs & Errors,
 });
 const poolPath = { path: poolPathParamsSchema };
 const notFound = { 404: p };
 
-export const operations: readonly ContractOperation[] = [
+export const operations = [
   get(
     'listPools',
     '/v1/pools',
@@ -1054,4 +1077,9 @@ export const operations: readonly ContractOperation[] = [
     { body: inboxReadSchema },
     { status: 200, schema: inboxUnreadSchema },
   ),
-];
+] as const satisfies readonly ContractOperation[];
+
+/** The id of every operation of the contract. */
+export type OperationId = (typeof operations)[number]['operationId'];
+/** The operation with this id, with its exact request and response schemas. */
+export type OperationById<Id extends OperationId> = Extract<(typeof operations)[number], { operationId: Id }>;
