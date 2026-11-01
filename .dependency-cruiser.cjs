@@ -111,6 +111,23 @@ module.exports = {
       to: { path: '^packages/', pathNot: '^packages/(protocols|core|chains|typescript-config)/' },
     },
     {
+      name: 'data-only-core-contracts-protocols',
+      comment: '`data` imports only `core`, `contracts` and `protocols`.',
+      severity: 'error',
+      from: { path: '^packages/data/' },
+      to: { path: '^packages/', pathNot: '^packages/(data|core|contracts|protocols|typescript-config)/' },
+    },
+    {
+      name: 'data-pure-core',
+      comment: 'The source of `data` does no I/O and reads no process state: it imports no Node module and only `zod`.',
+      severity: 'error',
+      from: { path: '^packages/data/src/', pathNot: '\\.test\\.ts$' },
+      to: {
+        dependencyTypes: ['core', 'npm', 'npm-dev', 'npm-optional', 'npm-peer', 'npm-bundled'],
+        pathNot: '/node_modules/zod/',
+      },
+    },
+    {
       name: 'tests-only-from-tests',
       comment:
         "Test helpers (fakes, fixtures) in a package's `tests/` are imported only by tests. Unit tests sit beside their source; integration tests are in `tests/integration/`.",

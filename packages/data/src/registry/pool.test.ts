@@ -1,0 +1,60 @@
+import { createPoolIdentity, createTokenIdentity } from '@invictus/core';
+import { describe, expect, it } from 'vitest';
+import { registerPool } from './pool.ts';
+
+const chain = 'eip155:1' as const;
+const factory = '0x1F98431c8aD98523631AE4a59f267346ea31F984';
+const token = (value: string) => createTokenIdentity({ kind: 'address', chain, value });
+const usdc = token('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48');
+const weth = token('0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2');
+const poolAddress = '0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640';
+const pool = createPoolIdentity({
+  chain,
+  protocol: 'uniswap',
+  variant: 'v3',
+  deployment: 'main',
+  poolKey: { kind: 'address', value: poolAddress },
+});
+const isDeployment = (c: string, a: string) => c === chain && a.toLowerCase() === factory.toLowerCase();
+const event = { chain, emitter: factory };
+
+describe('registerPool', () => {
+  it('registers a pool from an event of a known deployment', () => {
+    expect(registerPool({ pool, event, tokens: [usdc, weth], isDeployment })).toEqual({
+      ok: true,
+      pool,
+      tokens: [usdc, weth],
+    });
+  });
+
+  it('P1: refuses a lookalike contract emitting the real signature', () => {
+    const forged = { chain, emitter: '0x0000000000000000000000000000000000000bad' };
+    expect(registerPool({ pool, event: forged, tokens: [usdc, weth], isDeployment })).toEqual({
+      ok: false,
+      reason: 'unknown_emitter',
+    });
+  });
+
+  it('P3: refuses equal tokens, in any letter case', () => {
+    const same = token(usdc.value.toLowerCase());
+    expect(registerPool({ pool, event, tokens: [usdc, same], isDeployment })).toEqual({
+      ok: false,
+      reason: 'identical_tokens',
+    });
+  });
+
+  it('P3: refuses a token equal to the pool', () => {
+    expect(registerPool({ pool, event, tokens: [usdc, token(poolAddress)], isDeployment })).toEqual({
+      ok: false,
+      reason: 'token_is_pool',
+    });
+  });
+
+  it('refuses a token on another chain than the pool', () => {
+    const other = createTokenIdentity({ kind: 'address', chain: 'eip155:8453', value: weth.value });
+    expect(registerPool({ pool, event, tokens: [usdc, other], isDeployment })).toEqual({
+      ok: false,
+      reason: 'chain_mismatch',
+    });
+  });
+});
