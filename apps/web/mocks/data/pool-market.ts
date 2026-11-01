@@ -304,38 +304,40 @@ const securityOf = (pool: PoolDefinition, now: number, index: number): PoolDetai
   const checks: TokenSecurity['checks'] = solana
     ? [
         // GoPlus's Solana answer: the mint's authorities and its Token-2022 extensions.
-        { check: 'mintable', risk: risk(0.3) },
-        { check: 'freezable', risk: risk(0.3) },
-        { check: 'owner-can-change-balance', risk: risk(0.15) },
-        { check: 'metadata-mutable', risk: risk(0, 0.6) },
-        { check: 'transfer-fee', risk: risk(0, 0.3) },
-        { check: 'transfer-hook', risk: risk(0, 0.2) },
+        { source: 'goplus', check: 'mintable', risk: risk(0.3) },
+        { source: 'goplus', check: 'freezable', risk: risk(0.3) },
+        { source: 'goplus', check: 'owner-can-change-balance', risk: risk(0.15) },
+        { source: 'goplus', check: 'metadata-mutable', risk: risk(0, 0.6) },
+        { source: 'goplus', check: 'transfer-fee', risk: risk(0, 0.3) },
+        { source: 'goplus', check: 'transfer-hook', risk: risk(0, 0.2) },
       ]
     : [
         // GoPlus's EVM answer. A contract has no freeze authority: pausing every transfer is its nearest.
-        { check: 'honeypot', risk: risk(0.15) },
-        { check: 'open-source', risk: risk(0.2) },
-        { check: 'proxy', risk: risk(0, 0.4) },
-        { check: 'mintable', risk: risk(0, 0.4) },
-        { check: 'owner-can-change-balance', risk: risk(0.2) },
-        { check: 'blacklist', risk: risk(0, 0.4) },
-        { check: 'transfer-pausable', risk: risk(0.1) },
+        { source: 'goplus', check: 'honeypot', risk: risk(0.15) },
+        { source: 'goplus', check: 'open-source', risk: risk(0.2) },
+        { source: 'goplus', check: 'proxy', risk: risk(0, 0.4) },
+        { source: 'goplus', check: 'mintable', risk: risk(0, 0.4) },
+        { source: 'goplus', check: 'owner-can-change-balance', risk: risk(0.2) },
+        { source: 'goplus', check: 'blacklist', risk: risk(0, 0.4) },
+        { source: 'goplus', check: 'transfer-pausable', risk: risk(0.1) },
       ];
   // Solana has no buy or sell tax of a token's own: its transfer fee is a check above.
   const tax = (most: number) =>
     solana
-      ? { status: 'unavailable' as const, reason: 'not-applicable' }
-      : { status: 'exact' as const, value: fixed(risky ? random.next() * most : 0, 1), observedAt: now };
+      ? { source: null, value: { status: 'unavailable' as const, reason: 'not-applicable' } }
+      : {
+          source: 'goplus' as const,
+          value: { status: 'exact' as const, value: fixed(risky ? random.next() * most : 0, 1), observedAt: now },
+        };
   return {
     status: 'exact',
     value: {
-      source: 'goplus',
       checks,
       buyTaxPercent: tax(5),
       sellTaxPercent: tax(12),
-      holders: random.int(120, 48_000),
-      topHoldersPercent: fixed(12 + random.next() * (risky ? 70 : 35), 1),
-      lockedLiquidityPercent: random.chance(0.2) ? null : fixed(random.next() * 100, 1),
+      holders: { source: 'goplus', value: random.int(120, 48_000) },
+      topHoldersPercent: { source: 'goplus', value: fixed(12 + random.next() * (risky ? 70 : 35), 1) },
+      lockedLiquidityPercent: random.chance(0.2) ? null : { source: 'goplus', value: fixed(random.next() * 100, 1) },
     },
     observedAt: now,
   };
@@ -395,6 +397,7 @@ export const poolDetail = (
     intervals: [...CANDLE_INTERVALS],
     actions: actionsOf(drained),
     siblings: siblings.map((sibling) => snapshot(sibling, now, '1d')),
+    sources: {},
     asOf: now,
   };
 };

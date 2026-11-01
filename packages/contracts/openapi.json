@@ -743,7 +743,7 @@
           "Market"
         ],
         "summary": "One token by its address.",
-        "description": "Answers one token by its address: whether it is on the verified registry, its security read on the server, and its price. 404 when no token is at the address.",
+        "description": "Answers one token by its address: whether it is on the verified registry, its security read on the server, its price, and what third parties declared about it (description, links, socials, tags, creators, launchpad), each with its source. 404 when no token is at the address.",
         "security": [],
         "parameters": [
           {
@@ -778,7 +778,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TokenLookup"
+                  "$ref": "#/components/schemas/TokenPage"
                 }
               }
             }
@@ -9166,10 +9166,46 @@
                   "method",
                   "exclusions"
                 ]
+              },
+              "figures": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40,
+                      "description": "The source the value rests on."
+                    },
+                    "observedAt": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "When the value was read, in Unix seconds.",
+                      "examples": [
+                        1793145600
+                      ]
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "observedAt"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Where and when a figure not read from our chain data was obtained."
+                },
+                "description": "Field name to the source and time of each figure not read from our chain data; a field absent here is read from chain data."
               }
             },
             "required": [
-              "supply"
+              "supply",
+              "figures"
             ],
             "description": "How figures of the row were obtained."
           }
@@ -10483,10 +10519,46 @@
                         "method",
                         "exclusions"
                       ]
+                    },
+                    "figures": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 40,
+                            "description": "The source the value rests on."
+                          },
+                          "observedAt": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "When the value was read, in Unix seconds.",
+                            "examples": [
+                              1793145600
+                            ]
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "observedAt"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Where and when a figure not read from our chain data was obtained."
+                      },
+                      "description": "Field name to the source and time of each figure not read from our chain data; a field absent here is read from chain data."
                     }
                   },
                   "required": [
-                    "supply"
+                    "supply",
+                    "figures"
                   ],
                   "description": "How figures of the row were obtained."
                 },
@@ -10648,7 +10720,7 @@
         ],
         "description": "The trusted token registry of one chain."
       },
-      "TokenLookup": {
+      "TokenPage": {
         "type": "object",
         "properties": {
           "token": {
@@ -10683,10 +10755,6 @@
                   "value": {
                     "type": "object",
                     "properties": {
-                      "source": {
-                        "type": "string",
-                        "const": "goplus"
-                      },
                       "checks": {
                         "maxItems": 12,
                         "type": "array",
@@ -10717,29 +10785,176 @@
                                 "caution",
                                 "danger"
                               ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "goplus",
+                                "rugcheck",
+                                "honeypot",
+                                "geckoterminal",
+                                "simulation"
+                              ],
+                              "description": "Who answered: a security provider, or our own simulation."
                             }
                           },
                           "required": [
                             "check",
-                            "risk"
+                            "risk",
+                            "source"
                           ]
                         }
                       },
                       "buyTaxPercent": {
-                        "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                        "$ref": "#/components/schemas/PercentValue"
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/PercentValue"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "null"
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "const": "unavailable"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "What a buy pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                       },
                       "sellTaxPercent": {
-                        "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                        "$ref": "#/components/schemas/PercentValue"
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/PercentValue"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "null"
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "const": "unavailable"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "What a sell pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                       },
                       "holders": {
                         "anyOf": [
                           {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991,
-                            "description": "A count of items."
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991,
+                                "description": "A count of items."
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -10749,7 +10964,28 @@
                       "topHoldersPercent": {
                         "anyOf": [
                           {
-                            "$ref": "#/components/schemas/Decimal"
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Decimal"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -10759,7 +10995,28 @@
                       "lockedLiquidityPercent": {
                         "anyOf": [
                           {
-                            "$ref": "#/components/schemas/Decimal"
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Decimal"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -10768,7 +11025,6 @@
                       }
                     },
                     "required": [
-                      "source",
                       "checks",
                       "buyTaxPercent",
                       "sellTaxPercent",
@@ -10805,10 +11061,6 @@
                   "value": {
                     "type": "object",
                     "properties": {
-                      "source": {
-                        "type": "string",
-                        "const": "goplus"
-                      },
                       "checks": {
                         "maxItems": 12,
                         "type": "array",
@@ -10839,29 +11091,176 @@
                                 "caution",
                                 "danger"
                               ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "goplus",
+                                "rugcheck",
+                                "honeypot",
+                                "geckoterminal",
+                                "simulation"
+                              ],
+                              "description": "Who answered: a security provider, or our own simulation."
                             }
                           },
                           "required": [
                             "check",
-                            "risk"
+                            "risk",
+                            "source"
                           ]
                         }
                       },
                       "buyTaxPercent": {
-                        "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                        "$ref": "#/components/schemas/PercentValue"
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/PercentValue"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "null"
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "const": "unavailable"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "What a buy pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                       },
                       "sellTaxPercent": {
-                        "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                        "$ref": "#/components/schemas/PercentValue"
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/PercentValue"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "null"
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "const": "unavailable"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "What a sell pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                       },
                       "holders": {
                         "anyOf": [
                           {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991,
-                            "description": "A count of items."
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991,
+                                "description": "A count of items."
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -10871,7 +11270,28 @@
                       "topHoldersPercent": {
                         "anyOf": [
                           {
-                            "$ref": "#/components/schemas/Decimal"
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Decimal"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -10881,7 +11301,28 @@
                       "lockedLiquidityPercent": {
                         "anyOf": [
                           {
-                            "$ref": "#/components/schemas/Decimal"
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Decimal"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -10890,7 +11331,6 @@
                       }
                     },
                     "required": [
-                      "source",
                       "checks",
                       "buyTaxPercent",
                       "sellTaxPercent",
@@ -10927,10 +11367,6 @@
                   "value": {
                     "type": "object",
                     "properties": {
-                      "source": {
-                        "type": "string",
-                        "const": "goplus"
-                      },
                       "checks": {
                         "maxItems": 12,
                         "type": "array",
@@ -10961,29 +11397,176 @@
                                 "caution",
                                 "danger"
                               ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "goplus",
+                                "rugcheck",
+                                "honeypot",
+                                "geckoterminal",
+                                "simulation"
+                              ],
+                              "description": "Who answered: a security provider, or our own simulation."
                             }
                           },
                           "required": [
                             "check",
-                            "risk"
+                            "risk",
+                            "source"
                           ]
                         }
                       },
                       "buyTaxPercent": {
-                        "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                        "$ref": "#/components/schemas/PercentValue"
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/PercentValue"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "null"
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "const": "unavailable"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "What a buy pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                       },
                       "sellTaxPercent": {
-                        "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                        "$ref": "#/components/schemas/PercentValue"
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/PercentValue"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "null"
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "const": "unavailable"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "What a sell pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                       },
                       "holders": {
                         "anyOf": [
                           {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991,
-                            "description": "A count of items."
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991,
+                                "description": "A count of items."
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -10993,7 +11576,28 @@
                       "topHoldersPercent": {
                         "anyOf": [
                           {
-                            "$ref": "#/components/schemas/Decimal"
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Decimal"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -11003,7 +11607,28 @@
                       "lockedLiquidityPercent": {
                         "anyOf": [
                           {
-                            "$ref": "#/components/schemas/Decimal"
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Decimal"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -11012,7 +11637,6 @@
                       }
                     },
                     "required": [
-                      "source",
                       "checks",
                       "buyTaxPercent",
                       "sellTaxPercent",
@@ -11062,10 +11686,6 @@
                           "value": {
                             "type": "object",
                             "properties": {
-                              "source": {
-                                "type": "string",
-                                "const": "goplus"
-                              },
                               "checks": {
                                 "maxItems": 12,
                                 "type": "array",
@@ -11096,29 +11716,176 @@
                                         "caution",
                                         "danger"
                                       ]
+                                    },
+                                    "source": {
+                                      "type": "string",
+                                      "enum": [
+                                        "goplus",
+                                        "rugcheck",
+                                        "honeypot",
+                                        "geckoterminal",
+                                        "simulation"
+                                      ],
+                                      "description": "Who answered: a security provider, or our own simulation."
                                     }
                                   },
                                   "required": [
                                     "check",
-                                    "risk"
+                                    "risk",
+                                    "source"
                                   ]
                                 }
                               },
                               "buyTaxPercent": {
-                                "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                                "$ref": "#/components/schemas/PercentValue"
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/PercentValue"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "null"
+                                      },
+                                      "value": {
+                                        "type": "object",
+                                        "properties": {
+                                          "status": {
+                                            "type": "string",
+                                            "const": "unavailable"
+                                          },
+                                          "reason": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          }
+                                        },
+                                        "required": [
+                                          "status",
+                                          "reason"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ],
+                                "description": "What a buy pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                               },
                               "sellTaxPercent": {
-                                "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                                "$ref": "#/components/schemas/PercentValue"
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/PercentValue"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "null"
+                                      },
+                                      "value": {
+                                        "type": "object",
+                                        "properties": {
+                                          "status": {
+                                            "type": "string",
+                                            "const": "unavailable"
+                                          },
+                                          "reason": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          }
+                                        },
+                                        "required": [
+                                          "status",
+                                          "reason"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ],
+                                "description": "What a sell pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                               },
                               "holders": {
                                 "anyOf": [
                                   {
-                                    "type": "integer",
-                                    "minimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "description": "A count of items."
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991,
+                                        "description": "A count of items."
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   {
                                     "type": "null"
@@ -11128,7 +11895,28 @@
                               "topHoldersPercent": {
                                 "anyOf": [
                                   {
-                                    "$ref": "#/components/schemas/Decimal"
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/Decimal"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   {
                                     "type": "null"
@@ -11138,7 +11926,28 @@
                               "lockedLiquidityPercent": {
                                 "anyOf": [
                                   {
-                                    "$ref": "#/components/schemas/Decimal"
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/Decimal"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   {
                                     "type": "null"
@@ -11147,7 +11956,6 @@
                               }
                             },
                             "required": [
-                              "source",
                               "checks",
                               "buyTaxPercent",
                               "sellTaxPercent",
@@ -11175,10 +11983,6 @@
                           "value": {
                             "type": "object",
                             "properties": {
-                              "source": {
-                                "type": "string",
-                                "const": "goplus"
-                              },
                               "checks": {
                                 "maxItems": 12,
                                 "type": "array",
@@ -11209,29 +12013,176 @@
                                         "caution",
                                         "danger"
                                       ]
+                                    },
+                                    "source": {
+                                      "type": "string",
+                                      "enum": [
+                                        "goplus",
+                                        "rugcheck",
+                                        "honeypot",
+                                        "geckoterminal",
+                                        "simulation"
+                                      ],
+                                      "description": "Who answered: a security provider, or our own simulation."
                                     }
                                   },
                                   "required": [
                                     "check",
-                                    "risk"
+                                    "risk",
+                                    "source"
                                   ]
                                 }
                               },
                               "buyTaxPercent": {
-                                "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                                "$ref": "#/components/schemas/PercentValue"
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/PercentValue"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "null"
+                                      },
+                                      "value": {
+                                        "type": "object",
+                                        "properties": {
+                                          "status": {
+                                            "type": "string",
+                                            "const": "unavailable"
+                                          },
+                                          "reason": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          }
+                                        },
+                                        "required": [
+                                          "status",
+                                          "reason"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ],
+                                "description": "What a buy pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                               },
                               "sellTaxPercent": {
-                                "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                                "$ref": "#/components/schemas/PercentValue"
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/PercentValue"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "null"
+                                      },
+                                      "value": {
+                                        "type": "object",
+                                        "properties": {
+                                          "status": {
+                                            "type": "string",
+                                            "const": "unavailable"
+                                          },
+                                          "reason": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          }
+                                        },
+                                        "required": [
+                                          "status",
+                                          "reason"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ],
+                                "description": "What a sell pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                               },
                               "holders": {
                                 "anyOf": [
                                   {
-                                    "type": "integer",
-                                    "minimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "description": "A count of items."
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991,
+                                        "description": "A count of items."
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   {
                                     "type": "null"
@@ -11241,7 +12192,28 @@
                               "topHoldersPercent": {
                                 "anyOf": [
                                   {
-                                    "$ref": "#/components/schemas/Decimal"
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/Decimal"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   {
                                     "type": "null"
@@ -11251,7 +12223,28 @@
                               "lockedLiquidityPercent": {
                                 "anyOf": [
                                   {
-                                    "$ref": "#/components/schemas/Decimal"
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/Decimal"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   {
                                     "type": "null"
@@ -11260,7 +12253,6 @@
                               }
                             },
                             "required": [
-                              "source",
                               "checks",
                               "buyTaxPercent",
                               "sellTaxPercent",
@@ -11340,6 +12332,353 @@
             "examples": [
               1793145600
             ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "description": "The source the value rests on."
+                  },
+                  "observedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "When the value was read, in Unix seconds.",
+                    "examples": [
+                      1793145600
+                    ]
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "source",
+                  "observedAt",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the token says about itself, as declared text."
+          },
+          "links": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "description": "The source the value rests on."
+                  },
+                  "observedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "When the value was read, in Unix seconds.",
+                    "examples": [
+                      1793145600
+                    ]
+                  },
+                  "value": {
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "url": {
+                          "type": "string",
+                          "maxLength": 500,
+                          "pattern": "^https:\\/\\/[^\\s\\u0000-\\u001f\\u007f]+$",
+                          "description": "An https URL declared by the token; shown as text and opened only after the user chooses to.",
+                          "format": "uri"
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "source",
+                  "observedAt",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Websites and documents the token declared; https only."
+          },
+          "socials": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "description": "The source the value rests on."
+                  },
+                  "observedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "When the value was read, in Unix seconds.",
+                    "examples": [
+                      1793145600
+                    ]
+                  },
+                  "value": {
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "url": {
+                          "type": "string",
+                          "maxLength": 500,
+                          "pattern": "^https:\\/\\/[^\\s\\u0000-\\u001f\\u007f]+$",
+                          "description": "An https URL declared by the token; shown as text and opened only after the user chooses to.",
+                          "format": "uri"
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "source",
+                  "observedAt",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Social accounts the token declared; https only."
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "description": "The source the value rests on."
+                  },
+                  "observedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "When the value was read, in Unix seconds.",
+                    "examples": [
+                      1793145600
+                    ]
+                  },
+                  "value": {
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    }
+                  }
+                },
+                "required": [
+                  "source",
+                  "observedAt",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Labels given to the token."
+          },
+          "creators": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "description": "The source the value rests on."
+                  },
+                  "observedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "When the value was read, in Unix seconds.",
+                    "examples": [
+                      1793145600
+                    ]
+                  },
+                  "value": {
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": [
+                  "source",
+                  "observedAt",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Addresses that created the token."
+          },
+          "launchpad": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "description": "The source the value rests on."
+                  },
+                  "observedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "When the value was read, in Unix seconds.",
+                    "examples": [
+                      1793145600
+                    ]
+                  },
+                  "value": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 32
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "graduation": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "graduated": {
+                                "type": "boolean",
+                                "const": true
+                              },
+                              "graduatedAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "description": "A point in time: Unix time in whole seconds, UTC.",
+                                    "examples": [
+                                      1793145600
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "graduated",
+                              "graduatedAt"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "graduated": {
+                                "type": "boolean",
+                                "const": false
+                              }
+                            },
+                            "required": [
+                              "graduated"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "graduation"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "source",
+                  "observedAt",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The launchpad the token came from and whether it graduated; null when unknown."
           }
         },
         "required": [
@@ -11347,9 +12686,15 @@
           "tier",
           "security",
           "priceUsd",
-          "asOf"
+          "asOf",
+          "description",
+          "links",
+          "socials",
+          "tags",
+          "creators",
+          "launchpad"
         ],
-        "description": "One token by its address: whether it is on the verified registry, its security and price."
+        "description": "One token: registry status, price, security and what third parties declared about it, each with its source."
       },
       "NetworkStatus": {
         "type": "object",
@@ -13195,10 +14540,6 @@
                   "value": {
                     "type": "object",
                     "properties": {
-                      "source": {
-                        "type": "string",
-                        "const": "goplus"
-                      },
                       "checks": {
                         "maxItems": 12,
                         "type": "array",
@@ -13229,29 +14570,176 @@
                                 "caution",
                                 "danger"
                               ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "goplus",
+                                "rugcheck",
+                                "honeypot",
+                                "geckoterminal",
+                                "simulation"
+                              ],
+                              "description": "Who answered: a security provider, or our own simulation."
                             }
                           },
                           "required": [
                             "check",
-                            "risk"
+                            "risk",
+                            "source"
                           ]
                         }
                       },
                       "buyTaxPercent": {
-                        "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                        "$ref": "#/components/schemas/PercentValue"
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/PercentValue"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "null"
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "const": "unavailable"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "What a buy pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                       },
                       "sellTaxPercent": {
-                        "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                        "$ref": "#/components/schemas/PercentValue"
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/PercentValue"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "null"
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "const": "unavailable"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "What a sell pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                       },
                       "holders": {
                         "anyOf": [
                           {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991,
-                            "description": "A count of items."
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991,
+                                "description": "A count of items."
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -13261,7 +14749,28 @@
                       "topHoldersPercent": {
                         "anyOf": [
                           {
-                            "$ref": "#/components/schemas/Decimal"
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Decimal"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -13271,7 +14780,28 @@
                       "lockedLiquidityPercent": {
                         "anyOf": [
                           {
-                            "$ref": "#/components/schemas/Decimal"
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Decimal"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -13280,7 +14810,6 @@
                       }
                     },
                     "required": [
-                      "source",
                       "checks",
                       "buyTaxPercent",
                       "sellTaxPercent",
@@ -13317,10 +14846,6 @@
                   "value": {
                     "type": "object",
                     "properties": {
-                      "source": {
-                        "type": "string",
-                        "const": "goplus"
-                      },
                       "checks": {
                         "maxItems": 12,
                         "type": "array",
@@ -13351,29 +14876,176 @@
                                 "caution",
                                 "danger"
                               ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "goplus",
+                                "rugcheck",
+                                "honeypot",
+                                "geckoterminal",
+                                "simulation"
+                              ],
+                              "description": "Who answered: a security provider, or our own simulation."
                             }
                           },
                           "required": [
                             "check",
-                            "risk"
+                            "risk",
+                            "source"
                           ]
                         }
                       },
                       "buyTaxPercent": {
-                        "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                        "$ref": "#/components/schemas/PercentValue"
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/PercentValue"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "null"
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "const": "unavailable"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "What a buy pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                       },
                       "sellTaxPercent": {
-                        "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                        "$ref": "#/components/schemas/PercentValue"
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/PercentValue"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "null"
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "const": "unavailable"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "What a sell pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                       },
                       "holders": {
                         "anyOf": [
                           {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991,
-                            "description": "A count of items."
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991,
+                                "description": "A count of items."
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -13383,7 +15055,28 @@
                       "topHoldersPercent": {
                         "anyOf": [
                           {
-                            "$ref": "#/components/schemas/Decimal"
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Decimal"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -13393,7 +15086,28 @@
                       "lockedLiquidityPercent": {
                         "anyOf": [
                           {
-                            "$ref": "#/components/schemas/Decimal"
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Decimal"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -13402,7 +15116,6 @@
                       }
                     },
                     "required": [
-                      "source",
                       "checks",
                       "buyTaxPercent",
                       "sellTaxPercent",
@@ -13439,10 +15152,6 @@
                   "value": {
                     "type": "object",
                     "properties": {
-                      "source": {
-                        "type": "string",
-                        "const": "goplus"
-                      },
                       "checks": {
                         "maxItems": 12,
                         "type": "array",
@@ -13473,29 +15182,176 @@
                                 "caution",
                                 "danger"
                               ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "goplus",
+                                "rugcheck",
+                                "honeypot",
+                                "geckoterminal",
+                                "simulation"
+                              ],
+                              "description": "Who answered: a security provider, or our own simulation."
                             }
                           },
                           "required": [
                             "check",
-                            "risk"
+                            "risk",
+                            "source"
                           ]
                         }
                       },
                       "buyTaxPercent": {
-                        "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                        "$ref": "#/components/schemas/PercentValue"
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/PercentValue"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "null"
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "const": "unavailable"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "What a buy pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                       },
                       "sellTaxPercent": {
-                        "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                        "$ref": "#/components/schemas/PercentValue"
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/PercentValue"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "null"
+                              },
+                              "value": {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "const": "unavailable"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "status",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ],
+                        "description": "What a sell pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                       },
                       "holders": {
                         "anyOf": [
                           {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991,
-                            "description": "A count of items."
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991,
+                                "description": "A count of items."
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -13505,7 +15361,28 @@
                       "topHoldersPercent": {
                         "anyOf": [
                           {
-                            "$ref": "#/components/schemas/Decimal"
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Decimal"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -13515,7 +15392,28 @@
                       "lockedLiquidityPercent": {
                         "anyOf": [
                           {
-                            "$ref": "#/components/schemas/Decimal"
+                            "type": "object",
+                            "properties": {
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "goplus",
+                                  "rugcheck",
+                                  "honeypot",
+                                  "geckoterminal",
+                                  "simulation"
+                                ],
+                                "description": "Who answered: a security provider, or our own simulation."
+                              },
+                              "value": {
+                                "$ref": "#/components/schemas/Decimal"
+                              }
+                            },
+                            "required": [
+                              "source",
+                              "value"
+                            ],
+                            "additionalProperties": false
                           },
                           {
                             "type": "null"
@@ -13524,7 +15422,6 @@
                       }
                     },
                     "required": [
-                      "source",
                       "checks",
                       "buyTaxPercent",
                       "sellTaxPercent",
@@ -13574,10 +15471,6 @@
                           "value": {
                             "type": "object",
                             "properties": {
-                              "source": {
-                                "type": "string",
-                                "const": "goplus"
-                              },
                               "checks": {
                                 "maxItems": 12,
                                 "type": "array",
@@ -13608,29 +15501,176 @@
                                         "caution",
                                         "danger"
                                       ]
+                                    },
+                                    "source": {
+                                      "type": "string",
+                                      "enum": [
+                                        "goplus",
+                                        "rugcheck",
+                                        "honeypot",
+                                        "geckoterminal",
+                                        "simulation"
+                                      ],
+                                      "description": "Who answered: a security provider, or our own simulation."
                                     }
                                   },
                                   "required": [
                                     "check",
-                                    "risk"
+                                    "risk",
+                                    "source"
                                   ]
                                 }
                               },
                               "buyTaxPercent": {
-                                "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                                "$ref": "#/components/schemas/PercentValue"
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/PercentValue"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "null"
+                                      },
+                                      "value": {
+                                        "type": "object",
+                                        "properties": {
+                                          "status": {
+                                            "type": "string",
+                                            "const": "unavailable"
+                                          },
+                                          "reason": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          }
+                                        },
+                                        "required": [
+                                          "status",
+                                          "reason"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ],
+                                "description": "What a buy pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                               },
                               "sellTaxPercent": {
-                                "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                                "$ref": "#/components/schemas/PercentValue"
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/PercentValue"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "null"
+                                      },
+                                      "value": {
+                                        "type": "object",
+                                        "properties": {
+                                          "status": {
+                                            "type": "string",
+                                            "const": "unavailable"
+                                          },
+                                          "reason": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          }
+                                        },
+                                        "required": [
+                                          "status",
+                                          "reason"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ],
+                                "description": "What a sell pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                               },
                               "holders": {
                                 "anyOf": [
                                   {
-                                    "type": "integer",
-                                    "minimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "description": "A count of items."
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991,
+                                        "description": "A count of items."
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   {
                                     "type": "null"
@@ -13640,7 +15680,28 @@
                               "topHoldersPercent": {
                                 "anyOf": [
                                   {
-                                    "$ref": "#/components/schemas/Decimal"
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/Decimal"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   {
                                     "type": "null"
@@ -13650,7 +15711,28 @@
                               "lockedLiquidityPercent": {
                                 "anyOf": [
                                   {
-                                    "$ref": "#/components/schemas/Decimal"
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/Decimal"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   {
                                     "type": "null"
@@ -13659,7 +15741,6 @@
                               }
                             },
                             "required": [
-                              "source",
                               "checks",
                               "buyTaxPercent",
                               "sellTaxPercent",
@@ -13687,10 +15768,6 @@
                           "value": {
                             "type": "object",
                             "properties": {
-                              "source": {
-                                "type": "string",
-                                "const": "goplus"
-                              },
                               "checks": {
                                 "maxItems": 12,
                                 "type": "array",
@@ -13721,29 +15798,176 @@
                                         "caution",
                                         "danger"
                                       ]
+                                    },
+                                    "source": {
+                                      "type": "string",
+                                      "enum": [
+                                        "goplus",
+                                        "rugcheck",
+                                        "honeypot",
+                                        "geckoterminal",
+                                        "simulation"
+                                      ],
+                                      "description": "Who answered: a security provider, or our own simulation."
                                     }
                                   },
                                   "required": [
                                     "check",
-                                    "risk"
+                                    "risk",
+                                    "source"
                                   ]
                                 }
                               },
                               "buyTaxPercent": {
-                                "description": "What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                                "$ref": "#/components/schemas/PercentValue"
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/PercentValue"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "null"
+                                      },
+                                      "value": {
+                                        "type": "object",
+                                        "properties": {
+                                          "status": {
+                                            "type": "string",
+                                            "const": "unavailable"
+                                          },
+                                          "reason": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          }
+                                        },
+                                        "required": [
+                                          "status",
+                                          "reason"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ],
+                                "description": "What a buy pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                               },
                               "sellTaxPercent": {
-                                "description": "What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.",
-                                "$ref": "#/components/schemas/PercentValue"
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/PercentValue"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "null"
+                                      },
+                                      "value": {
+                                        "type": "object",
+                                        "properties": {
+                                          "status": {
+                                            "type": "string",
+                                            "const": "unavailable"
+                                          },
+                                          "reason": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 200
+                                          }
+                                        },
+                                        "required": [
+                                          "status",
+                                          "reason"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ],
+                                "description": "What a sell pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read."
                               },
                               "holders": {
                                 "anyOf": [
                                   {
-                                    "type": "integer",
-                                    "minimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "description": "A count of items."
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991,
+                                        "description": "A count of items."
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   {
                                     "type": "null"
@@ -13753,7 +15977,28 @@
                               "topHoldersPercent": {
                                 "anyOf": [
                                   {
-                                    "$ref": "#/components/schemas/Decimal"
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/Decimal"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   {
                                     "type": "null"
@@ -13763,7 +16008,28 @@
                               "lockedLiquidityPercent": {
                                 "anyOf": [
                                   {
-                                    "$ref": "#/components/schemas/Decimal"
+                                    "type": "object",
+                                    "properties": {
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "goplus",
+                                          "rugcheck",
+                                          "honeypot",
+                                          "geckoterminal",
+                                          "simulation"
+                                        ],
+                                        "description": "Who answered: a security provider, or our own simulation."
+                                      },
+                                      "value": {
+                                        "$ref": "#/components/schemas/Decimal"
+                                      }
+                                    },
+                                    "required": [
+                                      "source",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   {
                                     "type": "null"
@@ -13772,7 +16038,6 @@
                               }
                             },
                             "required": [
-                              "source",
                               "checks",
                               "buyTaxPercent",
                               "sellTaxPercent",
@@ -13928,6 +16193,41 @@
             },
             "description": "The other pools of the base token on this chain, the deepest first."
           },
+          "sources": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40,
+                  "description": "The source the value rests on."
+                },
+                "observedAt": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "When the value was read, in Unix seconds.",
+                  "examples": [
+                    1793145600
+                  ]
+                }
+              },
+              "required": [
+                "source",
+                "observedAt"
+              ],
+              "additionalProperties": false,
+              "description": "Where and when a figure not read from our chain data was obtained."
+            },
+            "description": "Field name to the source and time of each figure not read from our chain data; a field absent here is read from chain data."
+          },
           "asOf": {
             "type": "integer",
             "minimum": 0,
@@ -13951,6 +16251,7 @@
           "intervals",
           "actions",
           "siblings",
+          "sources",
           "asOf"
         ],
         "description": "One pool: its tokens, price, liquidity, checks, and which actions can be prepared on it now."
@@ -15136,7 +17437,7 @@
                 "additionalProperties": false
               }
             ],
-            "description": "Distinct traders of the last day, as a range; unavailable where the source does not say who swapped."
+            "description": "Distinct traders of the last day, as a range (an exact count has low equal to high); unavailable where the source does not say who swapped."
           },
           "asOf": {
             "type": "integer",
@@ -15281,7 +17582,8 @@
                           "0x",
                           "lifi",
                           "velora",
-                          "relay"
+                          "relay",
+                          "mobula"
                         ]
                       },
                       "hops": {
@@ -15340,7 +17642,8 @@
                                 "0x",
                                 "lifi",
                                 "velora",
-                                "relay"
+                                "relay",
+                                "mobula"
                               ]
                             },
                             "receives": {
@@ -15575,7 +17878,8 @@
                   "0x",
                   "lifi",
                   "velora",
-                  "relay"
+                  "relay",
+                  "mobula"
                 ]
               },
               "hops": {
@@ -15634,7 +17938,8 @@
                         "0x",
                         "lifi",
                         "velora",
-                        "relay"
+                        "relay",
+                        "mobula"
                       ]
                     },
                     "receives": {
