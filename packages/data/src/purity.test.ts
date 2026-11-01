@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 // The module graph is held by the boundaries check; these are the globals an import rule cannot see.
 const FORBIDDEN =
-  /\b(?:Date\.now|Date\(|new Date|performance\.now|Math\.random|crypto\.|process\.|fetch\(|setTimeout|setInterval|Number\(|parseFloat)/;
+  /\b(?:Date\s*(?:\(|\.\s*now)|new\s+Date|performance\s*\.\s*now|Math\s*\.\s*random|crypto\s*\.|process\s*\.|fetch\s*\(|setTimeout|setInterval|Number\s*\(|parseFloat)/;
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -16,7 +16,15 @@ function sources(dir: string): string[] {
 
 describe('pure core', () => {
   it('recognises the forbidden calls', () => {
-    for (const code of ['Date()', 'crypto.randomUUID()', 'Date.now()', 'Number(x)', 'process.env'])
+    for (const code of [
+      'Date()',
+      'Date ()',
+      'Date . now()',
+      'crypto.randomUUID()',
+      'fetch (url)',
+      'Number(x)',
+      'process . env',
+    ])
       expect(FORBIDDEN.test(code)).toBe(true);
   });
 

@@ -15,7 +15,8 @@ const pool = createPoolIdentity({
   deployment: 'main',
   poolKey: { kind: 'address', value: poolAddress },
 });
-const isDeployment = (c: string, a: string) => c === chain && a.toLowerCase() === factory.toLowerCase();
+const isDeployment = (p: typeof pool, a: string) =>
+  (p.chain as string) === chain && p.deployment === 'main' && a.toLowerCase() === factory.toLowerCase();
 const announce = (tokens: readonly [typeof usdc, typeof usdc], over = {}) => ({
   chain,
   emitter: factory,
@@ -36,6 +37,20 @@ describe('registerPool', () => {
   it('P1: refuses a lookalike contract emitting the real signature', () => {
     const forged = { emitter: '0x0000000000000000000000000000000000000bad' };
     expect(registerPool(announce([usdc, weth], forged), isDeployment)).toEqual({
+      ok: false,
+      reason: 'unknown_emitter',
+    });
+  });
+
+  it('refuses a pool whose deployment label does not belong to the emitter', () => {
+    const other = createPoolIdentity({
+      chain,
+      protocol: 'uniswap',
+      variant: 'v3',
+      deployment: 'fork',
+      poolKey: { kind: 'address', value: poolAddress },
+    });
+    expect(registerPool(announce([usdc, weth], { pool: other }), isDeployment)).toEqual({
       ok: false,
       reason: 'unknown_emitter',
     });

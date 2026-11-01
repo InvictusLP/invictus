@@ -12,6 +12,10 @@ describe('T8: names with bidi overrides, zero-width or confusable characters', (
     expect(textFlags('US\u200BDC')).toEqual(['zero_width']);
   });
 
+  it('flags a soft hyphen', () => {
+    expect(textFlags('US\u00ADDC')).toEqual(['zero_width']);
+  });
+
   it('flags Latin mixed with Cyrillic', () => {
     expect(textFlags('USDС')).toEqual(['confusable']);
   });
@@ -30,6 +34,6 @@ describe('T8: names with bidi overrides, zero-width or confusable characters', (
 describe('flags source', () => {
   it('writes every invisible character as an escape, so the source holds none', () => {
     const source = readFileSync(new URL('./flags.ts', import.meta.url), 'utf8');
-    expect(source).not.toMatch(/[\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/u);
+    expect(source).not.toMatch(/[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/u);
   });
 });
