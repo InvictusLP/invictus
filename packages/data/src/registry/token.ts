@@ -19,7 +19,12 @@ export type TokenRow = Readonly<{
 
 /** The chain-qualified key of an asset: the same token on two chains, or a native coin and its wrapper, differ. */
 export function assetKey(asset: AssetRef): string {
-  return `${asset.chain}/${asset.kind}:${'value' in asset ? asset.value.toLowerCase() : 'native'}`;
+  return `${asset.chain}/${asset.kind}:${'value' in asset ? foldValue(asset.chain, asset.value) : 'native'}`;
+}
+
+/** EVM addresses compare without case; Solana accounts are base58 and case-sensitive. */
+export function foldValue(chain: string, value: string): string {
+  return chain.startsWith('eip155:') ? value.toLowerCase() : value;
 }
 
 /** The tier comes from the registry only, never from a symbol or a name; an unlisted token is `unknown`. */

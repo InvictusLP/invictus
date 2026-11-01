@@ -1,4 +1,5 @@
 import { compareRatios, type Ratio, type TokenIdentity } from '@invictus/core';
+import { assetKey } from '../registry/token.ts';
 
 export const ANCHOR_TIERS = ['stable', 'native', 'hub', 'index_fund', 'equity'] as const;
 export type AnchorTier = (typeof ANCHOR_TIERS)[number];
@@ -52,7 +53,7 @@ function decide(a: Candidate, b: Candidate): { order: -1 | 1; reason: Orientatio
     ['usd_hop_distance', sign((a.hopDistance ?? 0) - (b.hopDistance ?? 0))],
     ['verified_liquidity', -compareRatios(a.liquidityUsd, b.liquidityUsd) as -1 | 0 | 1],
     ['active_pool_count', sign(b.activePools - a.activePools)],
-    ['address_order', a.token.value.toLowerCase() < b.token.value.toLowerCase() ? -1 : 1],
+    ['address_order', assetKey(a.token) < assetKey(b.token) ? -1 : 1],
   ];
   for (const [reason, order] of steps) if (order !== 0) return { order, reason };
   throw new RangeError('Candidates are the same token');

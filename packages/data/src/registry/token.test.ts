@@ -60,3 +60,20 @@ describe('holdings', () => {
     expect(totals.get(assetKey(bridgedUsdc))?.atoms).toBe(2n);
   });
 });
+
+describe('Solana accounts', () => {
+  it('are case-sensitive: mints that differ only by case are distinct assets', () => {
+    const a = createTokenIdentity({
+      kind: 'mint',
+      chain: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+      value: 'So11111111111111111111111111111111111111112',
+    });
+    const b = createTokenIdentity({
+      kind: 'mint',
+      chain: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+      value: 'So11111111111111111111111111111111111111111',
+    });
+    expect(assetKey(a)).not.toBe(assetKey(b));
+    expect(assetKey({ ...a, value: a.value.toLowerCase() })).not.toBe(assetKey(a));
+  });
+});

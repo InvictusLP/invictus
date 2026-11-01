@@ -16,11 +16,17 @@ const pool = createPoolIdentity({
   poolKey: { kind: 'address', value: poolAddress },
 });
 const isDeployment = (c: string, a: string) => c === chain && a.toLowerCase() === factory.toLowerCase();
-const event = { chain, emitter: factory };
+const announce = (tokens: readonly [typeof usdc, typeof usdc], over = {}) => ({
+  chain,
+  emitter: factory,
+  pool,
+  tokens,
+  ...over,
+});
 
 describe('registerPool', () => {
   it('registers a pool from an event of a known deployment', () => {
-    expect(registerPool({ pool, event, tokens: [usdc, weth], isDeployment })).toEqual({
+    expect(registerPool(announce([usdc, weth]), isDeployment)).toEqual({
       ok: true,
       pool,
       tokens: [usdc, weth],
@@ -28,8 +34,8 @@ describe('registerPool', () => {
   });
 
   it('P1: refuses a lookalike contract emitting the real signature', () => {
-    const forged = { chain, emitter: '0x0000000000000000000000000000000000000bad' };
-    expect(registerPool({ pool, event: forged, tokens: [usdc, weth], isDeployment })).toEqual({
+    const forged = { emitter: '0x0000000000000000000000000000000000000bad' };
+    expect(registerPool(announce([usdc, weth], forged), isDeployment)).toEqual({
       ok: false,
       reason: 'unknown_emitter',
     });
@@ -37,14 +43,14 @@ describe('registerPool', () => {
 
   it('P3: refuses equal tokens, in any letter case', () => {
     const same = token(usdc.value.toLowerCase());
-    expect(registerPool({ pool, event, tokens: [usdc, same], isDeployment })).toEqual({
+    expect(registerPool(announce([usdc, same]), isDeployment)).toEqual({
       ok: false,
       reason: 'identical_tokens',
     });
   });
 
   it('P3: refuses a token equal to the pool', () => {
-    expect(registerPool({ pool, event, tokens: [usdc, token(poolAddress)], isDeployment })).toEqual({
+    expect(registerPool(announce([usdc, token(poolAddress)]), isDeployment)).toEqual({
       ok: false,
       reason: 'token_is_pool',
     });
@@ -52,7 +58,7 @@ describe('registerPool', () => {
 
   it('refuses a token on another chain than the pool', () => {
     const other = createTokenIdentity({ kind: 'address', chain: 'eip155:8453', value: weth.value });
-    expect(registerPool({ pool, event, tokens: [usdc, other], isDeployment })).toEqual({
+    expect(registerPool(announce([usdc, other]), isDeployment)).toEqual({
       ok: false,
       reason: 'chain_mismatch',
     });
