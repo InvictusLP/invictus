@@ -1,7 +1,5 @@
-// The live stream of the mock API (draft protocol, `pool-live.ts` in the schemas). The real API holds a WebSocket; the
-// mock speaks server-sent events on `GET /v1/live` and takes the client's messages as `POST /v1/live/{connection}`,
-// because no approved package gives this server a WebSocket and the Next.js rewrite would not pass one through. The
-// hub decides what to send; the HTTP adapter at the bottom only writes it.
+// The live stream of the mock API: what the real API's WebSocket sends on `GET /v1/live`. The hub decides what to send
+// and to whom; a transport (the mock server's WebSocket, or the in-page worker) only carries the messages.
 import {
   type CandleInterval,
   LIVE_SUBSCRIPTION_LIMIT,
@@ -37,18 +35,18 @@ export function createLiveHub(market: readonly PoolDefinition[], scenario: () =>
     connections,
     /** Whether a new connection would be taken: not when the mock is full or the scenario is that the stream is down. */
     accepting: () => scenario() !== 'live-down' && connections.size < CONNECTION_LIMIT,
-    /** A new connection; its first message is its name. */
+    /** A new connection; its first message is `hello`. */
     open(write: Connection['write'], end: Connection['end']): string {
       const id = crypto.randomUUID();
       const connection = { write, end, topics: new Map() };
       connections.set(id, connection);
-      send(connection, { type: 'hello', connection: id });
+      send(connection, { type: 'hello' });
       return id;
     },
     close(id: string) {
       connections.delete(id);
     },
-    /** One message of the client. The answer is the HTTP status of the `POST`. */
+    /** One message of the client. The answer is a status: 400 is a message that is not one, and the transport closes. */
     receive(id: string, body: unknown, now: number): number {
       const connection = connections.get(id);
       if (!connection) return 404;

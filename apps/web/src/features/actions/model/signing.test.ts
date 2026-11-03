@@ -1,5 +1,16 @@
 import { type OperationReview, operationSchema, signingPlanSchema } from '@invictus/contracts';
-import { address, getCompiledTransactionMessageEncoder } from '@solana/kit';
+import {
+  address,
+  appendTransactionMessageInstruction,
+  blockhash,
+  compileTransaction,
+  createTransactionMessage,
+  getBase64EncodedWireTransaction,
+  getCompiledTransactionMessageEncoder,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from '@solana/kit';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from '../../../../mocks/config.ts';
 import { createMockRuntime } from '../../../../mocks/runtime.ts';
@@ -161,7 +172,9 @@ describe('the check before signing', () => {
     const header = { numSignerAccounts: 1, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: 1 };
     const messageOf = (
       programs: number[],
-      changes: Partial<Parameters<ReturnType<typeof getCompiledTransactionMessageEncoder>['encode']>[0]> = {},
+      changes: Partial<
+        Extract<Parameters<ReturnType<typeof getCompiledTransactionMessageEncoder>['encode']>[0], { version: 0 }>
+      > = {},
     ) =>
       getCompiledTransactionMessageEncoder().encode({
         version: 'legacy',
@@ -232,6 +245,23 @@ describe('the check before signing', () => {
         ],
       }),
     ).toContain('reviewed transaction data');
+
+    // A version 1 message calling the reviewed program is still refused: its instruction layout is not read here.
+    const v1Transaction = getBase64EncodedWireTransaction(
+      compileTransaction(
+        pipe(
+          createTransactionMessage({ version: 1 }),
+          (message) => setTransactionMessageFeePayer(signer, message),
+          (message) =>
+            setTransactionMessageLifetimeUsingBlockhash(
+              { blockhash: blockhash(program), lastValidBlockHeight: 1n },
+              message,
+            ),
+          (message) => appendTransactionMessageInstruction({ programAddress: program }, message),
+        ),
+      ),
+    );
+    expect(check(v1Transaction)).toContain('transaction version that is not checked');
   });
 
   it('never confirms a blocked review, a busy wallet, or one that asks a step-up or MFA it cannot give', () => {
