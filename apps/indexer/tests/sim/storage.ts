@@ -58,12 +58,14 @@ export function createStorage() {
       flushes.push({ holder, at: now, answers: [answer] });
     },
 
-    /** Deletes everything above `height` and puts the checkpoint there. */
+    /** Deletes everything above `height` and puts the checkpoint there; a height with no stored hash is refused. */
     rollback(height: number): void {
+      const hash = hashes.get(height);
+      if (hash === undefined) throw new RangeError(`no stored hash at ${height}`);
       for (const [key, row] of rows) if (row.height > height) rows.delete(key);
       for (const h of [...hashes.keys()]) if (h > height) hashes.delete(h);
       move(height, 'rollback');
-      checkpoint = { height, hash: hashes.get(height) ?? '' };
+      checkpoint = { height, hash };
     },
   };
 }

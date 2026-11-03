@@ -14,16 +14,21 @@ export function createClock(rng: Rng): Clock & { advance(ms: number): Promise<vo
     sleep: (ms, signal) =>
       new Promise<void>((resolve) => {
         if (signal.aborted) return resolve();
-        const timer: Timer = { at: time + ms, order: order++, wake: resolve };
-        timers.push(timer);
-        signal.addEventListener(
-          'abort',
-          () => {
-            timers.splice(timers.indexOf(timer), 1);
+        const cancel = () => {
+          const index = timers.indexOf(timer);
+          if (index !== -1) timers.splice(index, 1);
+          resolve();
+        };
+        const timer: Timer = {
+          at: time + ms,
+          order: order++,
+          wake: () => {
+            signal.removeEventListener('abort', cancel);
             resolve();
           },
-          { once: true },
-        );
+        };
+        timers.push(timer);
+        signal.addEventListener('abort', cancel, { once: true });
       }),
     async advance(ms) {
       const end = time + ms;

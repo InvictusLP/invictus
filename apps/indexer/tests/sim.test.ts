@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { createClock } from './sim/clock.ts';
+import { createRng } from './sim/rng.ts';
 import { defaultSim, simulate } from './sim/run.ts';
+import { createStorage } from './sim/storage.ts';
 
 describe('simulate', () => {
   it('replays the same seed to a byte-identical trace', async () => {
@@ -24,5 +27,30 @@ describe('simulate', () => {
   it.each(Array.from({ length: 50 }, (_, seed) => seed))('keeps I1, I2, I7 and I8 on seed %i', async (seed) => {
     const { violations } = await simulate(seed, { ...defaultSim, steps: 150 });
     expect(violations, `replay with seed ${seed}`).toEqual([]);
+  });
+});
+
+describe('simulator parts', () => {
+  it('leaves other sleepers alone when a signal aborts after its sleep fired', async () => {
+    const clock = createClock(createRng(1));
+    const early = new AbortController();
+    const woke: string[] = [];
+    const first = clock.sleep(1, early.signal).then(() => woke.push('first'));
+    clock.sleep(5, new AbortController().signal).then(() => woke.push('second'));
+    await clock.advance(1);
+    await first;
+    early.abort();
+    await clock.advance(1);
+    expect(woke).toEqual(['first']);
+    await clock.advance(5);
+    expect(woke).toEqual(['first', 'second']);
+  });
+
+  it('refuses a rollback to a height without a stored hash and changes nothing', () => {
+    const storage = createStorage();
+    const before = storage.checkpoint();
+    expect(() => storage.rollback(99)).toThrow(RangeError);
+    expect(storage.checkpoint()).toEqual(before);
+    expect(storage.moves()).toEqual([]);
   });
 });
