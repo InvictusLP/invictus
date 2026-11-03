@@ -6,7 +6,7 @@ import { Logo } from '@/components/identity/logo';
 import { CHAINS, chainOf } from '@/components/identity/registry';
 import { notices } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
-import { openUpdates } from '@/features/announcements';
+import { openUpdates } from '@/features/announcements/model/seen';
 import { cn } from '@/lib/cn';
 import { links } from '@/lib/env';
 import { formatPrice, formatUsd } from '@/lib/format';

@@ -1,4 +1,4 @@
-import type { LiveTransportFactory } from '@/api/realtime.ts';
+import type { LiveTransportFactory } from '@/api/live-transport.ts';
 import type { MockResponse } from '../handlers/pools.ts';
 import { MOCK_WORKER_URL } from './asset.ts';
 import type { WorkerRequest, WorkerResponse } from './protocol.ts';
