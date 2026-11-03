@@ -26,7 +26,7 @@ export type ActivityRules = Readonly<{
 export type Activity = Readonly<{ fast: number; slow: number; at: number; busyUntil: number }>;
 
 /** A pool with no swaps yet, as of `at` (milliseconds). */
-export const quiet = (at: number): Activity => ({ fast: 0, slow: 0, at, busyUntil: 0 });
+export const quiet = (at: number): Activity => ({ fast: 0, slow: 0, at, busyUntil: Number.NEGATIVE_INFINITY });
 
 const decay = (rate: number, fromMs: number, toMs: number, tauS: number) =>
   rate * Math.exp(-(toMs - fromMs) / 1000 / tauS);

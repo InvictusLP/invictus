@@ -105,7 +105,10 @@ export class DistinctTraders {
       const { length, bucket } = WINDOWS[id];
       const ring = this.#ring.get(id) as Uint32Array;
       const boundary = alignDown(now, bucket) - length;
-      out[id] = { cur: this.#count.get(id) as number, prev: ring[(boundary / bucket) % ring.length] as number };
+      const slot = boundary / bucket;
+      // A boundary before time zero has no record: nothing was counted then.
+      const prev = slot < 0 ? 0 : (ring[slot % ring.length] as number);
+      out[id] = { cur: this.#count.get(id) as number, prev };
     }
     return out;
   }

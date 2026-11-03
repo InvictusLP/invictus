@@ -53,4 +53,10 @@ describe('DistinctTraders', () => {
     expect(traders.read(400)['5m'].cur).toBe(1);
     expect(() => traders.see('a', 399)).toThrow(RangeError);
   });
+
+  it('reads a window before time zero as empty', () => {
+    const traders = new DistinctTraders(0);
+    traders.see('a', 10);
+    expect(traders.read(20)['1d']).toEqual({ cur: 1, prev: 0 });
+  });
 });
