@@ -21,6 +21,7 @@ import quarantine from './0019_quarantine.ts';
 import writers from './0020_writers.ts';
 import settingsSeed from './0021_settings_seed.ts';
 import outboxTrace from './0022_outbox_trace.ts';
+import outboxTraceValidate from './0023_outbox_trace_validate.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -46,4 +47,5 @@ export const migrations: Record<string, Migration> = {
   '0020_writers': writers,
   '0021_settings_seed': settingsSeed,
   '0022_outbox_trace': outboxTrace,
+  '0023_outbox_trace_validate': outboxTraceValidate,
 };

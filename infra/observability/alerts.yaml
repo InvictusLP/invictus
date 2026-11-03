@@ -1,13 +1,15 @@
 # The five alerts of the baseline, in Prometheus rule format (Grafana Cloud imports it). Each links its runbook; each
 # fires on a burn rate or a level held for minutes, never on a single error. Thresholds marked provisional have no
-# decided value yet: change them here, with the runbook, when the figure is measured.
+# decided value yet: change them here, with the runbook, when the figure is measured. These are static rules of the
+# monitoring stack, not process settings: no process reads them, so they live beside the runbooks they cite.
 groups:
   - name: invictus-baseline
     rules:
       - alert: ApiErrorBudgetBurn
         # 99.9% availability (provisional): a 14.4 burn over 1 h and 5 min spends 2% of a 30-day budget in that hour.
+        # A process that stops exporting leaves no series; absent() pages that complete outage too.
         expr: |
-          (
+          absent(http_server_request_duration_seconds_count) or (
             sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[1h]))
               / sum(rate(http_server_request_duration_seconds_count[1h])) > 14.4 * 0.001
           ) and (

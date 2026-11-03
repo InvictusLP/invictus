@@ -1,6 +1,7 @@
 # The OpenTelemetry Collector every process exports to over OTLP/gRPC. It alone holds the Grafana credential, read from
 # a file. Order in every pipeline: bound memory, remove secrets, (traces) sample, batch. A backend outage fills the
-# on-disk queue; delivery resumes when the backend returns.
+# on-disk queue; delivery resumes when the backend returns. The credential file holds the Basic value alone, with no
+# trailing newline (`printf '%s' "$VALUE" > .secrets/grafana_otlp`): a newline would corrupt the header.
 receivers:
   otlp:
     protocols:
