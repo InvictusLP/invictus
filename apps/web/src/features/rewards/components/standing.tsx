@@ -6,7 +6,7 @@ import { type ReactNode, useId } from 'react';
 import { HeroDots } from '@/components/ui/hero-dots';
 import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
-import { useHidden } from '@/features/portfolio';
+import { useHidden } from '@/features/portfolio/components/values';
 import { formatCount, formatDay, formatUsdCents, formatUsdExact } from '@/lib/format';
 import { multiplierText, percentText, roman, tierOf } from '../model/labels';
 import { ladderFill, referralShare, volumeToGo } from '../model/tiers';

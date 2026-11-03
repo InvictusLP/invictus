@@ -8,7 +8,7 @@ import {
 } from '@invictus/contracts';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { ApiError, get, queryKeys } from '@/api';
-import { useChainScope } from '@/features/shell';
+import { useChainScope } from '@/features/shell/hooks/use-chain-scope';
 import { useAccountId } from '@/providers/auth';
 
 export type Period = '7d' | '14d' | '30d';

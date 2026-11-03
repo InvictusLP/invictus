@@ -17,7 +17,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Segmented } from '@/components/ui/segmented';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
+import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
+import { useBusy } from '@/features/actions/hooks/use-operations';
 import { formatUsdWhole } from '@/lib/format';
 import { logoSrc } from '@/lib/logos';
 import { hasValue, shownNumber } from '@/lib/measured';

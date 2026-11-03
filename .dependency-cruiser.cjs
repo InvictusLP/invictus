@@ -1,8 +1,7 @@
 // Workspace boundaries, declared dependencies and no cycles.
 module.exports = {
   forbidden: [
-    // The web's feature barrel cycles are fixed separately; every other rule applies to the web.
-    { name: 'no-circular', severity: 'error', from: { pathNot: '^apps/web/' }, to: { circular: true } },
+    { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
     {
       name: 'app-to-app',
       comment: 'An app never imports another app.',
@@ -162,6 +161,7 @@ module.exports = {
   options: {
     parser: 'swc',
     doNotFollow: { path: 'node_modules' },
+    exclude: { path: '/\\.next/' },
     // The web's `@/` import alias (its tsconfig `paths`): TypeScript 7 has no compiler API for the resolver to read
     // them, so the alias is stated once in a small webpack-style file.
     webpackConfig: { fileName: 'depcruise-alias.cjs' },
