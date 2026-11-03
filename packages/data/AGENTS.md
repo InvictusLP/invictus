@@ -3,9 +3,10 @@
 `@invictus/data`: the pure domain: pool and token registry, orientation, prices and routes, USD valuation, candles,
 windows, activity, live keys and their Lua scripts, search.
 
-Today: `registry` (pool registration, token rows, trust tiers, holdings), `orient` (pair orientation), `price`
-(weighted median, token prices and anchor peg, provider reconciliation), `value` (swap and figure USD values) and
-`text` (search text, flags, length caps). Each folder exports through `src/index.ts`; unit tests sit beside their source.
+Today: `candles` (buckets, the commutative fold, USD sides, derived intervals, coverage ranges, provider bars),
+`registry` (pool registration, token rows, trust tiers, holdings), `orient` (pair orientation), `price` (weighted
+median, token prices and anchor peg, provider reconciliation), `value` (swap and figure USD values) and `text` (search
+text, flags, length caps). Each folder exports through `src/index.ts`; unit tests sit beside their source.
 
 ## Commands
 
