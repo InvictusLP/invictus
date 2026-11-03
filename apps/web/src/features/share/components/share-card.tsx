@@ -24,8 +24,8 @@ import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { notices } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
-import { inbox } from '@/features/alerts';
-import { useRewards } from '@/features/rewards';
+import { inbox } from '@/features/alerts/model/inbox';
+import { useRewards } from '@/features/rewards/hooks/use-rewards';
 import { useCopied } from '@/hooks';
 import { cn } from '@/lib/cn';
 import {

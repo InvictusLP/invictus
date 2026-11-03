@@ -11,6 +11,13 @@ calls no other third party and serves no client.
 - `src/env.ts` is the only file that reads `process.env`; it composes the fragments of the packages it uses.
 - `src/engine/` is the framework. It knows no chain and no protocol by name and imports nothing under `src/chains/` or
   `src/protocols/` (`pnpm run boundaries` holds this).
+- `src/engine/runtime/state.ts` is the pure reducer of a chain's state (`booting`, `catching-up`, `live`, `polled`,
+  `halted`, `draining`; no paused state). `supervisor.ts` restarts a runner with jittered backoff and halts the chain
+  at the crash limit; `shutdown.ts` drains. Backoff, the crash limit and window and the drain timeout are the
+  `indexer.runtime` setting (`settings.ts`), never constants. Clock and randomness are parameters.
+- `tests/sim/` is the deterministic simulator: a virtual clock, a seeded RNG, a simulated chain, provider and storage.
+  A run is asserted on its serialised trace, never on logs; a failing seed replays the run exactly.
+  `tests/invariants.ts` holds I1–I9 as functions over plain data.
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands
