@@ -121,7 +121,7 @@ describe('due queue', () => {
           const chain = unique();
           const model = new Map<string, number>();
           for (const batch of batches) {
-            await markDue(port(), env, chain, batch);
+            await markDue(port(), env, chain, batch, 100);
             for (const { member, deadline } of batch)
               model.set(member, Math.min(model.get(member) ?? Number.POSITIVE_INFINITY, deadline));
           }
@@ -138,12 +138,18 @@ describe('due queue', () => {
 
   it('takes only what is due by the bound, earliest first and at most the limit, and removes nothing', async () => {
     const chain = unique();
-    await markDue(port(), env, chain, [
-      { member: 'late|depth', deadline: 900 },
-      { member: 'b|depth', deadline: 20 },
-      { member: 'a|depth', deadline: 10 },
-      { member: 'c|depth', deadline: 30 },
-    ]);
+    await markDue(
+      port(),
+      env,
+      chain,
+      [
+        { member: 'late|depth', deadline: 900 },
+        { member: 'b|depth', deadline: 20 },
+        { member: 'a|depth', deadline: 10 },
+        { member: 'c|depth', deadline: 30 },
+      ],
+      100,
+    );
     expect(await takeDue(port(), env, chain, 30, 2)).toEqual([
       { member: 'a|depth', deadline: 10 },
       { member: 'b|depth', deadline: 20 },
@@ -153,13 +159,19 @@ describe('due queue', () => {
 
   it('keeps a member that was marked again during the read, and removes the ones that were not', async () => {
     const chain = unique();
-    await markDue(port(), env, chain, [
-      { member: 'a|depth', deadline: 100 },
-      { member: 'b|depth', deadline: 100 },
-    ]);
+    await markDue(
+      port(),
+      env,
+      chain,
+      [
+        { member: 'a|depth', deadline: 100 },
+        { member: 'b|depth', deadline: 100 },
+      ],
+      100,
+    );
     const taken = await takeDue(port(), env, chain, 100, 10);
-    await markDue(port(), env, chain, [{ member: 'a|depth', deadline: 50 }]); // re-marked after the take, earlier
-    expect(await doneDue(port(), env, chain, taken)).toBe(1);
+    await markDue(port(), env, chain, [{ member: 'a|depth', deadline: 50 }], 100); // re-marked after the take, earlier
+    expect(await doneDue(port(), env, chain, taken, 100)).toBe(1);
     expect(await takeDue(port(), env, chain, 1000, 10)).toEqual([{ member: 'a|depth', deadline: 50 }]);
   });
 
@@ -194,7 +206,7 @@ describe('due queue', () => {
             model.set(member, Math.min(model.get(member) ?? Number.POSITIVE_INFINITY, deadline));
           for (const op of ops) {
             if (op.op === 'mark') {
-              await markDue(port(), env, chain, [{ member: op.member, deadline: op.deadline }]);
+              await markDue(port(), env, chain, [{ member: op.member, deadline: op.deadline }], 100);
               mark(op.member, op.deadline);
             } else {
               const taken = await takeDue(port(), env, chain, op.by, 100);
@@ -205,10 +217,10 @@ describe('due queue', () => {
                 new Set(modelTaken.map((t) => `${t.member}@${t.deadline}`)),
               );
               if (op.remark) {
-                await markDue(port(), env, chain, [op.remark]);
+                await markDue(port(), env, chain, [op.remark], 100);
                 mark(op.remark.member, op.remark.deadline);
               }
-              await doneDue(port(), env, chain, taken);
+              await doneDue(port(), env, chain, taken, 100);
               for (const t of taken) if (model.get(t.member) === t.deadline) model.delete(t.member);
             }
           }
@@ -220,9 +232,21 @@ describe('due queue', () => {
     );
   });
 
+  it('splits a large batch into bounded script calls with the same result and counts', async () => {
+    const chain = unique();
+    const due = Array.from({ length: 7 }, (_, i) => ({ member: `m${i}|depth`, deadline: 100 - i }));
+    expect(await markDue(port(), env, chain, due, 3)).toBe(7);
+    expect(await markDue(port(), env, chain, due, 3)).toBe(0);
+    const taken = await takeDue(port(), env, chain, 100, 100);
+    expect(taken).toHaveLength(7);
+    expect(await doneDue(port(), env, chain, taken, 2)).toBe(7);
+    expect(await takeDue(port(), env, chain, 1000, 100)).toEqual([]);
+    await expect(markDue(port(), env, chain, due, 0)).rejects.toThrow(RangeError);
+  });
+
   it('refuses a deadline that is not whole milliseconds', async () => {
     for (const deadline of [Number.NaN, 1.5, Number.POSITIVE_INFINITY])
-      await expect(markDue(port(), env, unique(), [{ member: 'a|x', deadline }])).rejects.toThrow();
+      await expect(markDue(port(), env, unique(), [{ member: 'a|x', deadline }], 100)).rejects.toThrow();
     await expect(port().run(DUE_MARK, [unique()], ['1.5', 'a|x'])).rejects.toThrow(/whole number/);
   });
 });
