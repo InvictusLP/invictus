@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 // The module graph is held by the boundaries check; these are the globals an import rule cannot see.
 const FORBIDDEN =
-  /\b(?:Date\s*(?:\(|\.\s*now)|new\s+Date|performance\s*\.\s*now|Math\s*\.\s*random|crypto\s*\.|process\s*\.|fetch\s*\(|setTimeout|setInterval|Number\s*\(|parseFloat)/;
+  /\b(?:Date\s*(?:\(|\.\s*now)|new\s+Date|performance\s*\.\s*now|Math\s*\.\s*random|crypto\s*\.|process\s*\.|fetch\s*\(|new\s+(?:WebSocket|EventSource|XMLHttpRequest)\b|navigator\s*\.|setTimeout|setInterval|Number\s*\(|parseFloat)/;
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -22,6 +22,10 @@ describe('pure core', () => {
       'Date . now()',
       'crypto.randomUUID()',
       'fetch (url)',
+      'new WebSocket(url)',
+      'new EventSource(url)',
+      'new XMLHttpRequest()',
+      'navigator.sendBeacon(url)',
       'Number(x)',
       'process . env',
     ])
