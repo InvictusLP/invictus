@@ -3,7 +3,8 @@
 `@invictus/data`: the pure domain: pool and token registry, orientation, prices and routes, USD valuation, candles,
 windows, activity, live keys and their Lua scripts, search.
 
-Planned: this folder holds only its guidance until its first task adds `package.json` and code.
+Today: `registry` (pool registration, token rows, trust tiers, holdings), `orient` (pair orientation) and `text`
+(search text, flags, length caps). Each folder exports through `src/index.ts`; unit tests sit beside their source.
 
 ## Commands
 
@@ -14,7 +15,11 @@ pnpm --filter @invictus/data test
 
 ## Rules here
 
-- No clock, network or process state: time and I/O come in as parameters, so live, backfill and replay agree.
+- No clock, network or process state: time and I/O come in as parameters, so live, backfill and replay agree. The
+  boundaries check lets `src` import only `core`, `contracts`, `protocols` and `zod`, and a test refuses clock, random,
+  environment and network globals.
+- Thresholds are parameters; their defaults live in `system.settings` and reach here through the caller.
+- Prices and USD values are `Ratio` with a named rounding, amounts are `bigint`; no `Number` for money.
 - A pool is registered only from a verified creation event; identical tokens and self-pairs are refused.
 - Orientation is decided once, with its reason; a flip is recorded.
 - The candle fold is commutative (open by lowest revision, close by highest); short intervals derive exactly from the
