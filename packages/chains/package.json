@@ -17,12 +17,12 @@
   "dependencies": {
     "@invictus/core": "workspace:*",
     "@invictus/observability": "workspace:*",
-    "viem": "2.57.2",
+    "viem": "2.57.11",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@invictus/typescript-config": "workspace:*",
-    "@types/node": "26.6.4",
+    "@types/node": "26.6.5",
     "vitest": "5.0.5"
   }
 }
