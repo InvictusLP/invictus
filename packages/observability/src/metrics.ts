@@ -11,7 +11,7 @@ export function durationHistogram(meter: Meter, name: string, description: strin
   });
 }
 
-/** For each label, the only values it may take. A value outside its list is a defect, not a new series. */
+/** For each label, the only values it may take. A value outside its list is dropped, never a new series. */
 export type LabelEnums = Readonly<Record<string, readonly string[]>>;
 
 export type Observation<L extends LabelEnums> = {
@@ -38,15 +38,12 @@ export function registerGauge<const L extends LabelEnums>(
   const { name, description, unit, labels } = definition;
   meter.createObservableGauge(name, { description, unit }).addCallback((result) => {
     for (const { labels: values, value } of read()) {
-      for (const [label, allowed] of Object.entries(labels)) {
+      // Out of its enum, or with a label the definition lacks: that observation is dropped, the others stay.
+      const inEnums = Object.entries(labels).every(([label, allowed]) => {
         const given = (values as Record<string, string>)[label];
-        if (given === undefined || !allowed.includes(given)) {
-          throw new TypeError(`metric ${name}: label ${label} has a value outside its enum`);
-        }
-      }
-      if (Object.keys(values).length !== Object.keys(labels).length) {
-        throw new TypeError(`metric ${name}: a label is not in its definition`);
-      }
+        return given !== undefined && allowed.includes(given);
+      });
+      if (!inEnums || Object.keys(values).length !== Object.keys(labels).length) continue;
       result.observe(value, values);
     }
   });

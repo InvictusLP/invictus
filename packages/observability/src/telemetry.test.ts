@@ -78,7 +78,7 @@ describe('one trace across request, outbox and job', () => {
 });
 
 describe('gauges', () => {
-  it('rejects a label outside its enum and records one inside', async () => {
+  it('drops an observation outside its enum and keeps the others', async () => {
     const meter = (await import('@opentelemetry/api')).metrics.getMeter('test');
     registerGauge(meter, { name: 'test.ok', description: 'd', unit: '1', labels: { chain: ['eip155:1'] } }, () => [
       { labels: { chain: 'eip155:1' }, value: 3 },
@@ -86,12 +86,36 @@ describe('gauges', () => {
     const recorded = await harness.collectMetrics();
     expect(recorded.get('test.ok')).toEqual([{ attributes: { chain: 'eip155:1' }, value: 3 }]);
 
-    const throwing = () =>
-      registerGauge(meter, { name: 'test.bad', description: 'd', unit: '1', labels: { chain: ['eip155:1'] } }, () => [
-        { labels: { chain: 'eip155:999' as never }, value: 1 },
-      ]);
-    expect(throwing).not.toThrow();
-    await harness.collectMetrics();
-    expect((await harness.collectMetrics()).has('test.bad')).toBe(false);
+    registerGauge(meter, { name: 'test.mixed', description: 'd', unit: '1', labels: { chain: ['eip155:1'] } }, () => [
+      { labels: { chain: 'eip155:1' }, value: 1 },
+      { labels: { chain: 'eip155:999' as never }, value: 2 },
+    ]);
+    expect((await harness.collectMetrics()).get('test.mixed')).toEqual([
+      { attributes: { chain: 'eip155:1' }, value: 1 },
+    ]);
+  });
+});
+
+describe('span export', () => {
+  it('redacts attributes, exception events and the status message before they reach the exporter', async () => {
+    const { redactingExporter } = await import('./spans.ts');
+    const { InMemorySpanExporter, TracerProvider, SimpleSpanProcessor } = await import('@opentelemetry/sdk-trace');
+    const sink = new InMemorySpanExporter();
+    const provider = new TracerProvider({
+      spanProcessors: [new SimpleSpanProcessor({ exporter: redactingExporter(sink, [SECRET]) })],
+    });
+    const span = provider.getTracer('t').startSpan('call');
+    span.setAttribute('url.full', `https://rpc.example/v2/0123456789abcdef0123456789?dkey=${SECRET}`);
+    span.setAttribute('ok', 'plain');
+    span.recordException(new Error(`failed with ${SECRET}`));
+    span.setStatus({ code: 2, message: `bad ${SECRET}` });
+    span.end();
+    await provider.forceFlush();
+    const [exported] = sink.getFinishedSpans();
+    expect(exported?.name).toBe('call');
+    expect(exported?.attributes.ok).toBe('plain');
+    const seen = JSON.stringify([exported?.attributes, exported?.events, exported?.status]);
+    expect(seen).not.toContain(SECRET);
+    expect(seen).not.toContain('0123456789abcdef0123456789');
   });
 });

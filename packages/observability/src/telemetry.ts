@@ -14,6 +14,7 @@ import { AlwaysOnSampler, ParentBasedSampler, type SpanProcessor } from '@opente
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
 import * as Sentry from '@sentry/node';
 import { redact } from './redact.ts';
+import { redactingExporter } from './spans.ts';
 
 export type TelemetryOptions = {
   readonly service: string;
@@ -62,7 +63,7 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
     sampler: new ParentBasedSampler({ root: new AlwaysOnSampler() }),
     ...(options.spanProcessors
       ? { spanProcessors: options.spanProcessors }
-      : { traceExporter: new OTLPTraceExporter({ url: endpoint }) }),
+      : { traceExporter: redactingExporter(new OTLPTraceExporter({ url: endpoint }), secrets) }),
     metricReaders: options.metricReaders ?? [
       new PeriodicExportingMetricReader({
         exporter: new OTLPMetricExporter({ url: endpoint }),
