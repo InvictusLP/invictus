@@ -480,6 +480,9 @@ importers:
       '@sentry/node':
         specifier: 11.9.0
         version: 11.9.0
+      import-in-the-middle:
+        specifier: 3.5.3
+        version: 3.5.3
       pino:
         specifier: 10.4.0
         version: 10.4.0

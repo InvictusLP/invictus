@@ -12,6 +12,10 @@
       // esbuild bundles the mock worker from scripts/build-worker.mjs.
       "entry": ["mocks/browser/worker.ts"]
     },
+    // Started in a child process by src/entry.test.ts.
+    "packages/observability": {
+      "entry": ["tests/fixtures/*.ts"]
+    },
     // nextjs.json names the `next` TypeScript plugin, which resolves from the app that extends it.
     "packages/typescript-config": {
       "ignoreUnresolved": ["next"]
