@@ -53,7 +53,7 @@ const row = (exclusions: string | null, marketCap: object) => ({
   feeAprPercent: exact('3.65'),
   feeAprChangePercent: exact('0'),
   trend: { status: 'exact', value: ['1', '2'], observedAt: 1 },
-  sources: { supply: { method: 'erc20-total-supply', exclusions } },
+  sources: { supply: { method: 'erc20-total-supply', exclusions }, figures: {} },
 });
 
 describe('pool row', () => {
@@ -83,36 +83,63 @@ describe('Discover queries', () => {
 describe('pool detail figures', () => {
   it('preserves tax measurements and distinguishes inapplicable taxes from unread ones', () => {
     const security = {
-      source: 'goplus',
       checks: [],
-      buyTaxPercent: exact('0'),
-      sellTaxPercent: exact('1.5'),
+      buyTaxPercent: { source: 'goplus', value: exact('0') },
+      sellTaxPercent: { source: 'honeypot', value: exact('1.5') },
       holders: null,
-      topHoldersPercent: '12.5',
+      topHoldersPercent: { source: 'goplus', value: '12.5' },
       lockedLiquidityPercent: null,
     };
     for (const field of ['buyTaxPercent', 'sellTaxPercent']) {
-      for (const value of [
-        exact('0'),
-        { status: 'stale', value: '1.5', observedAt: 1 },
-        { status: 'provisional', value: '1.5', observedAt: 1, source: 'goplus' },
-        {
-          status: 'disputed',
-          values: [
-            { value: '1.5', source: 'goplus' },
-            { value: '2', source: 'chain' },
-          ],
-          observedAt: 1,
-        },
-        { status: 'unavailable', reason: 'not-applicable' },
-        { status: 'unavailable', reason: 'unread' },
+      for (const figure of [
+        { source: 'goplus', value: exact('0') },
+        { source: 'simulation', value: { status: 'stale', value: '1.5', observedAt: 1 } },
+        { source: 'goplus', value: { status: 'provisional', value: '1.5', observedAt: 1, source: 'goplus' } },
+        { source: null, value: { status: 'unavailable', reason: 'not-applicable' } },
+        { source: null, value: { status: 'unavailable', reason: 'unread' } },
       ]) {
-        const result = { ...security, [field]: value };
+        const result = { ...security, [field]: figure };
         expect(tokenSecuritySchema.parse(result)).toEqual(result);
       }
-      for (const value of [null, '0', 0, { status: 'unavailable' }, { status: 'exact', value: 'bad', observedAt: 1 }])
+      for (const value of [
+        null,
+        '0',
+        exact('0'),
+        { source: 'goplus', value: '0' },
+        { source: 'nobody', value: exact('0') },
+        { source: null, value: exact('0') },
+        { source: 'goplus', value: { status: 'exact', value: 'bad', observedAt: 1 } },
+      ])
         expect(tokenSecuritySchema.safeParse({ ...security, [field]: value }).success).toBe(false);
     }
+  });
+
+  it('takes each check, tax and holder figure from its own source', () => {
+    const mixed = {
+      checks: [
+        { check: 'honeypot', risk: 'none', source: 'honeypot' },
+        { check: 'mintable', risk: 'caution', source: 'goplus' },
+        { check: 'transfer-pausable', risk: 'none', source: 'simulation' },
+      ],
+      buyTaxPercent: { source: 'honeypot', value: exact('1') },
+      sellTaxPercent: { source: 'simulation', value: exact('2') },
+      holders: { source: 'goplus', value: 1200 },
+      topHoldersPercent: { source: 'goplus', value: '40.5' },
+      lockedLiquidityPercent: null,
+    };
+    expect(tokenSecuritySchema.parse(mixed)).toEqual(mixed);
+    const [first = {}, ...rest] = mixed.checks;
+    const { source: _, ...bare } = first as { source?: string };
+    expect(tokenSecuritySchema.safeParse({ ...mixed, checks: [bare, ...rest] }).success).toBe(false);
+    expect(tokenSecuritySchema.safeParse({ ...mixed, source: 'goplus', holders: { value: 1 } }).success).toBe(false);
+  });
+
+  it('refuses a sources entry without observedAt, a source or extra fields', () => {
+    const stamp = { source: 'geckoterminal', observedAt: 5 };
+    const withFigures = (figures: object) => ({ ...row('v1', exact('1')), sources: { ...row('v1', exact('1')).sources, figures } });
+    expect(poolSummarySchema.safeParse(withFigures({ volumeUsd: stamp })).success).toBe(true);
+    for (const bad of [{ source: 'geckoterminal' }, { observedAt: 5 }, { ...stamp, extra: 1 }])
+      expect(poolSummarySchema.safeParse(withFigures({ volumeUsd: bad })).success).toBe(false);
   });
 
   it('requires unavailable circulating supply until exclusions are checked', () => {
@@ -129,6 +156,7 @@ describe('pool detail figures', () => {
       intervals: ['1h'],
       actions: Object.fromEntries(POOL_ACTIONS.map((action) => [action, { enabled: true }])),
       siblings: [],
+      sources: {},
       asOf: 1,
     };
     expect(poolDetailSchema.safeParse(detail).success).toBe(true);
