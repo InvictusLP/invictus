@@ -1,0 +1,23 @@
+{
+  "name": "@invictus/data",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "check-types": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@invictus/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@invictus/typescript-config": "workspace:*",
+    "@types/node": "26.6.5",
+    "vitest": "5.0.5"
+  }
+}
