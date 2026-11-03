@@ -7,6 +7,10 @@
   // scripts/check-lint-rules.mjs only.
   "ignoreFiles": ["depcruise-alias.cjs", ".remember/**", "biome-plugins/fixtures/**"],
   "workspaces": {
+    // The engine's entry is what `main.ts` starts once a runner exists.
+    "apps/indexer": {
+      "entry": ["src/main.ts", "src/engine/index.ts"]
+    },
     "apps/web": {
       // esbuild bundles the mock worker from scripts/build-worker.mjs.
       "entry": ["mocks/browser/worker.ts"]

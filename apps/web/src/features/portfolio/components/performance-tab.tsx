@@ -6,7 +6,7 @@ import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { type CSSProperties, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
-import { useChainScope } from '@/features/shell';
+import { useChainScope } from '@/features/shell/hooks/use-chain-scope';
 import { useMoney } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { formatApr, formatChange, formatDay, formatUsd } from '@/lib/format';

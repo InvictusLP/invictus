@@ -14,7 +14,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
-import { holdingText, sumDecimals, useWallets, worthOf } from '@/features/portfolio';
+import { useWallets } from '@/features/portfolio/hooks/use-portfolio';
+import { holdingText, sumDecimals, worthOf } from '@/features/portfolio/model/wallet-rules';
 import { formatTokenAmount, formatUsdDollars } from '@/lib/format';
 import { hasValue } from '@/lib/measured';
 import { routes } from '@/lib/routes';
