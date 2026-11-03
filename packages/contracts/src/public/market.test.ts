@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exchangeRatesSchema, TOKEN_LIST_LIMIT, tokenListSchema, tokenLookupSchema } from './market.ts';
+import { exchangeRatesSchema, TOKEN_LIST_LIMIT, tokenListSchema, tokenLookupSchema, tokenPageSchema } from './market.ts';
 
 const token = {
   chain: 'eip155:8453',
@@ -49,6 +49,42 @@ describe('token lookup', () => {
     expect(tokenLookupSchema.safeParse({ ...found, tier: 'unverified' }).success).toBe(false);
     const { security: __, ...unchecked } = found;
     expect(tokenLookupSchema.safeParse(unchecked).success).toBe(false);
+  });
+});
+
+describe('token page', () => {
+  const { tier: _, priceUsd, ...ref } = token;
+  const stamp = { source: 'geckoterminal', observedAt: 5 };
+  const page = {
+    token: { ...ref, address: `0x${'7'.repeat(40)}` },
+    tier: null,
+    security: { status: 'unavailable', reason: 'no answer' },
+    priceUsd,
+    description: { ...stamp, value: 'A token.' },
+    links: { ...stamp, value: [{ label: 'Website', url: 'https://example.com/' }] },
+    socials: null,
+    tags: { ...stamp, value: ['meme'] },
+    creators: null,
+    launchpad: { ...stamp, value: { id: 'pump', name: 'Pump', graduation: { graduated: false } } },
+    asOf: 1,
+  };
+
+  it('serves declared text with its source and null where nothing was declared', () => {
+    expect(tokenPageSchema.safeParse(page).success).toBe(true);
+    expect(tokenPageSchema.safeParse({ ...page, description: { value: 'x', source: 'a' } }).success).toBe(false);
+    const { socials: __, ...missing } = page;
+    expect(tokenPageSchema.safeParse(missing).success).toBe(false);
+  });
+
+  it('refuses a link that is not https', () => {
+    for (const url of ['javascript:alert(1)', 'data:text/html,x', 'http://example.com', '//example.com', '/path', 'https://a b'])
+      for (const field of ['links', 'socials'])
+        expect(tokenPageSchema.safeParse({ ...page, [field]: { ...stamp, value: [{ label: 'x', url }] } }).success).toBe(false);
+  });
+
+  it('bounds its text and lists', () => {
+    expect(tokenPageSchema.safeParse({ ...page, description: { ...stamp, value: 'x'.repeat(2001) } }).success).toBe(false);
+    expect(tokenPageSchema.safeParse({ ...page, tags: { ...stamp, value: Array(17).fill('t') } }).success).toBe(false);
   });
 });
 

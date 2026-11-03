@@ -12,7 +12,7 @@ export const ZAP_LIMIT_USD = { min: 1, max: 1_000_000 } as const;
 /** Bins a bin pool deposit spans before it is warned of (Meteora DLMM program constants). */
 export const BIN_WARNING = { caution: 70, danger: 434, most: 1400 } as const;
 /** The swap sources asked at once, the best taken. */
-export const SWAP_SOURCES = ['jupiter', 'kyberswap', 'uniswap', '0x', 'lifi', 'velora', 'relay'] as const;
+export const SWAP_SOURCES = ['jupiter', 'kyberswap', 'uniswap', '0x', 'lifi', 'velora', 'relay', 'mobula'] as const;
 /** What may stand on the quote side of a swap: the pool's quote token, or the chain's native or stable coin. */
 export const SWAP_COUNTERS = ['quote', 'native', 'stable'] as const;
 

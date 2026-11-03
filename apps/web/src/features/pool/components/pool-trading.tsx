@@ -64,16 +64,16 @@ const ratioOf = (top: Measured<string>, bottom: Measured<string>): Measured<stri
 /** A figure of the security feed as a measured value: unknown where the feed or the figure is missing. */
 const holdersOf = (
   security: PoolDetail['security'],
-  pick: (value: TokenSecurity) => number | string | null,
+  pick: (value: TokenSecurity) => TokenSecurity['holders'] | TokenSecurity['topHoldersPercent'],
 ): Measured<string> => {
   if (security.status === 'disputed') return { status: 'unavailable', reason: 'The security sources disagree.' };
   if (!hasValue(security)) return security;
-  const value = pick(security.value);
-  if (value === null) return { status: 'unavailable', reason: 'GoPlus did not give this figure.' };
+  const figure = pick(security.value);
+  if (figure === null) return { status: 'unavailable', reason: 'This figure was not provided.' };
   const { observedAt } = security;
   return security.status === 'provisional'
-    ? { status: 'provisional', value: String(value), observedAt, source: security.source }
-    : { status: security.status, value: String(value), observedAt };
+    ? { status: 'provisional', value: String(figure.value), observedAt, source: figure.source }
+    : { status: security.status, value: String(figure.value), observedAt };
 };
 
 /** A figure and, beside it, its change over the last day in green or red; a change that is missing is left out. */
@@ -282,7 +282,7 @@ export function TokenTab({ detail, stats }: { detail: PoolDetail; stats: StatsQu
             <MeasuredValue value={pool.circulatingPercent} format={(value) => `${value}%`} asOf={detail.asOf} />
           </StatValue>
         </StatRow>
-        {/* The holders come from the security feed (GoPlus), read with the pool. */}
+        {/* The holders come from the security feed, read with the pool. */}
         <StatRow label="Holders" hint="Addresses that hold the token">
           <StatValue>
             <MeasuredValue

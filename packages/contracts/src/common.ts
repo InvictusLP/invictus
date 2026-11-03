@@ -106,6 +106,11 @@ export type ValueState = (typeof VALUE_STATES)[number];
 const observedAt = /* @__PURE__ */ unixSeconds.meta({ description: 'When the value was read, in Unix seconds.' });
 const source = /* @__PURE__ */ z.string().min(1).max(40).meta({ description: 'The source the value rests on.' });
 
+/** Where and when a figure that is not read from our own chain data was obtained. */
+export const sourceStampSchema = /* @__PURE__ */ z
+  .strictObject({ source, observedAt })
+  .meta({ description: 'Where and when a figure not read from our chain data was obtained.' });
+
 /**
  * A value with the state it was delivered in. `exact` and `stale` carry the value; `provisional`
  * carries it with the one source it rests on; `disputed` carries both values that disagree, each with its source;

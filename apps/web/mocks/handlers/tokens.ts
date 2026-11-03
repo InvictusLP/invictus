@@ -5,10 +5,10 @@
 import {
   type RegistryToken,
   type TokenList,
-  type TokenLookup,
+  type TokenPage,
   tokenListQuerySchema,
   tokenListSchema,
-  tokenLookupSchema,
+  tokenPageSchema,
 } from '@invictus/contracts';
 import { lastTrade, quoteUsd, usdPriceAt } from '../data/pool-market.ts';
 import type { PoolDefinition } from '../data/pools.ts';
@@ -153,7 +153,7 @@ export const lookupToken = (
   chain: string,
   address: string,
   now: number,
-): TokenLookup | null => {
+): TokenPage | null => {
   const registry = registryOf(market, chain, now);
   const listed = registryToken(registry, address, market);
   const solana = chain.startsWith('solana:');
@@ -162,8 +162,9 @@ export const lookupToken = (
     return {
       token,
       tier,
-      security: { status: 'exact', value: { source: 'goplus', checks: [], ...TAXES, ...HOLDERS }, observedAt: now },
+      security: { status: 'exact', value: { checks: [], ...TAXES, ...HOLDERS }, observedAt: now },
       priceUsd,
+      ...declaredOf(now, true),
       asOf: now,
     };
   }
@@ -177,22 +178,34 @@ export const lookupToken = (
       ? { status: 'unavailable', reason: 'The security feed has no answer for this token.' }
       : {
           status: 'exact',
-          value: { source: 'goplus', checks: [{ check: 'honeypot', risk }], ...TAXES, ...HOLDERS },
+          value: { checks: [{ check: 'honeypot', risk, source: 'simulation' }], ...TAXES, ...HOLDERS },
           observedAt: now,
         },
     priceUsd: { status: 'exact', value: '0.01', observedAt: now },
+    ...declaredOf(now, false),
     asOf: now,
   };
 };
 
-const TAXES = {
-  buyTaxPercent: { status: 'unavailable', reason: 'unread' },
-  sellTaxPercent: { status: 'unavailable', reason: 'unread' },
-} as const;
+const UNREAD = { source: null, value: { status: 'unavailable', reason: 'unread' } } as const;
+const TAXES = { buyTaxPercent: UNREAD, sellTaxPercent: UNREAD } as const;
 const HOLDERS = { holders: null, topHoldersPercent: null, lockedLiquidityPercent: null } as const;
 
+/** What a third party declared about a token: a listed one has a description and a site, any other nothing. */
+const declaredOf = (now: number, listed: boolean) => {
+  const stamp = { source: 'geckoterminal', observedAt: now };
+  return {
+    description: listed ? { ...stamp, value: 'A token of the verified registry.' } : null,
+    links: listed ? { ...stamp, value: [{ label: 'Website', url: 'https://example.com/' }] } : null,
+    socials: null,
+    tags: listed ? { ...stamp, value: ['registry'] } : null,
+    creators: null,
+    launchpad: null,
+  };
+};
+
 /** Why a token may not be swapped even when acknowledged, or null: a `danger` check, or no security answer at all. */
-export const swapBlockOf = (found: TokenLookup): string | null => {
+export const swapBlockOf = (found: TokenPage): string | null => {
   if (found.security.status !== 'exact' && found.security.status !== 'stale')
     return `${found.token.symbol} has no security answer, so it cannot be swapped.`;
   return found.security.value.checks.some((check) => check.risk === 'danger')
@@ -210,5 +223,5 @@ export const tokenLookup = (
   if (scenario === 'error-500') return error(500, 'internal', 'The token could not be read.');
   const found = lookupToken(market, chain, address, now);
   if (!found) return error(404, 'not_found', 'No token is at this address.');
-  return { status: 200, body: tokenLookupSchema.parse(found) };
+  return { status: 200, body: tokenPageSchema.parse(found) };
 };

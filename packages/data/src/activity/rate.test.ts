@@ -49,6 +49,7 @@ describe('activity rate', () => {
     expect(isTrending(a, 12_000, rules)).toBe(true);
     expect(classOf(a, 3_600_000, rules)).toBe('slow');
     expect(classOf(quiet(0), 0, rules)).toBe('slow');
+    expect(classOf(quiet(-1), -1, rules)).toBe('slow');
     let b = quiet(0);
     for (let i = 0; i < 3; i++) b = onSwap(b, i * 1000, false, rules);
     expect(classOf(b, 3_000, rules)).toBe('active');
