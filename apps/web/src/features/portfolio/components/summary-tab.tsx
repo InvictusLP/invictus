@@ -9,7 +9,7 @@ import { Roll } from '@/components/states/roll';
 import { Button } from '@/components/ui/button';
 import { PANEL } from '@/components/ui/panel';
 import { Segmented } from '@/components/ui/segmented';
-import { ActionDialog, type ActionSpec } from '@/features/actions';
+import { ActionDialog, type ActionSpec } from '@/features/actions/components/action-dialog';
 import { useMoney } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { formatApr, formatResult, formatUsd } from '@/lib/format';

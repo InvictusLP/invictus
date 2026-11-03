@@ -8,14 +8,14 @@ import { Dialog, DialogClose, DialogContent } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { notices } from '@/components/ui/toast';
+import { HandleStatus } from '@/features/handles/components/handle-status';
 import {
   claimProblem,
   cooldownText,
-  HandleStatus,
   useClaimHandle,
   useHandleCheck,
   useProfile,
-} from '@/features/handles';
+} from '@/features/handles/hooks/use-handles';
 import { useCopied } from '@/hooks/use-copied';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';

@@ -19,7 +19,8 @@ import {
 import { Segmented } from '@/components/ui/segmented';
 import { Switch } from '@/components/ui/switch';
 import { Tag } from '@/components/ui/tag';
-import { ActionDialog, type ActionSpec, useBusy, useSendSpec } from '@/features/actions';
+import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
+import { useBusy } from '@/features/actions/hooks/use-operations';
 import { cn } from '@/lib/cn';
 import { formatPrice, shortAddress } from '@/lib/format';
 import { logoSrc } from '@/lib/logos';
