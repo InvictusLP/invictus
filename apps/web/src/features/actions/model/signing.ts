@@ -61,6 +61,8 @@ const itemProblem = (item: ToSign, review: OperationReview, from: string, now: n
       const bytes = Uint8Array.from(atob(item.solanaTx.transaction), (char) => char.charCodeAt(0));
       const transaction = getTransactionDecoder().decode(bytes);
       const message = getCompiledTransactionMessageDecoder().decode(transaction.messageBytes);
+      // A version 1 message lays its instructions out apart from their accounts; this check does not read them yet.
+      if (message.version === 1) return `Step ${item.index + 1} uses a transaction version that is not checked yet`;
       // A program outside the static accounts cannot be verified here without resolving its lookup table.
       if (
         message.instructions.length === 0 ||

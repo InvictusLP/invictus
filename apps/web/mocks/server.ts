@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { createLiveHub } from './handlers/live-hub.ts';
-import { openStream, postMessage } from './handlers/pool-live.ts';
+import { upgrade } from './handlers/pool-live.ts';
 import { error, type MockResponse, SCENARIOS } from './handlers/pools.ts';
 import { createMockRuntime } from './runtime.ts';
 
@@ -40,15 +40,6 @@ const server = createServer(async (request, response) => {
     response.end(
       `<!doctype html><title>Invictus mock controls</title><h1>Mock API</h1><p>Sample data only. No funds move.</p><form method="post" action="/__mock/scenario">${SCENARIOS.map((name) => `<label><input type="radio" name="scenario" value="${name}"${name === runtime.scenario ? ' checked' : ''}>${name}</label><br>`).join('')}<button>Apply</button></form>`,
     );
-    return;
-  }
-  if (url.pathname === '/v1/live' && request.method === 'GET') {
-    openStream(live, request, response);
-    return;
-  }
-  const connection = /^\/v1\/live\/([\w-]{8,64})$/.exec(url.pathname);
-  if (connection?.[1] && request.method === 'POST') {
-    postMessage(live, connection[1], request, response);
     return;
   }
   let text = '';
@@ -91,6 +82,20 @@ const server = createServer(async (request, response) => {
   } catch {
     send(response, error(500, 'internal', 'The mock could not produce a valid response.'));
   }
+});
+server.on('upgrade', (request, socket, head) => {
+  const url = new URL(request.url ?? '/', 'http://localhost');
+  if (url.pathname !== '/v1/live') {
+    socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    return;
+  }
+  upgrade(
+    live,
+    { origin: process.env.MOCK_ALLOWED_ORIGIN ?? 'http://localhost:3000', now: () => Math.floor(runtime.now()) },
+    request,
+    socket,
+    head,
+  );
 });
 server.on('close', () => clearInterval(tick));
 server.listen(Number(process.env.MOCK_PORT ?? 3101), '127.0.0.1', () =>
