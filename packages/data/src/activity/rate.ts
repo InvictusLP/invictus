@@ -68,9 +68,10 @@ export function onSwap(a: Activity, at: number, impact: boolean, rules: Activity
   };
 }
 
-/** A liquidity change (Mint, Burn) can make the pool busy without being a swap. */
+/** A liquidity change (Mint, Burn) can make the pool busy without being a swap; time is kept in order as for a swap. */
 export function onImpact(a: Activity, at: number, rules: ActivityRules): Activity {
-  return { ...a, busyUntil: Math.max(a.busyUntil, at + rules.busyForMs) };
+  if (at < a.at) throw new RangeError('time went backwards');
+  return { ...rates(a, at, rules), at, busyUntil: Math.max(a.busyUntil, at + rules.busyForMs) };
 }
 
 const perMinute = (a: Activity, now: number, rules: ActivityRules) => {
