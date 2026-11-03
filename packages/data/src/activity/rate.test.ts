@@ -61,6 +61,9 @@ describe('activity rate', () => {
     expect(classOf(a, 1000 + 120_000, rules)).toBe('slow');
     expect(classOf(onImpact(quiet(0), 5000, rules), 6000, rules)).toBe('busy');
     expect(() => onSwap(a, 999, false, rules)).toThrow(RangeError);
+    expect(() => onImpact(a, 999, rules)).toThrow(RangeError);
+    // An impact moves the clock, so a later swap cannot land before it.
+    expect(() => onSwap(onImpact(quiet(0), 5000, rules), 1000, false, rules)).toThrow(RangeError);
   });
 
   it('measures a move exactly against its threshold', () => {
