@@ -8,7 +8,7 @@ import type {
   ResultRow,
 } from '@invictus/contracts';
 import { protocolOf, versionLabel } from '@/components/identity/registry';
-import type { CardContent } from '@/features/share';
+import type { CardContent } from '@/features/share/model/card';
 import {
   formatAgePair,
   formatApr,

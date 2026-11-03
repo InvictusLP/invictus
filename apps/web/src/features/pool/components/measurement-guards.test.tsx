@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { ActionSpec } from '@/features/actions';
+import type { ActionSpec } from '@/features/actions/components/action-dialog';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
 import { BUILD_EPOCH } from '../../../../mocks/config';
 import { createMockRuntime } from '../../../../mocks/runtime';
@@ -23,7 +23,11 @@ const state = vi.hoisted(() => ({
   query: null as unknown,
   button: null as ComponentProps<typeof Button> | null,
 }));
-vi.mock('@/features/actions', () => ({ useSendSpec: () => state.send, useBusy: () => null, ActionDialog: () => null }));
+vi.mock('@/features/actions/components/action-dialog', () => ({
+  useSendSpec: () => state.send,
+  ActionDialog: () => null,
+}));
+vi.mock('@/features/actions/hooks/use-operations', () => ({ useBusy: () => null }));
 vi.mock('@/providers/auth', () => ({ useAuth: () => ({ status: 'signed-in' }) }));
 vi.mock('@/providers/preferences', () => ({ usePreferences: () => state.preferences }));
 vi.mock('../hooks/use-balances', () => ({

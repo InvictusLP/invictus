@@ -28,6 +28,16 @@ describe('simulate', () => {
     const { violations } = await simulate(seed, { ...defaultSim, steps: 150 });
     expect(violations, `replay with seed ${seed}`).toEqual([]);
   });
+
+  it('reaches the head unless every runner halted, and keeps every safety invariant either way', async () => {
+    // Seed 1046 halts both runners; seed 1000 halts none.
+    const halted = await simulate(1046);
+    expect(halted.allHalted).toBe(true);
+    expect(halted.violations).toEqual([]);
+    const live = await simulate(1000);
+    expect(live.allHalted).toBe(false);
+    expect(live.violations).toEqual([]);
+  });
 });
 
 describe('simulator parts', () => {

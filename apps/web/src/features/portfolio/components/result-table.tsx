@@ -7,7 +7,7 @@ import { Logo } from '@/components/identity/logo';
 import { protocolOf, versionLabel } from '@/components/identity/registry';
 import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
-import { ShareCard } from '@/features/share';
+import { ShareCard } from '@/features/share/components/share-card';
 import { useCopied, useMoney } from '@/hooks';
 import { copyText } from '@/lib/copy';
 import { formatAge, formatAgePair, formatChange, formatFee, formatUsd, shortAddress } from '@/lib/format';

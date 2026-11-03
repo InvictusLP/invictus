@@ -22,7 +22,7 @@ import { Tag } from '@/components/ui/tag';
 import { notices } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ZapButton } from '@/components/ui/zap-button';
-import { useQuickZap } from '@/features/pool';
+import { useQuickZap } from '@/features/pool/hooks/use-quick-zap';
 import { cn } from '@/lib/cn';
 import { formatAge, formatAgePair, formatApr, formatFee, formatPrice, formatUsd } from '@/lib/format';
 import { logoSrc } from '@/lib/logos';

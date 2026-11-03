@@ -1,6 +1,8 @@
 // A tiny http server and one request to it, then the spans and log lines it produced, as JSON on stdout.
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, get } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createLogger } from '../../src/index.ts';
 import { createLogSink } from '../fakes/telemetry.ts';
 
@@ -10,12 +12,15 @@ const server = createServer((request, response) => {
   if (request.url === '/pools') log.info('handled');
   response.end('ok');
 });
-await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-const { port } = server.address() as AddressInfo;
+// A unix socket in a private directory: the instrumented server and client, with no network port.
+const directory = mkdtempSync(join(tmpdir(), 'trace-'));
+const socketPath = join(directory, 's');
+await new Promise<void>((resolve) => server.listen(socketPath, resolve));
 const request = (path: string) =>
-  new Promise<void>((resolve) => get({ host: '127.0.0.1', port, path }, (res) => res.resume().on('end', resolve)));
+  new Promise<void>((resolve) => get({ socketPath, path }, (res) => res.resume().on('end', resolve)));
 for (const path of ['/pools', '/livez']) await request(path);
 server.close();
+rmSync(directory, { recursive: true, force: true });
 const { harness } = globalThis as unknown as {
   harness: {
     spans: {

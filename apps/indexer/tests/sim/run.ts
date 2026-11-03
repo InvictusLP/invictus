@@ -88,6 +88,7 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
     };
 
   const stopping = new AbortController();
+  const halted = new Set<string>();
   const supervised = Array.from({ length: options.runners }, (_, i) => {
     const holder = `runner-${i}`;
     return supervise(
@@ -97,7 +98,10 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
         clock,
         settings: () => defaultRuntimeSettings,
         onCrash: (event) => log('crash', { holder, restartInMs: event.restartInMs }),
-        onHalt: () => log('halt', { holder }),
+        onHalt: () => {
+          halted.add(holder);
+          log('halt', { holder });
+        },
       },
       stopping.signal,
     );
@@ -125,7 +129,10 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
       provider.invalid(),
     ),
     ...oneWriterAtATime(storage.grants(), storage.flushes()),
-    ...(upTo === chain.head().height ? [] : [`checkpoint ${upTo} did not reach the head ${chain.head().height}`]),
+    // Liveness needs a runner: when every runner halted on a crash loop, the chain stays put by design.
+    ...(upTo === chain.head().height || halted.size === options.runners
+      ? []
+      : [`checkpoint ${upTo} did not reach the head ${chain.head().height}`]),
   ];
-  return { trace: trace.join('\n'), violations };
+  return { trace: trace.join('\n'), violations, allHalted: halted.size === options.runners };
 }
