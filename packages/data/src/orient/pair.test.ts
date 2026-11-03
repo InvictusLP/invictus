@@ -57,6 +57,17 @@ describe('orient', () => {
     const b = candidate(2, { liquidityUsd: createRatio(9n, 2n) });
     expect(orient(a, b)).toEqual(orient(b, a));
   });
+
+  it('orders Solana mints that differ only by case, in either argument order', () => {
+    const mint = (value: string) =>
+      candidate(1, {
+        token: createTokenIdentity({ kind: 'mint', chain: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', value }),
+      });
+    const upper = mint('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v');
+    const lower = mint('ePjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v');
+    expect(orient(upper, lower)).toEqual(orient(lower, upper));
+    expect(orient(upper, lower)).toMatchObject({ quote: upper.token, reason: 'address_order' });
+  });
 });
 
 describe('reorient', () => {
