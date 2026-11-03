@@ -12,12 +12,19 @@ export type EngineOptions = Readonly<{
   onHalt: (event: { chain: string; error: unknown }) => void;
 }>;
 
-export type Engine = Readonly<{ stop(): Promise<{ drained: boolean }> }>;
+/** A chain whose supervisor itself threw (a callback or the settings failed); the chain is no longer running. */
+export type EngineFailure = Readonly<{ chain: string; error: unknown }>;
 
-/** Starts one supervised runner per chain of the registry; `stop` aborts them and drains. */
+export type Engine = Readonly<{ stop(): Promise<{ drained: boolean; failures: readonly EngineFailure[] }> }>;
+
+/**
+ * Starts one supervised runner per chain of the registry; `stop` aborts them, drains, and returns every supervisor
+ * that failed, so no rejection goes unhandled while the engine runs.
+ */
 export function start(options: EngineOptions): Engine {
   const { registry, run, clock, settings, onCrash, onHalt } = options;
   const stopping = new AbortController();
+  const failures: EngineFailure[] = [];
   const running = registry.chains.map((chain) =>
     supervise(
       {
@@ -29,12 +36,15 @@ export function start(options: EngineOptions): Engine {
         onHalt: (event) => onHalt({ chain: chain.id, ...event }),
       },
       stopping.signal,
-    ),
+    ).catch((error: unknown) => {
+      failures.push({ chain: chain.id, error });
+    }),
   );
   return {
-    stop: () => {
+    stop: async () => {
       stopping.abort();
-      return drain(running, settings().drainTimeoutMs, clock);
+      const { drained } = await drain(running, settings().drainTimeoutMs, clock);
+      return { drained, failures: [...failures] };
     },
   };
 }
