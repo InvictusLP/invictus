@@ -1,4 +1,4 @@
-import { tokenLookupSchema } from '@invictus/contracts';
+import { tokenPageSchema } from '@invictus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, get, queryKeys } from '@/api';
 
@@ -18,7 +18,7 @@ export function useTokenLookup(chain: string, address: string) {
   return useQuery({
     queryKey: queryKeys.token(chain, address),
     queryFn: ({ signal }) =>
-      get(`/v1/tokens/${encodeURIComponent(chain)}/${encodeURIComponent(address)}`, tokenLookupSchema, { signal }),
+      get(`/v1/tokens/${encodeURIComponent(chain)}/${encodeURIComponent(address)}`, tokenPageSchema, { signal }),
     enabled,
     staleTime: 60_000,
     retry: (failures, error) => failures < 1 && error instanceof ApiError && error.kind === 'network',

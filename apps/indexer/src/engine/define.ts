@@ -1,0 +1,117 @@
+import type { ChainId } from '@invictus/core';
+import type { Abi, GetEventArgs } from 'viem';
+
+/** What a handler may touch. The batch buffers (pools, events, candles) join it with the pipeline. */
+interface Context {
+  readonly chain: ChainId;
+}
+
+export type Follow = Readonly<{ kind: 'per-block' } | { kind: 'range'; coalesceMs: number; maxSpan: number }>;
+export type Finality = Readonly<
+  { kind: 'instant' } | { kind: 'depth'; forkBound: number } | { kind: 'tag' } | { kind: 'solana' }
+>;
+export type TimeSource = Readonly<{ kind: 'header-seconds' | 'header-milliseconds' | 'slot' }>;
+export type IdentityScheme = Readonly<{ kind: 'log-index' | 'ordinal' | 'slot-order' }>;
+
+/** How each chain module picks its strategies; the engine runs any combination. */
+export const follow = {
+  perBlock: (): Follow => ({ kind: 'per-block' }),
+  range: (options: { coalesceMs: number; maxSpan: number }): Follow => ({ kind: 'range', ...options }),
+};
+export const finality = {
+  instant: (): Finality => ({ kind: 'instant' }),
+  depth: (options: { forkBound: number }): Finality => ({ kind: 'depth', ...options }),
+  tag: (): Finality => ({ kind: 'tag' }),
+  solana: (): Finality => ({ kind: 'solana' }),
+};
+export const time = {
+  headerSeconds: (): TimeSource => ({ kind: 'header-seconds' }),
+  headerMilliseconds: (): TimeSource => ({ kind: 'header-milliseconds' }),
+  slot: (): TimeSource => ({ kind: 'slot' }),
+};
+export const identity = {
+  logIndex: (): IdentityScheme => ({ kind: 'log-index' }),
+  ordinal: (): IdentityScheme => ({ kind: 'ordinal' }),
+  slotOrder: (): IdentityScheme => ({ kind: 'slot-order' }),
+};
+
+export type ChainModule = Readonly<{
+  id: ChainId;
+  follow: Follow;
+  finality: Finality;
+  time: TimeSource;
+  identity: IdentityScheme;
+  /** Blocks the auditor stays behind its own head. */
+  audit: Readonly<{ lag: number }>;
+}>;
+
+export const defineChain = (module: ChainModule): ChainModule => module;
+
+/** An address that is learned from an event of a factory source, then verified on chain before it counts. */
+export type FactoryRef = Readonly<{ kind: 'factory'; source: string; event: string; parameter: string }>;
+
+export const factory = (ref: Omit<FactoryRef, 'kind'>): FactoryRef => ({ kind: 'factory', ...ref });
+
+export type Source = Readonly<{
+  role: 'factory' | 'pool';
+  abi: Abi;
+  /** A pool source takes its address from a factory event. */
+  address?: FactoryRef;
+}>;
+type Sources = Readonly<Record<string, Source>>;
+
+type EventNameOf<A extends Abi> = Extract<A[number], { type: 'event' }>['name'];
+type HandlerKey<S extends Sources> = {
+  [K in keyof S & string]: `${K}:${EventNameOf<S[K]['abi']>}`;
+}[keyof S & string];
+type ArgsOf<S extends Sources, Key extends string> = Key extends `${infer K}:${infer E}`
+  ? K extends keyof S & string
+    ? S[K]['abi'] extends infer A extends Abi
+      ? E extends EventNameOf<A>
+        ? GetEventArgs<A, E, { EnableUnion: false; IndexedOnly: false; Required: true }>
+        : never
+      : never
+    : never
+  : never;
+
+type EventInput<Args> = Readonly<{ args: Args; pool: string; timeMs: number }>;
+export type Handler<Args = unknown> = (input: { event: EventInput<Args>; context: Context }) => void;
+
+/** One deployed address of a variant. */
+type VariantDeployment = Readonly<{ chain: ChainId; role: string; address: string }>;
+
+export type VariantInput<S extends Sources> = Readonly<{
+  name: string;
+  family: 'tick' | 'singleton' | 'bin' | 'constant-product';
+  sources: S;
+  /** Where this variant exists; a pair is enabled only on a chain that has a deployment. */
+  deployments: readonly VariantDeployment[];
+  /** Keyed `<Source>:<Event>`, typed from each source's ABI. Handlers are synchronous and never read the chain. */
+  handlers: { readonly [K in HandlerKey<S>]?: Handler<ArgsOf<S, K>> };
+}>;
+
+export type Variant = Readonly<{
+  name: string;
+  family: VariantInput<Sources>['family'];
+  sources: Sources;
+  deployments: readonly VariantDeployment[];
+  handlers: Readonly<Record<string, Handler<never>>>;
+}>;
+
+export const defineVariant = <const S extends Sources>(variant: VariantInput<S>): Variant =>
+  variant as unknown as Variant;
+
+export type ProtocolModule = Readonly<{ name: string; variants: Readonly<Record<string, Variant>> }>;
+
+export const defineProtocol = (module: ProtocolModule): ProtocolModule => module;
+
+/** A (chain, protocol, variant) the indexer runs. */
+type EnabledPair = Readonly<{ chain: ChainId; protocol: string; variant: string }>;
+
+export type IndexerConfig = Readonly<{
+  chains: readonly ChainModule[];
+  protocols: readonly ProtocolModule[];
+  enabled: readonly EnabledPair[];
+}>;
+
+export const defineConfig = (config: IndexerConfig): IndexerConfig => config;

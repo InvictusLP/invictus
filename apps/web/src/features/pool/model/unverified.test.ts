@@ -19,10 +19,9 @@ const lookup = (security: TokenLookup['security']): TokenLookup => ({
 });
 type Security = Extract<TokenLookup['security'], { status: 'exact' }>['value'];
 const clear: Security = {
-  source: 'goplus',
-  checks: [{ check: 'honeypot', risk: 'none' }],
-  buyTaxPercent: { status: 'unavailable', reason: 'unread' },
-  sellTaxPercent: { status: 'unavailable', reason: 'unread' },
+  checks: [{ check: 'honeypot', risk: 'none', source: 'goplus' }],
+  buyTaxPercent: { source: null, value: { status: 'unavailable', reason: 'unread' } },
+  sellTaxPercent: { source: null, value: { status: 'unavailable', reason: 'unread' } },
   holders: null,
   topHoldersPercent: null,
   lockedLiquidityPercent: null,
@@ -34,7 +33,7 @@ describe('an unverified token', () => {
   });
 
   it('cannot be used with a danger check or with no security answer', () => {
-    const honeypot: Security = { ...clear, checks: [{ check: 'honeypot', risk: 'danger' }] };
+    const honeypot: Security = { ...clear, checks: [{ check: 'honeypot', risk: 'danger', source: 'goplus' }] };
     expect(unusableReason(lookup({ status: 'exact', value: honeypot, observedAt: 1 }))).toBe(
       'It failed the honeypot check, so it cannot be swapped',
     );

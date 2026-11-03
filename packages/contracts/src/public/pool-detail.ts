@@ -4,7 +4,7 @@
 import { createPoolIdentity } from '@invictus/core';
 import { z } from 'zod';
 import { caip2, count, decimal, measured, percent, units, unixSeconds, usd } from '../common.ts';
-import { poolSummarySchema } from './pools.ts';
+import { figureSourcesSchema, poolSummarySchema } from './pools.ts';
 
 /** Candle buckets. No `1w` in 0.1 (owner). A pool advertises the ones its coverage offers in `intervals`. */
 export const CANDLE_INTERVALS = ['1s', '5s', '15s', '30s', '1m', '5m', '15m', '30m', '1h', '4h', '1d'] as const;
@@ -101,21 +101,37 @@ export const SECURITY_CHECKS = [
   'transfer-hook',
 ] as const;
 
-/** A check the feed did not answer is left out, never taken as passed; a missing answer never allows a trade. */
+/** Who answered a check or a figure: a provider, or our own simulation of a sell. */
+export const SECURITY_SOURCES = ['goplus', 'rugcheck', 'honeypot', 'geckoterminal', 'simulation'] as const;
+export type SecuritySource = (typeof SECURITY_SOURCES)[number];
+const securitySource = /* @__PURE__ */ z.enum(SECURITY_SOURCES).meta({ description: 'Who answered: a security provider, or our own simulation.' });
+
+/** A security figure with the source that answered it; where it is not read, the whole figure is null. */
+const sourcedFigure = <T extends z.ZodType>(value: T) => z.strictObject({ source: securitySource, value });
+
+/** A tax: sourced when read; when unavailable (not applicable or not read) nobody answered, so it has no source. */
+const taxFigure = /* @__PURE__ */ z.union([
+  z.strictObject({ source: securitySource, value: percent }),
+  z.strictObject({ source: z.null(), value: z.strictObject({ status: z.literal('unavailable'), reason: z.string().min(1).max(200) }) }),
+]);
+
+/**
+ * A check the feed did not answer is left out, never taken as passed; a missing answer never allows a trade. Each
+ * check, tax and holder figure names its own source, so one provider can be replaced for one check.
+ */
 export const tokenSecuritySchema = /* @__PURE__ */ z.object({
-  source: z.literal('goplus'),
   checks: z
-    .array(z.object({ check: z.enum(SECURITY_CHECKS), risk: z.enum(['none', 'caution', 'danger']) }))
+    .array(z.object({ check: z.enum(SECURITY_CHECKS), risk: z.enum(['none', 'caution', 'danger']), source: securitySource }))
     .max(SECURITY_CHECKS.length),
   /**
    * What a buy and a sell pay the token itself, in percent. Unavailable reasons: `not-applicable` where the chain
    * has no such tax, `unread` where the measurement was not read.
    */
-  buyTaxPercent: percent.meta({ description: 'What a buy pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.' }),
-  sellTaxPercent: percent.meta({ description: 'What a sell pays the token itself, in percent; unavailable where the chain has no such tax or it was not read.' }),
-  holders: count.nullable(),
-  topHoldersPercent: decimal.nullable(),
-  lockedLiquidityPercent: decimal.nullable(),
+  buyTaxPercent: taxFigure.meta({ description: 'What a buy pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read.' }),
+  sellTaxPercent: taxFigure.meta({ description: 'What a sell pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read.' }),
+  holders: sourcedFigure(count).nullable(),
+  topHoldersPercent: sourcedFigure(decimal).nullable(),
+  lockedLiquidityPercent: sourcedFigure(decimal).nullable(),
 });
 
 /** Whether an action can be prepared on this pool now; a disabled one answers 409 `action_disabled`. */
@@ -146,6 +162,8 @@ export const poolDetailSchema = /* @__PURE__ */ z
     actions: z.record(z.enum(POOL_ACTIONS), actionGate),
     /** The other pools of the base token on this chain, the deepest first. */
     siblings: z.array(poolSummarySchema).max(SIBLING_LIMIT).meta({ description: 'The other pools of the base token on this chain, the deepest first.' }),
+    /** The figures of the detail itself not read from our chain data, by field name. */
+    sources: figureSourcesSchema,
     asOf: unixSeconds,
   })
   .refine(
@@ -244,7 +262,7 @@ export const poolAnalyticsSchema = /* @__PURE__ */ z.object({
 export const STATS_WINDOWS = ['5m', '1h', '24h'] as const;
 export type StatsWindow = (typeof STATS_WINDOWS)[number];
 
-/** A count that is known only within a range: distinct traders, where the chain does not say exactly. */
+/** A count known within a range: distinct traders, where the chain does not say exactly. An exact count is `low = high`. */
 const countRange = /* @__PURE__ */ z
   .object({ low: count, high: count })
   .refine((range) => range.low <= range.high, 'low above high');
@@ -270,7 +288,7 @@ export const poolStatsSchema = /* @__PURE__ */ z.object({
   /** The liquidity within 2% of the price, in US dollars. */
   activeTvlUsd: usd.meta({ description: 'The liquidity within 2% of the price, in US dollars.' }),
   /** Distinct traders of the last day, as a range (C-12); unavailable where the source does not say who swapped. */
-  traders24h: measured(countRange).meta({ description: 'Distinct traders of the last day, as a range; unavailable where the source does not say who swapped.' }),
+  traders24h: measured(countRange).meta({ description: 'Distinct traders of the last day, as a range (an exact count has low equal to high); unavailable where the source does not say who swapped.' }),
   asOf: unixSeconds,
 }).meta({ description: 'The pool\'s trading summed over each window, shortest first; a window longer than the pool\'s life is unavailable.' });
 

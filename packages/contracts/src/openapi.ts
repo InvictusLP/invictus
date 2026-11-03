@@ -84,14 +84,31 @@ export function buildOpenApi(): Json {
       : {}),
     content: { 'application/problem+json': { schema: schemaOf(schema) } },
   });
-  const success = ({ schema, stream }: ContractOperation['response']) => {
-    if (!schema) return { description: 'Accepted, without a body.' };
-    if (stream === 'sse')
+  const success = (response: ContractOperation['response']) => {
+    if (response.status === 101)
       return {
-        description: 'Server-Sent Events; each `data` line is one message of `x-event-schema`.',
-        content: { 'text/event-stream': { schema: { type: 'string' }, 'x-event-schema': schemaOf(schema) } },
+        description:
+          'Switching Protocols: the connection becomes a WebSocket of JSON text frames. The client sends ' +
+          '`x-client-message`, the server sends `x-server-message`.',
+        'x-client-message': schemaOf(response.clientSchema),
+        'x-server-message': schemaOf(response.schema),
       };
-    return { description: 'Success.', content: { 'application/json': { schema: schemaOf(schema) } } };
+    if (!response.schema) return { description: 'Accepted, without a body.' };
+    return { description: 'Success.', content: { 'application/json': { schema: schemaOf(response.schema) } } };
+  };
+
+  /** The Telegram app acts for a user through this header; only a user's own operations take it. */
+  const telegramUser = {
+    name: 'X-Telegram-User',
+    in: 'header',
+    required: false,
+    description: 'With the service credential: the linked Telegram user the call acts for.',
+    schema: { type: 'string', pattern: '^[0-9]{1,20}$' },
+  };
+  const security = ({ auth, callers }: ContractOperation): Json[] => {
+    if (auth === 'none') return [];
+    if (auth === 'service') return [{ service: [] }];
+    return [{ session: [] }, ...(callers.includes('service') ? [{ service: [] }] : [])];
   };
 
   const paths: Record<string, Json> = {};
@@ -99,7 +116,7 @@ export function buildOpenApi(): Json {
     const { request } = operation;
     const errors: Partial<Record<ErrorStatus, z.ZodType>> = {
       ...(request.path || request.query || request.body ? { 400: components.Problem } : {}),
-      ...(operation.auth === 'session' ? { 401: components.Problem } : {}),
+      ...(operation.auth === 'none' ? {} : { 401: components.Problem }),
       429: components.Problem,
       500: components.Problem,
       ...operation.errors,
@@ -131,8 +148,13 @@ export function buildOpenApi(): Json {
       tags: [operation.tag],
       summary: operation.summary,
       description: operation.description,
-      security: operation.auth === 'session' ? [{ session: [] }] : [],
-      parameters: [...parameters(request.path, 'path'), ...parameters(request.query, 'query'), ...header],
+      security: security(operation),
+      parameters: [
+        ...parameters(request.path, 'path'),
+        ...parameters(request.query, 'query'),
+        ...header,
+        ...(operation.auth === 'session' && operation.callers.includes('service') ? [telegramUser] : []),
+      ],
       ...(request.body
         ? { requestBody: { required: true, content: { 'application/json': { schema: schemaOf(request.body) } } } }
         : {}),
@@ -160,6 +182,11 @@ export function buildOpenApi(): Json {
           in: 'cookie',
           name: 'session',
           description: 'An opaque, revocable INVICTUS session set by createSession.',
+        },
+        service: {
+          type: 'http',
+          scheme: 'bearer',
+          description: "The Telegram app's service credential, on the internal listener only.",
         },
       },
     },
