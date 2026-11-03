@@ -10,6 +10,14 @@ module.exports = {
       to: { path: '^apps/', pathNot: '^apps/$1/' },
     },
     {
+      name: 'engine-imports-no-chain-or-protocol-module',
+      comment:
+        "The indexer's `engine/` knows no chain and no protocol by name: it imports nothing under `chains/` or `protocols/`.",
+      severity: 'error',
+      from: { path: '^apps/indexer/src/engine/' },
+      to: { path: '^apps/indexer/src/(chains|protocols)/' },
+    },
+    {
       name: 'package-to-app',
       comment: 'A package never imports an app.',
       severity: 'error',
@@ -127,8 +135,7 @@ module.exports = {
     },
     {
       name: 'unresolvable',
-      comment:
-        'Every import resolves. The web build generates `mocks/browser/asset.ts`, which is not in the tree before it.',
+      comment: 'The web mock client imports `asset.ts`, which `build-worker.mjs` generates and git ignores.',
       severity: 'error',
       from: {},
       to: { couldNotResolve: true, pathNot: '^\\./asset\\.ts$' },
@@ -136,9 +143,11 @@ module.exports = {
   ],
   options: {
     parser: 'swc',
-    webpackConfig: { fileName: 'apps/web/depcruise.webpack.cjs' },
     doNotFollow: { path: 'node_modules' },
     exclude: { path: '/\\.next/' },
+    // The web's `@/` import alias (its tsconfig `paths`): TypeScript 7 has no compiler API for the resolver to read
+    // them, so the alias is stated once in a small webpack-style file.
+    webpackConfig: { fileName: 'depcruise-alias.cjs' },
     tsPreCompilationDeps: true,
     combinedDependencies: false,
     enhancedResolveOptions: {
