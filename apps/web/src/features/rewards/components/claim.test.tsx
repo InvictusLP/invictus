@@ -19,8 +19,8 @@ const state = vi.hoisted(() => ({
 vi.mock('@/api', async (original) => ({ ...(await original<typeof import('@/api')>()), post: vi.fn() }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => state }));
 vi.mock('@/providers/auth', () => ({ useAccountId: () => 'account-1' }));
-vi.mock('@/features/portfolio', () => ({
-  useHidden: () => ({ mask: (value: string) => value }),
+vi.mock('@/features/portfolio/components/values', () => ({ useHidden: () => ({ mask: (value: string) => value }) }));
+vi.mock('@/features/portfolio/hooks/use-portfolio', () => ({
   useWallets: () => ({ data: { wallets: [{ family: 'solana', address: 'first-solana-wallet' }] } }),
 }));
 vi.mock('@/components/ui/toast', () => ({

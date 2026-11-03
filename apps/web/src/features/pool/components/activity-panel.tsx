@@ -10,20 +10,17 @@ import { SignInState } from '@/components/states/sign-in-state.tsx';
 import { Button } from '@/components/ui/button';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions';
+import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
 import {
-  claimSpec,
-  closeSpec,
   PositionActions,
   PositionFees,
   PositionRange,
   PositionValue,
   type RowAction,
-  rebalanceSpec,
-  sendsAtOnce,
-  usePositions,
-  useRefreshHoldings,
-} from '@/features/positions';
+} from '@/features/positions/components/position-row.tsx';
+import { usePositions } from '@/features/positions/hooks/use-positions';
+import { useRefreshHoldings } from '@/features/positions/hooks/use-refresh-holdings';
+import { claimSpec, closeSpec, rebalanceSpec, sendsAtOnce } from '@/features/positions/model/actions.ts';
 import { useLastTab } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { routes } from '@/lib/routes';
