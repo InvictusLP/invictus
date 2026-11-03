@@ -1,5 +1,5 @@
-// The live stream: `GET /v1/live` is Server-Sent Events (SSE first, no WebSocket and no oRPC); a client sends its
-// subscriptions to `POST /v1/live/{connection}`. A subscription starts with a snapshot; every change after it is a
+// The live stream: `GET /v1/live` upgrades to a WebSocket; both sides send JSON text frames, a client its
+// subscriptions and the server what it names. A subscription starts with a snapshot; every change after it is a
 // delta with the next revision; a client that sees a gap asks for a resync.
 import { z } from 'zod';
 import { decimal, measured, unixSeconds, usd } from '../common.ts';
@@ -19,10 +19,6 @@ const revision = /* @__PURE__ */ z
   .int()
   .nonnegative()
   .meta({ description: 'The topic\'s revision; each delta is the next one, and a gap asks for a resync.' });
-export const liveConnection = /* @__PURE__ */ z
-  .string()
-  .regex(/^[\w-]{8,64}$/)
-  .meta({ description: 'The live connection, as the hello message of the stream named it.' });
 
 export const liveClientMessageSchema = /* @__PURE__ */ z
   .discriminatedUnion('type', [
@@ -51,7 +47,7 @@ export const poolLiveStateSchema = /* @__PURE__ */ z.object({
 
 export const liveServerMessageSchema = /* @__PURE__ */ z
   .discriminatedUnion('type', [
-  z.object({ type: z.literal('hello'), connection: liveConnection }),
+  z.object({ type: z.literal('hello') }),
   z.object({ type: z.literal('snapshot'), topic, revision, state: poolLiveStateSchema, asOf: unixSeconds }),
   z.object({
     type: z.literal('delta'),
