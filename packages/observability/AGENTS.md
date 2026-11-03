@@ -24,6 +24,8 @@ pnpm --filter @invictus/observability test
 - Trace context crosses a process only as W3C `traceparent` and `tracestate`, in headers, outbox rows and job payloads;
   baggage never leaves the process. A job's span is a new trace linked to the one it came from.
 - A metric label takes only values of its declared enum; an observation outside it is dropped, never a new series.
+- `./telemetry` registers the module loader hook first; without it nothing under ES modules is instrumented.
+  `src/entry.test.ts` starts a real process with `node --import` to prove it.
 - Tests use the in-memory exporters from `@invictus/observability/tests`; nothing in a test reaches the network.
 
 ## Lessons learned

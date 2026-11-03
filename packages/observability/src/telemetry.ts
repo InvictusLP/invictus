@@ -1,3 +1,5 @@
+// The loader hook registers before the instrumentations are created and before the application imports what they patch.
+import './hooks.ts';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-grpc';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';

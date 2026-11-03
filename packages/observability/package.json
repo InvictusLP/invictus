@@ -30,6 +30,7 @@
     "@opentelemetry/sdk-trace": "3.0.0",
     "@opentelemetry/semantic-conventions": "1.43.0",
     "@sentry/node": "11.9.0",
+    "import-in-the-middle": "3.5.3",
     "pino": "10.4.0",
     "pino-opentelemetry-transport": "4.0.2"
   },
