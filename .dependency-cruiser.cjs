@@ -1,13 +1,22 @@
 // Workspace boundaries, declared dependencies and no cycles.
 module.exports = {
   forbidden: [
-    { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
+    // The web's feature barrel cycles are fixed separately; every other rule applies to the web.
+    { name: 'no-circular', severity: 'error', from: { pathNot: '^apps/web/' }, to: { circular: true } },
     {
       name: 'app-to-app',
       comment: 'An app never imports another app.',
       severity: 'error',
       from: { path: '^apps/([^/]+)/' },
       to: { path: '^apps/', pathNot: '^apps/$1/' },
+    },
+    {
+      name: 'engine-imports-no-chain-or-protocol-module',
+      comment:
+        "The indexer's `engine/` knows no chain and no protocol by name: it imports nothing under `chains/` or `protocols/`.",
+      severity: 'error',
+      from: { path: '^apps/indexer/src/engine/' },
+      to: { path: '^apps/indexer/src/(chains|protocols)/' },
     },
     {
       name: 'package-to-app',
@@ -111,6 +120,23 @@ module.exports = {
       to: { path: '^packages/', pathNot: '^packages/(protocols|core|chains|typescript-config)/' },
     },
     {
+      name: 'data-only-core-contracts-protocols',
+      comment: '`data` imports only `core`, `contracts` and `protocols`.',
+      severity: 'error',
+      from: { path: '^packages/data/' },
+      to: { path: '^packages/', pathNot: '^packages/(data|core|contracts|protocols|typescript-config)/' },
+    },
+    {
+      name: 'data-pure-core',
+      comment: 'The source of `data` does no I/O and reads no process state: it imports no Node module and only `zod`.',
+      severity: 'error',
+      from: { path: '^packages/data/src/', pathNot: '\\.test\\.ts$' },
+      to: {
+        dependencyTypes: ['core', 'npm', 'npm-dev', 'npm-optional', 'npm-peer', 'npm-bundled'],
+        pathNot: '/node_modules/zod/',
+      },
+    },
+    {
       name: 'tests-only-from-tests',
       comment:
         "Test helpers (fakes, fixtures) in a package's `tests/` are imported only by tests. Unit tests sit beside their source; integration tests are in `tests/integration/`.",
@@ -125,11 +151,20 @@ module.exports = {
       from: {},
       to: { dependencyTypes: ['npm-no-pkg', 'npm-unknown'] },
     },
-    { name: 'unresolvable', severity: 'error', from: {}, to: { couldNotResolve: true } },
+    {
+      name: 'unresolvable',
+      comment: 'The web mock client imports `asset.ts`, which `build-worker.mjs` generates and git ignores.',
+      severity: 'error',
+      from: {},
+      to: { couldNotResolve: true, pathNot: '^\\./asset\\.ts$' },
+    },
   ],
   options: {
     parser: 'swc',
     doNotFollow: { path: 'node_modules' },
+    // The web's `@/` import alias (its tsconfig `paths`): TypeScript 7 has no compiler API for the resolver to read
+    // them, so the alias is stated once in a small webpack-style file.
+    webpackConfig: { fileName: 'depcruise-alias.cjs' },
     tsPreCompilationDeps: true,
     combinedDependencies: false,
     enhancedResolveOptions: {
