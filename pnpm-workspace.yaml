@@ -14,7 +14,6 @@ audit:
   level: high
   ignore:
     - GHSA-mrhx-c7xc-m3w5 # 2026-11-27 zod 3 has no fix; only wallet libraries under Privy use it, on the user's own browser
-    - GHSA-mrwp-f3q8-3g9p # 2026-11-02 fix 1.16.2 not yet 7 days old; reached only by wallet libraries in the browser, where axios does not use follow-redirects
 
 # Install scripts run only for these packages: lefthook's installs the git hooks; @swc/core's picks its
 # native binary, the parser dependency-cruiser uses while TypeScript 7 has no compiler API.
@@ -44,6 +43,7 @@ overrides:
   '@walletconnect/ethereum-provider': 2.25.0
   axios@<0.34.0: ^0.34.0
   bn.js@<5.2.3: '>=5.2.3'
+  follow-redirects@<1.16.2: '>=1.16.2'
   katex@<0.18.2: '>=0.18.2'
   node-fetch@<2.6.7: '>=2.6.7'
   semver@<7.6.3: '>=7.6.3'
