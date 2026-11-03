@@ -1,5 +1,7 @@
+import { isSpanContextValid, trace } from '@opentelemetry/api';
 import pino, { type Bindings, type ChildLoggerOptions, type DestinationStream, type Logger } from 'pino';
 import { type Clock, systemClock } from './clock.ts';
+import { currentContext } from './context.ts';
 import { redact } from './redact.ts';
 
 export type LoggerOptions = {
@@ -27,6 +29,12 @@ export function createLogger(options: LoggerOptions): Logger {
       // `redact` already turned an error into a plain `err` object; pino's own serializer would rename its type.
       serializers: { err: (err: unknown) => err },
       timestamp: () => `,"time":${clock.now()}`,
+      // The active span and the unit of work join every line to its trace; neither is a caller's argument.
+      mixin: () => {
+        const span = trace.getActiveSpan()?.spanContext();
+        const joined = span && isSpanContextValid(span) ? { trace_id: span.traceId, span_id: span.spanId } : {};
+        return redact({ ...joined, ...currentContext() }, secrets) as object;
+      },
       hooks: {
         logMethod(args, method) {
           method.apply(this, args.map(safe) as Parameters<typeof method>);
