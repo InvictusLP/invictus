@@ -24,7 +24,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from '
 import { privyAppId } from '@/lib/env';
 
 /** Who is signed in, as the top bar shows them. Every field comes from the account the vendor returned. */
-import type { Account, AuthState, Linkable, Signed, SignInMethod } from './auth.tsx';
+import type { Account, AuthState, Linkable, Signed, SignInMethod } from './auth-types.ts';
 import { DemoEntry } from './demo-entry.tsx';
 
 type BridgeProps = { demoAvailable: boolean; loginRequest: number; onState: (state: AuthState) => void };

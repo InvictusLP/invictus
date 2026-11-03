@@ -21,7 +21,11 @@ vi.mock('react', async (original) => {
       actual.useState(state.index < state.values.length ? state.values[state.index++] : initial),
   };
 });
-vi.mock('@/features/actions', () => ({ useSendSpec: () => state.send, useBusy: () => null, ActionDialog: () => null }));
+vi.mock('@/features/actions/components/action-dialog', () => ({
+  useSendSpec: () => state.send,
+  ActionDialog: () => null,
+}));
+vi.mock('@/features/actions/hooks/use-operations', () => ({ useBusy: () => null }));
 vi.mock('@/providers/auth', () => ({ useAuth: () => ({ status: 'signed-in' }) }));
 vi.mock('@/providers/preferences', () => ({
   usePreferences: () => ({ ...DEFAULT_PREFERENCES, confirmTransactions: false }),

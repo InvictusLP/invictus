@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { Wordmark } from '@/components/identity/wordmark';
 import { Tooltip } from '@/components/ui/tooltip';
-import { InboxMenu } from '@/features/alerts';
+import { InboxMenu } from '@/features/alerts/components/inbox-menu';
 import { useMediaQuery } from '@/hooks';
 import { routes } from '@/lib/routes';
 

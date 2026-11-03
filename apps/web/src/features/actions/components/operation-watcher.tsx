@@ -3,7 +3,7 @@
 import { isFinal, type Operation } from '@invictus/contracts';
 import { useEffect, useEffectEvent } from 'react';
 import { notices, type ToastStep } from '@/components/ui/toast';
-import { inbox } from '@/features/alerts';
+import { inbox } from '@/features/alerts/model/inbox';
 import { soundFor } from '@/lib/sounds';
 import { useAuth } from '@/providers/auth';
 import { useOperation, useTracked } from '../hooks/use-operations';

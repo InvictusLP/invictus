@@ -1,6 +1,6 @@
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { CHAINS } from '@/components/identity/registry';
-import { type ChainId, useChainScope } from '@/features/shell';
+import { type ChainId, useChainScope } from '@/features/shell/hooks/use-chain-scope';
 
 /**
  * The one chain the Wallets view manages (one chain at a time, switched, never a family), kept in

@@ -9,7 +9,7 @@ import {
   type Ratio,
   subtractRatios,
 } from '@invictus/core';
-import type { ActionSpec } from '@/features/actions';
+import type { ActionSpec } from '@/features/actions/components/action-dialog';
 import { formatPrice, formatUsdCents } from '@/lib/format';
 import { isExact, shownValue } from '@/lib/measured';
 import { type Preferences, speedOf } from '@/lib/preference-values';

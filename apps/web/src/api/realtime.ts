@@ -12,20 +12,9 @@ import {
   type LiveSnapshot,
   liveServerMessageSchema,
 } from '@invictus/contracts';
+import type { LiveTransport, LiveTransportFactory } from './live-transport.ts';
 
 export type LiveStatus = 'idle' | 'connecting' | 'live' | 'disconnected';
-
-/** One connection: it delivers server messages and sends client messages. */
-type LiveTransport = {
-  send: (message: LiveClientMessage) => void;
-  close: () => void;
-};
-export type LiveTransportFactory = (handlers: {
-  onOpen: () => void;
-  onMessage: (message: LiveServerMessage) => void;
-  /** The connection ended, by an error or by the server. */
-  onClose: () => void;
-}) => LiveTransport;
 
 type Subscriber = {
   onSnapshot: (message: LiveSnapshot) => void;

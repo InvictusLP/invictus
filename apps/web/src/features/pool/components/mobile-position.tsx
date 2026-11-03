@@ -4,23 +4,19 @@ import type { OpenPosition } from '@invictus/contracts';
 import { ArrowDownToLine, ArrowUpRight, ChevronRight, Plus, RefreshCw } from 'lucide-react';
 import { PANEL } from '@/components/ui/panel';
 import { StatusPill } from '@/components/ui/status-pill';
-import { type ActionSpec, useBusy } from '@/features/actions';
-import { Money, Usd, useHidden } from '@/features/portfolio';
+import type { ActionSpec } from '@/features/actions/components/action-dialog';
+import { useBusy } from '@/features/actions/hooks/use-operations';
+import { Money, Usd, useHidden } from '@/features/portfolio/components/values';
 import {
-  amountsOf,
-  claimSpec,
-  closeSpec,
-  hasFees,
-  isFullRange,
   PositionAge,
   PositionFees,
   PositionRange,
   PositionShape,
   PositionValue,
-  rebalanceSpec,
-  unclaimedUsdOf,
-  useRefreshHoldings,
-} from '@/features/positions';
+} from '@/features/positions/components/position-row.tsx';
+import { useRefreshHoldings } from '@/features/positions/hooks/use-refresh-holdings';
+import { claimSpec, closeSpec, rebalanceSpec } from '@/features/positions/model/actions.ts';
+import { amountsOf, hasFees, isFullRange, unclaimedUsdOf } from '@/features/positions/model/read';
 import { formatTokenAmount, shortAddress } from '@/lib/format';
 import { usePreferences } from '@/providers/preferences';
 

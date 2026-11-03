@@ -6,7 +6,8 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { PanelLabel } from '@/components/ui/panel';
 import { notices } from '@/components/ui/toast';
-import { claimProblem, cooldownText, HandleStatus, useClaimHandle, useHandleCheck } from '@/features/handles';
+import { HandleStatus } from '@/features/handles/components/handle-status';
+import { claimProblem, cooldownText, useClaimHandle, useHandleCheck } from '@/features/handles/hooks/use-handles';
 
 type EditCodeProps = { code: string; changeableAt: number | null };
 

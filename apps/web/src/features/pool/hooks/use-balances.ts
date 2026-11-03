@@ -1,5 +1,6 @@
 import type { WalletList } from '@invictus/contracts';
-import { holdingText, useWallets } from '@/features/portfolio';
+import { useWallets } from '@/features/portfolio/hooks/use-portfolio';
+import { holdingText } from '@/features/portfolio/model/wallet-rules';
 import { hasValue, shownNumber } from '@/lib/measured';
 import { useAuth } from '@/providers/auth';
 
