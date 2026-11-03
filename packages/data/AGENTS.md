@@ -3,18 +3,19 @@
 `@invictus/data`: the pure domain: pool and token registry, orientation, prices and routes, USD valuation, candles,
 windows, activity, live keys and their Lua scripts, search.
 
-Today: `windows` (rolling sums and distinct traders kept on time by a timing wheel), `activity` (decayed swap rates,
-class, field-group modes, wait bounds), `candles` (buckets, the commutative fold, USD sides, derived intervals,
-coverage ranges, provider bars), `registry` (pool registration, token rows, trust tiers, holdings), `orient` (pair
-orientation), `price` (weighted median, token prices and anchor peg, provider reconciliation), `value` (swap and figure
-USD values) and `text` (search text, flags, length caps). Each folder exports through `src/index.ts`; unit tests sit
-beside their source.
+Today: `live` (revision padding, set-if-newer and due-queue Lua scripts, attention, publish after commit), `windows`
+(rolling sums and distinct traders kept on time by a timing wheel), `activity` (decayed swap rates, class, field-group
+modes, wait bounds), `candles` (buckets, the commutative fold, USD sides, derived intervals, coverage ranges, provider
+bars), `registry` (pool registration, token rows, trust tiers, holdings), `orient` (pair orientation), `price`
+(weighted median, token prices and anchor peg, provider reconciliation), `value` (swap and figure USD values) and
+`text` (search text, flags, length caps). Each folder exports through `src/index.ts`; unit tests sit beside their
+source.
 
 ## Commands
 
 ```sh
 pnpm --filter @invictus/data check-types
-pnpm --filter @invictus/data test
+pnpm --filter @invictus/data test    # the live tests start their own Redis through Testcontainers; Docker must run
 ```
 
 ## Rules here

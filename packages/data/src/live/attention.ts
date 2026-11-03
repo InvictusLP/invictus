@@ -1,0 +1,33 @@
+import { type AttentionLevel, attentionKey, type InvictusEnv } from '@invictus/contracts/internal';
+import type { LivePort } from './port.ts';
+
+const LEVELS: readonly AttentionLevel[] = ['hot', 'warm', 'cooling'];
+
+/** A heartbeat: the pool holds `level` on `chain` until `expiresAt` (Unix ms). */
+export const heartbeat = (
+  port: LivePort,
+  env: InvictusEnv,
+  level: AttentionLevel,
+  chain: string,
+  pool: string,
+  expiresAt: number,
+) => port.command(['ZADD', attentionKey(env, level, chain), String(expiresAt), pool]);
+
+/** Whether the pool holds `level` at `now`: its expiry is in the future. */
+export async function holds(
+  port: LivePort,
+  env: InvictusEnv,
+  level: AttentionLevel,
+  chain: string,
+  pool: string,
+  now: number,
+): Promise<boolean> {
+  const score = await port.command(['ZSCORE', attentionKey(env, level, chain), pool]);
+  return typeof score === 'string' && Number.parseInt(score, 10) > now;
+}
+
+/** Drops the expired members of every level of a chain, which bounds memory to the live ones. */
+export async function trim(port: LivePort, env: InvictusEnv, chain: string, now: number): Promise<void> {
+  for (const level of LEVELS)
+    await port.command(['ZREMRANGEBYSCORE', attentionKey(env, level, chain), '-inf', String(now)]);
+}
