@@ -7,12 +7,12 @@ import { toRecords } from '../records.ts';
 // its rows from newly inserted data only: a replay then adds none.
 export const insertOutbox = async (
   db: Kysely<DB>,
-  rows: readonly Pick<Insertable<Outbox>, 'topic' | 'key' | 'payload'>[],
+  rows: readonly Pick<Insertable<Outbox>, 'topic' | 'key' | 'payload' | 'trace'>[],
 ): Promise<void> => {
   if (rows.length === 0) return;
   await sql`
-    INSERT INTO system.outbox (topic, key, payload)
-    SELECT topic, key, payload FROM jsonb_populate_recordset(NULL::system.outbox, ${toRecords(rows)}::jsonb)`.execute(
+    INSERT INTO system.outbox (topic, key, payload, trace)
+    SELECT topic, key, payload, trace FROM jsonb_populate_recordset(NULL::system.outbox, ${toRecords(rows)}::jsonb)`.execute(
     db,
   );
 };

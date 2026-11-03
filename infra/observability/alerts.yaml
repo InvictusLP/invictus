@@ -1,0 +1,49 @@
+# The five alerts of the baseline, in Prometheus rule format (Grafana Cloud imports it). Each links its runbook; each
+# fires on a burn rate or a level held for minutes, never on a single error. Thresholds marked provisional have no
+# decided value yet: change them here, with the runbook, when the figure is measured.
+groups:
+  - name: invictus-baseline
+    rules:
+      - alert: ApiErrorBudgetBurn
+        # 99.9% availability (provisional): a 14.4 burn over 1 h and 5 min spends 2% of a 30-day budget in that hour.
+        expr: |
+          (
+            sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[1h]))
+              / sum(rate(http_server_request_duration_seconds_count[1h])) > 14.4 * 0.001
+          ) and (
+            sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+              / sum(rate(http_server_request_duration_seconds_count[5m])) > 14.4 * 0.001
+          )
+        labels: { severity: page }
+        annotations:
+          summary: API error budget burning at 14.4 or more
+          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/api-error-budget-burn.md
+      - alert: ReadLatencyP99
+        expr: |
+          histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{http_request_method="GET"}[5m]))) > 0.5
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: Read latency p99 above 500 ms
+          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/read-latency-p99.md
+      - alert: IndexerHeadLag
+        expr: max by (chain) (invictus_indexer_head_lag_seconds) > 60  # provisional
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.chain }} indexer is more than 60 s behind the chain head"
+          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/indexer-head-lag.md
+      - alert: QueueBacklog
+        expr: max by (kind) (invictus_worker_queue_oldest_age_seconds) > 300  # provisional
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: "The oldest {{ $labels.kind }} job has waited more than 5 minutes"
+          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/queue-backlog.md
+      - alert: OutboxAge
+        expr: max(invictus_worker_outbox_oldest_age_seconds) > 30
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: An outbox row has waited more than 30 s for dispatch
+          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/outbox-age.md
