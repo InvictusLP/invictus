@@ -7,5 +7,4 @@ export type LivePort = Readonly<{
   run: (script: LuaScript, keys: readonly string[], args: readonly string[]) => Promise<unknown>;
   /** Runs one command, for example `['ZADD', key, '10', 'pool']`. */
   command: (words: readonly string[]) => Promise<unknown>;
-  publish: (channel: string, message: string) => Promise<unknown>;
 }>;

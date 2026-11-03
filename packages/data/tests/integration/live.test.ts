@@ -4,6 +4,7 @@ import fc from 'fast-check';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { doneDue, heartbeat, holds, markDue, padRevision, publishPoolDelta, takeDue, trim } from '../../src/index.ts';
+import { DUE_MARK } from '../../src/live/scripts/due-mark.ts';
 import { SET_IF_NEWER } from '../../src/live/scripts/set-if-newer.ts';
 import { redisPort } from './port.ts';
 
@@ -43,7 +44,7 @@ describe('set-if-newer', () => {
   it('compares revisions as text, exact past 2^53 where a Lua number is not', async () => {
     const key = poolKey(env, unique());
     const write = (rev: bigint, value: string) =>
-      port().run(SET_IF_NEWER, [key], ['rev', padRevision(rev), 'v', value]);
+      port().run(SET_IF_NEWER, [key], ['', '', 'rev', padRevision(rev), 'v', value]);
     const high = (1n << 60n) + 1n;
     expect(await write(high, 'newer')).toBe(1);
     expect(await write(high - 1n, 'older')).toBe(0);
@@ -67,7 +68,21 @@ describe('set-if-newer', () => {
   });
 
   it('refuses a revision that is not 19 digits', async () => {
-    await expect(port().run(SET_IF_NEWER, [unique()], ['rev', '12', 'v', '1'])).rejects.toThrow(/19 digits/);
+    await expect(port().run(SET_IF_NEWER, [unique()], ['', '', 'rev', '12', 'v', '1'])).rejects.toThrow(/19 digits/);
+  });
+
+  it('refuses a field named like a revision field and writes nothing', async () => {
+    const pool = unique();
+    for (const name of ['rev', 'readRev'])
+      await expect(
+        publishPoolDelta(port(), env, pool, { writer: 'event', rev: 1, fields: { [name]: 'x' } }),
+      ).rejects.toThrow(/revision field/);
+    expect(await redis.exists(poolKey(env, pool))).toBe(0);
+  });
+
+  it('refuses a numeric revision past 2^53 and takes it as a bigint through padRevision', async () => {
+    expect(() => padRevision(2 ** 53)).toThrow(RangeError);
+    expect(padRevision(2n ** 60n)).toHaveLength(19);
   });
 
   it('publishes the delta only when the fields were stored', async () => {
@@ -205,8 +220,10 @@ describe('due queue', () => {
     );
   });
 
-  it('refuses a deadline that is not a number', async () => {
-    await expect(markDue(port(), env, unique(), [{ member: 'a|x', deadline: Number.NaN }])).rejects.toThrow();
+  it('refuses a deadline that is not whole milliseconds', async () => {
+    for (const deadline of [Number.NaN, 1.5, Number.POSITIVE_INFINITY])
+      await expect(markDue(port(), env, unique(), [{ member: 'a|x', deadline }])).rejects.toThrow();
+    await expect(port().run(DUE_MARK, [unique()], ['1.5', 'a|x'])).rejects.toThrow(/whole number/);
   });
 });
 
@@ -219,6 +236,7 @@ describe('attention', () => {
     expect(await holds(p, env, 'hot', chain, 'pool1', 999)).toBe(true);
     expect(await holds(p, env, 'hot', chain, 'pool1', 1000)).toBe(false);
     expect(await holds(p, env, 'hot', chain, 'other', 0)).toBe(false);
+    expect(() => heartbeat(p, env, 'hot', chain, 'pool1', 1000.5)).toThrow(RangeError);
     await trim(p, env, chain, 600);
     expect(await redis.zcard(`${env}:att:warm:${chain}`)).toBe(0);
     expect(await redis.zcard(`${env}:att:hot:${chain}`)).toBe(1);

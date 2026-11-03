@@ -6,6 +6,5 @@ export function redisPort(redis: Redis): LivePort {
   return {
     run: (script, keys, args) => redis.eval(script, keys.length, ...keys, ...args),
     command: (words) => redis.call(words[0] as string, ...(words.slice(1) as string[])),
-    publish: (channel, message) => redis.publish(channel, message),
   };
 }

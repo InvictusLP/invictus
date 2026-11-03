@@ -8,8 +8,8 @@ local changed = 0
 local chunk = {}
 for i = 1, #ARGV, 2 do
   local deadline = tonumber(ARGV[i])
-  if deadline == nil or deadline ~= deadline or deadline == math.huge or deadline == -math.huge then
-    return redis.error_reply('deadline is not a finite number')
+  if deadline == nil or deadline ~= deadline or deadline == math.huge or deadline == -math.huge or deadline ~= math.floor(deadline) then
+    return redis.error_reply('deadline is not a whole number')
   end
   chunk[#chunk + 1] = ARGV[i]
   chunk[#chunk + 1] = ARGV[i + 1]

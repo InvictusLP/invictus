@@ -9,6 +9,8 @@ export type Due = Readonly<{ member: string; deadline: number }>;
 /** Marks members due at their deadlines; a member already due earlier keeps the earlier deadline. */
 export async function markDue(port: LivePort, env: InvictusEnv, chain: string, due: readonly Due[]): Promise<number> {
   if (due.length === 0) return 0;
+  for (const { deadline } of due)
+    if (!Number.isSafeInteger(deadline)) throw new RangeError('a deadline is whole milliseconds');
   const args = due.flatMap(({ member, deadline }) => [String(deadline), member]);
   return (await port.run(DUE_MARK, [dueKey(env, chain)], args)) as number;
 }

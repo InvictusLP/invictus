@@ -11,7 +11,10 @@ export const heartbeat = (
   chain: string,
   pool: string,
   expiresAt: number,
-) => port.command(['ZADD', attentionKey(env, level, chain), String(expiresAt), pool]);
+) => {
+  if (!Number.isSafeInteger(expiresAt)) throw new RangeError('an expiry is whole milliseconds');
+  return port.command(['ZADD', attentionKey(env, level, chain), String(expiresAt), pool]);
+};
 
 /** Whether the pool holds `level` at `now`: its expiry is in the future. */
 export async function holds(
