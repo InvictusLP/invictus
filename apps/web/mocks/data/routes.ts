@@ -4,18 +4,18 @@
 // fee-free ones won almost every comparison there (KyberSwap on EVM, Jupiter on Solana), and the second best was
 // 0.09–0.16% worse: the mock keeps those shapes. Pure: the same pool, legs and amount give the same route.
 import type { SwapRoute, SwapSource } from '@invictus/contracts';
-import { fixed } from './pool-market.ts';
 import type { PoolDefinition } from './pools.ts';
 import { toBaseUnits } from './units.ts';
 
-const OWN_FEE: Record<SwapSource, number> = {
-  jupiter: 0,
-  kyberswap: 0,
-  uniswap: 0,
-  '0x': 0.15,
-  lifi: 0.25,
-  velora: 0,
-  relay: 0.145,
+const OWN_FEE: Record<SwapSource, string> = {
+  jupiter: '0',
+  kyberswap: '0',
+  uniswap: '0',
+  '0x': '0.15',
+  lifi: '0.25',
+  velora: '0',
+  relay: '0.145',
+  mobula: '0',
 };
 
 /** The sources asked on a chain, the usual winner first. */
@@ -79,7 +79,7 @@ export const routeOf = (
     return {
       source,
       receives: missing ? null : toBaseUnits(received * (1 - gap), decimals),
-      feePercent: fixed(OWN_FEE[source], 3),
+      feePercent: OWN_FEE[source],
     };
   });
   return { source: sources[0] ?? 'kyberswap', hops, compared };

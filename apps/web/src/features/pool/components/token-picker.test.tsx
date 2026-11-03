@@ -22,10 +22,9 @@ vi.mock('../hooks/use-token-lookup', async (original) => ({
 }));
 
 const clear = {
-  source: 'goplus',
-  checks: [{ check: 'honeypot', risk: 'none' }],
-  buyTaxPercent: { status: 'unavailable', reason: 'unread' },
-  sellTaxPercent: { status: 'unavailable', reason: 'unread' },
+  checks: [{ check: 'honeypot', risk: 'none', source: 'goplus' }],
+  buyTaxPercent: { source: null, value: { status: 'unavailable', reason: 'unread' } },
+  sellTaxPercent: { source: null, value: { status: 'unavailable', reason: 'unread' } },
   holders: null,
   topHoldersPercent: null,
   lockedLiquidityPercent: null,
@@ -69,7 +68,7 @@ describe('a pasted address of a token off the list', () => {
   });
 
   it('is not offered when it failed a security check', () => {
-    state.found = found([{ check: 'honeypot', risk: 'danger' }]);
+    state.found = found([{ check: 'honeypot', risk: 'danger', source: 'goplus' }]);
     state.values = [address, true];
     const html = render();
     expect(html).toContain('It failed the honeypot check, so it cannot be swapped');
