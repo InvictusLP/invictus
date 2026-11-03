@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { DotField } from '@/components/ui/dot-field';
-import { AnnouncementBar, UpdatesDialog } from '@/features/announcements';
+import { AnnouncementBar } from '@/features/announcements/components/announcement-bar';
+import { UpdatesDialog } from '@/features/announcements/components/updates-dialog';
 import { cn } from '@/lib/cn';
 import { FrameScope } from './frame-context.tsx';
 import { StatusBar } from './status-bar';

@@ -1,5 +1,4 @@
 // The application frame: top bar, sub bar, navigation, chain selector, status bar and the navigation of a small
 // screen.
-export { AppFrame, PageBody, SubBar } from './components/frame';
+export { AppFrame } from './components/frame';
 export { SettingsPage } from './components/settings-page';
-export { type ChainId, useChainChoice, useChainScope } from './hooks/use-chain-scope';

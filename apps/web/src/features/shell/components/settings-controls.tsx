@@ -18,7 +18,7 @@ import { RangeSlider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip } from '@/components/ui/tooltip';
 import { ZapPreview } from '@/components/ui/zap-button';
-import { RangePresets } from '@/features/pool';
+import { RangePresets } from '@/features/pool/components/range-presets';
 import { useRates } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { shownValue } from '@/lib/measured';

@@ -2,7 +2,7 @@
 
 import { ToggleGroup } from 'radix-ui';
 import { Logo } from '@/components/identity/logo';
-import type { ChainId } from '@/features/shell';
+import type { ChainId } from '@/features/shell/hooks/use-chain-scope';
 import { useWalletChain } from '../hooks/use-wallet-chain';
 
 /**

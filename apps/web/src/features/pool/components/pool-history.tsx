@@ -12,16 +12,10 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatusPill } from '@/components/ui/status-pill';
 import { Tooltip } from '@/components/ui/tooltip';
-import {
-  ActionDialog,
-  type ActionSpec,
-  markOf,
-  phaseOf,
-  STEP_LABEL,
-  useBusy,
-  useOperationList,
-  useSendSpec,
-} from '@/features/actions';
+import { ActionDialog, type ActionSpec, useSendSpec } from '@/features/actions/components/action-dialog';
+import { useBusy, useOperationList } from '@/features/actions/hooks/use-operations';
+import { phaseOf } from '@/features/actions/model/operations';
+import { markOf, STEP_LABEL } from '@/features/actions/model/steps';
 import { subjectKey } from '@/features/actions/model/subjects';
 import { cn } from '@/lib/cn';
 import { formatAge, formatPrice, formatUsd } from '@/lib/format';

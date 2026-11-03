@@ -7,7 +7,7 @@ import { ErrorState } from '@/components/states/error-state';
 import { Pagination } from '@/components/ui/pagination';
 import { Pill } from '@/components/ui/pill';
 import { Tooltip } from '@/components/ui/tooltip';
-import { useHidden } from '@/features/portfolio';
+import { useHidden } from '@/features/portfolio/components/values';
 import { formatAgePair, formatCount, formatMoment, formatUsdCents } from '@/lib/format';
 import { useCursorPages } from '../hooks/use-cursor-pages';
 import { useReferred } from '../hooks/use-rewards';

@@ -3,7 +3,7 @@
 import type { OpenPosition } from '@invictus/contracts';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
-import { inbox } from '@/features/alerts';
+import { inbox } from '@/features/alerts/model/inbox';
 import { routes } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { usePositions } from '../hooks/use-positions';
