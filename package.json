@@ -10,7 +10,7 @@
     "check-types": "turbo run check-types",
     "test": "turbo run test",
     "lint:md": "markdownlint-cli2",
-    "boundaries": "depcruise packages",
+    "boundaries": "depcruise packages apps",
     "knip": "knip",
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:audit-ignores": "node scripts/check-audit-ignores.mjs",
