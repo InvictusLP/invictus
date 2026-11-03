@@ -1,5 +1,21 @@
 // The public API of the package and nothing more.
 
+export { bucketStart } from './candles/buckets.ts';
+export { addRange, covers, gapKind, type Range, subtractRanges } from './candles/coverage.ts';
+export { DERIVED_FROM, type DerivedInterval, deriveCandles, type TimedCandle } from './candles/derive.ts';
+export {
+  type Candle,
+  type CandleSwap,
+  candleOf,
+  foldSwaps,
+  mergeCandles,
+  type Ohlc,
+  type UsdCoverage,
+  type UsdSides,
+} from './candles/fold.ts';
+export { acceptProviderBars, type ProviderBar, type Rejection } from './candles/provider-bars.ts';
+export { secondCandles } from './candles/seconds.ts';
+export { type UsdPrices, usdPrices } from './candles/usd-sides.ts';
 export {
   ANCHOR_TIERS,
   type AnchorTier,
