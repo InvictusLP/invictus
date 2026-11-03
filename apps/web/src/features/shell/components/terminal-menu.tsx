@@ -20,7 +20,7 @@ import { ContentSkeleton } from '@/components/states/content-skeleton.tsx';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerTrigger } from '@/components/ui/drawer';
 import { Skeleton } from '@/components/ui/skeleton';
-import { openUpdates } from '@/features/announcements';
+import { openUpdates } from '@/features/announcements/model/seen';
 import { useMediaQuery } from '@/hooks';
 import { routes } from '@/lib/routes';
 import { useAuth } from '@/providers/auth';

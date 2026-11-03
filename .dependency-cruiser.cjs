@@ -125,11 +125,20 @@ module.exports = {
       from: {},
       to: { dependencyTypes: ['npm-no-pkg', 'npm-unknown'] },
     },
-    { name: 'unresolvable', severity: 'error', from: {}, to: { couldNotResolve: true } },
+    {
+      name: 'unresolvable',
+      comment:
+        'Every import resolves. The web build generates `mocks/browser/asset.ts`, which is not in the tree before it.',
+      severity: 'error',
+      from: {},
+      to: { couldNotResolve: true, pathNot: '^\\./asset\\.ts$' },
+    },
   ],
   options: {
     parser: 'swc',
+    webpackConfig: { fileName: 'apps/web/depcruise.webpack.cjs' },
     doNotFollow: { path: 'node_modules' },
+    exclude: { path: '/\\.next/' },
     tsPreCompilationDeps: true,
     combinedDependencies: false,
     enhancedResolveOptions: {

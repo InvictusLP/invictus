@@ -9,7 +9,7 @@ import { Drawer, DrawerContent } from '@/components/ui/drawer';
 import { PANEL, PanelLabel } from '@/components/ui/panel';
 import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
-import { ShareCard } from '@/features/share';
+import { ShareCard } from '@/features/share/components/share-card';
 import { useMoney } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { formatAgePair, formatChange, formatMonth, formatResult, formatUsd } from '@/lib/format';

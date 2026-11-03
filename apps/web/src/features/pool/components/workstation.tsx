@@ -23,8 +23,9 @@ import {
   WorkstationPane,
   WorkstationPaneToggle,
 } from '@/components/ui/workstation-pane.tsx';
-import { useOperationList } from '@/features/actions';
-import { rangeOf, usePositions } from '@/features/positions';
+import { useOperationList } from '@/features/actions/hooks/use-operations';
+import { usePositions } from '@/features/positions/hooks/use-positions';
+import { rangeOf } from '@/features/positions/model/read';
 import { useMediaQuery, useRememberedQuery } from '@/hooks';
 import { chainFromRoute } from '@/lib/chain-routes.ts';
 import { shortAddress } from '@/lib/format';

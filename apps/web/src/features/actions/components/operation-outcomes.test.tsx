@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Button } from '@/components/ui/button';
 import { notices } from '@/components/ui/toast';
-import { inbox } from '@/features/alerts';
+import { inbox } from '@/features/alerts/model/inbox';
 import { soundFor } from '@/lib/sounds';
 import { operations, type Tracked } from '../model/operations';
 import { ActionContent, type ActionSpec } from './action-dialog';
@@ -42,7 +42,7 @@ vi.mock('@/providers/auth', () => ({ useAuth: () => ({ status: 'signed-in', acco
 vi.mock('@/components/ui/toast', () => ({
   notices: { actionSteps: vi.fn(), actionConfirmed: vi.fn(), actionFailed: vi.fn() },
 }));
-vi.mock('@/features/alerts', () => ({ inbox: { raise: vi.fn() } }));
+vi.mock('@/features/alerts/model/inbox', () => ({ inbox: { raise: vi.fn() } }));
 vi.mock('@/lib/sounds', async (original) => ({
   ...(await original<typeof import('@/lib/sounds')>()),
   soundFor: vi.fn(),

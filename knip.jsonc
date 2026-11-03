@@ -8,8 +8,8 @@
   "ignoreFiles": [".remember/**", "biome-plugins/fixtures/**"],
   "workspaces": {
     "apps/web": {
-      // esbuild bundles the mock worker from scripts/build-worker.mjs.
-      "entry": ["mocks/browser/worker.ts"]
+      // esbuild bundles the mock worker from scripts/build-worker.mjs; dependency-cruiser loads depcruise.webpack.cjs.
+      "entry": ["mocks/browser/worker.ts", "depcruise.webpack.cjs"]
     },
     // nextjs.json names the `next` TypeScript plugin, which resolves from the app that extends it.
     "packages/typescript-config": {

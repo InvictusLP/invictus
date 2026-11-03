@@ -2,7 +2,7 @@
 // same quote a deposit is asked with, at the position's own range. What is sent is what was quoted.
 import { type OperationRequest, type PoolDetail, type PositionList, zapQuoteQuerySchema } from '@invictus/contracts';
 import { divideRatios, formatRatio, multiplyRatios, parseRatio, subtractRatios } from '@invictus/core';
-import { baseShareAt } from '@/features/positions';
+import { baseShareAt } from '@/features/positions/model/actions.ts';
 import { exactValue } from '@/lib/measured';
 import { type Preferences, speedOf } from '@/lib/preference-values';
 import { quoteQuery } from './zap.ts';
