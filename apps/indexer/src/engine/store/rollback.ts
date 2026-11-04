@@ -32,7 +32,7 @@ export type RollbackInput = Readonly<{
 /**
  * Undoes every block above the fork point in one transaction: the checkpoint moves back by compare-and-swap, the swaps
  * above it go, the candles they fed are refolded from the swaps that remain, and each affected pool takes the state of
- * its latest remaining swap. A pool left with no swap has no price, tick or liquidity until its next swap: unknown, not
+ * its latest remaining swap (price, tick, liquidity and the fee the swap carried). A pool left with no swap has no price, tick or liquidity until its next swap: unknown, not
  * the last orphaned value. Returns the pools it changed, for the caller to publish again.
  */
 export async function rollback(input: RollbackInput): Promise<readonly string[]> {
@@ -77,6 +77,7 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
             sqrt_price: swap.sqrt_price,
             tick: swap.tick,
             liquidity: swap.liquidity,
+            fee_ppb: swap.fee_ppb,
             revision: revisionOf(Number(swap.block_number), swap.event_index).toString(),
           };
     });

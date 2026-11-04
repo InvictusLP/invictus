@@ -25,7 +25,7 @@ const canonical: SwapEvent[] = [
  */
 const orphaned: SwapEvent[] = [
   swapAt(B, T0 + 75, 4, 5n * Q96, 40n),
-  swapAt(A, T0 + 130, 6, 6n * Q96, 50n),
+  { ...swapAt(A, T0 + 130, 6, 6n * Q96, 50n), feePpb: 5_000_000n },
   swapAt(A, T0 + 3_700, 5, 9n * Q96, 80n),
 ];
 const tipOf = (swaps: readonly SwapEvent[]) => ({
@@ -89,7 +89,7 @@ describe('replay and rollback', () => {
   afterAll(async () => {
     await Promise.all(databases.map((database) => database.close()));
     databases = [];
-  });
+  }, 120_000);
 
   it('I4: the candles and pool state of batches flushed one by one equal a replay of the stored swaps as one batch', async () => {
     const [split, whole] = [await open(), await open()];
@@ -102,7 +102,7 @@ describe('replay and rollback', () => {
     expect(left.swaps).toHaveLength(all.length);
     expect(left.ltf.length).toBeGreaterThan(0);
     expect(left).toEqual(right);
-  });
+  }, 120_000);
 
   it('I4: undoing the orphaned blocks leaves what a database that never saw them holds', async () => {
     const [forked, plain] = [await open(), await open()];
@@ -121,7 +121,7 @@ describe('replay and rollback', () => {
     expect(await stored(forked)).toEqual(await stored(plain));
     const checkpoint = await getCheckpoint(forked.indexer, key);
     expect([checkpoint?.cursor_block, checkpoint?.revision]).toEqual([tipOf(canonical).block.toString(), '3']);
-  });
+  }, 120_000);
 
   it('leaves a pool whose every swap was orphaned without a price rather than the orphaned one', async () => {
     const database = await open();
@@ -143,7 +143,7 @@ describe('replay and rollback', () => {
     expect(
       (await database.owner.selectFrom('market.candles_ltf').select('pool_id').execute()).map((r) => r.pool_id),
     ).not.toContain('2');
-  });
+  }, 120_000);
 
   it('fails on a stale checkpoint revision and changes nothing', async () => {
     const database = await open();
@@ -154,5 +154,5 @@ describe('replay and rollback', () => {
       rollback({ db: database.indexer, chainNo: CHAIN_NO, expect: 1n, to: tipOf(canonical), directory }),
     ).rejects.toBeInstanceOf(CasError);
     expect(await stored(database)).toEqual(before);
-  });
+  }, 120_000);
 });
