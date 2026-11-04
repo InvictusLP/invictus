@@ -11,14 +11,21 @@
   "dependencies": {
     "@invictus/chains": "workspace:*",
     "@invictus/config": "workspace:*",
+    "@invictus/contracts": "workspace:*",
     "@invictus/core": "workspace:*",
+    "@invictus/data": "workspace:*",
+    "@invictus/db": "workspace:*",
     "@invictus/protocols": "workspace:*",
+    "kysely": "0.29.7",
+    "pg": "8.23.1",
     "viem": "2.57.11",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@invictus/typescript-config": "workspace:*",
+    "@testcontainers/postgresql": "12.2.1",
     "@types/node": "26.6.5",
+    "@types/pg": "8.23.1",
     "vitest": "5.0.5"
   }
 }

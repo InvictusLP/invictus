@@ -19,6 +19,7 @@ const log = (block: number, blockHash = h('1')) => ({
   blockNumber: `0x${block.toString(16)}`,
   blockHash,
   transactionHash: h('2'),
+  transactionIndex: '0x0',
   logIndex: '0x0',
 });
 const query = { fromBlock: 10, toBlock: 20, topics: [TOPIC] };
@@ -44,6 +45,11 @@ describe('validateLogs', () => {
     ['a null block number', [{ ...log(12), blockNumber: null }], ringWith([20, h('9')])],
     ['an empty block number', [{ ...log(12), blockNumber: '' }], ringWith([20, h('9')])],
     ['a decimal block number', [{ ...log(12), blockNumber: '12' }], ringWith([12, h('1')], [20, h('9')])],
+    [
+      'a missing transaction index',
+      [{ ...log(12), transactionIndex: undefined }],
+      ringWith([12, h('1')], [20, h('9')]),
+    ],
     ['a missing log index', [{ ...log(12), logIndex: undefined }], ringWith([12, h('1')], [20, h('9')])],
     ['a log of another address', [log(12)], ringWith([12, h('1')], [20, h('9')]), [`0x${'c'.repeat(40)}`]],
   ])('refuses %s', (_name, logs, ring, address) => {

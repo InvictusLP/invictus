@@ -1,0 +1,65 @@
+import { CasError, getCheckpoint, startCheckpoint } from '@invictus/db';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { flush, type PoolDirectory } from '../../src/engine/store/flush.ts';
+import { CHAIN_NO, createTestDatabase, type TestDatabase } from './database.ts';
+import { outputOf, POOLS, swapAt } from './fixtures.ts';
+
+const Q96 = 2n ** 96n;
+const refs = POOLS.map((pool) => Buffer.from(pool.slice(2), 'hex'));
+const key = { chainNo: CHAIN_NO, dataset: 'swaps', scope: '' };
+const tip = { block: 100n, hash: Buffer.alloc(32, 1) };
+
+describe('flush', () => {
+  let database: TestDatabase;
+  let directory: PoolDirectory;
+
+  beforeAll(async () => {
+    database = await createTestDatabase(inject('databaseUrl'), refs);
+    directory = new Map([[POOLS[0] as string, { poolId: '1', decimals0: 18, decimals1: 6 }]]);
+    await startCheckpoint(database.indexer, key);
+  }, 120_000);
+
+  afterAll(async () => {
+    await database.close();
+  });
+
+  it('writes swaps, candles, the pool state and the outbox once, and refuses to write the same batch twice', async () => {
+    const output = outputOf([
+      swapAt(POOLS[0] as string, 1_800_000_030, 1, Q96, 10n),
+      swapAt(POOLS[0] as string, 1_800_000_050, 2, 2n * Q96, 20n),
+    ]);
+    const first = await flush({ db: database.indexer, chainNo: CHAIN_NO, expect: 0n, tip, output, directory });
+    expect(first).toEqual({ swaps: 2, unregistered: [] });
+
+    const count = async (table: 'market.swaps' | 'market.candles_ltf' | 'market.candles_htf' | 'system.outbox') =>
+      (await database.owner.selectFrom(table).selectAll().execute()).length;
+    expect(await count('market.swaps')).toBe(2);
+    expect(await count('market.candles_ltf')).toBe(4);
+    expect(await count('market.candles_htf')).toBe(2);
+    expect(await count('system.outbox')).toBe(2);
+    const state = await database.owner.selectFrom('market.pool_state').selectAll().execute();
+    expect(state).toHaveLength(1);
+    expect(state[0]).toMatchObject({ pool_id: '1', sqrt_price: (2n * Q96).toString() });
+    expect((await getCheckpoint(database.indexer, key))?.cursor_block).toBe('100');
+
+    await expect(
+      flush({ db: database.indexer, chainNo: CHAIN_NO, expect: 0n, tip, output, directory }),
+    ).rejects.toBeInstanceOf(CasError);
+    expect(await count('market.swaps')).toBe(2);
+    expect(await count('system.outbox')).toBe(2);
+  });
+
+  it('reports a pool without a row and writes nothing for it', async () => {
+    const output = outputOf([swapAt(POOLS[1] as string, 1_800_000_100, 3, Q96, 5n)]);
+    const result = await flush({
+      db: database.indexer,
+      chainNo: CHAIN_NO,
+      expect: 1n,
+      tip: { ...tip, block: 101n },
+      output,
+      directory,
+    });
+    expect(result).toEqual({ swaps: 0, unregistered: [POOLS[1]] });
+    expect((await database.owner.selectFrom('market.swaps').selectAll().execute()).length).toBe(2);
+  });
+});

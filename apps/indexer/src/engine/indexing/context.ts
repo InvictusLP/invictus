@@ -3,16 +3,18 @@ import type { Context, PoolDraft, PoolInfo, SwapFields } from '../define.ts';
 import type { IndexedEvent } from './decode.ts';
 
 /** A swap with where and when it happened. */
-type SwapEvent = Readonly<SwapFields & { pool: string; event: IndexedEvent }>;
+export type SwapEvent = Readonly<SwapFields & { pool: string; event: IndexedEvent }>;
 
 type RegisteredPool = Readonly<{ pool: string; info: PoolInfo; block: number }>;
 
 /** What one batch produced, to be flushed in one transaction. */
-type BatchOutput = Readonly<{
+export type TouchedPool = Readonly<{ draft: PoolDraft; revision: bigint; block: number; timeMs: number }>;
+
+export type BatchOutput = Readonly<{
   swaps: readonly SwapEvent[];
   registered: readonly RegisteredPool[];
-  /** The draft of every pool the batch touched. */
-  touched: ReadonlyMap<string, PoolDraft>;
+  /** Every pool the batch touched: its draft after the batch and the last event that touched it. */
+  touched: ReadonlyMap<string, TouchedPool>;
 }>;
 
 export type BatchContext = Readonly<{
@@ -30,7 +32,7 @@ const empty = (): PoolDraft => ({ sqrtPrice: null, tick: null, liquidity: null, 
  */
 export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, PoolDraft>): BatchContext {
   const drafts = new Map(loaded);
-  const touched = new Map<string, PoolDraft>();
+  const touched = new Map<string, TouchedPool>();
   const swaps: SwapEvent[] = [];
   const registered: RegisteredPool[] = [];
   let current: { event: IndexedEvent; pool: string } | undefined;
@@ -40,20 +42,25 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
     return current;
   };
 
+  const touch = (pool: string, draft: PoolDraft) => {
+    const { event } = entered();
+    touched.set(pool, { draft, revision: event.revision, block: event.block, timeMs: event.timeMs });
+  };
+
   const context: Context = {
     chain,
     pools: {
       get(pool) {
         const draft = drafts.get(pool);
         if (draft === undefined) throw new Error(`pool ${pool} was not loaded or registered`);
-        touched.set(pool, draft);
+        touch(pool, draft);
         return draft;
       },
       add(pool, info) {
         if (drafts.has(pool)) throw new Error(`pool ${pool} is registered twice`);
         const draft = { ...empty(), feePpb: info.feePpb, extra: { ...info.extra } };
         drafts.set(pool, draft);
-        touched.set(pool, draft);
+        touch(pool, draft);
         registered.push({ pool, info, block: entered().event.block });
         return draft;
       },
