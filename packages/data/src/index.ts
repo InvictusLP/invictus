@@ -35,6 +35,7 @@ export { clearFails, type Due, doneDue, type FailOutcome, failDue, markDue, take
 export type { LivePort, LuaScript } from './live/port.ts';
 export { publishPoolDelta } from './live/publish.ts';
 export { padRevision } from './live/revision.ts';
+export { publishWatermark } from './live/watermark.ts';
 export {
   ANCHOR_TIERS,
   type AnchorTier,
