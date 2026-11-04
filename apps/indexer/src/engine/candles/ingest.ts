@@ -24,7 +24,7 @@ export type Decimals = Readonly<{ decimals0: number; decimals1: number }>;
 type Key = string;
 const keyOf = (pool: string, time: number): Key => `${pool}/${time}`;
 
-const text = (price: Ratio): string => formatRatio(price, PRICE_DECIMALS, 'away-from-zero');
+export const priceText = (price: Ratio): string => formatRatio(price, PRICE_DECIMALS, 'away-from-zero');
 
 function rowOf(pool: string, resolution: CandleInterval, time: number, candle: Candle): Insertable<Candles> {
   const { open, high, low, close } = candle.quote;
@@ -36,10 +36,10 @@ function rowOf(pool: string, resolution: CandleInterval, time: number, candle: C
     // Every swap of the bucket that the indexer saw. A bucket that began before the pool was followed is made partial
     // by the history backfill, which owns the coverage.
     coverage: 'complete',
-    open: text(open),
-    high: text(high),
-    low: text(low),
-    close: text(close),
+    open: priceText(open),
+    high: priceText(high),
+    low: priceText(low),
+    close: priceText(close),
     volume0: candle.volume0.toString(),
     volume1: candle.volume1.toString(),
     volume_usd: null,
