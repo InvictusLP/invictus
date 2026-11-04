@@ -4,6 +4,7 @@ import {
   type CandleKey,
   type DB,
   deleteCandles,
+  deletePoolsAbove,
   deleteSwapsAbove,
   latestSwaps,
   moveCheckpoint,
@@ -81,6 +82,7 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
           };
     });
     await rewindPoolStates(trx, rewinds);
+    await deletePoolsAbove(trx, chainNo, to.block);
     return pools;
   });
 }

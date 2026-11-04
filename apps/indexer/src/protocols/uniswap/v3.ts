@@ -88,11 +88,12 @@ export const v3Variant = defineVariant({
     .map((deployment) => ({ chain: deployment.chain, role: 'Factory', address: deployment.address })),
   handlers: {
     'Factory:PoolCreated': ({ event, context }) => {
-      const args = event.args as { token0: string; token1: string; fee: number; pool: string };
+      const args = v3.parse.poolCreated(event.args);
       context.pools.add(args.pool.toLowerCase(), {
-        token0: args.token0.toLowerCase(),
-        token1: args.token1.toLowerCase(),
+        token0: { kind: 'address', value: args.token0.toLowerCase() },
+        token1: { kind: 'address', value: args.token1.toLowerCase() },
         feePpb: feePpb(args.fee),
+        tickSpacing: args.tickSpacing,
       });
     },
     'Pool:Initialize': ({ event, context }) => {

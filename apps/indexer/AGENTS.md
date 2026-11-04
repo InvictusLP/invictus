@@ -26,8 +26,11 @@ calls no other third party and serves no client.
   rollback) → handlers → one flush transaction → Redis → audit queue. A chain never followed starts at its head.
   `src/indexer.ts` builds each chain's dependencies from the environment and `src/main.ts` starts them; the settings
   keys are `indexer.runtime`, `indexer.follow`, `indexer.audit` and `indexer.engine` (`src/settings.ts`).
-  Pools come from `market.pools` (`store/directory.ts`) and their state from `market.pool_state` (`store/load.ts`); a
-  swap of a pool without a row or without known token decimals is counted and skipped, never stored.
+  Pools come from `market.pools` (`store/directory.ts`) and their state from `market.pool_state` (`store/load.ts`).
+  A creation event registers its pool before the batch is flushed (`store/register.ts`): the registry accepts it only
+  from the deployment's own contract, and the pool's tokens, provisional pair and hook are found or inserted with it.
+  A reorg past the creation deletes the pool with its state. A swap of a pool without a row or without known token
+  decimals is counted and skipped, never stored.
 - `src/engine/audit/` keeps the flushed ranges in a bounded queue (the oldest move to a counted re-check when it is
   full), compares a range with another operator's logs and confirms each difference by receipt before it repairs or
   deletes (`queue.ts`, `compare.ts`, `range.ts`). Repairs go through the flush.

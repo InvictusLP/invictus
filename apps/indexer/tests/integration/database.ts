@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createMigrator, type DB } from '@invictus/db';
+import { uniswap } from '@invictus/protocols';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
 
@@ -70,6 +71,9 @@ export async function createTestDatabase(url0: string, poolRefs: readonly Buffer
   await migrate(owner);
   await stopBackgroundJobs(owner);
   // One transaction, so a deadlock leaves nothing half-seeded and the retry starts clean.
+  const factory = uniswap.deployments.find((entry) => entry.variant === 'v3');
+  const manager = uniswap.deployments.find((entry) => entry.variant === 'v4');
+  if (factory === undefined || manager === undefined) throw new Error('no v3 or v4 deployment in uniswap.deployments');
   await untilNotDeadlocked(() =>
     owner.transaction().execute(async (trx) => {
       await sql`
@@ -80,8 +84,17 @@ export async function createTestDatabase(url0: string, poolRefs: readonly Buffer
         INSERT INTO dex.variants (protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue, has_hooks)
           VALUES (1, 'v3', 'evm', 'tick', 'contract', 'nft', 'fixed', 'claimable', false)`.execute(trx);
       await sql`
+        INSERT INTO dex.variants (protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue, has_hooks)
+          VALUES (1, 'v4', 'evm', 'tick', 'singleton', 'nft', 'dynamic', 'claimable', true)`.execute(trx);
+      await sql`
         INSERT INTO dex.deployments (chain_no, vm, variant_id, slug, official_source)
-          VALUES (${CHAIN_NO}, 'evm', 1, 'uniswap-v3', 'test')`.execute(trx);
+          VALUES (${CHAIN_NO}, 'evm', 1, 'uniswap-v3', 'test'), (${CHAIN_NO}, 'evm', 2, 'uniswap-v4', 'test')`.execute(
+        trx,
+      );
+      await sql`
+        INSERT INTO dex.contracts (deployment_id, role, vm, address)
+          VALUES (1, 'factory', 'evm', decode(${factory.address.slice(2)}, 'hex')),
+                 (2, 'pool_manager', 'evm', decode(${manager.address.slice(2)}, 'hex'))`.execute(trx);
       await sql`
         INSERT INTO asset.tokens (chain_no, vm, standard, address)
           VALUES (${CHAIN_NO}, 'evm', 'erc20', decode(repeat('11', 20), 'hex')),

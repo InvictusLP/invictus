@@ -45,7 +45,7 @@ const WRITERS: Record<string, Role[]> = {
   'asset.supply_exclusions': ['console'],
   'asset.supply_reviews': ['console'],
   'asset.supply_snapshots': ['worker'],
-  'market.pairs': ['worker'],
+  'market.pairs': ['indexer', 'worker'], // worker; the indexer inserts a new pool's provisional pair, never updates
   'market.orientation_changes': ['worker'],
   'market.pools': ['indexer'],
   'market.incentives': ['indexer'],
@@ -146,6 +146,20 @@ describe('writers', () => {
     expect(await as('indexer', 'INSERT INTO asset.metadata DEFAULT VALUES')).toBe('42501');
     expect(await as('indexer', 'INSERT INTO asset.risks DEFAULT VALUES')).toBe('42501');
     expect(await as('worker', 'INSERT INTO market.swaps DEFAULT VALUES')).toBe('42501');
+  });
+
+  it('lets the indexer insert a pair but never update or delete one', async () => {
+    const { rows } = await pool.query<{ role: Role; insert: boolean; update: boolean; remove: boolean }>(
+      `SELECT r AS role, has_table_privilege(r, 'market.pairs', 'INSERT') AS insert,
+         has_any_column_privilege(r, 'market.pairs', 'UPDATE') AS update,
+         has_table_privilege(r, 'market.pairs', 'DELETE') AS remove
+       FROM unnest($1::text[]) AS r WHERE r IN ('indexer', 'worker')`,
+      [ROLES],
+    );
+    expect(Object.fromEntries(rows.map((r) => [r.role, [r.insert, r.update, r.remove]]))).toEqual({
+      indexer: [true, false, false],
+      worker: [true, true, false],
+    });
   });
 
   it('lets each writer past the privilege check of its own tables and refuses every other role', async () => {
