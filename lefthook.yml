@@ -9,7 +9,7 @@ pre-commit:
       glob: "*.md"
       run: pnpm markdownlint-cli2 {staged_files}
     - name: gitleaks
-      run: scripts/gitleaks.sh git --staged --redact --no-banner
+      run: tooling/scripts/gitleaks.sh git --staged --redact --no-banner
 
 commit-msg:
   jobs:
