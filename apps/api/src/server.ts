@@ -1,9 +1,11 @@
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
 import { createResponseCache } from './cache/store.ts';
+import { registerAccessLog } from './http/access-log.ts';
 import { bind } from './http/bind.ts';
 import { registerContext, requestId } from './http/context.ts';
 import { registerCsrf } from './http/csrf.ts';
 import { registerGate } from './http/gate.ts';
+import { registerHeaders } from './http/headers.ts';
 import { type Lifecycle, registerHealth } from './http/health.ts';
 import { registerProblems } from './http/problem.ts';
 import { registerRequire } from './http/require.ts';
@@ -45,8 +47,12 @@ export async function buildServer({
   });
   app.decorateRequest('input', null);
   app.decorateRequest('caller', null as never);
+  app.decorateRequest('idempotency', null as never);
+  app.decorateRequest('cacheResult', null as never);
   registerProblems(app);
+  registerHeaders(app, kind);
   registerContext(app);
+  registerAccessLog(app, () => settings()['api.log'].readSampleOneIn);
   await registerShed(app, services.pool, () => settings()['api.shed']);
   if (kind === 'public') registerCsrf(app, webOrigin);
   registerHealth(app, lifecycle, services.ping);

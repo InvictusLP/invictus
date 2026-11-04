@@ -66,8 +66,12 @@ export async function serveCached(
     .header('etag', etag)
     .header('cache-control', `public, max-age=${maxAgeSeconds}, stale-while-revalidate=${staleWhileRevalidateSeconds}`)
     .header('vary', 'Accept-Encoding');
-  if (matches(request.headers['if-none-match'], etag)) return reply.code(304).send();
-  const { bytes, encoding } = await cache.body(etag, chooseEncoding(request.headers['accept-encoding']), build);
+  if (matches(request.headers['if-none-match'], etag)) {
+    request.cacheResult = '304';
+    return reply.code(304).send();
+  }
+  const { bytes, encoding, hit } = await cache.body(etag, chooseEncoding(request.headers['accept-encoding']), build);
+  request.cacheResult = hit ? 'hit' : 'miss';
   if (encoding) reply.header('content-encoding', encoding);
   return reply.type('application/json; charset=utf-8').send(bytes);
 }

@@ -25,7 +25,8 @@ type Entry = {
 };
 
 /** A serialized answer: its bytes in the encoding the caller accepts. */
-type Body = { readonly bytes: Buffer; readonly encoding: Encoding | undefined };
+/** `hit`: the entry was already kept when asked, so nothing was built for this request. */
+type Body = { readonly bytes: Buffer; readonly encoding: Encoding | undefined; readonly hit: boolean };
 
 export type ResponseCache = {
   /** The answer for `etag`: from the store, else built once however many callers ask at the same time. */
@@ -86,9 +87,10 @@ export function createResponseCache(limits: () => CacheLimits): ResponseCache {
   return {
     size: () => total,
     body: async (etag, encoding, build) => {
+      const hit = entries.has(etag);
       const entry = await load(etag, build);
       if (!encoding || entry.identity.length < limits().compressMinBytes) {
-        return { bytes: entry.identity, encoding: undefined };
+        return { bytes: entry.identity, encoding: undefined, hit };
       }
       let packed = entry.encoded.get(encoding);
       if (!packed) {
@@ -102,7 +104,7 @@ export function createResponseCache(limits: () => CacheLimits): ResponseCache {
           () => entry.encoded.delete(encoding),
         );
       }
-      return { bytes: await packed, encoding };
+      return { bytes: await packed, encoding, hit };
     },
   };
 }

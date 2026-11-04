@@ -33,6 +33,7 @@ describe('response cache', () => {
     await expect(cache.body('big', undefined, build)).resolves.toEqual({
       bytes: Buffer.alloc(100, 1),
       encoding: undefined,
+      hit: false,
     });
     expect(cache.size()).toBe(0);
     await cache.body('big', undefined, build);
@@ -79,5 +80,12 @@ describe('response cache', () => {
     maxBytes = 150;
     await cache.body('b', undefined, async () => Buffer.alloc(100));
     expect(cache.size()).toBe(100);
+  });
+
+  it('says whether an answer was already kept', async () => {
+    const cache = createResponseCache(() => limits);
+    const build = async () => Buffer.alloc(5);
+    expect((await cache.body('k', undefined, build)).hit).toBe(false);
+    expect((await cache.body('k', undefined, build)).hit).toBe(true);
   });
 });

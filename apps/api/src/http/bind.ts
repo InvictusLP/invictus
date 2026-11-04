@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import type { ResponseCache } from '../cache/store.ts';
 import type { Services } from '../services.ts';
 import { type CachePolicy, serveCached } from './cache.ts';
+import { type Idempotency, readIdempotency } from './idempotency.ts';
 import { parseInput } from './input.ts';
 import { parseOutput } from './output.ts';
 import { sendProblem } from './problem.ts';
@@ -49,6 +50,10 @@ declare module 'fastify' {
   interface FastifyRequest {
     /** Set by the input step before a handler runs. */
     input: unknown;
+    /** Set on an idempotent write: its key and the hash of its body. */
+    idempotency?: Idempotency;
+    /** How a cacheable answer was served; absent when it was not cacheable. */
+    cacheResult?: 'hit' | 'miss' | '304';
   }
 }
 
@@ -70,7 +75,9 @@ export function bind(
     url: fastifyUrl(operation.path),
     config: { operationId: operation.operationId },
     preHandler: async (request) => {
-      if (bound) request.input = parseInput(operation, request);
+      if (!bound) return;
+      request.input = parseInput(operation, request);
+      if (operation.idempotent) request.idempotency = readIdempotency(request);
     },
     handler: async (request: FastifyRequest, reply) => {
       if (!bound) {

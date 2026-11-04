@@ -17,6 +17,8 @@ export const operationOf = (id: string): ContractOperation => {
 export function bareServer(): FastifyInstance {
   const app = Fastify({ loggerInstance: silentLog, genReqId: (request) => requestId(request.headers) });
   app.decorateRequest('input', null);
+  app.decorateRequest('idempotency', null as never);
+  app.decorateRequest('cacheResult', null as never);
   registerProblems(app);
   registerContext(app);
   return app;
