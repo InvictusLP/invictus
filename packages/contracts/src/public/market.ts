@@ -1,7 +1,7 @@
 // `GET /v1/search`, `/v1/tokens`, `/v1/tokens/{chain}/{address}`, `/v1/network`, `/v1/announcements` and
 // `/v1/rates`: the same answer for every user, read from what the API stored. A request never causes an upstream call.
 import { z } from 'zod';
-import { caip2, count, decimal, measured, sourceStampSchema, tokenRefSchema, unixSeconds, usd, webUrl } from '../common.ts';
+import { chainSlug, count, decimal, measured, sourceStampSchema, tokenRefSchema, unixSeconds, usd, webUrl } from '../common.ts';
 import { tokenSecuritySchema } from './pool-detail.ts';
 import { circulatingNeedsReview, poolSummaryObject } from './pools.ts';
 
@@ -48,7 +48,7 @@ export const TOKEN_QUERY_LENGTH = 80;
 export const TOKEN_TIERS = ['native', 'stable', 'trusted'] as const;
 
 export const tokenListQuerySchema = /* @__PURE__ */ z.object({
-  chain: caip2.meta({ description: 'The chain whose registry is listed.' }),
+  chain: chainSlug.meta({ description: 'The chain whose registry is listed.' }),
   q: z.string().max(TOKEN_QUERY_LENGTH).default('').meta({ description: 'Text to find tokens by; empty applies no text filter. Results remain capped by limit.' }),
   limit: z.coerce.number().int().min(1).max(TOKEN_LIST_LIMIT).default(50).meta({ description: 'How many tokens at most.' }),
 });
@@ -57,7 +57,7 @@ export const registryTokenSchema = /* @__PURE__ */ tokenRefSchema.extend({ tier:
 
 export const tokenListSchema = /* @__PURE__ */ z
   .object({
-    chain: caip2,
+    chain: chainSlug,
     tokens: z.array(registryTokenSchema).max(TOKEN_LIST_LIMIT),
     asOf: unixSeconds,
   })
@@ -68,7 +68,7 @@ export const tokenListSchema = /* @__PURE__ */ z
   .meta({ description: 'The trusted token registry of one chain.' });
 
 export const tokenPathSchema = /* @__PURE__ */ z.object({
-  chain: caip2.meta({ description: 'The chain the token is on.' }),
+  chain: chainSlug.meta({ description: 'The chain the token is on.' }),
   address: z.string().min(1).max(64).meta({ description: 'The contract or mint of the token on that chain.' }),
 });
 
@@ -133,7 +133,7 @@ export const networkStatusSchema = /* @__PURE__ */ z.object({
   chains: z
     .array(
       z.object({
-        chain: caip2,
+        chain: chainSlug,
         native: z.object({ symbol: z.string().min(1).max(16), priceUsd: usd }),
         /** What an ordinary swap costs in fees right now, in USD. */
         gasUsd: usd.meta({ description: 'What an ordinary swap costs in fees right now, in USD.' }),

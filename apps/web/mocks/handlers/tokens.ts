@@ -10,6 +10,7 @@ import {
   tokenListSchema,
   tokenPageSchema,
 } from '@invictus/contracts';
+import type { ChainSlug } from '@invictus/core';
 import { lastTrade, quoteUsd, usdPriceAt } from '../data/pool-market.ts';
 import type { PoolDefinition } from '../data/pools.ts';
 import { FUNDS, NATIVE_USD } from '../data/zap-quote.ts';
@@ -21,9 +22,9 @@ const TIER_ORDER = { native: 0, stable: 1, trusted: 2 } as const;
 const same = (a: string, b: string) => (a.startsWith('0x') ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 /** Every token of the registry on `chain`, in the order the picker opens with. */
-export const registryOf = (market: readonly PoolDefinition[], chain: string, now: number): RegistryToken[] => {
+export const registryOf = (market: readonly PoolDefinition[], chain: ChainSlug, now: number): RegistryToken[] => {
   const funds = FUNDS[chain] ?? { native: 'ETH', wrapped: ['WETH'], stable: 'USDC' };
-  const solana = chain.startsWith('solana:');
+  const solana = chain === 'solana';
   const found = new Map<string, { token: RegistryToken; depth: number }>();
   const observed = (value: number) => ({
     status: 'exact' as const,
@@ -150,13 +151,13 @@ const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
  */
 export const lookupToken = (
   market: readonly PoolDefinition[],
-  chain: string,
+  chain: ChainSlug,
   address: string,
   now: number,
 ): TokenPage | null => {
   const registry = registryOf(market, chain, now);
   const listed = registryToken(registry, address, market);
-  const solana = chain.startsWith('solana:');
+  const solana = chain === 'solana';
   if (listed) {
     const { tier, priceUsd, ...token } = listed;
     return {
@@ -216,7 +217,7 @@ export const swapBlockOf = (found: TokenPage): string | null => {
 export const tokenLookup = (
   market: readonly PoolDefinition[],
   scenario: Scenario,
-  chain: string,
+  chain: ChainSlug,
   address: string,
   now: number,
 ): MockResponse => {

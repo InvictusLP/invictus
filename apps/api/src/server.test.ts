@@ -60,7 +60,7 @@ describe('listeners', () => {
   });
 
   it('converts path templates to route parameters', async () => {
-    expect((await get('public', '/v1/tokens/eip155:1/0xabc')).statusCode).toBe(501);
+    expect((await get('public', '/v1/tokens/ethereum/0xabc')).statusCode).toBe(501);
   });
 });
 

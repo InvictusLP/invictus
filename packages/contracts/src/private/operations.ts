@@ -6,7 +6,7 @@
 import { compareRatios, parseRatio } from '@invictus/core';
 import { z } from 'zod';
 import {
-  caip2,
+  chainSlug,
   decimal,
   nextCursor,
   percent,
@@ -297,7 +297,7 @@ export const operationRequestSchema = /* @__PURE__ */ z
       kind: z.literal('create-pool').meta({ description: 'Create a pool and seed its first liquidity.' }),
       pool: z
         .object({
-          chain: caip2,
+          chain: chainSlug,
           protocol: z.string().min(1).max(32).meta({ description: 'The protocol, for example uniswap.' }),
           variant: z
             .string()
@@ -337,7 +337,7 @@ export const operationRequestSchema = /* @__PURE__ */ z
         .literal('send')
         .meta({ description: 'Send a token to an outside address; embedded wallets only, after a step-up.' }),
       wallet: walletRef,
-      chain: caip2,
+      chain: chainSlug,
       token: tokenKey,
       amount: units,
       to: z.string().min(1).max(100).meta({ description: 'The outside address to send to.' }),
@@ -346,7 +346,7 @@ export const operationRequestSchema = /* @__PURE__ */ z
       kind: z.literal('transfer').meta({ description: 'Move a token between two wallets of the account.' }),
       fromWallet: walletRef.meta({ description: 'The wallet of the account the token leaves.' }),
       toWallet: walletRef.meta({ description: 'The wallet of the account the token arrives in.' }),
-      chain: caip2,
+      chain: chainSlug,
       token: tokenKey,
       amount: units,
     }),
@@ -354,7 +354,7 @@ export const operationRequestSchema = /* @__PURE__ */ z
       kind: z.literal('distribute').meta({ description: 'Split a token from one wallet to several of the account.' }),
       fromWallet: walletRef.meta({ description: 'The wallet of the account the token leaves.' }),
       toWallets: z.array(walletRef).min(1).max(4).meta({ description: 'The wallets of the account to split to.' }),
-      chain: caip2,
+      chain: chainSlug,
       token: tokenKey,
       amount: units.meta({
         description: 'What each wallet receives, in base units; the total is this times the wallets.',
@@ -366,13 +366,13 @@ export const operationRequestSchema = /* @__PURE__ */ z
         .meta({ description: 'Gather the native or stable coin of several wallets into one.' }),
       wallets: z.array(walletRef).min(1).max(5).meta({ description: 'The wallets of the account to gather from.' }),
       toWallet: walletRef.meta({ description: 'The wallet of the account the token arrives in.' }),
-      chain: caip2,
+      chain: chainSlug,
       asset: z.enum(['native', 'stable']).meta({ description: 'Gather the native coin or the stable coin.' }),
     }),
     z.object({
       kind: z.literal('bridge').meta({ description: 'Move a token to another chain.' }),
-      fromChain: caip2.meta({ description: 'The chain the token leaves.' }),
-      toChain: caip2.meta({ description: 'The chain the token arrives on.' }),
+      fromChain: chainSlug.meta({ description: 'The chain the token leaves.' }),
+      toChain: chainSlug.meta({ description: 'The chain the token arrives on.' }),
       wallet: walletRef,
       toWallet: walletRef.meta({ description: 'The wallet of the account the token arrives in.' }),
       token: tokenKey,
@@ -381,7 +381,7 @@ export const operationRequestSchema = /* @__PURE__ */ z
     z.object({
       kind: z.literal('revoke').meta({ description: 'Revoke what a spender may take from the wallet.' }),
       wallet: walletRef,
-      chain: caip2,
+      chain: chainSlug,
       token: tokenKey,
       spender: z.string().min(1).max(64).meta({ description: 'The address whose approval is revoked.' }),
       via: z.enum(APPROVAL_VIAS).meta({ description: 'The kind of approval revoked.' }),
@@ -425,7 +425,7 @@ export const operationReviewSchema = /* @__PURE__ */ z
         z.object({
           index,
           step: z.enum(OPERATION_STEPS),
-          chain: caip2,
+          chain: chainSlug,
           signingPayload: z
             .discriminatedUnion('format', [
               z.object({
@@ -516,7 +516,7 @@ const limitOrderOperationSchema = /* @__PURE__ */ z.object({
     description:
       'What the operation is about: every position, wallet or pool its request names, up to the 100 positions one request may close or claim from.',
   }),
-  chain: caip2.nullable().meta({ description: 'The chain it runs on; null for one across chains.' }),
+  chain: chainSlug.nullable().meta({ description: 'The chain it runs on; null for one across chains.' }),
   wallet: walletRef.nullable().meta({ description: 'The wallet that signs.' }),
   status: z.enum(OPERATION_STATUSES).meta({
     description: "review until confirmed; then the chain's signals only; confirmed returns to pending on a reorg.",
@@ -612,7 +612,7 @@ export const confirmRequestSchema = /* @__PURE__ */ z
 const toSignBase = /* @__PURE__ */ z.object({
   index,
   step: z.enum(OPERATION_STEPS),
-  chain: caip2,
+  chain: chainSlug,
   from: z.string().max(64),
   /** `min(confirmedAt + 20 s, lastValidBlockHeight − margin)`: about 8 s on Solana (B2). */
   signBy: unixSeconds.meta({

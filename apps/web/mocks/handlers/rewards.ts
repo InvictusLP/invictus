@@ -77,7 +77,7 @@ const REFERRAL_TIERS: Rewards['referralTiers'] = [
 
 const WALLET = '0x7a4e19c3b5d2f8a6e0c4b7d9f1a3e5c7b9d13f2c';
 /** Rewards are paid on Solana only, to the account's Solana wallet. */
-export const PAYOUT_CHAIN = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
+export const PAYOUT_CHAIN = 'solana' as const;
 const PAYOUT_WALLET = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
 /** How many accounts the leaderboard snapshot ranks. */
 const RANKED = 80_000;

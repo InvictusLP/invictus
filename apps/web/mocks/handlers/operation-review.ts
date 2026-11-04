@@ -2,7 +2,8 @@
 // real backend and only described here, and the plan to sign it by once the user confirmed. Pure: the same operation
 // and time give the same review and plan. Nothing here is a transaction anyone could send.
 import type { Operation, OperationReview, SigningPlan } from '@invictus/contracts';
-import { createRatio, formatRatio, multiplyRatios, parseRatio } from '@invictus/core';
+import type { ChainSlug } from '@invictus/core';
+import { chainIdOf, createRatio, formatRatio, multiplyRatios, parseRatio } from '@invictus/core';
 import {
   address,
   appendTransactionMessageInstruction,
@@ -66,7 +67,7 @@ const none = { status: 'unavailable' as const, reason: 'not-applicable' };
 export type Reviewed = {
   id: string;
   kind: Operation['kind'];
-  chain: string;
+  chain: ChainSlug;
   /** The wallet's address on its chain: what `from` must be. */
   address: string;
   slippage: string | null;
@@ -75,7 +76,7 @@ export type Reviewed = {
 
 /** The contract that a mock transaction calls: a router on EVM, a program on Solana. */
 const targetOf = (operation: Reviewed) =>
-  operation.chain.startsWith('solana:')
+  operation.chain === 'solana'
     ? 'JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4'
     : `0x${hex(`${operation.chain}/router`, 40)}`;
 
@@ -84,7 +85,7 @@ const EVM_GAS = { gas: '210000', maxFeePerGas: '30000000000', maxPriorityFeePerG
 
 /** The review the user confirms once: decoded calls, bounds and fees; display only, nothing in it is signed. */
 export const reviewOf = (operation: Reviewed, now: number): OperationReview => {
-  const solana = operation.chain.startsWith('solana:');
+  const solana = operation.chain === 'solana';
   const steps = operation.steps.length > 0 ? operation.steps : [ONE_STEP[operation.kind]];
   const acknowledgement = ACKNOWLEDGE[operation.kind];
   const gasUsd = GAS_USD[operation.chain];
@@ -174,9 +175,9 @@ const solanaTxOf = (operation: Reviewed, program: string, lastValidBlockHeight: 
 
 /** What to sign by when, one item per transaction of the review, each sent after the one before it (B1). */
 export const planOf = (operation: Reviewed, review: OperationReview, now: number): Omit<SigningPlan, 'operation'> => {
-  const solana = operation.chain.startsWith('solana:');
+  const solana = operation.chain === 'solana';
   const signBy = Math.floor(now) + (solana ? SIGN_SECONDS.solana : SIGN_SECONDS.evm);
-  const chainId = Number(operation.chain.split(':')[1] ?? '1');
+  const chainId = Number(chainIdOf(operation.chain).split(':')[1]);
   const toSign = review.transactions.map(({ index, step, chain, decoded }) => {
     const base = { index, step, chain, from: operation.address, signBy, sendAfter: index === 0 ? null : index - 1 };
     if (solana)

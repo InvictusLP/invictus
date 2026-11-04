@@ -25,6 +25,7 @@ import { dayNumber, dayText, holdingCents, type LedgerPosition, WALLETS } from '
 const shown = (holding: { micro: bigint; cents: bigint }) =>
   !('listing' in holding) || (holding.cents > 0n && !('honeypot' in holding && holding.honeypot));
 
+import { CHAIN_SLUGS } from '@invictus/core';
 import { createRandom } from '../data/random.ts';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 
@@ -162,17 +163,6 @@ const extreme = (days: readonly ReturnType<typeof closedOn>[], pick: (a: bigint,
   return found ? { day: dayText(found.day), valueUsd: usd(found.realized) } : null;
 };
 
-/** The chains of the app by their short id, as the top bar's selector sends them (`?chain=base,solana`). */
-const CHAIN_IDS: Record<string, string> = {
-  solana: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
-  ethereum: 'eip155:1',
-  base: 'eip155:8453',
-  robinhood: 'eip155:4663',
-  bsc: 'eip155:56',
-  arc: 'eip155:5042',
-  hyperevm: 'eip155:999',
-};
-
 /**
  * The positions on the chains asked for, or every position when none is asked for; null for a chain the mock does
  * not know, which is a bad request rather than an empty answer.
@@ -180,9 +170,8 @@ const CHAIN_IDS: Record<string, string> = {
 const onChains = (positions: readonly LedgerPosition[], params: URLSearchParams) => {
   const asked = params.get('chain')?.split(',').filter(Boolean) ?? [];
   if (asked.length === 0) return positions;
-  const caips = asked.map((id) => CHAIN_IDS[id]);
-  if (caips.some((caip) => caip === undefined)) return null;
-  return positions.filter((position) => caips.includes(position.pool.identity.chain));
+  if (!asked.every((slug) => (CHAIN_SLUGS as readonly string[]).includes(slug))) return null;
+  return positions.filter((position) => asked.includes(position.pool.identity.chain));
 };
 
 export const portfolioSummary = (

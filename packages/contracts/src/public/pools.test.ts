@@ -4,6 +4,7 @@ import {
   POOL_ACTIONS,
   poolAnalyticsSchema,
   poolDetailSchema,
+  poolPathSchema,
   poolStatsSchema,
   STATS_WINDOWS,
   tokenSecuritySchema,
@@ -13,7 +14,7 @@ import { poolFacetsQuerySchema, poolListQuerySchema, poolSummarySchema } from '.
 const exact = (value: string) => ({ status: 'exact', value, observedAt: 1 });
 const unavailable = { status: 'unavailable', reason: 'no checked supply review' };
 const token = (symbol: string, decimals: number) => ({
-  chain: 'eip155:8453',
+  chain: 'base',
   address: `0x${symbol === 'WETH' ? '4' : '8'}${'2'.repeat(39)}`,
   symbol,
   name: symbol,
@@ -23,7 +24,7 @@ const token = (symbol: string, decimals: number) => ({
 
 const row = (exclusions: string | null, marketCap: object) => ({
   identity: {
-    chain: 'eip155:8453',
+    chain: 'base',
     protocol: 'uniswap',
     variant: 'v3',
     deployment: 'base',
@@ -285,5 +286,25 @@ describe('pool detail figures', () => {
       expect(poolAnalyticsSchema.safeParse({ ...result, [field]: series }).success).toBe(true);
       expect(poolAnalyticsSchema.safeParse({ ...result, [field]: [...series, series[0]] }).success).toBe(false);
     }
+  });
+});
+
+describe('poolPathSchema', () => {
+  const rest = ['uniswap', 'v3', 'main', '0x4c36388be6f416a29c8d8eee81c771ce6be14b18'];
+
+  it('names the chain by its slug and hands the identity on under it', () => {
+    const parsed = poolPathSchema.parse(['robinhood', ...rest]);
+    expect(parsed.chain).toBe('robinhood');
+    expect(parsed.poolKey).toEqual({ kind: 'address', value: rest[3] });
+  });
+
+  it('takes a Solana account on solana only', () => {
+    const account = '58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2';
+    expect(poolPathSchema.parse(['solana', 'raydium', 'clmm', 'main', account]).poolKey.kind).toBe('account');
+    expect(poolPathSchema.safeParse(['base', 'raydium', 'clmm', 'main', account]).success).toBe(false);
+  });
+
+  it.each(['eip155:4663', 'ROBINHOOD', 'unknown', ''])('refuses the chain %j', (chain) => {
+    expect(poolPathSchema.safeParse([chain, ...rest]).success).toBe(false);
   });
 });

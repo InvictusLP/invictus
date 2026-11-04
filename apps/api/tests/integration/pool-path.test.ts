@@ -15,8 +15,8 @@ let reader: pg.Pool;
 let redis: Redis;
 let app: FastifyInstance;
 
-const old = `/v1/pools/eip155:8453/uniswap/v3/base/0x${'00'.repeat(19)}01`;
-const young = `/v1/pools/eip155:8453/uniswap/v3/base/0x${'00'.repeat(19)}02`;
+const old = `/v1/pools/base/uniswap/v3/base/0x${'00'.repeat(19)}01`;
+const young = `/v1/pools/base/uniswap/v3/base/0x${'00'.repeat(19)}02`;
 
 beforeAll(async () => {
   database = await createTestDatabase(inject('databaseUrl'));
@@ -82,10 +82,10 @@ describe.each([
   });
 
   it.each([
-    ['an unknown pool', `/v1/pools/eip155:8453/uniswap/v3/base/0x${'00'.repeat(19)}09`],
-    ['an unknown deployment', `/v1/pools/eip155:8453/uniswap/v3/nowhere/0x${'00'.repeat(19)}01`],
-    ['a key that is not an address', '/v1/pools/eip155:8453/uniswap/v3/base/not-a-key'],
-    ['a Solana key on an EVM chain', '/v1/pools/eip155:8453/uniswap/v3/base/11111111111111111111111111111111'],
+    ['an unknown pool', `/v1/pools/base/uniswap/v3/base/0x${'00'.repeat(19)}09`],
+    ['an unknown deployment', `/v1/pools/base/uniswap/v3/nowhere/0x${'00'.repeat(19)}01`],
+    ['a key that is not an address', '/v1/pools/base/uniswap/v3/base/not-a-key'],
+    ['a Solana key on an EVM chain', '/v1/pools/base/uniswap/v3/base/11111111111111111111111111111111'],
   ])('is a 404 for %s', async (_, url) => {
     expect((await app.inject(`${url}/${leaf}`)).statusCode).toBe(404);
   });
