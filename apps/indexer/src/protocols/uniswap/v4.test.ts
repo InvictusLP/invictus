@@ -19,6 +19,7 @@ function event(key: string, args: Record<string, unknown>, order: number): Index
     logIndex: order,
     blockHash: 'hash',
     txHash: 'transaction',
+    txIndex: 0,
     revision: BigInt(order),
     timeMs: 1000,
   };
@@ -51,7 +52,10 @@ describe('uniswap v4 fees', () => {
       initial,
     );
     expect(initial.output().registered[0]?.info.feePpb).toBe(expected);
-    const batch = createBatchContext(chain, initial.output().touched);
+    const batch = createBatchContext(
+      chain,
+      new Map([...initial.output().touched].map(([key, touched]) => [key, touched.draft])),
+    );
     const swap = (fee: number, order: number) =>
       event(
         'PoolManager:Swap',
@@ -68,7 +72,7 @@ describe('uniswap v4 fees', () => {
       );
     dispatch([swap(500, 1), swap(0, 2), swap(1000, 3)], route, batch);
 
-    expect(batch.output().touched.get(pool)?.feePpb).toBe(expected);
+    expect(batch.output().touched.get(pool)?.draft.feePpb).toBe(expected);
     expect(batch.output().swaps.map((entry) => entry.feePpb)).toEqual([500_000n, 0n, 1_000_000n]);
   });
 });
