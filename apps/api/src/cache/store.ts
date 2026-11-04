@@ -45,7 +45,7 @@ export function createResponseCache(limits: () => CacheLimits): ResponseCache {
   const evict = (): void => {
     const { maxBytes } = limits();
     for (const [key, entry] of entries) {
-      if (total <= maxBytes || entries.size === 1) return;
+      if (total <= maxBytes) return;
       entries.delete(key);
       entry.live = false;
       total -= entry.bytes;

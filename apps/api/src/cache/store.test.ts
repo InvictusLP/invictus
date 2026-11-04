@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { createResponseCache } from './store.ts';
 
@@ -22,10 +23,45 @@ describe('response cache', () => {
     expect(built).toEqual(['a', 'b', 'c', 'b']);
   });
 
-  it('keeps an oversized entry rather than looping, and a failed build is retried', async () => {
+  it('returns an oversized entry without retaining it', async () => {
     const cache = createResponseCache(() => ({ ...limits, maxBytes: 10 }));
-    await cache.body('big', undefined, async () => Buffer.alloc(100));
+    let builds = 0;
+    const build = async () => {
+      builds++;
+      return Buffer.alloc(100, 1);
+    };
+    await expect(cache.body('big', undefined, build)).resolves.toEqual({
+      bytes: Buffer.alloc(100, 1),
+      encoding: undefined,
+    });
+    expect(cache.size()).toBe(0);
+    await cache.body('big', undefined, build);
+    expect(builds).toBe(2);
+    expect(cache.size()).toBe(0);
+    const compressed = await cache.body('big', 'gzip', build);
+    expect(gunzipSync(compressed.bytes)).toEqual(Buffer.alloc(100, 1));
+    expect(cache.size()).toBe(0);
+  });
+
+  it('evicts an entry when its compressed bytes put it over the bound', async () => {
+    const cache = createResponseCache(() => ({ ...limits, maxBytes: 100 }));
+    let builds = 0;
+    const build = async () => {
+      builds++;
+      return Buffer.alloc(100, 1);
+    };
+    await cache.body('key', undefined, build);
     expect(cache.size()).toBe(100);
+    const body = await cache.body('key', 'gzip', build);
+    expect(body.encoding).toBe('gzip');
+    expect(gunzipSync(body.bytes)).toEqual(Buffer.alloc(100, 1));
+    expect(cache.size()).toBe(0);
+    await cache.body('key', undefined, build);
+    expect(builds).toBe(2);
+  });
+
+  it('retries a failed build', async () => {
+    const cache = createResponseCache(() => ({ ...limits, maxBytes: 10 }));
     let tries = 0;
     const build = async () => {
       if (++tries === 1) throw new Error('boom');
