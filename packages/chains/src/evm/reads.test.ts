@@ -26,7 +26,8 @@ const query = { fromBlock: 10, toBlock: 20, topics: [TOPIC] };
 
 function ringWith(...headers: Array<[number, string]>) {
   const ring = createHeaderRing();
-  for (const [number, hash] of headers) ring.add({ number, hash, logsBloom: `0x${'0'.repeat(512)}`, timestamp: 1 });
+  for (const [number, hash] of headers)
+    ring.add({ number, hash, parentHash: h('0'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: 1 });
   return ring;
 }
 
@@ -94,7 +95,7 @@ describe('getLogs and readHead', () => {
   it('reads the header of a block and refuses one for another block', async () => {
     const ring = createHeaderRing();
     const header = (number: string) =>
-      result({ number, hash: h('4'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x5' });
+      result({ number, hash: h('4'), parentHash: h('0'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x5' });
     const ok = setup(() => header('0x2a'));
     expect(await readHeaderAt(ok.transport, 'live', 42, ring)).toMatchObject({ number: 42, timestamp: 5 });
     expect(ok.calls[0]?.params).toEqual(['0x2a', false]);
@@ -104,9 +105,18 @@ describe('getLogs and readHead', () => {
     });
   });
 
+  it('refuses a header that names no parent', async () => {
+    const { transport } = setup(() =>
+      result({ number: '0x2a', hash: h('4'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x5' }),
+    );
+    await expect(readHeaderAt(transport, 'live', 42, createHeaderRing())).rejects.toMatchObject({
+      kind: 'unavailable',
+    });
+  });
+
   it('reads the safe block by its tag', async () => {
     const { transport, calls } = setup(() =>
-      result({ number: '0x10', hash: h('4'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x5' }),
+      result({ number: '0x10', hash: h('4'), parentHash: h('0'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x5' }),
     );
     expect((await readSafe(transport, 'live', createHeaderRing())).number).toBe(16);
     expect(calls[0]?.params).toEqual(['safe', false]);
@@ -121,7 +131,7 @@ describe('getLogs and readHead', () => {
 
   it.each(['', '42', '0x', '0x01', null])('refuses a header whose number is %j', async (number) => {
     const { transport } = setup(() =>
-      result({ number, hash: h('4'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x1' }),
+      result({ number, hash: h('4'), parentHash: h('0'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x1' }),
     );
     await expect(readHead(transport, 'live', createHeaderRing())).rejects.toMatchObject({ kind: 'unavailable' });
   });
@@ -129,7 +139,7 @@ describe('getLogs and readHead', () => {
   it('keeps the head header in the ring', async () => {
     const ring = createHeaderRing();
     const { transport } = setup(() =>
-      result({ number: '0x2a', hash: h('4'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x1' }),
+      result({ number: '0x2a', hash: h('4'), parentHash: h('0'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x1' }),
     );
     expect((await readHead(transport, 'live', ring)).number).toBe(42);
     expect(ring.head()).toBe(42);
@@ -137,7 +147,8 @@ describe('getLogs and readHead', () => {
 
   it('evicts by insertion order: a head read ahead leaves before the range read after it', () => {
     const ring = createHeaderRing(3);
-    for (const n of [1000, 1, 2, 3]) ring.add({ number: n, hash: h('1'), logsBloom: '0x', timestamp: 1 });
+    for (const n of [1000, 1, 2, 3])
+      ring.add({ number: n, hash: h('1'), parentHash: h('0'), logsBloom: '0x', timestamp: 1 });
     expect([1, 2, 3].map((n) => ring.get(n)?.number)).toEqual([1, 2, 3]);
     expect(ring.get(1000)).toBeUndefined();
     expect(ring.head()).toBe(1000);
@@ -145,7 +156,7 @@ describe('getLogs and readHead', () => {
 
   it('evicts the oldest header past the ring size', () => {
     const ring = createHeaderRing(2);
-    for (const n of [1, 2, 3]) ring.add({ number: n, hash: h('1'), logsBloom: '0x', timestamp: 1 });
+    for (const n of [1, 2, 3]) ring.add({ number: n, hash: h('1'), parentHash: h('0'), logsBloom: '0x', timestamp: 1 });
     expect([ring.get(1), ring.get(3)].map(Boolean)).toEqual([false, true]);
   });
 });

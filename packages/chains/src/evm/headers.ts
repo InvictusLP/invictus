@@ -2,6 +2,8 @@
 export type Header = {
   readonly number: number;
   readonly hash: string;
+  /** The hash of the block before it: what links a range to the checkpoint and tells a reorg. */
+  readonly parentHash: string;
   readonly logsBloom: string;
   readonly timestamp: number;
 };

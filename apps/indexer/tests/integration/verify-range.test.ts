@@ -59,6 +59,7 @@ describe('scripts/verify-range.ts against a node that answers over HTTP', () => 
             ? {
                 number: hex(block(params[0])),
                 hash: hex(block(params[0]), 64),
+                parentHash: hex(block(params[0]) - 1, 64),
                 logsBloom: `0x${'0'.repeat(512)}`,
                 timestamp: '0x1',
               }
