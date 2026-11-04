@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
-const decimal = z.string().regex(/^[0-9]+(?:\.[0-9]+)?$/);
+/** A fraction as decimal text that `parseRatio` reads and that is above zero: a zero threshold is always met. */
+const fraction = z
+  .string()
+  .max(64)
+  .regex(/^[0-9]+(?:\.[0-9]+)?$/)
+  .refine((text) => /[1-9]/.test(text), { message: 'a threshold is above zero' });
 
 /** The `system.settings` value `indexer.activity`; every field has a default below. */
 export const activitySettingsSchema = z
@@ -12,9 +17,9 @@ export const activitySettingsSchema = z
     busyPerMin: z.number().positive().max(10_000),
     activePerMin: z.number().positive().max(10_000),
     /** The fraction of price, as decimal text, that one swap moves to make a pool busy. */
-    priceMove: decimal,
+    priceMove: fraction,
     /** The fraction of active liquidity, as decimal text, that one swap moves to make a pool busy. */
-    liquidityMove: decimal,
+    liquidityMove: fraction,
     /** Trending: the fast rate is at least this many times the slow one. */
     trendingFactor: z.number().min(1).max(100),
     /** How long such a move keeps the pool busy. */
