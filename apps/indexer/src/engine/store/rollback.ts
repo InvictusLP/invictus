@@ -1,0 +1,86 @@
+import type { CandleInterval } from '@invictus/contracts';
+import { bucketStart } from '@invictus/data';
+import {
+  type CandleKey,
+  type DB,
+  deleteCandles,
+  deleteSwapsAbove,
+  latestSwaps,
+  moveCheckpoint,
+  type PoolRewind,
+  rewindPoolStates,
+  upsertCandles,
+} from '@invictus/db';
+import type { Kysely } from 'kysely';
+import { candleRows } from '../candles/ingest.ts';
+import { revisionOf } from '../indexing/revision.ts';
+import type { PoolDirectory } from './flush.ts';
+
+/** The resolutions the indexer stores; a deleted swap touches the bucket of each that holds it. */
+const RESOLUTIONS = ['1m', '5m', '15m', '30m', '1h', '1d'] as const satisfies readonly CandleInterval[];
+
+export type RollbackInput = Readonly<{
+  db: Kysely<DB>;
+  chainNo: number;
+  /** The checkpoint revision the writer holds; another writer that moved it makes the rollback fail. */
+  expect: bigint;
+  /** The fork point: the highest committed block that is still canonical. */
+  to: Readonly<{ block: bigint; hash: Buffer }>;
+  directory: PoolDirectory;
+}>;
+
+/**
+ * Undoes every block above the fork point in one transaction: the checkpoint moves back by compare-and-swap, the swaps
+ * above it go, the candles they fed are refolded from the swaps that remain, and each affected pool takes the state of
+ * its latest remaining swap. A pool left with no swap has no price, tick or liquidity until its next swap: unknown, not
+ * the last orphaned value. Returns the pools it changed, for the caller to publish again.
+ */
+export async function rollback(input: RollbackInput): Promise<readonly string[]> {
+  const { db, chainNo, expect, to, directory } = input;
+  const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
+  return db.transaction().execute(async (trx) => {
+    await moveCheckpoint(trx, { chainNo, dataset: 'swaps' }, { expect, block: to.block, hash: to.hash });
+    const deleted = await deleteSwapsAbove(trx, chainNo, to.block);
+    const unknown = new Set(deleted.map((swap) => String(swap.pool_id)).filter((pool) => !byId.has(pool)));
+    if (unknown.size > 0) throw new Error(`pools without a row: ${[...unknown].join(', ')}`);
+    const pools = [...new Set(deleted.map((swap) => String(swap.pool_id)))];
+
+    const stale = new Map<string, CandleKey>();
+    for (const swap of deleted)
+      for (const resolution of RESOLUTIONS) {
+        const bucket = bucketStart(Math.floor(swap.block_time.getTime() / 1000), resolution);
+        stale.set(`${swap.pool_id}/${resolution}/${bucket}`, {
+          pool_id: String(swap.pool_id),
+          resolution,
+          bucket: new Date(bucket * 1000),
+        });
+      }
+    await deleteCandles(trx, [...stale.values()]);
+    await upsertCandles(trx, await candleRows(deleted, trx, (pool) => byId.get(pool)));
+
+    const latest = new Map((await latestSwaps(trx, pools)).map((swap) => [String(swap.pool_id), swap]));
+    const rewinds: PoolRewind[] = pools.map((pool) => {
+      const swap = latest.get(pool);
+      return swap === undefined
+        ? {
+            pool_id: pool,
+            block_number: to.block.toString(),
+            sqrt_price: null,
+            tick: null,
+            liquidity: null,
+            revision: revisionOf(Number(to.block), 0).toString(),
+          }
+        : {
+            pool_id: pool,
+            block_number: String(swap.block_number),
+            block_time: swap.block_time,
+            sqrt_price: swap.sqrt_price,
+            tick: swap.tick,
+            liquidity: swap.liquidity,
+            revision: revisionOf(Number(swap.block_number), swap.event_index).toString(),
+          };
+    });
+    await rewindPoolStates(trx, rewinds);
+    return pools;
+  });
+}

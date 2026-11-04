@@ -144,8 +144,10 @@ export async function candleRows(
     from: '1m' | '1h',
     changed: ReadonlyMap<Key, Candle>,
   ): Promise<Map<Key, Candle>> {
+    // The buckets of every affected minute, also one whose minutes all emptied: its stored candle must be rebuilt from
+    // what is left, or dropped by the caller.
     const buckets = new Set(
-      [...changed.keys()].map((key) => {
+      [...affected].map((key) => {
         const [pool, time] = key.split('/') as [string, string];
         return keyOf(pool, bucketStart(Number(time), interval));
       }),

@@ -10,6 +10,14 @@ export { upsertPrices } from './queries/asset/prices.ts';
 export { upsertCandles } from './queries/market/candles.ts';
 export { upsertPoolStates } from './queries/market/pool-state.ts';
 export { type PoolTarget, readPoolTargets } from './queries/market/pool-targets.ts';
+export {
+  type CandleKey,
+  deleteCandles,
+  deleteSwapsAbove,
+  latestSwaps,
+  type PoolRewind,
+  rewindPoolStates,
+} from './queries/market/rollback.ts';
 export { insertSwaps, type SwapRow } from './queries/market/swaps.ts';
 export {
   CasError,
