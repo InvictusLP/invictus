@@ -105,9 +105,10 @@ export const poolStats = (pool: PoolDefinition, now: number, traits: PoolTraits)
       active === null
         ? { status: 'unavailable', reason: 'The liquidity of the pool is not measured.' }
         : ok(fixed(active, 2)),
-    traders24h: pool.identity.chain.startsWith('solana:')
-      ? { status: 'unavailable', reason: 'The swaps of this chain are read without their traders.' }
-      : ok({ low: Math.round(traders * 0.85), high: traders }),
+    traders24h:
+      pool.identity.chain === 'solana'
+        ? { status: 'unavailable', reason: 'The swaps of this chain are read without their traders.' }
+        : ok({ low: Math.round(traders * 0.85), high: traders }),
     asOf: now,
   };
 };

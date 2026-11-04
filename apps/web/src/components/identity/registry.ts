@@ -1,6 +1,8 @@
 // How a chain and a protocol are named and drawn. Display only: which chains and protocols exist, and what a pool
 // belongs to, comes from the API. A logo that is not in `public/` is null, and the caller draws the first letter.
 
+import { type ChainSlug, chainIdOf } from '@invictus/core';
+
 // The coin that pays gas on each chain (Alchemy and BitGo for Robinhood Chain, docs.arc.io and
 // Bitquery for Arc). `mark` when the chain is drawn with this coin's own picture (ETH on Ethereum), so the two are not
 // shown twice. `same` lists the token contracts that are the native balance itself, never a second one: Arc's USDC
@@ -10,42 +12,36 @@ const ETH = { symbol: 'ETH', name: 'Ether', logo: '/images/tokens/eth.webp' } as
 export const CHAINS = [
   {
     id: 'solana',
-    caip2: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
     name: 'Solana',
     logo: '/images/chains/solana.webp',
     gas: { symbol: 'SOL', name: 'Solana', logo: '/images/tokens/sol.webp', mark: true, same: [] },
   },
   {
     id: 'ethereum',
-    caip2: 'eip155:1',
     name: 'Ethereum',
     logo: '/images/chains/ethereum.webp',
     gas: { ...ETH, mark: true, same: [] },
   },
   {
     id: 'base',
-    caip2: 'eip155:8453',
     name: 'Base',
     logo: '/images/chains/base.webp',
     gas: { ...ETH, mark: false, same: [] },
   },
   {
     id: 'robinhood',
-    caip2: 'eip155:4663',
     name: 'Robinhood',
     logo: '/images/chains/robinhood.webp',
     gas: { ...ETH, mark: false, same: [] },
   },
   {
     id: 'bsc',
-    caip2: 'eip155:56',
     name: 'BSC',
     logo: '/images/chains/bsc.webp',
     gas: { symbol: 'BNB', name: 'BNB', logo: '/images/tokens/bnb.webp', mark: true, same: [] },
   },
   {
     id: 'arc',
-    caip2: 'eip155:5042',
     name: 'Arc',
     logo: '/images/chains/arc.webp',
     gas: {
@@ -58,12 +54,11 @@ export const CHAINS = [
   },
   {
     id: 'hyperevm',
-    caip2: 'eip155:999',
     name: 'HyperEVM',
     logo: '/images/chains/hyperliquid.webp',
     gas: { symbol: 'HYPE', name: 'Hyperliquid', logo: '/images/tokens/hype.webp', mark: true, same: [] },
   },
-] as const;
+] as const satisfies readonly ({ id: ChainSlug } & Record<string, unknown>)[];
 
 // Keyed by the protocol name of a pool identity.
 const PROTOCOLS: Record<string, { name: string; logo: string | null }> = {
@@ -76,7 +71,7 @@ const PROTOCOLS: Record<string, { name: string; logo: string | null }> = {
 };
 
 /** The chain with this CAIP-2 id, or undefined when this app has no name and logo for it. */
-export const chainOf = (caip2: string) => CHAINS.find((chain) => chain.caip2 === caip2);
+export const chainOf = (slug: string) => CHAINS.find((chain) => chain.id === slug);
 export const protocolOf = (protocol: string) => PROTOCOLS[protocol];
 
 // Launchpads whose logo is in `public/`, by the id the API sends. Another one is drawn as its first letter.
@@ -255,9 +250,11 @@ const UNISWAP_CHAINS: Record<string, string> = {
   arc: 'arc',
 };
 const PANCAKE_CHAINS: Record<string, string> = { bsc: 'bsc', ethereum: 'eth', base: 'base' };
-/** The EVM chain id of a chain, from its CAIP-2 id. */
-const evmChainId = (chainId: string | undefined) =>
-  CHAINS.find((chain) => chain.id === chainId)?.caip2.match(/^eip155:(\d+)$/)?.[1];
+/** The EVM chain id of a chain by its slug; undefined for Solana. */
+const evmChainId = (slug: string | undefined) => {
+  const chain = CHAINS.find((item) => item.id === slug);
+  return chain && chain.id !== 'solana' ? chainIdOf(chain.id).slice('eip155:'.length) : undefined;
+};
 const PROTOCOL_SITES: Record<string, (chainId: string | undefined, variant: string, key: string) => string> = {
   uniswap: (chainId, _variant, key) => {
     const chain = chainId ? UNISWAP_CHAINS[chainId] : undefined;

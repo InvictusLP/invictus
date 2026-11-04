@@ -1,4 +1,5 @@
 import { type Ctx, handler, type Output } from '../../http/bind.ts';
+import { wireChain } from '../../reads/chain.ts';
 import { priceFigure } from '../../reads/figure.ts';
 
 type StatusAnswer = Output<'getNetworkStatus'>;
@@ -60,7 +61,7 @@ export function networkStatus(
         ? []
         : [
             {
-              chain: row.caip2,
+              chain: wireChain(row.caip2),
               native: {
                 symbol: row.symbol,
                 priceUsd: priceFigure(

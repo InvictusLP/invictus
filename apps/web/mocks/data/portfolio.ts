@@ -60,7 +60,7 @@ export const generateLedger = (seed: number, market: readonly PoolDefinition[], 
   ): LedgerPosition => {
     const pool = chosen?.pool ?? random.pick(pools);
     const capital = BigInt(random.int(300, 9000)) * 100n;
-    const expensive = pool.identity.chain === 'eip155:1';
+    const expensive = pool.identity.chain === 'ethereum';
     // About one position in four goes wrong, so the account has red days among its green ones.
     const sour = random.chance(0.24);
     const days = Array.from({ length: (closed ?? today) - opened + 1 }, (): LedgerDay => {
@@ -135,11 +135,11 @@ export const WALLETS = [
     family: 'evm',
     address: '0x7a4e19c3b5d2f8a6e0c4b7d9f1a3e5c7b9d13f2c',
     holdings: [
-      { symbol: 'ETH', name: 'Ether', chain: 'eip155:8453', address: null, micro: 1_840_000n, cents: 412_655n },
+      { symbol: 'ETH', name: 'Ether', chain: 'base', address: null, micro: 1_840_000n, cents: 412_655n },
       {
         symbol: 'USDC',
         name: 'USD Coin',
-        chain: 'eip155:8453',
+        chain: 'base',
         address: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
         micro: 6_420_500_000n,
         cents: 100n,
@@ -148,7 +148,7 @@ export const WALLETS = [
       {
         symbol: 'WETH',
         name: 'Wrapped Ether',
-        chain: 'eip155:8453',
+        chain: 'base',
         address: '0x4200000000000000000000000000000000000006',
         micro: 900_000n,
         cents: 412_655n,
@@ -158,18 +158,18 @@ export const WALLETS = [
       {
         symbol: 'USDbC',
         name: 'USD Base Coin (bridged)',
-        chain: 'eip155:8453',
+        chain: 'base',
         address: '0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca',
         micro: 310_000_000n,
         cents: 100n,
       },
-      { symbol: 'ETH', name: 'Ether', chain: 'eip155:4663', address: null, micro: 420_000n, cents: 412_655n },
-      { symbol: 'BNB', name: 'BNB', chain: 'eip155:56', address: null, micro: 3_100_000n, cents: 71_230n },
+      { symbol: 'ETH', name: 'Ether', chain: 'robinhood', address: null, micro: 420_000n, cents: 412_655n },
+      { symbol: 'BNB', name: 'BNB', chain: 'bsc', address: null, micro: 3_100_000n, cents: 71_230n },
       // Read from the balance on chain, not on the token list: a new token, kept because it has a price and is safe.
       {
         symbol: 'GLINT',
         name: 'Glint',
-        chain: 'eip155:8453',
+        chain: 'base',
         address: '0x5e2b7c9a1d3f4e6a8b0c2d4e6f8a0b1c3d5e7f9a',
         micro: 12_500_000_000n,
         cents: 42n,
@@ -179,7 +179,7 @@ export const WALLETS = [
       {
         symbol: 'SAFU',
         name: 'Safu Moon',
-        chain: 'eip155:8453',
+        chain: 'base',
         address: '0x9d1c3e5f7a9b0c2d4e6f8a1b3c5d7e9f0a2b4c6d',
         micro: 80_000_000_000n,
         cents: 300n,
@@ -190,7 +190,7 @@ export const WALLETS = [
       {
         symbol: 'CLAIM',
         name: 'Visit claim-rewards.xyz',
-        chain: 'eip155:8453',
+        chain: 'base',
         address: '0x1f3a5c7e9b0d2f4a6c8e0b1d3f5a7c9e2b4d6f8a',
         micro: 1_000_000_000_000n,
         cents: 0n,
@@ -208,7 +208,7 @@ export const WALLETS = [
       {
         symbol: 'SOL',
         name: 'Solana',
-        chain: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+        chain: 'solana',
         address: null,
         micro: 24_650_000n,
         cents: 18_420n,
@@ -216,7 +216,7 @@ export const WALLETS = [
       {
         symbol: 'USDC',
         name: 'USD Coin',
-        chain: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+        chain: 'solana',
         address: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
         micro: 1_250_000_000n,
         cents: 100n,
@@ -232,8 +232,8 @@ export const WALLETS = [
     family: 'evm',
     address: '0x3c1d8e5f7a9b2c4d6e8f0a1b3c5d7e9f1a2b4c6d',
     holdings: [
-      { symbol: 'ETH', name: 'Ether', chain: 'eip155:1', address: null, micro: 650_000n, cents: 412_655n },
-      { symbol: 'HYPE', name: 'Hyperliquid', chain: 'eip155:999', address: null, micro: 310_000_000n, cents: 4_871n },
+      { symbol: 'ETH', name: 'Ether', chain: 'ethereum', address: null, micro: 650_000n, cents: 412_655n },
+      { symbol: 'HYPE', name: 'Hyperliquid', chain: 'hyperevm', address: null, micro: 310_000_000n, cents: 4_871n },
     ],
   },
 ] as const;

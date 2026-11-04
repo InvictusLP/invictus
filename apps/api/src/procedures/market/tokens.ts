@@ -1,4 +1,5 @@
 import type { TokenList } from '@invictus/contracts';
+import { chainIdOf } from '@invictus/core';
 import { searchText } from '@invictus/data';
 import { type Ctx, handler } from '../../http/bind.ts';
 import { addressText, fromBase58 } from '../../reads/address.ts';
@@ -39,14 +40,14 @@ const LOGO = /^[0-9a-f]{64}$/;
 const containing = (text: string): string => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
 /** The registry's tokens with their tier and price. */
-function tokenList(chain: string, rows: readonly TokenRow[], fresh: Freshness): TokenList {
+function tokenList(chain: TokenList['chain'], rows: readonly TokenRow[], fresh: Freshness): TokenList {
   const tokens = rows.flatMap((row) => {
     // The query already leaves out a token without these, before the limit; this narrows their types.
     if (!row.symbol || !row.name || row.decimals === null) return [];
     return [
       {
         chain,
-        address: row.address ? addressText(chain, row.address) : null,
+        address: row.address ? addressText(row.caip2, row.address) : null,
         symbol: row.symbol,
         name: row.name,
         logo: row.logo_url && LOGO.test(row.logo_url) ? row.logo_url : null,
@@ -67,12 +68,13 @@ export const listTokens = handler(
   async ({ services, settings, clock }: Ctx, { query }) => {
     const text = searchText(query.q.trim());
     const hex = text.toLowerCase().replace(/^0x/, '');
+    const chain = chainIdOf(query.chain);
     const { rows } = await services.pool.query<TokenRow>(REGISTRY, [
-      query.chain,
+      chain,
       text === '' ? null : containing(text),
       /^[0-9a-f]+$/.test(hex) ? `${hex}%` : null,
       query.limit,
-      query.chain.startsWith('solana:') ? (fromBase58(text) ?? null) : null,
+      chain.startsWith('solana:') ? (fromBase58(text) ?? null) : null,
     ]);
     const now = Math.floor(clock.now() / 1000);
     return tokenList(query.chain, rows, { now, staleAfter: settings()['api.market'].staleAfterSeconds });

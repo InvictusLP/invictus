@@ -7,7 +7,7 @@ const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 /** Whether a text is an address of a token on the chain's family: what the picker looks up when the list has none. */
 export const isTokenAddress = (chain: string, text: string) =>
-  (chain.startsWith('solana:') ? SOLANA_ADDRESS : EVM_ADDRESS).test(text);
+  (chain === 'solana' ? SOLANA_ADDRESS : EVM_ADDRESS).test(text);
 
 /**
  * One token by its address (`GET /v1/tokens/{chain}/{address}`): whether it is on the verified list, its security

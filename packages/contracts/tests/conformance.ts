@@ -28,7 +28,7 @@ export type ConformanceCase = {
 
 /** A query a read needs to be answered at all; the rest take their defaults. */
 const QUERY: Partial<Record<OperationId, string>> = {
-  listTokens: 'chain=eip155:1',
+  listTokens: 'chain=ethereum',
   checkHandle: 'kind=username&value=satoshi',
   estimatePoolRange: 'low=0.5&high=2',
   listPoolCandles: 'interval=1h',

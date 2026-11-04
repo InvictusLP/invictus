@@ -3,13 +3,14 @@
 // volume and fees. Every amount leaves here as an exact decimal string, and a derived figure (fees, APR, market cap,
 // the change of a price) is computed from the figures it depends on, so a row never shows two numbers that disagree.
 import type { PoolSummary, PoolTimeframe } from '@invictus/contracts';
+import type { ChainSlug } from '@invictus/core';
 import { createRandom, type Random } from './random.ts';
 
-type Market = { chain: string; quotes: readonly string[]; protocols: readonly (readonly [string, string])[] };
+type Market = { chain: ChainSlug; quotes: readonly string[]; protocols: readonly (readonly [string, string])[] };
 
 const CHAINS: readonly Market[] = [
   {
-    chain: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+    chain: 'solana',
     quotes: ['USDC', 'SOL'],
     protocols: [
       ['meteora', 'dlmm'],
@@ -19,7 +20,7 @@ const CHAINS: readonly Market[] = [
     ],
   },
   {
-    chain: 'eip155:1',
+    chain: 'ethereum',
     quotes: ['USDC', 'WETH', 'USDT'],
     protocols: [
       ['uniswap', 'v2'],
@@ -29,7 +30,7 @@ const CHAINS: readonly Market[] = [
     ],
   },
   {
-    chain: 'eip155:8453',
+    chain: 'base',
     quotes: ['USDC', 'WETH'],
     protocols: [
       ['uniswap', 'v3'],
@@ -40,7 +41,7 @@ const CHAINS: readonly Market[] = [
     ],
   },
   {
-    chain: 'eip155:4663',
+    chain: 'robinhood',
     quotes: ['USDG', 'WETH'],
     protocols: [
       ['uniswap', 'v3'],
@@ -48,7 +49,7 @@ const CHAINS: readonly Market[] = [
     ],
   },
   {
-    chain: 'eip155:56',
+    chain: 'bsc',
     quotes: ['USDT', 'WBNB'],
     protocols: [
       ['pancake', 'v3'],
@@ -57,9 +58,9 @@ const CHAINS: readonly Market[] = [
       ['uniswap', 'v3'],
     ],
   },
-  { chain: 'eip155:5042', quotes: ['USDC'], protocols: [['uniswap', 'v4']] },
+  { chain: 'arc', quotes: ['USDC'], protocols: [['uniswap', 'v4']] },
   {
-    chain: 'eip155:999',
+    chain: 'hyperevm',
     quotes: ['USDT', 'WHYPE'],
     // The second draw is kept for the market's sake only: see `NOT_ON_CHAIN`.
     protocols: [
@@ -81,7 +82,7 @@ const UNSTEPPED = new Set(['v2', 'cpmm', 'damm-v2']);
  * protocol's V3 instead, and the bin step it would have drawn is drawn all the same, so every other pool of the market
  * keeps the figures it had.
  */
-const NOT_ON_CHAIN: Record<string, string> = { 'eip155:999/ramses/dlmm': 'v3' };
+const NOT_ON_CHAIN: Record<string, string> = { 'hyperevm/ramses/dlmm': 'v3' };
 const BIN_STEPS = [1, 5, 10, 25, 50, 100] as const;
 
 // A fee in hundredths of a basis point, its usual tick spacing, and the most a pool of that fee turns over in a day,
@@ -151,8 +152,8 @@ const token = (random: Random) => {
 
 /** The decimals of a token's base units, as its chain usually has them. */
 const decimalsOf = (chain: string, symbol: string) => {
-  if (chain.startsWith('solana:')) return symbol === 'USDC' || symbol === 'USDT' ? 6 : 9;
-  if (symbol === 'USDC' || symbol === 'USDT' || symbol === 'USDG') return chain === 'eip155:56' ? 18 : 6;
+  if (chain === 'solana') return symbol === 'USDC' || symbol === 'USDT' ? 6 : 9;
+  if (symbol === 'USDC' || symbol === 'USDT' || symbol === 'USDG') return chain === 'bsc' ? 18 : 6;
   return 18;
 };
 
@@ -189,14 +190,15 @@ export const generatePools = (seed: number, now: number, count = 640): PoolDefin
     const variant = instead ?? drawn;
     const quoteSymbol = random.pick(market.quotes);
     const base = token(random);
-    const poolKey = market.chain.startsWith('solana:')
-      ? { kind: 'account' as const, value: text(random, BASE58, 44) }
-      : ID_KEYED.has(variant)
-        ? { kind: 'id' as const, value: `0x${text(random, HEX, 64)}` }
-        : { kind: 'address' as const, value: `0x${text(random, HEX, 40)}` };
+    const poolKey =
+      market.chain === 'solana'
+        ? { kind: 'account' as const, value: text(random, BASE58, 44) }
+        : ID_KEYED.has(variant)
+          ? { kind: 'id' as const, value: `0x${text(random, HEX, 64)}` }
+          : { kind: 'address' as const, value: `0x${text(random, HEX, 40)}` };
     // A token's address is drawn from its own sequence, so adding it did not move the other figures of the market.
     const address = (addressSeed: number) =>
-      market.chain.startsWith('solana:')
+      market.chain === 'solana'
         ? text(createRandom(addressSeed), BASE58, 44)
         : `0x${text(createRandom(addressSeed), HEX, 40)}`;
     const tier = random.pick(FEE_TIERS);
@@ -392,7 +394,7 @@ export const snapshot = (pool: PoolDefinition, now: number, timeframe: PoolTimef
     trend: existedBefore ? ok(points.map((point) => decimal(point, 6))) : young,
     sources: {
       supply: {
-        method: pool.identity.chain.startsWith('solana:') ? 'spl-mint-supply' : 'erc20-total-supply',
+        method: pool.identity.chain === 'solana' ? 'spl-mint-supply' : 'erc20-total-supply',
         exclusions: pool.supplyReview,
       },
       figures: {},

@@ -20,18 +20,18 @@ const OWN_FEE: Record<SwapSource, string> = {
 
 /** The sources asked on a chain, the usual winner first. */
 const sourcesOf = (chain: string): readonly SwapSource[] =>
-  chain.startsWith('solana:')
+  chain === 'solana'
     ? ['jupiter', 'lifi', 'relay']
-    : chain === 'eip155:999'
+    : chain === 'hyperevm'
       ? ['kyberswap', '0x', 'lifi', 'relay']
       : ['kyberswap', 'uniswap', '0x', 'velora', 'lifi', 'relay'];
 
 /** The pool a hop through the chain's coin or stable coin goes through, when it is not the pool itself. */
 const MAIN_POOL: Record<string, { protocol: string; variant: string }> = {
-  'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp': { protocol: 'raydium', variant: 'clmm' },
-  'eip155:56': { protocol: 'pancake', variant: 'v3' },
-  'eip155:999': { protocol: 'ramses', variant: 'v3' },
-  'eip155:8453': { protocol: 'aerodrome', variant: 'slipstream' },
+  solana: { protocol: 'raydium', variant: 'clmm' },
+  bsc: { protocol: 'pancake', variant: 'v3' },
+  hyperevm: { protocol: 'ramses', variant: 'v3' },
+  base: { protocol: 'aerodrome', variant: 'slipstream' },
 };
 
 /** A number from 0 to 1 that depends only on the text. */

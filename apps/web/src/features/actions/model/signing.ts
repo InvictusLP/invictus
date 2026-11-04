@@ -2,7 +2,7 @@
 // the review the user confirmed, step for step, from the operation's own wallet, inside its time. The server decodes
 // and simulates; this refuses a plan that does not match what was shown, so nothing else is ever signed. Pure.
 import type { Operation, OperationReview, SigningPlan, ToSign } from '@invictus/contracts';
-import { compareRatios, parseRatio } from '@invictus/core';
+import { chainIdOf, compareRatios, parseRatio } from '@invictus/core';
 import {
   getCompiledTransactionMessageDecoder,
   getCompiledTransactionMessageEncoder,
@@ -42,7 +42,7 @@ const itemProblem = (item: ToSign, review: OperationReview, from: string, now: n
   const targets = shown.decoded.flatMap((call) => (call.to ? [call.to] : []));
   if (item.format === 'evm-tx' || item.format === 'evm-request') {
     const tx = item.format === 'evm-tx' ? item.evmTx : item.evmRequest;
-    if (`eip155:${tx.chainId}` !== item.chain) return `Step ${item.index + 1} is on another chain`;
+    if (chainIdOf(item.chain) !== `eip155:${tx.chainId}`) return `Step ${item.index + 1} is on another chain`;
     if (!targets.some((target) => same(target, tx.to)))
       return `Step ${item.index + 1} calls a contract the review did not show`;
     if (
@@ -56,7 +56,7 @@ const itemProblem = (item: ToSign, review: OperationReview, from: string, now: n
       return `Step ${item.index + 1} may pay more network fee than the review showed`;
   }
   if (item.format === 'solana-tx') {
-    if (!item.chain.startsWith('solana:')) return `Step ${item.index + 1} is on another chain`;
+    if (item.chain !== 'solana') return `Step ${item.index + 1} is on another chain`;
     try {
       const bytes = Uint8Array.from(atob(item.solanaTx.transaction), (char) => char.charCodeAt(0));
       const transaction = getTransactionDecoder().decode(bytes);

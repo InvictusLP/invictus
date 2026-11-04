@@ -17,15 +17,13 @@ export const useChainChoice = () => useRememberedQuery('chain', chainParser, ALL
 /** The chains a choice covers: every chain for no choice, as the selector shows "All chains". */
 const scopeOf = (chosen: readonly ChainId[]) => {
   const ids = chosen.length === 0 ? CHAINS.map((chain) => chain.id) : chosen;
-  const caips: ReadonlySet<string> = new Set(
-    CHAINS.filter((chain) => ids.includes(chain.id)).map((chain) => chain.caip2),
-  );
+  const slugs: ReadonlySet<string> = new Set(ids);
   return {
     /** No choice: every chain. */
     all: chosen.length === 0,
     ids,
-    /** The CAIP-2 ids of the chains, as a pool identity names its chain. */
-    caips,
+    /** The slugs of the chains, as a pool identity names its chain. */
+    slugs,
     /** Which families the chains belong to: a wallet of a family outside the choice has nothing to show. */
     families: { evm: ids.some((id) => id !== 'solana'), svm: ids.includes('solana') },
     /** The choice as the API takes it, or nothing for every chain. */

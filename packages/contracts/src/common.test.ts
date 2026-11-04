@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
   caip2,
+  chainSlug,
   decimal,
   measured,
   poolIdentitySchema,
@@ -17,7 +18,7 @@ import { problemSchema, walletBusyProblemSchema } from './errors.ts';
 import { referralCode, username } from './private/handles.ts';
 
 const usdc = {
-  chain: 'eip155:8453',
+  chain: 'base',
   address: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
   symbol: 'USDC',
   name: 'USD Coin',
@@ -98,7 +99,7 @@ describe('numbers on the wire', () => {
 describe('identities and problems', () => {
   it('refuses a pool that is not a valid identity', () => {
     const pool = {
-      chain: 'eip155:1',
+      chain: 'ethereum',
       protocol: 'uniswap',
       variant: 'v3',
       deployment: 'mainnet',
@@ -122,7 +123,7 @@ describe('identities and problems', () => {
       code: 'wallet_busy',
       operationId: 'op_12345678',
       wallet: 'evm:0xabc',
-      chain: 'eip155:1',
+      chain: 'ethereum',
     };
     expect(walletBusyProblemSchema.safeParse(problem).success).toBe(true);
     for (const status of [400, 404, 429, 500, 503, 599]) {
@@ -180,7 +181,18 @@ describe('identities and problems', () => {
 describe('examples', () => {
   // An example in the document is one an agent may copy: each must pass its own schema.
   it.each(
-    Object.entries({ caip2, decimal, publicId, referralCode, signedUnits, units, unixSeconds, username, walletRef }),
+    Object.entries({
+      caip2,
+      chainSlug,
+      decimal,
+      publicId,
+      referralCode,
+      signedUnits,
+      units,
+      unixSeconds,
+      username,
+      walletRef,
+    }),
   )('%s', (_, schema: z.ZodType) => {
     const examples = (schema.meta()?.examples ?? []) as unknown[];
     expect(examples.length).toBeGreaterThan(0);
