@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { z } from 'zod';
 
 export type Problem = z.infer<typeof problemSchema>;
-type Extra = Partial<Pick<Problem, 'detail' | 'retryAfterSeconds' | 'errors'>>;
+type Extra = Partial<Pick<Problem, 'detail' | 'retryAfterSeconds' | 'errors'>> & { webPath?: string };
 
 /** What a handler or a hook throws to refuse; the error handler turns it into a problem. */
 export class AppError extends Error {
@@ -23,7 +23,7 @@ export class AppError extends Error {
 /** Answers with an RFC 9457 problem. `instance` names the trace; nothing else of the request or the cause leaks. */
 export function sendProblem(
   reply: FastifyReply,
-  problem: Omit<Problem, 'type' | 'instance'> & { type?: string },
+  problem: Omit<Problem, 'type' | 'instance'> & { type?: string; webPath?: string },
 ): FastifyReply {
   if (problem.retryAfterSeconds !== undefined) reply.header('retry-after', String(problem.retryAfterSeconds));
   return reply

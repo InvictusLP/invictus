@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { loadEnv } from './env.ts';
 
-const base = { INVICTUS_ENV: 'local', DATABASE_URL: 'postgres://localhost/db', REDIS_URL: 'redis://localhost:6390' };
+const base = {
+  INVICTUS_ENV: 'local',
+  SERVICE_TOKEN: 'x'.repeat(32),
+  DATABASE_URL: 'postgres://localhost/db',
+  REDIS_URL: 'redis://localhost:6390',
+};
 
 describe('WEB_ORIGIN', () => {
   it('keeps only the origin of an http(s) URL', () => {

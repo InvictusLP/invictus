@@ -12,6 +12,10 @@ const apiEnv = {
   API_HOST: z.string().min(1).default('0.0.0.0'),
   /** The origin of the web app, the only origin that may write. */
   WEB_ORIGIN: z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin),
+  /** The Telegram app's bearer credential, accepted on the internal listener only. */
+  SERVICE_TOKEN: z.string().min(32),
+  /** Addresses of the edge proxy whose forwarded client address is trusted; absent trusts none. */
+  API_TRUST_PROXY: z.string().min(1).optional(),
   DATABASE_URL: z.url(),
   /** The cache Redis. */
   REDIS_URL: z.url(),
