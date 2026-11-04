@@ -52,7 +52,6 @@ export const v4Variant = defineVariant({
       pool.sqrtPrice = args.sqrtPriceX96;
       pool.tick = args.tick;
       pool.liquidity = args.liquidity;
-      pool.feePpb = feePpb(args.fee);
       context.events.swap({
         // The manager reports the swapper's balance change; a pool's point of view is the opposite.
         amount0: -args.amount0,
@@ -60,7 +59,7 @@ export const v4Variant = defineVariant({
         sqrtPrice: args.sqrtPriceX96,
         tick: args.tick,
         liquidity: args.liquidity,
-        feePpb: pool.feePpb,
+        feePpb: feePpb(args.fee),
         sender: args.sender.toLowerCase(),
       });
     },
