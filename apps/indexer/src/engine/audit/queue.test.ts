@@ -80,6 +80,17 @@ describe('createAuditQueue', () => {
     );
   });
 
+  it('puts a range back in the re-check in order, within the capacity', () => {
+    const queue = createAuditQueue(2);
+    queue.restore(range(50, 60));
+    queue.restore(range(10, 20));
+    expect(queue.takeRecheck(1000)).toEqual(range(10, 20));
+    queue.restore(range(1, 5));
+    queue.restore(range(70, 80));
+    expect(queue.recheckSize()).toBeLessThanOrEqual(2);
+    expect(queue.takeRecheck(1000)).toEqual(range(1, 60));
+  });
+
   it('rejects a capacity that is not a positive integer', () => {
     expect(() => createAuditQueue(0)).toThrow(RangeError);
   });
