@@ -18,6 +18,8 @@ const indexerEnv = {
   ...chainsEnv,
   /** The Postgres the indexer writes; the range check reads it. */
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
+  /** The cache Redis, where live pool fields are kept. */
+  CACHE_REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
   /** Comma-separated chain ids this process follows; absent means every configured chain. */
   INDEXER_CHAINS: z
     .string()

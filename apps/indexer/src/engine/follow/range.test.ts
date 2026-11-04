@@ -37,6 +37,7 @@ function fakeChain(fake: Fake): ChainReads {
     number,
     hash: hash(number),
     timestamp: 1000 + number,
+    parentHash: hash(number - 1),
     logsBloom: bloomOf(fake.logsAt.has(number) || fake.falseHits.has(number)),
   });
   const logsOf = (block: number): RawLog[] =>

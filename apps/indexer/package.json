@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "check-types": "tsc --noEmit -p .",
+    "start": "node src/main.ts",
+    "soak": "node --max-old-space-size=512 scripts/soak.ts",
     "verify-range": "node scripts/verify-range.ts",
     "test": "vitest run"
   },
@@ -18,6 +20,7 @@
     "@invictus/db": "workspace:*",
     "@invictus/observability": "workspace:*",
     "@invictus/protocols": "workspace:*",
+    "ioredis": "6.0.0",
     "kysely": "0.29.7",
     "pg": "8.23.1",
     "viem": "2.57.12",
@@ -30,7 +33,6 @@
     "@types/node": "26.6.5",
     "@types/pg": "8.23.1",
     "fast-check": "4.10.2",
-    "ioredis": "6.0.0",
     "vitest": "5.0.5"
   }
 }
