@@ -124,9 +124,9 @@ describe.each(['v3', 'v4'] as const)('Robinhood uniswap %s replay', (variant) =>
       const total = (field: 'amount0' | 'amount1') =>
         own.reduce((sum, swap) => sum + (swap[field] < 0n ? -swap[field] : swap[field]), 0n);
       const sums = windows.rollup.read(pool, '1d');
-      expect(sums.cur[0]! + sums.prev[0]!).toBe(BigInt(own.length));
-      expect(sums.cur[1]! + sums.prev[1]!).toBe(total('amount0'));
-      expect(sums.cur[2]! + sums.prev[2]!).toBe(total('amount1'));
+      expect((sums.cur[0] ?? 0n) + (sums.prev[0] ?? 0n)).toBe(BigInt(own.length));
+      expect((sums.cur[1] ?? 0n) + (sums.prev[1] ?? 0n)).toBe(total('amount0'));
+      expect((sums.cur[2] ?? 0n) + (sums.prev[2] ?? 0n)).toBe(total('amount1'));
     }
   });
 });
