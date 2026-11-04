@@ -10,7 +10,7 @@
   "workspaces": {
     // The engine's entry is what `main.ts` starts once a runner exists.
     "apps/indexer": {
-      "entry": ["src/main.ts", "src/engine/index.ts"]
+      "entry": ["src/main.ts", "src/engine/index.ts", "scripts/*.ts"]
     },
     "apps/web": {
       // esbuild bundles the mock worker from scripts/build-worker.mjs.
