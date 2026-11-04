@@ -100,6 +100,11 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
       # The database tests start Postgres through Testcontainers from the image of compose.yaml, an input of that task.
-      - name: Types, build and tests of the affected packages, or of all of them on main
+      - name: Types and build of the affected packages, or of all of them on main
         if: steps.changes.outputs.code == 'true'
-        run: pnpm exec turbo run check-types build test ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+        run: pnpm exec turbo run check-types build ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+      # Apart from the build and two packages at a time: timing tests (lease renewal, property tests) starved of CPU
+      # beside a Next build and several database containers.
+      - name: Tests of the affected packages, or of all of them on main
+        if: steps.changes.outputs.code == 'true'
+        run: pnpm exec turbo run test --concurrency=2 ${{ github.event_name == 'pull_request' && '--affected' || '' }}
