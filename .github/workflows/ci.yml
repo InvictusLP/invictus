@@ -73,6 +73,9 @@ jobs:
         run: pnpm run check:openapi
       - name: Compose renders for local and production
         if: steps.changes.outputs.compose == 'true'
+        env:
+          # Production requires the endpoint in its .env; any value renders.
+          GRAFANA_OTLP_ENDPOINT: http://127.0.0.1:9
         run: |
           docker compose config -q
           COMPOSE_FILE=compose.yaml:compose.production.yaml docker compose config -q
