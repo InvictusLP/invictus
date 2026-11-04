@@ -207,8 +207,12 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
           log('takeover', { holder });
           // A new process has not audited what the last one flushed: it re-reads the window a reorg could still touch.
           const queue = createAuditQueue(AUDIT_CAPACITY);
-          if (options.audit)
+          if (options.audit) {
             queue.push({ from: Math.max(1, taken.height - FORK_BOUND), to: taken.height, mode: 'recheck' });
+            // A source learnt before this takeover may not have been audited by the last holder (it can have crashed or lost
+            // the lease before it finished): the whole history is read again, which repairs nothing already repaired.
+            if (known.has(LATE_POOL) && options.lateSource) queue.push({ from: 1, to: taken.height, mode: 'recheck' });
+          }
           while (!owned.aborted) {
             await clock.sleep(STEP_MS, owned);
             if (owned.aborted) return;
