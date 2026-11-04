@@ -12,8 +12,6 @@ strictDepBuilds: true
 # An advisory is ignored only with its reason and a review date at most 30 days ahead, as a comment.
 audit:
   level: high
-  ignore:
-    - GHSA-mrhx-c7xc-m3w5 # 2026-11-27 zod 3 has no fix; only wallet libraries under Privy use it, on the user's own browser
 
 # Install scripts run only for these packages: lefthook's installs the git hooks; @swc/core's picks its
 # native binary, the parser dependency-cruiser uses while TypeScript 7 has no compiler API.
@@ -44,7 +42,10 @@ overrides:
   axios@<0.34.0: ^0.34.0
   bn.js@<5.2.3: '>=5.2.3'
   follow-redirects@<1.16.2: '>=1.16.2'
+  # Sentry's bundler plugins (runtime) and Testcontainers' archiver; both call only APIs these majors keep.
+  glob@>=9.0.0 <14.0.2: 14.0.2
   katex@<0.18.2: '>=0.18.2'
+  minimatch@<11.0.1: 11.0.1
   node-fetch@<2.6.7: '>=2.6.7'
   re2js@<2.8.7: '>=2.8.7'
   semver@<7.6.3: '>=7.6.3'
@@ -55,7 +56,8 @@ overrides:
   toml@<4.2.0: '>=4.2.0'
   uuid@<11.1.1: '>=11.1.1'
   ws@<8.21.0: '>=8.21.0'
-  'zod@>=4.0.0 <4.6.6': 4.6.7
+  # zod 3 has no fix; the wallet library on it (appkit) uses only schema calls zod 4 keeps.
+  zod@<4.6.6: 4.6.7
 
 patchedDependencies:
   '@luxalgo/vela@0.8.3': patches/@luxalgo__vela@0.8.3.patch
