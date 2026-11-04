@@ -13,7 +13,8 @@ export type DepthFinality = Readonly<{
   finalAt(head: number): number;
   /**
    * Looks at the provider's `safe` block when `recheckMs` has passed since the last look, otherwise returns null. The
-   * observation is for metrics and alerts; it never moves `finalAt`.
+   * observation is for metrics and alerts; it never moves `finalAt`. Calls made while a look is under way share it, so
+   * answers cannot arrive out of order.
    */
   recheck(head: number, now: number): Promise<SafeObservation | null>;
 }>;
@@ -33,17 +34,28 @@ export function createDepthFinality(options: {
   const finalAt = (head: number): number => Math.max(0, head - forkBound);
   let lastLook: number | undefined;
   let lastSafe: number | undefined;
+  let inflight: Promise<number> | undefined;
 
   return {
     finalAt,
     async recheck(head, now) {
       if (lastLook !== undefined && now - lastLook < recheckMs) return null;
-      const safe = await readSafe();
-      // Recorded after the read, so a failed read is asked again on the next call.
-      lastLook = now;
-      const movedBack = lastSafe !== undefined && safe < lastSafe;
-      lastSafe = safe;
-      return { safe, ours: finalAt(head), movedBack };
+      if (inflight !== undefined) {
+        // Another call is already reading; it reports, this one has nothing new to say.
+        await inflight.catch(() => undefined);
+        return null;
+      }
+      inflight = readSafe();
+      try {
+        const safe = await inflight;
+        // Recorded after the read, so a failed read is asked again on the next call.
+        lastLook = now;
+        const movedBack = lastSafe !== undefined && safe < lastSafe;
+        lastSafe = safe;
+        return { safe, ours: finalAt(head), movedBack };
+      } finally {
+        inflight = undefined;
+      }
     },
   };
 }

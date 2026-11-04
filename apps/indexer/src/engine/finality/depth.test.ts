@@ -31,6 +31,24 @@ describe('depth finality', () => {
     expect(reads).toBe(2);
   });
 
+  it('shares one read between calls made while it is under way', async () => {
+    let reads = 0;
+    let release: (n: number) => void = () => {};
+    const finality = make(
+      () =>
+        new Promise<number>((resolve) => {
+          reads++;
+          release = resolve;
+        }),
+    );
+    const first = finality.recheck(100, 0);
+    const second = finality.recheck(101, 1);
+    release(7);
+    expect(await first).toMatchObject({ safe: 7, movedBack: false });
+    expect(await second).toBeNull();
+    expect(reads).toBe(1);
+  });
+
   it('asks again after a failed read', async () => {
     let fail = true;
     const finality = make(async () => {
