@@ -1,10 +1,12 @@
 import { type ContractOperation, operations } from '@invictus/contracts';
+import { systemClock } from '@invictus/observability';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { createResponseCache } from '../../src/cache/store.ts';
 import { bind, type Erased } from '../../src/http/bind.ts';
 import { registerContext, requestId } from '../../src/http/context.ts';
 import { registerProblems } from '../../src/http/problem.ts';
+import { defaultSettings } from '../../src/settings.ts';
 import { fakeServices, silentLog } from './services.ts';
 
 export const operationOf = (id: string): ContractOperation => {
@@ -43,5 +45,11 @@ export function serve(
           ...registered,
           response: { ...registered.response, schema: registered.response.schema && z.unknown() },
         } as ContractOperation);
-  bind(app, operation, { run, ...(cache && { cache }) }, { services: fakeServices(), log: silentLog }, store);
+  bind(
+    app,
+    operation,
+    { run, ...(cache && { cache }) },
+    { services: fakeServices(), log: silentLog, settings: () => defaultSettings, clock: systemClock },
+    store,
+  );
 }
