@@ -12,7 +12,8 @@ export type HeldLease = Readonly<{
 /**
  * Takes the lease and keeps it renewed every `renew_ms`. The holder is fenced by time, not by trust in its own
  * clock: a renewal that answers false, fails, or does not finish within `drain_ms` of the last success aborts the
- * signal, which is before the database lets another holder take over (`drain_ms < ttl_ms`). Undefined when another
+ * signal, counted from the start of the last successful request, which is before the database lets another holder take
+ * over (`drain_ms < ttl_ms`). Undefined when another
  * holder has it.
  */
 export async function holdLease(
@@ -21,6 +22,8 @@ export async function holdLease(
   timing: LeaseTiming,
   onError: (error: unknown) => void,
 ): Promise<HeldLease | undefined> {
+  // Timed from the start of the request: the database set the expiry somewhere inside the call, never before it.
+  const acquiring = performance.now();
   if (!(await acquireLease(db, key, timing.ttl_ms))) return undefined;
   const controller = new AbortController();
   let stopped = false;
@@ -32,16 +35,17 @@ export async function holdLease(
     clearTimeout(renew);
     controller.abort(new Error(`lease ${key.kind}/${key.scope} lost: ${reason}`));
   };
-  const armDrain = () => {
+  const armDrain = (since: number) => {
     clearTimeout(drain);
-    drain = setTimeout(() => lose('not renewed in time'), timing.drain_ms);
+    drain = setTimeout(() => lose('not renewed in time'), Math.max(0, since + timing.drain_ms - performance.now()));
   };
   const scheduleRenew = () => {
     renew = setTimeout(async () => {
+      const asked = performance.now();
       try {
         if (!(await renewLease(db, key, timing.ttl_ms))) return lose('taken or lapsed');
         if (stopped) return;
-        armDrain();
+        armDrain(asked);
       } catch (error) {
         // The drain timer is still running; a renewal that keeps failing ends in `lose`.
         onError(error);
@@ -49,7 +53,7 @@ export async function holdLease(
       if (!stopped) scheduleRenew();
     }, timing.renew_ms);
   };
-  armDrain();
+  armDrain(acquiring);
   scheduleRenew();
   return {
     signal: controller.signal,

@@ -50,8 +50,8 @@ export async function createTestDatabase(url: string): Promise<TestDatabase> {
   target.pathname = `/${name}`;
   const pools: pg.Pool[] = [];
   const open = (role?: string) => {
-    const pool = new pg.Pool({ connectionString: target.href, max: 4 });
-    if (role) pool.on('connect', (client) => void client.query(`SET ROLE ${role}`));
+    // The role is a startup parameter, so no statement can run before it applies and a bad role fails the connection.
+    const pool = new pg.Pool({ connectionString: target.href, max: 4, ...(role && { options: `-c role=${role}` }) });
     pools.push(pool);
     return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
   };
