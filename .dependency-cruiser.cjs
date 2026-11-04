@@ -164,7 +164,7 @@ module.exports = {
     exclude: { path: '/\\.next/' },
     // The web's `@/` import alias (its tsconfig `paths`): TypeScript 7 has no compiler API for the resolver to read
     // them, so the alias is stated once in a small webpack-style file.
-    webpackConfig: { fileName: 'depcruise-alias.cjs' },
+    webpackConfig: { fileName: 'tooling/depcruise-alias.cjs' },
     tsPreCompilationDeps: true,
     combinedDependencies: false,
     enhancedResolveOptions: {

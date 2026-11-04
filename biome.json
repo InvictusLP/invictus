@@ -12,7 +12,7 @@
       "!**/pnpm-lock.yaml",
       "!**/public",
       "!packages/contracts/openapi.json",
-      "!biome-plugins/fixtures"
+      "!tooling/biome/fixtures"
     ]
   },
   "formatter": {
@@ -63,12 +63,12 @@
     }
   },
   "plugins": [
-    "./biome-plugins/no-function-constructor.grit",
-    "./biome-plugins/no-html-sink.grit",
-    "./biome-plugins/no-wildcard-post-message.grit",
-    "./biome-plugins/no-raw-external-fetch.grit",
-    "./biome-plugins/no-string-timer.grit",
-    "./biome-plugins/no-open-with-opener.grit"
+    "./tooling/biome/no-function-constructor.grit",
+    "./tooling/biome/no-html-sink.grit",
+    "./tooling/biome/no-wildcard-post-message.grit",
+    "./tooling/biome/no-raw-external-fetch.grit",
+    "./tooling/biome/no-string-timer.grit",
+    "./tooling/biome/no-open-with-opener.grit"
   ],
   "overrides": [
     {

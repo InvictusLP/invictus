@@ -1,9 +1,48 @@
 import type { ChainId } from '@invictus/core';
 import type { Abi, GetEventArgs } from 'viem';
 
-/** What a handler may touch. The batch buffers (pools, events, candles) join it with the pipeline. */
-interface Context {
+/** The live fields of one pool as the batch changes them in memory; `null` is not known, never zero. */
+export type PoolDraft = {
+  sqrtPrice: bigint | null;
+  tick: number | null;
+  liquidity: bigint | null;
+  feePpb: bigint | null;
+  /** Protocol facts that are not columns (a v4 pool's hook), stored with the pool's state. */
+  extra: Record<string, unknown>;
+};
+
+/** What a creation event announces about a pool. */
+export type PoolInfo = Readonly<{
+  token0: string;
+  token1: string;
+  feePpb: bigint | null;
+  extra?: Readonly<Record<string, unknown>>;
+}>;
+
+/**
+ * A swap as a handler reads it, from the pool's point of view: `amount0` and `amount1` are the pool's balance changes,
+ * positive for the token it received. The engine adds where and when the swap happened.
+ */
+export type SwapFields = Readonly<{
+  amount0: bigint;
+  amount1: bigint;
+  sqrtPrice: bigint;
+  tick: number;
+  liquidity: bigint;
+  feePpb: bigint | null;
+  sender: string;
+}>;
+
+/** What a handler may touch. Nothing on it returns a promise: the engine loaded every pool the batch needs. */
+export interface Context {
   readonly chain: ChainId;
+  readonly pools: {
+    /** The draft of a pool the batch knows; a pool nobody loaded or registered is a defect and throws. */
+    get(pool: string): PoolDraft;
+    /** Registers a pool a creation event announced, with an empty draft. */
+    add(pool: string, info: PoolInfo): PoolDraft;
+  };
+  readonly events: { swap(fields: SwapFields): void };
 }
 
 export type Follow = Readonly<{ kind: 'per-block' } | { kind: 'range'; coalesceMs: number; maxSpan: number }>;
@@ -57,6 +96,11 @@ export type Source = Readonly<{
   abi: Abi;
   /** A pool source takes its address from a factory event. */
   address?: FactoryRef;
+  /**
+   * Which pool an event of this source is about, when it is not the emitter: a singleton manager names it in the
+   * event. The pool is then keyed `<emitter>:<name>`.
+   */
+  poolOf?: (args: Readonly<Record<string, unknown>>) => string;
 }>;
 type Sources = Readonly<Record<string, Source>>;
 
