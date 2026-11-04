@@ -44,21 +44,19 @@ describe('markDeltaGroups', () => {
     command: async () => 0,
   };
   const target = (family: DueTarget['family'], poolId: string): DueTarget => ({
-    pool: POOL,
     poolId,
     family,
     timeMs: 1_000_000,
+    activity: 'slow',
   });
 
   it('marks each delta group of a family at the last event plus the class bound, and nothing for an exact family', async () => {
     runs.length = 0;
-    const book = new ActivityBook(rulesOf(settings));
     const marked = await markDeltaGroups(
       port,
       'local',
       'eip155:46630',
       [target('tick', '7'), target('product', '8'), target('vault-product', '9')],
-      book,
       settings,
     );
     expect(marked).toBe(4);
@@ -77,18 +75,25 @@ describe('markDeltaGroups', () => {
     ]);
 
     runs.length = 0;
-    expect(await markDeltaGroups(port, 'local', 'c', [target('vault-product', '9')], book, settings)).toBe(0);
+    expect(await markDeltaGroups(port, 'local', 'c', [target('vault-product', '9')], settings)).toBe(0);
     expect(runs).toEqual([]);
   });
 
-  it('waits by the class the pool had at its last event, not at the time of the call', async () => {
+  it('waits by the class captured with the target, even after the book has seen later swaps', async () => {
     runs.length = 0;
     const book = new ActivityBook(rulesOf(settings));
     const t0 = 1_800_000_000;
-    book.observe([swap(t0, 1, Q96), swap(t0 + 10, 2, (Q96 * 1003n) / 1000n)]);
-    const last = { pool: POOL, poolId: '7', family: 'product', timeMs: (t0 + 10) * 1000 } as const;
-    await markDeltaGroups(port, 'local', 'c', [last], book, settings);
-    // Busy at its event: 15 s, although the busy window would be over by any later call.
-    expect(runs[0]?.args[0]).toBe(String((t0 + 10) * 1000 + settings.deltaWaitMs.busy));
+    book.observe([swap(t0, 1, Q96)]);
+    const last: DueTarget = {
+      poolId: '7',
+      family: 'product',
+      timeMs: t0 * 1000,
+      activity: book.classOf(POOL, t0 * 1000),
+    };
+    // A later batch moves the price and makes the pool busy; the earlier target keeps its own class.
+    book.observe([swap(t0 + 10, 2, (Q96 * 1003n) / 1000n)]);
+    expect(book.classOf(POOL, (t0 + 10) * 1000)).toBe('busy');
+    await markDeltaGroups(port, 'local', 'c', [last], settings);
+    expect(runs[0]?.args[0]).toBe(String(t0 * 1000 + settings.deltaWaitMs.active));
   });
 });

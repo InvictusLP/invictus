@@ -34,7 +34,8 @@ export const activitySettingsSchema = z
     markBatch: z.int().min(1).max(5000),
   })
   .strict()
-  .refine((value) => value.activePerMin <= value.busyPerMin, { message: 'activePerMin exceeds busyPerMin' });
+  .refine((value) => value.activePerMin <= value.busyPerMin, { message: 'activePerMin exceeds busyPerMin' })
+  .refine((value) => value.tauFastS < value.tauSlowS, { message: 'tauFastS is not below tauSlowS' });
 
 export type ActivitySettings = z.infer<typeof activitySettingsSchema>;
 

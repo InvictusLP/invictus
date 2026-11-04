@@ -67,8 +67,14 @@ export class ActivityBook {
   }
 }
 
-/** A pool of a flushed batch: its row id, the family that says which of its groups events keep current, and its last event. */
-export type DueTarget = Readonly<{ pool: string; poolId: string; family: PoolFamily; timeMs: number }>;
+/** A pool of a flushed batch: its row id, the family that says which of its groups events keep current, its last event and its class then. */
+export type DueTarget = Readonly<{
+  poolId: string;
+  family: PoolFamily;
+  timeMs: number;
+  /** The pool's class at `timeMs`, read from the book before a later batch is observed. */
+  activity: ActivityClass;
+}>;
 
 /**
  * Marks every `delta` group of the given pools due at the time of their last event plus the bound of their class at that time, once a flush
@@ -79,12 +85,11 @@ export async function markDeltaGroups(
   env: InvictusEnv,
   chain: string,
   targets: readonly DueTarget[],
-  book: ActivityBook,
   settings: ActivitySettings,
 ): Promise<number> {
   const due: Due[] = [];
-  for (const { pool, poolId, family, timeMs } of targets) {
-    const deadline = timeMs + settings.deltaWaitMs[book.classOf(pool, timeMs)];
+  for (const { poolId, family, timeMs, activity } of targets) {
+    const deadline = timeMs + settings.deltaWaitMs[activity];
     for (const [group, mode] of Object.entries(GROUP_MODES[family]))
       if (mode === 'delta') due.push({ member: `${poolId}|${group}`, deadline });
   }
