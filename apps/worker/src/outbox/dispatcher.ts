@@ -16,13 +16,18 @@ const enqueueEvent = (queues: Queues, event: OutboxEvent): Promise<void> => {
   }
 };
 
-/** Settles with `work`, or rejects as soon as `signal` aborts, so a wait on a dead queue cannot hold a transaction open. */
-const until = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> =>
+/**
+ * Starts `work` unless `signal` is aborted and settles with it, or rejects as soon as `signal` aborts, so a wait on a
+ * dead queue cannot hold a transaction open and no work starts after the abort.
+ */
+const until = <T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> =>
   new Promise<T>((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason);
     const abort = () => reject(signal.reason);
     signal.addEventListener('abort', abort, { once: true });
-    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+    work()
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', abort));
   });
 
 export function createOutbox(db: Kysely<DB>, queues: Queues, settings: OutboxSettings) {
@@ -45,7 +50,7 @@ export function createOutbox(db: Kysely<DB>, queues: Queues, settings: OutboxSet
   const dispatchBatch = (signal: AbortSignal): Promise<number> =>
     db.transaction().execute(async (trx) => {
       const rows = await claimOutbox(trx, settings().batch);
-      for (const row of rows) await until(route(row), signal);
+      for (const row of rows) await until(() => route(row), signal);
       await markDispatched(
         trx,
         rows.map((row) => row.id),
