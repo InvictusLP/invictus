@@ -1,0 +1,59 @@
+[
+  {
+    "chainId": "base",
+    "dexId": "uniswap",
+    "url": "https://dexscreener.com/base/0x2df380544b88adb3ad0a94100dcc45fd705aae2d",
+    "pairAddress": "0x2dF380544B88AdB3ad0A94100dcC45fd705aAE2d",
+    "labels": ["v3"],
+    "baseToken": {
+      "address": "0x07b3D902783c3C12b077508c3B5c00113d1291D0",
+      "name": "Doppler",
+      "symbol": "XDP"
+    },
+    "quoteToken": {
+      "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "name": "USD Coin",
+      "symbol": "USDC"
+    },
+    "priceNative": "0.01882",
+    "priceUsd": "0.01882",
+    "txns": {
+      "m5": {
+        "buys": 52,
+        "sells": 54
+      },
+      "h1": {
+        "buys": 849,
+        "sells": 860
+      },
+      "h6": {
+        "buys": 5253,
+        "sells": 5500
+      },
+      "h24": {
+        "buys": 23013,
+        "sells": 23393
+      }
+    },
+    "volume": {
+      "h24": 15323354.7,
+      "h6": 3611118.14,
+      "h1": 552703.45,
+      "m5": 30764.87
+    },
+    "priceChange": {
+      "m5": 0.04,
+      "h1": 0.55,
+      "h6": 0.26,
+      "h24": 0.84
+    },
+    "liquidity": {
+      "usd": 1830602.74,
+      "base": 52780650,
+      "quote": 837111
+    },
+    "fdv": 188230180,
+    "marketCap": 18823018,
+    "pairCreatedAt": 1790599925000
+  }
+]
