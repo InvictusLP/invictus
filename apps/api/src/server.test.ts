@@ -2,8 +2,10 @@ import { operations } from '@invictus/contracts';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { fakeServices, serverBase, silentLog } from '../tests/fakes/services.ts';
+import { createResponseCache } from './cache/store.ts';
 import { bind, handler } from './http/bind.ts';
 import { buildServer } from './server.ts';
+import { defaultSettings } from './settings.ts';
 
 const get = async (
   kind: 'public' | 'internal',
@@ -72,7 +74,13 @@ describe('bind', () => {
       expect(ctx.services).toBe(services);
       return { chains: [], asOf: 1 };
     });
-    bind(app, operation, bound, { services, log: silentLog });
+    bind(
+      app,
+      operation,
+      bound,
+      { services, log: silentLog },
+      createResponseCache(() => defaultSettings['api.cache']),
+    );
     const res = await app.inject('/v1/network');
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ chains: [], asOf: 1 });
