@@ -26,6 +26,7 @@ export async function publishWarm(
   touched: BatchOutput['touched'],
   concurrency: number,
 ): Promise<readonly string[]> {
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1) throw new RangeError('concurrency is a positive integer');
   const payloads: { poolId: string; payload: PoolTopicPayload }[] = [];
   for (const [pool, state] of touched) {
     const record = directory.get(pool);
