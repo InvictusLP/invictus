@@ -119,6 +119,16 @@ module.exports = {
       to: { path: '^packages/', pathNot: '^packages/(protocols|core|chains|typescript-config)/' },
     },
     {
+      name: 'providers-only-core-contracts-config-observability',
+      comment: '`providers` imports only `core`, `contracts`, `config` and `observability`.',
+      severity: 'error',
+      from: { path: '^packages/providers/' },
+      to: {
+        path: '^packages/',
+        pathNot: '^packages/(providers|core|contracts|config|observability|typescript-config)/',
+      },
+    },
+    {
       name: 'data-only-core-contracts-protocols',
       comment: '`data` imports only `core`, `contracts` and `protocols`.',
       severity: 'error',
