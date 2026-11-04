@@ -71,7 +71,7 @@ export class ActivityBook {
 export type DueTarget = Readonly<{ pool: string; poolId: string; family: PoolFamily; timeMs: number }>;
 
 /**
- * Marks every `delta` group of the given pools due at the time of their last event plus the class bound, once a flush
+ * Marks every `delta` group of the given pools due at the time of their last event plus the bound of their class at that time, once a flush
  * has committed. A group already due earlier keeps its earlier deadline. Returns how many members were added or moved.
  */
 export async function markDeltaGroups(
@@ -81,11 +81,10 @@ export async function markDeltaGroups(
   targets: readonly DueTarget[],
   book: ActivityBook,
   settings: ActivitySettings,
-  now: number,
 ): Promise<number> {
   const due: Due[] = [];
   for (const { pool, poolId, family, timeMs } of targets) {
-    const deadline = timeMs + settings.deltaWaitMs[book.classOf(pool, now)];
+    const deadline = timeMs + settings.deltaWaitMs[book.classOf(pool, timeMs)];
     for (const [group, mode] of Object.entries(GROUP_MODES[family]))
       if (mode === 'delta') due.push({ member: `${poolId}|${group}`, deadline });
   }
