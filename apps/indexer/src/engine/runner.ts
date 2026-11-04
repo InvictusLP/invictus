@@ -49,6 +49,7 @@ export type RunnerEvent =
   | Readonly<{ type: 'reorg'; depth: number; to: number; pools: number }>
   | Readonly<{ type: 'audit'; from: number; to: number; repaired: number; removed: number; unsettled: number }>
   | Readonly<{ type: 'audit-moved'; range: AuditRange; moved: number }>
+  | Readonly<{ type: 'audit-failed'; from: number; to: number; retryInMs: number }>
   | Readonly<{ type: 'structures'; sizes: readonly { name: string; size: number; capacity: number }[] }>;
 
 export type RunnerDeps = Readonly<{
@@ -118,9 +119,15 @@ export function createRunner(deps: RunnerDeps): Runner {
   const key = { chainNo, dataset: DATASET, scope: '' };
   const topics = topicsOf(pairs);
 
+  /**
+   * The canonical hash of each height. A height above the chain's head has none (the chain may have reorganised to a
+   * shorter one) and is left out; a header that cannot be read is not a missing block, so the failure ends the search
+   * and the supervisor starts again.
+   */
   const hashesAt: HashesAt = async (heights) => {
-    const headers = await Promise.all(heights.map((height) => reads.header(height).catch(() => undefined)));
-    return new Map(headers.flatMap((header) => (header === undefined ? [] : [[header.number, header.hash] as const])));
+    const head = (await reads.head()).number;
+    const headers = await Promise.all(heights.filter((height) => height <= head).map((height) => reads.header(height)));
+    return new Map(headers.map((header) => [header.number, header.hash] as const));
   };
 
   return async (_chain, signal) => {
@@ -211,9 +218,11 @@ export function createRunner(deps: RunnerDeps): Runner {
         return header.timestamp * 1000;
       };
 
+      let auditRetryAt = 0;
       const auditStep = async () => {
         if (deps.audit === undefined) return;
-        const { span, receiptConcurrency } = settings.audit();
+        if (clock.now() < auditRetryAt) return;
+        const { span, receiptConcurrency, retryMs } = settings.audit();
         const due = queue.take({ auditorHead: ring.head() ?? 0, lag: module.audit.lag, span });
         const range = due ?? queue.takeRecheck(span);
         if (range === null) return;
@@ -221,30 +230,40 @@ export function createRunner(deps: RunnerDeps): Runner {
         if (range.from > to) return;
         const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
         const refs = new Set([...directory.keys()].map((pool) => pool.split(':').pop()?.slice(2) ?? ''));
-        const found = await auditRange({
-          ...deps.audit,
-          from: range.from,
-          to,
-          span,
-          receiptConcurrency,
-          refs,
-          stored: async (start, end) =>
-            (
-              await db
-                .selectFrom('market.swaps')
-                .select(['block_hash', 'event_index', 'tx_hash', 'pool_id'])
-                .where('chain_no', '=', chainNo)
-                .where('block_number', '>=', String(start))
-                .where('block_number', '<=', String(end))
-                .execute()
-            )
-              .filter((swap) => byId.has(String(swap.pool_id)))
-              .map((swap) => ({
-                blockHash: `0x${swap.block_hash.toString('hex')}`,
-                logIndex: swap.event_index,
-                txHash: `0x${swap.tx_hash.toString('hex')}`,
-              })),
-        });
+        let found: Awaited<ReturnType<typeof auditRange>>;
+        try {
+          found = await auditRange({
+            ...deps.audit,
+            from: range.from,
+            to,
+            span,
+            receiptConcurrency,
+            refs,
+            stored: async (start, end) =>
+              (
+                await db
+                  .selectFrom('market.swaps')
+                  .select(['block_hash', 'event_index', 'tx_hash', 'pool_id'])
+                  .where('chain_no', '=', chainNo)
+                  .where('block_number', '>=', String(start))
+                  .where('block_number', '<=', String(end))
+                  .execute()
+              )
+                .filter((swap) => byId.has(String(swap.pool_id)))
+                .map((swap) => ({
+                  blockHash: `0x${swap.block_hash.toString('hex')}`,
+                  logIndex: swap.event_index,
+                  txHash: `0x${swap.tx_hash.toString('hex')}`,
+                })),
+          });
+        } catch {
+          // The audit is optional and runs after the commit: a failed read of the other operator must not stop the
+          // chain. The range goes back to be read again once the wait is over.
+          queue.restore(range);
+          auditRetryAt = clock.now() + retryMs;
+          report({ type: 'audit-failed', from: range.from, to, retryInMs: retryMs });
+          return;
+        }
         report({
           type: 'audit',
           from: range.from,

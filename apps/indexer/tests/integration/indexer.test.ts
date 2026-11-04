@@ -57,4 +57,16 @@ describe('the indexer process, from the environment to the database', () => {
     );
     expect(Number(checkpoint.rows[0]?.cursor_block)).toBeGreaterThan(5000);
   }, 120_000);
+
+  it('fails with the reason, and leaves nothing running, when a chain has no endpoint', async () => {
+    const env = loadEnv({
+      INVICTUS_ENV: 'local',
+      DATABASE_URL: database.url,
+      CACHE_REDIS_URL: inject('redisUrl'),
+    });
+    const log = createLogger({ service: 'indexer', role: 'test', version: '0', env: 'local', level: 'silent' });
+    await expect(startIndexer({ env, registry: buildRegistry(config), log, onEvent: () => undefined })).rejects.toThrow(
+      'no RPC endpoint is configured',
+    );
+  }, 120_000);
 });

@@ -104,13 +104,19 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
   });
 
   /** Starts a runner on `chain` and returns what it reported and a way to stop it. */
-  function start(database: TestDatabase, chain: ReturnType<typeof fakeChain>, holder: string, audited = false) {
+  function start(
+    database: TestDatabase,
+    chain: ReturnType<typeof fakeChain>,
+    holder: string,
+    audited: boolean | { failFirstRead: true } = false,
+  ) {
     const ring = createHeaderRing(64);
     const snapshot = createSnapshot();
     seedSnapshot(pairs, snapshot);
     snapshot.add(POOL, { pair: 'uniswap/v3', source: 'Pool' });
     const events: RunnerEvent[] = [];
     const stopping = new AbortController();
+    let failures = typeof audited === 'object' ? 1 : 0;
     const read = (n: number) => {
       const header = chain.header(n);
       ring.add(header);
@@ -141,7 +147,10 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       }),
       ...(audited && {
         audit: {
-          logs: async (from: number, to: number) => chain.logsIn(from, to),
+          logs: async (from: number, to: number) => {
+            if (failures-- > 0) throw new Error('the other operator is unavailable');
+            return chain.logsIn(from, to);
+          },
           // A transaction here is named by its block: `0x<fork><block>`.
           receiptBlock: async (tx: string) =>
             hashOf(Number.parseInt(tx.slice(4), 16), Number.parseInt(tx.slice(2, 4), 16)),
@@ -153,7 +162,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       settings: {
         runtime: () => ({ ...defaultRuntimeSettings, leaseTtlMs: 3000, leaseRenewMs: 1000, leaseStopMs: 2000 }),
         follow: () => defaultFollowSettings,
-        audit: () => defaultAuditSettings,
+        audit: () => ({ ...defaultAuditSettings, retryMs: 1000 }),
         publishConcurrency: () => 4,
         directoryRefreshMs: () => 1000,
       },
@@ -254,6 +263,26 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     await waitFor(async () => (await stored(database)).length === 10, 'the audit to repair the swap');
     expect(await stored(database)).toEqual(canonical(chain));
     expect(second.events.find((event) => event.type === 'audit')).toMatchObject({ repaired: 1, removed: 0 });
+    await second.stop();
+  }, 120_000);
+
+  it('keeps following when the other operator cannot be read, and audits the range again after the wait', async () => {
+    const database = await fresh();
+    const chain = fakeChain();
+    chain.mine(8);
+    const first = start(database, chain, 'r');
+    await waitFor(atHead(database, chain), 'the head');
+    await first.stop();
+    await database.owner
+      .deleteFrom('market.swaps')
+      .where('block_number', '=', String(START + 3))
+      .execute();
+
+    const second = start(database, chain, 's', { failFirstRead: true });
+    chain.mine(2);
+    await waitFor(async () => (await stored(database)).length === 10, 'the audit to repair the swap after its retry');
+    expect(second.events.find((event) => event.type === 'audit-failed')).toMatchObject({ retryInMs: 1000 });
+    expect(await stored(database)).toEqual(canonical(chain));
     await second.stop();
   }, 120_000);
 });

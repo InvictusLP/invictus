@@ -15,7 +15,10 @@ describe('indexer settings', () => {
     const invalid: string[] = [];
     const settings = await loadIndexerSettings({
       read: async () => [
-        { key: 'indexer.audit', value: { queueCapacity: 5, span: 10, receiptConcurrency: 2 } },
+        {
+          key: 'indexer.audit',
+          value: { queueCapacity: 5, span: 10, receiptConcurrency: 2, headerConcurrency: 2, retryMs: 5000 },
+        },
         { key: 'indexer.follow', value: { margin: -1 } },
       ],
       onInvalid: (key) => invalid.push(key),
