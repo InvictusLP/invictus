@@ -36,7 +36,14 @@ const gateSettingsSchema = z
     sessionIdleMs: z.int().min(60_000),
     sessionAbsoluteMs: z.int().min(60_000),
   })
-  .strict();
+  .strict()
+  .refine(
+    (gate) => {
+      const maxCost = Math.min(gate.public.burst, gate.private.burst);
+      return [gate.readCost, gate.writeCost, ...Object.values(gate.costs)].every((cost) => cost <= maxCost);
+    },
+    { message: 'Request costs must not exceed either burst' },
+  );
 
 export const settingsSchemas = {
   'api.runtime': runtimeSettingsSchema,
