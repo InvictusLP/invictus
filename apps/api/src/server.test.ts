@@ -47,7 +47,7 @@ describe('probes', () => {
 
 describe('listeners', () => {
   it('answers an unbuilt operation with a 501 problem that is never cached', async () => {
-    const res = await get('public', '/v1/pools');
+    const res = await get('public', '/v1/search');
     expect(res.statusCode).toBe(501);
     expect(res.headers['content-type']).toContain('application/problem+json');
     expect(res.headers['cache-control']).toBe('no-store');
