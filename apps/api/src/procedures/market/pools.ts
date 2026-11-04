@@ -1,7 +1,7 @@
 import { POOL_PROTOCOLS, POOL_TAGS, type PoolFacets } from '@invictus/contracts';
 import { type Ctx, handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
-import { discoverQuery } from '../../reads/discover.ts';
+import { discoverQuery, SORTS } from '../../reads/discover.ts';
 import { decodeCursor, encodeCursor } from '../../reads/keyset.ts';
 import { type CardRow, poolSummary } from '../../reads/pool-card.ts';
 
@@ -32,11 +32,16 @@ export const listPools = handler(
   async ({ services, settings, clock, log }: Ctx, { query }) => {
     let cursor: ReturnType<typeof decodeCursor>;
     if (query.cursor !== undefined) {
-      cursor = decodeCursor(query.cursor);
+      cursor = decodeCursor(query.cursor, query.sort, SORTS[query.sort][1]);
       if (!cursor) throw new AppError(400, 'invalid_input', 'Invalid cursor');
     }
     const sql = discoverQuery(query, cursor);
-    const { rows } = await services.pool.query<PoolRow>(sql.text, sql.values);
+    const { rows } = await services.pool.query<PoolRow>(sql.text, sql.values).catch((error: unknown) => {
+      // A cursor value of the right shape can still be no value (a date that does not exist): the caller's, not ours.
+      if (cursor && (error as { code?: string }).code?.startsWith('22'))
+        throw new AppError(400, 'invalid_input', 'Invalid cursor');
+      throw error;
+    });
     const page = rows.slice(0, query.limit);
     const now = Math.floor(clock.now() / 1000);
     const fresh = { now, staleAfter: settings()['api.market'].staleAfterSeconds };
@@ -53,7 +58,10 @@ export const listPools = handler(
     }
     return {
       items,
-      nextCursor: rows.length > query.limit && last ? encodeCursor([last.sort_value, last.pool_id]) : null,
+      nextCursor:
+        rows.length > query.limit && last
+          ? encodeCursor(query.sort, { value: last.sort_value, id: last.pool_id })
+          : null,
       truncated: false,
       total,
       asOf: page.length > 0 ? Math.min(...page.map((row) => Number(row.as_of))) : now,
