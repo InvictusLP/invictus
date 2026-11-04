@@ -1,8 +1,9 @@
 // Unused files, exports and dependencies fail CI. Workspaces come from pnpm-workspace.yaml.
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  // dependency-cruiser loads @swc/core by name from its `parser` option.
-  "ignoreDependencies": ["@swc/core"],
+  // dependency-cruiser loads @swc/core by name from its `parser` option; pino loads pino-opentelemetry-transport by
+  // name from a log transport target.
+  "ignoreDependencies": ["@swc/core", "pino-opentelemetry-transport"],
   // Local tool state, never committed: the remember plugin writes scratch files there. The lint fixture is read by
   // scripts/check-lint-rules.mjs only.
   "ignoreFiles": ["depcruise-alias.cjs", ".remember/**", "biome-plugins/fixtures/**"],
@@ -14,6 +15,10 @@
     "apps/web": {
       // esbuild bundles the mock worker from scripts/build-worker.mjs.
       "entry": ["mocks/browser/worker.ts"]
+    },
+    // Started in a child process by src/entry.test.ts.
+    "packages/observability": {
+      "entry": ["tests/fixtures/*.ts"]
     },
     // nextjs.json names the `next` TypeScript plugin, which resolves from the app that extends it.
     "packages/typescript-config": {
