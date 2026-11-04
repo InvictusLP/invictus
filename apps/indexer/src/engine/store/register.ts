@@ -1,10 +1,9 @@
 import { type ChainId, createPoolIdentity, createTokenIdentity, type PoolIdentity } from '@invictus/core';
 import { type AssetRef, type CreationEvent, registerPool as checkRegistration } from '@invictus/data';
 import { type DB, type NewPool, registerPools } from '@invictus/db';
-import { hookPermissions } from '@invictus/protocols';
+import { type Currency, hookPermissions } from '@invictus/protocols';
 import { type Kysely, sql } from 'kysely';
 import type { Address } from 'viem';
-import type { PoolToken } from '../define.ts';
 import type { RegisteredPool } from '../indexing/context.ts';
 
 /** A deployment's emitting contract and the labels the pool identity carries for it. */
@@ -80,6 +79,7 @@ export async function registerCreated(
 ): Promise<Readonly<{ registered: number; refused: readonly Refusal[] }>> {
   const refused: Refusal[] = [];
   const pools: NewPool[] = [];
+  const keys: string[] = [];
   let vm = '';
   for (const { pool: key, info, event } of created) {
     const deployment = deployments.get(event.emitter);
@@ -97,7 +97,7 @@ export async function registerCreated(
     let identity: PoolIdentity;
     let tokens: CreationEvent['tokens'];
     const evm = chain as `eip155:${string}`;
-    const asset = (token: PoolToken): AssetRef =>
+    const asset = (token: Currency): AssetRef =>
       token.kind === 'native'
         ? { kind: 'native', chain }
         : createTokenIdentity({ kind: 'address', chain: evm, value: token.value });
@@ -123,6 +123,7 @@ export async function registerCreated(
       continue;
     }
     vm = deployment.vm;
+    keys.push(key);
     pools.push({
       deploymentId: deployment.id,
       variantId: deployment.variantId,
@@ -138,11 +139,13 @@ export async function registerCreated(
       time: new Date(event.timeMs),
     });
   }
-  return { registered: await registerPools(db, chainNo, vm, pools), refused };
+  const { inserted, unpairable } = await registerPools(db, chainNo, vm, pools);
+  for (const index of unpairable) refused.push({ pool: keys[index] as string, reason: 'same_pair_member' });
+  return { registered: inserted, refused };
 }
 
 /** The address of a currency; `null` is the native asset, which has none. */
-const addressOf = (token: PoolToken): Buffer | null => (token.kind === 'native' ? null : bytes(token.value));
+const addressOf = (token: Currency): Buffer | null => (token.kind === 'native' ? null : bytes(token.value));
 
 /** A hook's callbacks are the low bits of its address. */
 function hookOf(address: string): NonNullable<NewPool['hook']> {

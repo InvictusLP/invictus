@@ -26,7 +26,8 @@ export type NewPool = Readonly<{
 
 /**
  * Registers `pools` of one chain in one transaction. A pool already registered is left as it is. Returns the number of
- * new rows. A pool whose two tokens resolve to the same pair member is left out.
+ * new rows and the positions (in `pools`) of the pools it could not pair: two tokens that resolve to one member (the
+ * native asset and its wrapper) cannot form a pair, which needs two distinct members, so such a pool stays unregistered.
  * `tickSpacing` is the tick family's; a family of another grid registers through its own variant.
  */
 export const registerPools = async (
@@ -34,8 +35,8 @@ export const registerPools = async (
   chainNo: number,
   vm: string,
   pools: readonly NewPool[],
-): Promise<number> => {
-  if (pools.length === 0) return 0;
+): Promise<Readonly<{ inserted: number; unpairable: readonly number[] }>> => {
+  if (pools.length === 0) return { inserted: 0, unpairable: [] };
   return db.transaction().execute(async (trx) => {
     const ends = pools.flatMap((pool) => [pool.token0, pool.token1]);
     const tokens = [...new Set(ends.flatMap((a) => (a === null ? [] : [a.toString('hex')])))];
@@ -63,8 +64,10 @@ export const registerPools = async (
     const members = (pool: NewPool) =>
       [token(pool.token0).member, token(pool.token1).member].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
     // Two tokens that resolve to one member (a wrapper and its coin) cannot form a pair: such a pool stays out.
-    const usable = pools.filter((pool) => token(pool.token0).member !== token(pool.token1).member);
-    if (usable.length === 0) return 0;
+    const pairable = pools.map((pool) => token(pool.token0).member !== token(pool.token1).member);
+    const usable = pools.filter((_, i) => pairable[i]);
+    const unpairable = pairable.flatMap((ok, i) => (ok ? [] : [i]));
+    if (usable.length === 0) return { inserted: 0, unpairable };
     const memberPairs = usable.map(members);
     await sql`
       INSERT INTO market.pairs (chain_no, token_a_id, token_b_id, quote_token_id, reason, confidence, registry_version)
@@ -129,7 +132,7 @@ export const registerPools = async (
       FROM jsonb_populate_recordset(NULL::market.pools, ${toRecords(rows)}::jsonb)
       ON CONFLICT (deployment_id, pool_ref) DO NOTHING
       RETURNING pool_id`.execute(trx);
-    return inserted.rows.length;
+    return { inserted: inserted.rows.length, unpairable };
   });
 };
 
