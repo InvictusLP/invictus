@@ -35,9 +35,9 @@ jobs:
           fetch-depth: 0
       - name: Changes
         id: changes
-        run: scripts/changes.sh "$TURBO_SCM_BASE" >> "$GITHUB_OUTPUT"
+        run: tooling/scripts/changes.sh "$TURBO_SCM_BASE" >> "$GITHUB_OUTPUT"
       - name: Secrets in the commits since the base
-        run: scripts/gitleaks.sh git --redact --no-banner --log-opts="--diff-merges=first-parent $SECRETS_BASE..HEAD"
+        run: tooling/scripts/gitleaks.sh git --redact --no-banner --log-opts="--diff-merges=first-parent $SECRETS_BASE..HEAD"
       # Without code to check, only root devDependencies (commitlint, markdownlint) are needed.
       - name: Setup
         uses: ./.github/actions/setup

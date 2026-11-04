@@ -5,8 +5,8 @@
   // name from a log transport target.
   "ignoreDependencies": ["@swc/core", "pino-opentelemetry-transport"],
   // Local tool state, never committed: the remember plugin writes scratch files there. The lint fixture is read by
-  // scripts/check-lint-rules.mjs only.
-  "ignoreFiles": ["depcruise-alias.cjs", ".remember/**", "biome-plugins/fixtures/**"],
+  // tooling/scripts/check-lint-rules.mjs only.
+  "ignoreFiles": ["tooling/depcruise-alias.cjs", ".remember/**", "tooling/biome/fixtures/**"],
   "workspaces": {
     // The engine's entry is what `main.ts` starts once a runner exists.
     "apps/indexer": {
