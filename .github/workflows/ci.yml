@@ -62,6 +62,9 @@ jobs:
       - name: Security lint rules still catch their fixture
         if: steps.changes.outputs.code == 'true'
         run: pnpm run check:lint-rules
+      - name: No file named after its folder
+        if: steps.changes.outputs.code == 'true'
+        run: pnpm run check:names
       - name: Import graph
         if: steps.changes.outputs.code == 'true'
         run: pnpm run boundaries

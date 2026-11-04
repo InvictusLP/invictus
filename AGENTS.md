@@ -49,9 +49,10 @@ packages/  contracts · ui                                         (shared by th
   and replay give the same rows from the same inputs.
 - **Settings, not constants.** Thresholds, intervals, cadences and budgets come from `system.settings` through
   `config`, each with a default and a test.
-- A folder holds one responsibility; a file name never repeats its folder (`orient/pair.ts`). Chains and protocols are
-  one folder each, one file per protocol variant (`uniswap/v3.ts`). Adding a chain, protocol or provider touches its
-  own folder and its registration, nothing unrelated.
+- A folder holds one responsibility; a file name never repeats its folder, tests included (`orient/pair.ts`,
+  `indexing/order.test.ts`, never `indexing/indexing.test.ts`): a test is named after what it covers. `pnpm run
+  check:names` holds this. Chains and protocols are one folder each, one file per protocol variant (`uniswap/v3.ts`).
+  Adding a chain, protocol or provider touches its own folder and its registration, nothing unrelated.
 
 ## Data, I/O and reliability
 
@@ -103,6 +104,7 @@ pnpm run check:audit-ignores
 pnpm run check:openapi           # packages/contracts/openapi.json matches the registry
 pnpm run check:lint-rules        # the security lint plugins still catch their fixture
 pnpm run check:neutral           # no ADR, spec or other-repository citations in tracked files
+pnpm run check:names             # no file named after its folder
 ```
 
 Iterate on the narrowest check (`pnpm --filter <package> test`), then run the full set below before a pull request.
