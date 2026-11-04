@@ -29,7 +29,7 @@ async function replay(variant: 'v3' | 'v4') {
       variant === 'v3'
         ? entry.log.address.toLowerCase()
         : `${entry.log.address.toLowerCase()}:${String(entry.args.id).toLowerCase()}`,
-      { sqrtPrice: null, tick: null, liquidity: null, feePpb: 3000n * 1000n, extra: {} },
+      { sqrtPrice: null, tick: null, liquidity: null, feePpb: null, extra: {} },
     ]),
   );
   const batch = createBatchContext(chain, loaded);
@@ -77,6 +77,8 @@ describe.each(['v3', 'v4'] as const)('Robinhood uniswap %s replay', (variant) =>
       expect(swap?.sqrtPrice).toBe(BigInt(String(entry.args.sqrtPriceX96)));
       expect(swap?.tick).toBe(Number(String(entry.args.tick)));
       expect(swap?.liquidity).toBe(BigInt(String(entry.args.liquidity)));
+      expect(swap?.feePpb).toBe(variant === 'v4' ? BigInt(String(entry.args.fee)) * 1000n : null);
     }
+    expect([...output.touched.values()].every((pool) => pool.feePpb === null)).toBe(true);
   });
 });
