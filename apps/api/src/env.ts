@@ -10,6 +10,8 @@ const apiEnv = {
   /** The internal listener, on the private network only; compose never publishes it. */
   API_INTERNAL_PORT: port.default(8081),
   API_HOST: z.string().min(1).default('0.0.0.0'),
+  /** The origin of the web app, the only origin that may write. */
+  WEB_ORIGIN: z.url().transform((value) => new URL(value).origin),
   DATABASE_URL: z.url(),
   /** The cache Redis. */
   REDIS_URL: z.url(),

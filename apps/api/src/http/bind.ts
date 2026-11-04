@@ -2,6 +2,7 @@ import type { ContractOperation, OperationById, OperationId } from '@invictus/co
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import type { Services } from '../services.ts';
+import { parseInput } from './input.ts';
 import { sendProblem } from './problem.ts';
 
 /** What a handler reaches besides its input. */
@@ -29,6 +30,10 @@ export const handler = <const Id extends OperationId>(id: Id, run: Bound<Id>['ru
 export type Erased = { readonly run: (ctx: Ctx, input: never) => Promise<unknown> };
 
 declare module 'fastify' {
+  interface FastifyContextConfig {
+    /** The registry entry a route serves. */
+    operationId?: string;
+  }
   interface FastifyRequest {
     /** Set by the input step before a handler runs. */
     input: unknown;
@@ -44,6 +49,10 @@ export function bind(app: FastifyInstance, operation: ContractOperation, bound: 
   app.route({
     method: operation.method.toUpperCase() as 'GET' | 'POST' | 'PATCH' | 'DELETE',
     url: fastifyUrl(operation.path),
+    config: { operationId: operation.operationId },
+    preHandler: async (request) => {
+      if (bound) request.input = parseInput(operation, request);
+    },
     handler: async (request: FastifyRequest, reply) => {
       if (!bound) {
         return sendProblem(reply, {
