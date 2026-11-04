@@ -22,6 +22,12 @@ calls no other third party and serves no client.
 - `src/engine/reorg/` finds the fork point from the hashes of the blocks the indexer committed (`committed.ts`,
   `fork.ts`); a block that held no rows is never taken for canonical, and past the fork bound the chain halts.
   `src/engine/store/rollback.ts` undoes the blocks above it in one transaction.
+- `src/engine/runner.ts` runs one chain under its lease: range → parent-hash link (a break is a reorg: fork search,
+  rollback) → handlers → one flush transaction → Redis → audit queue. A chain never followed starts at its head.
+  `src/indexer.ts` builds each chain's dependencies from the environment and `src/main.ts` starts them; the settings
+  keys are `indexer.runtime`, `indexer.follow`, `indexer.audit` and `indexer.engine` (`src/settings.ts`).
+  Pools come from `market.pools` (`store/directory.ts`) and their state from `market.pool_state` (`store/load.ts`); a
+  swap of a pool without a row or without known token decimals is counted and skipped, never stored.
 - `src/engine/audit/` keeps the flushed ranges in a bounded queue (the oldest move to a counted re-check when it is
   full), compares a range with another operator's logs and confirms each difference by receipt before it repairs or
   deletes (`queue.ts`, `compare.ts`, `range.ts`). Repairs go through the flush.
@@ -32,6 +38,16 @@ calls no other third party and serves no client.
 ```sh
 pnpm --filter @invictus/indexer check-types
 pnpm --filter @invictus/indexer test
+
+# Run the indexer (DATABASE_URL, CACHE_REDIS_URL and the RPC_<CHAIN>_<TIER> endpoints from the environment).
+pnpm --filter @invictus/indexer start
+
+# Soak: run it against the configured chains for N hours and print head lag, batch time and the peak size of every
+# bounded structure (exit 1 when one passed its capacity or a chain ended halted). Local stack only.
+docker compose up -d --wait && DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus pnpm --filter @invictus/db migrate
+INVICTUS_ENV=local DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus CACHE_REDIS_URL=redis://127.0.0.1:6390 \
+  RPC_ROBINHOOD_PRIMARY=… pnpm --filter @invictus/indexer soak -- --hours 24
+# Without a reachable node, `node tests/fakes/node.ts --port 18545` serves a synthetic chain to point the endpoint at.
 
 # Diff a block range of stored swaps against another operator: point the endpoint variables at that operator.
 DATABASE_URL=… RPC_ROBINHOOD_SECONDARY=… pnpm --filter @invictus/indexer verify-range -- \

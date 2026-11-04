@@ -24,7 +24,7 @@ export type RangeFollowOptions = Readonly<{
 }>;
 
 /** A range read to its end. `logs` are sorted by block, then log index. */
-type Batch = Readonly<{ range: Range; tip: Header; logs: RawLog[] }>;
+type Batch = Readonly<{ range: Range; first: Header; tip: Header; logs: RawLog[] }>;
 
 export type RangeFollower = Readonly<{
   /** The next batch after `checkpoint`, or null when the head has not moved past it (plus the margin). */
@@ -51,8 +51,8 @@ export function createRangeFollower(options: RangeFollowOptions): RangeFollower 
       if (range === null) return null;
       const headers = await headersOf(range, ring, reads.header, headerConcurrency);
       const hits = headers.filter((header) => mayHold(header.logsBloom));
-      const tip = headers[headers.length - 1] as Header;
-      if (hits.length === 0) return { range, tip, logs: [] };
+      const [first, tip] = [headers[0] as Header, headers[headers.length - 1] as Header];
+      if (hits.length === 0) return { range, first, tip, logs: [] };
       const read = await readSplit(reads.logs, base, range);
       const cut = await rereadCut(reads.logs, base, range, read.logs, hits, rereadConcurrency);
       span = read.halved ? shrinkSpan(span) : growSpan(span, spanStep, maxSpan);
@@ -61,7 +61,7 @@ export function createRangeFollower(options: RangeFollowOptions): RangeFollower 
         const [blockB, indexB] = position(b);
         return blockA - blockB || indexA - indexB;
       });
-      return { range, tip, logs };
+      return { range, first, tip, logs };
     },
   };
 }

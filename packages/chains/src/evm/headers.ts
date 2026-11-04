@@ -17,6 +17,8 @@ export type HeaderRing = {
   readonly get: (number: number) => Header | undefined;
   /** The highest block number seen, or undefined before the first header. */
   readonly head: () => number | undefined;
+  /** Forgets every header from `number` up: those blocks were reorged away and must be read again. */
+  readonly forgetFrom: (number: number) => void;
 };
 
 export function createHeaderRing(size = 256): HeaderRing {
@@ -34,5 +36,9 @@ export function createHeaderRing(size = 256): HeaderRing {
     },
     get: (number) => headers.get(number),
     head: () => head,
+    forgetFrom(number) {
+      for (const held of [...headers.keys()]) if (held >= number) headers.delete(held);
+      head = headers.size === 0 ? undefined : Math.max(...headers.keys());
+    },
   };
 }

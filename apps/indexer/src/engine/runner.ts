@@ -1,0 +1,353 @@
+import type { HeaderRing, RawLog } from '@invictus/chains';
+import type { InvictusEnv } from '@invictus/contracts/internal';
+import { poolKey } from '@invictus/contracts/internal';
+import type { LivePort } from '@invictus/data';
+import { type DB, moveCheckpoint, startCheckpoint } from '@invictus/db';
+import type { Kysely } from 'kysely';
+import { sql } from 'kysely';
+import { type AuditRange, createAuditQueue } from './audit/queue.ts';
+import { auditRange, type RangeAudit } from './audit/range.ts';
+import type { AuditSettings } from './audit/settings.ts';
+import type { ChainModule, PoolDraft } from './define.ts';
+import { type ChainReads, createRangeFollower } from './follow/range.ts';
+import type { FollowSettings } from './follow/settings.ts';
+import { indexBatch } from './indexing/batch.ts';
+import { createBatchContext } from './indexing/context.ts';
+import { topicsOf } from './indexing/topics.ts';
+import { publishWarm } from './publish/warm.ts';
+import type { Registry } from './registry.ts';
+import { type CommittedBlock, createCommitted } from './reorg/committed.ts';
+import { findFork, type HashesAt } from './reorg/fork.ts';
+import { type LeasePort, takeCheckpoint, withLease } from './runtime/lease.ts';
+import type { RuntimeSettings } from './runtime/settings.ts';
+import { type ChainState, initialState, isReady, next, type Signal } from './runtime/state.ts';
+import type { Clock, Runner } from './runtime/supervisor.ts';
+import type { Snapshot } from './sources/snapshot.ts';
+import type { Sources } from './sources/verify.ts';
+import { loadDirectory } from './store/directory.ts';
+import { flush, type PoolDirectory } from './store/flush.ts';
+import { loadDrafts } from './store/load.ts';
+import { rollback } from './store/rollback.ts';
+
+const DATASET = 'swaps';
+/** Pools whose swaps are written; the rest are counted and skipped until they have a row with known decimals. */
+type Scoped = { output: ReturnType<ReturnType<typeof createBatchContext>['output']>; skipped: number };
+
+/** What a running chain reports; the composition root turns these into logs and metrics. */
+export type RunnerEvent =
+  | Readonly<{ type: 'state'; from: ChainState; to: ChainState }>
+  | Readonly<{
+      type: 'batch';
+      from: number;
+      to: number;
+      swaps: number;
+      skipped: number;
+      quarantined: number;
+      lagBlocks: number;
+      flushMs: number;
+    }>
+  | Readonly<{ type: 'reorg'; depth: number; to: number; pools: number }>
+  | Readonly<{ type: 'audit'; from: number; to: number; repaired: number; removed: number; unsettled: number }>
+  | Readonly<{ type: 'audit-moved'; range: AuditRange; moved: number }>
+  | Readonly<{ type: 'structures'; sizes: readonly { name: string; size: number; capacity: number }[] }>;
+
+export type RunnerDeps = Readonly<{
+  chainNo: number;
+  module: ChainModule;
+  pairs: Registry['pairs'];
+  db: Kysely<DB>;
+  lease: LeasePort;
+  reads: ChainReads;
+  ring: HeaderRing;
+  /** The ring size; a range must fit in it. */
+  ringSize: number;
+  snapshot: Snapshot;
+  sources: Sources;
+  /** The rejected-address cache's size and capacity, for the structure report. */
+  rejected: Readonly<{ size(): number; capacity: number }>;
+  live: LivePort;
+  env: InvictusEnv;
+  /** Another operator's answers for the audit; absent leaves the audit off. */
+  audit?: Pick<RangeAudit, 'logs' | 'receiptBlock'>;
+  settings: Readonly<{
+    runtime: () => RuntimeSettings;
+    follow: () => FollowSettings;
+    audit: () => AuditSettings;
+    /** Pools published concurrently after a flush. */
+    publishConcurrency: () => number;
+    /** The shortest wait before the pool directory is read again for a pool it lacks. */
+    directoryRefreshMs: () => number;
+  }>;
+  clock: Clock;
+  report: (event: RunnerEvent) => void;
+}>;
+
+const hex = (hash: string): Buffer => Buffer.from(hash.slice(2), 'hex');
+const emptyDraft = (): PoolDraft => ({ sqrtPrice: null, tick: null, liquidity: null, feePpb: null, extra: {} });
+
+/**
+ * The keys a log's pool may have: the emitter (a contract pool), or the emitter with the id in the first indexed topic
+ * (a pool inside a singleton manager). The handlers need a draft for the pool before they run; a key no handler uses is
+ * never read.
+ */
+const poolKeysOf = (log: RawLog): string[] => {
+  const emitter = log.address.toLowerCase();
+  return log.topics[1] === undefined ? [emitter] : [emitter, `${emitter}:${log.topics[1].toLowerCase()}`];
+};
+
+/** The pools of `output` that have a directory row; a swap of another pool is counted, not written. */
+function scoped(output: Scoped['output'], directory: PoolDirectory): Scoped {
+  const swaps = output.swaps.filter((swap) => directory.has(swap.pool));
+  const touched = new Map([...output.touched].filter(([pool]) => directory.has(pool)));
+  return { output: { ...output, swaps, touched }, skipped: output.swaps.length - swaps.length };
+}
+
+/**
+ * Runs one chain under its lease until the signal aborts or the lease is lost. Per batch: the range after the checkpoint
+ * is read and linked to it by parent hash (a break is a reorg: the fork point is searched among the blocks we
+ * committed and the store rolled back); its logs are decoded and run through the handlers; the swaps, candles, pool
+ * state and checkpoint are written in one transaction; the touched pools are published after the commit; the flushed
+ * range joins the audit queue. Everything it holds in memory is bounded and reported after each batch.
+ */
+export function createRunner(deps: RunnerDeps): Runner {
+  const { chainNo, module, pairs, db, reads, ring, snapshot, sources, live, env, clock, report } = deps;
+  if (module.finality.kind !== 'depth' || module.follow.kind !== 'range')
+    throw new Error('this runner follows by range and finalises by depth');
+  const { forkBound } = module.finality;
+  const { coalesceMs, maxSpan } = module.follow;
+  const key = { chainNo, dataset: DATASET, scope: '' };
+  const topics = topicsOf(pairs);
+
+  const hashesAt: HashesAt = async (heights) => {
+    const headers = await Promise.all(heights.map((height) => reads.header(height).catch(() => undefined)));
+    return new Map(headers.flatMap((header) => (header === undefined ? [] : [[header.number, header.hash] as const])));
+  };
+
+  return async (_chain, signal) => {
+    const outcome = await withLease(deps.lease, clock, deps.settings.runtime, signal, async (owned) => {
+      let state = initialState;
+      const feed = (signalToReducer: Signal) => {
+        const after = next(state, signalToReducer, maxSpan);
+        if (after.kind !== state.kind || after.feed !== state.feed) report({ type: 'state', from: state, to: after });
+        state = after;
+      };
+
+      await startCheckpoint(db, key);
+      let cp = await takeCheckpoint(db, key);
+      const committed = createCommitted(forkBound);
+      const recent = await sql<{ block_number: string; block_hash: Buffer }>`
+        SELECT DISTINCT block_number, block_hash FROM market.swaps
+        WHERE chain_no = ${chainNo} AND block_number > ${(cp.block - BigInt(forkBound)).toString()}::bigint
+        ORDER BY block_number`.execute(db);
+      for (const row of recent.rows) committed.record(Number(row.block_number), `0x${row.block_hash.toString('hex')}`);
+      if (cp.hash !== null) committed.record(Number(cp.block), `0x${cp.hash.toString('hex')}`);
+
+      if (cp.hash === null) {
+        // A chain never followed starts at its head; the history before it is a backfill's.
+        const head = await reads.head();
+        await moveCheckpoint(db, key, { expect: cp.revision, block: BigInt(head.number), hash: hex(head.hash) });
+        cp = { block: BigInt(head.number), hash: hex(head.hash), revision: cp.revision + 1n };
+        committed.record(head.number, head.hash);
+      }
+
+      const settings = deps.settings;
+      const follower = createRangeFollower({
+        reads,
+        ring,
+        topics,
+        maxSpan,
+        ringSize: deps.ringSize,
+        settings: settings.follow,
+      });
+      const queue = createAuditQueue(settings.audit().queueCapacity);
+      queue.push({ from: Math.max(1, Number(cp.block) - forkBound), to: Number(cp.block), mode: 'recheck' });
+      let directory = await loadDirectory(db, chainNo);
+      let directoryAt = clock.now();
+      /** The state of every pool of the directory, kept between batches: the handlers change these drafts in place. */
+      const memory = await loadDrafts(db, directory);
+      feed({ type: 'loaded' });
+
+      const refreshDirectory = async () => {
+        directory = await loadDirectory(db, chainNo);
+        directoryAt = clock.now();
+        for (const [pool, draft] of await loadDrafts(
+          db,
+          directory,
+          [...directory.keys()].filter((pool) => !memory.has(pool)),
+        ))
+          memory.set(pool, draft);
+      };
+      const batchContext = (drafts: ReadonlyMap<string, PoolDraft>, logs: readonly RawLog[]) => {
+        const loaded = new Map(drafts);
+        for (const log of logs)
+          for (const pool of poolKeysOf(log)) if (!loaded.has(pool)) loaded.set(pool, emptyDraft());
+        return createBatchContext(module.id, loaded);
+      };
+
+      const rollBackTo = async (block: CommittedBlock) => {
+        const depth = Number(cp.block) - block.height;
+        const pools = await rollback({
+          db,
+          chainNo,
+          expect: cp.revision,
+          to: { block: BigInt(block.height), hash: hex(block.hash) },
+          directory,
+        });
+        // The stored state is back at the fork point: drop the live fields of the pools it changed so the next event
+        // writes them again under their revision, and the headers read after the fork.
+        const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
+        for (const pool of pools) if (byId.has(pool)) await live.command(['DEL', poolKey(env, pool)]);
+        const changed = [...directory].filter(([, record]) => pools.includes(record.poolId)).map(([pool]) => pool);
+        for (const [pool, draft] of await loadDrafts(db, directory, changed)) memory.set(pool, draft);
+        committed.truncate(block.height);
+        ring.forgetFrom(block.height + 1);
+        cp = { block: BigInt(block.height), hash: hex(block.hash), revision: cp.revision + 1n };
+        report({ type: 'reorg', depth, to: block.height, pools: pools.length });
+      };
+
+      const timeMsOf = (block: number) => {
+        const header = ring.get(block);
+        if (header === undefined) throw new Error(`the header of block ${block} is not known`);
+        return header.timestamp * 1000;
+      };
+
+      const auditStep = async () => {
+        if (deps.audit === undefined) return;
+        const { span, receiptConcurrency } = settings.audit();
+        const due = queue.take({ auditorHead: ring.head() ?? 0, lag: module.audit.lag, span });
+        const range = due ?? queue.takeRecheck(span);
+        if (range === null) return;
+        const to = Math.min(range.to, Number(cp.block));
+        if (range.from > to) return;
+        const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
+        const refs = new Set([...directory.keys()].map((pool) => pool.split(':').pop()?.slice(2) ?? ''));
+        const found = await auditRange({
+          ...deps.audit,
+          from: range.from,
+          to,
+          span,
+          receiptConcurrency,
+          refs,
+          stored: async (start, end) =>
+            (
+              await db
+                .selectFrom('market.swaps')
+                .select(['block_hash', 'event_index', 'tx_hash', 'pool_id'])
+                .where('chain_no', '=', chainNo)
+                .where('block_number', '>=', String(start))
+                .where('block_number', '<=', String(end))
+                .execute()
+            )
+              .filter((swap) => byId.has(String(swap.pool_id)))
+              .map((swap) => ({
+                blockHash: `0x${swap.block_hash.toString('hex')}`,
+                logIndex: swap.event_index,
+                txHash: `0x${swap.tx_hash.toString('hex')}`,
+              })),
+        });
+        report({
+          type: 'audit',
+          from: range.from,
+          to,
+          repaired: found.repair.length,
+          removed: found.remove.length,
+          unsettled: found.unsettled,
+        });
+        if (found.repair.length > 0) await repair(found.repair);
+      };
+
+      /**
+       * Stores swaps the flush missed. The logs go through the handlers on copies of the drafts, so the pools' newer
+       * state is never moved back, and through the flush at the current tip: the pool state keeps its higher revision and
+       * the candles are folded again from the stored swaps.
+       */
+      const repair = async (logs: readonly RawLog[]) => {
+        const blocks = [...new Set(logs.map((log) => Number(BigInt(log.blockNumber))))];
+        for (const block of blocks) if (ring.get(block) === undefined) await reads.header(block);
+        const copies = new Map([...memory].map(([pool, draft]) => [pool, { ...draft, extra: { ...draft.extra } }]));
+        const context = batchContext(copies, logs);
+        await indexBatch({ pairs, snapshot, sources, batch: context, logs, timeMsOf });
+        const { output } = scoped(context.output(), directory);
+        await flush({
+          db,
+          chainNo,
+          expect: cp.revision,
+          tip: { block: cp.block, hash: cp.hash as Buffer },
+          output,
+          directory,
+        });
+        cp = { ...cp, revision: cp.revision + 1n };
+      };
+
+      while (!owned.aborted) {
+        let batch: Awaited<ReturnType<typeof follower.next>>;
+        try {
+          batch = await follower.next(Number(cp.block));
+        } catch (error) {
+          // A header or log answer that no longer matches the ring: the chain moved under it. Read it again.
+          ring.forgetFrom(Number(cp.block) + 1);
+          throw error;
+        }
+        if (batch === null) {
+          feed({ type: 'lag', blocks: 0 });
+          await auditStep();
+          await clock.sleep(coalesceMs, owned);
+          continue;
+        }
+        if (cp.hash !== null && batch.first.parentHash.toLowerCase() !== `0x${cp.hash.toString('hex')}`) {
+          const found = await findFork(committed.newestFirst(), hashesAt);
+          if (found.kind === 'too-deep') {
+            feed({ type: 'forkTooDeep' });
+            throw new Error(`no committed block within ${forkBound} blocks of ${cp.block} is canonical`);
+          }
+          await rollBackTo(found.block);
+          continue;
+        }
+
+        const started = clock.now();
+        const context = batchContext(memory, batch.logs);
+        const quarantined = await indexBatch({ pairs, snapshot, sources, batch: context, logs: batch.logs, timeMsOf });
+
+        const settled = scoped(context.output(), directory);
+        if (settled.skipped > 0 && clock.now() - directoryAt >= settings.directoryRefreshMs()) {
+          await refreshDirectory();
+        }
+        const tip = { block: BigInt(batch.tip.number), hash: hex(batch.tip.hash) };
+        await flush({ db, chainNo, expect: cp.revision, tip, output: settled.output, directory });
+        for (const swap of settled.output.swaps) committed.record(swap.event.block, swap.event.blockHash);
+        committed.record(batch.tip.number, batch.tip.hash);
+        cp = { block: tip.block, hash: tip.hash, revision: cp.revision + 1n };
+
+        await publishWarm(live, env, directory, settled.output.touched, settings.publishConcurrency());
+        const moved = queue.push({ from: batch.range.from, to: batch.range.to, mode: 'range' });
+        if (moved !== undefined) report({ type: 'audit-moved', range: moved, moved: queue.moved() });
+        await auditStep();
+
+        const head = ring.head() ?? batch.tip.number;
+        const lagBlocks = Math.max(0, head - batch.tip.number);
+        feed({ type: 'lag', blocks: lagBlocks });
+        report({
+          type: 'batch',
+          from: batch.range.from,
+          to: batch.range.to,
+          swaps: settled.output.swaps.length,
+          skipped: settled.skipped,
+          quarantined: quarantined.length,
+          lagBlocks,
+          flushMs: clock.now() - started,
+        });
+        report({
+          type: 'structures',
+          sizes: [
+            { name: 'committed', size: committed.newestFirst().length, capacity: forkBound + 1 },
+            { name: 'auditQueue', size: queue.size(), capacity: settings.audit().queueCapacity },
+            { name: 'recheck', size: queue.recheckSize(), capacity: settings.audit().queueCapacity },
+            { name: 'rejected', size: deps.rejected.size(), capacity: deps.rejected.capacity },
+          ],
+        });
+        if (isReady(state)) await clock.sleep(coalesceMs, owned);
+      }
+    });
+    if (outcome === 'lost') throw new Error('the chain lease was lost');
+  };
+}

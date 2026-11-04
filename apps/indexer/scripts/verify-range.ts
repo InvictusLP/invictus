@@ -5,34 +5,19 @@
 //
 // Every endpoint in the environment is asked, so point it at the operator being compared against. Exit code 0 when the
 // two agree, 1 on any difference, 2 on a usage or read error. Nothing is written.
-import {
-  type Channel,
-  createHeaderRing,
-  createTransport,
-  defaultTransportSettings,
-  endpointsFromEnv,
-  evmChains,
-  getLogs,
-  readHead,
-  readHeaderAt,
-  type Transport,
-} from '@invictus/chains';
+import { createTransport, defaultTransportSettings, endpointsFromEnv, evmChains } from '@invictus/chains';
 import { createChainId } from '@invictus/core';
 import type { DB } from '@invictus/db';
 import { systemClock } from '@invictus/observability';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
-import { z } from 'zod';
 import config from '../config.ts';
 import { auditRange } from '../src/engine/audit/range.ts';
 import { defaultAuditSettings } from '../src/engine/audit/settings.ts';
-import { headersOf } from '../src/engine/follow/evm/headers.ts';
+import { auditReads } from '../src/engine/follow/evm/audit-reads.ts';
 import { topicsOf } from '../src/engine/indexing/topics.ts';
 import { buildRegistry } from '../src/engine/registry.ts';
 import { loadEnv } from '../src/env.ts';
-
-const CHANNEL: Channel = 'backfill';
-const receipt = z.object({ blockHash: z.string().regex(/^0x[0-9a-f]{64}$/i) }).nullable();
 
 const argument = (name: string): string | undefined => {
   const at = process.argv.indexOf(`--${name}`);
@@ -58,7 +43,7 @@ async function main(): Promise<number> {
   const endpoints = endpointsFromEnv(spec, urls);
   if (endpoints.length === 0) throw new Error(`no endpoint is configured for ${chain}`);
 
-  const transport: Transport = createTransport({
+  const transport = createTransport({
     spec,
     endpoints,
     settings: defaultTransportSettings,
@@ -66,11 +51,11 @@ async function main(): Promise<number> {
     fetch,
     log: { warn: (fields, message) => process.stderr.write(`${message} ${JSON.stringify(fields)}\n`) },
   });
-  const ring = createHeaderRing(Math.max(span, 8) * 2);
-  const head = await readHead(transport, CHANNEL, ring);
-  if (to > head.number) throw new Error(`--to ${to} is past the other operator's head ${head.number}`);
   const topics = topicsOf(buildRegistry(config).pairsOf(chain), 'Swap');
   if (topics.length === 0) throw new Error(`${chain} has no Swap event to compare`);
+  const other = auditReads(transport, topics, span);
+  const head = await other.head();
+  if (to > head) throw new Error(`--to ${to} is past the other operator's head ${head}`);
 
   const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 2 });
   const db = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
@@ -103,19 +88,8 @@ async function main(): Promise<number> {
           logIndex: swap.event_index,
           txHash: `0x${swap.tx_hash.toString('hex')}`,
         })),
-      logs: async (start, end) => {
-        await headersOf({ from: start, to: end }, ring, (n) => readHeaderAt(transport, CHANNEL, n, ring), 8);
-        return getLogs(transport, CHANNEL, { fromBlock: start, toBlock: end, topics }, ring);
-      },
-      receiptBlock: async (txHash) => {
-        const answer = await transport.call({
-          channel: CHANNEL,
-          methodClass: 'state',
-          method: 'eth_getTransactionReceipt',
-          params: [txHash],
-        });
-        return receipt.parse(answer)?.blockHash;
-      },
+      logs: other.logs,
+      receiptBlock: other.receiptBlock,
     });
     const missing = report.repair.map((log) => ({
       block: Number(BigInt(log.blockNumber)),

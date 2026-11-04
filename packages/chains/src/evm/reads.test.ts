@@ -296,3 +296,15 @@ function decodeArgs(data: `0x${string}`) {
   const { args } = decodeFunctionData({ abi, data });
   return (args[0] as ReadonlyArray<{ target: string }>) ?? [];
 }
+
+describe('the header ring', () => {
+  it('forgets the headers from a block up and moves its head down', () => {
+    const ring = createHeaderRing();
+    for (const n of [1, 2, 3, 4])
+      ring.add({ number: n, hash: h('1'), parentHash: h('0'), logsBloom: '0x', timestamp: 1 });
+    ring.forgetFrom(3);
+    expect([ring.get(2)?.number, ring.get(3), ring.get(4), ring.head()]).toEqual([2, undefined, undefined, 2]);
+    ring.forgetFrom(0);
+    expect(ring.head()).toBeUndefined();
+  });
+});
