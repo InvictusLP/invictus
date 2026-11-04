@@ -15,7 +15,11 @@ export type PoolDraft = {
 export type PoolInfo = Readonly<{
   token0: string;
   token1: string;
+  /** `null` is a fee set per swap by a hook. */
   feePpb: bigint | null;
+  tickSpacing: number;
+  /** The hook contract of a pool that has one. */
+  hook?: string;
   extra?: Readonly<Record<string, unknown>>;
 }>;
 
