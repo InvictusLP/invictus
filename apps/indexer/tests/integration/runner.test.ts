@@ -116,13 +116,13 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
   const databases: TestDatabase[] = [];
 
   /** A database of its own, with the pool and its tokens' decimals, and a checkpoint at the start block. */
-  async function fresh(registered = true): Promise<TestDatabase> {
+  async function fresh(registered = true, decimals = true): Promise<TestDatabase> {
     const database = await createTestDatabase(
       inject('databaseUrl'),
       registered ? [Buffer.from(POOL.slice(2), 'hex')] : [],
     );
     databases.push(database);
-    await sql`UPDATE asset.tokens SET decimals = CASE token_id WHEN 1 THEN 18 ELSE 6 END`.execute(database.owner);
+    if (decimals) await fillDecimals(database);
     await startCheckpoint(database.indexer, key);
     await moveCheckpoint(database.indexer, key, {
       expect: 0n,
@@ -135,6 +135,9 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
   afterAll(async () => {
     await Promise.all(databases.map((database) => database.close()));
   });
+
+  const fillDecimals = (database: TestDatabase) =>
+    sql`UPDATE asset.tokens SET decimals = CASE token_id WHEN 1 THEN 18 ELSE 6 END`.execute(database.owner);
 
   /** Starts a runner on `chain` and returns what it reported and a way to stop it. */
   function start(
@@ -349,6 +352,43 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       expect(await created(database)).toHaveLength(1);
       expect((await sql`SELECT 1 FROM market.pairs`.execute(database.owner)).rows).toHaveLength(1);
       expect(await stored(database)).toHaveLength(swaps);
+    }, 120_000);
+
+    it('stores the swaps of a pool whose decimals are unknown and folds its candles when they are filled', async () => {
+      const candlesOf = async (database: TestDatabase) =>
+        (
+          await sql`
+            SELECT resolution, bucket, open, high, low, close, volume0, volume1, trades FROM market.candles_ltf
+            UNION ALL
+            SELECT resolution, bucket, open, high, low, close, volume0, volume1, trades FROM market.candles_htf
+            ORDER BY 1, 2`.execute(database.owner)
+        ).rows;
+      const index = async (decimals: boolean) => {
+        const database = await fresh(false, decimals);
+        const chain = fakeChain({ block: CREATED });
+        chain.mine(5);
+        const runner = start(database, chain, decimals ? 'e' : 'f', false, false);
+        await waitFor(atHead(database, chain), 'the head');
+        return { database, chain, runner };
+      };
+
+      const known = await index(true);
+      await known.runner.stop();
+      const reference = await candlesOf(known.database);
+      expect(reference.length).toBeGreaterThan(0);
+
+      const waiting = await index(false);
+      // Every swap is stored while the decimals are unknown; no candle can be priced yet.
+      expect(await stored(waiting.database)).toEqual(
+        canonical(waiting.chain).filter(([block]) => (block as number) >= CREATED),
+      );
+      expect(await candlesOf(waiting.database)).toEqual([]);
+
+      await fillDecimals(waiting.database);
+      await waitFor(async () => (await candlesOf(waiting.database)).length === reference.length, 'the candles');
+      await waiting.runner.stop();
+      expect(await candlesOf(waiting.database)).toEqual(reference);
+      expect(waiting.runner.events.find((event) => event.type === 'refold')).toMatchObject({ pools: 1, swaps: 3 });
     }, 120_000);
 
     it('removes the pool and its rows when a reorg takes its creation', async () => {

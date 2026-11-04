@@ -25,8 +25,9 @@ import type { Clock, Runner } from './runtime/supervisor.ts';
 import type { Snapshot } from './sources/snapshot.ts';
 import type { Sources } from './sources/verify.ts';
 import { loadDirectory } from './store/directory.ts';
-import { flush, type PoolDirectory } from './store/flush.ts';
+import { decimalsOf, flush, type PoolDirectory } from './store/flush.ts';
 import { loadDrafts } from './store/load.ts';
+import { refoldCandles } from './store/refold.ts';
 import { loadDeployments, registerCreated } from './store/register.ts';
 import { rollback } from './store/rollback.ts';
 
@@ -51,6 +52,7 @@ export type RunnerEvent =
     }>
   | Readonly<{ type: 'reorg'; depth: number; to: number; pools: number }>
   | Readonly<{ type: 'audit'; from: number; to: number; repaired: number; removed: number; unsettled: number }>
+  | Readonly<{ type: 'refold'; pools: number; swaps: number }>
   | Readonly<{ type: 'audit-moved'; range: AuditRange; moved: number }>
   | Readonly<{ type: 'audit-failed'; from: number; to: number; retryInMs: number }>
   | Readonly<{ type: 'structures'; sizes: readonly { name: string; size: number; capacity: number }[] }>;
@@ -188,6 +190,25 @@ export function createRunner(deps: RunnerDeps): Runner {
         ))
           memory.set(pool, draft);
       };
+      /**
+       * A pool whose tokens had no decimals has its swaps stored and no candles. Once the directory shows the decimals,
+       * its candles are folded from those swaps, so no swap is lost to the wait.
+       */
+      const settleDecimals = async () => {
+        const waiting = [...directory.values()].filter((record) => decimalsOf(record) === undefined);
+        if (waiting.length === 0 || clock.now() - directoryAt < settings.directoryRefreshMs()) return;
+        await refreshDirectory();
+        const ready = new Map([...directory.values()].map((record) => [record.poolId, decimalsOf(record)]));
+        let pools = 0;
+        let swaps = 0;
+        for (const { poolId } of waiting) {
+          const decimals = ready.get(poolId);
+          if (decimals === undefined) continue;
+          pools++;
+          swaps += await refoldCandles(db, poolId, decimals);
+        }
+        if (pools > 0) report({ type: 'refold', pools, swaps });
+      };
       /** Registers the pools a batch's creation events announced and reads the directory again; returns the refusals. */
       const register = async (created: BatchOutput['registered']) => {
         if (created.length === 0) return 0;
@@ -314,6 +335,7 @@ export function createRunner(deps: RunnerDeps): Runner {
       };
 
       while (!owned.aborted) {
+        await settleDecimals();
         let batch: Awaited<ReturnType<typeof follower.next>>;
         try {
           batch = await follower.next(Number(cp.block));
