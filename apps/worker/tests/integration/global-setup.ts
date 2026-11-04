@@ -22,10 +22,18 @@ function composeImage(): string {
 
 // One Postgres and one Redis for the whole run; a test works in a database and a key prefix of its own.
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-  const [postgres, redis] = await Promise.all([startPostgres(), new RedisContainer(composeImage()).start()]);
-  project.provide('databaseUrl', postgres.url);
-  project.provide('redisUrl', redis.getConnectionUrl());
+  const [postgres, redis] = await Promise.allSettled([startPostgres(), new RedisContainer(composeImage()).start()]);
+  if (postgres.status === 'rejected' || redis.status === 'rejected') {
+    // One container may be up: stop it before the failure is reported.
+    await Promise.all([
+      postgres.status === 'fulfilled' ? postgres.value.stop() : undefined,
+      redis.status === 'fulfilled' ? redis.value.stop() : undefined,
+    ]);
+    throw postgres.status === 'rejected' ? postgres.reason : (redis as PromiseRejectedResult).reason;
+  }
+  project.provide('databaseUrl', postgres.value.url);
+  project.provide('redisUrl', redis.value.getConnectionUrl());
   return async () => {
-    await Promise.all([postgres.stop(), redis.stop()]);
+    await Promise.all([postgres.value.stop(), redis.value.stop()]);
   };
 }

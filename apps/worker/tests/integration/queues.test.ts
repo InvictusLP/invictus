@@ -1,4 +1,5 @@
 import { JOBS } from '@invictus/contracts/internal';
+import { Queue, UnrecoverableError } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { WorkerRole } from '../../src/env.ts';
 import { openStack, type Stack } from '../fakes/stack.ts';
@@ -62,6 +63,21 @@ describe('queues', () => {
     expect(parked.data).toMatchObject({ reason: 'boom' });
     expect(handler).toHaveBeenCalledTimes(1);
     expect(await dead.getJobs(['waiting'])).toHaveLength(1);
+    await dead.close();
+  });
+
+  it('parks a job whose handler says it can never succeed, with attempts left', async () => {
+    const prefix = `${stack.prefix}-unrecoverable`;
+    const queues = stack.queues({ prefix });
+    await queues.enqueue('enrich', samples.enrich);
+    queues.start(['enrich'], {
+      enrich: async () => {
+        throw new UnrecoverableError('unsupported chain');
+      },
+    });
+    const dead = new Queue(JOBS.enrich.deadLetter, { connection: stack.redis, prefix });
+    const parked = await until(async () => (await dead.getJobs(['waiting']))[0]);
+    expect(parked.data.reason).toBe('unsupported chain');
     await dead.close();
   });
 

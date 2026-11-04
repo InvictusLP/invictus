@@ -110,7 +110,9 @@ export function createQueues(options: QueueOptions): Queues {
         expired,
       ]);
     } catch (error) {
-      if (job.attemptsStarted >= (job.opts.attempts ?? 1)) await deadLetter(kind, job, describeFailure(error));
+      // A handler's UnrecoverableError ends the job at once, with attempts left.
+      const final = error instanceof UnrecoverableError || job.attemptsStarted >= (job.opts.attempts ?? 1);
+      if (final) await deadLetter(kind, job, describeFailure(error));
       throw error;
     } finally {
       clearTimeout(timer);

@@ -14,6 +14,8 @@ export type LogsQuery = {
   readonly address?: readonly string[];
   /** The topic0 values asked for; a log with another topic0 is refused. */
   readonly topics: readonly string[];
+  /** Reads this one block by its hash instead of the range; `fromBlock` and `toBlock` are then its number. */
+  readonly blockHash?: string;
 };
 
 export type RawLog = {
@@ -60,6 +62,8 @@ export function validateLogs(logs: unknown, query: LogsQuery, ring: HeaderRing):
     if (log.removed === true) throw invalid('removed log');
     const block = parseQuantity(log.blockNumber, 'log block');
     if (block < query.fromBlock || block > query.toBlock) throw invalid('outside the requested range');
+    if (query.blockHash !== undefined && log.blockHash.toLowerCase() !== query.blockHash.toLowerCase())
+      throw invalid('block hash was not asked for');
     if (head !== undefined && block > head) throw invalid('past the head');
     // A block whose header is not known cannot be checked, so its logs are not trusted.
     const header = ring.get(block);
@@ -70,7 +74,7 @@ export function validateLogs(logs: unknown, query: LogsQuery, ring: HeaderRing):
 
 const hex = (n: number) => `0x${n.toString(16)}`;
 
-/** One `eth_getLogs` over the whole range, its answer validated; an endpoint that fails it is counted and skipped. */
+/** One `eth_getLogs` over the whole range (or one block by hash), its answer validated; an endpoint that fails it is counted and skipped. */
 export async function getLogs(
   transport: Transport,
   channel: CallRequest['channel'],
@@ -78,8 +82,9 @@ export async function getLogs(
   ring: HeaderRing,
 ): Promise<RawLog[]> {
   const filter = {
-    fromBlock: hex(query.fromBlock),
-    toBlock: hex(query.toBlock),
+    ...(query.blockHash === undefined
+      ? { fromBlock: hex(query.fromBlock), toBlock: hex(query.toBlock) }
+      : { blockHash: query.blockHash }),
     ...(query.address && { address: query.address }),
     topics: [query.topics],
   };
