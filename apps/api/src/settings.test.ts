@@ -38,6 +38,12 @@ describe('api settings', () => {
     expect(settingsSchemas['api.live'].safeParse({ ...live, slow }).success).toBe(false);
   });
 
+  it('rejects a maximum life past what a timer holds', () => {
+    const live = defaultSettings['api.live'];
+    expect(settingsSchemas['api.live'].safeParse({ ...live, maxLifeMs: 2_147_483_647 }).success).toBe(true);
+    expect(settingsSchemas['api.live'].safeParse({ ...live, maxLifeMs: 2_147_483_648 }).success).toBe(false);
+  });
+
   it('keeps the process cap at or above one socket and the default above the per-caller cap', () => {
     const live = defaultSettings['api.live'];
     expect(settingsSchemas['api.live'].safeParse({ ...live, maxSockets: 0 }).success).toBe(false);

@@ -88,8 +88,8 @@ const liveSettingsSchema = z
     maxSocketsPerCaller: z.int().min(1).max(100),
     /** Open sockets on one process, whoever holds them; past it a new socket is closed with 1013. */
     maxSockets: z.int().min(1).max(1_000_000),
-    /** A socket is closed with 4000 after this long; the web reconnects and resubscribes. */
-    maxLifeMs: z.int().min(60_000),
+    /** A socket is closed with 4000 after this long (at most the timer limit); the web reconnects and resubscribes. */
+    maxLifeMs: z.int().min(60_000).max(2_147_483_647),
     /** A ping this often; a peer that has not answered the last one is closed. Under the edge's idle timeout. */
     pingIntervalMs: z.int().min(100).max(60_000),
     maxFramesPerSecond: z.int().min(1).max(1000),
