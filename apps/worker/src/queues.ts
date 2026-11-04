@@ -12,6 +12,10 @@ export type Handlers = { [K in WorkerRole]?: (payload: Payload<K>, context: JobC
 export type Queues = Readonly<{
   /** Adds the job under its derived id: the same payload twice is one job while the first is retained. */
   enqueue: <K extends WorkerRole>(kind: K, payload: Payload<K>) => Promise<void>;
+  /** Keeps one job of `kind` coming every `everyMs`; registering it again changes nothing, which is how a rebuilt queue gets it back. */
+  schedule: <K extends WorkerRole>(kind: K, payload: Payload<K>, everyMs: number) => Promise<void>;
+  /** Parks something that can never become a job (a poison outbox row) in the kind's dead-letter queue, under `id`. */
+  park: (kind: WorkerRole, id: string, reason: string, payload: unknown) => Promise<void>;
   /** Starts a worker for each role; a role without a handler is a configuration error. */
   start: (roles: readonly WorkerRole[], handlers: Handlers) => void;
   close: () => Promise<void>;
@@ -32,7 +36,7 @@ const REASON_MAX = 500;
 const queueJobId = (kind: WorkerRole, id: string) => `${kind}.${encodeURIComponent(id)}`;
 
 /** Where a payload failed, never what it held: a payload is untrusted. */
-const describeFailure = (error: unknown): string => {
+export const describeFailure = (error: unknown): string => {
   const issues = (error as { issues?: readonly { path: PropertyKey[]; message: string }[] }).issues;
   const text = issues
     ? `invalid payload: ${issues.map((i) => `${i.path.map(String).join('.') || '(root)'}: ${i.message}`).join('; ')}`
@@ -68,14 +72,20 @@ export function createQueues(options: QueueOptions): Queues {
     await queue(kind).add(kind, data, { ...jobOptions(kind), jobId: queueJobId(kind, def.jobId(data)) });
   };
 
-  /** One dead-letter entry per job id, so a retried hand-off writes the same entry. */
-  const deadLetter = async (kind: WorkerRole, job: Job, reason: string) => {
-    await (dead.get(kind) as Queue).add(
+  const schedule: Queues['schedule'] = async (kind, payload, everyMs) => {
+    const def = JOBS[kind] as JobDefinition<z.ZodType>;
+    await queue(kind).upsertJobScheduler(
       kind,
-      { reason, jobId: job.id, attempts: job.attemptsStarted, payload: job.data },
-      { jobId: job.id as string },
+      { every: everyMs },
+      { name: kind, data: def.payload.parse(payload), opts: jobOptions(kind) },
     );
   };
+
+  /** One dead-letter entry per id, so a retried hand-off writes the same entry. */
+  const park: Queues['park'] = async (kind, id, reason, payload) => {
+    await (dead.get(kind) as Queue).add(kind, { reason, jobId: id, payload }, { jobId: id });
+  };
+  const deadLetter = (kind: WorkerRole, job: Job, reason: string) => park(kind, job.id as string, reason, job.data);
 
   const processor = (kind: WorkerRole, handler: NonNullable<Handlers[WorkerRole]>) => async (job: Job) => {
     const def = JOBS[kind] as JobDefinition<z.ZodType>;
@@ -109,6 +119,8 @@ export function createQueues(options: QueueOptions): Queues {
 
   return {
     enqueue,
+    schedule,
+    park,
     start(roles, handlers) {
       for (const role of roles) if (!handlers[role]) throw new Error(`worker role ${role} has no handler`);
       for (const role of roles) {
