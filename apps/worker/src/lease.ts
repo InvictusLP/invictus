@@ -95,15 +95,13 @@ export async function runLeased(
     }
     if (stop.aborted) return;
     await new Promise((resolve) => {
-      const timer = setTimeout(resolve, timing.renew_ms);
-      stop.addEventListener(
-        'abort',
-        () => {
-          clearTimeout(timer);
-          resolve(undefined);
-        },
-        { once: true },
-      );
+      const done = () => {
+        clearTimeout(timer);
+        stop.removeEventListener('abort', done);
+        resolve(undefined);
+      };
+      const timer = setTimeout(done, timing.renew_ms);
+      stop.addEventListener('abort', done, { once: true });
     });
   }
 }
