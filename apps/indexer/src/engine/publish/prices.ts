@@ -26,7 +26,11 @@ export function buildRouteIndex(
 ): RouteIndex {
   const byToken = new Map<string, PricedPool[]>();
   for (const pool of pools)
-    for (const token of [pool.token0, pool.token1]) byToken.set(token, [...(byToken.get(token) ?? []), pool]);
+    for (const token of [pool.token0, pool.token1]) {
+      const held = byToken.get(token);
+      if (held) held.push(pool);
+      else byToken.set(token, [pool]);
+    }
   const index = new Map<string, Set<string>>();
   const add = (pool: PricedPool, token: string) => index.set(pool.id, (index.get(pool.id) ?? new Set()).add(token));
   for (const token of tokens)
@@ -84,8 +88,9 @@ export type PriceInput = Readonly<{
 }>;
 
 /**
- * Reprices the dirty tokens in two layers: first those with a route straight to an anchor, then the rest, which may
- * go through a token of the first layer. A token with no route is `unavailable`, never zero.
+ * Reprices the dirty tokens in two layers: first the tokens with a route straight to an anchor, priced on those routes;
+ * then every dirty token on all its routes, with the first layer's prices (a snapshot, so the order does not matter) as
+ * its intermediates. A token with no route is `unavailable`, never zero.
  */
 export function repriceTokens(dirty: ReadonlySet<string>, input: PriceInput): Map<string, Measured<Ratio>> {
   const result = new Map<string, Measured<Ratio>>();
@@ -105,12 +110,8 @@ export function repriceTokens(dirty: ReadonlySet<string>, input: PriceInput): Ma
     result.set(token, price);
     if (hasValue(price)) priced.set(token, price.value);
   }
-  for (const token of dirty) {
-    if (result.has(token)) continue;
-    const price = compute(token, priced);
-    result.set(token, price);
-    if (hasValue(price)) priced.set(token, price.value);
-  }
+  const layerOne = new Map(priced);
+  for (const token of dirty) result.set(token, compute(token, layerOne));
   return result;
 }
 
