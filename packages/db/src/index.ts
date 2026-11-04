@@ -9,6 +9,7 @@ export { type ChainBatch, chainTx, type Folded } from './chain-tx.ts';
 export { upsertPrices } from './queries/asset/prices.ts';
 export { upsertCandles } from './queries/market/candles.ts';
 export { upsertPoolStates } from './queries/market/pool-state.ts';
+export { type PoolTarget, readPoolTargets } from './queries/market/pool-targets.ts';
 export { insertSwaps, type SwapRow } from './queries/market/swaps.ts';
 export {
   CasError,
