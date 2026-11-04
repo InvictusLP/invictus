@@ -1,8 +1,8 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { Rollup } from './rollup.ts';
+import { alignDown, WINDOW_IDS, WINDOWS } from './sizes.ts';
 import { TimingWheel } from './wheel.ts';
-import { alignDown, WINDOW_IDS, WINDOWS } from './windows.ts';
 
 const START = 1_700_000_040;
 const ops = fc.array(
