@@ -41,7 +41,7 @@ describe('antiEntropyOnce', () => {
     answers: MemberResult[] = [slot0, liquidity(9n)],
   ) => {
     const chain = randomUUID();
-    await stack.redis.set(watermarkKey(env, chain), `{"block":${BLOCK},"blockTimeMs":1,"flushedAtMs":2}`);
+    await stack.redis.hset(watermarkKey(env, chain), { block: String(BLOCK), blockTimeMs: '1', flushedAtMs: '2' });
     for (const [pool, fields] of Object.entries(pools)) {
       await heartbeat(live, env, 'warm', chain, pool, 1_000_000);
       if (Object.keys(fields).length > 0) await stack.redis.hset(poolKey(env, pool), fields);
@@ -104,10 +104,11 @@ describe('antiEntropyOnce', () => {
     const moved = await antiEntropyOnce({
       ...second.deps,
       readAt: async (members, block) => {
-        await stack.redis.set(
-          watermarkKey(env, second.deps.chain),
-          `{"block":${BLOCK + 1},"blockTimeMs":1,"flushedAtMs":2}`,
-        );
+        await stack.redis.hset(watermarkKey(env, second.deps.chain), {
+          block: String(BLOCK + 1),
+          blockTimeMs: '1',
+          flushedAtMs: '2',
+        });
         return second.deps.readAt(members, block);
       },
     });

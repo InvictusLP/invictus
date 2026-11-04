@@ -13,6 +13,7 @@ import {
   markDue,
   padRevision,
   publishPoolDelta,
+  publishWatermark,
   readPoolFields,
   readWatermark,
   takeDue,
@@ -376,12 +377,33 @@ describe('attended pools and watermark', () => {
     expect(await attended(p, env, 'warm', chain, 100, 2, 2)).toEqual([]);
   });
 
-  it('reads the watermark block, and nothing for a missing or malformed value', async () => {
+  it('reads the watermark block, and nothing for a missing or malformed one', async () => {
     const chain = unique();
     expect(await readWatermark(port(), env, chain)).toBeUndefined();
-    await redis.set(watermarkKey(env, chain), '{"block":42,"blockTimeMs":1,"flushedAtMs":2}');
+    await publishWatermark(port(), env, chain, { block: 42, blockTimeMs: 1, flushedAtMs: 2 });
     expect(await readWatermark(port(), env, chain)).toBe(42);
-    await redis.set(watermarkKey(env, chain), 'nope');
+    await redis.hset(watermarkKey(env, chain), 'block', 'nope');
     expect(await readWatermark(port(), env, chain)).toBeUndefined();
+  });
+});
+
+describe('watermark', () => {
+  it('stores the latest flush with its message and ignores one for an earlier block', async () => {
+    const chain = unique();
+    const messages: string[] = [];
+    await subscriber.subscribe(topicChannel(env, `wm/${chain}`));
+    subscriber.on('message', (_channel, message) => messages.push(message));
+    const at = (block: number, flushedAtMs: number) => ({ block, blockTimeMs: block * 1000, flushedAtMs });
+
+    expect(await publishWatermark(port(), env, chain, at(10, 5))).toBe(true);
+    expect(await publishWatermark(port(), env, chain, at(9, 6))).toBe(false);
+    expect(await publishWatermark(port(), env, chain, at(10, 7))).toBe(true);
+    expect(await redis.hgetall(watermarkKey(env, chain))).toEqual({
+      block: '10',
+      blockTimeMs: '10000',
+      flushedAtMs: '7',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(messages.map((message) => JSON.parse(message))).toEqual([at(10, 5), at(10, 7)]);
   });
 });
