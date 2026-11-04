@@ -11,7 +11,7 @@ const apiEnv = {
   API_INTERNAL_PORT: port.default(8081),
   API_HOST: z.string().min(1).default('0.0.0.0'),
   /** The origin of the web app, the only origin that may write. */
-  WEB_ORIGIN: z.url().transform((value) => new URL(value).origin),
+  WEB_ORIGIN: z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin),
   /** The Telegram app's bearer credential, accepted on the internal listener only. */
   SERVICE_TOKEN: z.string().min(32),
   /** Addresses of the edge proxy whose forwarded client address is trusted; absent trusts none. */

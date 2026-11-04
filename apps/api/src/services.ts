@@ -1,4 +1,5 @@
 import type { SettingsRow } from '@invictus/config';
+import type { FastifyBaseLogger } from 'fastify';
 import { Redis } from 'ioredis';
 import pg from 'pg';
 import type { Env } from './env.ts';
@@ -13,9 +14,13 @@ export type Services = {
   readonly close: () => Promise<void>;
 };
 
-export function createServices(env: Env): Services {
+export function createServices(env: Env, log: FastifyBaseLogger): Services {
   const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 10, statement_timeout: 2000 });
   const redis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1, enableOfflineQueue: false });
+  // Without a listener a lost idle connection (a store restart) is an uncaught exception that ends the process, and
+  // ioredis would print to the console past the redacting logger.
+  pool.on('error', (error) => log.error({ err: error }, 'postgres pool error'));
+  redis.on('error', (error) => log.error({ err: error }, 'redis error'));
   return {
     pool,
     redis,
