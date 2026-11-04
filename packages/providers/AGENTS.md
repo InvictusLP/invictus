@@ -3,7 +3,8 @@
 `@invictus/providers`: third-party adapters (market, security, routing, FX, sanctions, images), the field
 catalogue, allocation, budgets, and the guarded fetch.
 
-Planned: this folder holds only its guidance until its first task adds `package.json` and code.
+Layout: `src/http/` (`guarded-fetch.ts`, `ip-ranges.ts`); `tests/fakes/hostile-server.ts` is the local server the
+guarded-fetch tests connect to.
 
 ## Commands
 
