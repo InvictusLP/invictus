@@ -9,6 +9,7 @@ import {
   insertOutbox,
   markProcessed,
   quarantineEvents,
+  readPoolTargets,
   upsertPoolStates,
   upsertPrices,
 } from '../../src/index.ts';
@@ -110,6 +111,21 @@ describe('queries', () => {
       block_number: string;
     }>`SELECT block_number FROM market.pool_state WHERE pool_id = 1`.execute(owner);
     expect(rows[0]?.block_number).toBe('50');
+  });
+
+  it('resolves the read targets of pools for the worker, in one query', async () => {
+    expect(await readPoolTargets(worker, [])).toEqual([]);
+    const targets = await readPoolTargets(worker, ['2', '3', '99']);
+    expect(targets.map((t) => t.pool_id).sort()).toEqual(['2', '3']);
+    expect(targets.find((t) => t.pool_id === '2')).toEqual({
+      pool_id: '2',
+      caip2: 'eip155:1',
+      protocol: 'test',
+      variant: 'test',
+      pool_ref: '02'.repeat(20),
+      token0: '11'.repeat(20),
+      token1: '22'.repeat(20),
+    });
   });
 
   it('keeps the newer price whichever role writes last', async () => {
