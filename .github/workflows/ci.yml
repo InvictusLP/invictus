@@ -146,6 +146,8 @@ jobs:
         app: ${{ fromJSON(needs.plan.outputs.images) }}
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/invictus-app-${{ matrix.app }}
+      # A pull request builds with a stand-in origin; a push to main needs the repository variable, or the web build stops.
+      SITE_ORIGIN: ${{ vars.SITE_ORIGIN || (github.event_name == 'pull_request' && 'https://app.example.com' || '') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -160,7 +162,7 @@ jobs:
           provenance: false
           tags: ${{ env.IMAGE }}:${{ github.sha }}
           # Read by the web only: its static export bakes in the origin of the site.
-          build-args: NEXT_PUBLIC_SITE_ORIGIN=${{ vars.SITE_ORIGIN || 'https://app.example.com' }}
+          build-args: NEXT_PUBLIC_SITE_ORIGIN=${{ env.SITE_ORIGIN }}
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,scope=${{ matrix.app }},mode=max
       # The scanner's image, not its action: the action installs a binary, and that download fails on the runner.
@@ -188,7 +190,7 @@ jobs:
           provenance: false
           tags: ${{ env.IMAGE }}:${{ github.sha }}
           # Read by the web only: its static export bakes in the origin of the site.
-          build-args: NEXT_PUBLIC_SITE_ORIGIN=${{ vars.SITE_ORIGIN || 'https://app.example.com' }}
+          build-args: NEXT_PUBLIC_SITE_ORIGIN=${{ env.SITE_ORIGIN }}
           cache-from: type=gha,scope=${{ matrix.app }}
       - name: Digest
         if: github.event_name == 'push'
