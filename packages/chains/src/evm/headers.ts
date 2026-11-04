@@ -1,4 +1,10 @@
-export type Header = { readonly number: number; readonly hash: string; readonly logsBloom: string };
+/** `timestamp` is the header's own time in seconds. */
+export type Header = {
+  readonly number: number;
+  readonly hash: string;
+  readonly logsBloom: string;
+  readonly timestamp: number;
+};
 
 /** The last `size` headers by number: what a log answer is checked against without another call. */
 export type HeaderRing = {

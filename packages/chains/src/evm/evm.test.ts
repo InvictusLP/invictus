@@ -5,7 +5,7 @@ import { ethereum } from '../registry/ethereum.ts';
 import { createTransport } from '../transport/index.ts';
 import { defaultTransportSettings } from '../transport/settings.ts';
 import { bloomBits, bloomHas } from './bloom.ts';
-import { readHead } from './head.ts';
+import { readHead, readHeaderAt } from './head.ts';
 import { createHeaderRing, type HeaderRing } from './headers.ts';
 import { getLogs, validateLogs } from './logs.ts';
 import { type Member, multicall } from './multicall.ts';
@@ -25,7 +25,7 @@ const query = { fromBlock: 10, toBlock: 20, topics: [TOPIC] };
 
 function ringWith(...headers: Array<[number, string]>) {
   const ring = createHeaderRing();
-  for (const [number, hash] of headers) ring.add({ number, hash, logsBloom: `0x${'0'.repeat(512)}` });
+  for (const [number, hash] of headers) ring.add({ number, hash, logsBloom: `0x${'0'.repeat(512)}`, timestamp: 1 });
   return ring;
 }
 
@@ -76,6 +76,28 @@ describe('getLogs and readHead', () => {
     expect(transport.stats().a?.invalid).toBe(1);
   });
 
+  it('reads one block by its hash and refuses a log of another block', async () => {
+    const ring = ringWith([12, h('1')], [20, h('9')]);
+    const { transport, calls } = setup(() => result([log(12)]));
+    const byHash = { ...query, fromBlock: 12, toBlock: 12, blockHash: h('1') };
+    expect(await getLogs(transport, 'live', byHash, ring)).toHaveLength(1);
+    expect(calls[0]?.params).toEqual([{ blockHash: h('1'), topics: [[TOPIC]] }]);
+    expect(() => validateLogs([log(12, h('1'))], { ...byHash, blockHash: h('5') }, ring)).toThrow();
+  });
+
+  it('reads the header of a block and refuses one for another block', async () => {
+    const ring = createHeaderRing();
+    const header = (number: string) =>
+      result({ number, hash: h('4'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x5' });
+    const ok = setup(() => header('0x2a'));
+    expect(await readHeaderAt(ok.transport, 'live', 42, ring)).toMatchObject({ number: 42, timestamp: 5 });
+    expect(ok.calls[0]?.params).toEqual(['0x2a', false]);
+    const wrong = setup(() => header('0x2b'));
+    await expect(readHeaderAt(wrong.transport, 'live', 42, createHeaderRing())).rejects.toMatchObject({
+      kind: 'unavailable',
+    });
+  });
+
   it('asks once for the whole range', async () => {
     const { transport, calls } = setup(() => result([]));
     await getLogs(transport, 'live', query, createHeaderRing());
@@ -84,20 +106,24 @@ describe('getLogs and readHead', () => {
   });
 
   it.each(['', '42', '0x', '0x01', null])('refuses a header whose number is %j', async (number) => {
-    const { transport } = setup(() => result({ number, hash: h('4'), logsBloom: `0x${'0'.repeat(512)}` }));
+    const { transport } = setup(() =>
+      result({ number, hash: h('4'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x1' }),
+    );
     await expect(readHead(transport, 'live', createHeaderRing())).rejects.toMatchObject({ kind: 'unavailable' });
   });
 
   it('keeps the head header in the ring', async () => {
     const ring = createHeaderRing();
-    const { transport } = setup(() => result({ number: '0x2a', hash: h('4'), logsBloom: `0x${'0'.repeat(512)}` }));
+    const { transport } = setup(() =>
+      result({ number: '0x2a', hash: h('4'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x1' }),
+    );
     expect((await readHead(transport, 'live', ring)).number).toBe(42);
     expect(ring.head()).toBe(42);
   });
 
   it('evicts the oldest header past the ring size', () => {
     const ring = createHeaderRing(2);
-    for (const n of [1, 2, 3]) ring.add({ number: n, hash: h('1'), logsBloom: '0x' });
+    for (const n of [1, 2, 3]) ring.add({ number: n, hash: h('1'), logsBloom: '0x', timestamp: 1 });
     expect([ring.get(1), ring.get(3)].map(Boolean)).toEqual([false, true]);
   });
 });
