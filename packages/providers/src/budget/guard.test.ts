@@ -36,11 +36,31 @@ describe('mayCall', () => {
 });
 
 describe('stretchedIntervalMs', () => {
-  it('keeps the interval within the allowance, stretches it in proportion past it, stops at zero', () => {
-    expect(stretchedIntervalMs(60_000, 200, state())).toBe(60_000);
-    expect(stretchedIntervalMs(60_000, 600, state())).toBe(120_000);
-    expect(stretchedIntervalMs(60_000, 1, state({ usedBeforeToday: 9_000, daysLeft: 1 }))).toBe(
-      Number.POSITIVE_INFINITY,
+  const noon = 12 * 3_600_000;
+
+  it('keeps the interval within the allowance and stretches it in proportion past it', () => {
+    expect(stretchedIntervalMs(60_000, 200, state(), noon)).toBe(60_000);
+    expect(stretchedIntervalMs(60_000, 600, state(), noon)).toBe(120_000);
+  });
+
+  it('waits for the next UTC day, not forever, when nothing is left or the stretch passes midnight', () => {
+    const spent = state({ usedBeforeToday: 9_000, daysLeft: 1 });
+    expect(stretchedIntervalMs(60_000, 1, spent, noon)).toBe(12 * 3_600_000);
+    expect(stretchedIntervalMs(3_600_000, 6_000, state(), noon)).toBe(12 * 3_600_000);
+  });
+
+  it('is always a delay a timer holds', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 86_400_000 }),
+        fc.double({ min: 0, max: 1e12, noNaN: true }),
+        fc.integer({ min: 0, max: 10_000 }),
+        fc.integer({ min: 0, max: 2 ** 40 }),
+        (interval, projected, usedBeforeToday, now) => {
+          const delay = stretchedIntervalMs(interval, projected, state({ usedBeforeToday }), now);
+          return Number.isFinite(delay) && delay >= 1 && delay <= 86_400_000;
+        },
+      ),
     );
   });
 });

@@ -30,8 +30,21 @@ export const mayCall = (state: BudgetState, cost: number, spend: Spend): boolean
   return state.usedToday + cost <= dailyAllowance(state, spend);
 };
 
-/** The loop interval, stretched by how far today's projected spend runs over the allowance; never shortened. */
-export const stretchedIntervalMs = (intervalMs: number, projectedToday: number, state: BudgetState): number => {
+const DAY_MS = 86_400_000;
+
+/**
+ * The delay before a loop runs again: its interval stretched by how far today's projected spend runs over the
+ * allowance, and never past the next UTC midnight, when the allowance is worked out again. With nothing left to spend
+ * that is the wait for midnight itself. Always a delay a timer can hold.
+ */
+export const stretchedIntervalMs = (
+  intervalMs: number,
+  projectedToday: number,
+  state: BudgetState,
+  nowMs: number,
+): number => {
+  const untilMidnight = DAY_MS - (nowMs % DAY_MS);
   const allowance = dailyAllowance(state, 'other');
-  return allowance === 0 ? Number.POSITIVE_INFINITY : intervalMs * Math.max(1, projectedToday / allowance);
+  if (allowance === 0) return untilMidnight;
+  return Math.min(intervalMs * Math.max(1, projectedToday / allowance), untilMidnight);
 };

@@ -2,11 +2,23 @@ import { z } from 'zod';
 
 const MICRO = 1_000_000;
 
+/** One call never costs more than a million compute units; a larger figure is a malformed answer, not a cost. */
+const MAX_MICRO = 1_000_000 * MICRO;
+
+const microUnits = z.union([
+  z.int().min(0).max(MAX_MICRO),
+  z
+    .string()
+    .regex(/^\d{1,15}$/)
+    .transform(Number)
+    .pipe(z.int().max(MAX_MICRO)),
+]);
+
+// The query asks for `usageData { total { computeUnits } }` and nothing else, so those two objects are ours and strict;
+// `data` also holds the query's own result.
 const codexUsage = z.object({
   data: z.object({
-    usageData: z.object({
-      total: z.object({ computeUnits: z.union([z.number().min(0), z.string().regex(/^\d+$/).transform(Number)]) }),
-    }),
+    usageData: z.strictObject({ total: z.strictObject({ computeUnits: microUnits }) }),
   }),
 });
 
