@@ -1,6 +1,8 @@
 // The public API of the package and nothing more.
 
 export type { Answered, Deps, Reading } from './adapters/call.ts';
+export { dexscreenerPrice, type PriceAnswer } from './adapters/dexscreener.ts';
+export { geckoterminalLockedLiquidity, geckoterminalTokenSecurity } from './adapters/geckoterminal.ts';
 export { goplusSecurity } from './adapters/goplus.ts';
 export { honeypotSecurity } from './adapters/honeypot.ts';
 export type { SecurityAnswer } from './adapters/security.ts';

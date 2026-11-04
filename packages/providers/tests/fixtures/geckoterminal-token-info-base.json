@@ -1,0 +1,54 @@
+{
+  "data": {
+    "id": "base_0xd94408f99e5fab44b65fb30862d46a9596396457",
+    "type": "token",
+    "attributes": {
+      "address": "0xd94408f99e5fab44b65fb30862d46a9596396457",
+      "name": "XTradings",
+      "symbol": "XRAD",
+      "decimals": 18,
+      "image_url": null,
+      "image": {
+        "thumb": null,
+        "small": null,
+        "large": null
+      },
+      "banner_image_url": null,
+      "coingecko_coin_id": null,
+      "websites": [],
+      "discord_url": null,
+      "farcaster_url": null,
+      "zora_url": null,
+      "telegram_handle": null,
+      "twitter_handle": null,
+      "description": null,
+      "gt_score": 28.059701492537314,
+      "gt_score_details": {
+        "pool": 40,
+        "transaction": 0,
+        "creation": 0,
+        "info": 0,
+        "holders": 34
+      },
+      "gt_verified": false,
+      "categories": [],
+      "gt_category_ids": [],
+      "holders": {
+        "count": 134,
+        "distribution_percentage": {
+          "top_10": "99.1414",
+          "11_30": "0.8354",
+          "31_50": "0.0233",
+          "rest": "-0.0001"
+        },
+        "last_updated": "2026-10-28T13:26:47Z"
+      },
+      "mint_authority": null,
+      "freeze_authority": null,
+      "is_honeypot": false,
+      "is_nsfw": false,
+      "developer_address": null,
+      "developer_holding_percentage": null
+    }
+  }
+}
