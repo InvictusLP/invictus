@@ -1,0 +1,67 @@
+import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
+import { createResponseCache } from './cache/store.ts';
+import { bind } from './http/bind.ts';
+import { registerContext, requestId } from './http/context.ts';
+import { registerCsrf } from './http/csrf.ts';
+import { registerGate } from './http/gate.ts';
+import { type Lifecycle, registerHealth } from './http/health.ts';
+import { registerProblems } from './http/problem.ts';
+import { registerRequire } from './http/require.ts';
+import { registerShed } from './http/shed.ts';
+import { type ListenerKind, routesFor } from './routes.ts';
+import type { Services } from './services.ts';
+import type { ApiSettings } from './settings.ts';
+
+export type ServerOptions = {
+  readonly kind: ListenerKind;
+  readonly services: Services;
+  readonly log: FastifyBaseLogger;
+  readonly lifecycle: Lifecycle;
+  readonly settings: () => ApiSettings;
+  /** The only origin that may write on the public listener. */
+  readonly webOrigin: string;
+  readonly serviceToken: string;
+  readonly env: string;
+  readonly trustProxy?: string;
+};
+
+/** One Fastify instance per listener, both built from the same route table. */
+export async function buildServer({
+  kind,
+  services,
+  log,
+  lifecycle,
+  settings,
+  webOrigin,
+  serviceToken,
+  env,
+  trustProxy,
+}: ServerOptions): Promise<FastifyInstance> {
+  const app = Fastify({
+    loggerInstance: log,
+    logController: new LogController({ disableRequestLogging: true }),
+    trustProxy: trustProxy ?? false,
+    genReqId: (request) => requestId(request.headers),
+  });
+  app.decorateRequest('input', null);
+  app.decorateRequest('caller', null as never);
+  registerProblems(app);
+  registerContext(app);
+  await registerShed(app, services.pool, () => settings()['api.shed']);
+  if (kind === 'public') registerCsrf(app, webOrigin);
+  registerHealth(app, lifecycle, services.ping);
+  const routes = routesFor(kind);
+  const operations = new Map(routes.map(({ operation }) => [operation.operationId, operation]));
+  registerGate(app, {
+    kind,
+    redis: services.redis,
+    env,
+    settings: () => settings()['api.gate'],
+    serviceToken,
+    operations,
+  });
+  registerRequire(app, operations);
+  const cache = createResponseCache(() => settings()['api.cache']);
+  for (const { operation, bound } of routes) bind(app, operation, bound, { services, log }, cache);
+  return app;
+}

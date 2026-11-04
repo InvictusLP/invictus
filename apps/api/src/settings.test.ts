@@ -1,0 +1,61 @@
+import { loadSettings } from '@invictus/config';
+import { describe, expect, it, vi } from 'vitest';
+import { defaultSettings, settingsSchemas } from './settings.ts';
+
+const gate = defaultSettings['api.gate'];
+
+describe('api settings', () => {
+  it.each(Object.keys(settingsSchemas) as (keyof typeof settingsSchemas)[])(
+    '%s: the default passes its schema',
+    (key) => {
+      expect(settingsSchemas[key].safeParse(defaultSettings[key]).success).toBe(true);
+    },
+  );
+
+  it('accepts costs equal to the smaller burst', () => {
+    expect(
+      settingsSchemas['api.gate'].safeParse({
+        ...gate,
+        public: { ...gate.public, burst: 5 },
+        private: { ...gate.private, burst: 6 },
+        readCost: 5,
+        writeCost: 5,
+        costs: { first: 5, second: 4 },
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each(['public', 'private'] as const)('rejects each cost exceeding the %s burst', (bucket) => {
+    const limits = { ...gate, [bucket]: { ...gate[bucket], burst: 10 } };
+    for (const cost of [{ readCost: 11 }, { writeCost: 11 }, { costs: { first: 1, second: 11 } }]) {
+      expect(settingsSchemas['api.gate'].safeParse({ ...limits, ...cost }).success).toBe(false);
+    }
+  });
+
+  it('reports and defaults an invalid gate setting on refresh', async () => {
+    let value = { ...gate, readCost: 3 };
+    const onInvalid = vi.fn();
+    const settings = await loadSettings({
+      schemas: settingsSchemas,
+      defaults: defaultSettings,
+      read: async () => [
+        { key: 'api.runtime', value: defaultSettings['api.runtime'] },
+        { key: 'api.shed', value: defaultSettings['api.shed'] },
+        { key: 'api.cache', value: defaultSettings['api.cache'] },
+        { key: 'api.gate', value },
+      ],
+      onInvalid,
+      onError: vi.fn(),
+      refreshMs: 3_600_000,
+    });
+    try {
+      expect(settings.current()['api.gate'].readCost).toBe(3);
+      value = { ...gate, readCost: gate.public.burst + 1 };
+      await settings.refresh();
+      expect(settings.current()['api.gate']).toEqual(gate);
+      expect(onInvalid).toHaveBeenCalledExactlyOnceWith('api.gate');
+    } finally {
+      settings.stop();
+    }
+  });
+});

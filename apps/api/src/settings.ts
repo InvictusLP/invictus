@@ -1,0 +1,79 @@
+import { z } from 'zod';
+
+/** The `system.settings` value `api.runtime`; every field has a default below. */
+const runtimeSettingsSchema = z
+  .object({
+    /** How long shutdown waits for running requests before it exits. */
+    drainTimeoutMs: z.int().min(1000).max(300_000),
+  })
+  .strict();
+
+/** The `system.settings` value `api.shed`: when the process refuses new work. */
+const shedSettingsSchema = z
+  .object({
+    /** Event-loop delay above which requests are refused. */
+    maxEventLoopDelayMs: z.int().min(10).max(10_000),
+    maxHeapUsedBytes: z.int().min(64_000_000),
+    /** Requests waiting for a database connection above which requests are refused. */
+    maxPoolWaiting: z.int().min(0).max(10_000),
+    retryAfterSeconds: z.int().min(1).max(60),
+  })
+  .strict();
+
+const bucketSchema = z.object({ perMinute: z.int().min(1).max(100_000), burst: z.int().min(1).max(10_000) }).strict();
+
+/** The `system.settings` value `api.gate`: rate limits and session lifetime. */
+const gateSettingsSchema = z
+  .object({
+    /** Per client address, for callers without a session. */
+    public: bucketSchema,
+    /** Per principal, for callers with a session. */
+    private: bucketSchema,
+    readCost: z.int().min(1).max(1000),
+    writeCost: z.int().min(1).max(1000),
+    /** The cost of the operations that spend more than a read or write, by operation id. */
+    costs: z.record(z.string(), z.int().min(1).max(1000)),
+    sessionIdleMs: z.int().min(60_000),
+    sessionAbsoluteMs: z.int().min(60_000),
+  })
+  .strict()
+  .refine(
+    (gate) => {
+      const maxCost = Math.min(gate.public.burst, gate.private.burst);
+      return [gate.readCost, gate.writeCost, ...Object.values(gate.costs)].every((cost) => cost <= maxCost);
+    },
+    { message: 'Request costs must not exceed either burst' },
+  );
+
+/** The `system.settings` value `api.cache`: the in-process response cache. */
+const cacheSettingsSchema = z
+  .object({
+    maxBytes: z.int().min(1_000_000),
+    compressMinBytes: z.int().min(0),
+  })
+  .strict();
+
+export const settingsSchemas = {
+  'api.runtime': runtimeSettingsSchema,
+  'api.shed': shedSettingsSchema,
+  'api.gate': gateSettingsSchema,
+  'api.cache': cacheSettingsSchema,
+} as const;
+
+export type ApiSettings = { [K in keyof typeof settingsSchemas]: z.infer<(typeof settingsSchemas)[K]> };
+
+/** The limits of `api.shed` and `api.gate` are accepted defaults pending measurement. */
+export const defaultSettings = {
+  'api.runtime': { drainTimeoutMs: 25_000 },
+  'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
+  'api.cache': { maxBytes: 64_000_000, compressMinBytes: 1024 },
+  'api.gate': {
+    public: { perMinute: 120, burst: 30 },
+    private: { perMinute: 300, burst: 60 },
+    readCost: 1,
+    writeCost: 2,
+    costs: { searchPools: 2, quoteSwap: 5, quoteZap: 5, submitOperation: 10, confirmOperation: 5 },
+    sessionIdleMs: 7 * 86_400_000,
+    sessionAbsoluteMs: 30 * 86_400_000,
+  },
+} satisfies ApiSettings;
