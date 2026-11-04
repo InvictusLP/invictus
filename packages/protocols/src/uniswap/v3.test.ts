@@ -1,6 +1,6 @@
 import { decodeFunctionData, encodeAbiParameters, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
-import { MAX_SQRT_PRICE, MIN_SQRT_PRICE } from '../families/tick/sqrt-price.ts';
+import { MAX_SQRT_PRICE, MAX_TICK, MIN_SQRT_PRICE, MIN_TICK, tickToSqrtPrice } from '../families/tick/sqrt-price.ts';
 import { v3ReadPlan } from './v3.ts';
 
 const pool = `0x${'11'.repeat(20)}` as Hex;
@@ -8,7 +8,7 @@ const token0 = `0x${'22'.repeat(20)}` as Hex;
 const token1 = `0x${'33'.repeat(20)}` as Hex;
 const target = { pool, token0, token1 };
 const word = (value: bigint) => encodeAbiParameters([{ type: 'uint256' }], [value]);
-const slot0 = (tick: number, sqrtPrice = MIN_SQRT_PRICE): Hex =>
+const slot0 = (tick: number, sqrtPrice = 1n << 96n): Hex =>
   encodeAbiParameters(
     [
       { type: 'uint160' },
@@ -28,11 +28,9 @@ describe('v3ReadPlan', () => {
   it('reads price, tick and liquidity from the pool', () => {
     const plan = v3ReadPlan('active-liquidity', target);
     expect(plan?.calls.map((c) => c.target)).toEqual([pool, pool]);
-    expect(
-      plan?.decode([slot0(-887272, 79228162514264337593543950336n), word(123456789012345678901234567890n)]),
-    ).toEqual({
+    expect(plan?.decode([slot0(0, 79228162514264337593543950336n), word(123456789012345678901234567890n)])).toEqual({
       sqrt_price: '79228162514264337593543950336',
-      tick: '-887272',
+      tick: '0',
       liquidity: '123456789012345678901234567890',
     });
   });
@@ -68,20 +66,26 @@ describe('v3ReadPlan', () => {
     expect(plan?.decode([word(1n), word(2n)])).toEqual({ fee_growth_global0: '1', fee_growth_global1: '2' });
   });
 
-  it('accepts both tick bounds and rejects ticks outside them', () => {
+  it('accepts the attainable tick bounds and rejects ticks outside them', () => {
     const plan = v3ReadPlan('active-liquidity', target);
-    for (const tick of [-887272, 887272]) {
-      expect(plan?.decode([slot0(tick), word(1n)]).tick).toBe(tick.toString());
+    for (const [tick, price] of [
+      [MIN_TICK, MIN_SQRT_PRICE],
+      [MAX_TICK - 1, MAX_SQRT_PRICE - 1n],
+    ] as const) {
+      expect(plan?.decode([slot0(tick, price), word(1n)]).tick).toBe(tick.toString());
     }
-    for (const tick of [-887273, 887273]) {
+    for (const tick of [MIN_TICK - 1, MAX_TICK, MAX_TICK + 1]) {
       expect(() => plan?.decode([slot0(tick), word(1n)])).toThrow();
     }
   });
 
   it('accepts both sqrt price bounds and rejects prices outside them', () => {
     const plan = v3ReadPlan('active-liquidity', target);
-    for (const price of [MIN_SQRT_PRICE, MAX_SQRT_PRICE - 1n]) {
-      expect(plan?.decode([slot0(0, price), word(1n)]).sqrt_price).toBe(price.toString());
+    for (const [tick, price] of [
+      [MIN_TICK, MIN_SQRT_PRICE],
+      [MAX_TICK - 1, MAX_SQRT_PRICE - 1n],
+    ] as const) {
+      expect(plan?.decode([slot0(tick, price), word(1n)]).sqrt_price).toBe(price.toString());
     }
     for (const price of [0n, MIN_SQRT_PRICE - 1n, MAX_SQRT_PRICE]) {
       expect(() => plan?.decode([slot0(0, price), word(1n)])).toThrow();
@@ -90,8 +94,8 @@ describe('v3ReadPlan', () => {
 
   it('rejects noncanonical slot0 words and trailing data', () => {
     const plan = v3ReadPlan('active-liquidity', target);
-    const valid = slot0(0, MAX_SQRT_PRICE - 1n);
-    expect(plan?.decode([valid, word(1n)]).sqrt_price).toBe((MAX_SQRT_PRICE - 1n).toString());
+    const valid = slot0(0);
+    expect(plan?.decode([valid, word(1n)]).sqrt_price).toBe((1n << 96n).toString());
     for (const invalid of [
       replaceWord(valid, 0, word(1n << 160n)),
       replaceWord(valid, 1, word(1n << 24n)),
@@ -104,6 +108,40 @@ describe('v3ReadPlan', () => {
       expect(() => plan?.decode([invalid, word(1n)])).toThrow();
     }
     expect(plan?.decode([valid.toUpperCase().replace('0X', '0x') as Hex, word(1n)]).tick).toBe('0');
+  });
+
+  it('requires exactly one answer for each call before decoding', () => {
+    for (const group of ['active-liquidity', 'balances', 'fee-growth']) {
+      const plan = v3ReadPlan(group, target);
+      if (!plan) throw new Error(`Missing plan for ${group}`);
+      for (const answers of [[], ['0x'], ['0x', '0x', '0x']] as Hex[][]) {
+        expect(() => plan.decode(answers)).toThrow('Answer count does not match call count');
+      }
+    }
+  });
+
+  it('accepts a tick below the price tick only at the exact boundary', () => {
+    const plan = v3ReadPlan('active-liquidity', target);
+    const boundary = tickToSqrtPrice(100);
+    for (const [tick, price] of [
+      [100, boundary],
+      [99, boundary],
+      [100, boundary + 1n],
+      [99, boundary - 1n],
+      [MIN_TICK, tickToSqrtPrice(MIN_TICK + 1)],
+      [MAX_TICK - 2, tickToSqrtPrice(MAX_TICK - 1)],
+    ] as const) {
+      expect(plan?.decode([slot0(tick, price), word(1n)]).tick).toBe(tick.toString());
+    }
+    for (const [tick, price] of [
+      [99, boundary + 1n],
+      [100, boundary - 1n],
+      [101, boundary],
+      [98, boundary],
+      [MIN_TICK - 1, MIN_SQRT_PRICE],
+    ] as const) {
+      expect(() => plan?.decode([slot0(tick, price), word(1n)])).toThrow();
+    }
   });
 
   it('rejects noncanonical single-value return data for every read', () => {
