@@ -5,7 +5,9 @@
   "license": "UNLICENSED",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./telemetry": "./src/telemetry.ts",
+    "./tests": "./tests/index.ts"
   },
   "sideEffects": false,
   "scripts": {
@@ -13,7 +15,24 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "pino": "10.4.0"
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/core": "3.0.0",
+    "@opentelemetry/exporter-metrics-otlp-grpc": "0.300.0",
+    "@opentelemetry/exporter-trace-otlp-grpc": "0.300.0",
+    "@opentelemetry/instrumentation-http": "0.300.0",
+    "@opentelemetry/instrumentation-ioredis": "0.72.0",
+    "@opentelemetry/instrumentation-pg": "0.77.0",
+    "@opentelemetry/instrumentation-runtime-node": "0.37.0",
+    "@opentelemetry/instrumentation-undici": "0.34.0",
+    "@opentelemetry/resources": "3.0.0",
+    "@opentelemetry/sdk-metrics": "3.0.0",
+    "@opentelemetry/sdk-node": "0.300.0",
+    "@opentelemetry/sdk-trace": "3.0.0",
+    "@opentelemetry/semantic-conventions": "1.43.0",
+    "@sentry/node": "11.9.0",
+    "import-in-the-middle": "3.5.3",
+    "pino": "10.4.0",
+    "pino-opentelemetry-transport": "4.0.2"
   },
   "devDependencies": {
     "@invictus/typescript-config": "workspace:*",
