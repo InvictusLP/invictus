@@ -16,10 +16,14 @@ const DAY = 86_400;
 const START = 1_800_000_000 - (1_800_000_000 % DAY);
 
 function random(seed: number): () => number {
-  let state = seed;
+  // mulberry32: 32-bit integer arithmetic, so every output bit is well mixed.
+  let state = seed >>> 0;
   return () => {
-    state = (state * 1_103_515_245 + 12_345) % 2 ** 31;
-    return state;
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return (t ^ (t >>> 14)) >>> 0;
   };
 }
 
