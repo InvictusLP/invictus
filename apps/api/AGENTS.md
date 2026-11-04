@@ -4,12 +4,15 @@
 sessions, records the user's own writes, and plans and simulates operations for review. It reads and it opens doors; it
 does not compute market data or move money.
 
-Planned: this folder holds only its guidance until its first task adds `package.json` and code.
+Entry: `src/main.ts` starts both listeners, loaded with `node --import ./src/telemetry.ts` so the instrumentation patches
+every later import. `src/routes.ts` holds the route table: operations with a handler in `built`, the rest in
+`NOT_IMPLEMENTED` (answered 501). An operation in neither is a type error; building one moves its id out of the list.
 
 ## Commands
 
 ```sh
 pnpm --filter @invictus/api check-types
+pnpm --filter @invictus/api start
 pnpm --filter @invictus/api test
 ```
 

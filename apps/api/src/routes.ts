@@ -1,0 +1,98 @@
+import { type ContractOperation, type OperationId, operations } from '@invictus/contracts';
+import type { Bound, Erased } from './http/bind.ts';
+
+/** The operations that have a handler. */
+export const built = {} satisfies { [Id in OperationId]?: Bound<Id> };
+
+/** The operations still answered with 501; each task that builds one removes its id here. */
+export const NOT_IMPLEMENTED = [
+  'listPools',
+  'getPoolFacets',
+  'searchPools',
+  'listTokens',
+  'getToken',
+  'getNetworkStatus',
+  'listAnnouncements',
+  'getExchangeRates',
+  'getPool',
+  'listPoolCandles',
+  'getPoolDepth',
+  'getPoolAnalytics',
+  'getPoolStats',
+  'estimatePoolRange',
+  'quoteZap',
+  'quoteSwap',
+  'streamLiveEvents',
+  'createSession',
+  'deleteSession',
+  'getMe',
+  'syncIdentities',
+  'acceptConsent',
+  'listSessions',
+  'endOtherSessions',
+  'revokeSession',
+  'startStepUp',
+  'finishStepUp',
+  'getSettings',
+  'updateSettings',
+  'getProfile',
+  'checkHandle',
+  'claimUsername',
+  'listWallets',
+  'createWallet',
+  'renameWallet',
+  'removeWallet',
+  'listApprovals',
+  'listPositions',
+  'getPositionReplay',
+  'getPortfolioSummary',
+  'getPortfolioPerformance',
+  'listPortfolioHistory',
+  'getPortfolioCalendar',
+  'getRewards',
+  'listReferred',
+  'listClaims',
+  'createClaim',
+  'listLeaderboard',
+  'claimReferralCode',
+  'submitOperation',
+  'listOperations',
+  'getOperation',
+  'abandonOperation',
+  'confirmOperation',
+  'submitTransaction',
+  'replaceTransaction',
+  'listAlertRules',
+  'createAlertRule',
+  'updateAlertRule',
+  'deleteAlertRule',
+  'listInbox',
+  'markInboxRead',
+  'listDeliveries',
+  'ackDelivery',
+] as const satisfies readonly Exclude<OperationId, keyof typeof built>[];
+
+// An operation in neither `built` nor `NOT_IMPLEMENTED` is a type error: no silent gap.
+void ({} satisfies Record<Exclude<OperationId, keyof typeof built | (typeof NOT_IMPLEMENTED)[number]>, never>);
+
+export type Route = { readonly operation: ContractOperation; readonly bound: Erased | undefined };
+export type ListenerKind = 'public' | 'internal';
+
+const handlers: Readonly<Record<string, Erased | undefined>> = built;
+
+/** Every registry entry with its handler, if it has one. */
+export const routeTable: readonly Route[] = operations.map((operation) => ({
+  operation,
+  bound: handlers[operation.operationId],
+}));
+
+/**
+ * The public listener serves what a browser session, a key or anyone may call; the internal one serves what the
+ * Telegram app (`service`) may call. An operation open to both is on both.
+ */
+export const routesFor = (kind: ListenerKind): readonly Route[] =>
+  routeTable.filter(({ operation }) =>
+    kind === 'internal'
+      ? operation.callers.includes('service')
+      : operation.callers.some((caller) => caller !== 'service'),
+  );
