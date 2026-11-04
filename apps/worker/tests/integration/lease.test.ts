@@ -32,7 +32,7 @@ describe('lease', () => {
 
   it('aborts the holder when another process took the lease', async () => {
     const worker = db();
-    const held = await holdLease(worker, key('b', 'one'), timing, vi.fn());
+    const held = await holdLease(worker, key('b', 'one'), roomy, vi.fn());
     await stack.owner.updateTable('system.indexer_lease').set({ holder: 'other' }).where('scope', '=', 'b').execute();
     await until(() => held?.signal.aborted);
     expect(String(held?.signal.reason)).toMatch(/lease refresh\/b lost: taken or lapsed/);
