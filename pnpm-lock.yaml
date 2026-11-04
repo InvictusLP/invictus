@@ -236,6 +236,9 @@ importers:
       '@invictus/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@invictus/data':
+        specifier: workspace:*
+        version: link:../../packages/data
       '@invictus/observability':
         specifier: workspace:*
         version: link:../../packages/observability
