@@ -49,6 +49,7 @@ async function replay(variant: 'v3' | 'v4') {
     blockNumber: `0x${entry.log.blockNumber.toString(16)}`,
     blockHash: `0x${entry.log.blockNumber.toString(16).padStart(64, '0')}`,
     transactionHash: entry.log.transactionHash,
+    transactionIndex: '0x0',
     logIndex: `0x${entry.log.logIndex.toString(16)}`,
   }));
   const quarantined = await indexBatch({ pairs, snapshot, sources, batch, logs, timeMsOf: (block) => block * 1000 });
@@ -78,6 +79,6 @@ describe.each(['v3', 'v4'] as const)('Robinhood uniswap %s replay', (variant) =>
       expect(swap?.liquidity).toBe(BigInt(String(entry.args.liquidity)));
       expect(swap?.feePpb).toBe(variant === 'v4' ? BigInt(String(entry.args.fee)) * 1000n : null);
     }
-    expect([...output.touched.values()].every((pool) => pool.feePpb === null)).toBe(true);
+    expect([...output.touched.values()].every((pool) => pool.draft.feePpb === null)).toBe(true);
   });
 });
