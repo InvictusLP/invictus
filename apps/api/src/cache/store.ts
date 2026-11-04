@@ -25,7 +25,7 @@ type Entry = {
 };
 
 /** A serialized answer: its bytes in the encoding the caller accepts. */
-export type Body = { readonly bytes: Buffer; readonly encoding: Encoding | undefined };
+type Body = { readonly bytes: Buffer; readonly encoding: Encoding | undefined };
 
 export type ResponseCache = {
   /** The answer for `etag`: from the store, else built once however many callers ask at the same time. */
