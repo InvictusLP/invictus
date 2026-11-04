@@ -233,6 +233,9 @@ importers:
       '@invictus/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@invictus/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@invictus/observability':
         specifier: workspace:*
         version: link:../../packages/observability

@@ -2,14 +2,15 @@ import { type ContractOperation, type OperationId, operations } from '@invictus/
 import type { Bound, Erased } from './http/bind.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
 import { getNetworkStatus } from './procedures/market/network.ts';
+import { getPoolFacets, listPools } from './procedures/market/pools.ts';
 
 /** The operations that have a handler. */
-export const built = { getNetworkStatus, listAnnouncements } satisfies { [Id in OperationId]?: Bound<Id> };
+export const built = { getNetworkStatus, listAnnouncements, listPools, getPoolFacets } satisfies {
+  [Id in OperationId]?: Bound<Id>;
+};
 
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
-  'listPools',
-  'getPoolFacets',
   'searchPools',
   'listTokens',
   'getToken',
