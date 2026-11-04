@@ -34,3 +34,25 @@ export async function trim(port: LivePort, env: InvictusEnv, chain: string, now:
   for (const level of LEVELS)
     await port.command(['ZREMRANGEBYSCORE', attentionKey(env, level, chain), '-inf', String(now)]);
 }
+
+/** Up to `limit` pools holding `level` at `now`, from the `offset`th by expiry, so a caller can walk a long level in pages. */
+export async function attended(
+  port: LivePort,
+  env: InvictusEnv,
+  level: AttentionLevel,
+  chain: string,
+  now: number,
+  offset: number,
+  limit: number,
+): Promise<string[]> {
+  const pools = await port.command([
+    'ZRANGEBYSCORE',
+    attentionKey(env, level, chain),
+    `(${now}`,
+    '+inf',
+    'LIMIT',
+    String(offset),
+    String(limit),
+  ]);
+  return Array.isArray(pools) ? pools.map(String) : [];
+}

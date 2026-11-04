@@ -4,8 +4,9 @@
 status and advance, candle repair, outbox dispatch, alerts and housekeeping.
 
 Layout: `src/env.ts` (variables), `settings.ts` (its `system.settings` keys, each with a default), `queues.ts`
-(every job kind, dead letters), `epoch.ts` (lost-queue rebuild), `lease.ts` (leased loops), `outbox/dispatcher.ts`, `loops/refresh/`,
-`main.ts`. A job kind or loop joins with its own folder and registration in `main.ts`; nothing else changes.
+(every job kind, dead letters), `epoch.ts` (lost-queue rebuild), `lease.ts` (leased loops), `chain-read.ts` (head and
+pinned reads), `outbox/dispatcher.ts`, `loops/{refresh,anti-entropy}/`, `main.ts`. A job kind or loop joins with its
+own folder and registration in `main.ts`; nothing else changes.
 
 ## Commands
 
@@ -40,6 +41,10 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   and removes a member only if it was not marked again meanwhile. A member whose call or decode failed goes back with a
   doubling delay and is dropped after `max_attempts`; the others are unaffected. Overdue or dropped members are
   reported each pass.
+- The `anti-entropy` job, a tick per level (warm, cooling) under a lease per level and chain, reads a page of the
+  level's pools in one Multicall pinned to the indexer's watermark block and compares them with the stored fields. A
+  difference repairs the pool with the read fields and is recorded in `system.checks` with its mismatches; the pass
+  is dropped, writing nothing, when the watermark is missing or moves meanwhile. Mismatches are counted per protocol.
 - Candles are written only outside the indexer's coverage; swaps never.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 

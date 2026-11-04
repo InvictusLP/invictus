@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { dueFailKey, dueKey, poolKey, topicChannel } from '@invictus/contracts/internal';
+import { dueFailKey, dueKey, poolKey, topicChannel, watermarkKey } from '@invictus/contracts/internal';
 import fc from 'fast-check';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import {
+  attended,
   clearFails,
   doneDue,
   failDue,
@@ -12,6 +13,8 @@ import {
   markDue,
   padRevision,
   publishPoolDelta,
+  readPoolFields,
+  readWatermark,
   takeDue,
   trim,
 } from '../../src/index.ts';
@@ -322,5 +325,40 @@ describe('attention', () => {
     await trim(p, env, chain, 600);
     expect(await redis.zcard(`${env}:att:warm:${chain}`)).toBe(0);
     expect(await redis.zcard(`${env}:att:hot:${chain}`)).toBe(1);
+  });
+});
+
+describe('attended pools and watermark', () => {
+  it('reads the same fields of many pools in one call', async () => {
+    const [a, b] = [unique(), unique()];
+    await redis.hset(poolKey(env, a), { tick: '5', liquidity: '9' });
+    const rows = await readPoolFields(port(), env, [a, b], ['tick', 'sqrt_price', 'liquidity']);
+    expect(rows.get(a)).toEqual(['5', null, '9']);
+    expect(rows.get(b)).toEqual([null, null, null]);
+    expect((await readPoolFields(port(), env, [], ['tick'])).size).toBe(0);
+  });
+
+  it('pages the pools holding a level past now, by expiry', async () => {
+    const chain = unique();
+    const p = port();
+    for (const [pool, expiry] of [
+      ['a', 100],
+      ['b', 200],
+      ['c', 300],
+      ['gone', 50],
+    ] as const)
+      await heartbeat(p, env, 'warm', chain, pool, expiry);
+    expect(await attended(p, env, 'warm', chain, 100, 0, 2)).toEqual(['b', 'c']);
+    expect(await attended(p, env, 'warm', chain, 50, 1, 2)).toEqual(['b', 'c']);
+    expect(await attended(p, env, 'warm', chain, 100, 2, 2)).toEqual([]);
+  });
+
+  it('reads the watermark block, and nothing for a missing or malformed value', async () => {
+    const chain = unique();
+    expect(await readWatermark(port(), env, chain)).toBeUndefined();
+    await redis.set(watermarkKey(env, chain), '{"block":42,"blockTimeMs":1,"flushedAtMs":2}');
+    expect(await readWatermark(port(), env, chain)).toBe(42);
+    await redis.set(watermarkKey(env, chain), 'nope');
+    expect(await readWatermark(port(), env, chain)).toBeUndefined();
   });
 });

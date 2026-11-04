@@ -1,11 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  createTransport,
-  defaultTransportSettings,
-  endpointsFromEnv,
-  evmChains,
-  type Transport,
-} from '@invictus/chains';
+import { createTransport, defaultTransportSettings, endpointsFromEnv, evmChains } from '@invictus/chains';
 import { EnvError } from '@invictus/config';
 import type { DB } from '@invictus/db';
 import { createLogger, systemClock } from '@invictus/observability';
@@ -13,9 +7,11 @@ import { Redis } from 'ioredis';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import pkg from '../package.json' with { type: 'json' };
+import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
-import { createRefresh, pinnedReader } from './loops/refresh/job.ts';
+import { createAntiEntropy } from './loops/anti-entropy/job.ts';
+import { createRefresh } from './loops/refresh/job.ts';
 import { createOutbox } from './outbox/dispatcher.ts';
 import { createQueues, type Handlers } from './queues.ts';
 import { loadWorkerSettings, readSettingRows } from './settings.ts';
@@ -61,7 +57,7 @@ async function main(): Promise<void> {
   const endpointUrls = Object.fromEntries(
     Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
   );
-  const readers = new Map(
+  const reads = new Map(
     evmChains
       .map((spec) => ({ spec, endpoints: endpointsFromEnv(spec, endpointUrls) }))
       .filter(({ endpoints }) => endpoints.length > 0)
@@ -69,7 +65,7 @@ async function main(): Promise<void> {
         ({ spec, endpoints }) =>
           [
             spec.id,
-            pinnedReader(
+            chainReads(
               createTransport({
                 spec,
                 endpoints,
@@ -83,15 +79,17 @@ async function main(): Promise<void> {
           ] as const,
       ),
   );
+  const live = {
+    run: (script: string, keys: readonly string[], args: readonly string[]) =>
+      cache.eval(script, keys.length, ...keys, ...args),
+    command: (words: readonly string[]) => cache.call(words[0] as string, ...(words.slice(1) as string[])),
+  };
   const refresh = createRefresh({
     db,
-    live: {
-      run: (script, keys, args) => cache.eval(script, keys.length, ...keys, ...args),
-      command: (words) => cache.call(words[0] as string, ...(words.slice(1) as string[])),
-    },
+    live,
     env: env.INVICTUS_ENV,
     queues,
-    readers,
+    readers: new Map([...reads].map(([chain, read]) => [chain, read.head] as const)),
     settings: () => settings.current()['worker.refresh'],
     lease: () => settings.current()['worker.lease'],
     holder: randomUUID(),
@@ -102,12 +100,31 @@ async function main(): Promise<void> {
     onError,
   });
   handlers.refresh = refresh.handler;
+  const antiEntropy = createAntiEntropy({
+    db,
+    live,
+    env: env.INVICTUS_ENV,
+    queues,
+    reads,
+    settings: () => settings.current()['worker.anti_entropy'],
+    lease: () => settings.current()['worker.lease'],
+    holder: randomUUID(),
+    now: systemClock.now,
+    onReport: (chain, level, report) => {
+      const mismatched = Object.values(report.protocols).reduce((sum, p) => sum + p.mismatched, 0);
+      if (mismatched > 0 || report.unreadable > 0 || report.skipped)
+        log.warn({ chain, level, ...report }, 'anti-entropy found differences');
+    },
+    onError,
+  });
+  handlers['anti-entropy'] = antiEntropy.handler;
 
   const epoch = await ensureEpoch({ db, redis, prefix, rebuild: outbox.rebuild });
   log.info({ epoch }, 'queue epoch checked');
   queues.start(env.WORKER_ROLES, handlers);
   if (env.WORKER_ROLES.includes('outbox-dispatch')) await outbox.schedule();
   if (env.WORKER_ROLES.includes('refresh')) await refresh.schedule();
+  if (env.WORKER_ROLES.includes('anti-entropy')) await antiEntropy.schedule();
 
   const stop = async () => {
     settings.stop();
