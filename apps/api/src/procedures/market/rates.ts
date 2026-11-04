@@ -8,6 +8,11 @@ WHERE rate NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)
 ORDER BY currency
 LIMIT 32`;
 
+/** The stored rates' revision: the worker writes a row with a new observation time, and a removed row changes the count. */
+const REVISION = `
+SELECT coalesce(extract(epoch FROM max(observed_at))::bigint, 0)::text AS latest, count(*)::text AS rows
+FROM asset.fiat_rates`;
+
 const MAX_AGE_SECONDS = 300;
 
 /**
@@ -29,6 +34,10 @@ export const getExchangeRates = handler(
     maxAgeSeconds: MAX_AGE_SECONDS,
     // Short, so a rate that crosses the stale bound is not served as exact long past it by a cache downstream.
     staleWhileRevalidateSeconds: 300,
-    version: ({ clock }) => String(Math.floor(clock.now() / (MAX_AGE_SECONDS * 1000))),
+    // The revision tells a rate changed; the TTL epoch tells a rate aged past the stale bound.
+    version: async ({ services, clock }) => {
+      const { rows } = await services.pool.query<{ latest: string; rows: string }>(REVISION);
+      return `${rows[0]?.latest}.${rows[0]?.rows}.${Math.floor(clock.now() / (MAX_AGE_SECONDS * 1000))}`;
+    },
   },
 );

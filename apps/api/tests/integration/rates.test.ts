@@ -54,4 +54,14 @@ describe('getExchangeRates', () => {
       source: null,
     });
   });
+
+  it('changes its ETag when a stored rate changes within the same time bucket', async () => {
+    const before = (await app.inject('/v1/rates')).headers.etag;
+    await owner.query(
+      "UPDATE asset.fiat_rates SET rate = 0.93, observed_at = now() + interval '1 second' WHERE currency = 'EUR'",
+    );
+    const after = await app.inject({ url: '/v1/rates', headers: { 'if-none-match': String(before) } });
+    expect(after.statusCode).toBe(200);
+    expect(after.headers.etag).not.toBe(before);
+  });
 });
