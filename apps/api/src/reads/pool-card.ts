@@ -1,6 +1,7 @@
 import { figureSourcesSchema, type PoolSummary } from '@invictus/contracts';
 import { createRatio, formatRatio } from '@invictus/core';
 import { addressText } from './address.ts';
+import { wireChain } from './chain.ts';
 import { type Freshness, figure, missing, percentChange } from './figure.ts';
 
 type Maybe<T> = T | null;
@@ -62,7 +63,7 @@ const PPB = 10_000_000n;
 function poolIdentity(row: Pick<CardRow, 'caip2' | 'protocol' | 'variant' | 'deployment' | 'pool_model' | 'pool_ref'>) {
   const kind = row.pool_model === 'contract' ? 'address' : row.pool_model === 'singleton' ? 'id' : 'account';
   return {
-    chain: row.caip2,
+    chain: wireChain(row.caip2),
     protocol: row.protocol,
     variant: row.variant,
     deployment: row.deployment,
@@ -78,7 +79,7 @@ function token(row: CardRow, side: 'base' | 'quote'): PoolSummary['base'] | unde
   const address = row[`${side}_address`];
   const logo = row[`${side}_logo`];
   return {
-    chain: row.caip2,
+    chain: wireChain(row.caip2),
     address: address ? addressText(row.caip2, address) : null,
     symbol,
     name,

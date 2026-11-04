@@ -1,11 +1,12 @@
 import { claimPageSchema, claimSchema, rewardsSchema } from '@invictus/contracts';
+import type { ChainSlug } from '@invictus/core';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from './config.ts';
 import { PAYOUT_CHAIN } from './handlers/rewards.ts';
 import { createMockRuntime } from './runtime.ts';
 
 const start = () => createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
-const claim = (runtime: ReturnType<typeof start>, chain = PAYOUT_CHAIN, idempotencyKey = 'claim-1') =>
+const claim = (runtime: ReturnType<typeof start>, chain: ChainSlug = PAYOUT_CHAIN, idempotencyKey = 'claim-1') =>
   runtime.request('/v1/me/rewards/claims', { method: 'POST', body: { chain }, idempotencyKey });
 
 describe('the mock claims, paid on Solana', () => {
@@ -23,7 +24,7 @@ describe('the mock claims, paid on Solana', () => {
 
   it('refuses a payout on another chain, and a second claim with nothing left', () => {
     const runtime = start();
-    expect(claim(runtime, 'eip155:8453').status).toBe(409);
+    expect(claim(runtime, 'base').status).toBe(409);
     expect(claim(runtime).status).toBe(201);
     expect(claim(runtime, PAYOUT_CHAIN, 'claim-2').status).toBe(409);
   });
@@ -52,7 +53,7 @@ describe('the mock claims, paid on Solana', () => {
     expect(
       runtime.request('/v1/me/rewards/claims', { method: 'POST', body: {}, idempotencyKey: 'claim-1' }).status,
     ).toBe(400);
-    expect(claim(runtime, 'eip155:8453').status).toBe(409);
+    expect(claim(runtime, 'base').status).toBe(409);
     expect(claim(runtime).status).toBe(201);
     expect(
       runtime.request('/v1/me/rewards/claims', { method: 'POST', body: {}, idempotencyKey: 'claim-2' }).status,

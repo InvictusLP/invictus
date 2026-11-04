@@ -120,10 +120,10 @@ describe('listPools', () => {
   });
 
   it('narrows by a range and gives the stored total only for an unfiltered list', async () => {
-    expect((await get('/v1/pools?chain=eip155:8453&limit=100')).total).toBe(POOLS);
+    expect((await get('/v1/pools?chain=base&limit=100')).total).toBe(POOLS);
     // No count is stored for all chains, so none is given.
     expect((await get('/v1/pools?limit=100')).total).toBeNull();
-    const narrowed = await get('/v1/pools?chain=eip155:8453&minTvlUsd=200&limit=100');
+    const narrowed = await get('/v1/pools?chain=base&minTvlUsd=200&limit=100');
     expect(ids(narrowed)).toHaveLength(4);
     expect(narrowed.total).toBeNull();
   });
@@ -177,7 +177,7 @@ describe('listPools', () => {
 
 describe('getPoolFacets', () => {
   it('answers the stored counts', async () => {
-    const body = (await app.inject('/v1/pools/facets?chain=eip155:8453')).json();
+    const body = (await app.inject('/v1/pools/facets?chain=base')).json();
     expect(body).toMatchObject({
       protocols: [{ id: 'uniswap', count: POOLS }],
       variants: [{ id: 'v3', count: POOLS }],

@@ -1,7 +1,7 @@
 // `GET /v1/me/rewards` and its lists, and `POST /v1/me/rewards/claims`. Every rate, share, multiplier and threshold
 // is a stored setting sent in the answer; a tier, a total and a rank are stored values read by key.
 import { z } from 'zod';
-import { caip2, count, decimal, nextCursor, publicId, unixSeconds } from '../common.ts';
+import { chainSlug, count, decimal, nextCursor, publicId, unixSeconds } from '../common.ts';
 import { TOKEN_CATEGORIES } from '../public/pool-detail.ts';
 import { referralCode } from './handles.ts';
 
@@ -114,7 +114,7 @@ export const claimSchema = /* @__PURE__ */ z
     id: publicId,
     at: unixSeconds,
     amountUsd: decimal,
-    chain: caip2,
+    chain: chainSlug,
     wallet: z.string().min(1).max(64),
     state: z.enum(CLAIM_STATES),
     txHash: z.string().min(1).max(128).nullable(),
@@ -123,7 +123,7 @@ export const claimSchema = /* @__PURE__ */ z
 
 /** `POST /v1/me/rewards/claims`: claim the whole claimable amount, paid on `chain`. */
 export const claimRequestSchema = /* @__PURE__ */ z
-  .object({ chain: caip2.meta({ description: 'The chain the claim is paid on.' }) })
+  .object({ chain: chainSlug.meta({ description: 'The chain the claim is paid on.' }) })
   .meta({ description: 'A claim of the whole claimable amount, paid on the asked chain.' });
 
 export const claimPageSchema = /* @__PURE__ */ z

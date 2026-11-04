@@ -302,9 +302,9 @@ export const moveSpec = (
             label: 'To chain',
             // Every other chain a wallet of the account can receive on, of either family.
             options: (chosen ? bridgeTargets(chosen, CHAINS, wallets) : []).map((chain) => ({
-              value: chain.caip2,
+              value: chain.id,
               label: chain.name,
-              aside: familyOfChain(chain.caip2) === wallet.family ? 'This wallet' : 'Another wallet',
+              aside: familyOfChain(chain.id) === wallet.family ? 'This wallet' : 'Another wallet',
             })),
           },
           ...(across
@@ -339,7 +339,7 @@ export const moveSpec = (
         const chosen = holding(values);
         const problem = held(values);
         if (problem || !chosen) return problem;
-        if (!bridgeTargets(chosen, CHAINS, wallets).some((chain) => chain.caip2 === values.to))
+        if (!bridgeTargets(chosen, CHAINS, wallets).some((chain) => chain.id === values.to))
           return 'Choose a chain a wallet of yours can receive on';
         // The receiving wallet must be of the destination chain's family.
         const to = receiver(values);
@@ -352,7 +352,7 @@ export const moveSpec = (
         moveOf(values, ({ chain, ...what }) => ({
           kind: 'bridge',
           fromChain: chain,
-          toChain: values.to ?? '',
+          toChain: chainOf(values.to ?? '')?.id ?? chain,
           wallet: wallet.id,
           toWallet: receiver(values)?.id ?? '',
           ...what,
@@ -697,12 +697,12 @@ function Wallets({ data }: { data: WalletList }) {
   const wide = useMediaQuery('(width >= 1024px)');
   const phone = !useMediaQuery('(width >= 700px)');
   const { chain, allowed, setChain } = useWalletChain();
-  const family = familyOfChain(chain.caip2);
+  const family = familyOfChain(chain.id);
   // Every wallet of the account, for the rules that count across families (five of each at most).
   const every: Row[] = data.wallets;
   // What is shown (one chain at a time): the wallets that can hold tokens on the chain chosen,
   // each with only its holdings there, and their worth counted again from those.
-  const wallets = scopedWallets(every, family, { all: false, caips: new Set([chain.caip2]) }, data.asOf);
+  const wallets = scopedWallets(every, family, { all: false, slugs: new Set([chain.id]) }, data.asOf);
   const total = worthOf(wallets, data.asOf);
   const wallet = wallets.find((item) => item.id === chosen) ?? wallets[0];
 
@@ -717,8 +717,8 @@ function Wallets({ data }: { data: WalletList }) {
     const id = await edits.create(family, `${family === 'solana' ? 'Solana' : 'Wallet'} ${every.length + 1}`);
     if (id === null) return;
     // A wallet of the other family is shown at once: the view moves to the first chain of its family.
-    if (familyOfChain(chain.caip2) !== family) {
-      const next = allowed.find((item) => familyOfChain(item.caip2) === family);
+    if (familyOfChain(chain.id) !== family) {
+      const next = allowed.find((item) => familyOfChain(item.id) === family);
       if (next) setChain(next.id);
     }
     setChosen(id);

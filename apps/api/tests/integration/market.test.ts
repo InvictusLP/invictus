@@ -96,7 +96,7 @@ describe('getNetworkStatus', () => {
     const body = (await app.inject('/v1/network')).json();
     expect(body.chains).toHaveLength(1);
     const [base] = body.chains;
-    expect(base.chain).toBe('eip155:8453');
+    expect(base.chain).toBe('base');
     expect(base.native).toMatchObject({ symbol: 'ETH', priceUsd: { status: 'exact', value: '3500.25' } });
     expect(base.gasUsd).toMatchObject({ status: 'exact', value: '0.0123' });
     expect(base.rpcs.map((rpc: { id: string }) => rpc.id)).toEqual(['alchemy', 'drpc']);

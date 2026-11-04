@@ -63,9 +63,10 @@ production file.
 
 - **Untrusted input** (chain data, provider answers, token metadata, request bodies) is parsed once at the boundary by
   a strict zod schema with bounds; text is stored and shown as text.
-- **Identities** are structural: CAIP-2 chains, chain-qualified tokens and accounts, the five-part pool identity, the
-  pool-qualified position. A native asset has its own reference, never a zero address. Market cap is never FDV, and
-  one pool's figure never stands in for another's.
+- **Identities** are structural: CAIP-2 chains inside, chain-qualified tokens and accounts, the five-part pool
+  identity, the pool-qualified position. On the public wire a chain is its lowercase slug (`robinhood`, never
+  `eip155:4663`); `core` owns the one slug-to-CAIP-2 map and the api converts at its boundary. A native asset has its own
+  reference, never a zero address. Market cap is never FDV, and one pool's figure never stands in for another's.
 - **I/O is expensive.** Batch reads (Multicall, `IN` lists, one query per page), coalesce identical requests, cache only
   with a revision and a TTL, and bound every concurrency, queue, buffer and response size. No N+1 query or call.
 - **Idempotent.** Every insert and job is keyed so a retry, a redelivery or a replay writes the same rows; a write that

@@ -1,6 +1,6 @@
 // The building blocks every shape of the contract uses: numbers as text, the value-state envelope, token references
 // with their decimals, identities and pages. Schema construction is pure, so unused shapes drop out of a bundle.
-import { createPoolIdentity, DECIMAL_PATTERN, isUnits, UNITS_PATTERN } from '@invictus/core';
+import { CHAIN_SLUGS, chainIdOf, createPoolIdentity, DECIMAL_PATTERN, isUnits, UNITS_PATTERN } from '@invictus/core';
 import { z } from 'zod';
 
 /** Prices, USD and percents: exact decimal text. Never a binary float, and never a token amount (that is `units`). */
@@ -47,6 +47,12 @@ export const caip2 = /* @__PURE__ */ z
     description: 'A chain as a CAIP-2 id.',
     examples: ['eip155:8453', 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp'],
   });
+
+/** A chain on the public wire: its lowercase slug. CAIP-2 ids stay inside (`caip2` above). */
+export const chainSlug = /* @__PURE__ */ z.enum(CHAIN_SLUGS).meta({
+  description: 'A chain by its slug.',
+  examples: ['base', 'solana'],
+});
 
 /** An id the API made: random, never an internal row id. */
 export const publicId = /* @__PURE__ */ z
@@ -179,7 +185,7 @@ export const percent = /* @__PURE__ */ measured(decimal).meta({ description: 'A 
  */
 export const tokenRefSchema = /* @__PURE__ */ z
   .object({
-    chain: caip2,
+    chain: chainSlug,
     address: z
       .string()
       .min(1)
@@ -203,7 +209,7 @@ export type TokenAmount = z.infer<typeof tokenAmountSchema>;
 /** A pool by its five parts; anything that is not a valid identity is refused, never guessed. */
 export const poolIdentitySchema = /* @__PURE__ */ z
   .object({
-    chain: caip2,
+    chain: chainSlug,
     protocol: z.string().min(1).max(32).meta({ description: 'The protocol, for example `uniswap`.' }),
     variant: z.string().min(1).max(32).meta({ description: 'The protocol version or pool type, for example `v3`.' }),
     deployment: z.string().min(1).max(64).meta({ description: 'The deployment of the variant on the chain.' }),
@@ -219,7 +225,7 @@ export const poolIdentitySchema = /* @__PURE__ */ z
   .refine(
     (input) => {
       try {
-        createPoolIdentity(input as Parameters<typeof createPoolIdentity>[0]);
+        createPoolIdentity({ ...input, chain: chainIdOf(input.chain) } as Parameters<typeof createPoolIdentity>[0]);
         return true;
       } catch {
         return false;

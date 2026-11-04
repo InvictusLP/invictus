@@ -42,7 +42,7 @@ vi.mock('@/api', async (original) => ({
 vi.mock('@/components/ui/toast', () => ({ notices: { actionPending: vi.fn(), actionFailed: vi.fn() } }));
 
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
-const pool = runtime.market.find((pool) => pool.identity.chain.startsWith('eip155:'));
+const pool = runtime.market.find((pool) => pool.identity.chain !== 'solana');
 if (!pool) throw new Error('no EVM pool');
 const operation = operationSchema.parse(
   runtime.request(

@@ -2,7 +2,7 @@
 // spend its tokens (`GET /v1/me/wallets/{id}/approvals`).
 import { z } from 'zod';
 import {
-  caip2,
+  chainSlug,
   decimal,
   family,
   nextCursor,
@@ -101,7 +101,7 @@ export const APPROVAL_VIAS = ['direct', 'permit2', 'spl-delegate'] as const;
 /** What may spend a token of the wallet: a direct allowance, a Permit2 sub-allowance or an SPL delegate. */
 export const approvalSchema = /* @__PURE__ */ z
   .object({
-    chain: caip2.meta({ description: 'The chain of the approval.' }),
+    chain: chainSlug.meta({ description: 'The chain of the approval.' }),
     token: tokenRefSchema.meta({ description: 'The token that may be spent.' }),
     spender: z
       .object({
@@ -131,7 +131,7 @@ export const approvalSchema = /* @__PURE__ */ z
   .meta({ description: 'What may spend a token of the wallet.' });
 
 export const approvalQuerySchema = /* @__PURE__ */ z.object({
-  chain: caip2.optional().meta({ description: 'Only approvals on this chain.' }),
+  chain: chainSlug.optional().meta({ description: 'Only approvals on this chain.' }),
   cursor: z.string().min(1).max(64).optional().meta({ description: 'The nextCursor of the previous page.' }),
   limit: z.coerce.number().int().min(1).max(100).default(50).meta({ description: 'How many approvals per page.' }),
 });

@@ -9,7 +9,7 @@ import { error, type MockResponse, type Scenario } from './pools.ts';
 // Alchemy and dRPC on every EVM chain, Triton and Helius on Solana.
 const CHAINS = [
   {
-    chain: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+    chain: 'solana',
     symbol: 'SOL',
     cents: 18_420,
     gas: 4,
@@ -19,7 +19,7 @@ const CHAINS = [
     ],
   },
   {
-    chain: 'eip155:1',
+    chain: 'ethereum',
     symbol: 'ETH',
     cents: 412_655,
     gas: 21_800,
@@ -29,7 +29,7 @@ const CHAINS = [
     ],
   },
   {
-    chain: 'eip155:8453',
+    chain: 'base',
     symbol: 'ETH',
     cents: 412_655,
     gas: 90,
@@ -39,7 +39,7 @@ const CHAINS = [
     ],
   },
   {
-    chain: 'eip155:4663',
+    chain: 'robinhood',
     symbol: 'ETH',
     cents: 412_655,
     gas: 3_400,
@@ -49,7 +49,7 @@ const CHAINS = [
     ],
   },
   {
-    chain: 'eip155:56',
+    chain: 'bsc',
     symbol: 'BNB',
     cents: 71_230,
     gas: 600,
@@ -59,7 +59,7 @@ const CHAINS = [
     ],
   },
   {
-    chain: 'eip155:5042',
+    chain: 'arc',
     symbol: 'USDC',
     cents: 100,
     gas: 110,
@@ -69,7 +69,7 @@ const CHAINS = [
     ],
   },
   {
-    chain: 'eip155:999',
+    chain: 'hyperevm',
     symbol: 'HYPE',
     cents: 4_871,
     gas: 240,

@@ -17,7 +17,7 @@ import { createMockRuntime } from '../../../../mocks/runtime.ts';
 import { limitProblem, planProblem, reviewProblem } from './signing.ts';
 
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
-const first = runtime.market.find((pool) => pool.identity.chain.startsWith('eip155:'));
+const first = runtime.market.find((pool) => pool.identity.chain !== 'solana');
 if (!first) throw new Error('the mock market has no EVM pool');
 const wallet = `evm:0x${'4'.repeat(40)}`;
 const zap = {
@@ -166,7 +166,7 @@ describe('the check before signing', () => {
   });
 
   it('binds the full Solana message, including accounts, writable roles and instruction data', () => {
-    const chain = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
+    const chain = 'solana' as const;
     const signer = address('11111111111111111111111111111111');
     const program = address('JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4');
     const header = { numSignerAccounts: 1, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: 1 };

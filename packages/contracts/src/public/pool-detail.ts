@@ -1,9 +1,9 @@
 // One pool for the workstation: `GET /v1/pools/{pool}`, its candles, depth, analytics, stats and range estimate.
 // Every price of a pool is one base token in the quote token (the pair is oriented once on the server); a price
 // in US dollars says so in its name. Token amounts are base units at the decimals of `pool.base` and `pool.quote`.
-import { createPoolIdentity } from '@invictus/core';
+import { chainIdOf, createPoolIdentity } from '@invictus/core';
 import { z } from 'zod';
-import { caip2, count, decimal, measured, percent, units, unixSeconds, usd } from '../common.ts';
+import { chainSlug, count, decimal, measured, percent, units, unixSeconds, usd } from '../common.ts';
 import { figureSourcesSchema, poolSummarySchema } from './pools.ts';
 
 /** Candle buckets. No `1w` in 0.1 (owner). A pool advertises the ones its coverage offers in `intervals`. */
@@ -32,7 +32,7 @@ export const DEPTH_BIN_LIMIT = 200;
 
 /** The five parts of a pool's path, as the API's routes name them. */
 export const poolPathParamsSchema = /* @__PURE__ */ z.object({
-  chain: caip2.meta({ description: 'The pool\'s chain as a CAIP-2 id.' }),
+  chain: chainSlug.meta({ description: 'The pool\'s chain by its slug, for example base.' }),
   protocol: z.string().min(1).max(32).meta({ description: 'The protocol, for example uniswap.' }),
   variant: z.string().min(1).max(32).meta({ description: 'The protocol version or pool type, for example v3.' }),
   deployment: z.string().min(1).max(64).meta({ description: 'The deployment of the variant on the chain.' }),
@@ -60,15 +60,23 @@ export const poolPathSchema = /* @__PURE__ */ z
       context.addIssue({ code: 'custom', message: 'not a pool key' });
       return z.NEVER;
     }
-    const kind = chain.startsWith('solana:') ? 'account' : value.length === 66 ? 'id' : 'address';
+    const slug = chainSlug.safeParse(chain);
+    if (!slug.success) {
+      context.addIssue({ code: 'custom', message: 'not a chain' });
+      return z.NEVER;
+    }
+    const kind = slug.data === 'solana' ? 'account' : value.length === 66 ? 'id' : 'address';
     try {
-      return createPoolIdentity({
-        chain,
+      // Validated as the CAIP-2 identity it is inside; handed on under the slug the wire uses.
+      const identity = createPoolIdentity({
+        chain: chainIdOf(slug.data),
         protocol,
         variant,
         deployment,
         poolKey: { kind, value },
       } as Parameters<typeof createPoolIdentity>[0]);
+      const { protocol: p, variant: v, deployment: d, poolKey: k } = identity;
+      return { chain: slug.data, protocol: p, variant: v, deployment: d, poolKey: k };
     } catch {
       context.addIssue({ code: 'custom', message: 'not a pool identity' });
       return z.NEVER;

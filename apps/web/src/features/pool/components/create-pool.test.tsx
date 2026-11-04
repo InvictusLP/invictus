@@ -44,7 +44,7 @@ vi.mock('@/components/ui/button', async (original) => {
   };
 });
 
-const recipe = recipesOf('eip155:8453').find((item) => item.protocol === 'uniswap' && item.variant === 'v3');
+const recipe = recipesOf('base').find((item) => item.protocol === 'uniswap' && item.variant === 'v3');
 if (!recipe) throw new Error('no uniswap v3 recipe');
 const token = { symbol: 'BASE', name: 'Base', address: `0x${'3'.repeat(40)}`, logo: null, decimals: 6, usd: 1 };
 const onSent = vi.fn();
@@ -53,7 +53,7 @@ const show = () => {
   return renderToStaticMarkup(
     <CreatePoolSteps
       origin={{
-        chain: 'eip155:8453',
+        chain: 'base',
         base: token,
         quote: { ...token, symbol: 'QUOTE', address: `0x${'4'.repeat(40)}` },
         known: [],
