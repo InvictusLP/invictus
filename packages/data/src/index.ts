@@ -68,6 +68,6 @@ export { type Input as UsdFigureInput, usdFigure } from './value/figure.ts';
 export { type Coverage, type Swap, type SwapValue, valueSwaps } from './value/swap.ts';
 export { amountUsd } from './value/usd.ts';
 export { Rollup, type Sums, type WindowSums } from './windows/rollup.ts';
+export { alignDown, WINDOW_IDS, WINDOWS, type WindowId } from './windows/sizes.ts';
 export { DistinctTraders, type TraderCounts } from './windows/traders.ts';
 export { TimingWheel } from './windows/wheel.ts';
-export { alignDown, WINDOW_IDS, WINDOWS, type WindowId } from './windows/windows.ts';
