@@ -2,7 +2,7 @@ import type { Block } from './chain.ts';
 
 /** `revision` rises with every write to the checkpoint, including a new holder's takeover. */
 export type Checkpoint = Readonly<{ height: number; hash: string; revision: number }>;
-export type Row = Readonly<{ key: string; height: number; pool: string; amount: bigint; answer: number }>;
+export type Row = Readonly<{ key: string; height: number; pool: string; amount: bigint; answer: number; tx: string }>;
 export type Move = Readonly<{ from: number; to: number; cause: 'advance' | 'rollback' }>;
 
 /** Raised when the checkpoint is not what the writer expected: the second fence against two writers. */
@@ -65,9 +65,10 @@ export function createStorage() {
       if (checkpoint.revision !== expected.revision) throw new CasError('checkpoint moved');
       for (const block of blocks) {
         hashes.set(block.height, block.hash);
-        for (const [index, log] of block.logs.entries()) {
-          const key = `${block.height}:${index}`;
-          if (!rows.has(key)) rows.set(key, { key, height: block.height, pool: log.pool, amount: log.amount, answer });
+        for (const log of block.logs) {
+          const key = `${block.height}:${log.index}`;
+          if (!rows.has(key))
+            rows.set(key, { key, height: block.height, pool: log.pool, amount: log.amount, answer, tx: log.tx });
         }
       }
       const last = blocks[blocks.length - 1];
@@ -75,6 +76,12 @@ export function createStorage() {
       move(last.height, 'advance');
       checkpoint = { height: last.height, hash: last.hash, revision: checkpoint.revision + 1 };
       flushes.push({ holder, at: now, answers: [answer] });
+    },
+
+    /** Repairs: stores rows the flush missed (a no-op for one held) and deletes rows the audit proved orphaned. */
+    repair(add: readonly Row[], remove: readonly string[]): void {
+      for (const row of add) if (!rows.has(row.key)) rows.set(row.key, row);
+      for (const key of remove) rows.delete(key);
     },
 
     /** Deletes everything above `height` and puts the checkpoint there; a height with no stored hash is refused. */

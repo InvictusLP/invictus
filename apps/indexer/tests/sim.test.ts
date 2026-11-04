@@ -105,3 +105,28 @@ describe('the takeover fence', () => {
     expect(() => storage.flush('a', 16_000, read, [block], 1)).not.toThrow();
   });
 });
+
+describe('a source learnt late', () => {
+  const late = { ...defaultSim, steps: 300, lateSource: true };
+
+  it.each(Array.from({ length: 100 }, (_, seed) => seed))(
+    'repairs the skipped events through the audit and keeps I1, I2, I7 and I8 on seed %i',
+    async (seed) => {
+      const { violations } = await simulate(seed, late);
+      expect(violations, `replay with seed ${seed}`).toEqual([]);
+    },
+  );
+
+  it('needs the audit: without it the events before the source was known stay missing', async () => {
+    const { violations } = await simulate(1, { ...late, audit: false });
+    expect(violations.some((violation) => violation.includes('differs from the canonical log'))).toBe(true);
+  });
+
+  it('repairs and overflows the queue into the re-check along the way', async () => {
+    const events = new Set<string>();
+    for (const seed of [1, 2, 3, 4, 5, 6])
+      for (const line of (await simulate(seed, late)).trace.split('\n'))
+        events.add((JSON.parse(line) as { event: string }).event);
+    expect([...events]).toEqual(expect.arrayContaining(['source-learnt', 'audit-repair']));
+  });
+});

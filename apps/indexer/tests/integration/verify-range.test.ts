@@ -31,7 +31,7 @@ describe('scripts/verify-range.ts against a node that answers over HTTP', () => 
   let database: TestDatabase;
   let server: Server;
   let url: string;
-  let logs: unknown[] = [];
+  let logs: ReturnType<typeof logOf>[] = [];
   const receipts = new Map<string, string>();
 
   beforeAll(async () => {
@@ -63,7 +63,11 @@ describe('scripts/verify-range.ts against a node that answers over HTTP', () => 
                 timestamp: '0x1',
               }
             : method === 'eth_getLogs'
-              ? logs
+              ? logs.filter((log) => {
+                  const { fromBlock, toBlock } = params[0] as { fromBlock: string; toBlock: string };
+                  const at = Number(BigInt(log.blockNumber));
+                  return at >= Number(BigInt(fromBlock)) && at <= Number(BigInt(toBlock));
+                })
               : method === 'eth_getTransactionReceipt'
                 ? receipts.has(params[0] as string)
                   ? { blockHash: receipts.get(params[0] as string) }
@@ -120,7 +124,7 @@ describe('scripts/verify-range.ts against a node that answers over HTTP', () => 
     logs = stored;
     expect(await verify()).toMatchObject({
       code: 0,
-      out: { compared: undefined, stored: 2, logs: 2, missing: [], surplus: [] },
+      out: { stored: 2, logs: 2, missing: [], surplus: [] },
     });
   }, 120_000);
 
@@ -136,7 +140,7 @@ describe('scripts/verify-range.ts against a node that answers over HTTP', () => 
 
   it('exits 1 and names a stored swap the other operator lacks when its receipt is in another block', async () => {
     logs = stored.slice(0, 1);
-    receipts.set(hex(Number(BigInt(swaps[1]?.event.txHash)), 64), hex(LAST + 1, 64));
+    receipts.set(hex(Number(BigInt((swaps[1] as (typeof swaps)[number]).event.txHash)), 64), hex(LAST + 1, 64));
     const { code, out } = await verify();
     expect(code).toBe(1);
     expect(out).toMatchObject({
