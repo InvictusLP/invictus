@@ -33,6 +33,8 @@ export async function startPostgres(): Promise<{ url: string; stop: () => Promis
 }
 
 export type TestDatabase = {
+  /** The database's URL as the superuser, for a process under test that connects on its own. */
+  url: string;
   /** The migrator role: sees every table, for arranging and checking. */
   owner: Kysely<DB>;
   /** A connection that sets an application role for every statement, as the real process connects. */
@@ -59,6 +61,7 @@ export async function createTestDatabase(url: string): Promise<TestDatabase> {
   const migrated = await createMigrator(owner as unknown as Kysely<unknown>).migrateToLatest();
   if (migrated.error) throw migrated.error;
   return {
+    url: target.href,
     owner,
     as: open,
     drop: async () => {
