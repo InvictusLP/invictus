@@ -32,7 +32,11 @@ try {
     { kind: 'public', port: env.API_PUBLIC_PORT },
     { kind: 'internal', port: env.API_INTERNAL_PORT },
   ] as const;
-  const servers = listeners.map(({ kind }) => buildServer({ kind, services, log, lifecycle }));
+  const servers = await Promise.all(
+    listeners.map(({ kind }) =>
+      buildServer({ kind, services, log, lifecycle, settings: settings.current, webOrigin: env.WEB_ORIGIN }),
+    ),
+  );
   await Promise.all(
     listeners.map(({ port }, i) => servers[i]?.listen({ host: env.API_HOST, port }) ?? Promise.resolve()),
   );
