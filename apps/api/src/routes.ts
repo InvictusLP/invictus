@@ -3,6 +3,7 @@ import type { Bound, Erased } from './http/bind.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
 import { getNetworkStatus } from './procedures/market/network.ts';
 import { getPoolFacets, listPools } from './procedures/market/pools.ts';
+import { listTokens } from './procedures/market/tokens.ts';
 import { getPoolAnalytics } from './procedures/pools/analytics.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
 
@@ -14,6 +15,7 @@ export const built = {
   getPoolFacets,
   getPoolStats,
   getPoolAnalytics,
+  listTokens,
 } satisfies {
   [Id in OperationId]?: Bound<Id>;
 };
@@ -21,7 +23,6 @@ export const built = {
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
   'searchPools',
-  'listTokens',
   'getToken',
   'getExchangeRates',
   'getPool',
