@@ -3,12 +3,12 @@ import type { Context, PoolDraft, PoolInfo, SwapFields } from '../define.ts';
 import type { IndexedEvent } from './decode.ts';
 
 /** A swap with where and when it happened. */
-export type SwapEvent = Readonly<SwapFields & { pool: string; event: IndexedEvent }>;
+type SwapEvent = Readonly<SwapFields & { pool: string; event: IndexedEvent }>;
 
-export type RegisteredPool = Readonly<{ pool: string; info: PoolInfo; block: number }>;
+type RegisteredPool = Readonly<{ pool: string; info: PoolInfo; block: number }>;
 
 /** What one batch produced, to be flushed in one transaction. */
-export type BatchOutput = Readonly<{
+type BatchOutput = Readonly<{
   swaps: readonly SwapEvent[];
   registered: readonly RegisteredPool[];
   /** The draft of every pool the batch touched. */

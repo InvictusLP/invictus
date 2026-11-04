@@ -106,7 +106,15 @@ function setup(verdict: Verdict = 'foreign') {
   const sources = createSources({
     snapshot,
     rejected: createRejected({ cap: 10, ttlMs: 1000 }),
-    candidates: [{ entry, verify: async (a) => (asked.push([...a]), a.map(() => verdict)) }],
+    candidates: [
+      {
+        entry,
+        verify: async (a) => {
+          asked.push([...a]);
+          return a.map(() => verdict);
+        },
+      },
+    ],
     batch: 100,
     concurrency: 1,
     queue: 1,
