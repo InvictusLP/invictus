@@ -12,7 +12,7 @@ export async function until<T>(
     });
     try {
       const found = await Promise.race([check(), timeout]);
-      if (found) return found;
+      if (found && Date.now() < deadline) return found;
     } finally {
       clearTimeout(timer);
     }
