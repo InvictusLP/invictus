@@ -64,6 +64,11 @@ export async function withLease(
     const { leaseTtlMs, leaseRenewMs } = settings();
     const asked = clock.now();
     if (await port.acquire(leaseTtlMs)) {
+      // Stopped while the acquire was in flight: nothing has started, so give the lease back and leave.
+      if (signal.aborted) {
+        await port.release().catch(() => undefined);
+        return 'released';
+      }
       confirmedAt = asked;
       break;
     }
@@ -81,7 +86,9 @@ export async function withLease(
   };
   const renewing = (async () => {
     while (!owned.signal.aborted) {
-      await clock.sleep(settings().leaseRenewMs, owned.signal);
+      const { leaseRenewMs, leaseStopMs: stopAfter } = settings();
+      // Never sleep past the stop time, so a run of failed renewals cannot outlive it by a whole interval.
+      await clock.sleep(Math.min(leaseRenewMs, Math.max(0, confirmedAt + stopAfter - clock.now())), owned.signal);
       if (owned.signal.aborted) return;
       const { leaseTtlMs, leaseStopMs } = settings();
       const asked = clock.now();
