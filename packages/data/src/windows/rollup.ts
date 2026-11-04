@@ -1,5 +1,5 @@
+import { alignDown, WINDOW_IDS, WINDOWS, type WindowId } from './sizes.ts';
 import { TimingWheel } from './wheel.ts';
-import { alignDown, WINDOW_IDS, WINDOWS, type WindowId } from './windows.ts';
 
 /** Sums per bucket as scaled integers, in an order the caller fixes (trades, volume, …); never floats. */
 export type Sums = readonly bigint[];
