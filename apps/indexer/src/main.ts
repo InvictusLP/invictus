@@ -28,6 +28,8 @@ function describe(
         },
         'audit',
       ];
+    case 'refold':
+      return ['info', { pools: event.pools, swaps: event.swaps }, 'candles folded once decimals were known'];
     case 'audit-moved':
       return [
         'warn',

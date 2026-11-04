@@ -2,12 +2,20 @@ import type { DB } from '@invictus/db';
 import { type Kysely, sql } from 'kysely';
 import type { PoolDirectory } from './flush.ts';
 
-type Row = { pool_id: string; pool_ref: string; contract: boolean; manager: string | null; d0: number; d1: number };
+type Row = {
+  pool_id: string;
+  pool_ref: string;
+  contract: boolean;
+  manager: string | null;
+  d0: number | null;
+  d1: number | null;
+};
 
 /**
  * The pools of a chain the store can write swaps for, by the key the handlers use: a contract pool is its address, a
- * pool inside a singleton manager is `<manager>:<pool id>`. A pool whose two tokens have no known decimals is left out:
- * its candles cannot be priced, and a missing figure is absent, not zero. One query however many pools.
+ * pool inside a singleton manager is `<manager>:<pool id>`. A pool whose tokens have no known decimals is in it with
+ * null decimals: its swaps are stored, its candles cannot be priced yet, and a missing figure is absent, not zero. One
+ * query however many pools.
  */
 export async function loadDirectory(db: Kysely<DB>, chainNo: number): Promise<PoolDirectory> {
   const { rows } = await sql<Row>`
@@ -17,8 +25,7 @@ export async function loadDirectory(db: Kysely<DB>, chainNo: number): Promise<Po
     JOIN asset.tokens t0 ON t0.token_id = p.token0_id
     JOIN asset.tokens t1 ON t1.token_id = p.token1_id
     LEFT JOIN dex.contracts m ON m.deployment_id = p.deployment_id AND m.role = 'pool_manager'
-    WHERE p.chain_no = ${chainNo} AND p.status IN ('discovered', 'verified')
-      AND t0.decimals IS NOT NULL AND t1.decimals IS NOT NULL`.execute(db);
+    WHERE p.chain_no = ${chainNo} AND p.status IN ('discovered', 'verified')`.execute(db);
   return new Map(
     rows.flatMap((row) => {
       if (!row.contract && row.manager === null) return [];
