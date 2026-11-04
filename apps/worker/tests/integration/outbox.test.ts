@@ -166,8 +166,8 @@ describe('outbox dispatcher', () => {
     await outbox.schedule();
     await outbox.schedule();
     await feed(events.token(40));
-    await until(() => enrich.mock.calls.length > 0);
-    expect(await undispatched()).toBe(0);
+    // The job runs once the queue has it; the row is marked a moment later, when the batch commits.
+    await until(async () => enrich.mock.calls.length > 0 && (await undispatched()) === 0);
     expect(enrich).toHaveBeenCalledTimes(1);
   });
 });

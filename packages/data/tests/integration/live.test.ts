@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { dueFailKey, dueKey, poolKey, topicChannel } from '@invictus/contracts/internal';
+import { dueFailKey, dueKey, poolKey, topicChannel, watermarkKey } from '@invictus/contracts/internal';
 import fc from 'fast-check';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import {
+  attended,
   clearFails,
   doneDue,
   failDue,
@@ -12,6 +13,9 @@ import {
   markDue,
   padRevision,
   publishPoolDelta,
+  publishWatermark,
+  readPoolFields,
+  readWatermark,
   takeDue,
   trim,
 } from '../../src/index.ts';
@@ -110,6 +114,18 @@ describe('set-if-newer', () => {
     expect(await write(high - 1n, 'older')).toBe(0);
     expect(await write(high, 'same')).toBe(0);
     expect(await redis.hget(key, 'v')).toBe('newer');
+  });
+
+  it('merges the read writer’s fields at an equal revision and refuses an older one', async () => {
+    const pool = unique();
+    const p = port();
+    const read = (readRev: string, fields: Record<string, string>) =>
+      publishPoolDelta(p, env, pool, { writer: 'read', readRev, fields });
+    expect(await read('7', { a: '1' })).toBe(true);
+    expect(await read('7', { b: '2' })).toBe(true);
+    expect(await read('6', { c: '3' })).toBe(false);
+    expect(await redis.hgetall(poolKey(env, pool))).toMatchObject({ a: '1', b: '2' });
+    expect(await redis.hget(poolKey(env, pool), 'c')).toBeNull();
   });
 
   it('stores a revision past 2^53 exactly, as the text the writers send', async () => {
@@ -333,5 +349,61 @@ describe('attention', () => {
     await trim(p, env, chain, 600);
     expect(await redis.zcard(`${env}:att:warm:${chain}`)).toBe(0);
     expect(await redis.zcard(`${env}:att:hot:${chain}`)).toBe(1);
+  });
+});
+
+describe('attended pools and watermark', () => {
+  it('reads the same fields of many pools in one call', async () => {
+    const [a, b] = [unique(), unique()];
+    await redis.hset(poolKey(env, a), { tick: '5', liquidity: '9' });
+    const rows = await readPoolFields(port(), env, [a, b], ['tick', 'sqrt_price', 'liquidity']);
+    expect(rows.get(a)).toEqual(['5', null, '9']);
+    expect(rows.get(b)).toEqual([null, null, null]);
+    expect((await readPoolFields(port(), env, [], ['tick'])).size).toBe(0);
+  });
+
+  it('pages the pools holding a level past now, by expiry', async () => {
+    const chain = unique();
+    const p = port();
+    for (const [pool, expiry] of [
+      ['a', 100],
+      ['b', 200],
+      ['c', 300],
+      ['gone', 50],
+    ] as const)
+      await heartbeat(p, env, 'warm', chain, pool, expiry);
+    expect(await attended(p, env, 'warm', chain, 100, 0, 2)).toEqual(['b', 'c']);
+    expect(await attended(p, env, 'warm', chain, 50, 1, 2)).toEqual(['b', 'c']);
+    expect(await attended(p, env, 'warm', chain, 100, 2, 2)).toEqual([]);
+  });
+
+  it('reads the watermark block, and nothing for a missing or malformed one', async () => {
+    const chain = unique();
+    expect(await readWatermark(port(), env, chain)).toBeUndefined();
+    await publishWatermark(port(), env, chain, { block: 42, blockTimeMs: 1, flushedAtMs: 2 });
+    expect(await readWatermark(port(), env, chain)).toBe(42);
+    await redis.hset(watermarkKey(env, chain), 'block', 'nope');
+    expect(await readWatermark(port(), env, chain)).toBeUndefined();
+  });
+});
+
+describe('watermark', () => {
+  it('stores the latest flush with its message and ignores one for an earlier block', async () => {
+    const chain = unique();
+    const messages: string[] = [];
+    await subscriber.subscribe(topicChannel(env, `wm/${chain}`));
+    subscriber.on('message', (_channel, message) => messages.push(message));
+    const at = (block: number, flushedAtMs: number) => ({ block, blockTimeMs: block * 1000, flushedAtMs });
+
+    expect(await publishWatermark(port(), env, chain, at(10, 5))).toBe(true);
+    expect(await publishWatermark(port(), env, chain, at(9, 6))).toBe(false);
+    expect(await publishWatermark(port(), env, chain, at(10, 7))).toBe(true);
+    expect(await redis.hgetall(watermarkKey(env, chain))).toEqual({
+      block: '10',
+      blockTimeMs: '10000',
+      flushedAtMs: '7',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(messages.map((message) => JSON.parse(message))).toEqual([at(10, 5), at(10, 7)]);
   });
 });

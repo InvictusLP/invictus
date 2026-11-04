@@ -4,8 +4,9 @@
 status and advance, candle repair, outbox dispatch, alerts and housekeeping.
 
 Layout: `src/env.ts` (variables), `settings.ts` (its `system.settings` keys, each with a default), `queues.ts`
-(every job kind, dead letters), `epoch.ts` (lost-queue rebuild), `lease.ts` (leased loops), `outbox/dispatcher.ts`,
-`main.ts`. A job kind or loop joins with its own folder and registration in `main.ts`; nothing else changes.
+(every job kind, dead letters), `epoch.ts` (lost-queue rebuild), `lease.ts` (leased loops), `chain-read.ts` (head and
+pinned reads), `outbox/dispatcher.ts`, `loops/{refresh,anti-entropy}/`, `main.ts`. A job kind or loop joins with its
+own folder and registration in `main.ts`; nothing else changes.
 
 ## Commands
 
@@ -22,9 +23,10 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
 - Every job kind is declared once in `@invictus/contracts/internal` (queue, payload, `jobId`, attempts, backoff,
   timeout, dead letter). A job run twice writes the same rows; a malformed or unknown-version payload goes to its
   dead-letter queue. Each job has a test that runs it twice.
-- Environment: `WORKER_ROLES` (comma-separated job kinds), `DATABASE_URL`, `QUEUE_REDIS_URL`, `INVICTUS_ENV`. Queue keys
-  start with `{env}:queue`. Tests run on Testcontainers (Postgres and the queue Redis); a test uses a database and a key
-  prefix of its own.
+- Environment: `WORKER_ROLES` (comma-separated job kinds), `DATABASE_URL`, `QUEUE_REDIS_URL`, `CACHE_REDIS_URL` (live
+  pool fields and due sets; required only by the refresh role), `INVICTUS_ENV`, and the chains' `RPC_*` endpoints.
+  Queue keys start with `{env}:queue`. Tests run on Testcontainers (Postgres and the queue Redis); a test uses a
+  database and a key prefix of its own.
 - A job id is the contract's `jobId` with the kind in front and percent-encoded, because BullMQ refuses ids that are
   integers or contain `:`.
 - Loops hold a lease row per chain or provider (`system.indexer_lease`, by kind); a lost lease stops the loop, within
@@ -35,6 +37,15 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   dispatched within the rebuild window again.
 - A lost queue (the epoch in Redis differs from `system.queue_epoch`) is rebuilt from Postgres before any job runs;
   each job kind says how it is enqueued again, under the same derived ids.
+- The `refresh` job, once per chain per tick under the chain's lease, takes the due members within the lookahead, reads
+  them in one Multicall pinned to the head block, publishes each pool's read fields once under that block as `readRev`
+  and removes a member only if it was not marked again meanwhile. A member whose call or decode failed goes back with a
+  doubling delay and is dropped after `max_attempts`; the others are unaffected. Overdue or dropped members are
+  reported each pass.
+- The `anti-entropy` job, a tick per level (warm, cooling) under a lease per level and chain, reads a page of the
+  level's pools in one Multicall pinned to the indexer's watermark block and compares them with the stored fields. A
+  difference repairs the pool with the read fields and is recorded in `system.checks` with its mismatches; the pass
+  is dropped, writing nothing, when the watermark is missing or moves meanwhile. Mismatches are counted per protocol.
 - Candles are written only outside the indexer's coverage; swaps never.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 

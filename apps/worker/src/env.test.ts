@@ -7,6 +7,7 @@ const base = {
   WORKER_ROLES: 'refresh, anti-entropy,refresh',
   DATABASE_URL: 'postgres://worker@127.0.0.1:5442/invictus',
   QUEUE_REDIS_URL: 'redis://127.0.0.1:6389',
+  CACHE_REDIS_URL: 'redis://127.0.0.1:6390',
 };
 
 describe('loadEnv', () => {

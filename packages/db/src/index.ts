@@ -9,6 +9,7 @@ export { type ChainBatch, chainTx, type Folded } from './chain-tx.ts';
 export { upsertPrices } from './queries/asset/prices.ts';
 export { upsertCandles } from './queries/market/candles.ts';
 export { upsertPoolStates } from './queries/market/pool-state.ts';
+export { type PoolTarget, readPoolTargets } from './queries/market/pool-targets.ts';
 export { insertSwaps, type SwapRow } from './queries/market/swaps.ts';
 export {
   CasError,
@@ -19,6 +20,7 @@ export {
 } from './queries/network/checkpoints.ts';
 export { acquireLease, type LeaseKey, releaseLease, renewLease } from './queries/network/lease.ts';
 export { quarantineEvents } from './queries/network/quarantine.ts';
+export { insertCheck, type Mismatch } from './queries/system/checks.ts';
 export { insertOutbox } from './queries/system/outbox.ts';
 export { claimOutbox, listDispatched, markDispatched, type OutboxRow } from './queries/system/outbox-dispatch.ts';
 export { markProcessed } from './queries/system/processed.ts';

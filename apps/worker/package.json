@@ -10,10 +10,13 @@
     "test:e2e": "vitest run --project e2e"
   },
   "dependencies": {
+    "@invictus/chains": "workspace:*",
     "@invictus/config": "workspace:*",
     "@invictus/contracts": "workspace:*",
+    "@invictus/data": "workspace:*",
     "@invictus/db": "workspace:*",
     "@invictus/observability": "workspace:*",
+    "@invictus/protocols": "workspace:*",
     "bullmq": "6.5.0",
     "ioredis": "6.0.0",
     "kysely": "0.29.7",
