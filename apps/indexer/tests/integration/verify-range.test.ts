@@ -169,6 +169,7 @@ describe('scripts/verify-range.ts against a node that answers over HTTP', () => 
   it.each([
     [['--from', '9', '--to', '3'], 'is after --to'],
     [['--from', '1', '--to', '3', '--span'], '--span needs a value'],
+    [['--from', '1', '--to', '3', '--span', '1001'], '--span must be between 1 and 1000'],
   ])(
     'exits 2 on a usage mistake: %j',
     async (args, reason) => {
@@ -185,4 +186,22 @@ describe('scripts/verify-range.ts against a node that answers over HTTP', () => 
     },
     120_000,
   );
+
+  it('exits 2 when more than one endpoint is configured, since the transport would answer from the first that works', async () => {
+    const result = await run(
+      'node',
+      ['scripts/verify-range.ts', '--chain', 'eip155:4663', '--from', '1', '--to', '3'],
+      {
+        env: {
+          PATH: process.env.PATH,
+          INVICTUS_ENV: 'local',
+          DATABASE_URL: database.url,
+          RPC_ROBINHOOD_PRIMARY: url,
+          RPC_ROBINHOOD_SECONDARY: url,
+        },
+      },
+    ).catch((error: { code: number; stderr: string }) => error);
+    expect(result).toMatchObject({ code: 2 });
+    expect((result as { stderr: string }).stderr).toContain('exactly one endpoint');
+  }, 120_000);
 });

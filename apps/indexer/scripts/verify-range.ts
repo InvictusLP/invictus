@@ -3,7 +3,8 @@
 //   DATABASE_URL=… RPC_ROBINHOOD_SECONDARY=<the other operator> \
 //     node scripts/verify-range.ts --chain eip155:4663 --from 1000 --to 2000 [--span 200]
 //
-// Every endpoint in the environment is asked, so point it at the operator being compared against. Exit code 0 when the
+// Exactly one endpoint may be configured for the chain, and it must be the operator being compared against: with
+// several, the transport answers from the first that works, which could be the operator we already follow. Exit code 0 when the
 // two agree, 1 on any difference, 2 on a usage or read error. Nothing is written.
 import {
   type Channel,
@@ -34,6 +35,9 @@ import { loadEnv } from '../src/env.ts';
 const CHANNEL: Channel = 'backfill';
 const receipt = z.object({ blockHash: z.string().regex(/^0x[0-9a-f]{64}$/i) }).nullable();
 
+/** Blocks read at once from the other operator: headers and logs of one span are held in memory together. */
+const MAX_SPAN = 1000;
+
 const argument = (name: string): string | undefined => {
   const at = process.argv.indexOf(`--${name}`);
   if (at === -1) return undefined;
@@ -55,13 +59,17 @@ async function main(): Promise<number> {
   const [from, to] = [block('from'), block('to')];
   if (from > to) throw new Error(`--from ${from} is after --to ${to}`);
   const span = argument('span') === undefined ? 200 : block('span');
+  if (span < 1 || span > MAX_SPAN) throw new Error(`--span must be between 1 and ${MAX_SPAN}`);
   const spec = evmChains.find((candidate) => candidate.id === chain);
   if (spec === undefined) throw new Error(`${chain} is not an EVM chain this repository reads`);
   const urls = Object.fromEntries(
     Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
   );
   const endpoints = endpointsFromEnv(spec, urls);
-  if (endpoints.length === 0) throw new Error(`no endpoint is configured for ${chain}`);
+  if (endpoints.length !== 1)
+    throw new Error(
+      `exactly one endpoint must be configured for ${chain} (the operator to compare against), found ${endpoints.length}`,
+    );
 
   const transport: Transport = createTransport({
     spec,

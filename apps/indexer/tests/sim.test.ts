@@ -122,6 +122,14 @@ describe('a source learnt late', () => {
     expect(violations.some((violation) => violation.includes('differs from the canonical log'))).toBe(true);
   });
 
+  it('does not make the runner own flush fail after its own repair', async () => {
+    const lines = (await simulate(1, { ...late, runners: 1, crashRate: 0, lieRate: 0, reorgRate: 0 })).trace
+      .split('\n')
+      .map((line) => JSON.parse(line) as { event: string; during?: string });
+    expect(lines.some((line) => line.event === 'audit-repair')).toBe(true);
+    expect(lines.filter((line) => line.event === 'cas')).toEqual([]);
+  });
+
   it('repairs and overflows the queue into the re-check along the way', async () => {
     const events = new Set<string>();
     for (const seed of [1, 2, 3, 4, 5, 6])
