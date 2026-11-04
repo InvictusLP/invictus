@@ -25,7 +25,7 @@ const canonical: SwapEvent[] = [
  */
 const orphaned: SwapEvent[] = [
   swapAt(B, T0 + 75, 4, 5n * Q96, 40n),
-  { ...swapAt(A, T0 + 130, 6, 6n * Q96, 50n), feePpb: 5_000_000n },
+  swapAt(A, T0 + 130, 6, 6n * Q96, 50n),
   swapAt(A, T0 + 3_700, 5, 9n * Q96, 80n),
 ];
 const tipOf = (swaps: readonly SwapEvent[]) => ({
