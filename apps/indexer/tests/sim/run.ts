@@ -60,7 +60,7 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
     renew: async () => {
       // A paused process renews nothing; its renewal runs when the pause ends.
       const until = frozenUntil.get(holder) ?? 0;
-      if (until > clock.now()) await clock.sleep(until - clock.now(), new AbortController().signal);
+      if (until > clock.now()) await clock.sleep(until - clock.now(), stopping.signal);
       return storage.renew(holder, clock.now(), LEASE_MS);
     },
     release: async () => storage.release(holder, clock.now()),
@@ -123,7 +123,7 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
               // The process freezes mid-batch for longer than its lease lives, then flushes what it read before.
               frozenUntil.set(holder, clock.now() + PAUSE_MS);
               log('pause', { holder });
-              await clock.sleep(PAUSE_MS, new AbortController().signal);
+              await clock.sleep(PAUSE_MS, stopping.signal);
             }
             try {
               storage.flush(holder, clock.now(), cp, blocks, answer);

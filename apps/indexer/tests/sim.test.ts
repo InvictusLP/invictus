@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createClock } from './sim/clock.ts';
 import { createRng } from './sim/rng.ts';
 import { defaultSim, simulate } from './sim/run.ts';
-import { createStorage } from './sim/storage.ts';
+import { CasError, createStorage } from './sim/storage.ts';
 
 describe('simulate', () => {
   it('replays the same seed to a byte-identical trace', async () => {
@@ -83,5 +83,25 @@ describe('two processes on one chain (I8)', () => {
         events.add((JSON.parse(line) as { event: string }).event);
     }
     expect([...events]).toEqual(expect.arrayContaining(['pause', 'takeover', 'cas', 'lease-lost']));
+  });
+});
+
+describe('the takeover fence', () => {
+  const block = { height: 1, hash: 'h1', parent: 'h0', logs: [] };
+
+  it('fails the flush of a writer that read the checkpoint before another holder took the lease', () => {
+    const storage = createStorage();
+    expect(storage.acquire('a', 0, 15_000)).toBe(true);
+    const read = storage.checkpoint();
+    expect(storage.acquire('b', 15_001, 15_000)).toBe(true);
+    storage.takeover();
+    expect(() => storage.flush('a', 15_002, read, [block], 1)).toThrow(CasError);
+  });
+
+  it('lets a lone writer that outlived its lease flush, since nobody else can write', () => {
+    const storage = createStorage();
+    storage.acquire('a', 0, 15_000);
+    const read = storage.checkpoint();
+    expect(() => storage.flush('a', 16_000, read, [block], 1)).not.toThrow();
   });
 });

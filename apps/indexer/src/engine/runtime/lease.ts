@@ -1,4 +1,13 @@
-import { acquireLease, type DB, type LeaseKey, releaseLease, renewLease } from '@invictus/db';
+import {
+  acquireLease,
+  type CheckpointKey,
+  type DB,
+  getCheckpoint,
+  type LeaseKey,
+  moveCheckpoint,
+  releaseLease,
+  renewLease,
+} from '@invictus/db';
 import type { Kysely } from 'kysely';
 import type { RuntimeSettings } from './settings.ts';
 import type { Clock } from './supervisor.ts';
@@ -17,6 +26,22 @@ export const databaseLease = (db: Kysely<DB>, key: LeaseKey): LeasePort => ({
   renew: (ttlMs) => renewLease(db, key, ttlMs),
   release: () => releaseLease(db, key),
 });
+
+/**
+ * The first thing a new holder does: moves the checkpoint's revision once without moving the cursor, so a writer that
+ * read the checkpoint before the takeover and froze across it fails its next flush with `CasError`. Returns the
+ * checkpoint to continue from; a checkpoint that does not exist yet is a start-up error.
+ */
+export async function takeCheckpoint(
+  db: Kysely<DB>,
+  key: CheckpointKey,
+): Promise<Readonly<{ block: bigint; hash: Buffer | null; revision: bigint }>> {
+  const held = await getCheckpoint(db, key);
+  if (held === undefined) throw new Error(`checkpoint ${key.chainNo}/${key.dataset} does not exist`);
+  const [block, expect] = [BigInt(held.cursor_block), BigInt(held.revision)];
+  await moveCheckpoint(db, key, { expect, block, hash: held.cursor_hash });
+  return { block, hash: held.cursor_hash, revision: expect + 1n };
+}
 
 export type LeaseOutcome = 'released' | 'lost';
 
