@@ -39,22 +39,27 @@ export async function holdLease(
     clearTimeout(drain);
     drain = setTimeout(() => lose('not renewed in time'), Math.max(0, since + timing.drain_ms - performance.now()));
   };
-  const scheduleRenew = () => {
-    renew = setTimeout(async () => {
-      const asked = performance.now();
-      try {
-        if (!(await renewLease(db, key, timing.ttl_ms))) return lose('taken or lapsed');
-        if (stopped) return;
-        armDrain(asked);
-      } catch (error) {
-        // The drain timer is still running; a renewal that keeps failing ends in `lose`.
-        onError(error);
-      }
-      if (!stopped) scheduleRenew();
-    }, timing.renew_ms);
+  // Renewals start `renew_ms` apart, counted from the start of the previous request, so one round trip (not two)
+  // has to fit between `renew_ms` and `drain_ms`.
+  const scheduleRenew = (since: number) => {
+    renew = setTimeout(
+      async () => {
+        const asked = performance.now();
+        try {
+          if (!(await renewLease(db, key, timing.ttl_ms))) return lose('taken or lapsed');
+          if (stopped) return;
+          armDrain(asked);
+        } catch (error) {
+          // The drain timer is still running; a renewal that keeps failing ends in `lose`.
+          onError(error);
+        }
+        if (!stopped) scheduleRenew(asked);
+      },
+      Math.max(0, since + timing.renew_ms - performance.now()),
+    );
   };
   armDrain(acquiring);
-  scheduleRenew();
+  scheduleRenew(performance.now());
   return {
     signal: controller.signal,
     release: async () => {
