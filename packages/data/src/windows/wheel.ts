@@ -1,4 +1,4 @@
-import { alignDown } from './windows.ts';
+import { alignDown } from './sizes.ts';
 
 const MINUTE = 60;
 
