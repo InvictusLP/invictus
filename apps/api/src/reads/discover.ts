@@ -1,9 +1,13 @@
 import type { PoolListQuery } from '@invictus/contracts';
+import type { Cursor } from './keyset.ts';
+
+/** A market cap shown only once the token's supply exclusions were reviewed, as the row itself does. */
+const REVIEWED_MARKET_CAP = "CASE WHEN c.sources->>'exclusions' IS NOT NULL THEN c.market_cap_usd END";
 
 /** A sortable figure: its SQL expression and the type a cursor's value is read back as. */
-const SORTS = {
+export const SORTS = {
   tvl: ['c.tvl_usd', 'numeric'],
-  marketCap: ['c.market_cap_usd', 'numeric'],
+  marketCap: [REVIEWED_MARKET_CAP, 'numeric'],
   fdv: ['c.fdv_usd', 'numeric'],
   price: ['c.price_usd', 'numeric'],
   age: ['c.pool_created_at', 'timestamptz'],
@@ -14,7 +18,7 @@ const SORTS = {
 
 /** Range filters: the query's `min`/`max` name, and the figure each bounds. */
 const RANGES = [
-  ['MarketCapUsd', 'c.market_cap_usd'],
+  ['MarketCapUsd', REVIEWED_MARKET_CAP],
   ['TvlUsd', 'c.tvl_usd'],
   ['VolumeUsd', 'w.volume_usd'],
   ['FeesUsd', 'w.fees_usd'],
@@ -25,8 +29,6 @@ const RANGES = [
   ['TokenAgeHours', 'extract(epoch FROM now() - c.token_created_at) / 3600'],
   ['Spacing', 'c.spacing'],
 ] as const;
-
-export type PageCursor = readonly [string | null, string];
 
 /** The columns of one pool row. */
 const CARD_COLUMNS = `
@@ -63,10 +65,7 @@ const WINDOW_COLUMNS = `
  * The page query by keyset (A36): rows after the cursor in `(figure, pool_id)` order with missing figures last, and
  * `limit + 1` rows so the caller learns whether another page follows. Every value is a parameter.
  */
-export function discoverQuery(
-  query: PoolListQuery,
-  cursor: PageCursor | undefined,
-): { text: string; values: unknown[] } {
+export function discoverQuery(query: PoolListQuery, cursor: Cursor | undefined): { text: string; values: unknown[] } {
   const values: unknown[] = [query.timeframe];
   const param = (value: unknown, cast = ''): string => `$${values.push(value)}${cast}`;
   const where: string[] = [];
@@ -88,7 +87,7 @@ export function discoverQuery(
   const [column, type] = SORTS[query.sort];
   const asc = query.direction === 'asc';
   if (cursor) {
-    const [value, id] = cursor;
+    const { value, id } = cursor;
     const idAfter = `c.pool_id > ${param(id, '::bigint')}`;
     if (value === null) where.push(`(${column} IS NULL AND ${idAfter})`);
     else {
