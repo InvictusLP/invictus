@@ -47,6 +47,7 @@ function fakeChain(fake: Fake): ChainReads {
       blockNumber: hex(block),
       blockHash: hash(block),
       transactionHash: hash(9999),
+      transactionIndex: '0x0',
       logIndex: hex(i),
     }));
   return {

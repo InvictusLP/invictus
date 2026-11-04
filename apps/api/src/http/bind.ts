@@ -1,8 +1,12 @@
 import type { ContractOperation, OperationById, OperationId } from '@invictus/contracts';
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
+import type { ResponseCache } from '../cache/store.ts';
 import type { Services } from '../services.ts';
+import { type CachePolicy, serveCached } from './cache.ts';
+import { type Idempotency, readIdempotency } from './idempotency.ts';
 import { parseInput } from './input.ts';
+import { parseOutput } from './output.ts';
 import { sendProblem } from './problem.ts';
 
 /** What a handler reaches besides its input. */
@@ -21,13 +25,22 @@ type Output<Id extends OperationId> =
 export type Bound<Id extends OperationId> = {
   readonly id: Id;
   readonly run: (ctx: Ctx, input: Input<Id>) => Promise<Output<Id>>;
+  /** Only a public GET has one; its answer is then built once per version and served as bytes. */
+  readonly cache?: CachePolicy<Ctx, Input<Id>>;
 };
 
 /** Binds a handler to an operation id; the registry entry types its input and its answer. */
-export const handler = <const Id extends OperationId>(id: Id, run: Bound<Id>['run']): Bound<Id> => ({ id, run });
+export const handler = <const Id extends OperationId>(
+  id: Id,
+  run: Bound<Id>['run'],
+  cache?: Bound<Id>['cache'],
+): Bound<Id> => ({ id, run, ...(cache && { cache }) });
 
 /** A bound handler with its operation erased, as the route table holds it. */
-export type Erased = { readonly run: (ctx: Ctx, input: never) => Promise<unknown> };
+export type Erased = {
+  readonly run: (ctx: Ctx, input: never) => Promise<unknown>;
+  readonly cache?: CachePolicy<Ctx, never>;
+};
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -37,6 +50,10 @@ declare module 'fastify' {
   interface FastifyRequest {
     /** Set by the input step before a handler runs. */
     input: unknown;
+    /** Set on an idempotent write: its key and the hash of its body. */
+    idempotency?: Idempotency;
+    /** How a cacheable answer was served; absent when it was not cacheable. */
+    cacheResult?: 'hit' | 'miss' | '304';
   }
 }
 
@@ -44,14 +61,23 @@ declare module 'fastify' {
 const fastifyUrl = (path: string): string => path.replace(/\{(\w+)\}/g, ':$1');
 
 /** Registers one registry entry as a route: its method, path and success status. `bound` absent answers 501. */
-export function bind(app: FastifyInstance, operation: ContractOperation, bound: Erased | undefined, ctx: Ctx): void {
+export function bind(
+  app: FastifyInstance,
+  operation: ContractOperation,
+  bound: Erased | undefined,
+  ctx: Ctx,
+  cache: ResponseCache,
+): void {
   const { status } = operation.response;
+  const policy = operation.method === 'get' && operation.auth === 'none' ? bound?.cache : undefined;
   app.route({
     method: operation.method.toUpperCase() as 'GET' | 'POST' | 'PATCH' | 'DELETE',
     url: fastifyUrl(operation.path),
     config: { operationId: operation.operationId },
     preHandler: async (request) => {
-      if (bound) request.input = parseInput(operation, request);
+      if (!bound) return;
+      request.input = parseInput(operation, request);
+      if (operation.idempotent) request.idempotency = readIdempotency(request);
     },
     handler: async (request: FastifyRequest, reply) => {
       if (!bound) {
@@ -62,8 +88,19 @@ export function bind(app: FastifyInstance, operation: ContractOperation, bound: 
           detail: `${operation.operationId} is not served yet.`,
         });
       }
-      const output = await bound.run(ctx, request.input as never);
-      return reply.code(status).send(output);
+      const input = request.input as never;
+      if (policy) {
+        return serveCached(cache, request, reply, {
+          operationId: operation.operationId,
+          input,
+          version: await policy.version(ctx, input),
+          maxAgeSeconds: policy.maxAgeSeconds,
+          staleWhileRevalidateSeconds: policy.staleWhileRevalidateSeconds,
+          build: async () => Buffer.from(JSON.stringify(parseOutput(operation, await bound.run(ctx, input)))),
+        });
+      }
+      const output = parseOutput(operation, await bound.run(ctx, input));
+      return reply.code(status).header('cache-control', 'no-store').send(output);
     },
   });
 }
