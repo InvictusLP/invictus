@@ -68,7 +68,9 @@ export function createResponseCache(limits: () => CacheLimits): ResponseCache {
     if (!flight) {
       flight = build()
         .then((identity) => {
-          const entry: Entry = { identity, encoded: new Map(), bytes: 0, live: true };
+          // An answer over the bound is served but never kept, so it cannot push every other entry out.
+          const entry: Entry = { identity, encoded: new Map(), bytes: 0, live: identity.length <= limits().maxBytes };
+          if (!entry.live) return entry;
           entries.set(etag, entry);
           add(entry, identity.length);
           evict();
