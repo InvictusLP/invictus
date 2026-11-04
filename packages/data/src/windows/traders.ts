@@ -31,7 +31,8 @@ export class DistinctTraders {
       this.#cursor.set(id, null);
       this.#count.set(id, 0);
       this.#ring.set(id, new Uint32Array(length / bucket + 1));
-      this.#recorded.set(id, alignDown(start, bucket));
+      // The last boundary before `start`: a boundary at `start` itself is still to be recorded after its swaps.
+      this.#recorded.set(id, Math.ceil(start / bucket) * bucket - bucket);
     }
   }
 

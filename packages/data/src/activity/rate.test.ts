@@ -17,6 +17,13 @@ const rules: ActivityRules = {
 };
 
 describe('activity rate', () => {
+  it('refuses a negative input to movedBy', () => {
+    const r = (n: bigint) => createRatio(n, 1n);
+    expect(() => movedBy(r(-100n), r(-100n), createRatio(1n, 100n))).toThrow(RangeError);
+    expect(() => movedBy(r(100n), r(-1n), createRatio(1n, 100n))).toThrow(RangeError);
+    expect(() => movedBy(r(100n), r(100n), createRatio(-1n, 100n))).toThrow(RangeError);
+  });
+
   it('equals its closed form, the sum of decayed 1/τ per swap', () => {
     fc.assert(
       fc.property(

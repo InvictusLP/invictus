@@ -37,8 +37,13 @@ export const rates = (a: Activity, now: number, rules: ActivityRules) => ({
   slow: decay(a.slow, a.at, now, rules.tauSlowS),
 });
 
-/** `fraction >= threshold` for |after − before| / before, exactly; a zero `before` is any move. */
+/**
+ * `fraction >= threshold` for |after − before| / before, exactly; a zero `before` is any move. Prices, liquidity and
+ * thresholds are never negative, so a negative input is refused.
+ */
 export function movedBy(before: Ratio, after: Ratio, threshold: Ratio): boolean {
+  if (before.numerator < 0n || after.numerator < 0n || threshold.numerator < 0n)
+    throw new RangeError('movedBy takes non-negative ratios');
   if (before.numerator === 0n) return after.numerator !== 0n;
   const diff = createRatio(
     after.numerator * before.denominator - before.numerator * after.denominator,

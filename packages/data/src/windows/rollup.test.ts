@@ -83,7 +83,28 @@ describe('TimingWheel', () => {
     expect(seen.at(-1)).toEqual(['late', 360, 7]);
     expect(wheel.size).toBe(0);
     expect(() => wheel.advance(60, () => {})).toThrow(RangeError);
-    expect(() => wheel.advance(360 + 5 * 60, () => {})).toThrow(RangeError);
     expect(() => wheel.schedule('past', 360, 1, sum)).toThrow(RangeError);
+  });
+
+  it('takes a gap longer than the wheel exactly, firing entries a lap ahead in order', () => {
+    const wheel = new TimingWheel<number>(0, 4);
+    const keep = (a: number) => a;
+    wheel.schedule('near', 120, 1, keep);
+    wheel.schedule('lap', 120 + 4 * 60 * 3, 2, keep); // three laps ahead, same slot
+    const seen: number[] = [];
+    wheel.advance(60 * 60 * 24 * 7, (_k, at) => seen.push(at));
+    expect(seen).toEqual([120, 840]);
+    expect(wheel.clock).toBe(60 * 60 * 24 * 7);
+    expect(wheel.size).toBe(0);
+  });
+});
+
+describe('Rollup after a long gap', () => {
+  it('keeps working after more than two days without a tick', () => {
+    const rollup = new Rollup(1, 0);
+    rollup.add('p', 0, [5n], 0);
+    const later = 3 * 86_400;
+    rollup.add('p', later, [2n], later);
+    for (const id of WINDOW_IDS) expect(rollup.read('p', id)).toEqual({ cur: [2n], prev: [0n] });
   });
 });
