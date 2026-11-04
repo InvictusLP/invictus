@@ -14,6 +14,12 @@ const ops = fc.array(
 );
 
 describe('DistinctTraders', () => {
+  it('records the boundary at a bucket-aligned start after a swap there', () => {
+    const traders = new DistinctTraders(60);
+    traders.see('a', 60);
+    expect(traders.read(360)['5m']).toEqual({ cur: 0, prev: 1 });
+  });
+
   it('equals a Set of the window’s traders at every step, for the window and the window before', () => {
     fc.assert(
       fc.property(ops, (list) => {

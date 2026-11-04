@@ -3,7 +3,7 @@ import type { LivePort } from './port.ts';
 
 const LEVELS: readonly AttentionLevel[] = ['hot', 'warm', 'cooling'];
 
-/** A heartbeat: the pool holds `level` on `chain` until `expiresAt` (Unix ms). */
+/** A heartbeat: the pool holds `level` on `chain` until `expiresAt` (Unix ms); a late, earlier heartbeat never shortens it. */
 export const heartbeat = (
   port: LivePort,
   env: InvictusEnv,
@@ -13,7 +13,7 @@ export const heartbeat = (
   expiresAt: number,
 ) => {
   if (!Number.isSafeInteger(expiresAt)) throw new RangeError('an expiry is whole milliseconds');
-  return port.command(['ZADD', attentionKey(env, level, chain), String(expiresAt), pool]);
+  return port.command(['ZADD', attentionKey(env, level, chain), 'GT', String(expiresAt), pool]);
 };
 
 /** Whether the pool holds `level` at `now`: its expiry is in the future. */

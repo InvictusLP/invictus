@@ -261,6 +261,8 @@ describe('attention', () => {
     expect(await holds(p, env, 'hot', chain, 'pool1', 1000)).toBe(false);
     expect(await holds(p, env, 'hot', chain, 'other', 0)).toBe(false);
     expect(() => heartbeat(p, env, 'hot', chain, 'pool1', 1000.5)).toThrow(RangeError);
+    await heartbeat(p, env, 'hot', chain, 'pool1', 800); // late and earlier: must not shorten the hold
+    expect(await holds(p, env, 'hot', chain, 'pool1', 900)).toBe(true);
     await trim(p, env, chain, 600);
     expect(await redis.zcard(`${env}:att:warm:${chain}`)).toBe(0);
     expect(await redis.zcard(`${env}:att:hot:${chain}`)).toBe(1);
