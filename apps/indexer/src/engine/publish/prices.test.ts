@@ -82,6 +82,17 @@ describe('repriceTokens', () => {
     expect(shown(result.get('X'))).toBe('6.000000');
   });
 
+  it('prices a token with a direct and a two-hop route on both, whatever order the dirty set is in', () => {
+    // Direct: 2 with a thin pool. Two-hop: 1 × 3 = 3 with deep pools, which outweigh the direct one.
+    const pools = [
+      pool('xs', 'X', 'S', '2', 5_000n),
+      pool('xm', 'X', 'M', '1', 200_000n),
+      pool('ms', 'M', 'S', '3', 200_000n),
+    ];
+    for (const dirty of [new Set(['X', 'M']), new Set(['M', 'X'])])
+      expect(shown(repriceTokens(dirty, input(pools)).get('X'))).toBe('3.000000');
+  });
+
   it('gives a token with no route an unavailable price with a reason, never zero', () => {
     const result = repriceTokens(new Set(['Z']), input([pool('zq', 'Z', 'Q', '2')]));
     expect(result.get('Z')).toMatchObject({ status: 'unavailable' });

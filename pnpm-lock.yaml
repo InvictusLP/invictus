@@ -452,18 +452,27 @@ importers:
 
   apps/worker:
     dependencies:
+      '@invictus/chains':
+        specifier: workspace:*
+        version: link:../../packages/chains
       '@invictus/config':
         specifier: workspace:*
         version: link:../../packages/config
       '@invictus/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@invictus/data':
+        specifier: workspace:*
+        version: link:../../packages/data
       '@invictus/db':
         specifier: workspace:*
         version: link:../../packages/db
       '@invictus/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@invictus/protocols':
+        specifier: workspace:*
+        version: link:../../packages/protocols
       bullmq:
         specifier: 6.5.0
         version: 6.5.0(ioredis@6.0.0(supports-color@8.1.1))(pg@8.23.1)
