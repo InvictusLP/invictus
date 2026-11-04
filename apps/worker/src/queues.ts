@@ -1,0 +1,132 @@
+import { JOBS, type JobDefinition } from '@invictus/contracts/internal';
+import { type Job, Queue, UnrecoverableError, Worker } from 'bullmq';
+import { Redis } from 'ioredis';
+import type { z } from 'zod';
+import type { WorkerRole } from './env.ts';
+import type { QueueRetention } from './settings.ts';
+
+export type Payload<K extends WorkerRole> = z.infer<(typeof JOBS)[K]['payload']>;
+type JobContext = Readonly<{ signal: AbortSignal; attempt: number }>;
+export type Handlers = { [K in WorkerRole]?: (payload: Payload<K>, context: JobContext) => Promise<void> };
+
+export type Queues = Readonly<{
+  /** Adds the job under its derived id: the same payload twice is one job while the first is retained. */
+  enqueue: <K extends WorkerRole>(kind: K, payload: Payload<K>) => Promise<void>;
+  /** Starts a worker for each role; a role without a handler is a configuration error. */
+  start: (roles: readonly WorkerRole[], handlers: Handlers) => void;
+  close: () => Promise<void>;
+}>;
+
+export type QueueOptions = Readonly<{
+  url: string;
+  /** Every Redis key of the queues starts with it; the production value carries the environment name. */
+  prefix: string;
+  retention: () => QueueRetention;
+  onError: (error: unknown, context: string) => void;
+}>;
+
+const kinds = Object.keys(JOBS) as WorkerRole[];
+const REASON_MAX = 500;
+
+/** BullMQ refuses ids that are integers or contain `:`; the prefix and the percent-encoding keep the id one-to-one. */
+const queueJobId = (kind: WorkerRole, id: string) => `${kind}.${encodeURIComponent(id)}`;
+
+/** Where a payload failed, never what it held: a payload is untrusted. */
+const describeFailure = (error: unknown): string => {
+  const issues = (error as { issues?: readonly { path: PropertyKey[]; message: string }[] }).issues;
+  const text = issues
+    ? `invalid payload: ${issues.map((i) => `${i.path.map(String).join('.') || '(root)'}: ${i.message}`).join('; ')}`
+    : error instanceof Error
+      ? error.message
+      : 'failed';
+  return text.slice(0, REASON_MAX);
+};
+
+export function createQueues(options: QueueOptions): Queues {
+  const { url, prefix, retention, onError } = options;
+  const connection = new Redis(url, { maxRetriesPerRequest: null });
+  const open = (name: string) => new Queue(name, { connection, prefix });
+  const queues = new Map(kinds.map((kind) => [kind, open(JOBS[kind].queue)]));
+  const dead = new Map(kinds.map((kind) => [kind, open(JOBS[kind].deadLetter)]));
+  const workers: Worker[] = [];
+  const queue = (kind: WorkerRole) => queues.get(kind) as Queue;
+
+  const jobOptions = (kind: WorkerRole) => {
+    const def = JOBS[kind];
+    const keep = retention();
+    return {
+      attempts: def.attempts,
+      backoff: { type: def.backoff.type, delay: def.backoff.delayMs },
+      removeOnComplete: { age: keep.completed_s, count: keep.completed_max },
+      removeOnFail: { age: keep.failed_s },
+    };
+  };
+
+  const enqueue: Queues['enqueue'] = async (kind, payload) => {
+    const def = JOBS[kind] as JobDefinition<z.ZodType>;
+    const data = def.payload.parse(payload);
+    await queue(kind).add(kind, data, { ...jobOptions(kind), jobId: queueJobId(kind, def.jobId(data)) });
+  };
+
+  /** One dead-letter entry per job id, so a retried hand-off writes the same entry. */
+  const deadLetter = async (kind: WorkerRole, job: Job, reason: string) => {
+    await (dead.get(kind) as Queue).add(
+      kind,
+      { reason, jobId: job.id, attempts: job.attemptsStarted, payload: job.data },
+      { jobId: job.id as string },
+    );
+  };
+
+  const processor = (kind: WorkerRole, handler: NonNullable<Handlers[WorkerRole]>) => async (job: Job) => {
+    const def = JOBS[kind] as JobDefinition<z.ZodType>;
+    const parsed = def.payload.safeParse(job.data);
+    if (!parsed.success) {
+      // A payload that fails its strict schema, an unknown version included, never succeeds on a retry.
+      const reason = describeFailure(parsed.error);
+      await deadLetter(kind, job, reason);
+      throw new UnrecoverableError(reason);
+    }
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(new Error(`timed out after ${def.timeoutMs} ms`)), def.timeoutMs);
+    const expired = new Promise<never>((_, reject) =>
+      timeout.signal.addEventListener('abort', () => reject(timeout.signal.reason), { once: true }),
+    );
+    try {
+      await Promise.race([
+        (handler as (p: unknown, c: JobContext) => Promise<void>)(parsed.data, {
+          signal: timeout.signal,
+          attempt: job.attemptsStarted,
+        }),
+        expired,
+      ]);
+    } catch (error) {
+      if (job.attemptsStarted >= (job.opts.attempts ?? 1)) await deadLetter(kind, job, describeFailure(error));
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  return {
+    enqueue,
+    start(roles, handlers) {
+      for (const role of roles) if (!handlers[role]) throw new Error(`worker role ${role} has no handler`);
+      for (const role of roles) {
+        const def = JOBS[role];
+        const worker = new Worker(def.queue, processor(role, handlers[role] as NonNullable<Handlers[WorkerRole]>), {
+          connection,
+          prefix,
+          concurrency: def.concurrency,
+        });
+        worker.on('error', (error) => onError(error, `worker ${role}`));
+        worker.on('failed', (job, error) => onError(error, `job ${job?.id ?? '?'} of ${role}`));
+        workers.push(worker);
+      }
+    },
+    async close() {
+      await Promise.all(workers.map((worker) => worker.close()));
+      await Promise.all([...queues.values(), ...dead.values()].map((q) => q.close()));
+      connection.disconnect();
+    },
+  };
+}

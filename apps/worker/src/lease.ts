@@ -1,0 +1,100 @@
+import { acquireLease, type DB, type LeaseKey, releaseLease, renewLease } from '@invictus/db';
+import type { Kysely } from 'kysely';
+
+export type LeaseTiming = Readonly<{ ttl_ms: number; renew_ms: number; drain_ms: number }>;
+
+export type HeldLease = Readonly<{
+  /** Aborts when the lease is lost, or when `drain_ms` pass without a renewal: the holder must stop at once. */
+  signal: AbortSignal;
+  release: () => Promise<void>;
+}>;
+
+/**
+ * Takes the lease and keeps it renewed every `renew_ms`. The holder is fenced by time, not by trust in its own
+ * clock: a renewal that answers false, fails, or does not finish within `drain_ms` of the last success aborts the
+ * signal, which is before the database lets another holder take over (`drain_ms < ttl_ms`). Undefined when another
+ * holder has it.
+ */
+export async function holdLease(
+  db: Kysely<DB>,
+  key: LeaseKey,
+  timing: LeaseTiming,
+  onError: (error: unknown) => void,
+): Promise<HeldLease | undefined> {
+  if (!(await acquireLease(db, key, timing.ttl_ms))) return undefined;
+  const controller = new AbortController();
+  let stopped = false;
+  let drain: NodeJS.Timeout;
+  let renew: NodeJS.Timeout | undefined;
+  const lose = (reason: string) => {
+    stopped = true;
+    clearTimeout(drain);
+    clearTimeout(renew);
+    controller.abort(new Error(`lease ${key.kind}/${key.scope} lost: ${reason}`));
+  };
+  const armDrain = () => {
+    clearTimeout(drain);
+    drain = setTimeout(() => lose('not renewed in time'), timing.drain_ms);
+  };
+  const scheduleRenew = () => {
+    renew = setTimeout(async () => {
+      try {
+        if (!(await renewLease(db, key, timing.ttl_ms))) return lose('taken or lapsed');
+        if (stopped) return;
+        armDrain();
+      } catch (error) {
+        // The drain timer is still running; a renewal that keeps failing ends in `lose`.
+        onError(error);
+      }
+      if (!stopped) scheduleRenew();
+    }, timing.renew_ms);
+  };
+  armDrain();
+  scheduleRenew();
+  return {
+    signal: controller.signal,
+    release: async () => {
+      stopped = true;
+      clearTimeout(drain);
+      clearTimeout(renew);
+      await releaseLease(db, key);
+    },
+  };
+}
+
+/**
+ * Runs `work` while holding the lease and starts over when it ends or the lease is lost; while another process holds
+ * it, tries again every `renew_ms`. Returns when `stop` aborts.
+ */
+export async function runLeased(
+  db: Kysely<DB>,
+  key: LeaseKey,
+  timing: LeaseTiming,
+  work: (signal: AbortSignal) => Promise<void>,
+  stop: AbortSignal,
+  onError: (error: unknown) => void,
+): Promise<void> {
+  while (!stop.aborted) {
+    let lease: HeldLease | undefined;
+    try {
+      lease = await holdLease(db, key, timing, onError);
+      if (lease) await work(AbortSignal.any([lease.signal, stop]));
+    } catch (error) {
+      onError(error);
+    } finally {
+      await lease?.release().catch(onError);
+    }
+    if (stop.aborted) return;
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, timing.renew_ms);
+      stop.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(timer);
+          resolve(undefined);
+        },
+        { once: true },
+      );
+    });
+  }
+}
