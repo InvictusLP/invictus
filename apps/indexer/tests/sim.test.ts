@@ -24,7 +24,7 @@ describe('simulate', () => {
     expect([...events]).toEqual(expect.arrayContaining(['flush', 'crash', 'rollback', 'rejected', 'state']));
   });
 
-  it.each(Array.from({ length: 50 }, (_, seed) => seed))('keeps I1, I2, I7 and I8 on seed %i', async (seed) => {
+  it.each(Array.from({ length: 100 }, (_, seed) => seed))('keeps I1, I2, I7 and I8 on seed %i', async (seed) => {
     const { violations } = await simulate(seed, { ...defaultSim, steps: 150 });
     expect(violations, `replay with seed ${seed}`).toEqual([]);
   });
