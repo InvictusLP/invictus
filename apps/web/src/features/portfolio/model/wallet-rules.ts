@@ -35,7 +35,7 @@ export const MOST_WALLETS = 5;
 const FAMILY_NAME: Record<Family, string> = { evm: 'EVM', solana: 'Solana' };
 
 /** The family of a chain, from its CAIP-2 namespace. */
-export const familyOfChain = (chain: string): Family => (chain.startsWith('solana:') ? 'solana' : 'evm');
+export const familyOfChain = (chain: string): Family => (chain === 'solana' ? 'solana' : 'evm');
 
 /** The sum of decimal strings, exactly, on the largest number of places among them. */
 export const sumDecimals = (values: readonly string[]): string => {
@@ -77,13 +77,13 @@ export const worthOf = (holdings: readonly Pick<Holding, 'valueUsd'>[], asOf: nu
 export const scopedWallets = <T extends Wallet>(
   wallets: readonly T[],
   family: Family,
-  scope: { all: boolean; caips: ReadonlySet<string> },
+  scope: { all: boolean; slugs: ReadonlySet<string> },
   asOf: number,
 ): T[] => {
   const mine = wallets.filter((wallet) => wallet.family === family);
   if (scope.all) return mine;
   const shown = mine.map((wallet) => {
-    const kept = wallet.holdings.filter((holding) => scope.caips.has(holding.token.chain));
+    const kept = wallet.holdings.filter((holding) => scope.slugs.has(holding.token.chain));
     const valueUsd = worthOf(kept, asOf);
     // Each holding's share is of what is shown, so the shares of the chains chosen add up to 100.
     const whole = isExact(valueUsd) ? Number(valueUsd.value) : 0;
@@ -193,7 +193,7 @@ export const timesAmount = (amount: string, count: number) => fromUnits(toUnits(
  * chain the terminal has, of its own family or of the other, as long as the account has a wallet that can receive
  * there. Within a family the funds arrive at the same wallet; across families they need a wallet of the other.
  */
-export const bridgeTargets = <T extends { caip2: string }>(
+export const bridgeTargets = <T extends { id: string }>(
   holding: Holding,
   chains: readonly T[],
   wallets: readonly Pick<Wallet, 'family'>[],
@@ -201,13 +201,13 @@ export const bridgeTargets = <T extends { caip2: string }>(
   chains
     .filter(
       (chain) =>
-        chain.caip2 !== holding.token.chain && wallets.some((wallet) => wallet.family === familyOfChain(chain.caip2)),
+        chain.id !== holding.token.chain && wallets.some((wallet) => wallet.family === familyOfChain(chain.id)),
     )
     // The chains of the holding's own family first, so the first choice never crosses families by default.
     .sort(
       (a, b) =>
-        Number(familyOfChain(a.caip2) !== familyOfChain(holding.token.chain)) -
-        Number(familyOfChain(b.caip2) !== familyOfChain(holding.token.chain)),
+        Number(familyOfChain(a.id) !== familyOfChain(holding.token.chain)) -
+        Number(familyOfChain(b.id) !== familyOfChain(holding.token.chain)),
     );
 
 /**

@@ -31,7 +31,7 @@ const clear = {
 };
 const found = (checks = clear.checks): TokenLookup =>
   ({
-    token: { chain: 'eip155:1', address, symbol: 'NEW', name: 'New token', logo: null, decimals: 18 },
+    token: { chain: 'ethereum', address, symbol: 'NEW', name: 'New token', logo: null, decimals: 18 },
     tier: null,
     security: { status: 'exact', value: { ...clear, checks }, observedAt: 1 },
     priceUsd: { status: 'exact', value: '0.01', observedAt: 1 },
@@ -40,7 +40,7 @@ const found = (checks = clear.checks): TokenLookup =>
 const render = () =>
   renderToStaticMarkup(
     <TokenPicker
-      chain="eip155:1"
+      chain="ethereum"
       balances={{ of: () => null } as never}
       selected={{ symbol: 'ETH', name: 'Ether', address: null, logo: null, decimals: 18, usd: null }}
       onPick={() => {}}

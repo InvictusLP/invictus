@@ -91,7 +91,7 @@ const subscribeNever = () => () => {};
 function useSelectedChain() {
   const [chainId] = useChainChoice();
   const selected = CHAINS.filter((chain) => chainId.includes(chain.id));
-  return (caip2: string) => selected.length === 0 || selected.some((chain) => chain.caip2 === caip2);
+  return (slug: string) => selected.length === 0 || selected.some((chain) => chain.id === slug);
 }
 
 /** The left of the footer: the price of each native asset. */

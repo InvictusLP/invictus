@@ -74,10 +74,18 @@
             "required": false,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -487,10 +495,18 @@
             "required": false,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           }
@@ -652,10 +668,18 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -753,10 +777,18 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -1007,14 +1039,22 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "The pool's chain as a CAIP-2 id.",
+            "description": "The pool's chain by its slug, for example base.",
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -1139,14 +1179,22 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "The pool's chain as a CAIP-2 id.",
+            "description": "The pool's chain by its slug, for example base.",
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -1330,14 +1378,22 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "The pool's chain as a CAIP-2 id.",
+            "description": "The pool's chain by its slug, for example base.",
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -1462,14 +1518,22 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "The pool's chain as a CAIP-2 id.",
+            "description": "The pool's chain by its slug, for example base.",
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -1594,14 +1658,22 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "The pool's chain as a CAIP-2 id.",
+            "description": "The pool's chain by its slug, for example base.",
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -1726,14 +1798,22 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "The pool's chain as a CAIP-2 id.",
+            "description": "The pool's chain by its slug, for example base.",
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -1888,14 +1968,22 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "The pool's chain as a CAIP-2 id.",
+            "description": "The pool's chain by its slug, for example base.",
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -2159,14 +2247,22 @@
           {
             "name": "chain",
             "in": "path",
-            "description": "The pool's chain as a CAIP-2 id.",
+            "description": "The pool's chain by its slug, for example base.",
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -4347,10 +4443,18 @@
             "required": false,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -4678,10 +4782,18 @@
             "required": false,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -4822,10 +4934,18 @@
             "required": false,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -4966,10 +5086,18 @@
             "required": false,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -5111,10 +5239,18 @@
             "required": false,
             "schema": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             }
           },
@@ -8170,11 +8306,19 @@
         "properties": {
           "chain": {
             "type": "string",
-            "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-            "description": "A chain as a CAIP-2 id.",
+            "enum": [
+              "solana",
+              "ethereum",
+              "base",
+              "robinhood",
+              "bsc",
+              "arc",
+              "hyperevm"
+            ],
+            "description": "A chain by its slug.",
             "examples": [
-              "eip155:8453",
-              "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+              "base",
+              "solana"
             ]
           },
           "address": {
@@ -8257,11 +8401,19 @@
         "properties": {
           "chain": {
             "type": "string",
-            "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-            "description": "A chain as a CAIP-2 id.",
+            "enum": [
+              "solana",
+              "ethereum",
+              "base",
+              "robinhood",
+              "bsc",
+              "arc",
+              "hyperevm"
+            ],
+            "description": "A chain by its slug.",
             "examples": [
-              "eip155:8453",
-              "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+              "base",
+              "solana"
             ]
           },
           "protocol": {
@@ -9410,11 +9562,19 @@
           },
           "chain": {
             "type": "string",
-            "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-            "description": "A chain as a CAIP-2 id.",
+            "enum": [
+              "solana",
+              "ethereum",
+              "base",
+              "robinhood",
+              "bsc",
+              "arc",
+              "hyperevm"
+            ],
+            "description": "A chain by its slug.",
             "examples": [
-              "eip155:8453",
-              "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+              "base",
+              "solana"
             ]
           }
         },
@@ -10613,11 +10773,19 @@
         "properties": {
           "chain": {
             "type": "string",
-            "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-            "description": "A chain as a CAIP-2 id.",
+            "enum": [
+              "solana",
+              "ethereum",
+              "base",
+              "robinhood",
+              "bsc",
+              "arc",
+              "hyperevm"
+            ],
+            "description": "A chain by its slug.",
             "examples": [
-              "eip155:8453",
-              "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+              "base",
+              "solana"
             ]
           },
           "tokens": {
@@ -10628,11 +10796,19 @@
               "properties": {
                 "chain": {
                   "type": "string",
-                  "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                  "description": "A chain as a CAIP-2 id.",
+                  "enum": [
+                    "solana",
+                    "ethereum",
+                    "base",
+                    "robinhood",
+                    "bsc",
+                    "arc",
+                    "hyperevm"
+                  ],
+                  "description": "A chain by its slug.",
                   "examples": [
-                    "eip155:8453",
-                    "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                    "base",
+                    "solana"
                   ]
                 },
                 "address": {
@@ -12707,11 +12883,19 @@
               "properties": {
                 "chain": {
                   "type": "string",
-                  "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                  "description": "A chain as a CAIP-2 id.",
+                  "enum": [
+                    "solana",
+                    "ethereum",
+                    "base",
+                    "robinhood",
+                    "bsc",
+                    "arc",
+                    "hyperevm"
+                  ],
+                  "description": "A chain by its slug.",
                   "examples": [
-                    "eip155:8453",
-                    "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                    "base",
+                    "solana"
                   ]
                 },
                 "native": {
@@ -18157,7 +18341,7 @@
                 "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$",
                 "description": "A live item: `pool/` and the five parts of the pool's path.",
                 "examples": [
-                  "pool/eip155:8453/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
+                  "pool/base/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
                 ]
               },
               "interval": {
@@ -18211,7 +18395,7 @@
                 "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$",
                 "description": "A live item: `pool/` and the five parts of the pool's path.",
                 "examples": [
-                  "pool/eip155:8453/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
+                  "pool/base/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
                 ]
               }
             },
@@ -18234,7 +18418,7 @@
                 "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$",
                 "description": "A live item: `pool/` and the five parts of the pool's path.",
                 "examples": [
-                  "pool/eip155:8453/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
+                  "pool/base/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
                 ]
               }
             },
@@ -18273,7 +18457,7 @@
                 "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$",
                 "description": "A live item: `pool/` and the five parts of the pool's path.",
                 "examples": [
-                  "pool/eip155:8453/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
+                  "pool/base/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
                 ]
               },
               "revision": {
@@ -18551,7 +18735,7 @@
                 "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$",
                 "description": "A live item: `pool/` and the five parts of the pool's path.",
                 "examples": [
-                  "pool/eip155:8453/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
+                  "pool/base/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
                 ]
               },
               "revision": {
@@ -18798,7 +18982,7 @@
                 "pattern": "^pool\\/[^/]+(\\/[^/]+){4}$",
                 "description": "A live item: `pool/` and the five parts of the pool's path.",
                 "examples": [
-                  "pool/eip155:8453/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
+                  "pool/base/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18"
                 ]
               },
               "code": {
@@ -19435,11 +19619,19 @@
                 "type": "object",
                 "propertyNames": {
                   "type": "string",
-                  "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                  "description": "A chain as a CAIP-2 id.",
+                  "enum": [
+                    "solana",
+                    "ethereum",
+                    "base",
+                    "robinhood",
+                    "bsc",
+                    "arc",
+                    "hyperevm"
+                  ],
+                  "description": "A chain by its slug.",
                   "examples": [
-                    "eip155:8453",
-                    "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                    "base",
+                    "solana"
                   ]
                 },
                 "additionalProperties": {
@@ -19483,11 +19675,19 @@
             "type": "object",
             "propertyNames": {
               "type": "string",
-              "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-              "description": "A chain as a CAIP-2 id.",
+              "enum": [
+                "solana",
+                "ethereum",
+                "base",
+                "robinhood",
+                "bsc",
+                "arc",
+                "hyperevm"
+              ],
+              "description": "A chain by its slug.",
               "examples": [
-                "eip155:8453",
-                "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                "base",
+                "solana"
               ]
             },
             "additionalProperties": {
@@ -19791,11 +19991,19 @@
                         "type": "object",
                         "propertyNames": {
                           "type": "string",
-                          "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                          "description": "A chain as a CAIP-2 id.",
+                          "enum": [
+                            "solana",
+                            "ethereum",
+                            "base",
+                            "robinhood",
+                            "bsc",
+                            "arc",
+                            "hyperevm"
+                          ],
+                          "description": "A chain by its slug.",
                           "examples": [
-                            "eip155:8453",
-                            "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                            "base",
+                            "solana"
                           ]
                         },
                         "additionalProperties": {
@@ -19887,11 +20095,19 @@
                     "type": "object",
                     "propertyNames": {
                       "type": "string",
-                      "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                      "description": "A chain as a CAIP-2 id.",
+                      "enum": [
+                        "solana",
+                        "ethereum",
+                        "base",
+                        "robinhood",
+                        "bsc",
+                        "arc",
+                        "hyperevm"
+                      ],
+                      "description": "A chain by its slug.",
                       "examples": [
-                        "eip155:8453",
-                        "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                        "base",
+                        "solana"
                       ]
                     },
                     "additionalProperties": {
@@ -20297,11 +20513,19 @@
         "properties": {
           "chain": {
             "type": "string",
-            "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+            "enum": [
+              "solana",
+              "ethereum",
+              "base",
+              "robinhood",
+              "bsc",
+              "arc",
+              "hyperevm"
+            ],
             "description": "The chain of the approval.",
             "examples": [
-              "eip155:8453",
-              "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+              "base",
+              "solana"
             ]
           },
           "token": {
@@ -22480,11 +22704,19 @@
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                            "description": "A chain as a CAIP-2 id.",
+                            "enum": [
+                              "solana",
+                              "ethereum",
+                              "base",
+                              "robinhood",
+                              "bsc",
+                              "arc",
+                              "hyperevm"
+                            ],
+                            "description": "A chain by its slug.",
                             "examples": [
-                              "eip155:8453",
-                              "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                              "base",
+                              "solana"
                             ]
                           }
                         }
@@ -22866,11 +23098,19 @@
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                            "description": "A chain as a CAIP-2 id.",
+                            "enum": [
+                              "solana",
+                              "ethereum",
+                              "base",
+                              "robinhood",
+                              "bsc",
+                              "arc",
+                              "hyperevm"
+                            ],
+                            "description": "A chain by its slug.",
                             "examples": [
-                              "eip155:8453",
-                              "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                              "base",
+                              "solana"
                             ]
                           }
                         }
@@ -23560,11 +23800,19 @@
                           "type": "array",
                           "items": {
                             "type": "string",
-                            "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                            "description": "A chain as a CAIP-2 id.",
+                            "enum": [
+                              "solana",
+                              "ethereum",
+                              "base",
+                              "robinhood",
+                              "bsc",
+                              "arc",
+                              "hyperevm"
+                            ],
+                            "description": "A chain by its slug.",
                             "examples": [
-                              "eip155:8453",
-                              "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                              "base",
+                              "solana"
                             ]
                           }
                         }
@@ -24425,11 +24673,19 @@
           },
           "chain": {
             "type": "string",
-            "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-            "description": "A chain as a CAIP-2 id.",
+            "enum": [
+              "solana",
+              "ethereum",
+              "base",
+              "robinhood",
+              "bsc",
+              "arc",
+              "hyperevm"
+            ],
+            "description": "A chain by its slug.",
             "examples": [
-              "eip155:8453",
-              "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+              "base",
+              "solana"
             ]
           },
           "wallet": {
@@ -24506,11 +24762,19 @@
         "properties": {
           "chain": {
             "type": "string",
-            "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+            "enum": [
+              "solana",
+              "ethereum",
+              "base",
+              "robinhood",
+              "bsc",
+              "arc",
+              "hyperevm"
+            ],
             "description": "The chain the claim is paid on.",
             "examples": [
-              "eip155:8453",
-              "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+              "base",
+              "solana"
             ]
           }
         },
@@ -25539,11 +25803,19 @@
                 "properties": {
                   "chain": {
                     "type": "string",
-                    "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                    "description": "A chain as a CAIP-2 id.",
+                    "enum": [
+                      "solana",
+                      "ethereum",
+                      "base",
+                      "robinhood",
+                      "bsc",
+                      "arc",
+                      "hyperevm"
+                    ],
+                    "description": "A chain by its slug.",
                     "examples": [
-                      "eip155:8453",
-                      "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                      "base",
+                      "solana"
                     ]
                   },
                   "protocol": {
@@ -25668,11 +25940,19 @@
               },
               "chain": {
                 "type": "string",
-                "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                "description": "A chain as a CAIP-2 id.",
+                "enum": [
+                  "solana",
+                  "ethereum",
+                  "base",
+                  "robinhood",
+                  "bsc",
+                  "arc",
+                  "hyperevm"
+                ],
+                "description": "A chain by its slug.",
                 "examples": [
-                  "eip155:8453",
-                  "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                  "base",
+                  "solana"
                 ]
               },
               "token": {
@@ -25726,11 +26006,19 @@
               },
               "chain": {
                 "type": "string",
-                "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                "description": "A chain as a CAIP-2 id.",
+                "enum": [
+                  "solana",
+                  "ethereum",
+                  "base",
+                  "robinhood",
+                  "bsc",
+                  "arc",
+                  "hyperevm"
+                ],
+                "description": "A chain by its slug.",
                 "examples": [
-                  "eip155:8453",
-                  "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                  "base",
+                  "solana"
                 ]
               },
               "token": {
@@ -25784,11 +26072,19 @@
               },
               "chain": {
                 "type": "string",
-                "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                "description": "A chain as a CAIP-2 id.",
+                "enum": [
+                  "solana",
+                  "ethereum",
+                  "base",
+                  "robinhood",
+                  "bsc",
+                  "arc",
+                  "hyperevm"
+                ],
+                "description": "A chain by its slug.",
                 "examples": [
-                  "eip155:8453",
-                  "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                  "base",
+                  "solana"
                 ]
               },
               "token": {
@@ -25843,11 +26139,19 @@
               },
               "chain": {
                 "type": "string",
-                "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                "description": "A chain as a CAIP-2 id.",
+                "enum": [
+                  "solana",
+                  "ethereum",
+                  "base",
+                  "robinhood",
+                  "bsc",
+                  "arc",
+                  "hyperevm"
+                ],
+                "description": "A chain by its slug.",
                 "examples": [
-                  "eip155:8453",
-                  "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                  "base",
+                  "solana"
                 ]
               },
               "asset": {
@@ -25877,20 +26181,36 @@
               },
               "fromChain": {
                 "type": "string",
-                "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+                "enum": [
+                  "solana",
+                  "ethereum",
+                  "base",
+                  "robinhood",
+                  "bsc",
+                  "arc",
+                  "hyperevm"
+                ],
                 "description": "The chain the token leaves.",
                 "examples": [
-                  "eip155:8453",
-                  "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                  "base",
+                  "solana"
                 ]
               },
               "toChain": {
                 "type": "string",
-                "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
+                "enum": [
+                  "solana",
+                  "ethereum",
+                  "base",
+                  "robinhood",
+                  "bsc",
+                  "arc",
+                  "hyperevm"
+                ],
                 "description": "The chain the token arrives on.",
                 "examples": [
-                  "eip155:8453",
-                  "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                  "base",
+                  "solana"
                 ]
               },
               "wallet": {
@@ -25947,11 +26267,19 @@
               },
               "chain": {
                 "type": "string",
-                "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                "description": "A chain as a CAIP-2 id.",
+                "enum": [
+                  "solana",
+                  "ethereum",
+                  "base",
+                  "robinhood",
+                  "bsc",
+                  "arc",
+                  "hyperevm"
+                ],
+                "description": "A chain by its slug.",
                 "examples": [
-                  "eip155:8453",
-                  "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                  "base",
+                  "solana"
                 ]
               },
               "token": {
@@ -26088,11 +26416,19 @@
                 },
                 "chain": {
                   "type": "string",
-                  "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                  "description": "A chain as a CAIP-2 id.",
+                  "enum": [
+                    "solana",
+                    "ethereum",
+                    "base",
+                    "robinhood",
+                    "bsc",
+                    "arc",
+                    "hyperevm"
+                  ],
+                  "description": "A chain by its slug.",
                   "examples": [
-                    "eip155:8453",
-                    "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                    "base",
+                    "solana"
                   ]
                 },
                 "signingPayload": {
@@ -26467,11 +26803,19 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                    "description": "A chain as a CAIP-2 id.",
+                    "enum": [
+                      "solana",
+                      "ethereum",
+                      "base",
+                      "robinhood",
+                      "bsc",
+                      "arc",
+                      "hyperevm"
+                    ],
+                    "description": "A chain by its slug.",
                     "examples": [
-                      "eip155:8453",
-                      "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                      "base",
+                      "solana"
                     ]
                   },
                   {
@@ -26893,11 +27237,19 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                    "description": "A chain as a CAIP-2 id.",
+                    "enum": [
+                      "solana",
+                      "ethereum",
+                      "base",
+                      "robinhood",
+                      "bsc",
+                      "arc",
+                      "hyperevm"
+                    ],
+                    "description": "A chain by its slug.",
                     "examples": [
-                      "eip155:8453",
-                      "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                      "base",
+                      "solana"
                     ]
                   },
                   {
@@ -27359,11 +27711,19 @@
               },
               "chain": {
                 "type": "string",
-                "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                "description": "A chain as a CAIP-2 id.",
+                "enum": [
+                  "solana",
+                  "ethereum",
+                  "base",
+                  "robinhood",
+                  "bsc",
+                  "arc",
+                  "hyperevm"
+                ],
+                "description": "A chain by its slug.",
                 "examples": [
-                  "eip155:8453",
-                  "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                  "base",
+                  "solana"
                 ]
               },
               "from": {
@@ -27496,11 +27856,19 @@
               },
               "chain": {
                 "type": "string",
-                "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                "description": "A chain as a CAIP-2 id.",
+                "enum": [
+                  "solana",
+                  "ethereum",
+                  "base",
+                  "robinhood",
+                  "bsc",
+                  "arc",
+                  "hyperevm"
+                ],
+                "description": "A chain by its slug.",
                 "examples": [
-                  "eip155:8453",
-                  "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                  "base",
+                  "solana"
                 ]
               },
               "from": {
@@ -27601,11 +27969,19 @@
               },
               "chain": {
                 "type": "string",
-                "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                "description": "A chain as a CAIP-2 id.",
+                "enum": [
+                  "solana",
+                  "ethereum",
+                  "base",
+                  "robinhood",
+                  "bsc",
+                  "arc",
+                  "hyperevm"
+                ],
+                "description": "A chain by its slug.",
                 "examples": [
-                  "eip155:8453",
-                  "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                  "base",
+                  "solana"
                 ]
               },
               "from": {
@@ -27693,11 +28069,19 @@
               },
               "chain": {
                 "type": "string",
-                "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$",
-                "description": "A chain as a CAIP-2 id.",
+                "enum": [
+                  "solana",
+                  "ethereum",
+                  "base",
+                  "robinhood",
+                  "bsc",
+                  "arc",
+                  "hyperevm"
+                ],
+                "description": "A chain by its slug.",
                 "examples": [
-                  "eip155:8453",
-                  "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
+                  "base",
+                  "solana"
                 ]
               },
               "from": {

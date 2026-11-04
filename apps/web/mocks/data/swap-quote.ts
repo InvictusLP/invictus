@@ -93,7 +93,7 @@ export const swapQuote = (
   const outUsd = usd * (1 - impact / 100 - rate / 100);
   const received = buyUsd > 0 ? outUsd / buyUsd : 0;
   const slippage = slippageOf(query.slippage, category);
-  const solana = pool.identity.chain.startsWith('solana:');
+  const solana = pool.identity.chain === 'solana';
   const route = routeOf(pool, selling.symbol, buying.symbol, received, buying.decimals);
   const routes = route.compared.length;
   const transactions = solana || selling.symbol === funds.native ? 1 : 2;

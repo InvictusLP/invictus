@@ -1,7 +1,7 @@
 'use client';
 
 import type { OperationRequest, PoolDetail } from '@invictus/contracts';
-import { divideRatios, formatRatio, isDecimal, parseRatio } from '@invictus/core';
+import { type ChainSlug, divideRatios, formatRatio, isDecimal, parseRatio } from '@invictus/core';
 import { Check, ChevronDown, Plus, Search } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { Logo } from '@/components/identity/logo';
@@ -128,7 +128,7 @@ export function CreatePool({
 
 /** Where the form starts: the chain, the token the pool is of, the quote it starts at, and the pools there are. */
 type Origin = {
-  chain: string;
+  chain: ChainSlug;
   base: SwapToken;
   quote: SwapToken;
   known: readonly (PoolDetail['pool'] | PoolDetail['siblings'][number])[];
@@ -147,7 +147,7 @@ const tokenOf = (token: PoolDetail['pool']['base'], usd: number | null): SwapTok
 });
 
 /** The chains Invictus creates pools on, for the choice of the chain from Discover. */
-const CREATE_CHAINS = CHAINS.filter((chain) => recipesOf(chain.caip2).length > 0);
+const CREATE_CHAINS = CHAINS.filter((chain) => recipesOf(chain.id).length > 0);
 
 function CreatePoolForm({
   detail,
@@ -176,7 +176,7 @@ function CreatePoolForm({
  * or address; then the same steps as from a pool. The pools there are of the token are not known here.
  */
 function FromAnyToken({ onReview, onSent }: { onReview: (spec: ActionSpec) => void; onSent: () => void }) {
-  const [chain, setChain] = useState(CREATE_CHAINS[0]?.caip2 ?? '');
+  const [chain, setChain] = useState(CREATE_CHAINS[0]?.id ?? CHAINS[0].id);
   const [text, setText] = useState('');
   const [base, setBase] = useState<SwapToken | null>(null);
   const found = useTokenList(chain, text);
@@ -204,9 +204,9 @@ function FromAnyToken({ onReview, onSent }: { onReview: (spec: ActionSpec) => vo
             <button
               key={item.id}
               type="button"
-              aria-pressed={chain === item.caip2}
+              aria-pressed={chain === item.id}
               onClick={() => {
-                setChain(item.caip2);
+                setChain(item.id);
                 setText('');
               }}
               className={cn(TILE, 'flex-row items-center gap-1.5 px-2.5 py-2')}

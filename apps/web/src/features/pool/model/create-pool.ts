@@ -211,13 +211,13 @@ const RECIPES: readonly CreateRecipe[] = [
 
 /** The versions each chain runs, in the order the form lists them (the market of the mock API, `mocks/data`). */
 const ON_CHAIN: Record<string, readonly string[]> = {
-  'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp': ['meteora/dlmm', 'meteora/damm-v2', 'raydium/clmm', 'raydium/cpmm'],
-  'eip155:1': ['uniswap/v4', 'uniswap/v3', 'uniswap/v2', 'pancake/v3'],
-  'eip155:8453': ['aerodrome/slipstream', 'aerodrome/v2', 'uniswap/v4', 'uniswap/v3', 'pancake/v3'],
-  'eip155:4663': ['uniswap/v4', 'uniswap/v3'],
-  'eip155:56': ['pancake/infinity-cl', 'pancake/infinity-bin', 'pancake/v3', 'uniswap/v3'],
-  'eip155:5042': ['uniswap/v4'],
-  'eip155:999': ['ramses/v3'],
+  solana: ['meteora/dlmm', 'meteora/damm-v2', 'raydium/clmm', 'raydium/cpmm'],
+  ethereum: ['uniswap/v4', 'uniswap/v3', 'uniswap/v2', 'pancake/v3'],
+  base: ['aerodrome/slipstream', 'aerodrome/v2', 'uniswap/v4', 'uniswap/v3', 'pancake/v3'],
+  robinhood: ['uniswap/v4', 'uniswap/v3'],
+  bsc: ['pancake/infinity-cl', 'pancake/infinity-bin', 'pancake/v3', 'uniswap/v3'],
+  arc: ['uniswap/v4'],
+  hyperevm: ['ramses/v3'],
 };
 
 /** The recipes of a chain, in its order; none for a chain the app does not create pools on. */

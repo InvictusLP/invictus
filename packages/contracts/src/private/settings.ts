@@ -1,12 +1,12 @@
 // `GET` and `PATCH /v1/me/settings`: account settings the server applies. Device preferences
 // (panel sizes, recent pools, seen announcements) stay in the browser; the theme is dark only.
 import { z } from 'zod';
-import { caip2, decimal, SPEEDS, slippage, units, unixSeconds } from '../common.ts';
+import { chainSlug, decimal, SPEEDS, slippage, units, unixSeconds } from '../common.ts';
 
-/** A record of at most `max` entries; JSON Schema states the bound as `maxProperties`. */
+/** A record of at most `max` entries, any of its keys left out; JSON Schema states the bound as `maxProperties`. */
 function bounded<K extends z.ZodType<string>, V extends z.ZodType>(key: K, value: V, max: number) {
   return z
-    .record(key, value)
+    .partialRecord(key, value)
     .refine((record) => Object.keys(record).length <= max, `at most ${max} entries`)
     .meta({ maxProperties: max });
 }
@@ -36,7 +36,7 @@ const settingsShape = {
     .nullable()
     .meta({ description: 'The most one transaction may cost in network fees, in US dollars; null for no limit.' }),
   /** Native base units kept for gas, per chain; null takes the server's value. */
-  gasReserve: bounded(caip2, units, 10)
+  gasReserve: bounded(chainSlug, units, 10)
     .nullable()
     .meta({ description: "Native coin kept for gas per chain, in base units; null takes the server's value." }),
   autoWrapNative: z
@@ -56,7 +56,7 @@ const settingsShape = {
     .string()
     .regex(/^[A-Z]{3}$/)
     .meta({ description: 'The fiat currency figures are shown in, as an ISO 4217 code.' }),
-  explorers: bounded(caip2, z.string().min(1).max(40), 10).meta({
+  explorers: bounded(chainSlug, z.string().min(1).max(40), 10).meta({
     description: 'The block explorer chosen per chain; a chain left out uses its default.',
   }),
   alerts: z

@@ -1,4 +1,5 @@
 import type { poolPathParamsSchema } from '@invictus/contracts';
+import { chainIdOf } from '@invictus/core';
 import type pg from 'pg';
 import type { z } from 'zod';
 import { AppError } from '../http/problem.ts';
@@ -20,8 +21,8 @@ WHERE ch.caip2 = $1 AND pr.slug = $2 AND v.slug = $3 AND d.slug = $4 AND p.pool_
   AND p.status IN ('discovered', 'verified')`;
 
 /** The reference bytes a pool key names on its chain, or undefined when it is not a key of that chain. */
-function referenceOf(chain: string, key: string): Buffer | undefined {
-  if (chain.startsWith('solana:')) return fromBase58(key);
+function referenceOf(chain: PoolPath['chain'], key: string): Buffer | undefined {
+  if (chain === 'solana') return fromBase58(key);
   return /^0x(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(key) ? Buffer.from(key.slice(2), 'hex') : undefined;
 }
 
@@ -30,7 +31,7 @@ export async function findPool(db: Pick<pg.Pool, 'query'>, path: PoolPath): Prom
   const reference = referenceOf(path.chain, path.poolKey);
   const { rows } = reference
     ? await db.query<{ pool_id: string; created_at: string | null }>(FIND, [
-        path.chain,
+        chainIdOf(path.chain),
         path.protocol,
         path.variant,
         path.deployment,

@@ -2,6 +2,7 @@
 // and nothing more.
 
 export { type ChainId, createChainId, type EvmChainId, type SolanaChainId } from './chain/identity.ts';
+export { CHAIN_SLUGS, type ChainSlug, chainIdOf, slugOf } from './chain/slug.ts';
 export {
   type Amount,
   addAmounts,
