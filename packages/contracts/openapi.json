@@ -19637,15 +19637,6 @@
                 "additionalProperties": {
                   "$ref": "#/components/schemas/Units"
                 },
-                "required": [
-                  "solana",
-                  "ethereum",
-                  "base",
-                  "robinhood",
-                  "bsc",
-                  "arc",
-                  "hyperevm"
-                ],
                 "maxProperties": 10
               },
               {
@@ -19704,15 +19695,6 @@
               "minLength": 1,
               "maxLength": 40
             },
-            "required": [
-              "solana",
-              "ethereum",
-              "base",
-              "robinhood",
-              "bsc",
-              "arc",
-              "hyperevm"
-            ],
             "maxProperties": 10,
             "description": "The block explorer chosen per chain; a chain left out uses its default."
           },
@@ -20027,15 +20009,6 @@
                         "additionalProperties": {
                           "$ref": "#/components/schemas/Units"
                         },
-                        "required": [
-                          "solana",
-                          "ethereum",
-                          "base",
-                          "robinhood",
-                          "bsc",
-                          "arc",
-                          "hyperevm"
-                        ],
                         "maxProperties": 10
                       },
                       {
@@ -20142,15 +20115,6 @@
                       "minLength": 1,
                       "maxLength": 40
                     },
-                    "required": [
-                      "solana",
-                      "ethereum",
-                      "base",
-                      "robinhood",
-                      "bsc",
-                      "arc",
-                      "hyperevm"
-                    ],
                     "maxProperties": 10,
                     "description": "The block explorer chosen per chain; a chain left out uses its default."
                   },

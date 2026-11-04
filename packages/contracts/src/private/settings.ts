@@ -3,10 +3,10 @@
 import { z } from 'zod';
 import { chainSlug, decimal, SPEEDS, slippage, units, unixSeconds } from '../common.ts';
 
-/** A record of at most `max` entries; JSON Schema states the bound as `maxProperties`. */
+/** A record of at most `max` entries, any of its keys left out; JSON Schema states the bound as `maxProperties`. */
 function bounded<K extends z.ZodType<string>, V extends z.ZodType>(key: K, value: V, max: number) {
   return z
-    .record(key, value)
+    .partialRecord(key, value)
     .refine((record) => Object.keys(record).length <= max, `at most ${max} entries`)
     .meta({ maxProperties: max });
 }
