@@ -125,6 +125,22 @@ describe('queries', () => {
 
   it('writes the outbox, the quarantine and processed events under the roles that own them', async () => {
     await insertOutbox(indexer, [{ topic: 't', key: 'k', payload: { a: 1 } }]);
+    const trace = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
+    await insertOutbox(indexer, [{ topic: 't', key: 'traced', payload: { a: 1 }, trace }]);
+    const stored = await owner.selectFrom('system.outbox').select(['key', 'trace']).orderBy('id').execute();
+    expect(stored).toEqual([
+      { key: 'k', trace: null },
+      { key: 'traced', trace },
+    ]);
+    for (const bad of [
+      'not-a-traceparent',
+      '00-00000000000000000000000000000000-b7ad6b7169203331-01',
+      '00-0af7651916cd43dd8448eb211c80319c-0000000000000000-01',
+    ]) {
+      await expect(
+        insertOutbox(indexer, [{ topic: 't', key: 'bad', payload: { a: 1 }, trace: bad }]),
+      ).rejects.toThrow();
+    }
     await quarantineEvents(indexer, [
       { chain_no: 1, key: 'bad', reason: 'undecodable', raw: { x: 1 }, receipt_confirmed: false },
     ]);

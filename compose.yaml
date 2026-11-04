@@ -59,9 +59,23 @@ services:
     command: [--maxmemory, 512mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
     healthcheck: *redis-health
 
+  # The OTLP endpoint of every process; sampling, redaction and the on-disk queue to Grafana Cloud live in its config.
+  collector:
+    <<: *hardened
+    image: otel/opentelemetry-collector-contrib:0.164.0@sha256:340c9ca6a36617084c6661bdc4f0fe92b7cda5a805d61673ec8db375fddc522b
+    # Root so the new queue volume (owned by root) is writable; every capability is dropped and the root is read-only.
+    user: "0"
+    command: [--config=/etc/otelcol/collector.yaml]
+    # Each environment sets GRAFANA_OTLP_ENDPOINT and the grafana_otlp secret in its own file.
+    volumes:
+      - ./infra/observability/collector.yaml:/etc/otelcol/collector.yaml:ro
+      - otelqueue:/var/lib/otelcol/queue
+    secrets: [grafana_otlp]
+
 networks:
   data:
 
 volumes:
   pgdata:
   queuedata:
+  otelqueue:
