@@ -5,6 +5,7 @@ import type { Lifecycle } from './http/health.ts';
 import { buildServer } from './server.ts';
 import { createServices } from './services.ts';
 import { defaultSettings, settingsSchemas } from './settings.ts';
+import { stop } from './shutdown.ts';
 import { shutdownTelemetry } from './telemetry.ts';
 
 const SETTINGS_REFRESH_MS = 30_000;
@@ -17,7 +18,7 @@ try {
     version: process.env.npm_package_version ?? '0',
     env: env.INVICTUS_ENV,
   });
-  const services = createServices(env);
+  const services = createServices(env, log);
   const settings = await loadSettings({
     schemas: settingsSchemas,
     defaults: defaultSettings,
@@ -36,27 +37,22 @@ try {
     listeners.map(({ port }, i) => servers[i]?.listen({ host: env.API_HOST, port }) ?? Promise.resolve()),
   );
 
-  // Readiness goes false first so the proxy stops sending work; then the listeners drain within the settings' bound.
-  let stopping: Promise<void> | undefined;
-  const stop = (): Promise<void> => {
-    stopping ??= (async () => {
-      lifecycle.draining = true;
-      const drain = settings.current()['api.runtime'].drainTimeoutMs;
-      const closed = Promise.all(servers.map((server) => server.close()));
-      const timeout = new Promise<'timeout'>((resolve) => setTimeout(resolve, drain, 'timeout').unref());
-      if ((await Promise.race([closed.then(() => 'closed' as const), timeout])) === 'timeout') {
-        log.error({ drainTimeoutMs: drain }, 'drain timed out');
-        process.exitCode = 1;
-      }
-      settings.stop();
-      await services.close();
-      await shutdownTelemetry();
-    })();
+  let stopping: Promise<number> | undefined;
+  const stopOnce = (): Promise<number> => {
+    stopping ??= stop({
+      lifecycle,
+      servers,
+      drainTimeoutMs: settings.current()['api.runtime'].drainTimeoutMs,
+      stopSettings: settings.stop,
+      services,
+      flushTelemetry: shutdownTelemetry,
+      log,
+    });
     return stopping;
   };
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {
-      stop().then(() => process.exit());
+      stopOnce().then((code) => process.exit(code));
     });
   }
   log.info({ public: env.API_PUBLIC_PORT, internal: env.API_INTERNAL_PORT }, 'listening');
