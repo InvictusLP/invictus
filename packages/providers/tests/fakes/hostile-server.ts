@@ -30,12 +30,18 @@ export const startHostileServer = async (): Promise<HostileServer> => {
       res.end('x'.repeat(600));
     } else if (path === '/slow') res.writeHead(200, { 'content-type': 'application/json' });
     else if (path === '/limited') send(429, { 'retry-after': '30' });
+    else if (path === '/empty-retry') send(429, { 'retry-after': ' ' });
     else if (path === '/loop') send(302, { location: '/loop' });
     else if (path === '/to-private') send(302, { location: 'https://metadata.test/latest' });
     else if (path === '/to-ip') send(302, { location: 'https://169.254.169.254/latest' });
     else if (path === '/to-http') send(302, { location: 'http://good.test/json' });
     else if (path === '/to-other') send(302, { location: 'https://other.test/echo' });
-    else if (path === '/to-json') send(302, { location: '/json' });
+    else if (path === '/bad-location') send(302, { location: 'https://[bad' });
+    else if (path === '/reset') {
+      res.writeHead(200, { 'content-type': 'application/json', 'content-length': '100' });
+      res.write('{"a":');
+      setTimeout(() => res.destroy(), 20);
+    } else if (path === '/to-json') send(302, { location: '/json' });
     else if (path === '/echo') send(200, { 'content-type': 'application/json' }, JSON.stringify(req.headers));
     else send(404, {});
   });
