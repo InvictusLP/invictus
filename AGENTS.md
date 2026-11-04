@@ -34,7 +34,12 @@ apps/      web · api · worker · indexer · telegram · console      (composit
 packages/  contracts · ui                                         (shared by the browser and the server)
            data · protocols · chains · providers · transactions · wallets · db
            config · observability · core                          (foundations)
+infra/     runtime configuration the Compose files mount (observability: Collector, alerts, runbooks)
+tooling/   repository checks: scripts/ (the check:* commands, CI helpers), biome/ (lint plugins and their fixture)
 ```
+
+Compose files stay at the root, where `docker compose` finds them: `compose.yaml`, its local override and the
+production file.
 
 - `pnpm run boundaries` (`.dependency-cruiser.cjs`) holds the import graph; it is the authority, this map is a guide.
   The web imports only `contracts`, `core` and `ui`; `core` imports nothing; a package never imports an app.

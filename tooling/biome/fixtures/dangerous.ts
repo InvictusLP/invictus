@@ -1,5 +1,5 @@
-// Every line marked `flagged` must be reported by a plugin of biome-plugins/, and no other line may be
-// (scripts/check-lint-rules.mjs). Biome skips this file in `pnpm lint`.
+// Every line marked `flagged` must be reported by a plugin of tooling/biome/, and no other line may be
+// (tooling/scripts/check-lint-rules.mjs). Biome skips this file in `pnpm lint`.
 declare const el: HTMLElement;
 declare const origin: string;
 declare const range: Range;
