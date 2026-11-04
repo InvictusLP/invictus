@@ -189,6 +189,7 @@ describe('runtime settings', () => {
   it('accepts the defaults, which carry the stated limits', () => {
     expect(runtimeSettingsSchema.parse(defaultRuntimeSettings)).toEqual(defaultRuntimeSettings);
     expect(defaultRuntimeSettings).toMatchObject({ crashLimit: 5, crashWindowMs: 600_000, drainTimeoutMs: 20_000 });
+    expect(defaultRuntimeSettings).toMatchObject({ leaseTtlMs: 15_000, leaseRenewMs: 5000, leaseStopMs: 10_000 });
   });
 
   it.each([
@@ -196,6 +197,9 @@ describe('runtime settings', () => {
     { backoffMinMs: 50_000, backoffMaxMs: 2000 },
     { crashLimit: 1 },
     { drainTimeoutMs: 0 },
+    { leaseStopMs: 4000 },
+    { leaseStopMs: 16_000 },
+    { leaseRenewMs: 10_000 },
     { unknown: 1 },
   ])('rejects %j', (patch) => {
     expect(runtimeSettingsSchema.safeParse({ ...defaultRuntimeSettings, ...patch }).success).toBe(false);

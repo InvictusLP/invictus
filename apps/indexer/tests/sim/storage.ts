@@ -1,6 +1,7 @@
 import type { Block } from './chain.ts';
 
-export type Checkpoint = Readonly<{ height: number; hash: string }>;
+/** `revision` rises with every write to the checkpoint, including a new holder's takeover. */
+export type Checkpoint = Readonly<{ height: number; hash: string; revision: number }>;
 export type Row = Readonly<{ key: string; height: number; pool: string; amount: bigint; answer: number }>;
 export type Move = Readonly<{ from: number; to: number; cause: 'advance' | 'rollback' }>;
 
@@ -11,7 +12,7 @@ export class CasError extends Error {}
 export function createStorage() {
   const rows = new Map<string, Row>();
   const hashes = new Map<number, string>();
-  let checkpoint: Checkpoint = { height: 0, hash: 'h0' };
+  let checkpoint: Checkpoint = { height: 0, hash: 'h0', revision: 0 };
   let lease: { holder: string; expiresAt: number } | undefined;
   const moves: Move[] = [];
   const grants: { holder: string; from: number; to: number }[] = [];
@@ -30,20 +31,38 @@ export function createStorage() {
     grants: (): readonly { holder: string; from: number; to: number }[] => grants,
     flushes: (): readonly { holder: string; at: number; answers: number[] }[] => flushes,
 
-    /** Takes or renews the lease; false while another holder's lease lives. */
+    /** Takes the lease when it is free or lapsed; false while another holder's lives. */
     acquire(holder: string, now: number, ttlMs: number): boolean {
-      if (lease !== undefined && lease.holder !== holder && lease.expiresAt > now) return false;
-      const last = grants[grants.length - 1];
-      if (lease?.holder === holder && last !== undefined && lease.expiresAt >= now) last.to = now + ttlMs;
-      else grants.push({ holder, from: now, to: now + ttlMs });
+      if (lease !== undefined && lease.expiresAt > now) return false;
+      grants.push({ holder, from: now, to: now + ttlMs });
       lease = { holder, expiresAt: now + ttlMs };
       return true;
     },
 
+    /** Extends the holder's own unexpired lease; false once it lapsed or was taken. */
+    renew(holder: string, now: number, ttlMs: number): boolean {
+      if (lease?.holder !== holder || lease.expiresAt <= now) return false;
+      (grants.at(-1) as { to: number }).to = now + ttlMs;
+      lease = { holder, expiresAt: now + ttlMs };
+      return true;
+    },
+
+    /** Lapses the holder's own lease now. */
+    release(holder: string, now: number): void {
+      if (lease?.holder !== holder) return;
+      (grants.at(-1) as { to: number }).to = Math.min((grants.at(-1) as { to: number }).to, now);
+      lease = { holder, expiresAt: now };
+    },
+
+    /** A new holder moves the revision once, so a writer paused across the takeover fails its next flush. */
+    takeover(): Checkpoint {
+      checkpoint = { ...checkpoint, revision: checkpoint.revision + 1 };
+      return checkpoint;
+    },
+
     /** One transaction: rows on conflict do nothing, hashes, and the checkpoint moved only if it is `expected`. */
     flush(holder: string, now: number, expected: Checkpoint, blocks: readonly Block[], answer: number): void {
-      if (checkpoint.height !== expected.height || checkpoint.hash !== expected.hash)
-        throw new CasError('checkpoint moved');
+      if (checkpoint.revision !== expected.revision) throw new CasError('checkpoint moved');
       for (const block of blocks) {
         hashes.set(block.height, block.hash);
         for (const [index, log] of block.logs.entries()) {
@@ -54,7 +73,7 @@ export function createStorage() {
       const last = blocks[blocks.length - 1];
       if (last === undefined) return;
       move(last.height, 'advance');
-      checkpoint = { height: last.height, hash: last.hash };
+      checkpoint = { height: last.height, hash: last.hash, revision: checkpoint.revision + 1 };
       flushes.push({ holder, at: now, answers: [answer] });
     },
 
@@ -65,7 +84,7 @@ export function createStorage() {
       for (const [key, row] of rows) if (row.height > height) rows.delete(key);
       for (const h of [...hashes.keys()]) if (h > height) hashes.delete(h);
       move(height, 'rollback');
-      checkpoint = { height, hash };
+      checkpoint = { height, hash, revision: checkpoint.revision + 1 };
     },
   };
 }
