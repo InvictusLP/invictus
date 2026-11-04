@@ -1,0 +1,72 @@
+{
+  "code": 1,
+  "message": "ok",
+  "result": {
+    "DHxM6TfgiWJXLZd5B4UMXoCWQ7nRGfP8teFd3b4wpump": {
+      "balance_mutable_authority": {
+        "authority": [],
+        "status": "0"
+      },
+      "closable": {
+        "authority": [],
+        "status": "0"
+      },
+      "creators": [],
+      "default_account_state": "1",
+      "default_account_state_upgradable": {
+        "authority": [],
+        "status": "0"
+      },
+      "freezable": {
+        "authority": [],
+        "status": "0"
+      },
+      "holder_count": "2",
+      "holders": [
+        {
+          "account": "7CHsDFhuv8JuLtjGLpzhXXLnGNVS8Jz3mSL8T3K4b7Ct",
+          "balance": "999646865.308542",
+          "is_locked": 0,
+          "locked_detail": [],
+          "percent": "0.9996",
+          "tag": ""
+        },
+        {
+          "account": "DnHNd1HtLaHbT18vn4LGGsDpVFeZMd5nRCArp8FpYCsX",
+          "balance": "353134.691458",
+          "is_locked": 0,
+          "locked_detail": [],
+          "percent": "0.0004",
+          "tag": ""
+        }
+      ],
+      "metadata": {
+        "description": "Launched on discord.gg/uxento",
+        "name": "XCADE",
+        "symbol": "XCADE",
+        "uri": "https://meta.uxento.io/data/a7eb0b5d-e265-44fa-befa-7375ee4169dd"
+      },
+      "metadata_mutable": {
+        "metadata_upgrade_authority": [],
+        "status": "0"
+      },
+      "mintable": {
+        "authority": [],
+        "status": "0"
+      },
+      "non_transferable": "0",
+      "total_supply": "1000000000",
+      "transfer_fee": {},
+      "transfer_fee_upgradable": {
+        "authority": [],
+        "status": "0"
+      },
+      "transfer_hook": [],
+      "transfer_hook_upgradable": {
+        "authority": [],
+        "status": "0"
+      },
+      "trusted_token": 0
+    }
+  }
+}
