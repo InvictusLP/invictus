@@ -5,7 +5,7 @@ import { ethereum } from '../registry/ethereum.ts';
 import { createTransport } from '../transport/index.ts';
 import { defaultTransportSettings } from '../transport/settings.ts';
 import { bloomBits, bloomHas } from './bloom.ts';
-import { readHead, readHeaderAt } from './head.ts';
+import { readHead, readHeaderAt, readSafe } from './head.ts';
 import { createHeaderRing, type HeaderRing } from './headers.ts';
 import { getLogs, validateLogs } from './logs.ts';
 import { type Member, multicall } from './multicall.ts';
@@ -96,6 +96,14 @@ describe('getLogs and readHead', () => {
     await expect(readHeaderAt(wrong.transport, 'live', 42, createHeaderRing())).rejects.toMatchObject({
       kind: 'unavailable',
     });
+  });
+
+  it('reads the safe block by its tag', async () => {
+    const { transport, calls } = setup(() =>
+      result({ number: '0x10', hash: h('4'), logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x5' }),
+    );
+    expect((await readSafe(transport, 'live', createHeaderRing())).number).toBe(16);
+    expect(calls[0]?.params).toEqual(['safe', false]);
   });
 
   it('asks once for the whole range', async () => {

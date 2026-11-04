@@ -26,4 +26,17 @@ describe('telemetry entry point under ES modules', () => {
     },
     TEST_TIMEOUT_MS,
   );
+
+  it(
+    'shuts down without throwing when the Collector is unreachable, and says the flush failed',
+    () => {
+      const out = execFileSync(process.execPath, ['./tests/fixtures/offline.ts'], {
+        encoding: 'utf8',
+        timeout: CHILD_TIMEOUT_MS,
+      });
+      const result = JSON.parse(out.trim().split('\n').at(-1) as string) as { flushed: boolean; ms: number };
+      expect(result.flushed).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
 });
