@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { alignDown, WINDOW_IDS, WINDOWS } from './sizes.ts';
 import { DistinctTraders } from './traders.ts';
-import { alignDown, WINDOW_IDS, WINDOWS } from './windows.ts';
 
 const START = 1_700_000_007;
 const ops = fc.array(
