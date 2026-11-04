@@ -16,8 +16,9 @@ export type RouteIndex = ReadonlyMap<string, ReadonlySet<string>>;
 
 /**
  * Which tokens a pool's move can change: a token's routes use the pools that hold it and, for two hops, the pools that
- * hold a token it is paired with that is not an anchor. Built once per change of the pool set, O(Σ pools of the
- * tokens), so a flush finds its dirty tokens in O(moved pools) instead of scanning every token.
+ * hold a token it is paired with that is not an anchor. Built once per change of the pool set. With P(t) the pools
+ * holding t, the cost is O(|pools| + Σ over the tokens and their pools of (1 + |P(paired token)|)), so a flush finds
+ * its dirty tokens in O(moved pools) instead of scanning every token.
  */
 export function buildRouteIndex(
   pools: readonly PricedPool[],
@@ -95,6 +96,8 @@ export type PriceInput = Readonly<{
 export function repriceTokens(dirty: ReadonlySet<string>, input: PriceInput): Map<string, Measured<Ratio>> {
   const result = new Map<string, Measured<Ratio>>();
   const priced = new Map(input.priced);
+  // A dirty token's old price is not an intermediate: it may have lost the route that gave it.
+  for (const token of dirty) priced.delete(token);
   const compute = (token: string, known: ReadonlyMap<string, Ratio>) =>
     tokenPrice({
       target: token,

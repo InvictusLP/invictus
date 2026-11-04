@@ -60,7 +60,6 @@ describe('markDeltaGroups', () => {
       [target('tick', '7'), target('product', '8'), target('vault-product', '9')],
       book,
       settings,
-      1_000_000,
     );
     expect(marked).toBe(4);
     expect(runs).toHaveLength(1);
@@ -78,7 +77,18 @@ describe('markDeltaGroups', () => {
     ]);
 
     runs.length = 0;
-    expect(await markDeltaGroups(port, 'local', 'c', [target('vault-product', '9')], book, settings, 1)).toBe(0);
+    expect(await markDeltaGroups(port, 'local', 'c', [target('vault-product', '9')], book, settings)).toBe(0);
     expect(runs).toEqual([]);
+  });
+
+  it('waits by the class the pool had at its last event, not at the time of the call', async () => {
+    runs.length = 0;
+    const book = new ActivityBook(rulesOf(settings));
+    const t0 = 1_800_000_000;
+    book.observe([swap(t0, 1, Q96), swap(t0 + 10, 2, (Q96 * 1003n) / 1000n)]);
+    const last = { pool: POOL, poolId: '7', family: 'product', timeMs: (t0 + 10) * 1000 } as const;
+    await markDeltaGroups(port, 'local', 'c', [last], book, settings);
+    // Busy at its event: 15 s, although the busy window would be over by any later call.
+    expect(runs[0]?.args[0]).toBe(String((t0 + 10) * 1000 + settings.deltaWaitMs.busy));
   });
 });
