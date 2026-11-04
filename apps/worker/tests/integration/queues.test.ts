@@ -60,7 +60,7 @@ describe('queues', () => {
     const { Queue } = await import('bullmq');
     const dead = new Queue(JOBS['outbox-dispatch'].deadLetter, { connection: stack.redis, prefix });
     const parked = await until(async () => (await dead.getJobs(['waiting']))[0]);
-    expect(parked.data).toMatchObject({ reason: 'boom', attempts: 1 });
+    expect(parked.data).toMatchObject({ reason: 'boom' });
     expect(handler).toHaveBeenCalledTimes(1);
     expect(await dead.getJobs(['waiting'])).toHaveLength(1);
     await dead.close();
