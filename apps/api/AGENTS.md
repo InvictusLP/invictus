@@ -28,6 +28,8 @@ pnpm --filter @invictus/api test
 - Session, rate limit and touch resolve in one Redis call; Postgres answers a miss.
 - The api writes no `market`, `asset` or `network` table (bar its own RPC usage counts), calls no third party per
   request, never signs or broadcasts, and never imports the signing entry of `wallets`.
+- A live socket is bounded by `api.live`: sockets per caller, frame size and rate, send buffer, life and ping. A frame
+  over a bound is never read, and a peer that cannot keep up is closed, never buffered.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
