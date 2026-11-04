@@ -128,8 +128,33 @@ describe('listPools', () => {
     expect(narrowed.total).toBeNull();
   });
 
-  it('refuses a cursor it did not hand out', async () => {
-    expect((await app.inject('/v1/pools?cursor=not-a-cursor')).statusCode).toBe(400);
+  it('refuses a cursor it did not hand out, whatever the way it is wrong', async () => {
+    const wire = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const first = await get('/v1/pools?sort=age&limit=1');
+    const cursors = [
+      'not-a-cursor',
+      wire(['tvl', 'abc', '1']),
+      wire(['tvl', '1', '9223372036854775808']),
+      wire(['age', '2026-13-45 00:00:00+00', '1']),
+      first.nextCursor,
+    ];
+    for (const cursor of cursors) {
+      const sort = cursor === first.nextCursor ? 'tvl' : cursor === cursors[3] ? 'age' : 'tvl';
+      expect((await app.inject(`/v1/pools?sort=${sort}&cursor=${cursor}`)).statusCode, String(cursor)).toBe(400);
+    }
+  });
+
+  it('shows and sorts a market cap only once the supply was reviewed', async () => {
+    await owner.query(`UPDATE market.pool_cards SET market_cap_usd = pool_id * 10`);
+    await owner.query(`UPDATE market.pool_cards SET sources = '{"exclusions": "v1"}' WHERE pool_id <= 3`);
+    const body = (await get('/v1/pools?sort=marketCap&limit=100')) as unknown as {
+      items: { identity: { poolKey: { value: string } }; marketCapUsd: { status: string } }[];
+    };
+    // Reviewed pools 3, 2, 1 lead by cap; the unreviewed ones have no cap to sort by and follow.
+    expect(body.items.slice(0, 3).map((item) => item.identity.poolKey.value.slice(-2))).toEqual(['03', '02', '01']);
+    expect(body.items.filter((item) => item.marketCapUsd.status === 'exact')).toHaveLength(3);
+    const bounded = await get('/v1/pools?minMarketCapUsd=1&limit=100');
+    expect(ids(bounded)).toHaveLength(3);
   });
 
   it('serves a kept page with no query, and a 304 for its ETag', async () => {
