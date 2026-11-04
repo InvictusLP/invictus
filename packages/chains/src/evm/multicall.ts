@@ -29,6 +29,7 @@ async function aggregate(
   channel: CallRequest['channel'],
   members: readonly Member[],
   limits: MulticallLimits,
+  block: number | undefined,
 ): Promise<MemberResult[]> {
   const callData = encodeFunctionData({
     abi,
@@ -43,7 +44,7 @@ async function aggregate(
     method: 'eth_call',
     params: [
       { to: MULTICALL3, data: callData, gas: `0x${(members.length * limits.gasPerMember).toString(16)}` },
-      'latest',
+      block === undefined ? 'latest' : `0x${block.toString(16)}`,
     ],
     validate: (answer) => {
       if (typeof answer !== 'string') throw new ChainError('invalid', 'multicall: answer is not hex');
@@ -69,26 +70,28 @@ export async function multicall(
   channel: CallRequest['channel'],
   members: readonly Member[],
   limits: MulticallLimits,
+  /** Reads the state after this block instead of the latest, so every member answers for the same block. */
+  block?: number,
 ): Promise<MemberResult[]> {
   if (members.length === 0) return [];
   if (limits.maxMembers < 1) throw new RangeError('maxMembers must be positive');
   if (members.length > limits.maxMembers) {
     const half = Math.ceil(members.length / 2);
     return [
-      ...(await multicall(transport, channel, members.slice(0, half), limits)),
-      ...(await multicall(transport, channel, members.slice(half), limits)),
+      ...(await multicall(transport, channel, members.slice(0, half), limits, block)),
+      ...(await multicall(transport, channel, members.slice(half), limits, block)),
     ];
   }
   try {
-    return await aggregate(transport, channel, members, limits);
+    return await aggregate(transport, channel, members, limits, block);
   } catch (error) {
     // Only a fault of the request itself is the members' doing; an outage or a refusal is not.
     if (!(error instanceof ChainError) || error.kind !== 'request') throw error;
     if (members.length === 1) return [failed];
     const half = Math.ceil(members.length / 2);
     return [
-      ...(await multicall(transport, channel, members.slice(0, half), limits)),
-      ...(await multicall(transport, channel, members.slice(half), limits)),
+      ...(await multicall(transport, channel, members.slice(0, half), limits, block)),
+      ...(await multicall(transport, channel, members.slice(half), limits, block)),
     ];
   }
 }
