@@ -6,6 +6,8 @@ import pg from 'pg';
 export const CHAIN_NO = 7;
 
 export type TestDatabase = Readonly<{
+  /** The database's URL as the superuser, for a process under test that connects on its own. */
+  url: string;
   /** The migrator, which owns everything: for seeding and for reading what the indexer wrote. */
   owner: Kysely<DB>;
   /** The connection the indexer process uses: every statement runs as that role. */
@@ -47,16 +49,16 @@ const stopBackgroundJobs = async (db: Kysely<DB>): Promise<void> => {
 };
 
 /** A migrated database of its own inside the run's Postgres, with one chain, one variant per family and a pair. */
-export async function createTestDatabase(url: string, poolRefs: readonly Buffer[]): Promise<TestDatabase> {
+export async function createTestDatabase(url0: string, poolRefs: readonly Buffer[]): Promise<TestDatabase> {
   const name = `indexer_${randomUUID().replaceAll('-', '')}`;
-  const admin = new pg.Pool({ connectionString: url });
+  const admin = new pg.Pool({ connectionString: url0 });
   await admin.query(`CREATE DATABASE ${name}`);
   await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${name} TO migrator`);
   const pools: pg.Pool[] = [];
   // `pool.end()` returns before the sockets have closed, so the drop waits for every client to say it has.
   const closing: Promise<void>[] = [];
   const connect = (role?: string) => {
-    const target = new URL(url);
+    const target = new URL(url0);
     target.pathname = `/${name}`;
     const pool = new pg.Pool({ connectionString: target.href, max: 2 });
     pool.on('connect', (client) => closing.push(new Promise((resolve) => client.once('end', () => resolve()))));
@@ -94,7 +96,10 @@ export async function createTestDatabase(url: string, poolRefs: readonly Buffer[
           VALUES (${CHAIN_NO}, 1, 'tick', 'contract', 1, ${ref}, 1, 1, 2, 'fixed', '3000000', 60)`.execute(trx);
     }),
   );
+  const url = new URL(url0);
+  url.pathname = `/${name}`;
   return {
+    url: url.href,
     owner,
     indexer: connect('indexer'),
     close: async () => {
