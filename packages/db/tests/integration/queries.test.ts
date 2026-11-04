@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import {
   createMigrator,
   type DB,
+  insertCheck,
   insertOutbox,
   markProcessed,
   quarantineEvents,
@@ -119,6 +120,7 @@ describe('queries', () => {
     expect(targets.map((t) => t.pool_id).sort()).toEqual(['2', '3']);
     expect(targets.find((t) => t.pool_id === '2')).toEqual({
       pool_id: '2',
+      deployment_id: 1,
       caip2: 'eip155:1',
       protocol: 'test',
       variant: 'test',
@@ -126,6 +128,22 @@ describe('queries', () => {
       token0: '11'.repeat(20),
       token1: '22'.repeat(20),
     });
+  });
+
+  it('records a verification pass as one summary row and a row per mismatch', async () => {
+    const pass = { deployment_id: 1, name: 'pool_state', at_block: '77', checked: 3 };
+    await insertCheck(worker, pass, [
+      { subject: '2', field: 'tick', stored: '5', onchain: '6' },
+      { subject: '3', field: 'liquidity', stored: null, onchain: '9' },
+    ]);
+    await insertCheck(worker, pass, []);
+    const checks = await sql<{ mismatches: number; n: string }>`
+      SELECT c.mismatches, count(m.id) AS n FROM system.checks c LEFT JOIN system.check_mismatches m ON m.check_id = c.id
+      GROUP BY c.id ORDER BY c.id`.execute(owner);
+    expect(checks.rows).toEqual([
+      { mismatches: 2, n: '2' },
+      { mismatches: 0, n: '0' },
+    ]);
   });
 
   it('keeps the newer price whichever role writes last', async () => {

@@ -51,9 +51,12 @@ export async function createTestDatabase(url: string): Promise<TestDatabase> {
   const target = new URL(url);
   target.pathname = `/${name}`;
   const pools: pg.Pool[] = [];
+  // `pool.end()` returns before the sockets have closed, so the drop waits for every client to say it has.
+  const closing: Promise<void>[] = [];
   const open = (role?: string) => {
     // The role is a startup parameter, so no statement can run before it applies and a bad role fails the connection.
     const pool = new pg.Pool({ connectionString: target.href, max: 4, ...(role && { options: `-c role=${role}` }) });
+    pool.on('connect', (client) => closing.push(new Promise((resolve) => client.once('end', () => resolve()))));
     pools.push(pool);
     return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
   };
@@ -66,6 +69,7 @@ export async function createTestDatabase(url: string): Promise<TestDatabase> {
     as: open,
     drop: async () => {
       await Promise.all(pools.filter((pool) => !pool.ended).map((pool) => pool.end()));
+      await Promise.all(closing);
       await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
       await admin.end();
     },
