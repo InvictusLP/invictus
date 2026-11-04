@@ -26,7 +26,8 @@ export const getExchangeRates = handler(
   },
   {
     maxAgeSeconds: MAX_AGE_SECONDS,
-    staleWhileRevalidateSeconds: 3600,
+    // Short, so a rate that crosses the stale bound is not served as exact long past it by a cache downstream.
+    staleWhileRevalidateSeconds: 300,
     version: ({ clock }) => String(Math.floor(clock.now() / (MAX_AGE_SECONDS * 1000))),
   },
 );

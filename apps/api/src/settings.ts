@@ -75,7 +75,7 @@ const marketSettingsSchema = z
     /** A card or window figure older than this many seconds is `stale`. */
     staleAfterSeconds: z.int().min(1).max(86_400),
     /** A display-currency rate older than this many seconds is `stale`; the worker reads rates hourly. */
-    ratesStaleAfterSeconds: z.int().min(1).max(604_800),
+    ratesStaleAfterSeconds: z.int().min(1).max(604_800).default(7200),
     /** How many days `getPoolAnalytics` lists. */
     analyticsDays: z.int().min(1).max(90),
   })
