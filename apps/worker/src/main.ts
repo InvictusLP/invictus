@@ -1,0 +1,77 @@
+import { EnvError } from '@invictus/config';
+import type { DB } from '@invictus/db';
+import { createLogger } from '@invictus/observability';
+import { Redis } from 'ioredis';
+import { Kysely, PostgresDialect } from 'kysely';
+import pg from 'pg';
+import pkg from '../package.json' with { type: 'json' };
+import { loadEnv } from './env.ts';
+import { ensureEpoch } from './epoch.ts';
+import { createQueues, type Handlers } from './queues.ts';
+import { loadWorkerSettings, readSettingRows } from './settings.ts';
+
+const SETTINGS_REFRESH_MS = 30_000;
+
+async function main(): Promise<void> {
+  const env = loadEnv();
+  const log = createLogger({
+    service: 'worker',
+    role: env.WORKER_ROLES.join(','),
+    version: pkg.version,
+    env: env.INVICTUS_ENV,
+    secrets: [env.DATABASE_URL, env.QUEUE_REDIS_URL],
+  });
+  const onError = (error: unknown, context = 'worker') => log.error({ err: error, context }, 'failed');
+  const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 10 });
+  pool.on('error', (error) => onError(error, 'postgres pool'));
+  const db = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
+  const reported = new Set<string>();
+  const settings = await loadWorkerSettings({
+    read: readSettingRows(db),
+    onInvalid: (key) => {
+      if (!reported.has(key)) log.info({ key }, 'setting missing or invalid, default used');
+      reported.add(key);
+    },
+    onError: (error) => onError(error, 'settings'),
+    refreshMs: SETTINGS_REFRESH_MS,
+  });
+  const prefix = `${env.INVICTUS_ENV}:queue`;
+  const queues = createQueues({
+    url: env.QUEUE_REDIS_URL,
+    prefix,
+    retention: () => settings.current()['worker.queue_retention'],
+    onError,
+  });
+  const redis = new Redis(env.QUEUE_REDIS_URL);
+  // Each job kind adds, with its module, the handler that runs it and how it is enqueued again after a lost queue.
+  const handlers: Handlers = {};
+  const rebuild = async () => undefined;
+
+  const epoch = await ensureEpoch({ db, redis, prefix, rebuild });
+  log.info({ epoch }, 'queue epoch checked');
+  queues.start(env.WORKER_ROLES, handlers);
+
+  const stop = async () => {
+    settings.stop();
+    await queues.close();
+    redis.disconnect();
+    await db.destroy();
+  };
+  for (const signal of ['SIGINT', 'SIGTERM'] as const)
+    process.once(
+      signal,
+      () =>
+        void stop()
+          .catch(onError)
+          .finally(() => process.exit(0)),
+    );
+}
+
+try {
+  await main();
+} catch (error) {
+  // A bad configuration stops the process at start with its reason, not a stack.
+  if (!(error instanceof EnvError)) throw error;
+  process.stderr.write(`${error.message}\n`);
+  process.exitCode = 1;
+}
