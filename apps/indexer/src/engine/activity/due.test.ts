@@ -1,0 +1,84 @@
+import type { LivePort } from '@invictus/data';
+import { describe, expect, it } from 'vitest';
+import { swapAt } from '../../../tests/integration/fixtures.ts';
+import { ActivityBook, type DueTarget, markDeltaGroups, rulesOf } from './due.ts';
+import { defaultActivitySettings as settings } from './settings.ts';
+
+const POOL = '0xa1';
+const Q96 = 2n ** 96n;
+const swap = (timeSec: number, n: number, sqrtPrice: bigint, liquidity = 1_000_000n) => ({
+  ...swapAt(POOL, timeSec, n, sqrtPrice, 10n),
+  liquidity,
+});
+
+describe('activity book', () => {
+  it('calls a pool slow until a swap moves the price by the threshold, busy for the window, then back', () => {
+    const book = new ActivityBook(rulesOf(settings));
+    const t0 = 1_800_000_000;
+    expect(book.classOf(POOL, t0 * 1000)).toBe('slow');
+    book.observe([swap(t0, 1, Q96)]);
+    expect(book.classOf(POOL, t0 * 1000)).toBe('active');
+    // sqrt price +0.3% is a price move of about 0.6%, past the 0.5% threshold.
+    book.observe([swap(t0 + 10, 2, (Q96 * 1003n) / 1000n)]);
+    expect(book.classOf(POOL, (t0 + 10) * 1000)).toBe('busy');
+    expect(book.classOf(POOL, (t0 + 10) * 1000 + settings.busyForMs + 1)).toBe('slow');
+  });
+
+  it('does not make a pool busy for a price move below the threshold or one swap of a changed liquidity below it', () => {
+    const book = new ActivityBook(rulesOf(settings));
+    const t0 = 1_800_000_000;
+    book.observe([swap(t0, 1, Q96), swap(t0 + 2, 2, (Q96 * 10_010n) / 10_000n, 1_050_000n)]);
+    expect(book.classOf(POOL, (t0 + 2) * 1000)).not.toBe('busy');
+    book.observe([swap(t0 + 4, 3, (Q96 * 10_010n) / 10_000n, 1_300_000n)]);
+    expect(book.classOf(POOL, (t0 + 4) * 1000)).toBe('busy');
+  });
+});
+
+describe('markDeltaGroups', () => {
+  const runs: { keys: readonly string[]; args: readonly string[] }[] = [];
+  const port: LivePort = {
+    run: async (_script, keys, args) => {
+      runs.push({ keys, args });
+      return args.length / 2;
+    },
+    command: async () => 0,
+  };
+  const target = (family: DueTarget['family'], poolId: string): DueTarget => ({
+    pool: POOL,
+    poolId,
+    family,
+    timeMs: 1_000_000,
+  });
+
+  it('marks each delta group of a family at the last event plus the class bound, and nothing for an exact family', async () => {
+    runs.length = 0;
+    const book = new ActivityBook(rulesOf(settings));
+    const marked = await markDeltaGroups(
+      port,
+      'local',
+      'eip155:46630',
+      [target('tick', '7'), target('product', '8'), target('vault-product', '9')],
+      book,
+      settings,
+      1_000_000,
+    );
+    expect(marked).toBe(4);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.keys).toEqual(['local:due:eip155:46630']);
+    // A pool without swaps is slow: 120 s after its event.
+    expect(runs[0]?.args).toEqual([
+      '1120000',
+      '7|active-liquidity',
+      '1120000',
+      '7|balances',
+      '1120000',
+      '7|depth',
+      '1120000',
+      '8|balances',
+    ]);
+
+    runs.length = 0;
+    expect(await markDeltaGroups(port, 'local', 'c', [target('vault-product', '9')], book, settings, 1)).toBe(0);
+    expect(runs).toEqual([]);
+  });
+});
