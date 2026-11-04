@@ -4,6 +4,8 @@ import { openStack, type Stack } from '../fakes/stack.ts';
 import { sleep, until } from '../fakes/wait.ts';
 
 const timing = { ttl_ms: 600, renew_ms: 100, drain_ms: 300 };
+// Room for a slow round trip on a busy runner: this test asserts that renewal keeps the lease, not how fast it is.
+const roomy = { ttl_ms: 2_000, renew_ms: 100, drain_ms: 1_500 };
 const key = (scope: string, holder: string) => ({ kind: 'refresh', scope, holder }) as const;
 
 describe('lease', () => {
@@ -16,14 +18,14 @@ describe('lease', () => {
 
   it('is held by one holder, kept past its ttl by renewal, and free again after release', async () => {
     const worker = db();
-    const first = await holdLease(worker, key('a', 'one'), timing, vi.fn());
+    const first = await holdLease(worker, key('a', 'one'), roomy, vi.fn());
     expect(first).toBeDefined();
-    expect(await holdLease(worker, key('a', 'two'), timing, vi.fn())).toBeUndefined();
-    await sleep(timing.ttl_ms * 2);
-    expect(first?.signal.aborted).toBe(false);
-    expect(await holdLease(worker, key('a', 'two'), timing, vi.fn())).toBeUndefined();
+    expect(await holdLease(worker, key('a', 'two'), roomy, vi.fn())).toBeUndefined();
+    await sleep(roomy.ttl_ms * 1.5);
+    expect(first?.signal.reason).toBeUndefined();
+    expect(await holdLease(worker, key('a', 'two'), roomy, vi.fn())).toBeUndefined();
     await first?.release();
-    const second = await holdLease(worker, key('a', 'two'), timing, vi.fn());
+    const second = await holdLease(worker, key('a', 'two'), roomy, vi.fn());
     expect(second).toBeDefined();
     await second?.release();
   });
