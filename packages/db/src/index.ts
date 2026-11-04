@@ -20,5 +20,6 @@ export {
 export { acquireLease, type LeaseKey, releaseLease, renewLease } from './queries/network/lease.ts';
 export { quarantineEvents } from './queries/network/quarantine.ts';
 export { insertOutbox } from './queries/system/outbox.ts';
+export { claimOutbox, listDispatched, markDispatched, type OutboxRow } from './queries/system/outbox-dispatch.ts';
 export { markProcessed } from './queries/system/processed.ts';
 export type { DB } from './schema.ts';
