@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { dueFailKey, dueKey, poolKey, topicChannel } from '@invictus/contracts/internal';
+import { dueFailKey, dueKey, poolKey, topicChannel, watermarkKey } from '@invictus/contracts/internal';
 import fc from 'fast-check';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -12,6 +12,7 @@ import {
   markDue,
   padRevision,
   publishPoolDelta,
+  publishWatermark,
   takeDue,
   trim,
 } from '../../src/index.ts';
@@ -345,5 +346,26 @@ describe('attention', () => {
     await trim(p, env, chain, 600);
     expect(await redis.zcard(`${env}:att:warm:${chain}`)).toBe(0);
     expect(await redis.zcard(`${env}:att:hot:${chain}`)).toBe(1);
+  });
+});
+
+describe('watermark', () => {
+  it('stores the latest flush with its message and ignores one for an earlier block', async () => {
+    const chain = unique();
+    const messages: string[] = [];
+    await subscriber.subscribe(topicChannel(env, `wm/${chain}`));
+    subscriber.on('message', (_channel, message) => messages.push(message));
+    const at = (block: number, flushedAtMs: number) => ({ block, blockTimeMs: block * 1000, flushedAtMs });
+
+    expect(await publishWatermark(port(), env, chain, at(10, 5))).toBe(true);
+    expect(await publishWatermark(port(), env, chain, at(9, 6))).toBe(false);
+    expect(await publishWatermark(port(), env, chain, at(10, 7))).toBe(true);
+    expect(await redis.hgetall(watermarkKey(env, chain))).toEqual({
+      block: '10',
+      blockTimeMs: '10000',
+      flushedAtMs: '7',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(messages.map((message) => JSON.parse(message))).toEqual([at(10, 5), at(10, 7)]);
   });
 });
