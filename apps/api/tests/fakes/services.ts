@@ -1,8 +1,10 @@
 import { createLogger } from '@invictus/observability';
+import type { FastifyBaseLogger } from 'fastify';
 import type { Services } from '../../src/services.ts';
+import { defaultSettings } from '../../src/settings.ts';
 
 /** A logger that writes nowhere. */
-export const silentLog = createLogger({
+export const silentLog: FastifyBaseLogger = createLogger({
   service: 'api',
   role: 'api',
   version: '0',
@@ -13,8 +15,14 @@ export const silentLog = createLogger({
 /** Services whose stores answer as `alive` says; nothing is connected. */
 export function fakeServices(alive = () => true): Services {
   return {
+    pool: { waitingCount: 0 },
     ping: async () => alive(),
     readSettings: async () => [],
     close: async () => undefined,
   } as unknown as Services;
 }
+
+/** The origin the writes of the tests come from. */
+export const webOrigin = 'https://app.invictus.test';
+
+export const settings = () => defaultSettings;
