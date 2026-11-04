@@ -11,10 +11,13 @@ export type PoolDraft = {
   extra: Record<string, unknown>;
 };
 
+/** A currency of a pool: a token by its lower-case address, or the chain's native asset. */
+export type PoolToken = Readonly<{ kind: 'native' } | { kind: 'address'; value: string }>;
+
 /** What a creation event announces about a pool. */
 export type PoolInfo = Readonly<{
-  token0: string;
-  token1: string;
+  token0: PoolToken;
+  token1: PoolToken;
   /** `null` is a fee set per swap by a hook. */
   feePpb: bigint | null;
   tickSpacing: number;

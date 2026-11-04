@@ -19,7 +19,12 @@ const deployment = {
 };
 const created = (pair: string): RegisteredPool => ({
   pool: POOL,
-  info: { token0: `0x${'11'.repeat(20)}`, token1: `0x${'22'.repeat(20)}`, feePpb: 3_000_000n, tickSpacing: 60 },
+  info: {
+    token0: { kind: 'address', value: `0x${'11'.repeat(20)}` },
+    token1: { kind: 'address', value: `0x${'22'.repeat(20)}` },
+    feePpb: 3_000_000n,
+    tickSpacing: 60,
+  },
   event: { emitter: EMITTER, pair, block: 5, timeMs: 0 } as RegisteredPool['event'],
 });
 // Every refusal happens before the store is touched, so no database is needed.
@@ -48,13 +53,5 @@ describe('registering created pools', () => {
       registered: 0,
       refused: [{ reason: 'unknown_emitter' }],
     });
-  });
-
-  it('refuses a native currency, which has no token identity', async () => {
-    const ticks = new Map([[EMITTER, { ...deployment, family: 'tick' }]]);
-    const native = created('x/v1');
-    const result = await run(ticks, { ...native, info: { ...native.info, token0: `0x${'00'.repeat(20)}` } });
-    expect(result.registered).toBe(0);
-    expect(result.refused).toHaveLength(1);
   });
 });

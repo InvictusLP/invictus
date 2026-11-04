@@ -13,8 +13,9 @@ export type NewPool = Readonly<{
   family: string;
   poolModel: string;
   ref: Buffer;
-  token0: Buffer;
-  token1: Buffer;
+  /** `null` is the chain's native asset. */
+  token0: Buffer | null;
+  token1: Buffer | null;
   /** `null` is a fee set per swap. */
   feePpb: string | null;
   tickSpacing: number;
@@ -36,17 +37,27 @@ export const registerPools = async (
 ): Promise<number> => {
   if (pools.length === 0) return 0;
   return db.transaction().execute(async (trx) => {
-    const tokens = [...new Set(pools.flatMap((pool) => [pool.token0, pool.token1]).map((a) => a.toString('hex')))];
+    const ends = pools.flatMap((pool) => [pool.token0, pool.token1]);
+    const tokens = [...new Set(ends.flatMap((a) => (a === null ? [] : [a.toString('hex')])))];
     await sql`
       INSERT INTO asset.tokens (chain_no, vm, standard, address)
       SELECT ${chainNo}, ${vm}, 'erc20', decode(a, 'hex') FROM unnest(${tokens}::text[]) AS a
       ON CONFLICT (chain_no, address) DO NOTHING`.execute(trx);
-    const found = await sql<{ address: string; token_id: string; member: string }>`
+    // The native asset is one row per chain with no address.
+    if (ends.includes(null))
+      await sql`
+        INSERT INTO asset.tokens (chain_no, vm, standard) VALUES (${chainNo}, ${vm}, 'native')
+        ON CONFLICT (chain_no) WHERE standard = 'native' DO NOTHING`.execute(trx);
+    const found = await sql<{ address: string | null; token_id: string; member: string }>`
       SELECT encode(address, 'hex') AS address, token_id::text AS token_id,
         coalesce(equivalent_id, token_id)::text AS member
-      FROM asset.tokens WHERE chain_no = ${chainNo} AND encode(address, 'hex') = ANY(${tokens}::text[])`.execute(trx);
+      FROM asset.tokens WHERE chain_no = ${chainNo}
+        AND (encode(address, 'hex') = ANY(${tokens}::text[]) OR (standard = 'native' AND ${ends.includes(null)}))`.execute(
+      trx,
+    );
     const byAddress = new Map(found.rows.map((row) => [row.address, row]));
-    const token = (address: Buffer) => byAddress.get(address.toString('hex')) as { token_id: string; member: string };
+    const token = (address: Buffer | null) =>
+      byAddress.get(address === null ? null : address.toString('hex')) as { token_id: string; member: string };
 
     // The pair is the two members in id order; the later member quotes until the worker orients the pair.
     const members = (pool: NewPool) =>

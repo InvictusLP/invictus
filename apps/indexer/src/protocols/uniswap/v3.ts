@@ -90,8 +90,8 @@ export const v3Variant = defineVariant({
     'Factory:PoolCreated': ({ event, context }) => {
       const args = v3.parse.poolCreated(event.args);
       context.pools.add(args.pool.toLowerCase(), {
-        token0: args.token0.toLowerCase(),
-        token1: args.token1.toLowerCase(),
+        token0: { kind: 'address', value: args.token0.toLowerCase() },
+        token1: { kind: 'address', value: args.token1.toLowerCase() },
         feePpb: feePpb(args.fee),
         tickSpacing: args.tickSpacing,
       });
