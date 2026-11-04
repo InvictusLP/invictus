@@ -27,3 +27,13 @@ export function percentChange(current: Maybe<string>, previous: Maybe<string>): 
   const change = divideRatios(subtractRatios(parseRatio(current), base), base);
   return formatRatio(multiplyRatios(change, createRatio(100n, 1n)), 4, 'toward-zero');
 }
+
+/** A stored token price: `exact` while fresh, `stale` as stored or past the bound, else `unavailable` with its reason. */
+export function priceFigure(
+  row: { price: Maybe<string>; state: Maybe<string>; reason: Maybe<string>; at: Maybe<string> },
+  fresh: Freshness,
+): Measured<string> {
+  if (row.price === null || row.at === null) return missing(row.reason ?? 'no price yet');
+  if (row.state === 'stale') return { status: 'stale', value: row.price, observedAt: Number(row.at) };
+  return row.state === 'exact' ? figure(row.price, row.at, '', fresh) : missing('sources disagree');
+}
