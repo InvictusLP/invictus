@@ -26,6 +26,7 @@ const callerOf = ({ caller, ip }: FastifyRequest): string =>
 export async function registerLive(app: FastifyInstance, options: LiveOptions): Promise<void> {
   const { operation, webOrigin, settings, clock } = options;
   const open = new Map<string, Set<Connection>>();
+  let total = 0;
   // Before the plugin's own preClose hook, which would end the sockets with no code.
   app.addHook('preClose', async () => {
     for (const connections of open.values())
@@ -44,6 +45,7 @@ export async function registerLive(app: FastifyInstance, options: LiveOptions): 
       },
     },
     (socket, request) => {
+      if (total >= settings().maxSockets) return socket.close(CLOSE.tooSlow, 'try again later');
       const key = callerOf(request);
       const mine = open.get(key) ?? new Set<Connection>();
       if (mine.size >= settings().maxSocketsPerCaller) return socket.close(CLOSE.policy, 'too many sockets');
@@ -61,10 +63,12 @@ export async function registerLive(app: FastifyInstance, options: LiveOptions): 
           }),
         onClose: () => {
           mine.delete(connection);
+          total -= 1;
           if (mine.size === 0) open.delete(key);
         },
       });
       mine.add(connection);
+      total += 1;
     },
   );
 }

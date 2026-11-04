@@ -87,6 +87,17 @@ describe('live socket', () => {
     expect(first.readyState).toBe(WebSocket.OPEN);
   });
 
+  it('closes 1013 a socket past the process-wide cap, whoever holds the others', async () => {
+    const { open } = await start({ maxSockets: 1, maxSocketsPerCaller: 5 });
+    const first = open();
+    await message(first);
+    expect(await closed(open())).toBe(1013);
+    expect(first.readyState).toBe(WebSocket.OPEN);
+    first.close();
+    await closed(first);
+    expect(await message(open())).toEqual({ type: 'hello' });
+  });
+
   it('closes a peer that stops answering pings', async () => {
     const { open } = await start({ pingIntervalMs: 100 });
     const socket = open({ autoPong: false });

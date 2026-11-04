@@ -38,6 +38,12 @@ describe('api settings', () => {
     expect(settingsSchemas['api.live'].safeParse({ ...live, slow }).success).toBe(false);
   });
 
+  it('keeps the process cap at or above one socket and the default above the per-caller cap', () => {
+    const live = defaultSettings['api.live'];
+    expect(settingsSchemas['api.live'].safeParse({ ...live, maxSockets: 0 }).success).toBe(false);
+    expect(live.maxSockets).toBeGreaterThanOrEqual(live.maxSocketsPerCaller);
+  });
+
   it('reports and defaults an invalid gate setting on refresh', async () => {
     let value = { ...gate, readCost: 3 };
     const onInvalid = vi.fn();
