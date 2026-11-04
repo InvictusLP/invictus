@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prints key=value lines naming what the files changed since the base commit touch, for CI to gate its checks on.
-# Usage: scripts/changes.sh <base>. An empty or all-zero base (a first push) counts everything as changed.
+# Usage: tooling/scripts/changes.sh <base>. An empty or all-zero base (a first push) counts everything as changed.
 set -e
 base=${1:-}
 case "$base" in
@@ -14,6 +14,6 @@ any() {
 }
 
 echo "code=$(any '.' '(\.md$|^\.github/ISSUE_TEMPLATE/)')"
-echo "deps=$(any '(^|/)package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$|^scripts/check-(licenses|audit-ignores)\.mjs$')"
+echo "deps=$(any '(^|/)package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$|^tooling/scripts/check-(licenses|audit-ignores)\.mjs$')"
 echo "contracts=$(any '^packages/contracts/')"
 echo "compose=$(any '^compose[^/]*\.yaml$')"
