@@ -121,6 +121,14 @@ describe('getLogs and readHead', () => {
     expect(ring.head()).toBe(42);
   });
 
+  it('evicts by insertion order: a head read ahead leaves before the range read after it', () => {
+    const ring = createHeaderRing(3);
+    for (const n of [1000, 1, 2, 3]) ring.add({ number: n, hash: h('1'), logsBloom: '0x', timestamp: 1 });
+    expect([1, 2, 3].map((n) => ring.get(n)?.number)).toEqual([1, 2, 3]);
+    expect(ring.get(1000)).toBeUndefined();
+    expect(ring.head()).toBe(1000);
+  });
+
   it('evicts the oldest header past the ring size', () => {
     const ring = createHeaderRing(2);
     for (const n of [1, 2, 3]) ring.add({ number: n, hash: h('1'), logsBloom: '0x', timestamp: 1 });

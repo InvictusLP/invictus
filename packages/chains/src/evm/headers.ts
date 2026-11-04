@@ -6,7 +6,10 @@ export type Header = {
   readonly timestamp: number;
 };
 
-/** The last `size` headers by number: what a log answer is checked against without another call. */
+/**
+ * The last `size` headers added: what a log answer is checked against without another call. Eviction follows insertion
+ * order, so a head read ahead of a range being read leaves first and never pushes out the range's own headers.
+ */
 export type HeaderRing = {
   readonly add: (header: Header) => void;
   readonly get: (number: number) => Header | undefined;
@@ -19,10 +22,11 @@ export function createHeaderRing(size = 256): HeaderRing {
   let head: number | undefined;
   return {
     add(header) {
+      headers.delete(header.number);
       headers.set(header.number, header);
       if (head === undefined || header.number > head) head = header.number;
-      while (headers.size > size) {
-        const oldest = Math.min(...headers.keys());
+      for (const oldest of headers.keys()) {
+        if (headers.size <= size) break;
         headers.delete(oldest);
       }
     },
