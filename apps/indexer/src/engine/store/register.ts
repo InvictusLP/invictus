@@ -1,10 +1,9 @@
 import { type ChainId, createPoolIdentity, createTokenIdentity, type PoolIdentity } from '@invictus/core';
 import { type AssetRef, type CreationEvent, registerPool as checkRegistration } from '@invictus/data';
 import { type DB, type NewPool, registerPools } from '@invictus/db';
-import { hookPermissions } from '@invictus/protocols';
+import { type Currency, hookPermissions } from '@invictus/protocols';
 import { type Kysely, sql } from 'kysely';
 import type { Address } from 'viem';
-import type { PoolToken } from '../define.ts';
 import type { RegisteredPool } from '../indexing/context.ts';
 
 /** A deployment's emitting contract and the labels the pool identity carries for it. */
@@ -97,7 +96,7 @@ export async function registerCreated(
     let identity: PoolIdentity;
     let tokens: CreationEvent['tokens'];
     const evm = chain as `eip155:${string}`;
-    const asset = (token: PoolToken): AssetRef =>
+    const asset = (token: Currency): AssetRef =>
       token.kind === 'native'
         ? { kind: 'native', chain }
         : createTokenIdentity({ kind: 'address', chain: evm, value: token.value });
@@ -142,7 +141,7 @@ export async function registerCreated(
 }
 
 /** The address of a currency; `null` is the native asset, which has none. */
-const addressOf = (token: PoolToken): Buffer | null => (token.kind === 'native' ? null : bytes(token.value));
+const addressOf = (token: Currency): Buffer | null => (token.kind === 'native' ? null : bytes(token.value));
 
 /** A hook's callbacks are the low bits of its address. */
 function hookOf(address: string): NonNullable<NewPool['hook']> {
