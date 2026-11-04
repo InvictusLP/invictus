@@ -27,7 +27,7 @@ import type { Sources } from './sources/verify.ts';
 import { loadDirectory } from './store/directory.ts';
 import { decimalsOf, flush, type PoolDirectory } from './store/flush.ts';
 import { loadDrafts } from './store/load.ts';
-import { refoldCandles } from './store/refold.ts';
+import { owedPools, refoldCandles } from './store/refold.ts';
 import { loadDeployments, registerCreated } from './store/register.ts';
 import { rollback } from './store/rollback.ts';
 
@@ -173,16 +173,29 @@ export function createRunner(deps: RunnerDeps): Runner {
       });
       const queue = createAuditQueue(settings.audit().queueCapacity);
       queue.push({ from: Math.max(1, Number(cp.block) - forkBound), to: Number(cp.block), mode: 'recheck' });
-      let directory = await loadDirectory(db, chainNo);
+      let directory: PoolDirectory = new Map();
       let directoryAt = clock.now();
+      /** Pools whose candles are owed: their swaps were stored while a token's decimals were unknown. */
+      const owing = new Set<string>();
+      const readDirectory = async () => {
+        directory = await loadDirectory(db, chainNo);
+        directoryAt = clock.now();
+        for (const record of directory.values()) if (decimalsOf(record) === undefined) owing.add(record.poolId);
+      };
+      await readDirectory();
+      // A fold left unfinished by an earlier process: the decimals were filled before this one started.
+      for (const poolId of await owedPools(
+        db,
+        [...directory.values()].filter((record) => decimalsOf(record) !== undefined).map((record) => record.poolId),
+      ))
+        owing.add(poolId);
       const deployments = await loadDeployments(db, chainNo);
       /** The state of every pool of the directory, kept between batches: the handlers change these drafts in place. */
       const memory = await loadDrafts(db, directory);
       feed({ type: 'loaded' });
 
       const refreshDirectory = async () => {
-        directory = await loadDirectory(db, chainNo);
-        directoryAt = clock.now();
+        await readDirectory();
         for (const [pool, draft] of await loadDrafts(
           db,
           directory,
@@ -195,26 +208,31 @@ export function createRunner(deps: RunnerDeps): Runner {
        * its candles are folded from those swaps, so no swap is lost to the wait.
        */
       const settleDecimals = async () => {
-        const waiting = [...directory.values()].filter((record) => decimalsOf(record) === undefined);
-        if (waiting.length === 0 || clock.now() - directoryAt < settings.directoryRefreshMs()) return;
-        await refreshDirectory();
-        const ready = new Map([...directory.values()].map((record) => [record.poolId, decimalsOf(record)]));
+        if (owing.size === 0) return;
+        const waits = [...directory.values()].some(
+          (record) => owing.has(record.poolId) && decimalsOf(record) === undefined,
+        );
+        if (waits && clock.now() - directoryAt >= settings.directoryRefreshMs()) await refreshDirectory();
+        const present = new Set<string>();
         let pools = 0;
         let swaps = 0;
-        for (const { poolId } of waiting) {
-          const decimals = ready.get(poolId);
-          if (decimals === undefined) continue;
+        for (const record of directory.values()) {
+          present.add(record.poolId);
+          const decimals = decimalsOf(record);
+          if (!owing.has(record.poolId) || decimals === undefined) continue;
+          swaps += await refoldCandles(db, record.poolId, decimals);
+          owing.delete(record.poolId);
           pools++;
-          swaps += await refoldCandles(db, poolId, decimals);
         }
+        // A pool a reorg deleted owes nothing.
+        for (const poolId of owing) if (!present.has(poolId)) owing.delete(poolId);
         if (pools > 0) report({ type: 'refold', pools, swaps });
       };
       /** Registers the pools a batch's creation events announced and reads the directory again; returns the refusals. */
       const register = async (created: BatchOutput['registered']) => {
         if (created.length === 0) return 0;
         const { refused } = await registerCreated(db, module.id, chainNo, deployments, created);
-        directory = await loadDirectory(db, chainNo);
-        directoryAt = clock.now();
+        await readDirectory();
         return refused.length;
       };
       const batchContext = (drafts: ReadonlyMap<string, PoolDraft>, logs: readonly RawLog[]) => {
@@ -237,7 +255,7 @@ export function createRunner(deps: RunnerDeps): Runner {
         // writes them again under their revision, and the headers read after the fork.
         const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
         for (const pool of pools) if (byId.has(pool)) await live.command(['DEL', poolKey(env, pool)]);
-        directory = await loadDirectory(db, chainNo);
+        await readDirectory();
         for (const pool of memory.keys()) if (!directory.has(pool)) memory.delete(pool);
         const changed = [...directory].filter(([, record]) => pools.includes(record.poolId)).map(([pool]) => pool);
         for (const [pool, draft] of await loadDrafts(db, directory, changed)) memory.set(pool, draft);

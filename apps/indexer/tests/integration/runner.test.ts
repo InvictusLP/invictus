@@ -391,6 +391,36 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       expect(waiting.runner.events.find((event) => event.type === 'refold')).toMatchObject({ pools: 1, swaps: 3 });
     }, 120_000);
 
+    it('folds the candles an earlier process left unfolded when the decimals were filled while it was down', async () => {
+      const count = async (database: TestDatabase) =>
+        Number(
+          (await sql<{ n: number }>`SELECT count(*)::int AS n FROM market.candles_ltf`.execute(database.owner)).rows[0]
+            ?.n,
+        );
+      const run = async (database: TestDatabase, chain: ReturnType<typeof fakeChain>, holder: string) => {
+        const runner = start(database, chain, holder, false, false);
+        await waitFor(atHead(database, chain), 'the head');
+        return runner;
+      };
+      const chain = fakeChain({ block: CREATED });
+      chain.mine(5);
+
+      const known = await fresh(false);
+      await (await run(known, chain, 'h')).stop();
+      const expected = await count(known);
+      expect(expected).toBeGreaterThan(0);
+
+      const database = await fresh(false, false);
+      await (await run(database, chain, 'i')).stop();
+      expect(await count(database)).toBe(0);
+      await fillDecimals(database);
+
+      const second = await run(database, chain, 'j');
+      await waitFor(async () => (await count(database)) === expected, 'the candles');
+      await second.stop();
+      expect(second.events.find((event) => event.type === 'refold')).toMatchObject({ pools: 1, swaps: 3 });
+    }, 120_000);
+
     it('removes the pool and its rows when a reorg takes its creation', async () => {
       const database = await fresh(false);
       const chain = fakeChain({ block: CREATED });
