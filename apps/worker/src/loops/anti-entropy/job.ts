@@ -54,6 +54,7 @@ export function createAntiEntropy(options: AntiEntropyJobOptions) {
           offset: offsets.get(scope) ?? 0,
           batch,
           now: options.now,
+          signal: lease.signal,
           targets: (ids) => readPoolTargets(db, ids),
           readAt: (members, block) => {
             lease.signal.throwIfAborted();
@@ -61,7 +62,8 @@ export function createAntiEntropy(options: AntiEntropyJobOptions) {
           },
           record: (check, mismatches) => insertCheck(db, check, mismatches),
         });
-        offsets.set(scope, report.taken < batch ? 0 : (offsets.get(scope) ?? 0) + report.taken);
+        // A dropped pass verified nothing, so the next tick tries the same page again.
+        if (!report.skipped) offsets.set(scope, report.taken < batch ? 0 : (offsets.get(scope) ?? 0) + report.taken);
         options.onReport(chain, level, report);
       } catch (error) {
         options.onError(error);

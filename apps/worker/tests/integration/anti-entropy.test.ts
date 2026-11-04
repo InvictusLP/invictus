@@ -52,6 +52,7 @@ describe('antiEntropyOnce', () => {
       env,
       chain,
       level: 'warm',
+      signal: new AbortController().signal,
       offset: 0,
       batch: 10,
       now: () => 1_000,
@@ -129,5 +130,21 @@ describe('antiEntropyOnce', () => {
     expect((await antiEntropyOnce({ ...deps, batch: 2 })).taken).toBe(2);
     expect((await antiEntropyOnce({ ...deps, batch: 2, offset: 2 })).taken).toBe(1);
     expect((await antiEntropyOnce({ ...deps, batch: 2, offset: 3 })).taken).toBe(0);
+  });
+
+  it('writes nothing once the lease signal has aborted', async () => {
+    const { deps, record } = await setup({ [randomUUID()]: { ...match, tick: '3' } });
+    const lost = new AbortController();
+    await expect(
+      antiEntropyOnce({
+        ...deps,
+        signal: lost.signal,
+        readAt: async (members, block) => {
+          lost.abort(new Error('lease lost'));
+          return deps.readAt(members, block);
+        },
+      }),
+    ).rejects.toThrow('lease lost');
+    expect(record).not.toHaveBeenCalled();
   });
 });

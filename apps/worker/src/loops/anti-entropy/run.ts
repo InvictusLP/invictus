@@ -13,6 +13,8 @@ export type AntiEntropyDeps = Readonly<{
   env: InvictusEnv;
   chain: string;
   level: AttentionLevel;
+  /** Aborts when the lease is lost; checked before every write. */
+  signal: AbortSignal;
   /** Where in the level's pools this pass starts, and how many it takes. */
   offset: number;
   batch: number;
@@ -113,12 +115,16 @@ export async function antiEntropyOnce(deps: AntiEntropyDeps): Promise<AntiEntrop
     byDeployment.set(target.deployment_id, pass);
   }
 
-  for (const [deployment_id, pass] of byDeployment)
+  for (const [deployment_id, pass] of byDeployment) {
+    deps.signal.throwIfAborted();
     await deps.record(
       { deployment_id, name: CHECK_NAME, at_block: String(block), checked: pass.checked },
       pass.mismatches,
     );
-  for (const { pool, fields } of repairs)
+  }
+  for (const { pool, fields } of repairs) {
+    deps.signal.throwIfAborted();
     await publishPoolDelta(live, env, pool, { writer: 'read', readRev: BigInt(block).toString(), fields });
+  }
   return { taken: pools.length, protocols, unreadable, skipped: false };
 }
