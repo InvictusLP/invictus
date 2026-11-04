@@ -1,4 +1,4 @@
-import { alignDown, WINDOW_IDS, WINDOWS, type WindowId } from './windows.ts';
+import { alignDown, WINDOW_IDS, WINDOWS, type WindowId } from './sizes.ts';
 
 type Node = { trader: string; last: number; before: Node | null; after: Node | null };
 export type TraderCounts = Readonly<{ cur: number; prev: number }>;
