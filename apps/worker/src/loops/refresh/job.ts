@@ -1,4 +1,3 @@
-import { createHeaderRing, type MulticallLimits, multicall, readHead, type Transport } from '@invictus/chains';
 import type { InvictusEnv } from '@invictus/contracts/internal';
 import type { LivePort } from '@invictus/data';
 import { type DB, readPoolTargets } from '@invictus/db';
@@ -6,15 +5,6 @@ import type { Kysely } from 'kysely';
 import { holdLease, type LeaseTiming } from '../../lease.ts';
 import type { Handlers, Queues } from '../../queues.ts';
 import { type RefreshDeps, type RefreshReport, refreshOnce } from './run.ts';
-
-/** Reads the members of a chain at its head block in Multicalls pinned to that block. */
-export function pinnedReader(transport: Transport, limits: () => MulticallLimits): RefreshDeps['read'] {
-  const ring = createHeaderRing(8);
-  return async (members) => {
-    const head = await readHead(transport, 'live', ring);
-    return { block: head.number, results: await multicall(transport, 'live', members, limits(), head.number) };
-  };
-}
 
 export type RefreshJobOptions = Readonly<{
   db: Kysely<DB>;

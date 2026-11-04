@@ -81,7 +81,10 @@ export type PriceInput = Readonly<{
   /** The pools as of the flush, with their reserves. */
   pools: readonly PricedPool[];
   anchors: ReadonlyMap<string, Anchor>;
-  /** The USD prices already known of tokens that may be an intermediate; the dirty ones are replaced as they are found. */
+  /**
+   * The USD prices already known of tokens that may be an intermediate. A pool that did not move is as current as the
+   * chain's watermark, so the price built on it is too; the dirty ones are repriced here.
+   */
   priced: ReadonlyMap<string, Ratio>;
   rules: PriceRules;
   /** Unix seconds. */
