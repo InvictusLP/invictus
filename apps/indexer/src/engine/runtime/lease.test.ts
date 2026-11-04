@@ -117,6 +117,24 @@ describe('withLease', () => {
     expect([h.outcome(), h.events, calls.release]).toEqual(['released', [], 0]);
   });
 
+  it('gives the lease back and runs nothing when stopped while the acquire was in flight', async () => {
+    const stopping = new AbortController();
+    const { lease, calls } = port({});
+    const slow: LeasePort = {
+      ...lease,
+      acquire: async (ttl) => {
+        const taken = await lease.acquire(ttl);
+        stopping.abort();
+        return taken;
+      },
+    };
+    let ran = false;
+    const outcome = await withLease(slow, createClock(createRng(1)), settings, stopping.signal, async () => {
+      ran = true;
+    });
+    expect([outcome, ran, calls.release]).toEqual(['released', false, 1]);
+  });
+
   it('does not let a failed release hide how the work ended', async () => {
     const { lease } = port({});
     const failing: LeasePort = {

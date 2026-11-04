@@ -166,4 +166,24 @@ describe('scripts/verify-range.ts against a node that answers over HTTP', () => 
     expect(result).toMatchObject({ code: 2 });
     expect((result as { stderr: string }).stderr).toContain('past the other operator');
   }, 120_000);
+
+  it.each([
+    [['--from', '9', '--to', '3'], 'is after --to'],
+    [['--from', '1', '--to', '3', '--span'], '--span needs a value'],
+  ])(
+    'exits 2 on a usage mistake: %j',
+    async (args, reason) => {
+      const result = await run('node', ['scripts/verify-range.ts', '--chain', 'eip155:4663', ...args], {
+        env: {
+          PATH: process.env.PATH,
+          INVICTUS_ENV: 'local',
+          DATABASE_URL: database.url,
+          RPC_ROBINHOOD_SECONDARY: url,
+        },
+      }).catch((error: { code: number; stderr: string }) => error);
+      expect(result).toMatchObject({ code: 2 });
+      expect((result as { stderr: string }).stderr).toContain(reason);
+    },
+    120_000,
+  );
 });

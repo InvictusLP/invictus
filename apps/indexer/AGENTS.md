@@ -60,8 +60,9 @@ DATABASE_URL=… RPC_ROBINHOOD_SECONDARY=… pnpm --filter @invictus/indexer ver
   batch and the handlers change it in memory.
 - A pool counts only once its factory verifies it.
 - A chain is owned through a lease row renewed every 5 s for 15 s; the checkpoint compare-and-set is the second fence.
-  Two runners on one chain never both write: a holder stops 10 s after its last confirmed renewal, and taking the lease
-  moves the checkpoint's revision once, so a writer that froze across the takeover fails its next flush.
+  A holder stops 10 s after its last confirmed renewal. A new holder moves the checkpoint's revision once
+  (`takeCheckpoint`), after which a writer that read the old revision fails its next flush with `CasError`; between the
+  lease being taken and that call, such a writer can still flush once.
 - Postgres first, in one transaction with the cursor, the events and the outbox; Redis after the commit.
 - Each runner has its own abort signal; repeated crashes halt that chain with an alert, not the process.
 - Provisional (pre-confirmation) values go to Redis only, never to Postgres.

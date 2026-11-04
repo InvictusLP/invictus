@@ -61,4 +61,12 @@ describe('api settings', () => {
       settings.stop();
     }
   });
+
+  it('keeps a stored api.market row that predates the rates bound', () => {
+    const { ratesStaleAfterSeconds: _added, ...stored } = defaultSettings['api.market'];
+    expect(settingsSchemas['api.market'].parse({ ...stored, staleAfterSeconds: 60 })).toEqual({
+      ...defaultSettings['api.market'],
+      staleAfterSeconds: 60,
+    });
+  });
 });

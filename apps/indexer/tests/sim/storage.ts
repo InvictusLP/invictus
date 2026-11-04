@@ -78,10 +78,16 @@ export function createStorage() {
       flushes.push({ holder, at: now, answers: [answer] });
     },
 
-    /** Repairs: stores rows the flush missed (a no-op for one held) and deletes rows the audit proved orphaned. */
-    repair(add: readonly Row[], remove: readonly string[]): void {
+    /**
+     * A repair is a write like a flush: stores rows the flush missed and deletes rows the audit proved orphaned, only if
+     * the checkpoint is still at the revision the audit read, and moves the revision as the flush does.
+     */
+    repair(holder: string, now: number, expected: Checkpoint, add: readonly Row[], remove: readonly string[]): void {
+      if (checkpoint.revision !== expected.revision) throw new CasError('checkpoint moved');
       for (const row of add) if (!rows.has(row.key)) rows.set(row.key, row);
       for (const key of remove) rows.delete(key);
+      checkpoint = { ...checkpoint, revision: checkpoint.revision + 1 };
+      flushes.push({ holder, at: now, answers: [] });
     },
 
     /** Deletes everything above `height` and puts the checkpoint there; a height with no stored hash is refused. */

@@ -94,9 +94,15 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
     const [blockHash = ''] = tx.split('/');
     return chain.canonical().some((block) => block.hash === blockHash) ? blockHash : undefined;
   };
+  const storedHash = (height: number): string => {
+    const hash = storage.hashes().get(height);
+    if (hash === undefined) throw new Error(`a stored row at ${height} has no stored block hash`);
+    return hash;
+  };
   /** Compares the stored rows of a range with the canonical logs and repairs through the storage. */
   const audit = async (holder: string, range: AuditRange, cause: 'due' | 'recheck') => {
-    const to = Math.min(range.to, storage.checkpoint().height);
+    const read = storage.checkpoint();
+    const to = Math.min(range.to, read.height);
     if (range.from > to) return;
     const report = await auditRange({
       from: range.from,
@@ -108,7 +114,7 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
         [...storage.rows().values()]
           .filter((row) => row.height >= start && row.height <= end)
           .map((row) => ({
-            blockHash: storage.hashes().get(row.height) ?? '',
+            blockHash: storedHash(row.height),
             logIndex: Number(row.key.split(':')[1]),
             txHash: row.tx,
           })),
@@ -120,21 +126,35 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
       const height = Number(BigInt(entry.blockNumber));
       const index = Number(BigInt(entry.logIndex));
       const found = chain.block(height)?.logs[index];
+      if (found === undefined) throw new Error(`the audit names a log the chain lacks: ${height}:${index}`);
       return {
         key: `${height}:${index}`,
         height,
-        pool: found?.pool ?? '',
-        amount: found?.amount ?? 0n,
+        pool: found.pool,
+        amount: found.amount,
         answer: 0,
         tx: entry.transactionHash,
       };
     });
-    storage.repair(
-      add,
-      report.remove.map(
-        (entry) => `${[...storage.hashes()].find(([, hash]) => hash === entry.blockHash)?.[0]}:${entry.logIndex}`,
-      ),
-    );
+    const heightOf = (blockHash: string): number => {
+      const found = [...storage.hashes()].find(([, hash]) => hash === blockHash);
+      if (found === undefined) throw new Error(`the audit removes a row of block ${blockHash}, which is not stored`);
+      return found[0];
+    };
+    try {
+      // The repair is a write like a flush: it carries the revision the audit read, so a takeover during the read fails it.
+      storage.repair(
+        holder,
+        clock.now(),
+        read,
+        add,
+        report.remove.map((entry) => `${heightOf(entry.blockHash)}:${entry.logIndex}`),
+      );
+    } catch (error) {
+      if (!(error instanceof CasError)) throw error;
+      log('cas', { holder, during: 'audit' });
+      return;
+    }
     log('audit-repair', { holder, cause, from: range.from, to, added: add.length, removed: report.remove.length });
   };
 
