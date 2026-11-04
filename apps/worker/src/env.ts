@@ -1,0 +1,25 @@
+import { parseEnv } from '@invictus/config';
+import { JOBS } from '@invictus/contracts/internal';
+import { z } from 'zod';
+
+/** A role is a job kind; the kind's loop, if it has one, runs in the process that holds the role. */
+export type WorkerRole = keyof typeof JOBS;
+const roleNames = Object.keys(JOBS) as [WorkerRole, ...WorkerRole[]];
+
+const roles = z
+  .string()
+  .max(1024)
+  .transform((text) => text.split(',').map((part) => part.trim()))
+  .pipe(z.array(z.enum(roleNames)).min(1))
+  .transform((list) => [...new Set(list)]);
+
+/** This app's variables, composed with the fragments of the packages it uses. This file alone reads the environment. */
+const workerEnv = {
+  /** Comma-separated job kinds this process runs. */
+  WORKER_ROLES: roles,
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  QUEUE_REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+};
+
+export const loadEnv = (source: Readonly<Record<string, string | undefined>> = process.env) =>
+  parseEnv(source, workerEnv);
