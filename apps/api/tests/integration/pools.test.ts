@@ -3,7 +3,7 @@ import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, onTestFinished, vi } from 'vitest';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
@@ -159,6 +159,9 @@ describe('listPools', () => {
 
   it('serves a kept page with no query, and a 304 for its ETag', async () => {
     const url = '/v1/pools?sort=volume&limit=25';
+    // The page is versioned by a TTL epoch: a frozen clock keeps every request inside one epoch.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => void vi.useRealTimers());
     const cold = performance.now();
     const first = await app.inject(url);
     const coldMs = performance.now() - cold;
