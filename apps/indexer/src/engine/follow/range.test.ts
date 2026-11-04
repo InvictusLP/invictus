@@ -124,7 +124,7 @@ describe('range follower', () => {
     expect(f.calls).toHaveLength(1);
   });
 
-  it('moves the checkpoint without a call when no bloom holds a topic', async () => {
+  it('moves the checkpoint without a call when no bloom holds a topic (C6)', async () => {
     const f = fake();
     const batch = await follower(f).next(0);
     expect(batch).toMatchObject({ range: { from: 1, to: 20 }, logs: [] });
@@ -158,7 +158,7 @@ describe('range follower', () => {
     await expect(follower(f).next(0)).rejects.toMatchObject({ kind: 'request' });
   });
 
-  it('finds the logs a provider cut off at its own head', async () => {
+  it('finds the logs a provider cut off at its own head (C5)', async () => {
     const f = fake({
       logsAt: new Map([
         [5, 1],

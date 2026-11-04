@@ -30,7 +30,7 @@ function ringWith(...headers: Array<[number, string]>) {
   return ring;
 }
 
-describe('validateLogs', () => {
+describe('validateLogs (C4: an answer past the head or from another fork)', () => {
   it('accepts logs in range', () => {
     expect(() => validateLogs([log(12)], query, ringWith([12, h('1')], [20, h('9')]))).not.toThrow();
   });
