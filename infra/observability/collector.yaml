@@ -28,7 +28,7 @@ processors:
   redaction:
     allow_all_keys: true
     blocked_key_patterns:
-      - '(?i)^(.*[._-])?(authorization|cookie|set-cookie|x-api-key|x-telegram-user|idempotency-key|password|secret|token|private[._-]?key|signature|signed[._-]?transaction)$'
+      - '(?i)^(.*[._-])?(authorization|cookie|set-cookie|x-api-key|api[._-]?key|x-telegram-user|idempotency-key|password|secret|token|private[._-]?key|signature|signed[._-]?transaction)$'
     blocked_values:
       - '(?i)bearer\s+[a-z0-9._~+/=-]+'
       - '[\w.+-]+@[\w-]+\.[\w.-]+'

@@ -2,6 +2,9 @@
 # fires on a burn rate or a level held for minutes, never on a single error. Thresholds marked provisional have no
 # decided value yet: change them here, with the runbook, when the figure is measured. These are static rules of the
 # monitoring stack, not process settings: no process reads them, so they live beside the runbooks they cite.
+# Import this file into a workspace only once the API exports `http_server_request_duration_seconds`, or the
+# absent() clause pages. The selectors have no service matcher yet: add the API's service label to each when the
+# workspace shows the label the Collector emits for `service.name`, so another HTTP service cannot change the ratios.
 groups:
   - name: invictus-baseline
     rules:
