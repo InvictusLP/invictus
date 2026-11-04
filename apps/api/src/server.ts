@@ -1,4 +1,5 @@
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
+import { createResponseCache } from './cache/store.ts';
 import { bind } from './http/bind.ts';
 import { registerContext, requestId } from './http/context.ts';
 import { registerCsrf } from './http/csrf.ts';
@@ -60,6 +61,7 @@ export async function buildServer({
     operations,
   });
   registerRequire(app, operations);
-  for (const { operation, bound } of routes) bind(app, operation, bound, { services, log });
+  const cache = createResponseCache(() => settings()['api.cache']);
+  for (const { operation, bound } of routes) bind(app, operation, bound, { services, log }, cache);
   return app;
 }

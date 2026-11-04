@@ -38,10 +38,19 @@ const gateSettingsSchema = z
   })
   .strict();
 
+/** The `system.settings` value `api.cache`: the in-process response cache. */
+const cacheSettingsSchema = z
+  .object({
+    maxBytes: z.int().min(1_000_000),
+    compressMinBytes: z.int().min(0),
+  })
+  .strict();
+
 export const settingsSchemas = {
   'api.runtime': runtimeSettingsSchema,
   'api.shed': shedSettingsSchema,
   'api.gate': gateSettingsSchema,
+  'api.cache': cacheSettingsSchema,
 } as const;
 
 export type ApiSettings = { [K in keyof typeof settingsSchemas]: z.infer<(typeof settingsSchemas)[K]> };
@@ -50,6 +59,7 @@ export type ApiSettings = { [K in keyof typeof settingsSchemas]: z.infer<(typeof
 export const defaultSettings = {
   'api.runtime': { drainTimeoutMs: 25_000 },
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
+  'api.cache': { maxBytes: 64_000_000, compressMinBytes: 1024 },
   'api.gate': {
     public: { perMinute: 120, burst: 30 },
     private: { perMinute: 300, burst: 60 },

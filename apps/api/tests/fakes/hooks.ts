@@ -1,5 +1,7 @@
 import { type ContractOperation, operations } from '@invictus/contracts';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { createResponseCache } from '../../src/cache/store.ts';
 import { bind, type Erased } from '../../src/http/bind.ts';
 import { registerContext, requestId } from '../../src/http/context.ts';
 import { registerProblems } from '../../src/http/problem.ts';
@@ -20,7 +22,24 @@ export function bareServer(): FastifyInstance {
   return app;
 }
 
-/** Serves `id` with `run` as its handler. */
-export function serve(app: FastifyInstance, id: string, run: Erased['run']): void {
-  bind(app, operationOf(id), { run }, { services: fakeServices(), log: silentLog });
+/**
+ * Serves `id` with `run` as its handler. The tests of the hooks do not care what is answered, so the answer is left
+ * unchecked unless `strict` asks for the registry schema.
+ */
+export function serve(
+  app: FastifyInstance,
+  id: string,
+  run: Erased['run'],
+  { cache, strict = false }: { cache?: Erased['cache']; strict?: boolean } = {},
+): void {
+  const store = createResponseCache(() => ({ maxBytes: 1_000_000, compressMinBytes: 64 }));
+  const registered = operationOf(id);
+  const operation: ContractOperation =
+    strict || registered.response.status === 101
+      ? registered
+      : ({
+          ...registered,
+          response: { ...registered.response, schema: registered.response.schema && z.unknown() },
+        } as ContractOperation);
+  bind(app, operation, { run, ...(cache && { cache }) }, { services: fakeServices(), log: silentLog }, store);
 }
