@@ -36,7 +36,11 @@ const receipt = z.object({ blockHash: z.string().regex(/^0x[0-9a-f]{64}$/i) }).n
 
 const argument = (name: string): string | undefined => {
   const at = process.argv.indexOf(`--${name}`);
-  return at === -1 ? undefined : process.argv[at + 1];
+  if (at === -1) return undefined;
+  const value = process.argv[at + 1];
+  // An option given without its value is a mistake, not the same as leaving it out.
+  if (value === undefined || value.startsWith('--')) throw new Error(`--${name} needs a value`);
+  return value;
 };
 const block = (name: string): number => {
   const value = Number(argument(name));
@@ -49,6 +53,7 @@ async function main(): Promise<number> {
   if (env.DATABASE_URL === undefined) throw new Error('DATABASE_URL is not set');
   const chain = createChainId(argument('chain') ?? '');
   const [from, to] = [block('from'), block('to')];
+  if (from > to) throw new Error(`--from ${from} is after --to ${to}`);
   const span = argument('span') === undefined ? 200 : block('span');
   const spec = evmChains.find((candidate) => candidate.id === chain);
   if (spec === undefined) throw new Error(`${chain} is not an EVM chain this repository reads`);
