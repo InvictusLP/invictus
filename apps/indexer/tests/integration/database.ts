@@ -20,10 +20,13 @@ export async function createTestDatabase(url: string, poolRefs: readonly Buffer[
   await admin.query(`CREATE DATABASE ${name}`);
   await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${name} TO migrator`);
   const pools: pg.Pool[] = [];
+  // `pool.end()` returns before the sockets have closed, so the drop waits for every client to say it has.
+  const closing: Promise<void>[] = [];
   const connect = (role?: string) => {
     const target = new URL(url);
     target.pathname = `/${name}`;
     const pool = new pg.Pool({ connectionString: target.href, max: 2 });
+    pool.on('connect', (client) => closing.push(new Promise((resolve) => client.once('end', () => resolve()))));
     if (role) pool.on('connect', (c) => void c.query(`SET ROLE ${role}`));
     pools.push(pool);
     return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
@@ -57,7 +60,8 @@ export async function createTestDatabase(url: string, poolRefs: readonly Buffer[
     owner,
     indexer: connect('indexer'),
     close: async () => {
-      await Promise.all(pools.map((pool) => pool.end()));
+      await Promise.all(pools.filter((pool) => !pool.ended).map((pool) => pool.end()));
+      await Promise.all(closing);
       try {
         await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
       } finally {
