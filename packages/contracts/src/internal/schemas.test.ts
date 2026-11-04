@@ -60,7 +60,7 @@ const samples: [string, z.ZodType, unknown][] = [
   ['watermark', watermark, { block: 1, blockTimeMs: 2, flushedAtMs: 3 }],
   ['usage', providerUsage, { provider: 'mobula', day: '2026-10-30', spent: 5 }],
   ['budget', providerBudget, { provider: 'mobula', monthCap: 10_000, dailyShare: 300 }],
-  ['pool topic', poolTopicPayload, { writer: 'event', rev: 1, fields: { tick: '5' } }],
+  ['pool topic', poolTopicPayload, { writer: 'event', rev: '1', fields: { tick: '5' } }],
   ['token price topic', tokenPriceTopicPayload, { rev: 1, price: { status: 'exact', value: '1.5', observedAt: 1 } }],
   ['observation', observation(watermark), { unavailable: 'no answer' }],
 ];
