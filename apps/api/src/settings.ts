@@ -74,6 +74,8 @@ const marketSettingsSchema = z
   .object({
     /** A card or window figure older than this many seconds is `stale`. */
     staleAfterSeconds: z.int().min(1).max(86_400),
+    /** How many days `getPoolAnalytics` lists. */
+    analyticsDays: z.int().min(1).max(90),
   })
   .strict();
 
@@ -95,7 +97,7 @@ export const defaultSettings = {
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
   'api.network': { staleAfterSeconds: 120 },
-  'api.market': { staleAfterSeconds: 900 },
+  'api.market': { staleAfterSeconds: 900, analyticsDays: 30 },
   'api.cache': { maxBytes: 64_000_000, compressMinBytes: 1024 },
   'api.gate': {
     public: { perMinute: 120, burst: 30 },
