@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { dueFailKey, dueKey, poolKey, topicChannel, watermarkKey } from '@invictus/contracts/internal';
+import { dueFailKey, dueKey, poolKey, tokenPriceKey, topicChannel, watermarkKey } from '@invictus/contracts/internal';
 import fc from 'fast-check';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -12,6 +12,7 @@ import {
   markDue,
   padRevision,
   publishPoolDelta,
+  publishTokenPrice,
   publishWatermark,
   takeDue,
   trim,
@@ -355,5 +356,30 @@ describe('watermark', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(messages.map((message) => JSON.parse(message))).toEqual([at(10, 5), at(10, 7)]);
+  });
+});
+
+describe('token price', () => {
+  it('pushes a changed price under a newer revision and nothing for an older revision or an unchanged price', async () => {
+    const token = unique();
+    const messages: string[] = [];
+    await subscriber.subscribe(topicChannel(env, `token/${token}`));
+    subscriber.on('message', (channel, message) => {
+      if (channel.endsWith(`token/${token}`)) messages.push(message);
+    });
+    const at = (value: string) => ({ status: 'exact' as const, value, observedAt: 5 });
+
+    expect(await publishTokenPrice(port(), env, token, 10, at('2'))).toBe(true);
+    expect(await publishTokenPrice(port(), env, token, 10, at('3'))).toBe(false);
+    expect(await publishTokenPrice(port(), env, token, 9, at('3'))).toBe(false);
+    expect(await publishTokenPrice(port(), env, token, 11, at('2'))).toBe(false);
+    expect(await redis.hget(tokenPriceKey(env, token), 'rev')).toBe('11');
+    expect(await publishTokenPrice(port(), env, token, 11, at('3'))).toBe(false);
+    expect(await publishTokenPrice(port(), env, token, 12, at('3'))).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(messages.map((message) => JSON.parse(message))).toEqual([
+      { rev: 10, price: at('2') },
+      { rev: 12, price: at('3') },
+    ]);
   });
 });
