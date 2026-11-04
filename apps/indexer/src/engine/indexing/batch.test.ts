@@ -37,6 +37,7 @@ const poolCreated = (block: number, logIndex: number, pool: string): RawLog => (
   blockNumber: `0x${block.toString(16)}`,
   blockHash: hash(block),
   transactionHash: hash(900 + logIndex),
+  transactionIndex: '0x0',
   logIndex: `0x${logIndex.toString(16)}`,
 });
 const swap = (emitter: string, block: number, logIndex: number, amount0 = 5n): RawLog => ({
@@ -46,6 +47,7 @@ const swap = (emitter: string, block: number, logIndex: number, amount0 = 5n): R
   blockNumber: `0x${block.toString(16)}`,
   blockHash: hash(block),
   transactionHash: hash(900 + logIndex),
+  transactionIndex: '0x0',
   logIndex: `0x${logIndex.toString(16)}`,
 });
 

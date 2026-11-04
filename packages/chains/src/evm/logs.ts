@@ -25,6 +25,7 @@ export type RawLog = {
   readonly blockNumber: string;
   readonly blockHash: string;
   readonly transactionHash: string;
+  readonly transactionIndex: string;
   readonly logIndex: string;
   readonly removed?: boolean;
 };
@@ -59,6 +60,7 @@ export function validateLogs(logs: unknown, query: LogsQuery, ring: HeaderRing):
     if (typeof log.blockHash !== 'string' || typeof log.transactionHash !== 'string') throw invalid('bad hash');
     if (!HASH.test(log.blockHash) || !HASH.test(log.transactionHash)) throw invalid('bad hash');
     parseQuantity(log.logIndex, 'log index');
+    parseQuantity(log.transactionIndex, 'transaction index');
     if (log.removed === true) throw invalid('removed log');
     const block = parseQuantity(log.blockNumber, 'log block');
     if (block < query.fromBlock || block > query.toBlock) throw invalid('outside the requested range');

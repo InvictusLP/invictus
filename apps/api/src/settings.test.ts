@@ -41,6 +41,8 @@ describe('api settings', () => {
       read: async () => [
         { key: 'api.runtime', value: defaultSettings['api.runtime'] },
         { key: 'api.shed', value: defaultSettings['api.shed'] },
+        { key: 'api.cache', value: defaultSettings['api.cache'] },
+        { key: 'api.log', value: defaultSettings['api.log'] },
         { key: 'api.gate', value },
       ],
       onInvalid,
