@@ -24,10 +24,13 @@ describe('createAuditQueue', () => {
     expect(queue.take({ auditorHead: 33, lag: 3, span: 15 })).toEqual(range(25, 30));
   });
 
-  it('takes a first range wider than the span whole', () => {
+  it('hands a first range wider than the span out a span at a time', () => {
     const queue = createAuditQueue(10);
-    queue.push(range(1, 5000));
-    expect(queue.take(due)).toEqual(range(1, 5000));
+    queue.push(range(1, 2500));
+    expect(queue.take(due)).toEqual(range(1, 1000));
+    expect(queue.take(due)).toEqual(range(1001, 2000));
+    expect(queue.take(due)).toEqual(range(2001, 2500));
+    expect(queue.take(due)).toBeNull();
   });
 
   it('moves the oldest to the re-check when full, counts it and returns it', () => {

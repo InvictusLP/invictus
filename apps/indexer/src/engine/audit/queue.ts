@@ -9,7 +9,8 @@ export type AuditQueue = Readonly<{
   push(range: AuditRange): AuditRange | undefined;
   /**
    * The longest prefix of contiguous ranges of one read mode, at most `span` blocks, that the auditor's head is
-   * `lag` blocks past; null when the first range is not due. The first range is always taken whole, even past `span`.
+   * `lag` blocks past; null when the first range is not due. A first range wider than `span` is handed out `span` blocks
+   * at a time.
    */
   take(input: { auditorHead: number; lag: number; span: number }): AuditRange | null;
   /** The oldest range waiting in the re-check, at most `span` blocks of it, removed. */
@@ -54,6 +55,11 @@ export function createAuditQueue(capacity: number): AuditQueue {
     take({ auditorHead, lag, span }) {
       const first = waiting[0];
       if (first === undefined || first.to > auditorHead - lag) return null;
+      // A range wider than the span is handed out a span at a time, so no audit reads more than the span.
+      if (first.to - first.from + 1 > span) {
+        waiting[0] = { ...first, from: first.from + span };
+        return { ...first, to: first.from + span - 1 };
+      }
       let taken = first;
       let count = 1;
       for (let next = waiting[count]; next !== undefined; next = waiting[count]) {
