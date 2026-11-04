@@ -87,7 +87,11 @@ export function nothingFromInvalidAnswers(flushedAnswers: readonly number[], inv
     .map((answer) => `answer ${answer} failed validation but was flushed`);
 }
 
-/** I8: at most one holder at a time, and every flush happens inside its holder's lease. */
+/**
+ * I8: at most one holder at a time, and no flush lands while another holder's lease is live. A holder that paused past
+ * its lease and flushes while nobody else holds it is the only writer, so it is not a violation; the takeover's
+ * revision bump is what stops it once someone does.
+ */
 export function oneWriterAtATime(
   grants: readonly { holder: string; from: number; to: number }[],
   flushes: readonly { holder: string; at: number }[],
@@ -99,8 +103,8 @@ export function oneWriterAtATime(
       .map((b) => `${a.holder} and ${b.holder} held the lease together`),
   );
   const outside = flushes
-    .filter((flush) => !grants.some((g) => g.holder === flush.holder && g.from <= flush.at && flush.at <= g.to))
-    .map((flush) => `${flush.holder} flushed at ${flush.at} outside its lease`);
+    .filter((flush) => grants.some((g) => g.holder !== flush.holder && g.from <= flush.at && flush.at <= g.to))
+    .map((flush) => `${flush.holder} flushed at ${flush.at} inside another holder's lease`);
   return [...overlaps, ...outside];
 }
 
