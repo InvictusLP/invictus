@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { chainReads } from './reads.ts';
 
 const hash = `0x${'1'.repeat(64)}`;
-const header = (number: string) => ({ number, hash, logsBloom: `0x${'0'.repeat(512)}`, timestamp: '0x5' });
+const header = (number: string) => ({
+  number,
+  hash,
+  parentHash: hash,
+  logsBloom: `0x${'0'.repeat(512)}`,
+  timestamp: '0x5',
+});
 
 function scripted(answer: (request: CallRequest) => unknown) {
   const requests: CallRequest[] = [];

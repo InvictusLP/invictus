@@ -7,12 +7,25 @@ const HASH = /^0x[0-9a-f]{64}$/i;
 const BLOOM = /^0x[0-9a-f]{512}$/i;
 
 function parseHeader(answer: unknown): Header {
-  const h = answer as { number?: unknown; hash?: unknown; logsBloom?: unknown; timestamp?: unknown } | null;
-  if (!h || typeof h.hash !== 'string' || typeof h.logsBloom !== 'string')
+  const h = answer as {
+    number?: unknown;
+    hash?: unknown;
+    parentHash?: unknown;
+    logsBloom?: unknown;
+    timestamp?: unknown;
+  } | null;
+  if (!h || typeof h.hash !== 'string' || typeof h.parentHash !== 'string' || typeof h.logsBloom !== 'string')
     throw new ChainError('invalid', 'header: missing fields');
   const number = parseQuantity(h.number, 'header number');
-  if (!HASH.test(h.hash) || !BLOOM.test(h.logsBloom)) throw new ChainError('invalid', 'header: malformed');
-  return { number, hash: h.hash, logsBloom: h.logsBloom, timestamp: parseQuantity(h.timestamp, 'header timestamp') };
+  if (!HASH.test(h.hash) || !HASH.test(h.parentHash) || !BLOOM.test(h.logsBloom))
+    throw new ChainError('invalid', 'header: malformed');
+  return {
+    number,
+    hash: h.hash,
+    parentHash: h.parentHash,
+    logsBloom: h.logsBloom,
+    timestamp: parseQuantity(h.timestamp, 'header timestamp'),
+  };
 }
 
 async function readBlock(
