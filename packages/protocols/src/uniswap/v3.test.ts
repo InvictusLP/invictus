@@ -1,5 +1,6 @@
 import { decodeFunctionData, encodeAbiParameters, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
+import { MAX_SQRT_PRICE, MIN_SQRT_PRICE } from '../families/tick/sqrt-price.ts';
 import { v3ReadPlan } from './v3.ts';
 
 const pool = `0x${'11'.repeat(20)}` as Hex;
@@ -7,7 +8,7 @@ const token0 = `0x${'22'.repeat(20)}` as Hex;
 const token1 = `0x${'33'.repeat(20)}` as Hex;
 const target = { pool, token0, token1 };
 const word = (value: bigint) => encodeAbiParameters([{ type: 'uint256' }], [value]);
-const slot0 = (tick: number, sqrtPrice = 1n): Hex =>
+const slot0 = (tick: number, sqrtPrice = MIN_SQRT_PRICE): Hex =>
   encodeAbiParameters(
     [
       { type: 'uint160' },
@@ -77,10 +78,20 @@ describe('v3ReadPlan', () => {
     }
   });
 
+  it('accepts both sqrt price bounds and rejects prices outside them', () => {
+    const plan = v3ReadPlan('active-liquidity', target);
+    for (const price of [MIN_SQRT_PRICE, MAX_SQRT_PRICE - 1n]) {
+      expect(plan?.decode([slot0(0, price), word(1n)]).sqrt_price).toBe(price.toString());
+    }
+    for (const price of [0n, MIN_SQRT_PRICE - 1n, MAX_SQRT_PRICE]) {
+      expect(() => plan?.decode([slot0(0, price), word(1n)])).toThrow();
+    }
+  });
+
   it('rejects noncanonical slot0 words and trailing data', () => {
     const plan = v3ReadPlan('active-liquidity', target);
-    const valid = slot0(0, (1n << 160n) - 1n);
-    expect(plan?.decode([valid, word(1n)]).sqrt_price).toBe(((1n << 160n) - 1n).toString());
+    const valid = slot0(0, MAX_SQRT_PRICE - 1n);
+    expect(plan?.decode([valid, word(1n)]).sqrt_price).toBe((MAX_SQRT_PRICE - 1n).toString());
     for (const invalid of [
       replaceWord(valid, 0, word(1n << 160n)),
       replaceWord(valid, 1, word(1n << 24n)),

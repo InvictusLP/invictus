@@ -1,7 +1,7 @@
 import { type Abi, decodeFunctionResult, encodeFunctionData, encodeFunctionResult, type Hex, parseAbi } from 'viem';
 import { z } from 'zod';
 import { createEvmDecoder } from '../decode/evm.ts';
-import { MAX_TICK, MIN_TICK } from '../families/tick/sqrt-price.ts';
+import { MAX_SQRT_PRICE, MAX_TICK, MIN_SQRT_PRICE, MIN_TICK } from '../families/tick/sqrt-price.ts';
 import factory from './abi/v3-factory.json' with { type: 'json' };
 import pool from './abi/v3-pool.json' with { type: 'json' };
 
@@ -15,6 +15,10 @@ export const v3 = {
 const erc20 = parseAbi(['function balanceOf(address) view returns (uint256)']);
 const poolAbi = v3.abi.pool;
 const tickSchema = z.int().min(MIN_TICK).max(MAX_TICK);
+const sqrtPriceSchema = z
+  .bigint()
+  .min(MIN_SQRT_PRICE)
+  .max(MAX_SQRT_PRICE - 1n);
 
 /** The pool and its two tokens, as the registry holds them. */
 export type V3Pool = { readonly pool: Hex; readonly token0: Hex; readonly token1: Hex };
@@ -53,7 +57,7 @@ export function v3ReadPlan(group: string, { pool, token0, token1 }: V3Pool): Rea
         decode: ([slot0, liquidity]) => {
           const [sqrtPrice, tick] = decodeResult(poolAbi, 'slot0', slot0 as Hex) as readonly [bigint, number];
           return {
-            sqrt_price: sqrtPrice.toString(),
+            sqrt_price: sqrtPriceSchema.parse(sqrtPrice).toString(),
             tick: tickSchema.parse(tick).toString(),
             liquidity: uint(poolAbi, 'liquidity', liquidity as Hex).toString(),
           };
