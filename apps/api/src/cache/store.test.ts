@@ -70,4 +70,14 @@ describe('response cache', () => {
     await expect(cache.body('k', undefined, build)).rejects.toThrow('boom');
     await expect(cache.body('k', undefined, build)).resolves.toBeDefined();
   });
+
+  it('applies a lowered bound on a hit', async () => {
+    let maxBytes = 1000;
+    const cache = createResponseCache(() => ({ ...limits, maxBytes }));
+    await cache.body('a', undefined, async () => Buffer.alloc(100));
+    await cache.body('b', undefined, async () => Buffer.alloc(100));
+    maxBytes = 150;
+    await cache.body('b', undefined, async () => Buffer.alloc(100));
+    expect(cache.size()).toBe(100);
+  });
 });

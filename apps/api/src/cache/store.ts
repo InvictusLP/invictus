@@ -62,6 +62,7 @@ export function createResponseCache(limits: () => CacheLimits): ResponseCache {
     if (hit) {
       entries.delete(etag);
       entries.set(etag, hit);
+      evict();
       return Promise.resolve(hit);
     }
     let flight = flights.get(etag);
