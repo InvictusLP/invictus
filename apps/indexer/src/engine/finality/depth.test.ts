@@ -9,7 +9,8 @@ describe('depth finality', () => {
     const finality = make(async () => 0);
     expect(finality.finalAt(10_000)).toBe(6000);
     expect(finality.finalAt(4000)).toBe(0);
-    expect(finality.finalAt(10)).toBe(0);
+    expect(finality.finalAt(3999)).toBeNull();
+    expect(finality.finalAt(10)).toBeNull();
   });
 
   it('keeps its own height when the provider safe tag goes back 5,906 blocks', async () => {
@@ -46,6 +47,25 @@ describe('depth finality', () => {
     release(7);
     expect(await first).toMatchObject({ safe: 7, movedBack: false });
     expect(await second).toBeNull();
+    expect(reads).toBe(1);
+  });
+
+  it('propagates a shared read failure to both callers', async () => {
+    let reads = 0;
+    let rejectRead: (error: Error) => void = () => {};
+    const finality = make(
+      () =>
+        new Promise<number>((_resolve, reject) => {
+          reads++;
+          rejectRead = reject;
+        }),
+    );
+    const first = finality.recheck(100, 0);
+    const second = finality.recheck(101, 1);
+    const error = new Error('down');
+    const checks = Promise.all([expect(first).rejects.toBe(error), expect(second).rejects.toBe(error)]);
+    rejectRead(error);
+    await checks;
     expect(reads).toBe(1);
   });
 
