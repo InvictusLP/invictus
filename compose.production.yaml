@@ -49,6 +49,12 @@ services:
     secrets: [{ source: cache, target: redis }]
     mem_limit: 2g
 
+  collector:
+    <<: *production
+    environment:
+      GRAFANA_OTLP_ENDPOINT: ${GRAFANA_OTLP_ENDPOINT:?set the Grafana OTLP endpoint in .env}
+    mem_limit: 512m
+
 networks:
   data:
     internal: true
@@ -60,3 +66,5 @@ secrets:
     file: .secrets/queue
   cache:
     file: .secrets/cache
+  grafana_otlp:
+    file: .secrets/grafana_otlp

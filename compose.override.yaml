@@ -11,3 +11,12 @@ services:
     ports: ["127.0.0.1:6389:6379"]
   cache:
     ports: ["127.0.0.1:6390:6379"]
+  collector:
+    # No Grafana locally: the endpoint is unreachable on purpose, so telemetry queues on disk instead of leaving.
+    environment:
+      GRAFANA_OTLP_ENDPOINT: http://127.0.0.1:9
+    ports: ["127.0.0.1:4317:4317"]
+
+secrets:
+  grafana_otlp:
+    file: infra/observability/grafana.local
