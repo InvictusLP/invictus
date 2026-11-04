@@ -50,6 +50,25 @@ describe('depth finality', () => {
     expect(reads).toBe(1);
   });
 
+  it('propagates a shared read failure to both callers', async () => {
+    let reads = 0;
+    let rejectRead: (error: Error) => void = () => {};
+    const finality = make(
+      () =>
+        new Promise<number>((_resolve, reject) => {
+          reads++;
+          rejectRead = reject;
+        }),
+    );
+    const first = finality.recheck(100, 0);
+    const second = finality.recheck(101, 1);
+    const error = new Error('down');
+    const checks = Promise.all([expect(first).rejects.toBe(error), expect(second).rejects.toBe(error)]);
+    rejectRead(error);
+    await checks;
+    expect(reads).toBe(1);
+  });
+
   it('asks again after a failed read', async () => {
     let fail = true;
     const finality = make(async () => {

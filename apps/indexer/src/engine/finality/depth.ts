@@ -41,8 +41,8 @@ export function createDepthFinality(options: {
     async recheck(head, now) {
       if (lastLook !== undefined && now - lastLook < recheckMs) return null;
       if (inflight !== undefined) {
-        // Another call is already reading; it reports, this one has nothing new to say.
-        await inflight.catch(() => undefined);
+        // Another call is already reading; it reports the observation, but both callers see a failure.
+        await inflight;
         return null;
       }
       inflight = readSafe();
