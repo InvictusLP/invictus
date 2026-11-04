@@ -1,0 +1,16 @@
+# The build context is the repository root; only what an image can need goes in. `turbo prune` then picks each app's
+# files and the packages it imports.
+**/node_modules
+**/.next
+**/out
+**/.turbo
+**/coverage
+.git
+.github
+.secrets
+.env*
+!apps/web/.env.example
+.remember
+.serena
+.greptile
+.codegraph
