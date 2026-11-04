@@ -1,5 +1,19 @@
 // The public API of the package and nothing more.
 
+export { type WaitBounds, waitBound } from './activity/bounds.ts';
+export { GROUP_MODES, POOL_FAMILIES, type PoolFamily } from './activity/groups.ts';
+export {
+  type Activity,
+  type ActivityClass,
+  type ActivityRules,
+  classOf,
+  isTrending,
+  movedBy,
+  onImpact,
+  onSwap,
+  quiet,
+  rates,
+} from './activity/rate.ts';
 export { bucketStart } from './candles/buckets.ts';
 export { addRange, covers, gapKind, type Range, subtractRanges } from './candles/coverage.ts';
 export { DERIVED_FROM, type DerivedInterval, deriveCandles, type TimedCandle } from './candles/derive.ts';
@@ -16,6 +30,11 @@ export {
 export { acceptProviderBars, type ProviderBar, type Rejection } from './candles/provider-bars.ts';
 export { secondCandles } from './candles/seconds.ts';
 export { type UsdPrices, usdPrices } from './candles/usd-sides.ts';
+export { heartbeat, holds, trim } from './live/attention.ts';
+export { type Due, doneDue, markDue, takeDue } from './live/due.ts';
+export type { LivePort, LuaScript } from './live/port.ts';
+export { publishPoolDelta } from './live/publish.ts';
+export { padRevision } from './live/revision.ts';
 export {
   ANCHOR_TIERS,
   type AnchorTier,
@@ -48,3 +67,7 @@ export { searchText } from './text/search.ts';
 export { type Input as UsdFigureInput, usdFigure } from './value/figure.ts';
 export { type Coverage, type Swap, type SwapValue, valueSwaps } from './value/swap.ts';
 export { amountUsd } from './value/usd.ts';
+export { Rollup, type Sums, type WindowSums } from './windows/rollup.ts';
+export { DistinctTraders, type TraderCounts } from './windows/traders.ts';
+export { TimingWheel } from './windows/wheel.ts';
+export { alignDown, WINDOW_IDS, WINDOWS, type WindowId } from './windows/windows.ts';
