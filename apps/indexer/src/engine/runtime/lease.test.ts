@@ -104,8 +104,17 @@ describe('withLease', () => {
     const h = harness(lease);
     await h.clock.advance(leaseRenewMs * 3 + 1);
     await h.done;
-    // Confirmed at 5 s, failed at 10 s (5 s ago confirmed), failed at 15 s (10 s ago): stop.
-    expect([h.outcome(), calls.renew]).toEqual(['lost', 3]);
+    // Confirmed at 5 s; failed at 10 s, 12.5 s (half the interval later) and 15 s, 10 s after the confirmation: stop.
+    expect([h.outcome(), calls.renew]).toEqual(['lost', 4]);
+  });
+
+  it('stops at once, as released, when told to while a renewal hangs', async () => {
+    const { lease, calls } = port({ renew: () => new Promise<boolean>(() => {}) });
+    const h = harness(lease);
+    await h.clock.advance(leaseRenewMs + 1);
+    h.stopping.abort();
+    await h.done;
+    expect([h.outcome(), calls.release]).toEqual(['released', 1]);
   });
 
   it('returns released without running when stopped while on standby', async () => {
