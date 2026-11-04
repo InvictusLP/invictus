@@ -1,14 +1,17 @@
 import { createHeaderRing, type Header } from '@invictus/chains';
 import { createChainId } from '@invictus/core';
 import { getCheckpoint, moveCheckpoint, startCheckpoint } from '@invictus/db';
+import { uniswap } from '@invictus/protocols';
 import { uniswapLogs } from '@invictus/protocols/tests';
 import { sql } from 'kysely';
+import { encodeAbiParameters, encodeEventTopics } from 'viem';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import config from '../../config.ts';
 import { defaultAuditSettings } from '../../src/engine/audit/settings.ts';
 import { defineChain, finality, follow, identity, time } from '../../src/engine/define.ts';
 import { defaultFollowSettings } from '../../src/engine/follow/settings.ts';
 import { seedSnapshot } from '../../src/engine/indexing/batch.ts';
+import type { IndexedEvent } from '../../src/engine/indexing/decode.ts';
 import { buildRegistry } from '../../src/engine/registry.ts';
 import { createRunner, type RunnerEvent } from '../../src/engine/runner.ts';
 import { wallClock } from '../../src/engine/runtime/clock.ts';
@@ -17,6 +20,7 @@ import { defaultRuntimeSettings } from '../../src/engine/runtime/settings.ts';
 import { createRejected } from '../../src/engine/sources/rejected.ts';
 import { createSnapshot } from '../../src/engine/sources/snapshot.ts';
 import { createSources } from '../../src/engine/sources/verify.ts';
+import { loadDeployments, registerCreated } from '../../src/engine/store/register.ts';
 import { CHAIN_NO, createTestDatabase, type TestDatabase } from './database.ts';
 
 const CHAIN = createChainId('eip155:4663');
@@ -32,8 +36,23 @@ const pad = (n: number, length: number) => n.toString(16).padStart(length, '0');
 /** The hash of block `n` on fork `fork`: blocks of one fork link to each other, forks differ from the block they split. */
 const hashOf = (n: number, fork: number) => `0x${pad(fork, 2)}${pad(n, 62)}`;
 
-/** A canonical chain of blocks that each hold one swap, which a test can reorganise. */
-function fakeChain() {
+const FACTORY = uniswap.deployments.find((entry) => entry.variant === 'v3' && entry.chain === CHAIN)?.address ?? '';
+const TOKENS = [`0x${'11'.repeat(20)}`, `0x${'22'.repeat(20)}`] as const;
+/** The log the factory emits when it creates the pool the swaps are of, with the pool's tokens and a 0.3% fee. */
+const creationLog = {
+  topics: encodeEventTopics({
+    abi: uniswap.v3.abi.factory,
+    eventName: 'PoolCreated',
+    args: { token0: TOKENS[0], token1: TOKENS[1], fee: 3000 },
+  }) as string[],
+  data: encodeAbiParameters([{ type: 'int24' }, { type: 'address' }], [60, POOL as `0x${string}`]),
+};
+
+/**
+ * A canonical chain of blocks that each hold one swap, which a test can reorganise. With `creation`, the factory also
+ * creates the pool in that block of fork 0, before the block's swap.
+ */
+function fakeChain(creation?: { block: number }) {
   const forks = new Map<number, number>();
   let head = START;
   const forkOf = (n: number) => forks.get(n) ?? 0;
@@ -58,16 +77,25 @@ function fakeChain() {
       head += extra;
     },
     logsIn: (from: number, to: number) =>
-      Array.from({ length: Math.max(0, Math.min(to, head) - from + 1) }, (_, i) => from + i).map((n) => ({
-        address: template.log.address,
-        topics: template.log.topics,
-        data: template.log.data,
-        blockNumber: `0x${n.toString(16)}`,
-        blockHash: hashOf(n, forkOf(n)),
-        transactionHash: `0x${pad(forkOf(n), 2)}${pad(n, 62)}`.replace(/^0x(..)/, '0x$1'),
-        transactionIndex: '0x0',
-        logIndex: '0x0',
-      })),
+      Array.from({ length: Math.max(0, Math.min(to, head) - from + 1) }, (_, i) => from + i).flatMap((n) => {
+        // No swap of a pool before the block that creates it.
+        if (creation !== undefined && n < creation.block) return [];
+        const created = creation?.block === n && forkOf(n) === 0;
+        const common = {
+          blockNumber: `0x${n.toString(16)}`,
+          blockHash: hashOf(n, forkOf(n)),
+          transactionHash: `0x${pad(forkOf(n), 2)}${pad(n, 62)}`.replace(/^0x(..)/, '0x$1'),
+          transactionIndex: '0x0',
+        };
+        const swap = {
+          address: template.log.address,
+          topics: template.log.topics,
+          data: template.log.data,
+          ...common,
+          logIndex: created ? '0x1' : '0x0',
+        };
+        return created ? [{ address: FACTORY, ...creationLog, ...common, logIndex: '0x0' }, swap] : [swap];
+      }),
   };
 }
 
@@ -86,8 +114,11 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
   const databases: TestDatabase[] = [];
 
   /** A database of its own, with the pool and its tokens' decimals, and a checkpoint at the start block. */
-  async function fresh(): Promise<TestDatabase> {
-    const database = await createTestDatabase(inject('databaseUrl'), [Buffer.from(POOL.slice(2), 'hex')]);
+  async function fresh(registered = true): Promise<TestDatabase> {
+    const database = await createTestDatabase(
+      inject('databaseUrl'),
+      registered ? [Buffer.from(POOL.slice(2), 'hex')] : [],
+    );
     databases.push(database);
     await sql`UPDATE asset.tokens SET decimals = CASE token_id WHEN 1 THEN 18 ELSE 6 END`.execute(database.owner);
     await startCheckpoint(database.indexer, key);
@@ -104,11 +135,17 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
   });
 
   /** Starts a runner on `chain` and returns what it reported and a way to stop it. */
-  function start(database: TestDatabase, chain: ReturnType<typeof fakeChain>, holder: string, audited = false) {
+  function start(
+    database: TestDatabase,
+    chain: ReturnType<typeof fakeChain>,
+    holder: string,
+    audited = false,
+    known = true,
+  ) {
     const ring = createHeaderRing(64);
     const snapshot = createSnapshot();
     seedSnapshot(pairs, snapshot);
-    snapshot.add(POOL, { pair: 'uniswap/v3', source: 'Pool' });
+    if (known) snapshot.add(POOL, { pair: 'uniswap/v3', source: 'Pool' });
     const events: RunnerEvent[] = [];
     const stopping = new AbortController();
     const read = (n: number) => {
@@ -256,4 +293,67 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     expect(second.events.find((event) => event.type === 'audit')).toMatchObject({ repaired: 1, removed: 0 });
     await second.stop();
   }, 120_000);
+
+  describe('with the pool created on the chain', () => {
+    const CREATED = START + 3;
+    const created = async (database: TestDatabase) =>
+      (
+        await sql<{ tick_spacing: number; fee_ppb: string; created_block: string }>`
+          SELECT tick_spacing, fee_ppb::text AS fee_ppb, created_block::text AS created_block FROM market.pools`.execute(
+          database.owner,
+        )
+      ).rows;
+
+    it('registers the pool from its creation event and stores its swaps, once however often it is registered', async () => {
+      const database = await fresh(false);
+      const chain = fakeChain({ block: CREATED });
+      chain.mine(5);
+      const runner = start(database, chain, 'c', false, false);
+      await waitFor(atHead(database, chain), 'the head');
+      await runner.stop();
+
+      expect(await created(database)).toEqual([
+        expect.objectContaining({ tick_spacing: 60, fee_ppb: '3000000', created_block: String(CREATED) }),
+      ]);
+      expect(await stored(database)).toEqual(canonical(chain).filter(([block]) => (block as number) >= CREATED));
+      const state = await database.owner.selectFrom('market.pool_state').select('pool_id').execute();
+      expect(state).toHaveLength(1);
+
+      // The same creation again writes nothing: one pool, one pair, the same swaps.
+      const swaps = (await stored(database)).length;
+      const again = await registerCreated(
+        database.indexer,
+        CHAIN,
+        CHAIN_NO,
+        await loadDeployments(database.indexer, CHAIN_NO),
+        [
+          {
+            pool: POOL,
+            info: { token0: TOKENS[0], token1: TOKENS[1], feePpb: 3_000_000n, tickSpacing: 60 },
+            event: { emitter: FACTORY.toLowerCase(), pair: 'uniswap/v3', block: CREATED, timeMs: 0 } as IndexedEvent,
+          },
+        ],
+      );
+      expect(again).toEqual({ registered: 0, refused: [] });
+      expect(await created(database)).toHaveLength(1);
+      expect((await sql`SELECT 1 FROM market.pairs`.execute(database.owner)).rows).toHaveLength(1);
+      expect(await stored(database)).toHaveLength(swaps);
+    }, 120_000);
+
+    it('removes the pool and its rows when a reorg takes its creation', async () => {
+      const database = await fresh(false);
+      const chain = fakeChain({ block: CREATED });
+      chain.mine(5);
+      const runner = start(database, chain, 'd', false, false);
+      await waitFor(atHead(database, chain), 'the head');
+      expect(await created(database)).toHaveLength(1);
+
+      chain.reorg(chain.head() - CREATED + 1, 2);
+      await waitFor(atHead(database, chain), 'the head after the reorg');
+      await runner.stop();
+      expect(await created(database)).toEqual([]);
+      expect(await stored(database)).toEqual([]);
+      expect(await database.owner.selectFrom('market.pool_state').select('pool_id').execute()).toEqual([]);
+    }, 120_000);
+  });
 });

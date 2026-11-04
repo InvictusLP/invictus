@@ -38,8 +38,10 @@ describe('uniswap v4 fees', () => {
         event(
           'PoolManager:Initialize',
           {
-            currency0: '0x1',
-            currency1: '0x2',
+            id: `0x${'ab'.repeat(32)}`,
+            currency0: `0x${'11'.repeat(20)}`,
+            currency1: `0x${'22'.repeat(20)}`,
+            tickSpacing: 60,
             hooks: '0x0000000000000000000000000000000000000000',
             fee: configured,
             sqrtPriceX96: 1n,

@@ -1,0 +1,132 @@
+import { type Kysely, sql } from 'kysely';
+import type { DB } from '../../schema.ts';
+import { toRecords } from '../records.ts';
+
+// Write path: the indexer registers each pool from its creation event. The pool's tokens (identity only; the worker
+// fills the rest), its pair (oriented provisionally; the worker orients) and its hook are found or inserted first, then
+// the pool, all keyed so that registering the same pool again writes nothing.
+
+/** A pool as its creation event announced it; addresses and ids are raw bytes. */
+export type NewPool = Readonly<{
+  deploymentId: number;
+  variantId: number;
+  family: string;
+  poolModel: string;
+  ref: Buffer;
+  token0: Buffer;
+  token1: Buffer;
+  /** `null` is a fee set per swap. */
+  feePpb: string | null;
+  tickSpacing: number;
+  hook: Readonly<{ address: Buffer; permissions: number; returnsDelta: boolean }> | null;
+  block: string;
+  time: Date;
+}>;
+
+/**
+ * Registers `pools` of one chain in one transaction. A pool already registered is left as it is. Returns the number of
+ * new rows. Two tokens that resolve to the same pair member (a wrapper and its coin) are refused by the schema, so the
+ * caller leaves such a pool out.
+ */
+export const registerPools = async (
+  db: Kysely<DB>,
+  chainNo: number,
+  vm: string,
+  pools: readonly NewPool[],
+): Promise<number> => {
+  if (pools.length === 0) return 0;
+  return db.transaction().execute(async (trx) => {
+    const tokens = [...new Set(pools.flatMap((pool) => [pool.token0, pool.token1]).map((a) => a.toString('hex')))];
+    await sql`
+      INSERT INTO asset.tokens (chain_no, vm, standard, address)
+      SELECT ${chainNo}, ${vm}, 'erc20', decode(a, 'hex') FROM unnest(${tokens}::text[]) AS a
+      ON CONFLICT (chain_no, address) DO NOTHING`.execute(trx);
+    const found = await sql<{ address: string; token_id: string; member: string }>`
+      SELECT encode(address, 'hex') AS address, token_id::text AS token_id,
+        coalesce(equivalent_id, token_id)::text AS member
+      FROM asset.tokens WHERE chain_no = ${chainNo} AND encode(address, 'hex') = ANY(${tokens}::text[])`.execute(trx);
+    const byAddress = new Map(found.rows.map((row) => [row.address, row]));
+    const token = (address: Buffer) => byAddress.get(address.toString('hex')) as { token_id: string; member: string };
+
+    // The pair is the two members in id order; the later member quotes until the worker orients the pair.
+    const members = (pool: NewPool) =>
+      [token(pool.token0).member, token(pool.token1).member].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
+    const memberPairs = pools.map(members);
+    await sql`
+      INSERT INTO market.pairs (chain_no, token_a_id, token_b_id, quote_token_id, reason, confidence, registry_version)
+      SELECT ${chainNo}, a, b, b, 'address_order', 'low', 0
+      FROM jsonb_to_recordset(${toRecords(memberPairs.map(([a, b]) => ({ a, b })))}::jsonb)
+        AS m(a bigint, b bigint)
+      ON CONFLICT (chain_no, token_a_id, token_b_id) DO NOTHING`.execute(trx);
+    const pairs = await sql<{ pair_id: string; a: string; b: string }>`
+      SELECT pair_id::text AS pair_id, token_a_id::text AS a, token_b_id::text AS b FROM market.pairs
+      WHERE chain_no = ${chainNo} AND token_a_id = ANY(${memberPairs.map((m) => m[0])}::bigint[])
+        AND token_b_id = ANY(${memberPairs.map((m) => m[1])}::bigint[])`.execute(trx);
+    const pairOf = new Map(pairs.rows.map((row) => [`${row.a}/${row.b}`, row.pair_id]));
+
+    const hooks = pools.flatMap((pool) =>
+      pool.hook === null
+        ? []
+        : [
+            {
+              deployment_id: pool.deploymentId,
+              address: pool.hook.address,
+              permissions: pool.hook.permissions,
+              returns_delta: pool.hook.returnsDelta,
+            },
+          ],
+    );
+    if (hooks.length > 0)
+      await sql`
+        INSERT INTO dex.hooks (deployment_id, address, permissions, returns_delta)
+        SELECT deployment_id, address, permissions, returns_delta
+        FROM jsonb_to_recordset(${toRecords(hooks)}::jsonb) AS h(deployment_id integer, address bytea, permissions integer, returns_delta boolean)
+        ON CONFLICT (deployment_id, address) DO NOTHING`.execute(trx);
+    const hookIds = await sql<{ deployment_id: number; address: string; hook_id: string }>`
+      SELECT deployment_id, encode(address, 'hex') AS address, hook_id::text AS hook_id FROM dex.hooks
+      WHERE deployment_id = ANY(${[...new Set(hooks.map((h) => h.deployment_id))]}::integer[])`.execute(trx);
+    const hookOf = new Map(hookIds.rows.map((row) => [`${row.deployment_id}/${row.address}`, row.hook_id]));
+
+    const rows = pools.map((pool, i) => {
+      const [a, b] = memberPairs[i] as [string, string];
+      return {
+        chain_no: chainNo,
+        variant_id: pool.variantId,
+        family: pool.family,
+        pool_model: pool.poolModel,
+        deployment_id: pool.deploymentId,
+        pool_ref: pool.ref,
+        pair_id: pairOf.get(`${a}/${b}`),
+        token0_id: token(pool.token0).token_id,
+        token1_id: token(pool.token1).token_id,
+        fee_kind: pool.feePpb === null ? 'dynamic' : 'fixed',
+        fee_ppb: pool.feePpb,
+        tick_spacing: pool.tickSpacing,
+        hook_id: pool.hook === null ? null : hookOf.get(`${pool.deploymentId}/${pool.hook.address.toString('hex')}`),
+        created_block: pool.block,
+        created_on_chain_at: pool.time,
+      };
+    });
+    const inserted = await sql`
+      INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
+        token1_id, fee_kind, fee_ppb, tick_spacing, hook_id, created_block, created_on_chain_at)
+      SELECT chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id, token1_id, fee_kind,
+        fee_ppb, tick_spacing, hook_id, created_block, created_on_chain_at
+      FROM jsonb_populate_recordset(NULL::market.pools, ${toRecords(rows)}::jsonb)
+      ON CONFLICT (deployment_id, pool_ref) DO NOTHING
+      RETURNING pool_id`.execute(trx);
+    return inserted.rows.length;
+  });
+};
+
+/** Deletes the chain's pools created above `block`, with their state: the reorg took their creation. */
+export const deletePoolsAbove = async (db: Kysely<DB>, chainNo: number, block: bigint): Promise<void> => {
+  await sql`
+    DELETE FROM market.pool_state WHERE pool_id IN
+      (SELECT pool_id FROM market.pools WHERE chain_no = ${chainNo} AND created_block > ${block.toString()}::bigint)`.execute(
+    db,
+  );
+  await sql`DELETE FROM market.pools WHERE chain_no = ${chainNo} AND created_block > ${block.toString()}::bigint`.execute(
+    db,
+  );
+};

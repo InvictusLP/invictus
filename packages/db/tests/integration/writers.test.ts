@@ -45,7 +45,7 @@ const WRITERS: Record<string, Role[]> = {
   'asset.supply_exclusions': ['console'],
   'asset.supply_reviews': ['console'],
   'asset.supply_snapshots': ['worker'],
-  'market.pairs': ['worker'],
+  'market.pairs': ['indexer', 'worker'], // the indexer inserts a new pool's pair, oriented provisionally; the worker orients
   'market.orientation_changes': ['worker'],
   'market.pools': ['indexer'],
   'market.incentives': ['indexer'],
