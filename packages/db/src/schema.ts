@@ -41,6 +41,8 @@ export interface Outbox {
   topic: string;
   key: string;
   payload: Json;
+  /** W3C `traceparent` of the request that wrote the row. */
+  trace: string | null;
   created_at: TimeGenerated;
   dispatched_at: Time | null;
 }

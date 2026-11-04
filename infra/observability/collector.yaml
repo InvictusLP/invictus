@@ -1,0 +1,97 @@
+# The OpenTelemetry Collector every process exports to over OTLP/gRPC. It alone holds the Grafana credential, read from
+# a file. Order in every pipeline: bound memory, remove secrets, (traces) sample, batch. A backend outage fills the
+# on-disk queue; delivery resumes when the backend returns. The credential file holds the Basic value alone, with no
+# trailing newline (`printf '%s' "$VALUE" > .secrets/grafana_otlp`): a newline would corrupt the header.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+        max_recv_msg_size_mib: 4
+
+extensions:
+  file_storage/queue:
+    directory: /var/lib/otelcol/queue
+    create_directory: true
+    timeout: 5s
+    compaction:
+      on_start: true
+      directory: /tmp/otelcol-compaction
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+    spike_limit_mib: 64
+
+  # A second line behind the application's own redaction: credential-named attributes and secret-shaped values.
+  redaction:
+    allow_all_keys: true
+    blocked_key_patterns:
+      - '(?i)^(.*[._-])?(authorization|cookie|set-cookie|x-api-key|api[._-]?key|x-telegram-user|idempotency-key|password|secret|token|private[._-]?key|signature|signed[._-]?transaction)$'
+    blocked_values:
+      - '(?i)bearer\s+[a-z0-9._~+/=-]+'
+      - '[\w.+-]+@[\w-]+\.[\w.-]+'
+      - '(?i)([?&;](api[-_]?key|dkey|key|token|access[-_]?token|secret|signature)=)[^\s&#"'']+'
+      - '//[^\s/@?#]+@'
+      - '(/v\d+/)[\w-]{16,}'
+    summary: silent
+
+  tail_sampling:
+    decision_wait: 10s
+    num_traces: 50000
+    expected_new_traces_per_sec: 200
+    policies:
+      - name: errors
+        type: status_code
+        status_code: { status_codes: [ERROR] }
+      - name: slow
+        type: latency
+        latency: { threshold_ms: 500 }
+      - name: money-path
+        type: string_attribute
+        string_attribute:
+          key: invictus.op
+          values: ['^(confirm|sign|send)']
+          enabled_regex_matching: true
+      - name: rest
+        type: probabilistic
+        probabilistic: { sampling_percentage: 5 }
+
+  batch:
+    send_batch_size: 512
+    timeout: 5s
+
+exporters:
+  otlp_http/grafana:
+    endpoint: ${env:GRAFANA_OTLP_ENDPOINT}
+    headers:
+      Authorization: Basic ${file:/run/secrets/grafana_otlp}
+    sending_queue:
+      enabled: true
+      storage: file_storage/queue
+      queue_size: 5000
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 60s
+      max_elapsed_time: 0s
+
+service:
+  extensions: [file_storage/queue]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, redaction, tail_sampling, batch]
+      exporters: [otlp_http/grafana]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, redaction, batch]
+      exporters: [otlp_http/grafana]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, redaction, batch]
+      exporters: [otlp_http/grafana]
+  telemetry:
+    metrics:
+      level: basic
