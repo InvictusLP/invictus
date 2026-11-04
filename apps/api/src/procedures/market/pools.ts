@@ -1,4 +1,5 @@
 import { POOL_PROTOCOLS, POOL_TAGS, type PoolFacets } from '@invictus/contracts';
+import { chainIdOf } from '@invictus/core';
 import { type Ctx, handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { discoverQuery, SORTS } from '../../reads/discover.ts';
@@ -53,7 +54,10 @@ export const listPools = handler(
     const last = page.at(-1);
     let total: number | null = null;
     if (!filtered(query)) {
-      const counts = await services.pool.query<{ total: number }>(COUNTS, [query.chain ?? null, query.tab]);
+      const counts = await services.pool.query<{ total: number }>(COUNTS, [
+        query.chain ? chainIdOf(query.chain) : null,
+        query.tab,
+      ]);
       total = counts.rows[0]?.total ?? null;
     }
     return {
@@ -106,7 +110,7 @@ export const getPoolFacets = handler(
   'getPoolFacets',
   async ({ services }: Ctx, { query }): Promise<Output<'getPoolFacets'>> => {
     const [counts, launchpads] = await Promise.all([
-      services.pool.query<CountsRow>(COUNTS, [query.chain ?? null, query.tab]),
+      services.pool.query<CountsRow>(COUNTS, [query.chain ? chainIdOf(query.chain) : null, query.tab]),
       services.pool.query<{ slug: string; name: string }>(LAUNCHPADS),
     ]);
     const row = counts.rows[0];

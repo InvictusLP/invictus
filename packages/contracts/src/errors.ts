@@ -1,7 +1,7 @@
 // Every failed request answers with RFC 9457 problem details (`application/problem+json`), keeping the web's `code`
 // and `retryAfterSeconds` as extension members.
 import { z } from 'zod';
-import { caip2, publicId, walletRef } from './common.ts';
+import { chainSlug, publicId, walletRef } from './common.ts';
 
 // RFC 3986 Appendix A: validate the generic syntax without URL parsing's normalization or scheme restrictions.
 const uriReferencePattern = /* @__PURE__ */ (() => {
@@ -83,7 +83,7 @@ export const walletBusyProblemSchema = /* @__PURE__ */ problemSchema
     code: z.literal('wallet_busy'),
     operationId: publicId.meta({ description: 'The operation that holds the wallet.' }),
     wallet: walletRef,
-    chain: caip2,
+    chain: chainSlug,
   })
   .meta({ description: 'The wallet is held on this chain by an operation in flight until that operation ends.' });
 

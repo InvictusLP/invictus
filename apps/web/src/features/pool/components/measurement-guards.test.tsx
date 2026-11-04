@@ -1,5 +1,4 @@
 import { type Measured, operationRequestSchema } from '@invictus/contracts';
-import { createPoolIdentity, type PoolIdentityInput } from '@invictus/core';
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,7 +58,7 @@ vi.mock('@/components/ui/button', async (original) => {
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
 const first = runtime.market[0];
 if (!first) throw new Error('The mock market is empty');
-const identity = createPoolIdentity(first.identity as PoolIdentityInput);
+const identity = first.identity;
 const path = poolPath(identity);
 const detail = runtime.request(path).body as ComponentProps<typeof SwapPanel>['detail'];
 /** Ten whole tokens of the pool's quote token, in its base units. */

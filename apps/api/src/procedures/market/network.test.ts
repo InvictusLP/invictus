@@ -55,7 +55,7 @@ describe('networkStatus', () => {
       at: '1000',
     }));
     const status = networkStatus([{ ...base, symbol: null }, { ...base, caip2: 'eip155:1' }, base], rpcs, 1000, 120);
-    expect(status.chains.map(({ chain }) => chain)).toEqual(['eip155:1', 'eip155:8453']);
+    expect(status.chains.map(({ chain }) => chain)).toEqual(['ethereum', 'base']);
     expect(status.chains[1]?.rpcs).toHaveLength(8);
   });
 });

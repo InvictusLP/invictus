@@ -65,7 +65,7 @@ export function DiscoverView() {
   const quickZap = useQuickZap();
   const [timeframe, setTimeframe] = useRememberedQuery('tf', TIMEFRAME, '1d');
   const chain = CHAINS.filter((item) => chainSlug.includes(item.id));
-  const chainScope = chain.map((item) => item.caip2).join(',') || undefined;
+  const chainScope = chain.map((item) => item.id).join(',') || undefined;
 
   // What the list is for, before any filter: the choices of the filters are read for it.
   const scope = useMemo(() => ({ tab, timeframe, chain: chainScope }), [tab, timeframe, chainScope]);
