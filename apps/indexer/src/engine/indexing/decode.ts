@@ -16,6 +16,7 @@ export type IndexedEvent = Readonly<{
   logIndex: number;
   blockHash: string;
   txHash: string;
+  txIndex: number;
   revision: bigint;
   timeMs: number;
 }>;
@@ -47,6 +48,7 @@ export function createDecoder(pair: string, sources: ReadonlyMap<string, Pick<So
       logIndex,
       blockHash: log.blockHash.toLowerCase(),
       txHash: log.transactionHash.toLowerCase(),
+      txIndex: Number(BigInt(log.transactionIndex)),
       revision: revisionOf(block, logIndex),
       timeMs,
     };

@@ -51,7 +51,14 @@ describe('uniswap v3 verification', () => {
 
   it('asks the chain twice at most, whatever the number of addresses', async () => {
     let rounds = 0;
-    await verify([OURS, LIES, FOREIGN, REVERTS], async (members) => (rounds++, read(members)), [FACTORY]);
+    await verify(
+      [OURS, LIES, FOREIGN, REVERTS],
+      async (members) => {
+        rounds++;
+        return read(members);
+      },
+      [FACTORY],
+    );
     expect(rounds).toBe(2);
   });
 
