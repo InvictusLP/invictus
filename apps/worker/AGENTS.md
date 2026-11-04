@@ -4,14 +4,15 @@
 status and advance, candle repair, outbox dispatch, alerts and housekeeping.
 
 Layout: `src/env.ts` (variables), `settings.ts` (its `system.settings` keys, each with a default), `queues.ts`
-(every job kind, dead letters), `epoch.ts` (lost-queue rebuild), `lease.ts` (leased loops), `main.ts`. A job kind or
-loop joins with its own folder and registration in `main.ts`; nothing else changes.
+(every job kind, dead letters), `epoch.ts` (lost-queue rebuild), `lease.ts` (leased loops), `outbox/dispatcher.ts`,
+`main.ts`. A job kind or loop joins with its own folder and registration in `main.ts`; nothing else changes.
 
 ## Commands
 
 ```sh
 pnpm --filter @invictus/worker check-types
 pnpm --filter @invictus/worker test
+pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainers
 ```
 
 ## Rules here
@@ -28,7 +29,10 @@ pnpm --filter @invictus/worker test
   integers or contain `:`.
 - Loops hold a lease row per chain or provider (`system.indexer_lease`, by kind); a lost lease stops the loop, within
   `drain_ms` of the last renewal and before the lease can lapse.
-- The outbox dispatcher derives job ids from the event and marks a row only after the queue confirms it.
+- The outbox dispatcher claims a batch (`FOR UPDATE SKIP LOCKED`), enqueues each event under the contract's derived id
+  and marks the batch in the same transaction only after the queue confirmed every job; a row that is not a known event
+  is parked in the dispatcher's dead-letter queue and the rows behind it go on. After a lost queue it feeds the rows
+  dispatched within the rebuild window again.
 - A lost queue (the epoch in Redis differs from `system.queue_epoch`) is rebuilt from Postgres before any job runs;
   each job kind says how it is enqueued again, under the same derived ids.
 - Candles are written only outside the indexer's coverage; swaps never.

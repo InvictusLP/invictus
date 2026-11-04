@@ -183,6 +183,18 @@ const encodeResults = (rows: Array<{ success: boolean; returnData: `0x${string}`
   );
 
 describe('multicall', () => {
+  it('reads at the given block, also in the halves of a split group', async () => {
+    const { transport, calls } = setup((c) => {
+      const [{ data }] = c.params as [{ data: `0x${string}` }];
+      return result(encodeResults(decodeArgs(data).map(() => ({ success: true, returnData: '0x01' as const }))));
+    });
+    await multicall(transport, 'live', members(3), { ...limits, maxMembers: 2 }, 255);
+    expect(calls.length).toBe(2);
+    expect(calls.map((call) => (call.params as unknown[])[1])).toEqual(['0xff', '0xff']);
+    await multicall(transport, 'live', members(1), limits);
+    expect(calls.map((call) => (call.params as unknown[])[1]).at(-1)).toBe('latest');
+  });
+
   it('fails a member that returns more than the cap, alone', async () => {
     const big = `0x${'ab'.repeat(1_000_000)}` as const; // 1 MB
     const { transport } = setup(() =>
