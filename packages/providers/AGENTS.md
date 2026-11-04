@@ -3,7 +3,9 @@
 `@invictus/providers`: third-party adapters (market, security, routing, FX, sanctions, images), the field
 catalogue, allocation, budgets, and the guarded fetch.
 
-Layout: `src/http/` (`guarded-fetch.ts`, `ip-ranges.ts`); `tests/fakes/hostile-server.ts` is the local server the
+Layout: `src/http/` (`guarded-fetch.ts`, `ip-ranges.ts`); `src/adapters/` (one file per provider: request, strict
+schema, mapping to a `Reading`, and the cost of the call; `call.ts` is the shared JSON call);
+`tests/fixtures/` holds provider answers as recorded; `tests/fakes/hostile-server.ts` is the local server the
 guarded-fetch tests connect to.
 
 ## Commands

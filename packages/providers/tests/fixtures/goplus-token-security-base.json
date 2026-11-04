@@ -1,0 +1,122 @@
+{
+  "code": 1,
+  "message": "OK",
+  "result": {
+    "0xd94408f99e5fab44b65fb30862d46a9596396457": {
+      "anti_whale_modifiable": "0",
+      "buy_tax": "",
+      "cannot_buy": "0",
+      "can_take_back_ownership": "0",
+      "creator_address": "0xf1ac827ba19363123351f8ba0ee304c3faafb4ff",
+      "creator_balance": "0.000000000000003804",
+      "creator_percent": "0.000000",
+      "external_call": "0",
+      "hidden_owner": "0",
+      "holder_count": "134",
+      "holders": [
+        {
+          "address": "0xd94408f99e5fab44b65fb30862d46a9596396457",
+          "tag": "",
+          "is_contract": 1,
+          "balance": "967959314.382593158987906972",
+          "percent": "0.967959314382593158",
+          "is_locked": 0
+        },
+        {
+          "address": "0xd54345ca46bfb6b44fe6c6ee9b9ccb3838db680f",
+          "tag": "",
+          "is_contract": 0,
+          "balance": "18922515.233507115883464077",
+          "percent": "0.018922515233507115",
+          "is_locked": 0
+        },
+        {
+          "address": "0xeb199ffac6008b880bf72362352e2e605d6759a5",
+          "tag": "",
+          "is_contract": 1,
+          "balance": "692085.340099516175167837",
+          "percent": "0.000692085340099516",
+          "is_locked": 0
+        },
+        {
+          "address": "0xb9003323d1c768186fd00ecf9e918773ea6c485c",
+          "tag": "",
+          "is_contract": 1,
+          "balance": "583110.208052458742273083",
+          "percent": "0.000583110208052458",
+          "is_locked": 0
+        },
+        {
+          "address": "0xe4799f610483d5001288574900375b58168202ce",
+          "tag": "",
+          "is_contract": 1,
+          "balance": "574819.709034181883559153",
+          "percent": "0.000574819709034181",
+          "is_locked": 0
+        },
+        {
+          "address": "0xbbdce1437557e7f475315a3af7abcfde947f8448",
+          "tag": "",
+          "is_contract": 1,
+          "balance": "557586.350023575733195933",
+          "percent": "0.000557586350023575",
+          "is_locked": 0
+        },
+        {
+          "address": "0x477b849b1c12f339158bc6e4b8569d73b37207c2",
+          "tag": "",
+          "is_contract": 1,
+          "balance": "552180.912045183395928354",
+          "percent": "0.000552180912045183",
+          "is_locked": 0
+        },
+        {
+          "address": "0xb1bf41b0e209e047f1ce5273e0d61be87d326dc5",
+          "tag": "",
+          "is_contract": 1,
+          "balance": "534021.463025471272191139",
+          "percent": "0.000534021463025471",
+          "is_locked": 0
+        },
+        {
+          "address": "0x570f8cc0abef2980107a9c59127493d6dbfcd470",
+          "tag": "",
+          "is_contract": 1,
+          "balance": "527446.001174530657594524",
+          "percent": "0.000527446001174530",
+          "is_locked": 0
+        },
+        {
+          "address": "0xa2b796f0fcc868c312aa2becece17340ce38d243",
+          "tag": "",
+          "is_contract": 1,
+          "balance": "510740.456716797977725531",
+          "percent": "0.000510740456716797",
+          "is_locked": 0
+        }
+      ],
+      "honeypot_with_same_creator": "0",
+      "is_anti_whale": "0",
+      "is_blacklisted": "0",
+      "is_honeypot": "0",
+      "is_in_dex": "0",
+      "is_mintable": "0",
+      "is_open_source": "1",
+      "is_proxy": "0",
+      "is_whitelisted": "0",
+      "owner_balance": "0",
+      "owner_change_balance": "0",
+      "owner_percent": "0",
+      "personal_slippage_modifiable": "0",
+      "selfdestruct": "0",
+      "sell_tax": "",
+      "slippage_modifiable": "0",
+      "token_name": "XTradings",
+      "token_symbol": "XRAD",
+      "total_supply": "1000000000",
+      "trading_cooldown": "0",
+      "transfer_pausable": "0",
+      "transfer_tax": ""
+    }
+  }
+}
