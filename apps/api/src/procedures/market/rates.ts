@@ -4,6 +4,7 @@ import { figure } from '../../reads/figure.ts';
 const RATES = `
 SELECT currency, rate::text AS rate, extract(epoch FROM observed_at)::bigint AS at
 FROM asset.fiat_rates
+WHERE rate NOT IN ('NaN'::numeric, 'Infinity'::numeric, '-Infinity'::numeric)
 ORDER BY currency
 LIMIT 32`;
 

@@ -28,7 +28,8 @@ beforeAll(async () => {
   });
   await owner.query(`
     INSERT INTO asset.fiat_rates (currency, rate, observed_at) VALUES
-      ('EUR', 0.92, now()), ('IDR', 16250.5, now() - interval '1 day');
+      ('EUR', 0.92, now()), ('IDR', 16250.5, now() - interval '1 day'),
+      ('NAN', 'NaN', now()), ('INF', 'Infinity', now());
   `);
 });
 
@@ -40,7 +41,7 @@ afterAll(async () => {
 });
 
 describe('getExchangeRates', () => {
-  it('lists the stored rates, stale past the bound, and names no source it does not hold', async () => {
+  it('lists the stored rates, leaving out a non-finite one, stale past the bound, naming no source it does not hold', async () => {
     const res = await app.inject('/v1/rates');
     expect(res.statusCode).toBe(200);
     expect(exchangeRatesSchema.safeParse(res.json()).success).toBe(true);
