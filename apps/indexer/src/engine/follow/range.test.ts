@@ -75,8 +75,8 @@ const fake = (over: Partial<Fake> = {}): Fake => ({
   ...over,
 });
 
-function follower(f: Fake, maxSpan = 50) {
-  const ring = createHeaderRing();
+function follower(f: Fake, maxSpan = 50, ringSize = 256) {
+  const ring = createHeaderRing(ringSize);
   const reads = fakeChain(f);
   // The ring is filled by the reads, as chainReads does.
   const filling: ChainReads = {
@@ -97,7 +97,7 @@ function follower(f: Fake, maxSpan = 50) {
     ring,
     topics: [TOPIC],
     maxSpan,
-    ringSize: 256,
+    ringSize,
     settings: () => defaultFollowSettings,
   });
 }
@@ -199,6 +199,18 @@ describe('range follower', () => {
     }
     expect(checkpoint).toBe(100);
     expect(seen).toEqual(['10:0', '55:0', '100:0']);
+  });
+
+  it('keeps the range in the ring while the head runs ahead for many polls', async () => {
+    const f = fake({ head: 5000, logsAt: new Map([[1, 1]]) });
+    const run = follower(f, 20, 64);
+    let checkpoint = 0;
+    for (let i = 0; i < 100; i++) {
+      f.head += 1;
+      const batch = await run.next(checkpoint);
+      checkpoint = batch?.range.to ?? checkpoint;
+    }
+    expect(checkpoint).toBe(2000);
   });
 
   it('refuses a span wider than the ring', () => {
