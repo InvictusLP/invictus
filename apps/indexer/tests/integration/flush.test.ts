@@ -29,7 +29,7 @@ describe('flush', () => {
       swapAt(POOLS[0] as string, 1_800_000_050, 2, 2n * Q96, 20n),
     ]);
     const first = await flush({ db: database.indexer, chainNo: CHAIN_NO, expect: 0n, tip, output, directory });
-    expect(first).toEqual({ swaps: 2, unregistered: [] });
+    expect(first).toBe(2);
 
     const count = async (table: 'market.swaps' | 'market.candles_ltf' | 'market.candles_htf' | 'system.outbox') =>
       (await database.owner.selectFrom(table).selectAll().execute()).length;
@@ -49,17 +49,12 @@ describe('flush', () => {
     expect(await count('system.outbox')).toBe(2);
   });
 
-  it('reports a pool without a row and writes nothing for it', async () => {
+  it('rejects a batch with a pool that has no row, before the checkpoint moves', async () => {
     const output = outputOf([swapAt(POOLS[1] as string, 1_800_000_100, 3, Q96, 5n)]);
-    const result = await flush({
-      db: database.indexer,
-      chainNo: CHAIN_NO,
-      expect: 1n,
-      tip: { ...tip, block: 101n },
-      output,
-      directory,
-    });
-    expect(result).toEqual({ swaps: 0, unregistered: [POOLS[1]] });
+    await expect(
+      flush({ db: database.indexer, chainNo: CHAIN_NO, expect: 1n, tip: { ...tip, block: 101n }, output, directory }),
+    ).rejects.toThrow(`pools without a row: ${POOLS[1]}`);
     expect((await database.owner.selectFrom('market.swaps').selectAll().execute()).length).toBe(2);
+    expect((await getCheckpoint(database.indexer, key))?.cursor_block).toBe('100');
   });
 });

@@ -24,16 +24,15 @@ export type FlushInput = Readonly<{
   directory: PoolDirectory;
 }>;
 
-export type FlushResult = Readonly<{ swaps: number; unregistered: readonly string[] }>;
-
 const bytes = (hex: string): Buffer => Buffer.from(hex.slice(2), 'hex');
 
 /**
  * Writes a batch in one transaction: swaps, the candles folded from the swaps that were new, the pools' latest state,
- * one outbox row per new swap, and the checkpoint. A pool without a row in `market.pools` is reported and skipped,
- * since nothing can reference it yet. Writing the same batch again inserts nothing and fails on the checkpoint.
+ * one outbox row per new swap, and the checkpoint. A batch that touches a pool without a row in `market.pools` is
+ * rejected before anything is written, so the checkpoint never moves past a swap that was dropped; the caller registers
+ * the pool and retries. Writing the same batch again inserts nothing and fails on the checkpoint.
  */
-export async function flush(input: FlushInput): Promise<FlushResult> {
+export async function flush(input: FlushInput): Promise<number> {
   const { db, chainNo, expect, tip, output, directory } = input;
   const unregistered = new Set<string>();
   type Swaps = DB['market.swaps'];
@@ -87,6 +86,8 @@ export async function flush(input: FlushInput): Promise<FlushResult> {
     });
   }
 
+  if (unregistered.size > 0) throw new Error(`pools without a row: ${[...unregistered].join(', ')}`);
+
   const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
   const batch: ChainBatch = {
     checkpoint: { chainNo, dataset: 'swaps', expect, block: tip.block, hash: tip.hash },
@@ -102,5 +103,5 @@ export async function flush(input: FlushInput): Promise<FlushResult> {
     }),
   };
   await chainTx(db, batch);
-  return { swaps: swaps.length, unregistered: [...unregistered] };
+  return swaps.length;
 }
