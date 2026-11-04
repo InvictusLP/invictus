@@ -87,4 +87,11 @@ describe('publishWarm', () => {
     await expect(publishWarm(port, 'local', directory, touched, 8)).rejects.toThrow('0xc');
     expect(sent).toEqual([]);
   });
+
+  it('refuses a concurrency below one, which would never advance', async () => {
+    const { port } = recorder(() => 1);
+    const touched = new Map([['0xa', at(1n, { tick: 1 })]]);
+    for (const bad of [0, -1, 1.5, Number.NaN])
+      await expect(publishWarm(port, 'local', directory, touched, bad)).rejects.toThrow(RangeError);
+  });
 });
