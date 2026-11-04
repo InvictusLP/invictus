@@ -1,0 +1,123 @@
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import { fakeServices, serverBase, silentLog } from '../../../tests/fakes/services.ts';
+import { buildServer } from '../../server.ts';
+import { type ApiSettings, defaultSettings } from '../../settings.ts';
+
+const topic = 'pool/base/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18';
+const servers: { close: () => Promise<unknown> }[] = [];
+const sockets: WebSocket[] = [];
+
+async function start(live: Partial<ApiSettings['api.live']> = {}) {
+  const settings = (): ApiSettings => ({ ...defaultSettings, 'api.live': { ...defaultSettings['api.live'], ...live } });
+  const app = await buildServer({
+    kind: 'public',
+    services: fakeServices(),
+    log: silentLog,
+    lifecycle: { draining: false },
+    ...serverBase,
+    settings,
+  });
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  servers.push(app);
+  const url = `ws://127.0.0.1:${(app.server.address() as AddressInfo).port}/v1/live`;
+  return {
+    app,
+    open: (options: { origin?: string; autoPong?: boolean } = {}) => {
+      const socket = new WebSocket(url, {
+        origin: options.origin ?? serverBase.webOrigin,
+        autoPong: options.autoPong ?? true,
+      });
+      sockets.push(socket);
+      return socket;
+    },
+  };
+}
+
+const next = <T>(socket: WebSocket, event: string) =>
+  new Promise<T>((resolve) => socket.once(event, (...args: unknown[]) => resolve(args as T)));
+const closed = (socket: WebSocket) => next<[number, Buffer]>(socket, 'close').then(([code]) => code);
+const message = (socket: WebSocket) =>
+  next<[Buffer]>(socket, 'message').then(([data]) => JSON.parse(data.toString()) as unknown);
+
+afterEach(async () => {
+  for (const socket of sockets.splice(0)) if (socket.readyState === WebSocket.OPEN) socket.terminate();
+  await Promise.all(servers.splice(0).map((server) => server.close()));
+});
+
+describe('live socket', () => {
+  it('says hello to a socket opened from the web origin', async () => {
+    const { open } = await start();
+    expect(await message(open())).toEqual({ type: 'hello' });
+  });
+
+  it('refuses an upgrade from a foreign or missing origin', async () => {
+    const { open } = await start();
+    const [, response] = await next<[unknown, { statusCode: number }]>(
+      open({ origin: 'https://evil.test' }),
+      'unexpected-response',
+    );
+    expect(response.statusCode).toBe(403);
+  });
+
+  it('refuses a topic until the hub serves it, and closes 1008 on an invalid frame', async () => {
+    const { open } = await start();
+    const socket = open();
+    await message(socket);
+    socket.send(JSON.stringify({ type: 'resync', topic }));
+    expect(await message(socket)).toMatchObject({ type: 'error', topic, code: 'unavailable' });
+    socket.send('{');
+    expect(await closed(socket)).toBe(1008);
+  });
+
+  it('closes a frame over the byte bound without reading it', async () => {
+    const { open } = await start({ maxFrameBytes: 256 });
+    const socket = open();
+    await message(socket);
+    socket.send('x'.repeat(257));
+    expect(await closed(socket)).toBe(1009);
+  });
+
+  it('caps the sockets of one caller', async () => {
+    const { open } = await start({ maxSocketsPerCaller: 1 });
+    const first = open();
+    await message(first);
+    expect(await closed(open())).toBe(1008);
+    expect(first.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it('closes 1013 a socket past the process-wide cap, whoever holds the others', async () => {
+    const { open } = await start({ maxSockets: 1, maxSocketsPerCaller: 5 });
+    const first = open();
+    await message(first);
+    expect(await closed(open())).toBe(1013);
+    expect(first.readyState).toBe(WebSocket.OPEN);
+    first.close();
+    await closed(first);
+    expect(await message(open())).toEqual({ type: 'hello' });
+  });
+
+  it('closes a peer that stops answering pings', async () => {
+    const { open } = await start({ pingIntervalMs: 100 });
+    const socket = open({ autoPong: false });
+    expect(await closed(socket)).toBe(1006);
+  });
+
+  it('keeps a peer that answers pings', async () => {
+    const { open } = await start({ pingIntervalMs: 100, maxLifeMs: 60_000 });
+    const socket = open();
+    await message(socket);
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    expect(socket.readyState).toBe(WebSocket.OPEN);
+  });
+
+  it('closes every socket with 1001 when the server stops', async () => {
+    const { app, open } = await start();
+    const socket = open();
+    await message(socket);
+    const code = closed(socket);
+    await app.close();
+    expect(await code).toBe(1001);
+  });
+});
