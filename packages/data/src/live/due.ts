@@ -68,23 +68,33 @@ export async function doneDue(
 export type FailOutcome = 'remarked' | 'retry' | 'gave-up';
 
 /**
- * Records a failed read of a taken member: it goes back at `retryAt` until `maxAttempts` failures, then leaves the queue
- * (the caller reports it unavailable with a reason). A member marked again since it was taken is left as it is.
+ * Records a failed read of a taken member: it goes back after `baseMs` doubled per failure (at most `capMs`) until
+ * `maxAttempts` failures, then leaves the queue (the caller reports it unavailable with a reason). A member marked
+ * again since it was taken is left as it is.
  */
 export async function failDue(
   port: LivePort,
   env: InvictusEnv,
   chain: string,
   taken: Due,
-  retryAt: number,
+  now: number,
+  backoff: { baseMs: number; capMs: number },
   maxAttempts: number,
 ): Promise<{ outcome: FailOutcome; attempts: number }> {
-  if (!Number.isSafeInteger(retryAt)) throw new RangeError('a deadline is whole milliseconds');
+  for (const ms of [now, backoff.baseMs, backoff.capMs])
+    if (!Number.isSafeInteger(ms) || ms < 0) throw new RangeError('times are whole milliseconds');
   if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new RangeError('at least one attempt');
   const [code, attempts] = (await port.run(
     DUE_FAIL,
     [dueKey(env, chain), dueFailKey(env, chain)],
-    [taken.member, String(taken.deadline), String(retryAt), String(maxAttempts)],
+    [
+      taken.member,
+      String(taken.deadline),
+      String(now),
+      String(backoff.baseMs),
+      String(backoff.capMs),
+      String(maxAttempts),
+    ],
   )) as [number, number];
   return { outcome: (['remarked', 'retry', 'gave-up'] as const)[code] as FailOutcome, attempts };
 }

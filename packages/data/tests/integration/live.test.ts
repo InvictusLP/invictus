@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { dueFailKey, poolKey, topicChannel } from '@invictus/contracts/internal';
+import { dueFailKey, dueKey, poolKey, topicChannel } from '@invictus/contracts/internal';
 import fc from 'fast-check';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -42,7 +42,10 @@ describe('failed reads of due members', () => {
     const results = [];
     for (let attempt = 1; attempt <= 3; attempt++) {
       const [taken] = await takeDue(port(), env, chain, 1_000_000, 10);
-      results.push(await failDue(port(), env, chain, taken as never, 200 * attempt, 3));
+      results.push(await failDue(port(), env, chain, taken as never, 1_000, { baseMs: 100, capMs: 150 }, 3));
+      // 100 ms after the first failure, then doubled to 200 and held at the 150 cap.
+      if (attempt < 3)
+        expect(await redis.zscore(dueKey(env, chain), 'p|balances')).toBe(`${1_000 + (attempt === 1 ? 100 : 150)}`);
     }
     expect(results).toEqual([
       { outcome: 'retry', attempts: 1 },
@@ -58,10 +61,13 @@ describe('failed reads of due members', () => {
     await markDue(port(), env, chain, [{ member: 'p|depth', deadline: 100 }], 10);
     const [taken] = await takeDue(port(), env, chain, 1_000, 10);
     await markDue(port(), env, chain, [{ member: 'p|depth', deadline: 50 }], 10);
-    expect(await failDue(port(), env, chain, taken as never, 900, 3)).toEqual({ outcome: 'remarked', attempts: 0 });
+    expect(await failDue(port(), env, chain, taken as never, 900, { baseMs: 10, capMs: 10 }, 3)).toEqual({
+      outcome: 'remarked',
+      attempts: 0,
+    });
     expect(await takeDue(port(), env, chain, 1_000, 10)).toEqual([{ member: 'p|depth', deadline: 50 }]);
 
-    await failDue(port(), env, chain, { member: 'p|depth', deadline: 50 }, 60, 3);
+    await failDue(port(), env, chain, { member: 'p|depth', deadline: 50 }, 60, { baseMs: 10, capMs: 10 }, 3);
     expect(await redis.hget(dueFailKey(env, chain), 'p|depth')).toBe('1');
     await clearFails(port(), env, chain, ['p|depth']);
     expect(await redis.hget(dueFailKey(env, chain), 'p|depth')).toBeNull();
