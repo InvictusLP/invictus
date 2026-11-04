@@ -61,9 +61,9 @@ export async function createTestDatabase(url0: string, poolRefs: readonly Buffer
   const connect = (role?: string) => {
     const target = new URL(url0);
     target.pathname = `/${name}`;
-    const pool = new pg.Pool({ connectionString: target.href, max: 2 });
+    // The role is a startup parameter, so no statement runs before it applies and no query of ours is left unawaited.
+    const pool = new pg.Pool({ connectionString: target.href, max: 2, ...(role && { options: `-c role=${role}` }) });
     pool.on('connect', (client) => closing.push(new Promise((resolve) => client.once('end', () => resolve()))));
-    if (role) pool.on('connect', (c) => void c.query(`SET ROLE ${role}`));
     pools.push(pool);
     return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
   };
