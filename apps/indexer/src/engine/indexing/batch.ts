@@ -60,20 +60,24 @@ export async function indexBatch(input: IndexInput): Promise<readonly Quarantine
       quarantined.push(result);
       return;
     }
-    events.push(result);
+    const children: { address: string; source: string }[] = [];
     for (const [name, source] of Object.entries(pair.variant.sources)) {
       const ref = source.address;
       if (ref === undefined || ref.source !== entry.source || `${ref.source}:${ref.event}` !== result.key) continue;
       const child = childAddress(ref, result.args);
-      if (child === undefined)
+      if (child === undefined) {
         quarantined.push({
           key: `${result.blockHash}:${result.logIndex}`,
           reason: 'malformed-data',
           message: `${ref.parameter} is not an address`,
           raw: log,
         });
-      else snapshot.add(child, { pair: entry.pair, source: name });
+        return;
+      }
+      children.push({ address: child, source: name });
     }
+    for (const child of children) snapshot.add(child.address, { pair: entry.pair, source: child.source });
+    events.push(result);
   };
 
   const unknown: RawLog[] = [];

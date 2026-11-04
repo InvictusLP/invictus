@@ -81,7 +81,7 @@ const variant = defineVariant({
   },
 });
 
-function setup(verdict: Verdict = 'foreign') {
+function setup(verdict: Verdict = 'foreign', selectedVariant = variant) {
   const registry = buildRegistry(
     defineConfig({
       chains: [
@@ -94,7 +94,7 @@ function setup(verdict: Verdict = 'foreign') {
           audit: { lag: 3 },
         }),
       ],
-      protocols: [defineProtocol({ name: 'toy', variants: { toy: variant } })],
+      protocols: [defineProtocol({ name: 'toy', variants: { toy: selectedVariant } })],
       enabled: [{ chain: chainId, protocol: 'toy', variant: 'toy' }],
     }),
   );
@@ -166,6 +166,39 @@ describe('indexBatch', () => {
     expect(quarantined).toHaveLength(1);
     expect(quarantined[0]).toMatchObject({ reason: 'malformed-data', key: `${hash(7)}:5` });
     expect(batch.output().swaps).toHaveLength(1);
+  });
+
+  it('quarantines a factory event before dispatch or adding any child when an address is invalid', async () => {
+    const abi = parseAbi(['event PoolCreated(address pool, uint256 invalidChild)']);
+    const invalidVariant = defineVariant({
+      ...variant,
+      sources: {
+        Factory: { role: 'factory', abi },
+        Pool: variant.sources.Pool as NonNullable<typeof variant.sources.Pool>,
+        InvalidPool: {
+          role: 'pool',
+          abi: poolAbi,
+          address: factory({ source: 'Factory', event: 'PoolCreated', parameter: 'invalidChild' }),
+        },
+      },
+      handlers: {
+        'Factory:PoolCreated': ({ event, context }) => {
+          context.pools.add(event.args.pool, { token0: '0x1', token1: '0x2', feePpb: 3000n });
+        },
+      },
+    });
+    const { run, batch, snapshot } = setup('foreign', invalidVariant);
+    const log: RawLog = {
+      ...poolCreated(7, 2, POOL),
+      topics: encodeEventTopics({ abi, eventName: 'PoolCreated' }) as string[],
+      data: encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [POOL, 5n]),
+    };
+
+    expect(await run([log])).toEqual([
+      { key: `${hash(7)}:2`, reason: 'malformed-data', message: 'invalidChild is not an address', raw: log },
+    ]);
+    expect(batch.output().registered).toEqual([]);
+    expect(snapshot.get(POOL)).toBeUndefined();
   });
 
   it('stops the batch when a handler reads a pool nobody loaded', async () => {
