@@ -13,13 +13,13 @@ import { toBaseUnits } from './units.ts';
 
 /** The chain's native coin and the forms of it a pool may hold, and the stable coin a deposit may be paid with. */
 export const FUNDS: Record<string, { native: string; wrapped: readonly string[]; stable: string }> = {
-  'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp': { native: 'SOL', wrapped: ['SOL', 'WSOL'], stable: 'USDC' },
-  'eip155:1': { native: 'ETH', wrapped: ['ETH', 'WETH'], stable: 'USDC' },
-  'eip155:8453': { native: 'ETH', wrapped: ['ETH', 'WETH'], stable: 'USDC' },
-  'eip155:4663': { native: 'ETH', wrapped: ['ETH', 'WETH'], stable: 'USDG' },
-  'eip155:56': { native: 'BNB', wrapped: ['BNB', 'WBNB'], stable: 'USDC' },
-  'eip155:999': { native: 'HYPE', wrapped: ['HYPE', 'WHYPE'], stable: 'USDC' },
-  'eip155:5042': { native: 'USDC', wrapped: ['USDC'], stable: 'USDC' },
+  solana: { native: 'SOL', wrapped: ['SOL', 'WSOL'], stable: 'USDC' },
+  ethereum: { native: 'ETH', wrapped: ['ETH', 'WETH'], stable: 'USDC' },
+  base: { native: 'ETH', wrapped: ['ETH', 'WETH'], stable: 'USDC' },
+  robinhood: { native: 'ETH', wrapped: ['ETH', 'WETH'], stable: 'USDG' },
+  bsc: { native: 'BNB', wrapped: ['BNB', 'WBNB'], stable: 'USDC' },
+  hyperevm: { native: 'HYPE', wrapped: ['HYPE', 'WHYPE'], stable: 'USDC' },
+  arc: { native: 'USDC', wrapped: ['USDC'], stable: 'USDC' },
 };
 const STABLE = new Set(['USDC', 'USDT', 'USDG']);
 /** The native coins in US dollars, fixed figures of the mock market: each is its wrapped form's price in
@@ -27,13 +27,13 @@ const STABLE = new Set(['USDC', 'USDT', 'USDG']);
 export const NATIVE_USD: Record<string, number> = { SOL: 184.2, ETH: 4126.55, BNB: 712.3, HYPE: 48.71, USDC: 1 };
 /** What one transaction costs on each chain at the standard speed, in US dollars. */
 export const GAS_USD: Record<string, number> = {
-  'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp': 0.0009,
-  'eip155:1': 0.6,
-  'eip155:8453': 0.012,
-  'eip155:4663': 0.01,
-  'eip155:56': 0.04,
-  'eip155:999': 0.008,
-  'eip155:5042': 0.01,
+  solana: 0.0009,
+  ethereum: 0.6,
+  base: 0.012,
+  robinhood: 0.01,
+  bsc: 0.04,
+  hyperevm: 0.008,
+  arc: 0.01,
 };
 export const SPEED: Record<ZapQuoteQuery['speed'], number> = { standard: 1, fast: 1.3, turbo: 1.8 };
 
@@ -176,7 +176,7 @@ export const zapQuote = (
   const category = categoryOf(pool, now, plain(pool.base.symbol) && plain(pool.quote.symbol));
   const tvl = Number(pool.tvlCents) / 100;
   const impact = (usd: number) => Math.min(99, (usd / Math.max(tvl / 2, 1)) * 100);
-  const solana = pool.identity.chain.startsWith('solana:');
+  const solana = pool.identity.chain === 'solana';
   const token = (symbol: string, usd: number, priceUsd: number) =>
     tokenAmountOf(tokenOf(symbol), priceUsd > 0 ? usd / priceUsd : 0, money(usd), now);
 

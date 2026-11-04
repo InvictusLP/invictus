@@ -38,12 +38,12 @@ type Gas = NonNullable<ReturnType<typeof chainOf>>['gas'];
  * does not know, or a native balance sent under another symbol than the chain's. A wallet's native balance is read
  * once, from the holding without an address or else from a contract that is that same balance, never from both.
  */
-const gasOf = (data: WalletData, caip2: string, gas: Gas | undefined) => {
+const gasOf = (data: WalletData, slug: string, gas: Gas | undefined) => {
   if (!gas) return null;
   const same: readonly string[] = gas.same;
   const amounts: string[] = [];
   for (const wallet of data.wallets) {
-    const here = wallet.holdings.filter((holding) => holding.token.chain === caip2);
+    const here = wallet.holdings.filter((holding) => holding.token.chain === slug);
     const native =
       here.find((holding) => holding.token.address === null) ??
       here.find((holding) => same.includes(holding.token.address?.toLowerCase() ?? ''));
@@ -60,9 +60,9 @@ const byChain = (data: WalletData) => {
     for (const holding of wallet.holdings)
       groups.set(holding.token.chain, [...(groups.get(holding.token.chain) ?? []), holding]);
   return [...groups]
-    .map(([caip2, holdings]) => {
-      const chain = chainOf(caip2);
-      return { caip2, chain, worth: worthOf(holdings, data.asOf), gas: gasOf(data, caip2, chain?.gas) };
+    .map(([slug, holdings]) => {
+      const chain = chainOf(slug);
+      return { slug, chain, worth: worthOf(holdings, data.asOf), gas: gasOf(data, slug, chain?.gas) };
     })
     .sort((a, b) => Number(known(b.worth)?.value ?? -1) - Number(known(a.worth)?.value ?? -1));
 };
@@ -122,13 +122,13 @@ export function BalancePill() {
         {chains.length === 0 ? (
           <p className="px-2.5 py-2 text-fg-dim text-meta">Nothing held on any chain yet.</p>
         ) : (
-          chains.map(({ caip2, chain, worth, gas }) => {
+          chains.map(({ slug, chain, worth, gas }) => {
             const name = chain?.name ?? 'Unknown chain';
             const empty = gas !== null && !/[1-9]/.test(gas.amount);
             const amount = gas ? `${formatTokenAmount(gas.amount) ?? gas.amount} ${gas.symbol}` : '';
             return (
               <DropdownMenuItem
-                key={caip2}
+                key={slug}
                 aria-label={`${name}: ${gas ? `${amount} for gas, ` : ''}${dollars(worth)} held`}
                 onSelect={() => router.push(chain ? (`${wallets}&network=${chain.id}` as Route) : wallets)}
               >

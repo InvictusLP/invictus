@@ -1,7 +1,7 @@
 // `GET /v1/pools` and `GET /v1/pools/facets`: the Discover list and what its filters can be set to. Every figure is
 // one the API stored; a request never counts pools or calls upstream.
 import { z } from 'zod';
-import { caip2, count, decimal, measured, percent, poolIdentitySchema, sourceStampSchema, tokenRefSchema, unixSeconds, usd } from '../common.ts';
+import { chainSlug, count, decimal, measured, percent, poolIdentitySchema, sourceStampSchema, tokenRefSchema, unixSeconds, usd } from '../common.ts';
 
 export const POOL_TAGS = ['new', 'dynamic-fee', 'rwa'] as const;
 /** Discover shows `all` only in 0.1; Top, New and Trending wait for their own decisions. */
@@ -114,7 +114,7 @@ export const poolPageSchema = /* @__PURE__ */ z.object({
 
 export const poolListQuerySchema = /* @__PURE__ */ z.object({
   tab: z.enum(POOL_TABS).default('all').meta({ description: 'The list to show; only `all` in this version.' }),
-  chain: caip2.optional().meta({ description: 'Only pools on this chain; every chain when left out.' }),
+  chain: chainSlug.optional().meta({ description: 'Only pools on this chain; every chain when left out.' }),
   timeframe: z.enum(POOL_TIMEFRAMES).default('1d').meta({ description: 'The timeframe volume, fees, changes and the trend are over.' }),
   sort: z.enum(POOL_SORTS).default('tvl').meta({ description: 'The figure the list is ordered by.' }),
   direction: z.enum(['asc', 'desc']).default('desc').meta({ description: 'Ascending or descending order.' }),

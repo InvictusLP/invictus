@@ -163,9 +163,10 @@ export const swapAt = (pool: PoolDefinition, time: number): Swap => {
     base: toBaseUnits(base, pool.base.decimals),
     quote: toBaseUnits(valueUsd / Number(quoteUsd(pool)), pool.quote.decimals),
     valueUsd: { status: 'exact', value: write(valueCents, 2), observedAt: time },
-    trader: pool.identity.chain.startsWith('solana:')
-      ? null
-      : `0x${Array.from({ length: 40 }, () => '0123456789abcdef'[random.int(0, 15)]).join('')}`,
+    trader:
+      pool.identity.chain === 'solana'
+        ? null
+        : `0x${Array.from({ length: 40 }, () => '0123456789abcdef'[random.int(0, 15)]).join('')}`,
     // Its own stream, so the hash leaves the side and the trader of the swap as they were.
     txHash: txHashOf(pool, time),
   };
@@ -175,7 +176,7 @@ const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 /** A transaction of the pool at `time`: a hash on an EVM chain, a base58 signature on Solana. Pure. */
 const txHashOf = (pool: PoolDefinition, time: number) => {
   const random = createRandom((pool.noiseSeed ^ time) + 0x7a5);
-  return pool.identity.chain.startsWith('solana:')
+  return pool.identity.chain === 'solana'
     ? Array.from({ length: 88 }, () => BASE58[random.int(0, BASE58.length - 1)]).join('')
     : `0x${Array.from({ length: 64 }, () => '0123456789abcdef'[random.int(0, 15)]).join('')}`;
 };
@@ -280,21 +281,14 @@ export const liveDelta = (
  * a mint's on Solana. One pool in nine has no answer yet, as a token GoPlus has not read.
  */
 /** The chains GoPlus answers for (its `supported_chains`); HyperEVM is not one of them. */
-const GOPLUS_CHAINS = new Set([
-  'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
-  'eip155:1',
-  'eip155:56',
-  'eip155:8453',
-  'eip155:4663',
-  'eip155:5042',
-]);
+const GOPLUS_CHAINS = new Set(['solana', 'ethereum', 'bsc', 'base', 'robinhood', 'arc']);
 
 const securityOf = (pool: PoolDefinition, now: number, index: number): PoolDetail['security'] => {
   if (!GOPLUS_CHAINS.has(pool.identity.chain))
     return { status: 'unavailable', reason: 'GoPlus does not cover this chain yet.' };
   if (index % 9 === 4) return { status: 'unavailable', reason: 'GoPlus has not read this token yet.' };
   const random = createRandom(pool.noiseSeed ^ 0x5ec);
-  const solana = pool.identity.chain.startsWith('solana:');
+  const solana = pool.identity.chain === 'solana';
   const risky = random.chance(1 / 6);
   const risk = (danger: number, caution = 0): TokenSecurity['checks'][number]['risk'] => {
     if (!risky) return 'none';

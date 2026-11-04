@@ -58,12 +58,16 @@ afterAll(async () => {
   await database.drop();
 });
 
-const list = async (query: string) => (await app.inject(`/v1/tokens?chain=eip155:8453${query}`)).json();
+const list = async (query: string) => (await app.inject(`/v1/tokens?chain=base${query}`)).json();
 const symbols = (body: { tokens: { symbol: string }[] }) => body.tokens.map((token) => token.symbol);
 
 describe('listTokens', () => {
+  it.each(['eip155:8453', 'optimism', 'BASE'])('is a 400 for the chain %s, which is no slug', async (chain) => {
+    expect((await app.inject(`/v1/tokens?chain=${chain}`)).statusCode).toBe(400);
+  });
+
   it('lists the trusted registry of one chain: native first, then stables, then the rest', async () => {
-    const res = await app.inject('/v1/tokens?chain=eip155:8453');
+    const res = await app.inject('/v1/tokens?chain=base');
     expect(tokenListSchema.safeParse(res.json()).success).toBe(true);
     const body = res.json();
     expect(symbols(body)).toEqual(['ETH', 'USDC', 'ZED']);
@@ -93,7 +97,7 @@ describe('listTokens', () => {
 
   it('finds a Solana token by the account a user pastes', async () => {
     const account = base58(Buffer.from('ab'.repeat(32), 'hex'));
-    const body = (await app.inject(`/v1/tokens?chain=solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp&q=${account}`)).json();
+    const body = (await app.inject(`/v1/tokens?chain=solana&q=${account}`)).json();
     expect(symbols(body)).toEqual(['SOLTOK']);
     expect(body.tokens[0].address).toBe(account);
   });

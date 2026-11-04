@@ -1,4 +1,5 @@
 import type { PoolListQuery } from '@invictus/contracts';
+import { chainIdOf } from '@invictus/core';
 import type { Cursor } from './keyset.ts';
 
 /** A market cap shown only once the token's supply exclusions were reviewed, as the row itself does. */
@@ -71,7 +72,7 @@ export function discoverQuery(query: PoolListQuery, cursor: Cursor | undefined):
   const where: string[] = [];
   const bounds = query as unknown as Record<string, string | undefined>;
 
-  if (query.chain) where.push(`ch.caip2 = ${param(query.chain)}`);
+  if (query.chain) where.push(`ch.caip2 = ${param(chainIdOf(query.chain))}`);
   for (const [name, expr] of RANGES) {
     const min = bounds[`min${name}`];
     const max = bounds[`max${name}`];

@@ -13,7 +13,7 @@ const topic = /* @__PURE__ */ z
   .string()
   .regex(/^pool\/[^/]+(\/[^/]+){4}$/)
   .max(400)
-  .meta({ description: 'A live item: `pool/` and the five parts of the pool\'s path.', examples: ['pool/eip155:8453/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18'] });
+  .meta({ description: 'A live item: `pool/` and the five parts of the pool\'s path.', examples: ['pool/base/uniswap/v3/base/0x4c36388be6f416a29c8d8eee81c771ce6be14b18'] });
 const revision = /* @__PURE__ */ z
   .number()
   .int()

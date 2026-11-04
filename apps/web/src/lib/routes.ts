@@ -1,5 +1,4 @@
 import type { Route } from 'next';
-import { routeChain } from './chain-routes.ts';
 
 // Links inside the app, in one place, so no screen writes a path by hand.
 export const routes = {
@@ -17,7 +16,7 @@ type PoolRef = { chain: string; protocol: string; variant: string; deployment: s
 
 /** The page of one pool. The path is its whole identity, so two pools can never share a link. */
 export const poolRoute = ({ chain, protocol, variant, deployment, poolKey }: PoolRef) =>
-  `/pool/${[routeChain(chain), protocol, variant, deployment, poolKey.value].map(encodeURIComponent).join('/')}` as Route;
+  `/pool/${[chain, protocol, variant, deployment, poolKey.value].map(encodeURIComponent).join('/')}` as Route;
 
 /**
  * The parts of a pool's identity in a path under `/pool/`, decoded, as {@link poolRoute} wrote them; empty when the

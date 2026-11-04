@@ -27,7 +27,6 @@ import { useOperationList } from '@/features/actions/hooks/use-operations';
 import { usePositions } from '@/features/positions/hooks/use-positions';
 import { rangeOf } from '@/features/positions/model/read';
 import { useMediaQuery, useRememberedQuery } from '@/hooks';
-import { chainFromRoute } from '@/lib/chain-routes.ts';
 import { shortAddress } from '@/lib/format';
 import { hasValue, isExact } from '@/lib/measured';
 import { poolPartsOf } from '@/lib/routes';
@@ -289,7 +288,7 @@ export function PoolScreen() {
 }
 
 function Workstation({ parts }: { parts: readonly string[] }) {
-  const parsed = poolPathSchema.safeParse([chainFromRoute(parts[0] ?? ''), ...parts.slice(1)]);
+  const parsed = poolPathSchema.safeParse(parts);
   if (!parsed.success) return <NotFoundScreen />;
   return <WithPool identity={parsed.data} />;
 }

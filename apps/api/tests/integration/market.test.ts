@@ -3,7 +3,7 @@ import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
@@ -68,6 +68,10 @@ describe.each([
   ['getNetworkStatus', '/v1/network'],
   ['listAnnouncements', '/v1/announcements'],
 ])('%s', (id, url) => {
+  // The answer is versioned by a TTL epoch: a frozen clock keeps each test's requests inside one epoch.
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => void vi.useRealTimers());
+
   it('answers 200 in its registry schema, with max-age and an ETag', async () => {
     const res = await app.inject(url);
     expect(res.statusCode).toBe(200);
@@ -96,7 +100,7 @@ describe('getNetworkStatus', () => {
     const body = (await app.inject('/v1/network')).json();
     expect(body.chains).toHaveLength(1);
     const [base] = body.chains;
-    expect(base.chain).toBe('eip155:8453');
+    expect(base.chain).toBe('base');
     expect(base.native).toMatchObject({ symbol: 'ETH', priceUsd: { status: 'exact', value: '3500.25' } });
     expect(base.gasUsd).toMatchObject({ status: 'exact', value: '0.0123' });
     expect(base.rpcs.map((rpc: { id: string }) => rpc.id)).toEqual(['alchemy', 'drpc']);
