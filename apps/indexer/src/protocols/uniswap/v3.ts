@@ -44,13 +44,11 @@ async function verify(addresses: readonly string[], chain: ChainRead, factories:
       return undefined;
     }
   });
-  const second = await chain(
-    claims.flatMap((claim) =>
-      claim === undefined
-        ? []
-        : [call(claim.owner, v3.abi.factory, 'getPool', [claim.token0, claim.token1, claim.fee])],
-    ),
+  const listing = claims.flatMap((claim) =>
+    claim === undefined ? [] : [call(claim.owner, v3.abi.factory, 'getPool', [claim.token0, claim.token1, claim.fee])],
   );
+  // No claim survived the first round: nothing to ask the factory.
+  const second = listing.length === 0 ? [] : await chain(listing);
   let next = 0;
   return claims.map((claim): 'ours' | 'foreign' => {
     if (claim === undefined) return 'foreign';
