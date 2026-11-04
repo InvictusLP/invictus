@@ -84,11 +84,13 @@ export async function withLease(
     lost = true;
     owned.abort();
   };
+  let failed = false;
   const renewing = (async () => {
     while (!owned.signal.aborted) {
       const { leaseRenewMs, leaseStopMs: stopAfter } = settings();
-      // Never sleep past the stop time, so a run of failed renewals cannot outlive it by a whole interval.
-      await clock.sleep(Math.min(leaseRenewMs, Math.max(0, confirmedAt + stopAfter - clock.now())), owned.signal);
+      const remaining = Math.max(0, confirmedAt + stopAfter - clock.now());
+      // Never sleep past the stop time; after a failure ask again at half the interval, so the retry has time to answer.
+      await clock.sleep(Math.min(failed ? leaseRenewMs / 2 : leaseRenewMs, remaining), owned.signal);
       if (owned.signal.aborted) return;
       const { leaseTtlMs, leaseStopMs } = settings();
       const asked = clock.now();
@@ -98,9 +100,14 @@ export async function withLease(
           (renewed) => (renewed ? 'renewed' : 'taken'),
           () => 'failed',
         ),
-        clock.sleep(Math.max(0, confirmedAt + leaseStopMs - asked), waiting.signal).then(() => 'late' as const),
+        // Stopping ends the wait too, so a hung renewal does not hold up a shutdown or make it look like a loss.
+        clock
+          .sleep(Math.max(0, confirmedAt + leaseStopMs - asked), AbortSignal.any([owned.signal, waiting.signal]))
+          .then(() => 'late' as const),
       ]);
       waiting.abort();
+      if (owned.signal.aborted) return;
+      failed = answer === 'failed';
       if (answer === 'renewed') confirmedAt = asked;
       else if (answer === 'taken' || clock.now() - confirmedAt >= leaseStopMs) return lose();
     }

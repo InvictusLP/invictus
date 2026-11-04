@@ -77,8 +77,13 @@ jobs:
       - name: Compose renders for local and production
         if: steps.changes.outputs.compose == 'true'
         env:
-          # Production requires the endpoint in its .env; any value renders.
+          # Production requires these in its .env; any value renders.
           GRAFANA_OTLP_ENDPOINT: http://127.0.0.1:9
+          INVICTUS_ENV: staging
+          WEB_ORIGIN: https://app.example.com
+          INVICTUS_API_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
+          INVICTUS_WORKER_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
+          INVICTUS_WEB_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
         run: |
           docker compose config -q
           COMPOSE_FILE=compose.yaml:compose.production.yaml docker compose config -q
@@ -108,3 +113,87 @@ jobs:
       - name: Tests of the affected packages, or of all of them on main
         if: steps.changes.outputs.code == 'true'
         run: pnpm exec turbo run test --concurrency=2 ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+
+  # Which apps' images this change can alter, as a matrix for `images`.
+  plan:
+    if: ${{ github.event_name == 'push' || !github.event.pull_request.draft }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.changes.outputs.images }}
+    steps:
+      - name: Checkout with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Changes
+        id: changes
+        run: tooling/scripts/changes.sh "${{ github.event.pull_request.base.sha }}" | grep '^images=' >> "$GITHUB_OUTPUT"
+
+  # One image per changed app: built, scanned, and on main pushed to GHCR. The digest it prints is what the deploy
+  # promotes. The scan fails on a HIGH or CRITICAL finding that has a fix.
+  images:
+    needs: plan
+    if: ${{ needs.plan.outputs.images != '[]' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.plan.outputs.images) }}
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/invictus-app-${{ matrix.app }}
+      # A pull request builds with a stand-in origin; a push to main needs the repository variable, or the web build stops.
+      SITE_ORIGIN: ${{ vars.SITE_ORIGIN || (github.event_name == 'pull_request' && 'https://app.example.com' || '') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/${{ matrix.app }}/Dockerfile
+          load: true
+          provenance: false
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          # Read by the web only: its static export bakes in the origin of the site.
+          build-args: NEXT_PUBLIC_SITE_ORIGIN=${{ env.SITE_ORIGIN }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,scope=${{ matrix.app }},mode=max
+      # The scanner's image, not its action: the action installs a binary, and that download fails on the runner.
+      - name: Scan
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c
+          image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE:$GITHUB_SHA"
+      - name: Registry login
+        if: github.event_name == 'push'
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # The layers come from the build above, so this adds only the upload.
+      - name: Push
+        id: push
+        if: github.event_name == 'push'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/${{ matrix.app }}/Dockerfile
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          # Read by the web only: its static export bakes in the origin of the site.
+          build-args: NEXT_PUBLIC_SITE_ORIGIN=${{ env.SITE_ORIGIN }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+      - name: Digest
+        if: github.event_name == 'push'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: echo "$IMAGE@$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"

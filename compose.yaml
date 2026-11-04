@@ -1,7 +1,9 @@
 # What every environment runs, hardened. Each environment adds one file:
 #   local       `docker compose up -d --wait` also reads compose.override.yaml: loopback ports, no passwords.
 #   production  the server's .env sets COMPOSE_FILE=compose.yaml:compose.production.yaml: secrets, limits, no ports.
-# Images are pinned by digest here only; CI's db job runs the same Postgres digest.
+# Third-party images are pinned by digest here only; CI's db job runs the same Postgres digest. Our own are built from
+# apps/<app>/Dockerfile and run by digest in production. Their services sit behind the `apps` profile, so a plain `up`
+# still starts only the stores: `docker compose --profile apps up -d --wait`.
 # The fixed project name gives every worktree the same containers and volumes.
 name: invictus-app
 
@@ -11,6 +13,10 @@ x-hardened: &hardened
   cap_drop: [ALL]
   tmpfs: [/tmp]
   networks: [data]
+
+x-app: &app
+  <<: *hardened
+  profiles: [apps]
 
 services:
   # Postgres 18 with TimescaleDB; roles.sql creates the per-process roles on first start.
@@ -71,6 +77,28 @@ services:
       - ./infra/observability/collector.yaml:/etc/otelcol/collector.yaml:ro
       - otelqueue:/var/lib/otelcol/queue
     secrets: [grafana_otlp]
+
+  api:
+    <<: *app
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      cache: { condition: service_healthy }
+    stop_grace_period: 30s
+
+  worker:
+    <<: *app
+    build: { context: ., dockerfile: apps/worker/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      queue: { condition: service_healthy }
+    environment:
+      WORKER_ROLES: outbox-dispatch
+
+  # The static export, served as the edge must serve it.
+  web:
+    <<: *app
+    build: { context: ., dockerfile: apps/web/Dockerfile }
 
 networks:
   data:
