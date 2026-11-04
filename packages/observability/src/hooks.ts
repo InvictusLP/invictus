@@ -1,3 +1,4 @@
+/// <reference path="./register-hooks.d.ts" />
 import { register } from 'import-in-the-middle/register-hooks.mjs';
 
 // Under ES modules a library's imports are patched only through a loader hook; without it the HTTP, pg, ioredis and

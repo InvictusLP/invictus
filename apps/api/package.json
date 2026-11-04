@@ -1,0 +1,27 @@
+{
+  "name": "@invictus/api",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "check-types": "tsc --noEmit -p .",
+    "start": "node --import ./src/telemetry.ts ./src/main.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@invictus/config": "workspace:*",
+    "@invictus/contracts": "workspace:*",
+    "@invictus/observability": "workspace:*",
+    "fastify": "5.12.7",
+    "ioredis": "6.0.0",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@invictus/typescript-config": "workspace:*",
+    "@types/node": "26.6.5",
+    "@types/pg": "8.23.1",
+    "vitest": "5.0.5"
+  }
+}

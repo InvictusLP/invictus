@@ -1,0 +1,66 @@
+import { operations } from '@invictus/contracts';
+import Fastify from 'fastify';
+import { describe, expect, it } from 'vitest';
+import { fakeServices, silentLog } from '../tests/fakes/services.ts';
+import { bind, handler } from './http/bind.ts';
+import { buildServer } from './server.ts';
+
+const server = (kind: 'public' | 'internal', alive = () => true, lifecycle = { draining: false }) =>
+  buildServer({ kind, services: fakeServices(alive), log: silentLog, lifecycle });
+
+describe('probes', () => {
+  it('answers /livez while the process runs, even when a store is down', async () => {
+    const res = await server('public', () => false).inject('/livez');
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('answers /readyz 200 when the stores answer', async () => {
+    expect((await server('public').inject('/readyz')).statusCode).toBe(200);
+  });
+
+  it('answers /readyz 503 when a store does not answer', async () => {
+    expect((await server('public', () => false).inject('/readyz')).statusCode).toBe(503);
+  });
+
+  it('answers /readyz 503 while draining', async () => {
+    expect((await server('public', () => true, { draining: true }).inject('/readyz')).statusCode).toBe(503);
+  });
+});
+
+describe('listeners', () => {
+  it('answers an unbuilt operation with a 501 problem that is never cached', async () => {
+    const res = await server('public').inject('/v1/network');
+    expect(res.statusCode).toBe(501);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.json()).toMatchObject({ status: 501, code: 'not_implemented' });
+  });
+
+  it('serves a service-only operation on the internal listener and not on the public one', async () => {
+    expect((await server('internal').inject('/v1/telegram/deliveries')).statusCode).toBe(501);
+    expect((await server('public').inject('/v1/telegram/deliveries')).statusCode).toBe(404);
+  });
+
+  it('converts path templates to route parameters', async () => {
+    const res = await server('public').inject('/v1/tokens/eip155:1/0xabc');
+    expect(res.statusCode).toBe(501);
+  });
+});
+
+describe('bind', () => {
+  it('runs a bound handler with the context and answers with the operation status', async () => {
+    const app = Fastify();
+    app.decorateRequest('input', null);
+    const operation = operations.find(({ operationId }) => operationId === 'getNetworkStatus');
+    if (!operation) throw new Error('getNetworkStatus missing');
+    const services = fakeServices();
+    const bound = handler('getNetworkStatus', async (ctx) => {
+      expect(ctx.services).toBe(services);
+      return { chains: [], asOf: 1 };
+    });
+    bind(app, operation, bound, { services, log: silentLog });
+    const res = await app.inject('/v1/network');
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ chains: [], asOf: 1 });
+  });
+});
