@@ -12,12 +12,12 @@
     "lint:md": "markdownlint-cli2",
     "boundaries": "depcruise packages apps",
     "knip": "knip",
-    "check:licenses": "node scripts/check-licenses.mjs",
-    "check:audit-ignores": "node scripts/check-audit-ignores.mjs",
+    "check:licenses": "node tooling/scripts/check-licenses.mjs",
+    "check:audit-ignores": "node tooling/scripts/check-audit-ignores.mjs",
     "check:openapi": "pnpm --filter @invictus/contracts check:openapi",
-    "check:lint-rules": "node scripts/check-lint-rules.mjs",
-    "check:neutral": "node scripts/check-neutral.mjs",
-    "check:names": "node scripts/check-names.mjs"
+    "check:lint-rules": "node tooling/scripts/check-lint-rules.mjs",
+    "check:neutral": "node tooling/scripts/check-neutral.mjs",
+    "check:names": "node tooling/scripts/check-names.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",

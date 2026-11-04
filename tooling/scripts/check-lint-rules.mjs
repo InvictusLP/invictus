@@ -1,4 +1,4 @@
-// The INVICTUS lint plugins (biome-plugins/*.grit, named in biome.json) must report exactly the lines of the fixture
+// The INVICTUS lint plugins (tooling/biome/*.grit, named in biome.json) must report exactly the lines of the fixture
 // marked `flagged`: a rule that stops matching, or starts matching safe code, fails CI. The fixture is linted in a
 // directory of its own, outside the repository's configuration, with only the plugins on.
 import { execFileSync } from 'node:child_process';
@@ -6,7 +6,7 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const fixture = 'biome-plugins/fixtures/dangerous.ts';
+const fixture = 'tooling/biome/fixtures/dangerous.ts';
 const plugins = JSON.parse(readFileSync('biome.json', 'utf8')).plugins.map((plugin) => resolve(plugin));
 const expected = readFileSync(fixture, 'utf8')
   .split('\n')
