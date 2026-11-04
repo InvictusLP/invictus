@@ -72,6 +72,12 @@ describe('failed reads of due members', () => {
     await clearFails(port(), env, chain, ['p|depth']);
     expect(await redis.hget(dueFailKey(env, chain), 'p|depth')).toBeNull();
   });
+
+  it('refuses a retry delay of zero, which would retry at once', async () => {
+    const taken = { member: 'p|depth', deadline: 1 };
+    await expect(failDue(port(), env, unique(), taken, 0, { baseMs: 0, capMs: 10 }, 3)).rejects.toThrow(RangeError);
+    await expect(failDue(port(), env, unique(), taken, 0, { baseMs: 10, capMs: 0 }, 3)).rejects.toThrow(RangeError);
+  });
 });
 
 describe('set-if-newer', () => {

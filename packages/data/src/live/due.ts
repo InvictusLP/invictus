@@ -81,8 +81,9 @@ export async function failDue(
   backoff: { baseMs: number; capMs: number },
   maxAttempts: number,
 ): Promise<{ outcome: FailOutcome; attempts: number }> {
-  for (const ms of [now, backoff.baseMs, backoff.capMs])
-    if (!Number.isSafeInteger(ms) || ms < 0) throw new RangeError('times are whole milliseconds');
+  if (!Number.isSafeInteger(now) || now < 0) throw new RangeError('times are whole milliseconds');
+  for (const ms of [backoff.baseMs, backoff.capMs])
+    if (!Number.isSafeInteger(ms) || ms < 1) throw new RangeError('a retry delay is at least one millisecond');
   if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new RangeError('at least one attempt');
   const [code, attempts] = (await port.run(
     DUE_FAIL,
