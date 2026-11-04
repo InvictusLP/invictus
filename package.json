@@ -16,7 +16,8 @@
     "check:audit-ignores": "node scripts/check-audit-ignores.mjs",
     "check:openapi": "pnpm --filter @invictus/contracts check:openapi",
     "check:lint-rules": "node scripts/check-lint-rules.mjs",
-    "check:neutral": "node scripts/check-neutral.mjs"
+    "check:neutral": "node scripts/check-neutral.mjs",
+    "check:names": "node scripts/check-names.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",
