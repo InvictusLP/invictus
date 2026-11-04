@@ -82,28 +82,35 @@ const send = (
     req.end(body);
   });
 
-/** Reads a body up to `maxBytes`, then stops the stream. */
+/** Reads a body up to `maxBytes`, then stops the stream. A stream that ends early rejects. */
 const readBody = (response: IncomingMessage, maxBytes: number): Promise<Uint8Array | 'too-large'> =>
   new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
+    let done = false;
     response.on('data', (chunk: Buffer) => {
       size += chunk.length;
       if (size > maxBytes) {
+        done = true;
         response.destroy();
         resolve('too-large');
       } else {
         chunks.push(chunk);
       }
     });
-    response.once('end', () => resolve(Buffer.concat(chunks)));
+    response.once('end', () => {
+      done = true;
+      resolve(Buffer.concat(chunks));
+    });
     response.once('error', reject);
-    response.once('close', () => resolve('too-large'));
+    response.once('close', () => {
+      if (!done) reject(new Error('closed before the end'));
+    });
   });
 
 const retryAfterSeconds = (value: string | undefined): number | undefined => {
-  const seconds = Number(value);
-  return Number.isInteger(seconds) && seconds >= 0 ? seconds : undefined;
+  if (value === undefined || !/^\d+$/.test(value.trim())) return undefined;
+  return Number(value);
 };
 
 /**
@@ -139,7 +146,14 @@ export const guardedFetch = async (input: string, options: FetchOptions): Promis
     if (url.username || url.password || isIP(url.hostname.replace(/^\[|\]$/g, '')) !== 0) fail('host');
     if ((url.port || DEFAULT_PORT) !== DEFAULT_PORT) fail('port');
 
-    const addresses = await resolve(url.hostname).catch(() => fail('dns'));
+    const addresses = await Promise.race([
+      resolve(url.hostname).catch(() => fail('dns')),
+      new Promise<never>((_, reject) => {
+        const expire = () => reject(new GuardedFetchError('timeout', url.origin));
+        if (signal.aborted) expire();
+        else signal.addEventListener('abort', expire, { once: true });
+      }),
+    ]);
     const [address] = addresses;
     if (address === undefined) fail('dns');
     if (addresses.some(isBlockedAddress)) fail('blocked-address');
@@ -156,7 +170,12 @@ export const guardedFetch = async (input: string, options: FetchOptions): Promis
       response.resume();
       const location = response.headers.location;
       if (hop >= maxRedirects || location === undefined) fail('redirect');
-      const next = new URL(location as string, url);
+      let next: URL;
+      try {
+        next = new URL(location as string, url);
+      } catch {
+        return fail('redirect');
+      }
       if (next.origin !== url.origin) headers = { accept: headers.accept ?? '*/*' };
       if (status === 303 || next.origin !== url.origin) {
         method = 'GET';

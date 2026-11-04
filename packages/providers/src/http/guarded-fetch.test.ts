@@ -97,8 +97,25 @@ describe('guardedFetch limits', () => {
     await refused('https://good.test/slow', 'timeout', { timeoutMs: 100 });
   });
 
+  it('counts a lookup that hangs against the deadline', async () => {
+    await refused('https://good.test/json', 'timeout', { timeoutMs: 100, resolve: () => new Promise(() => {}) });
+  });
+
+  it('reports a body cut off by the server as a network fault, and a stall as a timeout', async () => {
+    await refused('https://good.test/reset', 'network');
+    await refused('https://good.test/slow', 'timeout', { timeoutMs: 100 });
+  });
+
+  it('refuses a redirect whose Location is malformed', async () => {
+    await refused('https://good.test/bad-location', 'redirect');
+  });
+
   it('reports a rate limit with its wait and no body', async () => {
     expect(await get('https://good.test/limited')).toEqual({ status: 429, retryAfterS: 30, body: new Uint8Array() });
+  });
+
+  it('reads an empty Retry-After as absent, not zero', async () => {
+    expect((await get('https://good.test/empty-retry')).retryAfterS).toBeUndefined();
   });
 
   it('keeps the path and query out of an error', async () => {
