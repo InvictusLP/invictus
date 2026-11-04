@@ -12,7 +12,7 @@ import type { ChainModule, PoolDraft } from './define.ts';
 import { type ChainReads, createRangeFollower } from './follow/range.ts';
 import type { FollowSettings } from './follow/settings.ts';
 import { indexBatch } from './indexing/batch.ts';
-import { createBatchContext } from './indexing/context.ts';
+import { type BatchOutput, createBatchContext } from './indexing/context.ts';
 import { topicsOf } from './indexing/topics.ts';
 import { publishWarm } from './publish/warm.ts';
 import type { Registry } from './registry.ts';
@@ -27,6 +27,7 @@ import type { Sources } from './sources/verify.ts';
 import { loadDirectory } from './store/directory.ts';
 import { flush, type PoolDirectory } from './store/flush.ts';
 import { loadDrafts } from './store/load.ts';
+import { loadDeployments, registerCreated } from './store/register.ts';
 import { rollback } from './store/rollback.ts';
 
 const DATASET = 'swaps';
@@ -43,6 +44,8 @@ export type RunnerEvent =
       swaps: number;
       skipped: number;
       quarantined: number;
+      /** Pools whose creation event the registry refused. */
+      refused: number;
       lagBlocks: number;
       flushMs: number;
     }>
@@ -170,6 +173,7 @@ export function createRunner(deps: RunnerDeps): Runner {
       queue.push({ from: Math.max(1, Number(cp.block) - forkBound), to: Number(cp.block), mode: 'recheck' });
       let directory = await loadDirectory(db, chainNo);
       let directoryAt = clock.now();
+      const deployments = await loadDeployments(db, chainNo);
       /** The state of every pool of the directory, kept between batches: the handlers change these drafts in place. */
       const memory = await loadDrafts(db, directory);
       feed({ type: 'loaded' });
@@ -183,6 +187,14 @@ export function createRunner(deps: RunnerDeps): Runner {
           [...directory.keys()].filter((pool) => !memory.has(pool)),
         ))
           memory.set(pool, draft);
+      };
+      /** Registers the pools a batch's creation events announced and reads the directory again; returns the refusals. */
+      const register = async (created: BatchOutput['registered']) => {
+        if (created.length === 0) return 0;
+        const { refused } = await registerCreated(db, module.id, chainNo, deployments, created);
+        directory = await loadDirectory(db, chainNo);
+        directoryAt = clock.now();
+        return refused.length;
       };
       const batchContext = (drafts: ReadonlyMap<string, PoolDraft>, logs: readonly RawLog[]) => {
         const loaded = new Map(drafts);
@@ -204,6 +216,8 @@ export function createRunner(deps: RunnerDeps): Runner {
         // writes them again under their revision, and the headers read after the fork.
         const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
         for (const pool of pools) if (byId.has(pool)) await live.command(['DEL', poolKey(env, pool)]);
+        directory = await loadDirectory(db, chainNo);
+        for (const pool of memory.keys()) if (!directory.has(pool)) memory.delete(pool);
         const changed = [...directory].filter(([, record]) => pools.includes(record.poolId)).map(([pool]) => pool);
         for (const [pool, draft] of await loadDrafts(db, directory, changed)) memory.set(pool, draft);
         committed.truncate(block.height);
@@ -286,6 +300,7 @@ export function createRunner(deps: RunnerDeps): Runner {
         const copies = new Map([...memory].map(([pool, draft]) => [pool, { ...draft, extra: { ...draft.extra } }]));
         const context = batchContext(copies, logs);
         await indexBatch({ pairs, snapshot, sources, batch: context, logs, timeMsOf });
+        await register(context.output().registered);
         const { output } = scoped(context.output(), directory);
         await flush({
           db,
@@ -327,6 +342,7 @@ export function createRunner(deps: RunnerDeps): Runner {
         const context = batchContext(memory, batch.logs);
         const quarantined = await indexBatch({ pairs, snapshot, sources, batch: context, logs: batch.logs, timeMsOf });
 
+        const refused = await register(context.output().registered);
         const settled = scoped(context.output(), directory);
         if (settled.skipped > 0 && clock.now() - directoryAt >= settings.directoryRefreshMs()) {
           await refreshDirectory();
@@ -335,6 +351,11 @@ export function createRunner(deps: RunnerDeps): Runner {
         await flush({ db, chainNo, expect: cp.revision, tip, output: settled.output, directory });
         for (const swap of settled.output.swaps) committed.record(swap.event.block, swap.event.blockHash);
         committed.record(batch.tip.number, batch.tip.hash);
+        // A pool created in this batch continues from the state the batch gave it.
+        for (const { pool } of context.output().registered) {
+          const draft = settled.output.touched.get(pool)?.draft;
+          if (draft !== undefined) memory.set(pool, draft);
+        }
         cp = { block: tip.block, hash: tip.hash, revision: cp.revision + 1n };
 
         await publishWarm(live, env, directory, settled.output.touched, settings.publishConcurrency());
@@ -352,6 +373,7 @@ export function createRunner(deps: RunnerDeps): Runner {
           swaps: settled.output.swaps.length,
           skipped: settled.skipped,
           quarantined: quarantined.length,
+          refused,
           lagBlocks,
           flushMs: clock.now() - started,
         });

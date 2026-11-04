@@ -10,6 +10,7 @@ export { upsertPrices } from './queries/asset/prices.ts';
 export { upsertCandles } from './queries/market/candles.ts';
 export { upsertPoolStates } from './queries/market/pool-state.ts';
 export { type PoolTarget, readPoolTargets } from './queries/market/pool-targets.ts';
+export { deletePoolsAbove, type NewPool, registerPools } from './queries/market/pools.ts';
 export {
   type CandleKey,
   deleteCandles,

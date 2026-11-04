@@ -5,7 +5,8 @@ import type { IndexedEvent } from './decode.ts';
 /** A swap with where and when it happened. */
 export type SwapEvent = Readonly<SwapFields & { pool: string; event: IndexedEvent }>;
 
-type RegisteredPool = Readonly<{ pool: string; info: PoolInfo; block: number }>;
+/** A pool a creation event announced, with the event that did. */
+export type RegisteredPool = Readonly<{ pool: string; info: PoolInfo; event: IndexedEvent }>;
 
 /** What one batch produced, to be flushed in one transaction. */
 type TouchedPool = Readonly<{ draft: PoolDraft; revision: bigint; block: number; timeMs: number }>;
@@ -35,6 +36,7 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
   const touched = new Map<string, TouchedPool>();
   const swaps: SwapEvent[] = [];
   const registered: RegisteredPool[] = [];
+  const added = new Set<string>();
   let current: { event: IndexedEvent; pool: string } | undefined;
 
   const entered = () => {
@@ -57,11 +59,14 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
         return draft;
       },
       add(pool, info) {
-        if (drafts.has(pool)) throw new Error(`pool ${pool} is registered twice`);
+        // A draft already held is a placeholder for a pool the batch had not met, or the state of a pool whose
+        // creation is replayed: its creation comes before every other event of the pool, so it starts empty either way.
+        if (added.has(pool)) throw new Error(`pool ${pool} is registered twice`);
+        added.add(pool);
         const draft = { ...empty(), feePpb: info.feePpb, extra: { ...info.extra } };
         drafts.set(pool, draft);
         touch(pool, draft);
-        registered.push({ pool, info, block: entered().event.block });
+        registered.push({ pool, info, event: entered().event });
         return draft;
       },
     },
