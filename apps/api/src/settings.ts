@@ -61,12 +61,21 @@ const logSettingsSchema = z
   })
   .strict();
 
+/** The `system.settings` value `api.network`: when a network figure is called stale. */
+const networkSettingsSchema = z
+  .object({
+    /** A price, gas figure or latency older than this many seconds is `stale`. */
+    staleAfterSeconds: z.int().min(1).max(86_400),
+  })
+  .strict();
+
 export const settingsSchemas = {
   'api.runtime': runtimeSettingsSchema,
   'api.shed': shedSettingsSchema,
   'api.gate': gateSettingsSchema,
   'api.cache': cacheSettingsSchema,
   'api.log': logSettingsSchema,
+  'api.network': networkSettingsSchema,
 } as const;
 
 export type ApiSettings = { [K in keyof typeof settingsSchemas]: z.infer<(typeof settingsSchemas)[K]> };
@@ -76,6 +85,7 @@ export const defaultSettings = {
   'api.runtime': { drainTimeoutMs: 25_000 },
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
+  'api.network': { staleAfterSeconds: 120 },
   'api.cache': { maxBytes: 64_000_000, compressMinBytes: 1024 },
   'api.gate': {
     public: { perMinute: 120, burst: 30 },

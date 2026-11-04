@@ -1,3 +1,4 @@
+import { systemClock } from '@invictus/observability';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
 import { createResponseCache } from './cache/store.ts';
 import { registerAccessLog } from './http/access-log.ts';
@@ -68,6 +69,7 @@ export async function buildServer({
   });
   registerRequire(app, operations);
   const cache = createResponseCache(() => settings()['api.cache']);
-  for (const { operation, bound } of routes) bind(app, operation, bound, { services, log }, cache);
+  for (const { operation, bound } of routes)
+    bind(app, operation, bound, { services, log, settings, clock: systemClock }, cache);
   return app;
 }
