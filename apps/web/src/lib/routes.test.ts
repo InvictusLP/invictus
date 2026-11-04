@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { poolPartsOf, poolRoute } from './routes';
 
 const pool = {
-  chain: 'eip155:8453',
+  chain: 'base',
   protocol: 'uniswap',
   variant: 'v3',
   deployment: 'main',

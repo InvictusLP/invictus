@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { acknowledgementOf, unusableReason } from './unverified';
 
 const token = {
-  chain: 'eip155:1',
+  chain: 'ethereum' as const,
   address: `0x${'7'.repeat(40)}`,
   symbol: 'NEW',
   name: 'New',

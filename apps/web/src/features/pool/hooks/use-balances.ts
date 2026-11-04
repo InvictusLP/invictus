@@ -33,7 +33,7 @@ export function useBalances(chain: string): Balances {
   if (!allowed) return { status: 'none', wallet: null, walletId: null, of: () => null };
   if (wallets.isPending) return { status: 'loading', wallet: null, walletId: null, of: () => null };
   if (wallets.isError) return { status: 'failed', wallet: null, walletId: null, of: () => null };
-  const family = chain.startsWith('solana:') ? 'solana' : 'evm';
+  const family = chain === 'solana' ? 'solana' : 'evm';
   const worth = (wallet: WalletList['wallets'][number]) =>
     holdingsOn(wallet, chain).reduce(
       (sum, holding) => sum + (hasValue(holding.valueUsd) ? Number(holding.valueUsd.value) : 0),

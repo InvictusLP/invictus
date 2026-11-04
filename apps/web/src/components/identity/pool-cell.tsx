@@ -27,7 +27,7 @@ type TokenRef = { symbol: string; logo: string | null; address: string | null };
 type PoolCellProps = {
   base: TokenRef;
   quote: TokenRef;
-  /** The chain as a CAIP-2 id, for example `eip155:8453`. */
+  /** The chain by its slug, for example `base`. */
   chain: string;
   /** The protocol and the version of a pool identity, for example `uniswap` and `v3`. */
   protocol: string;

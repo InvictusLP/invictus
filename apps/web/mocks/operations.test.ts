@@ -226,39 +226,32 @@ describe('the mock operations, in the contract shape', () => {
 
 describe('the review, the one confirmation and the signing', () => {
   it.each([
-    ['eip155:1', '1.8000'],
-    ['eip155:8453', '0.0360'],
-    ['solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', '0.0027'],
-    ['eip155:999999', null],
-  ])('reports the network fee for %s without inventing unknown fees', (chain, value) => {
+    ['ethereum', '1.8000'],
+    ['base', '0.0360'],
+    ['solana', '0.0027'],
+  ] as const)('reports the network fee for %s', (chain, value) => {
     const reviewed = reviewOf(
       {
         id: 'fee-test',
         kind: 'zap',
         chain,
-        address: chain.startsWith('solana:')
-          ? 'So11111111111111111111111111111111111111112'
-          : wallet.slice('evm:'.length),
+        address: chain === 'solana' ? 'So11111111111111111111111111111111111111112' : wallet.slice('evm:'.length),
         slippage: 'auto',
         steps: ['approve', 'swap', 'mint'],
       },
       BUILD_EPOCH,
     );
-    expect(reviewed.fees.networkUsd).toEqual(
-      value === null
-        ? { status: 'unavailable', reason: 'not-applicable' }
-        : { status: 'exact', value, observedAt: BUILD_EPOCH },
-    );
+    expect(reviewed.fees.networkUsd).toEqual({ status: 'exact', value, observedAt: BUILD_EPOCH });
   });
 
   it.each([
-    ['eip155:8453', `0x${'4'.repeat(40)}`],
-    ['solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', 'So11111111111111111111111111111111111111112'],
-  ])('answers a plan on %s that the terminal checks against its review and accepts', (chain, from) => {
+    ['base', `0x${'4'.repeat(40)}`],
+    ['solana', 'So11111111111111111111111111111111111111112'],
+  ] as const)('answers a plan on %s that the terminal checks against its review and accepts', (chain, from) => {
     const reviewed = { id: 'plan-test', kind: 'swap', chain, address: from, slippage: 'auto', steps: [] } as const;
     const review = reviewOf(reviewed, BUILD_EPOCH);
     const plan = { operation: { id: reviewed.id }, ...planOf(reviewed, review, BUILD_EPOCH) };
-    const family = chain.startsWith('solana:') ? 'solana' : 'evm';
+    const family = chain === 'solana' ? 'solana' : 'evm';
     expect(
       planProblem(
         { id: reviewed.id, wallet: `${family}:${from}` },

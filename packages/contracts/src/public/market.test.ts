@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { exchangeRatesSchema, TOKEN_LIST_LIMIT, tokenListSchema, tokenLookupSchema, tokenPageSchema } from './market.ts';
 
 const token = {
-  chain: 'eip155:8453',
+  chain: 'base',
   address: null,
   symbol: 'ETH',
   name: 'Ether',
@@ -17,7 +17,7 @@ describe('token list', () => {
   it('requires every token to belong to the response chain', () => {
     expect(tokenListSchema.safeParse(list).success).toBe(true);
     expect(tokenListSchema.safeParse({ ...list, tokens: [] }).success).toBe(true);
-    const foreign = { ...token, chain: 'eip155:1' };
+    const foreign = { ...token, chain: 'ethereum' };
     for (const tokens of [[foreign], [token, foreign], [foreign, token]])
       expect(tokenListSchema.safeParse({ ...list, tokens }).success).toBe(false);
   });

@@ -1,4 +1,5 @@
 import { problemSchema, swapQuoteSchema, tokenPageSchema } from '@invictus/contracts';
+import type { ChainSlug } from '@invictus/core';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from './config.ts';
 import type { PoolDefinition } from './data/pools.ts';
@@ -8,7 +9,7 @@ import { createMockRuntime } from './runtime.ts';
 // A token off the verified registry: it can be looked up and quoted, marked unverified, and is
 // swapped only when the request acknowledges it and its security is clear.
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
-const pool = runtime.market.find((entry) => entry.identity.chain.startsWith('eip155:'));
+const pool = runtime.market.find((entry) => entry.identity.chain !== 'solana');
 if (!pool?.base.address) throw new Error('the mock market has no EVM pool with a base token address');
 const { chain, protocol, variant, deployment, poolKey } = pool.identity;
 const poolPath = `/v1/pools/${[chain, protocol, variant, deployment, poolKey.value].join('/')}`;
@@ -92,39 +93,39 @@ describe('a token by its address', () => {
 });
 
 describe('registry address aliases', () => {
-  const makePool = (chain: string, symbol: string, digit: string, tvlCents = 100n): PoolDefinition => ({
+  const makePool = (chain: ChainSlug, symbol: string, digit: string, tvlCents = 100n): PoolDefinition => ({
     ...pool,
     identity: { ...pool.identity, chain },
     base: { ...pool.base, chain, symbol, address: `0x${digit.repeat(40)}` },
     quote: { ...pool.quote, chain, symbol: 'USDC', address: `0x${'1'.repeat(40)}` },
     tvlCents,
   });
-  const canonical = makePool('eip155:1', 'TEST', 'a', 200n);
-  const alternate = makePool('eip155:1', 'TEST', 'b');
-  const wrapped = makePool('eip155:1', 'WETH', 'c');
-  const foreign = makePool('eip155:8453', 'TEST', 'd');
-  const foreignWrapped = makePool('eip155:8453', 'WETH', 'e');
+  const canonical = makePool('ethereum', 'TEST', 'a', 200n);
+  const alternate = makePool('ethereum', 'TEST', 'b');
+  const wrapped = makePool('ethereum', 'WETH', 'c');
+  const foreign = makePool('base', 'TEST', 'd');
+  const foreignWrapped = makePool('base', 'WETH', 'e');
   const market = [foreign, foreignWrapped, canonical, alternate, wrapped];
-  const find = (address: string) => lookupToken(market, 'eip155:1', address, BUILD_EPOCH);
+  const find = (address: string) => lookupToken(market, 'ethereum', address, BUILD_EPOCH);
 
   it('does not verify an address from another chain by symbol or as the native coin', () => {
     for (const entry of [foreign, foreignWrapped]) {
       const found = find(entry.base.address ?? '');
       expect(found?.tier).toBeNull();
-      expect(found?.token).toMatchObject({ chain: 'eip155:1', address: entry.base.address, symbol: 'UNLISTED' });
+      expect(found?.token).toMatchObject({ chain: 'ethereum', address: entry.base.address, symbol: 'UNLISTED' });
     }
   });
 
   it('keeps direct, alternate-pool and wrapped-native lookups on the registry chain', () => {
     expect(find(`0x${'A'.repeat(40)}`)?.token).toEqual(canonical.base);
     expect(find(alternate.base.address ?? '')?.token).toEqual(canonical.base);
-    expect(find(wrapped.base.address ?? '')?.token).toMatchObject({ chain: 'eip155:1', symbol: 'ETH', address: null });
+    expect(find(wrapped.base.address ?? '')?.token).toMatchObject({ chain: 'ethereum', symbol: 'ETH', address: null });
     expect(find('native')?.token).toEqual(find(wrapped.base.address ?? '')?.token);
   });
 
   it('skips foreign address collisions before resolving an alias on the registry chain', () => {
     const collision = { ...foreignWrapped, base: { ...foreignWrapped.base, address: alternate.base.address } };
-    expect(lookupToken([collision, ...market], 'eip155:1', alternate.base.address ?? '', BUILD_EPOCH)?.token).toEqual(
+    expect(lookupToken([collision, ...market], 'ethereum', alternate.base.address ?? '', BUILD_EPOCH)?.token).toEqual(
       canonical.base,
     );
   });
