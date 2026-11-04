@@ -31,7 +31,7 @@ export { acceptProviderBars, type ProviderBar, type Rejection } from './candles/
 export { secondCandles } from './candles/seconds.ts';
 export { type UsdPrices, usdPrices } from './candles/usd-sides.ts';
 export { heartbeat, holds, trim } from './live/attention.ts';
-export { type Due, doneDue, markDue, takeDue } from './live/due.ts';
+export { clearFails, type Due, doneDue, type FailOutcome, failDue, markDue, takeDue } from './live/due.ts';
 export type { LivePort, LuaScript } from './live/port.ts';
 export { publishPoolDelta } from './live/publish.ts';
 export { padRevision } from './live/revision.ts';

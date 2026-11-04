@@ -1,9 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { poolKey, topicChannel } from '@invictus/contracts/internal';
+import { dueFailKey, poolKey, topicChannel } from '@invictus/contracts/internal';
 import fc from 'fast-check';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { doneDue, heartbeat, holds, markDue, padRevision, publishPoolDelta, takeDue, trim } from '../../src/index.ts';
+import {
+  clearFails,
+  doneDue,
+  failDue,
+  heartbeat,
+  holds,
+  markDue,
+  padRevision,
+  publishPoolDelta,
+  takeDue,
+  trim,
+} from '../../src/index.ts';
 import { DUE_MARK } from '../../src/live/scripts/due-mark.ts';
 import { SET_IF_NEWER } from '../../src/live/scripts/set-if-newer.ts';
 import { redisPort } from './port.ts';
@@ -22,6 +33,39 @@ beforeAll(() => {
 afterAll(async () => {
   redis.disconnect();
   subscriber.disconnect();
+});
+
+describe('failed reads of due members', () => {
+  it('puts a member back later, counts the failures, and gives up at the last attempt', async () => {
+    const chain = unique();
+    await markDue(port(), env, chain, [{ member: 'p|balances', deadline: 100 }], 10);
+    const results = [];
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const [taken] = await takeDue(port(), env, chain, 1_000_000, 10);
+      results.push(await failDue(port(), env, chain, taken as never, 200 * attempt, 3));
+    }
+    expect(results).toEqual([
+      { outcome: 'retry', attempts: 1 },
+      { outcome: 'retry', attempts: 2 },
+      { outcome: 'gave-up', attempts: 3 },
+    ]);
+    expect(await takeDue(port(), env, chain, 1_000_000, 10)).toEqual([]);
+    expect(await redis.hlen(dueFailKey(env, chain))).toBe(0);
+  });
+
+  it('leaves a member marked again during the read, and forgets failures once a read succeeds', async () => {
+    const chain = unique();
+    await markDue(port(), env, chain, [{ member: 'p|depth', deadline: 100 }], 10);
+    const [taken] = await takeDue(port(), env, chain, 1_000, 10);
+    await markDue(port(), env, chain, [{ member: 'p|depth', deadline: 50 }], 10);
+    expect(await failDue(port(), env, chain, taken as never, 900, 3)).toEqual({ outcome: 'remarked', attempts: 0 });
+    expect(await takeDue(port(), env, chain, 1_000, 10)).toEqual([{ member: 'p|depth', deadline: 50 }]);
+
+    await failDue(port(), env, chain, { member: 'p|depth', deadline: 50 }, 60, 3);
+    expect(await redis.hget(dueFailKey(env, chain), 'p|depth')).toBe('1');
+    await clearFails(port(), env, chain, ['p|depth']);
+    expect(await redis.hget(dueFailKey(env, chain), 'p|depth')).toBeNull();
+  });
 });
 
 describe('set-if-newer', () => {
