@@ -1,0 +1,270 @@
+import { randomUUID } from 'node:crypto';
+import { poolKey, topicChannel } from '@invictus/contracts/internal';
+import fc from 'fast-check';
+import { Redis } from 'ioredis';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { doneDue, heartbeat, holds, markDue, padRevision, publishPoolDelta, takeDue, trim } from '../../src/index.ts';
+import { DUE_MARK } from '../../src/live/scripts/due-mark.ts';
+import { SET_IF_NEWER } from '../../src/live/scripts/set-if-newer.ts';
+import { redisPort } from './port.ts';
+
+const env = 'local';
+let redis: Redis;
+let subscriber: Redis;
+const port = () => redisPort(redis);
+// Each case works on a chain or pool of its own, so cases never see each other's keys.
+const unique = () => randomUUID();
+
+beforeAll(() => {
+  redis = new Redis(inject('redisUrl'));
+  subscriber = new Redis(inject('redisUrl'));
+});
+afterAll(async () => {
+  redis.disconnect();
+  subscriber.disconnect();
+});
+
+describe('set-if-newer', () => {
+  it('keeps the write with the highest revision whatever the order, and never lets an older one overwrite it', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.uniqueArray(fc.integer({ min: 0, max: 10_000 }), { minLength: 1, maxLength: 12 }),
+        async (revisions) => {
+          const pool = unique();
+          for (const rev of revisions)
+            await publishPoolDelta(port(), env, pool, { writer: 'event', rev, fields: { price: `p${rev}` } });
+          const newest = Math.max(...revisions);
+          expect(await redis.hgetall(poolKey(env, pool))).toEqual({ rev: padRevision(newest), price: `p${newest}` });
+        },
+      ),
+      { numRuns: 40 },
+    );
+  });
+
+  it('compares revisions as text, exact past 2^53 where a Lua number is not', async () => {
+    const key = poolKey(env, unique());
+    const write = (rev: bigint, value: string) =>
+      port().run(SET_IF_NEWER, [key], ['', '', 'rev', padRevision(rev), 'v', value]);
+    const high = (1n << 60n) + 1n;
+    expect(await write(high, 'newer')).toBe(1);
+    expect(await write(high - 1n, 'older')).toBe(0);
+    expect(await write(high, 'same')).toBe(0);
+    expect(await redis.hget(key, 'v')).toBe('newer');
+  });
+
+  it('keeps the event writer’s and the read writer’s fields apart, each under its own revision', async () => {
+    const pool = unique();
+    const p = port();
+    expect(await publishPoolDelta(p, env, pool, { writer: 'event', rev: 5, fields: { price: '1' } })).toBe(true);
+    expect(await publishPoolDelta(p, env, pool, { writer: 'read', readRev: 2, fields: { tvl: '9' } })).toBe(true);
+    expect(await publishPoolDelta(p, env, pool, { writer: 'event', rev: 4, fields: { price: '0' } })).toBe(false);
+    expect(await publishPoolDelta(p, env, pool, { writer: 'read', readRev: 3, fields: { tvl: '10' } })).toBe(true);
+    expect(await redis.hgetall(poolKey(env, pool))).toEqual({
+      rev: padRevision(5),
+      price: '1',
+      readRev: padRevision(3),
+      tvl: '10',
+    });
+  });
+
+  it('refuses a revision that is not 19 digits', async () => {
+    await expect(port().run(SET_IF_NEWER, [unique()], ['', '', 'rev', '12', 'v', '1'])).rejects.toThrow(/19 digits/);
+  });
+
+  it('refuses a field named like a revision field and writes nothing', async () => {
+    const pool = unique();
+    for (const name of ['rev', 'readRev'])
+      await expect(
+        publishPoolDelta(port(), env, pool, { writer: 'event', rev: 1, fields: { [name]: 'x' } }),
+      ).rejects.toThrow(/revision field/);
+    expect(await redis.exists(poolKey(env, pool))).toBe(0);
+  });
+
+  it('refuses a numeric revision past 2^53 and takes it as a bigint through padRevision', async () => {
+    expect(() => padRevision(2 ** 53)).toThrow(RangeError);
+    expect(padRevision(2n ** 60n)).toHaveLength(19);
+  });
+
+  it('publishes the delta only when the fields were stored', async () => {
+    const pool = unique();
+    const channel = topicChannel(env, `pool/${pool}`);
+    const seen: string[] = [];
+    subscriber.on('message', (_c, message) => seen.push(message));
+    await subscriber.subscribe(channel);
+    const fresh = { writer: 'event', rev: 10, fields: { price: '2' } } as const;
+    await publishPoolDelta(port(), env, pool, fresh);
+    await publishPoolDelta(port(), env, pool, { writer: 'event', rev: 9, fields: { price: '1' } });
+    await redis.ping();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(seen).toEqual([JSON.stringify(fresh)]);
+  });
+});
+
+describe('due queue', () => {
+  it('moves a deadline earlier and never later, like a model that keeps the minimum', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(
+          fc.array(
+            fc.record({
+              member: fc.constantFrom('a|depth', 'b|balances', 'c|depth'),
+              deadline: fc.integer({ min: 0, max: 1000 }),
+            }),
+            {
+              minLength: 1,
+              maxLength: 5,
+            },
+          ),
+          { minLength: 1, maxLength: 8 },
+        ),
+        async (batches) => {
+          const chain = unique();
+          const model = new Map<string, number>();
+          for (const batch of batches) {
+            await markDue(port(), env, chain, batch, 100);
+            for (const { member, deadline } of batch)
+              model.set(member, Math.min(model.get(member) ?? Number.POSITIVE_INFINITY, deadline));
+          }
+          const got = await takeDue(port(), env, chain, 1000, 100);
+          const expected = [...model]
+            .map(([member, deadline]) => ({ member, deadline }))
+            .sort((x, y) => x.deadline - y.deadline || (x.member < y.member ? -1 : 1));
+          expect(got).toEqual(expected);
+        },
+      ),
+      { numRuns: 40 },
+    );
+  });
+
+  it('takes only what is due by the bound, earliest first and at most the limit, and removes nothing', async () => {
+    const chain = unique();
+    await markDue(
+      port(),
+      env,
+      chain,
+      [
+        { member: 'late|depth', deadline: 900 },
+        { member: 'b|depth', deadline: 20 },
+        { member: 'a|depth', deadline: 10 },
+        { member: 'c|depth', deadline: 30 },
+      ],
+      100,
+    );
+    expect(await takeDue(port(), env, chain, 30, 2)).toEqual([
+      { member: 'a|depth', deadline: 10 },
+      { member: 'b|depth', deadline: 20 },
+    ]);
+    expect((await takeDue(port(), env, chain, 30, 10)).map((d) => d.member)).toEqual(['a|depth', 'b|depth', 'c|depth']);
+  });
+
+  it('keeps a member that was marked again during the read, and removes the ones that were not', async () => {
+    const chain = unique();
+    await markDue(
+      port(),
+      env,
+      chain,
+      [
+        { member: 'a|depth', deadline: 100 },
+        { member: 'b|depth', deadline: 100 },
+      ],
+      100,
+    );
+    const taken = await takeDue(port(), env, chain, 100, 10);
+    await markDue(port(), env, chain, [{ member: 'a|depth', deadline: 50 }], 100); // re-marked after the take, earlier
+    expect(await doneDue(port(), env, chain, taken, 100)).toBe(1);
+    expect(await takeDue(port(), env, chain, 1000, 10)).toEqual([{ member: 'a|depth', deadline: 50 }]);
+  });
+
+  it('matches a model of marks, takes and dones', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(
+          fc.oneof(
+            fc.record({
+              op: fc.constant('mark' as const),
+              member: fc.constantFrom('a|x', 'b|x', 'c|x', 'd|x'),
+              deadline: fc.integer({ min: 0, max: 200 }),
+            }),
+            fc.record({
+              op: fc.constant('cycle' as const),
+              by: fc.integer({ min: 0, max: 200 }),
+              remark: fc.option(
+                fc.record({
+                  member: fc.constantFrom('a|x', 'b|x', 'c|x', 'd|x'),
+                  deadline: fc.integer({ min: 0, max: 200 }),
+                }),
+                { nil: undefined },
+              ),
+            }),
+          ),
+          { maxLength: 15 },
+        ),
+        async (ops) => {
+          const chain = unique();
+          const model = new Map<string, number>();
+          const mark = (member: string, deadline: number) =>
+            model.set(member, Math.min(model.get(member) ?? Number.POSITIVE_INFINITY, deadline));
+          for (const op of ops) {
+            if (op.op === 'mark') {
+              await markDue(port(), env, chain, [{ member: op.member, deadline: op.deadline }], 100);
+              mark(op.member, op.deadline);
+            } else {
+              const taken = await takeDue(port(), env, chain, op.by, 100);
+              const modelTaken = [...model]
+                .filter(([, d]) => d <= op.by)
+                .map(([member, deadline]) => ({ member, deadline }));
+              expect(new Set(taken.map((t) => `${t.member}@${t.deadline}`))).toEqual(
+                new Set(modelTaken.map((t) => `${t.member}@${t.deadline}`)),
+              );
+              if (op.remark) {
+                await markDue(port(), env, chain, [op.remark], 100);
+                mark(op.remark.member, op.remark.deadline);
+              }
+              await doneDue(port(), env, chain, taken, 100);
+              for (const t of taken) if (model.get(t.member) === t.deadline) model.delete(t.member);
+            }
+          }
+          const rest = await takeDue(port(), env, chain, 1000, 100);
+          expect(new Map(rest.map((d) => [d.member, d.deadline]))).toEqual(model);
+        },
+      ),
+      { numRuns: 40 },
+    );
+  });
+
+  it('splits a large batch into bounded script calls with the same result and counts', async () => {
+    const chain = unique();
+    const due = Array.from({ length: 7 }, (_, i) => ({ member: `m${i}|depth`, deadline: 100 - i }));
+    expect(await markDue(port(), env, chain, due, 3)).toBe(7);
+    expect(await markDue(port(), env, chain, due, 3)).toBe(0);
+    const taken = await takeDue(port(), env, chain, 100, 100);
+    expect(taken).toHaveLength(7);
+    expect(await doneDue(port(), env, chain, taken, 2)).toBe(7);
+    expect(await takeDue(port(), env, chain, 1000, 100)).toEqual([]);
+    await expect(markDue(port(), env, chain, due, 0)).rejects.toThrow(RangeError);
+  });
+
+  it('refuses a deadline that is not whole milliseconds', async () => {
+    for (const deadline of [Number.NaN, 1.5, Number.POSITIVE_INFINITY])
+      await expect(markDue(port(), env, unique(), [{ member: 'a|x', deadline }], 100)).rejects.toThrow();
+    await expect(port().run(DUE_MARK, [unique()], ['1.5', 'a|x'])).rejects.toThrow(/whole number/);
+  });
+});
+
+describe('attention', () => {
+  it('holds a level until its expiry and trims the expired members of every level', async () => {
+    const chain = unique();
+    const p = port();
+    await heartbeat(p, env, 'hot', chain, 'pool1', 1000);
+    await heartbeat(p, env, 'warm', chain, 'pool2', 500);
+    expect(await holds(p, env, 'hot', chain, 'pool1', 999)).toBe(true);
+    expect(await holds(p, env, 'hot', chain, 'pool1', 1000)).toBe(false);
+    expect(await holds(p, env, 'hot', chain, 'other', 0)).toBe(false);
+    expect(() => heartbeat(p, env, 'hot', chain, 'pool1', 1000.5)).toThrow(RangeError);
+    await heartbeat(p, env, 'hot', chain, 'pool1', 800); // late and earlier: must not shorten the hold
+    expect(await holds(p, env, 'hot', chain, 'pool1', 900)).toBe(true);
+    await trim(p, env, chain, 600);
+    expect(await redis.zcard(`${env}:att:warm:${chain}`)).toBe(0);
+    expect(await redis.zcard(`${env}:att:hot:${chain}`)).toBe(1);
+  });
+});

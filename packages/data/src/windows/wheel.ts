@@ -11,6 +11,7 @@ export class TimingWheel<T> {
   readonly #slots: Map<string, { at: number; value: T }>[];
   readonly slotCount: number;
   #clock: number;
+  #size = 0;
 
   /** `start` is the time (seconds) the wheel is at: entries before it are never due. */
   constructor(start: number, slotCount = 2880) {
@@ -28,29 +29,35 @@ export class TimingWheel<T> {
     const slot = this.#slots[(at / MINUTE) % this.slotCount] as Map<string, { at: number; value: T }>;
     const held = slot.get(key);
     if (held && held.at !== at) throw new RangeError('a key is scheduled for one time at once');
+    if (!held) this.#size += 1;
     slot.set(key, { at, value: held ? merge(held.value, value) : value });
   }
 
   /**
    * Moves the wheel to `now`, one minute at a time and in order, and hands each due entry to `due` (which may
-   * schedule more). A gap longer than the wheel is refused: the caller rebuilds instead.
+   * schedule more). Any gap is exact: an entry not yet due is skipped, and once the wheel is empty the clock jumps to
+   * `now`, so a long gap costs O(entries + minutes until the last one is due).
    */
   advance(now: number, due: (key: string, at: number, value: T) => void): void {
     const target = alignDown(now, MINUTE);
     if (target < this.#clock) throw new RangeError('time went backwards');
-    if ((target - this.#clock) / MINUTE > this.slotCount) throw new RangeError('gap longer than the wheel');
     while (this.#clock < target) {
+      if (this.#size === 0) {
+        this.#clock = target;
+        break;
+      }
       this.#clock += MINUTE;
       const slot = this.#slots[(this.#clock / MINUTE) % this.slotCount] as Map<string, { at: number; value: T }>;
       for (const [key, entry] of [...slot]) {
         if (entry.at > this.#clock) continue;
         slot.delete(key);
+        this.#size -= 1;
         due(key, entry.at, entry.value);
       }
     }
   }
 
   get size(): number {
-    return this.#slots.reduce((n, slot) => n + slot.size, 0);
+    return this.#size;
   }
 }
