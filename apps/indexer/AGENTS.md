@@ -29,8 +29,10 @@ calls no other third party and serves no client.
   Pools come from `market.pools` (`store/directory.ts`) and their state from `market.pool_state` (`store/load.ts`).
   A creation event registers its pool before the batch is flushed (`store/register.ts`): the registry accepts it only
   from the deployment's own contract, and the pool's tokens, provisional pair and hook are found or inserted with it.
-  A reorg past the creation deletes the pool with its state. A swap of a pool without a row or without known token
-  decimals is counted and skipped, never stored.
+  A reorg past the creation deletes the pool with its state. A swap of a pool without a row is counted and
+  skipped, never stored. A pool whose tokens have no known decimals keeps its swaps without candles; the runner folds
+  its candles from those swaps (`store/refold.ts`) when the directory shows the decimals, which only the worker's
+  metadata read sets.
 - `src/engine/audit/` keeps the flushed ranges in a bounded queue (the oldest move to a counted re-check when it is
   full), compares a range with another operator's logs and confirms each difference by receipt before it repairs or
   deletes (`queue.ts`, `compare.ts`, `range.ts`). Repairs go through the flush.
