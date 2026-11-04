@@ -16,6 +16,25 @@ services:
     environment:
       GRAFANA_OTLP_ENDPOINT: http://127.0.0.1:9
     ports: ["127.0.0.1:4317:4317"]
+  # The apps behind the `apps` profile connect as the superuser, since the app roles cannot log in here.
+  api:
+    environment:
+      INVICTUS_ENV: local
+      DATABASE_URL: postgres://postgres@postgres:5432/invictus
+      REDIS_URL: redis://cache:6379
+      WEB_ORIGIN: http://localhost:3000
+      SERVICE_TOKEN: local-only-service-token-not-a-secret
+    ports: ["127.0.0.1:8080:8080"]
+  worker:
+    environment:
+      INVICTUS_ENV: local
+      DATABASE_URL: postgres://postgres@postgres:5432/invictus
+      QUEUE_REDIS_URL: redis://queue:6379
+  web:
+    # A build without mock data names its own https origin; the real one is the deploy's.
+    build:
+      args: { NEXT_PUBLIC_SITE_ORIGIN: "https://app.localhost" }
+    ports: ["127.0.0.1:3000:3000"]
 
 secrets:
   grafana_otlp:
