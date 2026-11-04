@@ -1,3 +1,3 @@
 export { type Deployment, deployments } from './deployments.ts';
-export { v3 } from './v3.ts';
+export { type ReadCall, type ReadPlan, type V3Pool, v3, v3ReadPlan } from './v3.ts';
 export { v4 } from './v4.ts';

@@ -7,6 +7,7 @@ import pg from 'pg';
 import pkg from '../package.json' with { type: 'json' };
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
+import { createOutbox } from './outbox/dispatcher.ts';
 import { createQueues, type Handlers } from './queues.ts';
 import { loadWorkerSettings, readSettingRows } from './settings.ts';
 
@@ -44,12 +45,13 @@ async function main(): Promise<void> {
   });
   const redis = new Redis(env.QUEUE_REDIS_URL);
   // Each job kind adds, with its module, the handler that runs it and how it is enqueued again after a lost queue.
-  const handlers: Handlers = {};
-  const rebuild = async () => undefined;
+  const outbox = createOutbox(db, queues, () => settings.current()['worker.outbox']);
+  const handlers: Handlers = { 'outbox-dispatch': outbox.handler };
 
-  const epoch = await ensureEpoch({ db, redis, prefix, rebuild });
+  const epoch = await ensureEpoch({ db, redis, prefix, rebuild: outbox.rebuild });
   log.info({ epoch }, 'queue epoch checked');
   queues.start(env.WORKER_ROLES, handlers);
+  if (env.WORKER_ROLES.includes('outbox-dispatch')) await outbox.schedule();
 
   const stop = async () => {
     settings.stop();

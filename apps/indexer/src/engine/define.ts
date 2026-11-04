@@ -1,5 +1,5 @@
 import type { ChainId } from '@invictus/core';
-import type { Abi, GetEventArgs } from 'viem';
+import type { Abi, GetEventArgs, Hex } from 'viem';
 
 /** The live fields of one pool as the batch changes them in memory; `null` is not known, never zero. */
 export type PoolDraft = {
@@ -91,6 +91,11 @@ export type FactoryRef = Readonly<{ kind: 'factory'; source: string; event: stri
 
 export const factory = (ref: Omit<FactoryRef, 'kind'>): FactoryRef => ({ kind: 'factory', ...ref });
 
+/** Calls answered by the chain in one round; a member that reverts is `{ ok: false }` and never fails the others. */
+export type ChainRead = (
+  members: readonly Readonly<{ target: Hex; callData: Hex }>[],
+) => Promise<readonly Readonly<{ ok: true; data: Hex } | { ok: false }>[]>;
+
 export type Source = Readonly<{
   role: 'factory' | 'pool';
   abi: Abi;
@@ -101,6 +106,15 @@ export type Source = Readonly<{
    * event. The pool is then keyed `<emitter>:<name>`.
    */
   poolOf?: (args: Readonly<Record<string, unknown>>) => string;
+  /**
+   * Decides which of these emitters are pools of the factories (lower-case addresses of the parent source on this
+   * chain), answering in the order asked. It reads only through `read`, which throws when the chain cannot be asked.
+   */
+  verify?: (
+    addresses: readonly string[],
+    read: ChainRead,
+    factories: readonly string[],
+  ) => Promise<readonly ('ours' | 'foreign')[]>;
 }>;
 type Sources = Readonly<Record<string, Source>>;
 
@@ -112,7 +126,10 @@ type ArgsOf<S extends Sources, Key extends string> = Key extends `${infer K}:${i
   ? K extends keyof S & string
     ? S[K]['abi'] extends infer A extends Abi
       ? E extends EventNameOf<A>
-        ? GetEventArgs<A, E, { EnableUnion: false; IndexedOnly: false; Required: true }>
+        ? // An ABI read from JSON has no literal event names: its arguments are checked by the strict decoder instead.
+          string extends EventNameOf<A>
+          ? Readonly<Record<string, unknown>>
+          : GetEventArgs<A, E, { EnableUnion: false; IndexedOnly: false; Required: true }>
         : never
       : never
     : never
