@@ -17,7 +17,7 @@ import { claimOf } from '../model/tiers';
 import { Card, Row } from './card';
 
 /** Rewards are paid on Solana only, to a Solana wallet of the account. */
-const PAYOUT_CHAIN = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
+const PAYOUT_CHAIN = 'solana';
 
 /**
  * The claim of everything earned at once, cashback and referral credit together (from $25), sent with

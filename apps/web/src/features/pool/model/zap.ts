@@ -7,13 +7,13 @@ export type Grid = Depth['grid'];
 
 /** The chain's native coin, by its CAIP-2 id, for the choice of what a zap starts from. */
 export const NATIVE_SYMBOL: Record<string, string> = {
-  'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp': 'SOL',
-  'eip155:1': 'ETH',
-  'eip155:8453': 'ETH',
-  'eip155:4663': 'ETH',
-  'eip155:56': 'BNB',
-  'eip155:999': 'HYPE',
-  'eip155:5042': 'USDC',
+  solana: 'SOL',
+  ethereum: 'ETH',
+  base: 'ETH',
+  robinhood: 'ETH',
+  bsc: 'BNB',
+  hyperevm: 'HYPE',
+  arc: 'USDC',
 };
 
 export const STRATEGY_LABEL: Record<ZapStrategy, string> = {
@@ -31,13 +31,13 @@ export const STRATEGY_HINT: Record<ZapStrategy, string> = {
 
 /** The stable coin a zap may pay with ("Pay with"), by CAIP-2 id: USDC, or USDG on Robinhood Chain. */
 export const STABLE_SYMBOL: Record<string, string> = {
-  'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp': 'USDC',
-  'eip155:1': 'USDC',
-  'eip155:8453': 'USDC',
-  'eip155:4663': 'USDG',
-  'eip155:56': 'USDC',
-  'eip155:999': 'USDC',
-  'eip155:5042': 'USDC',
+  solana: 'USDC',
+  ethereum: 'USDC',
+  base: 'USDC',
+  robinhood: 'USDG',
+  bsc: 'USDC',
+  hyperevm: 'USDC',
+  arc: 'USDC',
 };
 
 /** What is wrong with the amounts, in words, or null when they can be quoted: a decimal, worth $1 to $1,000,000. */

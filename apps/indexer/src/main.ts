@@ -72,8 +72,13 @@ try {
     log.info({ drained }, 'indexer stopped');
     process.exit(drained ? 0 : 1);
   };
-  process.once('SIGTERM', () => void stop());
-  process.once('SIGINT', () => void stop());
+  const shutdown = () =>
+    void stop().catch((error: unknown) => {
+      log.error({ err: error }, 'indexer stop failed');
+      process.exit(1);
+    });
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 } catch (error) {
   // A bad configuration stops the process at start with its reason, not a stack.
   if (!(error instanceof ConfigError || error instanceof EnvError)) throw error;

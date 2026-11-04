@@ -19,6 +19,7 @@ import {
   signingPlanSchema,
   submitTransactionSchema,
 } from '@invictus/contracts';
+import type { ChainSlug } from '@invictus/core';
 import { subjectKey, subjectsOf } from '../../src/features/actions/model/subjects.ts';
 import { fixed, quoteUsd, usdPriceAt } from '../data/pool-market.ts';
 import type { PoolDefinition } from '../data/pools.ts';
@@ -42,7 +43,7 @@ const PER_CONFIRMATION_S = 0.25;
  * slots; Ethereum's finality is two epochs (64 blocks); the rollups and other chains are taken as final at inclusion
  * by their sequencer here, which their real finality is not.
  */
-const REQUIRED: Record<string, number> = { 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp': 32, 'eip155:1': 64 };
+const REQUIRED: Record<string, number> = { solana: 32, ethereum: 64 };
 
 /** How long each step of an operation of several transactions takes in the mock, in seconds. */
 const STEP_S = 0.9;
@@ -62,7 +63,7 @@ const STEPS: Partial<Record<Operation['kind'], readonly OperationStep[]>> = {
   'limit-order': ['approve', 'order'],
 };
 const stepsOf = (request: Pick<Accepted, 'kind' | 'chain'>): readonly OperationStep[] =>
-  request.chain?.startsWith('eip155:') ? (STEPS[request.kind] ?? []) : [];
+  request.chain && request.chain !== 'solana' ? (STEPS[request.kind] ?? []) : [];
 /** In words, for a failure that names its step. */
 const STEP_WORD: Record<OperationStep, string> = {
   approve: 'approval',
@@ -77,11 +78,11 @@ const STEP_WORD: Record<OperationStep, string> = {
   revoke: 'revocation',
 };
 
-const SOLANA = 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
+const SOLANA = 'solana';
 /** The account's first wallet of a chain's family, as `family:address`, or null with no chain. */
 const walletOn = (chain: string | null) => {
   if (chain === null) return null;
-  const family = chain.startsWith('solana:') ? 'solana' : 'evm';
+  const family = chain === 'solana' ? 'solana' : 'evm';
   const wallet = WALLETS.find((item) => item.family === family);
   return wallet ? `${family}:${wallet.address}` : null;
 };
@@ -90,7 +91,7 @@ const walletOn = (chain: string | null) => {
 type Accepted = {
   kind: Operation['kind'];
   subjects: Subject[];
-  chain: string | null;
+  chain: ChainSlug | null;
   wallet: string | null;
   summary: string;
   order?: { side: 'buy' | 'sell'; atUsd: string; inputBasis: 'price' | 'market-cap' };
@@ -319,7 +320,7 @@ const builtOf = (entry: Entry, now: number, scenario: Scenario): Draft => {
   const broadcastAfter = quick ? 0.15 : BROADCAST_S;
   const includedAfter = quick ? 0.4 : INCLUDED_S;
   const required = request.chain ? (REQUIRED[request.chain] ?? 1) : 1;
-  const solana = request.chain?.startsWith('solana:') ?? false;
+  const solana = request.chain === 'solana';
   const txHash =
     request.chain === null || elapsed < broadcastAfter
       ? null
@@ -462,7 +463,7 @@ const reviewedOf = (request: Accepted, id: string): Reviewed => {
   return {
     id,
     kind: request.kind,
-    chain: request.chain ?? (request.wallet?.startsWith('solana:') ? SOLANA : 'eip155:1'),
+    chain: request.chain ?? (request.wallet?.startsWith('solana:') ? SOLANA : 'ethereum'),
     address,
     slippage: request.slippage,
     steps: stepsOf(request),
@@ -548,7 +549,7 @@ const pastOfPool = (pool: PoolDefinition, positionId: string | null, now: number
   const key = keyOf(pool);
   const poolSubject: Subject = { type: 'pool', id: key };
   const pair = `${pool.base.symbol} / ${pool.quote.symbol}`;
-  const evm = pool.identity.chain.startsWith('eip155:');
+  const evm = pool.identity.chain !== 'solana';
   const seed = hash(key, '0123456789', 8);
   const dollars = (index: number) => PAST_USD[(Number(seed[index]) + index) % PAST_USD.length] ?? 100;
   const usd = (index: number) => dollars(index).toLocaleString('en-US');

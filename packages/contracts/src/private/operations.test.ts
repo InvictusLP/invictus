@@ -14,7 +14,7 @@ import {
 } from './operations.ts';
 
 const pool = {
-  chain: 'eip155:8453',
+  chain: 'base',
   protocol: 'uniswap',
   variant: 'v3',
   deployment: 'base',
@@ -46,7 +46,7 @@ describe('operation request', () => {
   });
 
   it('no longer takes the prototype body with a client summary', () => {
-    const prototype = { kind: 'claim-fees', subjects: ['pos-001'], chain: 'eip155:1', summary: 'Claim fees' };
+    const prototype = { kind: 'claim-fees', subjects: ['pos-001'], chain: 'ethereum', summary: 'Claim fees' };
     expect(operationRequestSchema.safeParse(prototype).success).toBe(false);
     expect(OPERATION_KINDS).not.toContain('claim-rewards');
   });
@@ -84,7 +84,7 @@ describe('operation lists', () => {
 });
 
 describe('signing', () => {
-  const base = { index: 0, step: 'swap', chain: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', from: 'x', signBy: 10 };
+  const base = { index: 0, step: 'swap', chain: 'solana', from: 'x', signBy: 10 };
 
   const evmTx = {
     chainId: 8453,
@@ -96,7 +96,7 @@ describe('signing', () => {
   };
   const item = (transaction: object) => ({
     ...base,
-    chain: 'eip155:8453',
+    chain: 'base',
     sendAfter: null,
     format: 'evm-tx',
     evmTx: transaction,
@@ -106,7 +106,7 @@ describe('signing', () => {
     id: 'op_12345678',
     kind: 'swap',
     subjects: [],
-    chain: 'eip155:8453',
+    chain: 'base',
     wallet: 'evm:0xabc',
     status: 'review',
     review: null,
@@ -185,7 +185,7 @@ describe('signing', () => {
     expect(operationRequestSchema.safeParse({ ...claim, exitAsset: 'stable' }).success).toBe(true);
     const create = {
       kind: 'create-pool',
-      pool: { chain: 'eip155:8453', protocol: 'uniswap', variant: 'v3' },
+      pool: { chain: 'base', protocol: 'uniswap', variant: 'v3' },
       wallet: 'evm:0xabc',
       base: 'native',
       quote: `0x${'2'.repeat(40)}`,
@@ -297,7 +297,7 @@ describe('signing', () => {
     const evm = {
       ...base,
       index: 1,
-      chain: 'eip155:8453',
+      chain: 'base',
       sendAfter: 0,
       format: 'evm-request',
       evmRequest: { chainId: 8453, to: `0x${'2'.repeat(40)}`, data: '0x', value: '0' },
@@ -342,9 +342,9 @@ describe('signing', () => {
 });
 
 describe('decoded calls', () => {
-  const token = { chain: 'eip155:1', address: null, symbol: 'ETH', name: 'Ether', logo: null, decimals: 18 };
+  const token = { chain: 'ethereum', address: null, symbol: 'ETH', name: 'Ether', logo: null, decimals: 18 };
   const transactions = (token: object | null, units: string | null) => [
-    { index: 0, step: 'swap', chain: 'eip155:1', decoded: [{ label: 'Call', token, units, to: null }] },
+    { index: 0, step: 'swap', chain: 'ethereum', decoded: [{ label: 'Call', token, units, to: null }] },
   ];
 
   it('keeps any amount beside its token decimals, including zero', () => {

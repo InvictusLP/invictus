@@ -1,3 +1,4 @@
+import { chainSlug } from '@invictus/contracts';
 import { MOCK_SEED, type MockConfiguration } from './config.ts';
 import { generatePools } from './data/pools.ts';
 import { dayNumber, generateLedger } from './data/portfolio.ts';
@@ -87,7 +88,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
     if (method !== 'GET') return error(405, 'method_not_allowed', 'The method is not supported.');
     const token = /^\/v1\/tokens\/([^/]{1,64})\/([^/]{1,64})$/.exec(url.pathname);
     if (token?.[1] && token[2]) {
-      let chain: string;
+      let chain: unknown;
       let address: string;
       try {
         chain = decodeURIComponent(token[1]);
@@ -95,7 +96,9 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       } catch {
         return error(400, 'bad_request', 'The token chain or address has invalid path encoding.');
       }
-      return tokenLookup(market, scenario, chain, address, seconds);
+      const slug = chainSlug.safeParse(chain);
+      if (!slug.success) return error(400, 'bad_request', 'The token chain is not a chain slug.');
+      return tokenLookup(market, scenario, slug.data, address, seconds);
     }
     if (isPoolRoute(url.pathname)) return poolRequest(market, scenario, url.pathname, url.searchParams, seconds, epoch);
     const routes: Record<string, () => MockResponse> = {

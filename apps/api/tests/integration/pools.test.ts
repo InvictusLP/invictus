@@ -3,7 +3,7 @@ import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, onTestFinished, vi } from 'vitest';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
@@ -120,10 +120,10 @@ describe('listPools', () => {
   });
 
   it('narrows by a range and gives the stored total only for an unfiltered list', async () => {
-    expect((await get('/v1/pools?chain=eip155:8453&limit=100')).total).toBe(POOLS);
+    expect((await get('/v1/pools?chain=base&limit=100')).total).toBe(POOLS);
     // No count is stored for all chains, so none is given.
     expect((await get('/v1/pools?limit=100')).total).toBeNull();
-    const narrowed = await get('/v1/pools?chain=eip155:8453&minTvlUsd=200&limit=100');
+    const narrowed = await get('/v1/pools?chain=base&minTvlUsd=200&limit=100');
     expect(ids(narrowed)).toHaveLength(4);
     expect(narrowed.total).toBeNull();
   });
@@ -159,6 +159,9 @@ describe('listPools', () => {
 
   it('serves a kept page with no query, and a 304 for its ETag', async () => {
     const url = '/v1/pools?sort=volume&limit=25';
+    // The page is versioned by a TTL epoch: a frozen clock keeps every request inside one epoch.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => void vi.useRealTimers());
     const cold = performance.now();
     const first = await app.inject(url);
     const coldMs = performance.now() - cold;
@@ -177,7 +180,7 @@ describe('listPools', () => {
 
 describe('getPoolFacets', () => {
   it('answers the stored counts', async () => {
-    const body = (await app.inject('/v1/pools/facets?chain=eip155:8453')).json();
+    const body = (await app.inject('/v1/pools/facets?chain=base')).json();
     expect(body).toMatchObject({
       protocols: [{ id: 'uniswap', count: POOLS }],
       variants: [{ id: 'v3', count: POOLS }],

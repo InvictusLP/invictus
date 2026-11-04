@@ -731,11 +731,11 @@ const RPC_CHOICES = {
 } as const;
 
 /** The RPC provider transactions of one chain are sent through, each with the answer time the API measured. */
-function RpcChoice({ chainId, chainName, caip2 }: { chainId: ChainId; chainName: string; caip2: string }) {
+function RpcChoice({ chainId, chainName }: { chainId: ChainId; chainName: string }) {
   const { rpc, set } = usePreferences();
   const status = useNetworkStatus();
-  const choices = RPC_CHOICES[caip2.startsWith('solana:') ? 'solana' : 'evm'];
-  const measured = status.data?.chains.find((entry) => entry.chain === caip2)?.rpcs ?? [];
+  const choices = RPC_CHOICES[chainId === 'solana' ? 'solana' : 'evm'];
+  const measured = status.data?.chains.find((entry) => entry.chain === chainId)?.rpcs ?? [];
   const latencyOf = (id: string) => {
     const latency = measured.find((provider) => provider.id === id)?.latencyMs;
     return shownValue(latency);
@@ -818,7 +818,7 @@ export function NetworkSettings() {
         </Row>
       ) : null}
       {/* A field per chain: another chain is another draft. */}
-      <RpcChoice key={chainId} chainId={chainId} chainName={chain.name} caip2={chain.caip2} />
+      <RpcChoice key={chainId} chainId={chainId} chainName={chain.name} />
     </>
   );
 }

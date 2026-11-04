@@ -51,8 +51,8 @@ function List({ query, AddDialog }: { query: ReturnType<typeof usePositions>; Ad
   const scope = useChainScope();
   // Only the chains the top bar's selector chose, as on Discover.
   const positions = useMemo(
-    () => rows.filter((position) => scope.caips.has(position.pool.identity.chain)),
-    [rows, scope.caips],
+    () => rows.filter((position) => scope.slugs.has(position.pool.identity.chain)),
+    [rows, scope.slugs],
   );
   const shown = filter === 'all' ? positions : positions.filter((position) => position.state === filter);
   // The tools act on every position of the tab shown: the tab is how several positions are chosen at once.

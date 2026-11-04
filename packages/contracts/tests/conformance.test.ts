@@ -3,7 +3,7 @@ import { operations } from '../src/index.ts';
 import { type ConformanceFixtures, conformanceCases, NOT_COVERED } from './conformance.ts';
 
 const fixtures: ConformanceFixtures = {
-  pool: { chain: 'eip155:8453', protocol: 'uniswap', variant: 'v3', deployment: 'base', poolKey: '0xabc' },
+  pool: { chain: 'base', protocol: 'uniswap', variant: 'v3', deployment: 'base', poolKey: '0xabc' },
   tokenAddress: '0xdef',
   positionId: 'position12345',
   walletId: 'wallet123456',

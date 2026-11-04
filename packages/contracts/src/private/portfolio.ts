@@ -3,7 +3,7 @@
 // decimals of the pool's `base` and `quote` (C-2).
 import { z } from 'zod';
 import {
-  caip2,
+  chainSlug,
   count,
   cursor,
   decimal,
@@ -38,7 +38,7 @@ const pool = /* @__PURE__ */ poolSummaryObject.pick({
 const pair = /* @__PURE__ */ z.object({ base: units, quote: units });
 
 export const portfolioQuerySchema = /* @__PURE__ */ z.object({
-  chain: caip2.optional().meta({ description: 'Only this chain; every chain when left out.' }),
+  chain: chainSlug.optional().meta({ description: 'Only this chain; every chain when left out.' }),
   period: z.enum(PORTFOLIO_PERIODS).optional().meta({ description: 'The period results are over: 7, 14 or 30 days.' }),
   group: z
     .enum(PORTFOLIO_GROUPS)
@@ -47,7 +47,7 @@ export const portfolioQuerySchema = /* @__PURE__ */ z.object({
   month: month.optional().meta({ description: 'The month of the calendar, as YYYY-MM in UTC.' }),
 });
 export const portfolioHistoryQuerySchema = /* @__PURE__ */ z.object({
-  chain: caip2.optional().meta({ description: 'Only this chain; every chain when left out.' }),
+  chain: chainSlug.optional().meta({ description: 'Only this chain; every chain when left out.' }),
   period: z.enum(PORTFOLIO_PERIODS).optional().meta({ description: 'The period results are over: 7, 14 or 30 days.' }),
   group: z
     .enum(PORTFOLIO_GROUPS)
@@ -107,7 +107,7 @@ const subject = /* @__PURE__ */ z.discriminatedUnion('kind', [
     kind: z.literal('pair'),
     base: tokenRefSchema,
     quote: tokenRefSchema,
-    chains: z.array(caip2).min(1).max(8),
+    chains: z.array(chainSlug).min(1).max(8),
   }),
   z.object({ kind: z.literal('pool'), pool }),
   z.object({
