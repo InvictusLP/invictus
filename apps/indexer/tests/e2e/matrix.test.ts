@@ -79,6 +79,6 @@ describe.each(['v3', 'v4'] as const)('Robinhood uniswap %s replay', (variant) =>
       expect(swap?.liquidity).toBe(BigInt(String(entry.args.liquidity)));
       expect(swap?.feePpb).toBe(variant === 'v4' ? BigInt(String(entry.args.fee)) * 1000n : null);
     }
-    expect([...output.touched.values()].every((pool) => pool.feePpb === null)).toBe(true);
+    expect([...output.touched.values()].every((pool) => pool.draft.feePpb === null)).toBe(true);
   });
 });
