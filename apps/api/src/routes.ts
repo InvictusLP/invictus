@@ -32,7 +32,6 @@ export const NOT_IMPLEMENTED = [
   'estimatePoolRange',
   'quoteZap',
   'quoteSwap',
-  'streamLiveEvents',
   'createSession',
   'deleteSession',
   'getMe',
@@ -82,8 +81,14 @@ export const NOT_IMPLEMENTED = [
   'ackDelivery',
 ] as const satisfies readonly Exclude<OperationId, keyof typeof built>[];
 
-// An operation in neither `built` nor `NOT_IMPLEMENTED` is a type error: no silent gap.
-void ({} satisfies Record<Exclude<OperationId, keyof typeof built | (typeof NOT_IMPLEMENTED)[number]>, never>);
+/** The operations answered by a WebSocket upgrade of their own route, not by a handler. */
+export const STREAMED = ['streamLiveEvents'] as const satisfies readonly Exclude<OperationId, keyof typeof built>[];
+
+// An operation in none of `built`, `NOT_IMPLEMENTED` and `STREAMED` is a type error: no silent gap.
+void ({} satisfies Record<
+  Exclude<OperationId, keyof typeof built | (typeof NOT_IMPLEMENTED)[number] | (typeof STREAMED)[number]>,
+  never
+>);
 
 export type Route = { readonly operation: ContractOperation; readonly bound: Erased | undefined };
 export type ListenerKind = 'public' | 'internal';

@@ -1,12 +1,12 @@
 import { operations } from '@invictus/contracts';
 import { describe, expect, it } from 'vitest';
-import { built, NOT_IMPLEMENTED, routesFor, routeTable } from './routes.ts';
+import { built, NOT_IMPLEMENTED, routesFor, routeTable, STREAMED } from './routes.ts';
 
 const ids = operations.map((operation) => operation.operationId);
 
 describe('route table', () => {
-  it('holds every operation exactly once, either built or listed as not implemented', () => {
-    const listed = [...Object.keys(built), ...NOT_IMPLEMENTED].sort();
+  it('holds every operation exactly once, either built, streamed or listed as not implemented', () => {
+    const listed = [...Object.keys(built), ...STREAMED, ...NOT_IMPLEMENTED].sort();
     expect(listed).toEqual([...ids].sort());
     expect(new Set(listed).size).toBe(listed.length);
   });

@@ -1,11 +1,17 @@
 import { createChainId } from '@invictus/core';
 import { describe, expect, it } from 'vitest';
+import type { PoolInfo } from '../define.ts';
 import { createBatchContext } from './context.ts';
 import type { IndexedEvent } from './decode.ts';
 
 const chain = createChainId('eip155:4663');
 const POOL = '0x00000000000000000000000000000000000000a1';
-const info = { token0: '0x1', token1: '0x2', feePpb: 3_000_000n, tickSpacing: 60 };
+const info: PoolInfo = {
+  token0: { kind: 'address', value: '0x1' },
+  token1: { kind: 'address', value: '0x2' },
+  feePpb: 3_000_000n,
+  tickSpacing: 60,
+};
 const event = { block: 5, revision: 1n, timeMs: 0 } as IndexedEvent;
 const held = { sqrtPrice: 9n, tick: 3, liquidity: 4n, feePpb: null, extra: {} };
 
