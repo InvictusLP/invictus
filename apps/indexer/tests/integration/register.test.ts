@@ -68,4 +68,20 @@ describe('registering v4 pools from their Initialize events', () => {
       SELECT permissions, returns_delta FROM dex.hooks`.execute(database.owner);
     expect(hooks.rows).toEqual([{ permissions: 0xcc, returns_delta: true }]);
   }, 120_000);
+
+  it('reports a pool of the native asset and its wrapper as unpairable instead of dropping it', async () => {
+    const database = await createTestDatabase(inject('databaseUrl'), []);
+    databases.push(database);
+    const deployments = await loadDeployments(database.indexer, CHAIN_NO);
+    // The token is the native asset's wrapper: both resolve to one pair member, and a pair needs two.
+    await registerCreated(database.indexer, CHAIN, CHAIN_NO, deployments, [created(1)]);
+    await sql`
+      UPDATE asset.tokens SET equivalent_id = (SELECT token_id FROM asset.tokens WHERE standard = 'native'),
+        equivalence = 'wrapper' WHERE address = decode(${TOKEN.slice(2)}, 'hex')`.execute(database.owner);
+
+    const result = await registerCreated(database.indexer, CHAIN, CHAIN_NO, deployments, [created(3)]);
+    expect(result).toEqual({ registered: 0, refused: [{ pool: created(3).pool, reason: 'same_pair_member' }] });
+    const pools = await sql`SELECT 1 FROM market.pools`.execute(database.owner);
+    expect(pools.rows).toHaveLength(1);
+  }, 120_000);
 });

@@ -79,6 +79,7 @@ export async function registerCreated(
 ): Promise<Readonly<{ registered: number; refused: readonly Refusal[] }>> {
   const refused: Refusal[] = [];
   const pools: NewPool[] = [];
+  const keys: string[] = [];
   let vm = '';
   for (const { pool: key, info, event } of created) {
     const deployment = deployments.get(event.emitter);
@@ -122,6 +123,7 @@ export async function registerCreated(
       continue;
     }
     vm = deployment.vm;
+    keys.push(key);
     pools.push({
       deploymentId: deployment.id,
       variantId: deployment.variantId,
@@ -137,7 +139,9 @@ export async function registerCreated(
       time: new Date(event.timeMs),
     });
   }
-  return { registered: await registerPools(db, chainNo, vm, pools), refused };
+  const { inserted, unpairable } = await registerPools(db, chainNo, vm, pools);
+  for (const index of unpairable) refused.push({ pool: keys[index] as string, reason: 'same_pair_member' });
+  return { registered: inserted, refused };
 }
 
 /** The address of a currency; `null` is the native asset, which has none. */
