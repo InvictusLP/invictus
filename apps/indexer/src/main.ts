@@ -34,6 +34,12 @@ function describe(
         { from: event.range.from, to: event.range.to, moved: event.moved },
         'audit queue full, range moved to the re-check',
       ];
+    case 'audit-failed':
+      return [
+        'warn',
+        { from: event.from, to: event.to, retryInMs: event.retryInMs },
+        'audit could not read the other operator',
+      ];
     case 'batch':
       return ['debug', { ...event }, 'batch'];
     case 'structures':

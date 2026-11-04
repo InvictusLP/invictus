@@ -26,7 +26,7 @@ function composeImage(): string {
 
 // The Redis image is the one the Redis services of compose.yaml run.
 function redisImage(): string {
-  const image = /^\s+image:\s*&redis\s+(\S+)\s*$/m.exec(readFileSync(COMPOSE, 'utf8'))?.[1];
+  const image = /^\s+image:\s*(redis:\S+)\s*$/m.exec(readFileSync(COMPOSE, 'utf8'))?.[1];
   if (!image) throw new Error('compose.yaml: no Redis image');
   return image;
 }

@@ -36,7 +36,9 @@ const pad = (n: number, length: number) => n.toString(16).padStart(length, '0');
 /** The hash of block `n` on fork `fork`: blocks of one fork link to each other, forks differ from the block they split. */
 const hashOf = (n: number, fork: number) => `0x${pad(fork, 2)}${pad(n, 62)}`;
 
-const FACTORY = uniswap.deployments.find((entry) => entry.variant === 'v3' && entry.chain === CHAIN)?.address ?? '';
+const factoryDeployment = uniswap.deployments.find((entry) => entry.variant === 'v3' && entry.chain === CHAIN);
+if (factoryDeployment === undefined) throw new Error('no v3 deployment in uniswap.deployments');
+const FACTORY = factoryDeployment.address;
 const TOKENS = [`0x${'11'.repeat(20)}`, `0x${'22'.repeat(20)}`] as const;
 /** The log the factory emits when it creates the pool the swaps are of, with the pool's tokens and a 0.3% fee. */
 const creationLog = {
@@ -139,7 +141,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     database: TestDatabase,
     chain: ReturnType<typeof fakeChain>,
     holder: string,
-    audited = false,
+    audited: boolean | { failFirstRead: true } = false,
     known = true,
   ) {
     const ring = createHeaderRing(64);
@@ -148,6 +150,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     if (known) snapshot.add(POOL, { pair: 'uniswap/v3', source: 'Pool' });
     const events: RunnerEvent[] = [];
     const stopping = new AbortController();
+    let failures = typeof audited === 'object' ? 1 : 0;
     const read = (n: number) => {
       const header = chain.header(n);
       ring.add(header);
@@ -178,7 +181,10 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       }),
       ...(audited && {
         audit: {
-          logs: async (from: number, to: number) => chain.logsIn(from, to),
+          logs: async (from: number, to: number) => {
+            if (failures-- > 0) throw new Error('the other operator is unavailable');
+            return chain.logsIn(from, to);
+          },
           // A transaction here is named by its block: `0x<fork><block>`.
           receiptBlock: async (tx: string) =>
             hashOf(Number.parseInt(tx.slice(4), 16), Number.parseInt(tx.slice(2, 4), 16)),
@@ -190,7 +196,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       settings: {
         runtime: () => ({ ...defaultRuntimeSettings, leaseTtlMs: 3000, leaseRenewMs: 1000, leaseStopMs: 2000 }),
         follow: () => defaultFollowSettings,
-        audit: () => defaultAuditSettings,
+        audit: () => ({ ...defaultAuditSettings, retryMs: 1000 }),
         publishConcurrency: () => 4,
         directoryRefreshMs: () => 1000,
       },
@@ -356,4 +362,24 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       expect(await database.owner.selectFrom('market.pool_state').select('pool_id').execute()).toEqual([]);
     }, 120_000);
   });
+
+  it('keeps following when the other operator cannot be read, and audits the range again after the wait', async () => {
+    const database = await fresh();
+    const chain = fakeChain();
+    chain.mine(8);
+    const first = start(database, chain, 'r');
+    await waitFor(atHead(database, chain), 'the head');
+    await first.stop();
+    await database.owner
+      .deleteFrom('market.swaps')
+      .where('block_number', '=', String(START + 3))
+      .execute();
+
+    const second = start(database, chain, 's', { failFirstRead: true });
+    chain.mine(2);
+    await waitFor(async () => (await stored(database)).length === 10, 'the audit to repair the swap after its retry');
+    expect(second.events.find((event) => event.type === 'audit-failed')).toMatchObject({ retryInMs: 1000 });
+    expect(await stored(database)).toEqual(canonical(chain));
+    await second.stop();
+  }, 120_000);
 });

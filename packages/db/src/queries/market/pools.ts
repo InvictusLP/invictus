@@ -25,8 +25,8 @@ export type NewPool = Readonly<{
 
 /**
  * Registers `pools` of one chain in one transaction. A pool already registered is left as it is. Returns the number of
- * new rows. Two tokens that resolve to the same pair member (a wrapper and its coin) are refused by the schema, so the
- * caller leaves such a pool out.
+ * new rows. A pool whose two tokens resolve to the same pair member is left out.
+ * `tickSpacing` is the tick family's; a family of another grid registers through its own variant.
  */
 export const registerPools = async (
   db: Kysely<DB>,
@@ -51,7 +51,10 @@ export const registerPools = async (
     // The pair is the two members in id order; the later member quotes until the worker orients the pair.
     const members = (pool: NewPool) =>
       [token(pool.token0).member, token(pool.token1).member].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1));
-    const memberPairs = pools.map(members);
+    // Two tokens that resolve to one member (a wrapper and its coin) cannot form a pair: such a pool stays out.
+    const usable = pools.filter((pool) => token(pool.token0).member !== token(pool.token1).member);
+    if (usable.length === 0) return 0;
+    const memberPairs = usable.map(members);
     await sql`
       INSERT INTO market.pairs (chain_no, token_a_id, token_b_id, quote_token_id, reason, confidence, registry_version)
       SELECT ${chainNo}, a, b, b, 'address_order', 'low', 0
@@ -64,7 +67,7 @@ export const registerPools = async (
         AND token_b_id = ANY(${memberPairs.map((m) => m[1])}::bigint[])`.execute(trx);
     const pairOf = new Map(pairs.rows.map((row) => [`${row.a}/${row.b}`, row.pair_id]));
 
-    const hooks = pools.flatMap((pool) =>
+    const hooks = usable.flatMap((pool) =>
       pool.hook === null
         ? []
         : [
@@ -87,7 +90,7 @@ export const registerPools = async (
       WHERE deployment_id = ANY(${[...new Set(hooks.map((h) => h.deployment_id))]}::integer[])`.execute(trx);
     const hookOf = new Map(hookIds.rows.map((row) => [`${row.deployment_id}/${row.address}`, row.hook_id]));
 
-    const rows = pools.map((pool, i) => {
+    const rows = usable.map((pool, i) => {
       const [a, b] = memberPairs[i] as [string, string];
       return {
         chain_no: chainNo,

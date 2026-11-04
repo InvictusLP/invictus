@@ -62,9 +62,10 @@ export async function createTestDatabase(url0: string, poolRefs: readonly Buffer
     INSERT INTO dex.deployments (chain_no, vm, variant_id, slug, official_source)
       VALUES (${CHAIN_NO}, 'evm', 1, 'uniswap-v3', 'test')`.execute(owner);
   const factory = uniswap.deployments.find((entry) => entry.variant === 'v3');
+  if (factory === undefined) throw new Error('no v3 deployment in uniswap.deployments');
   await sql`
     INSERT INTO dex.contracts (deployment_id, role, vm, address)
-      VALUES (1, 'factory', 'evm', decode(${factory?.address.slice(2) ?? ''}, 'hex'))`.execute(owner);
+      VALUES (1, 'factory', 'evm', decode(${factory.address.slice(2)}, 'hex'))`.execute(owner);
   await sql`
     INSERT INTO asset.tokens (chain_no, vm, standard, address)
       VALUES (${CHAIN_NO}, 'evm', 'erc20', decode(repeat('11', 20), 'hex')),

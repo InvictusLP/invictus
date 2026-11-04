@@ -16,7 +16,7 @@ import { createChain } from './chain.ts';
 import { createClock } from './clock.ts';
 import { createProvider } from './provider.ts';
 import { createRng } from './rng.ts';
-import { CasError, createStorage } from './storage.ts';
+import { CasError, type Checkpoint, createStorage } from './storage.ts';
 
 const CHAIN = createChainId('eip155:4663');
 const FORK_BOUND = 4;
@@ -99,11 +99,18 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
     if (hash === undefined) throw new Error(`a stored row at ${height} has no stored block hash`);
     return hash;
   };
-  /** Compares the stored rows of a range with the canonical logs and repairs through the storage. */
-  const audit = async (holder: string, range: AuditRange, cause: 'due' | 'recheck') => {
+  /**
+   * Compares the stored rows of a range with the canonical logs and repairs through the storage. Returns the checkpoint
+   * the repair wrote, which the caller's next write must carry; undefined when nothing was written.
+   */
+  const audit = async (
+    holder: string,
+    range: AuditRange,
+    cause: 'due' | 'recheck',
+  ): Promise<Checkpoint | undefined> => {
     const read = storage.checkpoint();
     const to = Math.min(range.to, read.height);
-    if (range.from > to) return;
+    if (range.from > to) return undefined;
     const report = await auditRange({
       from: range.from,
       to,
@@ -121,7 +128,7 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
       logs: logsOf,
       receiptBlock,
     });
-    if (report.repair.length === 0 && report.remove.length === 0) return;
+    if (report.repair.length === 0 && report.remove.length === 0) return undefined;
     const add = report.repair.map((entry) => {
       const height = Number(BigInt(entry.blockNumber));
       const index = Number(BigInt(entry.logIndex));
@@ -141,9 +148,10 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
       if (found === undefined) throw new Error(`the audit removes a row of block ${blockHash}, which is not stored`);
       return found[0];
     };
+    let written: Checkpoint;
     try {
       // The repair is a write like a flush: it carries the revision the audit read, so a takeover during the read fails it.
-      storage.repair(
+      written = storage.repair(
         holder,
         clock.now(),
         read,
@@ -153,9 +161,10 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
     } catch (error) {
       if (!(error instanceof CasError)) throw error;
       log('cas', { holder, during: 'audit' });
-      return;
+      return undefined;
     }
     log('audit-repair', { holder, cause, from: range.from, to, added: add.length, removed: report.remove.length });
+    return written;
   };
 
   const frozenUntil = new Map<string, number>();
@@ -198,13 +207,17 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
           log('takeover', { holder });
           // A new process has not audited what the last one flushed: it re-reads the window a reorg could still touch.
           const queue = createAuditQueue(AUDIT_CAPACITY);
-          if (options.audit)
+          if (options.audit) {
             queue.push({ from: Math.max(1, taken.height - FORK_BOUND), to: taken.height, mode: 'recheck' });
+            // A source learnt before this takeover may not have been audited by the last holder (it can have crashed or lost
+            // the lease before it finished): the whole history is read again, which repairs nothing already repaired.
+            if (known.has(LATE_POOL) && options.lateSource) queue.push({ from: 1, to: taken.height, mode: 'recheck' });
+          }
           while (!owned.aborted) {
             await clock.sleep(STEP_MS, owned);
             if (owned.aborted) return;
             if (rng.next() < crashRate) throw new Error('simulated crash');
-            const cp = storage.checkpoint();
+            let cp = storage.checkpoint();
             const header = provider.header(cp.height);
             if (header !== undefined && header.hash !== cp.hash) {
               const fork = await findFork(
@@ -222,10 +235,10 @@ export async function simulate(seed: number, options: SimOptions = defaultSim) {
             if (options.audit) {
               if (rereadAll.delete(holder)) queue.push({ from: 1, to: cp.height, mode: 'recheck' });
               const due = queue.take({ auditorHead: provider.head(), lag: AUDIT_LAG, span: AUDIT_SPAN });
-              if (due !== null) await audit(holder, due, 'due');
+              if (due !== null) cp = (await audit(holder, due, 'due')) ?? cp;
               else {
                 const rest = queue.takeRecheck(AUDIT_SPAN);
-                if (rest !== null) await audit(holder, rest, 'recheck');
+                if (rest !== null) cp = (await audit(holder, rest, 'recheck')) ?? cp;
               }
             }
             const head = provider.head();

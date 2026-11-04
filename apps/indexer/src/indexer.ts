@@ -58,92 +58,109 @@ export async function startIndexer(options: {
   const db = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
   const redis = new Redis(env.CACHE_REDIS_URL);
   redis.on('error', (error) => onError(error, 'redis'));
-  const reported = new Set<string>();
-  const settings = await loadIndexerSettings({
-    read: readSettingRows(db),
-    onInvalid: (key) => {
-      if (!reported.has(key)) log.info({ key }, 'setting missing or invalid, default used');
-      reported.add(key);
-    },
-    onError: (error) => onError(error, 'settings'),
-    refreshMs: SETTINGS_REFRESH_MS,
-  });
-  const current = () => settings.current();
-  const live = {
-    run: (script: string, keys: readonly string[], args: readonly string[]) =>
-      redis.eval(script, keys.length, ...keys, ...args),
-    command: (words: readonly string[]) => redis.call(words[0] as string, ...(words.slice(1) as string[])),
-  };
-  const urls = Object.fromEntries(
-    Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
-  );
-  const holder = randomUUID();
+  let settings: Awaited<ReturnType<typeof loadIndexerSettings>> | undefined;
+  const current = () => (settings as NonNullable<typeof settings>).current();
   const runners = new Map<string, Runner>();
-
-  for (const module of registry.chains) {
-    const spec = evmChains.find((candidate) => candidate.id === module.id);
-    if (spec === undefined) throw new Error(`${module.id} is not an EVM chain this repository reads`);
-    const endpoints = endpointsFromEnv(spec, urls);
-    if (endpoints.length === 0) throw new EnvError([], `no RPC endpoint is configured for ${module.id}`);
-    const found = await sql<{
-      chain_no: number;
-    }>`SELECT chain_no FROM network.chains WHERE caip2 = ${module.id}`.execute(db);
-    const chainNo = found.rows[0]?.chain_no;
-    if (chainNo === undefined) throw new Error(`${module.id} is not in network.chains`);
-
-    const engine = current()['indexer.engine'];
-    const transport = createTransport({
-      spec,
-      endpoints,
-      settings: defaultTransportSettings,
-      clock: { now: wallClock.now },
-      fetch,
-      log: { warn: (fields, message) => log.warn(fields, message) },
+  // A failure while the chains are being set up must not leave the pool, Redis or the settings timer running.
+  const undo = async () => {
+    settings?.stop();
+    redis.disconnect();
+    await pool.end();
+  };
+  try {
+    const reported = new Set<string>();
+    settings = await loadIndexerSettings({
+      read: readSettingRows(db),
+      onInvalid: (key) => {
+        if (!reported.has(key)) log.info({ key }, 'setting missing or invalid, default used');
+        reported.add(key);
+      },
+      onError: (error) => onError(error, 'settings'),
+      refreshMs: SETTINGS_REFRESH_MS,
     });
-    const ring = createHeaderRing(engine.ringSize);
-    const pairs = registry.pairsOf(module.id);
-    const snapshot = createSnapshot();
-    seedSnapshot(pairs, snapshot);
-    const rejected = createRejected({ cap: engine.rejectedCap, ttlMs: engine.rejectedTtlMs });
-    const sources = createSources({
-      snapshot,
-      rejected,
-      candidates: candidatesOf(pairs, (members) =>
-        multicall(transport, 'live', members, current()['indexer.engine'].multicall),
-      ),
-      batch: engine.verifyBatch,
-      concurrency: engine.verifyConcurrency,
-      queue: engine.verifyQueue,
-      now: wallClock.now,
-    });
-    runners.set(
-      module.id,
-      createRunner({
-        chainNo,
-        module,
-        pairs,
-        db,
-        lease: databaseLease(db, { kind: 'indexer', scope: spec.slug.toLowerCase(), holder }),
-        reads: chainReads(transport, ring),
-        ring,
-        ringSize: engine.ringSize,
-        snapshot,
-        sources,
-        rejected: { size: rejected.size, capacity: engine.rejectedCap },
-        live,
-        env: env.INVICTUS_ENV,
-        audit: auditReads(transport, topicsOf(pairs, 'Swap'), current()['indexer.audit'].span),
-        settings: {
-          runtime: () => current()['indexer.runtime'],
-          follow: () => current()['indexer.follow'],
-          audit: () => current()['indexer.audit'],
-          publishConcurrency: () => current()['indexer.engine'].publishConcurrency,
-          directoryRefreshMs: () => current()['indexer.engine'].directoryRefreshMs,
-        },
-        clock: wallClock,
-        report: (event) => onEvent(module.id, event),
-      }),
+    const live = {
+      run: (script: string, keys: readonly string[], args: readonly string[]) =>
+        redis.eval(script, keys.length, ...keys, ...args),
+      command: (words: readonly string[]) => redis.call(words[0] as string, ...(words.slice(1) as string[])),
+    };
+    const urls = Object.fromEntries(
+      Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
     );
+    const holder = randomUUID();
+
+    for (const module of registry.chains) {
+      const spec = evmChains.find((candidate) => candidate.id === module.id);
+      if (spec === undefined) throw new Error(`${module.id} is not an EVM chain this repository reads`);
+      const endpoints = endpointsFromEnv(spec, urls);
+      if (endpoints.length === 0) throw new EnvError([], `no RPC endpoint is configured for ${module.id}`);
+      const found = await sql<{
+        chain_no: number;
+      }>`SELECT chain_no FROM network.chains WHERE caip2 = ${module.id}`.execute(db);
+      const chainNo = found.rows[0]?.chain_no;
+      if (chainNo === undefined) throw new Error(`${module.id} is not in network.chains`);
+
+      const engine = current()['indexer.engine'];
+      const transport = createTransport({
+        spec,
+        endpoints,
+        settings: defaultTransportSettings,
+        clock: { now: wallClock.now },
+        fetch,
+        log: { warn: (fields, message) => log.warn(fields, message) },
+      });
+      const ring = createHeaderRing(engine.ringSize);
+      const pairs = registry.pairsOf(module.id);
+      const snapshot = createSnapshot();
+      seedSnapshot(pairs, snapshot);
+      const rejected = createRejected({ cap: engine.rejectedCap, ttlMs: engine.rejectedTtlMs });
+      const sources = createSources({
+        snapshot,
+        rejected,
+        candidates: candidatesOf(pairs, (members) =>
+          multicall(transport, 'live', members, current()['indexer.engine'].multicall),
+        ),
+        batch: engine.verifyBatch,
+        concurrency: engine.verifyConcurrency,
+        queue: engine.verifyQueue,
+        now: wallClock.now,
+      });
+      runners.set(
+        module.id,
+        createRunner({
+          chainNo,
+          module,
+          pairs,
+          db,
+          lease: databaseLease(db, { kind: 'indexer', scope: spec.slug.toLowerCase(), holder }),
+          reads: chainReads(transport, ring),
+          ring,
+          ringSize: engine.ringSize,
+          snapshot,
+          sources,
+          rejected: { size: rejected.size, capacity: engine.rejectedCap },
+          live,
+          env: env.INVICTUS_ENV,
+          audit: auditReads(
+            transport,
+            topicsOf(pairs, 'Swap'),
+            current()['indexer.audit'].span,
+            current()['indexer.audit'].headerConcurrency,
+          ),
+          settings: {
+            runtime: () => current()['indexer.runtime'],
+            follow: () => current()['indexer.follow'],
+            audit: () => current()['indexer.audit'],
+            publishConcurrency: () => current()['indexer.engine'].publishConcurrency,
+            directoryRefreshMs: () => current()['indexer.engine'].directoryRefreshMs,
+          },
+          clock: wallClock,
+          report: (event) => onEvent(module.id, event),
+        }),
+      );
+    }
+  } catch (error) {
+    await undo();
+    throw error;
   }
 
   const running = start({
@@ -161,9 +178,7 @@ export async function startIndexer(options: {
     stop: async () => {
       const { drained, failures } = await running.stop();
       for (const failure of failures) onError(failure.error, `supervisor ${failure.chain}`);
-      settings.stop();
-      redis.disconnect();
-      await pool.end();
+      await undo();
       return { drained };
     },
   };

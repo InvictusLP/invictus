@@ -38,7 +38,9 @@ describe('the indexer process, from the environment to the database', () => {
       log,
       onEvent: (_chain, event) => events.push(event),
     });
-    await new Promise((resolve) => setTimeout(resolve, 4000));
+    // Not a fixed wait: under load the lease and the first reads take longer than the batches that follow.
+    for (let i = 0; i < 600 && events.filter((event) => event.type === 'batch').length < 8; i++)
+      await new Promise((resolve) => setTimeout(resolve, 100));
     const { drained } = await running.stop();
     expect(drained).toBe(true);
 
@@ -54,5 +56,17 @@ describe('the indexer process, from the environment to the database', () => {
       database.owner,
     );
     expect(Number(checkpoint.rows[0]?.cursor_block)).toBeGreaterThan(5000);
+  }, 120_000);
+
+  it('fails with the reason, and leaves nothing running, when a chain has no endpoint', async () => {
+    const env = loadEnv({
+      INVICTUS_ENV: 'local',
+      DATABASE_URL: database.url,
+      CACHE_REDIS_URL: inject('redisUrl'),
+    });
+    const log = createLogger({ service: 'indexer', role: 'test', version: '0', env: 'local', level: 'silent' });
+    await expect(startIndexer({ env, registry: buildRegistry(config), log, onEvent: () => undefined })).rejects.toThrow(
+      'no RPC endpoint is configured',
+    );
   }, 120_000);
 });

@@ -86,6 +86,11 @@ export async function registerCreated(
       refused.push({ pool: key, reason: 'unknown_emitter' });
       continue;
     }
+    if (deployment.family !== 'tick') {
+      // Registration here is the tick family's (Uniswap v3 and v4); other grids register through their own variant.
+      refused.push({ pool: key, reason: 'unsupported_family' });
+      continue;
+    }
     const [protocol = '', variant = ''] = event.pair.split('/');
     const ref = deployment.poolModel === 'contract' ? key : (key.split(':')[1] as string);
     let identity: PoolIdentity;

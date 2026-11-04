@@ -9,9 +9,19 @@ export const auditSettingsSchema = z
     span: z.int().min(1).max(10_000),
     /** Receipt reads in flight at once while a difference is confirmed. */
     receiptConcurrency: z.int().min(1).max(32),
+    /** Header reads in flight at once while another operator's logs of a range are checked. */
+    headerConcurrency: z.int().min(1).max(32),
+    /** How long the audit waits after a read of the other operator failed before it asks again. */
+    retryMs: z.int().min(1000).max(3_600_000),
   })
   .strict();
 
 export type AuditSettings = z.infer<typeof auditSettingsSchema>;
 
-export const defaultAuditSettings: AuditSettings = { queueCapacity: 10_000, span: 1000, receiptConcurrency: 8 };
+export const defaultAuditSettings: AuditSettings = {
+  queueCapacity: 10_000,
+  span: 1000,
+  receiptConcurrency: 8,
+  headerConcurrency: 8,
+  retryMs: 30_000,
+};
