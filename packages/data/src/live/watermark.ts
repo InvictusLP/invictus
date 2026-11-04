@@ -26,3 +26,10 @@ export async function publishWatermark(
   );
   return written === 1;
 }
+
+/** The block `chain` has been flushed to, or undefined while no flush has been published. */
+export async function readWatermark(port: LivePort, env: InvictusEnv, chain: string): Promise<number | undefined> {
+  const held = await port.command(['HGET', watermarkKey(env, chain), 'block']);
+  const block = typeof held === 'string' && /^[0-9]{1,15}$/.test(held) ? Number.parseInt(held, 10) : Number.NaN;
+  return Number.isSafeInteger(block) && block >= 0 ? block : undefined;
+}

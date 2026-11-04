@@ -38,7 +38,7 @@ export type RefreshReport = Readonly<{
 
 const MAX_BIGINT = 9_223_372_036_854_775_807n;
 
-const planFor = (target: PoolTarget, group: string): uniswap.ReadPlan | undefined => {
+export const planFor = (target: PoolTarget, group: string): uniswap.ReadPlan | undefined => {
   if (target.protocol !== 'uniswap' || target.variant !== 'v3' || target.token0 === null || target.token1 === null)
     return undefined;
   const hex = (address: string) => `0x${address}` as const;
