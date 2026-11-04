@@ -23,6 +23,7 @@ const poolId = () => String(++nextPool);
 const ref = (id: string) => id.replaceAll('-', '').padEnd(40, '0');
 const target = (pool_id: string): PoolTarget => ({
   pool_id,
+  deployment_id: 1,
   caip2: 'eip155:1',
   protocol: 'uniswap',
   variant: 'v3',

@@ -4,6 +4,7 @@ import type { DB } from '../../schema.ts';
 /** What a refresh needs to read one pool: where it lives, which variant decodes it, and its token addresses in hex. */
 export type PoolTarget = Readonly<{
   pool_id: string;
+  deployment_id: number;
   caip2: string;
   protocol: string;
   variant: string;
@@ -18,7 +19,7 @@ export type PoolTarget = Readonly<{
 export const readPoolTargets = async (db: Kysely<DB>, poolIds: readonly string[]): Promise<PoolTarget[]> => {
   if (poolIds.length === 0) return [];
   const { rows } = await sql<PoolTarget>`
-    SELECT p.pool_id::text AS pool_id, c.caip2, pr.slug AS protocol, v.slug AS variant,
+    SELECT p.pool_id::text AS pool_id, p.deployment_id, c.caip2, pr.slug AS protocol, v.slug AS variant,
       encode(p.pool_ref, 'hex') AS pool_ref, encode(t0.address, 'hex') AS token0, encode(t1.address, 'hex') AS token1
     FROM market.pools p
     JOIN network.chains c USING (chain_no)
