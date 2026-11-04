@@ -1,0 +1,195 @@
+import type { CandleInterval } from '@invictus/contracts';
+import { formatRatio, parseRatio, type Ratio } from '@invictus/core';
+import { bucketStart, type Candle, foldSwaps, mergeCandles, type TimedCandle } from '@invictus/data';
+import type { DB, SwapRow } from '@invictus/db';
+import { sqrtPriceToPrice } from '@invictus/protocols';
+import type { Insertable, Transaction } from 'kysely';
+import { revisionOf } from '../indexing/revision.ts';
+
+/** A price is stored with this many decimals, rounded away from zero so a positive price is never stored as zero. */
+const PRICE_DECIMALS = 36;
+type Candles = DB['market.candles_ltf'];
+const MINUTE = 60;
+const FROM_MINUTES = ['5m', '15m', '30m', '1h'] as const;
+const LENGTH: Record<'1m' | (typeof FROM_MINUTES)[number] | '1d', number> = {
+  '1m': 60,
+  '5m': 300,
+  '15m': 900,
+  '30m': 1800,
+  '1h': 3600,
+  '1d': 86_400,
+};
+
+export type Decimals = Readonly<{ decimals0: number; decimals1: number }>;
+type Key = string;
+const keyOf = (pool: string, time: number): Key => `${pool}/${time}`;
+
+const text = (price: Ratio): string => formatRatio(price, PRICE_DECIMALS, 'away-from-zero');
+
+function rowOf(pool: string, resolution: CandleInterval, time: number, candle: Candle): Insertable<Candles> {
+  const { open, high, low, close } = candle.quote;
+  return {
+    pool_id: pool,
+    resolution,
+    bucket: new Date(time * 1000),
+    basis: 'swap',
+    // Every swap of the bucket that the indexer saw. A bucket that began before the pool was followed is made partial
+    // by the history backfill, which owns the coverage.
+    coverage: 'complete',
+    open: text(open),
+    high: text(high),
+    low: text(low),
+    close: text(close),
+    volume0: candle.volume0.toString(),
+    volume1: candle.volume1.toString(),
+    volume_usd: null,
+    usd_coverage: 'none',
+    trades: candle.trades,
+  };
+}
+
+/** A stored candle as a fold input. Its place in the order is its time, which is all a finer candle can say. */
+function candleOfRow(
+  row: { open: string; high: string; low: string; close: string; volume0: string; volume1: string; trades: number },
+  time: number,
+): Candle {
+  const revision = BigInt(time);
+  return {
+    openRev: revision,
+    closeRev: revision,
+    quote: {
+      open: parseRatio(row.open),
+      high: parseRatio(row.high),
+      low: parseRatio(row.low),
+      close: parseRatio(row.close),
+    },
+    volume0: BigInt(row.volume0),
+    volume1: BigInt(row.volume1),
+    trades: row.trades,
+    usd: null,
+    usdCoverage: 'none',
+  };
+}
+
+const joined = (candles: readonly TimedCandle[]): Candle =>
+  candles.reduce<Candle | undefined>(
+    (held, { candle }) => (held ? mergeCandles(held, candle) : candle),
+    undefined,
+  ) as Candle;
+
+/**
+ * The candle rows a batch changes, from the swaps it newly inserted. A minute is folded from every swap stored in it
+ * (the batch's and earlier ones), so it equals a direct fold of the pool's swaps whatever order batches arrived in.
+ * 5m, 15m, 30m and 1h are joined from the pool's 1m candles, and 1d from its 1h candles, with this batch's candles in
+ * place of the stored ones; a candle only copies the open, close, high and low of the finer ones, so a joined candle
+ * is the one a direct fold gives. Reads are three queries however many pools the batch touched; a bucket costs at
+ * most 60 candles (1h) or 24 (1d). USD values are not computed here: those fields are absent, not zero.
+ */
+export async function candleRows(
+  inserted: readonly SwapRow[],
+  trx: Transaction<DB>,
+  decimalsOf: (pool: string) => Decimals | undefined,
+): Promise<Insertable<Candles>[]> {
+  const known = inserted.filter((swap) => decimalsOf(String(swap.pool_id)) !== undefined);
+  if (known.length === 0) return [];
+  const pools = [...new Set(known.map((swap) => String(swap.pool_id)))];
+  const seconds = (swap: SwapRow) => Math.floor(swap.block_time.getTime() / 1000);
+  const affected = new Set(known.map((swap) => keyOf(String(swap.pool_id), bucketStart(seconds(swap), '1m'))));
+  const times = known.map((swap) => bucketStart(seconds(swap), '1m'));
+  const [first, last] = [Math.min(...times), Math.max(...times)];
+
+  // Minutes: every stored swap of an affected minute, one query.
+  const stored = await trx
+    .selectFrom('market.swaps')
+    .selectAll()
+    .where('pool_id', 'in', pools)
+    .where('block_time', '>=', new Date(first * 1000))
+    .where('block_time', '<', new Date((last + MINUTE) * 1000))
+    .execute();
+  const byPool = new Map<string, ReturnType<typeof swapOf>[]>();
+  const swapOf = (swap: SwapRow) => {
+    const { decimals0, decimals1 } = decimalsOf(String(swap.pool_id)) as Decimals;
+    return {
+      revision: revisionOf(Number(swap.block_number), swap.event_index),
+      time: seconds(swap),
+      // A swap without a price (a pool that never reported one) cannot open a candle; the store rejects it earlier.
+      price: sqrtPriceToPrice(BigInt(swap.sqrt_price as string), decimals0, decimals1),
+      amount0: abs(BigInt(swap.amount0)),
+      amount1: abs(BigInt(swap.amount1)),
+      usd: null,
+    };
+  };
+  for (const swap of stored) {
+    if (!affected.has(keyOf(String(swap.pool_id), bucketStart(seconds(swap), '1m')))) continue;
+    const list = byPool.get(String(swap.pool_id)) ?? [];
+    list.push(swapOf(swap));
+    byPool.set(String(swap.pool_id), list);
+  }
+  const minutes = new Map<Key, Candle>();
+  for (const [pool, swaps] of byPool)
+    for (const { time, candle } of foldSwaps(swaps, '1m')) minutes.set(keyOf(pool, time), candle);
+
+  const rows: Insertable<Candles>[] = [];
+  const emit = (resolution: CandleInterval, map: ReadonlyMap<Key, Candle>) => {
+    for (const [key, candle] of map) {
+      const [pool, time] = key.split('/') as [string, string];
+      rows.push(rowOf(pool, resolution, Number(time), candle));
+    }
+  };
+  emit('1m', minutes);
+
+  /** Joins `finer` candles (this batch's over the stored ones of `from`) into the affected buckets of `interval`. */
+  async function join(
+    interval: Exclude<CandleInterval, '1s' | '5s' | '15s' | '30s' | '4h'>,
+    from: '1m' | '1h',
+    changed: ReadonlyMap<Key, Candle>,
+  ): Promise<Map<Key, Candle>> {
+    const buckets = new Set(
+      [...changed.keys()].map((key) => {
+        const [pool, time] = key.split('/') as [string, string];
+        return keyOf(pool, bucketStart(Number(time), interval));
+      }),
+    );
+    const starts = [...buckets].map((key) => Number(key.split('/')[1]));
+    const [low, high] = [Math.min(...starts), Math.max(...starts) + LENGTH[interval]];
+    const held = await trx
+      .selectFrom(from === '1m' ? 'market.candles_ltf' : 'market.candles_htf')
+      .selectAll()
+      .where('pool_id', 'in', pools)
+      .where('resolution', '=', from)
+      .where('bucket', '>=', new Date(low * 1000))
+      .where('bucket', '<', new Date(high * 1000))
+      .execute();
+    const finer = new Map<Key, Candle>();
+    for (const row of held) {
+      const time = row.bucket.getTime() / 1000;
+      finer.set(keyOf(String(row.pool_id), time), candleOfRow(row, time));
+    }
+    // Stored candles carry no revisions, only their time; this batch's are put on the same footing before they meet.
+    for (const [key, candle] of changed) {
+      const time = BigInt(key.split('/')[1] as string);
+      finer.set(key, { ...candle, openRev: time, closeRev: time });
+    }
+    const grouped = new Map<Key, TimedCandle[]>();
+    for (const [key, candle] of finer) {
+      const [pool, time] = key.split('/') as [string, string];
+      const bucket = keyOf(pool, bucketStart(Number(time), interval));
+      if (!buckets.has(bucket)) continue;
+      const list = grouped.get(bucket) ?? [];
+      list.push({ time: Number(time), candle });
+      grouped.set(bucket, list);
+    }
+    return new Map([...grouped].map(([bucket, list]) => [bucket, joined(list.sort((a, b) => a.time - b.time))]));
+  }
+
+  let hours = new Map<Key, Candle>();
+  for (const interval of FROM_MINUTES) {
+    const joinedCandles = await join(interval, '1m', minutes);
+    emit(interval, joinedCandles);
+    if (interval === '1h') hours = joinedCandles;
+  }
+  emit('1d', await join('1d', '1h', hours));
+  return rows;
+}
+
+const abs = (value: bigint): bigint => (value < 0n ? -value : value);

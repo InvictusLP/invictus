@@ -1,0 +1,68 @@
+import { randomUUID } from 'node:crypto';
+import { createMigrator, type DB } from '@invictus/db';
+import { Kysely, PostgresDialect, sql } from 'kysely';
+import pg from 'pg';
+
+export const CHAIN_NO = 7;
+
+export type TestDatabase = Readonly<{
+  /** The migrator, which owns everything: for seeding and for reading what the indexer wrote. */
+  owner: Kysely<DB>;
+  /** The connection the indexer process uses: every statement runs as that role. */
+  indexer: Kysely<DB>;
+  close(): Promise<void>;
+}>;
+
+/** A migrated database of its own inside the run's Postgres, with one chain, one variant per family and a pair. */
+export async function createTestDatabase(url: string, poolRefs: readonly Buffer[]): Promise<TestDatabase> {
+  const name = `indexer_${randomUUID().replaceAll('-', '')}`;
+  const admin = new pg.Pool({ connectionString: url });
+  await admin.query(`CREATE DATABASE ${name}`);
+  await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${name} TO migrator`);
+  const pools: pg.Pool[] = [];
+  const connect = (role?: string) => {
+    const target = new URL(url);
+    target.pathname = `/${name}`;
+    const pool = new pg.Pool({ connectionString: target.href, max: 2 });
+    if (role) pool.on('connect', (c) => void c.query(`SET ROLE ${role}`));
+    pools.push(pool);
+    return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
+  };
+  const owner = connect();
+  const migrated = await createMigrator(owner as unknown as Kysely<unknown>).migrateToLatest();
+  if (migrated.error) throw migrated.error;
+  await sql`
+    INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
+      VALUES (${CHAIN_NO}, 'eip155:4663', 'robinhood', 'evm', 'Robinhood Chain', 1, 1, 1000)`.execute(owner);
+  await sql`INSERT INTO dex.protocols (slug, name) VALUES ('uniswap', 'Uniswap')`.execute(owner);
+  await sql`
+    INSERT INTO dex.variants (protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue, has_hooks)
+      VALUES (1, 'v3', 'evm', 'tick', 'contract', 'nft', 'fixed', 'claimable', false)`.execute(owner);
+  await sql`
+    INSERT INTO dex.deployments (chain_no, vm, variant_id, slug, official_source)
+      VALUES (${CHAIN_NO}, 'evm', 1, 'uniswap-v3', 'test')`.execute(owner);
+  await sql`
+    INSERT INTO asset.tokens (chain_no, vm, standard, address)
+      VALUES (${CHAIN_NO}, 'evm', 'erc20', decode(repeat('11', 20), 'hex')),
+             (${CHAIN_NO}, 'evm', 'erc20', decode(repeat('22', 20), 'hex'))`.execute(owner);
+  await sql`
+    INSERT INTO market.pairs (chain_no, token_a_id, token_b_id, quote_token_id, reason, confidence, registry_version)
+      VALUES (${CHAIN_NO}, 1, 2, 2, 'address_order', 'high', 1)`.execute(owner);
+  for (const ref of poolRefs)
+    await sql`
+      INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id,
+        token0_id, token1_id, fee_kind, fee_ppb, tick_spacing)
+      VALUES (${CHAIN_NO}, 1, 'tick', 'contract', 1, ${ref}, 1, 1, 2, 'fixed', '3000000', 60)`.execute(owner);
+  return {
+    owner,
+    indexer: connect('indexer'),
+    close: async () => {
+      await Promise.all(pools.map((pool) => pool.end()));
+      try {
+        await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+      } finally {
+        await admin.end();
+      }
+    },
+  };
+}
