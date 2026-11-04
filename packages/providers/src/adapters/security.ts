@@ -9,6 +9,7 @@ export type SecurityAnswer = {
   sellTaxPercent?: string;
   holders?: number;
   topHoldersPercent?: string;
+  lockedLiquidityPercent?: string;
 };
 
 const PERCENT_DECIMALS = 6;

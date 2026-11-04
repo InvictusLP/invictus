@@ -1,0 +1,49 @@
+{
+  "data": {
+    "id": "hyperevm_0xa3bbc2784af5b366cc9447df4ae5e2b4d0a21c7e",
+    "type": "token",
+    "attributes": {
+      "address": "0xa3bbc2784af5b366cc9447df4ae5e2b4d0a21c7e",
+      "name": "HANKO",
+      "symbol": "HANKO",
+      "decimals": 18,
+      "image_url": null,
+      "image": {
+        "thumb": null,
+        "small": null,
+        "large": null
+      },
+      "banner_image_url": null,
+      "coingecko_coin_id": null,
+      "websites": [],
+      "discord_url": null,
+      "farcaster_url": null,
+      "zora_url": null,
+      "telegram_handle": null,
+      "twitter_handle": null,
+      "description": null,
+      "gt_score": 4.682926829268292,
+      "gt_score_details": {
+        "pool": 16,
+        "transaction": 0,
+        "creation": 0,
+        "info": 0,
+        "holders": 0
+      },
+      "gt_verified": false,
+      "categories": [],
+      "gt_category_ids": [],
+      "holders": {
+        "count": null,
+        "distribution_percentage": null,
+        "last_updated": null
+      },
+      "mint_authority": null,
+      "freeze_authority": null,
+      "is_honeypot": "unknown",
+      "is_nsfw": false,
+      "developer_address": null,
+      "developer_holding_percentage": null
+    }
+  }
+}
