@@ -3,7 +3,7 @@ import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, onTestFinished, vi } from 'vitest';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
@@ -83,6 +83,9 @@ describe.each([
   });
 
   it('runs no query for 100 concurrent repeats of a kept answer', async () => {
+    // The answer is versioned by a TTL epoch: a frozen clock keeps every request inside one epoch.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => void vi.useRealTimers());
     await app.inject(url);
     const spy = vi.spyOn(reader, 'query');
     await Promise.all(Array.from({ length: 100 }, () => app.inject(url)));
