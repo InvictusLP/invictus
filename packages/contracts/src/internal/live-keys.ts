@@ -25,6 +25,15 @@ export const privateTopicChannel = (env: InvictusEnv, principal: string, topic: 
   `${env}:u:${principal}:${topic}`;
 export const attentionChangedChannel = (env: InvictusEnv, chain: string) => `${env}:attn:changed:${chain}`;
 
+/** A revision as the integer's decimal text: it is `height · 2³² + position`, past what a number holds exactly. */
+export const revision = /* @__PURE__ */ z
+  .string()
+  .regex(/^\d{1,19}$/)
+  .meta({
+    description: 'A revision: a non-negative integer of at most 19 digits, as text.',
+    examples: ['7516192768000'],
+  });
+
 /** The fields a topic carries, as text so a value is exact. */
 const fields = /* @__PURE__ */ z.record(z.string().min(1).max(40), z.string().max(200));
 
@@ -33,8 +42,8 @@ const fields = /* @__PURE__ */ z.record(z.string().min(1).max(40), z.string().ma
  * writers, two revisions.
  */
 export const poolTopicPayload = /* @__PURE__ */ z.discriminatedUnion('writer', [
-  z.strictObject({ writer: z.literal('event'), rev: count, fields }),
-  z.strictObject({ writer: z.literal('read'), readRev: count, fields }),
+  z.strictObject({ writer: z.literal('event'), rev: revision, fields }),
+  z.strictObject({ writer: z.literal('read'), readRev: revision, fields }),
 ]);
 export type PoolTopicPayload = z.infer<typeof poolTopicPayload>;
 
