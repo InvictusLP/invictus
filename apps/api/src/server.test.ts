@@ -1,21 +1,28 @@
 import { operations } from '@invictus/contracts';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { fakeServices, settings, silentLog, webOrigin } from '../tests/fakes/services.ts';
+import { fakeServices, serverBase, silentLog } from '../tests/fakes/services.ts';
 import { bind, handler } from './http/bind.ts';
 import { buildServer } from './server.ts';
 
-const get = async (kind: 'public' | 'internal', url: string, alive = () => true, draining = false) => {
+const get = async (
+  kind: 'public' | 'internal',
+  url: string,
+  alive = () => true,
+  draining = false,
+  headers: Record<string, string> = {},
+) => {
   const app = await buildServer({
     kind,
     services: fakeServices(alive),
     log: silentLog,
     lifecycle: { draining },
-    settings,
-    webOrigin,
+    ...serverBase,
   });
-  return app.inject(url);
+  return app.inject({ url, headers });
 };
+
+const bearer = { authorization: `Bearer ${serverBase.serviceToken}` };
 
 describe('probes', () => {
   it('answers /livez while the process runs, even when a store is down', async () => {
@@ -45,7 +52,7 @@ describe('listeners', () => {
   });
 
   it('serves a service-only operation on the internal listener and not on the public one', async () => {
-    expect((await get('internal', '/v1/telegram/deliveries')).statusCode).toBe(501);
+    expect((await get('internal', '/v1/telegram/deliveries', () => true, false, bearer)).statusCode).toBe(501);
     expect((await get('public', '/v1/telegram/deliveries')).statusCode).toBe(404);
   });
 

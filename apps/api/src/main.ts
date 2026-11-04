@@ -16,6 +16,7 @@ try {
     role: 'api',
     version: process.env.npm_package_version ?? '0',
     env: env.INVICTUS_ENV,
+    secrets: [env.SERVICE_TOKEN],
   });
   const services = createServices(env);
   const settings = await loadSettings({
@@ -33,7 +34,17 @@ try {
   ] as const;
   const servers = await Promise.all(
     listeners.map(({ kind }) =>
-      buildServer({ kind, services, log, lifecycle, settings: settings.current, webOrigin: env.WEB_ORIGIN }),
+      buildServer({
+        kind,
+        services,
+        log,
+        lifecycle,
+        settings: settings.current,
+        webOrigin: env.WEB_ORIGIN,
+        serviceToken: env.SERVICE_TOKEN,
+        env: env.INVICTUS_ENV,
+        ...(env.API_TRUST_PROXY ? { trustProxy: env.API_TRUST_PROXY } : {}),
+      }),
     ),
   );
   await Promise.all(
