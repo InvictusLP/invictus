@@ -1,8 +1,10 @@
 import type { ContractOperation, OperationById, OperationId } from '@invictus/contracts';
+import type { Clock } from '@invictus/observability';
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import type { ResponseCache } from '../cache/store.ts';
 import type { Services } from '../services.ts';
+import type { ApiSettings } from '../settings.ts';
 import { type CachePolicy, serveCached } from './cache.ts';
 import { type Idempotency, readIdempotency } from './idempotency.ts';
 import { parseInput } from './input.ts';
@@ -10,7 +12,12 @@ import { parseOutput } from './output.ts';
 import { sendProblem } from './problem.ts';
 
 /** What a handler reaches besides its input. */
-export type Ctx = { readonly services: Services; readonly log: FastifyBaseLogger };
+export type Ctx = {
+  readonly services: Services;
+  readonly log: FastifyBaseLogger;
+  readonly settings: () => ApiSettings;
+  readonly clock: Clock;
+};
 
 type Request<Id extends OperationId> = OperationById<Id>['request'];
 type Answer<Id extends OperationId> = OperationById<Id>['response'];
@@ -19,7 +26,7 @@ type Answer<Id extends OperationId> = OperationById<Id>['response'];
 type Input<Id extends OperationId> = {
   [K in keyof Request<Id>]: Request<Id>[K] extends z.ZodType ? z.output<Request<Id>[K]> : never;
 };
-type Output<Id extends OperationId> =
+export type Output<Id extends OperationId> =
   Answer<Id> extends { schema: infer S extends z.ZodType } ? z.output<S> : undefined;
 
 export type Bound<Id extends OperationId> = {
