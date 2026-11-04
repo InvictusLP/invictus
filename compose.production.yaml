@@ -1,5 +1,6 @@
 # Production, on the server only. The deploy writes, from the GitHub environment:
-#   .env       COMPOSE_FILE=compose.yaml:compose.production.yaml (and later the image digests), mode 600
+#   .env       COMPOSE_FILE=compose.yaml:compose.production.yaml, COMPOSE_PROFILES=apps, INVICTUS_ENV, WEB_ORIGIN and
+#              INVICTUS_<APP>_DIGEST (sha256:… as CI printed it) for each app, mode 600
 #   .secrets/  one file per secret below, the directory mode 700 (read-only containers take secrets only as files)
 # A missing secret file stops `up`; none appears in a command line, an environment variable or `docker inspect`.
 # Nothing here publishes a port: only Caddy will.
@@ -55,6 +56,38 @@ services:
       GRAFANA_OTLP_ENDPOINT: ${GRAFANA_OTLP_ENDPOINT:?set the Grafana OTLP endpoint in .env}
     mem_limit: 512m
 
+  # Our own images run by digest, as built from the Dockerfiles of the base file. An app takes each secret as a file
+  # (the image's entrypoint turns /run/secrets/database_url into DATABASE_URL), holding the whole URL or token.
+  api:
+    <<: *production
+    image: ghcr.io/frzxw/invictus-app-api@${INVICTUS_API_DIGEST:?set the api image digest in .env}
+    build: !reset null
+    environment:
+      INVICTUS_ENV: ${INVICTUS_ENV:?set the environment name in .env}
+      WEB_ORIGIN: ${WEB_ORIGIN:?set the web origin in .env}
+    secrets:
+      - { source: api_database_url, target: database_url }
+      - { source: api_redis_url, target: redis_url }
+      - service_token
+    mem_limit: 1g
+
+  worker:
+    <<: *production
+    image: ghcr.io/frzxw/invictus-app-worker@${INVICTUS_WORKER_DIGEST:?set the worker image digest in .env}
+    build: !reset null
+    environment:
+      INVICTUS_ENV: ${INVICTUS_ENV:?set the environment name in .env}
+    secrets:
+      - { source: worker_database_url, target: database_url }
+      - { source: worker_queue_redis_url, target: queue_redis_url }
+    mem_limit: 1g
+
+  web:
+    <<: *production
+    image: ghcr.io/frzxw/invictus-app-web@${INVICTUS_WEB_DIGEST:?set the web image digest in .env}
+    build: !reset null
+    mem_limit: 128m
+
 networks:
   data:
     internal: true
@@ -68,3 +101,13 @@ secrets:
     file: .secrets/cache
   grafana_otlp:
     file: .secrets/grafana_otlp
+  api_database_url:
+    file: .secrets/api_database_url
+  api_redis_url:
+    file: .secrets/api_redis_url
+  service_token:
+    file: .secrets/service_token
+  worker_database_url:
+    file: .secrets/worker_database_url
+  worker_queue_redis_url:
+    file: .secrets/worker_queue_redis_url
