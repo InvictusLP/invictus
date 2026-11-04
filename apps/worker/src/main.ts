@@ -7,9 +7,11 @@ import { Redis } from 'ioredis';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import pkg from '../package.json' with { type: 'json' };
+import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
-import { createRefresh, pinnedReader } from './loops/refresh/job.ts';
+import { createAntiEntropy } from './loops/anti-entropy/job.ts';
+import { createRefresh } from './loops/refresh/job.ts';
 import { createOutbox } from './outbox/dispatcher.ts';
 import { createQueues, type Handlers } from './queues.ts';
 import { loadWorkerSettings, readSettingRows } from './settings.ts';
@@ -51,18 +53,18 @@ async function main(): Promise<void> {
   const outbox = createOutbox(db, queues, () => settings.current()['worker.outbox']);
   const handlers: Handlers = { 'outbox-dispatch': outbox.handler };
 
-  // Loops that keep live figures need the cache Redis; a process without those roles neither requires nor opens it.
+  // The loops that keep live figures need the cache Redis; a process without those roles neither requires nor opens it.
   const scheduled: (() => Promise<void>)[] = [];
   let cache: Redis | undefined;
-  if (env.WORKER_ROLES.includes('refresh')) {
+  if (env.WORKER_ROLES.includes('refresh') || env.WORKER_ROLES.includes('anti-entropy')) {
     if (!env.CACHE_REDIS_URL)
-      throw new EnvError(['CACHE_REDIS_URL'], 'CACHE_REDIS_URL is required by the refresh role');
+      throw new EnvError(['CACHE_REDIS_URL'], 'CACHE_REDIS_URL is required by the refresh and anti-entropy roles');
     const connection = new Redis(env.CACHE_REDIS_URL);
     cache = connection;
     const endpointUrls = Object.fromEntries(
       Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
     );
-    const readers = new Map(
+    const reads = new Map(
       evmChains
         .map((spec) => ({ spec, endpoints: endpointsFromEnv(spec, endpointUrls) }))
         .filter(({ endpoints }) => endpoints.length > 0)
@@ -70,7 +72,7 @@ async function main(): Promise<void> {
           ({ spec, endpoints }) =>
             [
               spec.id,
-              pinnedReader(
+              chainReads(
                 createTransport({
                   spec,
                   endpoints,
@@ -84,15 +86,17 @@ async function main(): Promise<void> {
             ] as const,
         ),
     );
+    const live = {
+      run: (script: string, keys: readonly string[], args: readonly string[]) =>
+        connection.eval(script, keys.length, ...keys, ...args),
+      command: (words: readonly string[]) => connection.call(words[0] as string, ...(words.slice(1) as string[])),
+    };
     const refresh = createRefresh({
       db,
-      live: {
-        run: (script, keys, args) => connection.eval(script, keys.length, ...keys, ...args),
-        command: (words) => connection.call(words[0] as string, ...(words.slice(1) as string[])),
-      },
+      live,
       env: env.INVICTUS_ENV,
       queues,
-      readers,
+      readers: new Map([...reads].map(([chain, read]) => [chain, read.head] as const)),
       settings: () => settings.current()['worker.refresh'],
       lease: () => settings.current()['worker.lease'],
       holder: randomUUID(),
@@ -102,8 +106,27 @@ async function main(): Promise<void> {
       },
       onError,
     });
-    handlers.refresh = refresh.handler;
-    scheduled.push(refresh.schedule);
+    if (env.WORKER_ROLES.includes('refresh')) handlers.refresh = refresh.handler;
+    if (env.WORKER_ROLES.includes('refresh')) scheduled.push(refresh.schedule);
+    const antiEntropy = createAntiEntropy({
+      db,
+      live,
+      env: env.INVICTUS_ENV,
+      queues,
+      reads,
+      settings: () => settings.current()['worker.anti_entropy'],
+      lease: () => settings.current()['worker.lease'],
+      holder: randomUUID(),
+      now: systemClock.now,
+      onReport: (chain, level, report) => {
+        const mismatched = Object.values(report.protocols).reduce((sum, p) => sum + p.mismatched, 0);
+        if (mismatched > 0 || report.unreadable > 0 || report.skipped)
+          log.warn({ chain, level, ...report }, 'anti-entropy found differences');
+      },
+      onError,
+    });
+    if (env.WORKER_ROLES.includes('anti-entropy')) handlers['anti-entropy'] = antiEntropy.handler;
+    if (env.WORKER_ROLES.includes('anti-entropy')) scheduled.push(antiEntropy.schedule);
   }
 
   const epoch = await ensureEpoch({ db, redis, prefix, rebuild: outbox.rebuild });
