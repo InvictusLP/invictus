@@ -81,6 +81,32 @@ const marketSettingsSchema = z
   })
   .strict();
 
+/** The `system.settings` value `api.live`: the limits of a live WebSocket. */
+const liveSettingsSchema = z
+  .object({
+    /** Open sockets one caller (a session's principal, else an address) may hold on one process. */
+    maxSocketsPerCaller: z.int().min(1).max(100),
+    /** Open sockets on one process, whoever holds them; past it a new socket is closed with 1013. */
+    maxSockets: z.int().min(1).max(1_000_000),
+    /** A socket is closed with 4000 after this long (at most the timer limit); the web reconnects and resubscribes. */
+    maxLifeMs: z.int().min(60_000).max(2_147_483_647),
+    /** A ping this often; a peer that has not answered the last one is closed. Under the edge's idle timeout. */
+    pingIntervalMs: z.int().min(100).max(60_000),
+    maxFramesPerSecond: z.int().min(1).max(1000),
+    /** Larger client frames are never read into memory. Read once when the server starts: a change takes effect on restart. */
+    maxFrameBytes: z.int().min(256).max(65_536),
+    /** A socket is closed with 1013 past `hardBytes` buffered, or past `softBytes` for `softMs` without a break. */
+    slow: z
+      .object({
+        hardBytes: z.int().min(1024),
+        softBytes: z.int().min(1024),
+        softMs: z.int().min(100),
+      })
+      .strict()
+      .refine((slow) => slow.softBytes <= slow.hardBytes, { message: 'softBytes must not exceed hardBytes' }),
+  })
+  .strict();
+
 export const settingsSchemas = {
   'api.runtime': runtimeSettingsSchema,
   'api.shed': shedSettingsSchema,
@@ -89,6 +115,7 @@ export const settingsSchemas = {
   'api.log': logSettingsSchema,
   'api.network': networkSettingsSchema,
   'api.market': marketSettingsSchema,
+  'api.live': liveSettingsSchema,
 } as const;
 
 export type ApiSettings = { [K in keyof typeof settingsSchemas]: z.infer<(typeof settingsSchemas)[K]> };
@@ -100,6 +127,15 @@ export const defaultSettings = {
   'api.log': { readSampleOneIn: 100 },
   'api.network': { staleAfterSeconds: 120 },
   'api.market': { staleAfterSeconds: 900, ratesStaleAfterSeconds: 7200, analyticsDays: 30 },
+  'api.live': {
+    maxSocketsPerCaller: 8,
+    maxSockets: 10_000,
+    maxLifeMs: 3_600_000,
+    pingIntervalMs: 30_000,
+    maxFramesPerSecond: 20,
+    maxFrameBytes: 4096,
+    slow: { hardBytes: 4_194_304, softBytes: 1_048_576, softMs: 5000 },
+  },
   'api.cache': { maxBytes: 64_000_000, compressMinBytes: 1024 },
   'api.gate': {
     public: { perMinute: 120, burst: 30 },
