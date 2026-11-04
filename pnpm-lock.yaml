@@ -300,6 +300,9 @@ importers:
       '@invictus/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@invictus/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
       '@invictus/protocols':
         specifier: workspace:*
         version: link:../../packages/protocols

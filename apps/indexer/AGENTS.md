@@ -19,6 +19,12 @@ calls no other third party and serves no client.
 - `tests/sim/` is the deterministic simulator: a virtual clock, a seeded RNG, a simulated chain, provider and storage.
   A run is asserted on its serialised trace, never on logs; a failing seed replays the run exactly.
   `tests/invariants.ts` holds I1–I9 as functions over plain data.
+- `src/engine/reorg/` finds the fork point from the hashes of the blocks the indexer committed (`committed.ts`,
+  `fork.ts`); a block that held no rows is never taken for canonical, and past the fork bound the chain halts.
+  `src/engine/store/rollback.ts` undoes the blocks above it in one transaction.
+- `src/engine/audit/` keeps the flushed ranges in a bounded queue (the oldest move to a counted re-check when it is
+  full), compares a range with another operator's logs and confirms each difference by receipt before it repairs or
+  deletes (`queue.ts`, `compare.ts`, `range.ts`). Repairs go through the flush.
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands
@@ -26,6 +32,10 @@ calls no other third party and serves no client.
 ```sh
 pnpm --filter @invictus/indexer check-types
 pnpm --filter @invictus/indexer test
+
+# Diff a block range of stored swaps against another operator: point the endpoint variables at that operator.
+DATABASE_URL=… RPC_ROBINHOOD_SECONDARY=… pnpm --filter @invictus/indexer verify-range -- \
+  --chain eip155:4663 --from 1000 --to 2000
 ```
 
 ## Rules here
