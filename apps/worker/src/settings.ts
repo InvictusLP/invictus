@@ -17,6 +17,19 @@ export const settingSchemas = {
       message: 'renew_ms < drain_ms < ttl_ms',
     }),
   'worker.outbox': z.strictObject({ batch: z.int().min(1).max(5_000), poll_ms: ms, rebuild_window_s: seconds }),
+  'worker.refresh': z.strictObject({
+    tick_ms: ms,
+    batch: z.int().min(1).max(5_000),
+    lookahead_ms: z.int().min(0).max(3_600_000),
+    retry: z.strictObject({ base_ms: ms, cap_ms: ms }).refine((retry) => retry.base_ms <= retry.cap_ms),
+    max_attempts: z.int().min(1).max(100),
+    done_batch: z.int().min(1).max(1_000),
+    multicall: z.strictObject({
+      gasPerMember: z.int().min(1).max(30_000_000),
+      maxReturnBytes: z.int().min(32).max(1_048_576),
+      maxMembers: z.int().min(1).max(1_000),
+    }),
+  }),
   'worker.queue_retention': z.strictObject({
     completed_s: seconds,
     completed_max: z.int().min(0).max(1_000_000),
@@ -29,6 +42,15 @@ export type QueueRetention = z.infer<(typeof settingSchemas)['worker.queue_reten
 export const settingDefaults = {
   'worker.lease': { ttl_ms: 15_000, renew_ms: 5_000, drain_ms: 10_000 },
   'worker.outbox': { batch: 500, poll_ms: 500, rebuild_window_s: 86_400 },
+  'worker.refresh': {
+    tick_ms: 1_000,
+    batch: 500,
+    lookahead_ms: 1_000,
+    retry: { base_ms: 1_000, cap_ms: 60_000 },
+    max_attempts: 5,
+    done_batch: 100,
+    multicall: { gasPerMember: 500_000, maxReturnBytes: 4_096, maxMembers: 200 },
+  },
   'worker.queue_retention': { completed_s: 86_400, completed_max: 10_000, failed_s: 604_800 },
 } as const satisfies { [K in keyof typeof settingSchemas]: z.infer<(typeof settingSchemas)[K]> };
 
