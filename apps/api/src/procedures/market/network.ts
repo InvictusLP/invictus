@@ -1,4 +1,5 @@
 import { type Ctx, handler, type Output } from '../../http/bind.ts';
+import { priceFigure } from '../../reads/figure.ts';
 
 type StatusAnswer = Output<'getNetworkStatus'>;
 
@@ -46,12 +47,6 @@ const seen = <T>(value: T, at: string, now: number, staleAfter: number): Figure<
 
 const missing = (reason: string): Figure<never> => ({ status: 'unavailable', reason });
 
-function price(row: ChainRow, now: number, staleAfter: number): Figure<string> {
-  if (row.price === null || row.price_at === null) return missing(row.price_reason ?? 'no price yet');
-  if (row.price_state === 'stale') return { status: 'stale', value: row.price, observedAt: Number(row.price_at) };
-  return row.price_state === 'exact' ? seen(row.price, row.price_at, now, staleAfter) : missing('sources disagree');
-}
-
 /** The answer from the two reads; a chain whose native coin has no symbol is left out rather than invented. */
 export function networkStatus(
   chains: readonly ChainRow[],
@@ -66,7 +61,13 @@ export function networkStatus(
         : [
             {
               chain: row.caip2,
-              native: { symbol: row.symbol, priceUsd: price(row, now, staleAfter) },
+              native: {
+                symbol: row.symbol,
+                priceUsd: priceFigure(
+                  { price: row.price, state: row.price_state, reason: row.price_reason, at: row.price_at },
+                  { now, staleAfter },
+                ),
+              },
               gasUsd:
                 row.gas === null || row.gas_at === null
                   ? missing('not measured yet')
