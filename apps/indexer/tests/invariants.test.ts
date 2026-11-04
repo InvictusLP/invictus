@@ -13,8 +13,8 @@ import {
 import type { Block } from './sim/chain.ts';
 import type { Row } from './sim/storage.ts';
 
-const block: Block = { height: 1, hash: 'h1', parent: 'h0', logs: [{ pool: 'a', amount: 5n }] };
-const row = (key: string, amount: bigint): Row => ({ key, height: 1, pool: 'a', amount, answer: 1 });
+const block: Block = { height: 1, hash: 'h1', parent: 'h0', logs: [{ pool: 'a', amount: 5n, index: 0, tx: 'h1/0' }] };
+const row = (key: string, amount: bigint): Row => ({ key, height: 1, pool: 'a', amount, answer: 1, tx: key });
 
 describe('the invariants flag a violation and accept a valid case', () => {
   it('I1 checkpoint never moves back', () => {

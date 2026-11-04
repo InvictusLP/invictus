@@ -16,6 +16,8 @@ const chainId = z.string().refine((text) => {
 /** This app's variables, composed with the fragments of the packages it uses. This file alone reads the environment. */
 const indexerEnv = {
   ...chainsEnv,
+  /** The Postgres the indexer writes; the range check reads it. */
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
   /** Comma-separated chain ids this process follows; absent means every configured chain. */
   INDEXER_CHAINS: z
     .string()

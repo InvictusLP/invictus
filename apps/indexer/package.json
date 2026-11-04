@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "check-types": "tsc --noEmit -p .",
+    "verify-range": "node scripts/verify-range.ts",
     "test": "vitest run"
   },
   "dependencies": {
@@ -15,6 +16,7 @@
     "@invictus/core": "workspace:*",
     "@invictus/data": "workspace:*",
     "@invictus/db": "workspace:*",
+    "@invictus/observability": "workspace:*",
     "@invictus/protocols": "workspace:*",
     "kysely": "0.29.7",
     "pg": "8.23.1",

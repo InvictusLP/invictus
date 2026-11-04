@@ -22,6 +22,9 @@ describe('mayCall', () => {
   it('past the stop share only security calls go on, and none passes the cap', () => {
     const late = state({ usedBeforeToday: 9_100, daysLeft: 2 });
     expect(mayCall(late, 1, 'other')).toBe(false);
+    // a call that would cross the share is refused too
+    expect(mayCall(state({ usedBeforeToday: 8_950, daysLeft: 1 }), 100, 'other')).toBe(false);
+    expect(mayCall(state({ usedBeforeToday: 8_950, daysLeft: 1 }), 100, 'security')).toBe(true);
     expect(mayCall(late, 100, 'security')).toBe(true);
     expect(mayCall(state({ usedBeforeToday: 9_950, daysLeft: 1 }), 100, 'security')).toBe(false);
   });

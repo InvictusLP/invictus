@@ -11,6 +11,8 @@ describe('codexCost', () => {
 
   it('is absent, not zero, when the answer reports no usage', () => {
     expect(codexCost({ data: {} })).toBeUndefined();
+    expect(codexCost(body(null))).toBeUndefined();
+    expect(codexCost(body(''))).toBeUndefined();
     expect(codexCost(body(-1))).toBeUndefined();
     expect(codexCost('<html>')).toBeUndefined();
   });

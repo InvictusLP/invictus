@@ -26,7 +26,7 @@ export const dailyAllowance = (state: BudgetState, spend: Spend): number => {
 export const mayCall = (state: BudgetState, cost: number, spend: Spend): boolean => {
   const used = state.usedBeforeToday + state.usedToday;
   if (used + cost > state.monthCap) return false;
-  if (spend === 'other' && used >= state.stopShare * state.monthCap) return false;
+  if (spend === 'other' && used + cost > state.stopShare * state.monthCap) return false;
   return state.usedToday + cost <= dailyAllowance(state, spend);
 };
 
