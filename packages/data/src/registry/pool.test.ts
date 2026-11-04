@@ -1,6 +1,7 @@
-import { createPoolIdentity, createTokenIdentity } from '@invictus/core';
+import { createChainId, createPoolIdentity, createTokenIdentity } from '@invictus/core';
 import { describe, expect, it } from 'vitest';
 import { registerPool } from './pool.ts';
+import type { AssetRef } from './token.ts';
 
 const chain = 'eip155:1' as const;
 const factory = '0x1F98431c8aD98523631AE4a59f267346ea31F984';
@@ -17,7 +18,8 @@ const pool = createPoolIdentity({
 });
 const isDeployment = (p: typeof pool, a: string) =>
   (p.chain as string) === chain && p.deployment === 'main' && a.toLowerCase() === factory.toLowerCase();
-const announce = (tokens: readonly [typeof usdc, typeof usdc], over = {}) => ({
+const native: AssetRef = { kind: 'native', chain: createChainId(chain) };
+const announce = (tokens: readonly [AssetRef, AssetRef], over = {}) => ({
   chain,
   emitter: factory,
   pool,
@@ -26,6 +28,15 @@ const announce = (tokens: readonly [typeof usdc, typeof usdc], over = {}) => ({
 });
 
 describe('registerPool', () => {
+  it('registers a pool of the native asset under its own reference', () => {
+    expect(registerPool(announce([native, usdc]), isDeployment)).toEqual({ ok: true, pool, tokens: [native, usdc] });
+  });
+
+  it('refuses the native asset twice, and keeps it apart from its wrapped twin', () => {
+    expect(registerPool(announce([native, native]), isDeployment)).toEqual({ ok: false, reason: 'identical_tokens' });
+    expect(registerPool(announce([native, weth]), isDeployment).ok).toBe(true);
+  });
+
   it('registers a pool from an event of a known deployment', () => {
     expect(registerPool(announce([usdc, weth]), isDeployment)).toEqual({
       ok: true,
