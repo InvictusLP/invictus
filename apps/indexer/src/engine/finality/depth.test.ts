@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { createDepthFinality } from './depth.ts';
+
+const make = (safe: () => Promise<number>) =>
+  createDepthFinality({ forkBound: 4000, recheckMs: 30_000, readSafe: safe });
+
+describe('depth finality', () => {
+  it('is final forkBound blocks below the head and never below zero', () => {
+    const finality = make(async () => 0);
+    expect(finality.finalAt(10_000)).toBe(6000);
+    expect(finality.finalAt(4000)).toBe(0);
+    expect(finality.finalAt(10)).toBe(0);
+  });
+
+  it('keeps its own height when the provider safe tag goes back 5,906 blocks', async () => {
+    const answers = [90_000, 84_094];
+    const finality = make(async () => answers.shift() as number);
+    const first = await finality.recheck(100_000, 0);
+    const second = await finality.recheck(100_100, 30_000);
+    expect(first).toEqual({ safe: 90_000, ours: 96_000, movedBack: false });
+    expect(second).toEqual({ safe: 84_094, ours: 96_100, movedBack: true });
+    expect(finality.finalAt(100_100)).toBe(96_100);
+  });
+
+  it('looks at most once per interval', async () => {
+    let reads = 0;
+    const finality = make(async () => ++reads);
+    await finality.recheck(100, 0);
+    expect(await finality.recheck(101, 29_999)).toBeNull();
+    expect(await finality.recheck(102, 30_000)).not.toBeNull();
+    expect(reads).toBe(2);
+  });
+
+  it('asks again after a failed read', async () => {
+    let fail = true;
+    const finality = make(async () => {
+      if (fail) throw new Error('down');
+      return 5;
+    });
+    await expect(finality.recheck(100, 0)).rejects.toThrow('down');
+    fail = false;
+    expect(await finality.recheck(100, 1)).toMatchObject({ safe: 5 });
+  });
+
+  it('refuses a bound or interval that is not positive', () => {
+    expect(() => createDepthFinality({ forkBound: 0, recheckMs: 1, readSafe: async () => 0 })).toThrow(RangeError);
+    expect(() => createDepthFinality({ forkBound: 1, recheckMs: 0, readSafe: async () => 0 })).toThrow(RangeError);
+  });
+});

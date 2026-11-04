@@ -3,7 +3,7 @@
 
 export { ChainError, type ErrorKind } from './errors.ts';
 export { bloomBits, bloomHas } from './evm/bloom.ts';
-export { readHead, readHeaderAt } from './evm/head.ts';
+export { readHead, readHeaderAt, readSafe } from './evm/head.ts';
 export { createHeaderRing, type Header, type HeaderRing } from './evm/headers.ts';
 export { getLogs, type LogsQuery, type RawLog, validateLogs } from './evm/logs.ts';
 export { type Member, type MemberResult, MULTICALL3, type MulticallLimits, multicall } from './evm/multicall.ts';
