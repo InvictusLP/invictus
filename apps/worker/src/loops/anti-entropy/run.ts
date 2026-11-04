@@ -119,6 +119,6 @@ export async function antiEntropyOnce(deps: AntiEntropyDeps): Promise<AntiEntrop
       pass.mismatches,
     );
   for (const { pool, fields } of repairs)
-    await publishPoolDelta(live, env, pool, { writer: 'read', readRev: block, fields });
+    await publishPoolDelta(live, env, pool, { writer: 'read', readRev: BigInt(block).toString(), fields });
   return { taken: pools.length, protocols, unreadable, skipped: false };
 }

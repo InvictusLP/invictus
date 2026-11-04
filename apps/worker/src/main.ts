@@ -53,84 +53,93 @@ async function main(): Promise<void> {
   const outbox = createOutbox(db, queues, () => settings.current()['worker.outbox']);
   const handlers: Handlers = { 'outbox-dispatch': outbox.handler };
 
-  const cache = new Redis(env.CACHE_REDIS_URL);
-  const endpointUrls = Object.fromEntries(
-    Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
-  );
-  const reads = new Map(
-    evmChains
-      .map((spec) => ({ spec, endpoints: endpointsFromEnv(spec, endpointUrls) }))
-      .filter(({ endpoints }) => endpoints.length > 0)
-      .map(
-        ({ spec, endpoints }) =>
-          [
-            spec.id,
-            chainReads(
-              createTransport({
-                spec,
-                endpoints,
-                settings: defaultTransportSettings,
-                clock: systemClock,
-                fetch,
-                log: { warn: (fields, message) => log.warn(fields, message) },
-              }),
-              () => settings.current()['worker.refresh'].multicall,
-            ),
-          ] as const,
-      ),
-  );
-  const live = {
-    run: (script: string, keys: readonly string[], args: readonly string[]) =>
-      cache.eval(script, keys.length, ...keys, ...args),
-    command: (words: readonly string[]) => cache.call(words[0] as string, ...(words.slice(1) as string[])),
-  };
-  const refresh = createRefresh({
-    db,
-    live,
-    env: env.INVICTUS_ENV,
-    queues,
-    readers: new Map([...reads].map(([chain, read]) => [chain, read.head] as const)),
-    settings: () => settings.current()['worker.refresh'],
-    lease: () => settings.current()['worker.lease'],
-    holder: randomUUID(),
-    now: systemClock.now,
-    onReport: (chain, report) => {
-      if (report.overdue > 0 || report.gaveUp > 0) log.warn({ chain, ...report }, 'refresh fell behind');
-    },
-    onError,
-  });
-  handlers.refresh = refresh.handler;
-  const antiEntropy = createAntiEntropy({
-    db,
-    live,
-    env: env.INVICTUS_ENV,
-    queues,
-    reads,
-    settings: () => settings.current()['worker.anti_entropy'],
-    lease: () => settings.current()['worker.lease'],
-    holder: randomUUID(),
-    now: systemClock.now,
-    onReport: (chain, level, report) => {
-      const mismatched = Object.values(report.protocols).reduce((sum, p) => sum + p.mismatched, 0);
-      if (mismatched > 0 || report.unreadable > 0 || report.skipped)
-        log.warn({ chain, level, ...report }, 'anti-entropy found differences');
-    },
-    onError,
-  });
-  handlers['anti-entropy'] = antiEntropy.handler;
+  // The loops that keep live figures need the cache Redis; a process without those roles neither requires nor opens it.
+  const scheduled: (() => Promise<void>)[] = [];
+  let cache: Redis | undefined;
+  if (env.WORKER_ROLES.includes('refresh') || env.WORKER_ROLES.includes('anti-entropy')) {
+    if (!env.CACHE_REDIS_URL)
+      throw new EnvError(['CACHE_REDIS_URL'], 'CACHE_REDIS_URL is required by the refresh and anti-entropy roles');
+    const connection = new Redis(env.CACHE_REDIS_URL);
+    cache = connection;
+    const endpointUrls = Object.fromEntries(
+      Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
+    );
+    const reads = new Map(
+      evmChains
+        .map((spec) => ({ spec, endpoints: endpointsFromEnv(spec, endpointUrls) }))
+        .filter(({ endpoints }) => endpoints.length > 0)
+        .map(
+          ({ spec, endpoints }) =>
+            [
+              spec.id,
+              chainReads(
+                createTransport({
+                  spec,
+                  endpoints,
+                  settings: defaultTransportSettings,
+                  clock: systemClock,
+                  fetch,
+                  log: { warn: (fields, message) => log.warn(fields, message) },
+                }),
+                () => settings.current()['worker.refresh'].multicall,
+              ),
+            ] as const,
+        ),
+    );
+    const live = {
+      run: (script: string, keys: readonly string[], args: readonly string[]) =>
+        connection.eval(script, keys.length, ...keys, ...args),
+      command: (words: readonly string[]) => connection.call(words[0] as string, ...(words.slice(1) as string[])),
+    };
+    const refresh = createRefresh({
+      db,
+      live,
+      env: env.INVICTUS_ENV,
+      queues,
+      readers: new Map([...reads].map(([chain, read]) => [chain, read.head] as const)),
+      settings: () => settings.current()['worker.refresh'],
+      lease: () => settings.current()['worker.lease'],
+      holder: randomUUID(),
+      now: systemClock.now,
+      onReport: (chain, report) => {
+        if (report.overdue > 0 || report.gaveUp > 0) log.warn({ chain, ...report }, 'refresh fell behind');
+      },
+      onError,
+    });
+    if (env.WORKER_ROLES.includes('refresh')) handlers.refresh = refresh.handler;
+    if (env.WORKER_ROLES.includes('refresh')) scheduled.push(refresh.schedule);
+    const antiEntropy = createAntiEntropy({
+      db,
+      live,
+      env: env.INVICTUS_ENV,
+      queues,
+      reads,
+      settings: () => settings.current()['worker.anti_entropy'],
+      lease: () => settings.current()['worker.lease'],
+      holder: randomUUID(),
+      now: systemClock.now,
+      onReport: (chain, level, report) => {
+        const mismatched = Object.values(report.protocols).reduce((sum, p) => sum + p.mismatched, 0);
+        if (mismatched > 0 || report.unreadable > 0 || report.skipped)
+          log.warn({ chain, level, ...report }, 'anti-entropy found differences');
+      },
+      onError,
+    });
+    if (env.WORKER_ROLES.includes('anti-entropy')) handlers['anti-entropy'] = antiEntropy.handler;
+    if (env.WORKER_ROLES.includes('anti-entropy')) scheduled.push(antiEntropy.schedule);
+  }
 
   const epoch = await ensureEpoch({ db, redis, prefix, rebuild: outbox.rebuild });
   log.info({ epoch }, 'queue epoch checked');
   queues.start(env.WORKER_ROLES, handlers);
   if (env.WORKER_ROLES.includes('outbox-dispatch')) await outbox.schedule();
-  if (env.WORKER_ROLES.includes('refresh')) await refresh.schedule();
-  if (env.WORKER_ROLES.includes('anti-entropy')) await antiEntropy.schedule();
+  for (const schedule of scheduled) await schedule();
 
   const stop = async () => {
     settings.stop();
     await queues.close();
     redis.disconnect();
-    cache.disconnect();
+    cache?.disconnect();
     await db.destroy();
   };
   for (const signal of ['SIGINT', 'SIGTERM'] as const)

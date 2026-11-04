@@ -36,6 +36,8 @@ export type RefreshReport = Readonly<{
   gaveUp: number;
 }>;
 
+const MAX_BIGINT = 9_223_372_036_854_775_807n;
+
 export const planFor = (target: PoolTarget, group: string): uniswap.ReadPlan | undefined => {
   if (target.protocol !== 'uniswap' || target.variant !== 'v3' || target.token0 === null || target.token1 === null)
     return undefined;
@@ -63,9 +65,11 @@ export async function refreshOnce(deps: RefreshDeps): Promise<RefreshReport> {
     const [poolId = '', group = ''] = due.member.split('|');
     return { due, poolId, group };
   });
-  const targets = new Map(
-    (await deps.targets([...new Set(parsed.map((m) => m.poolId))])).map((target) => [target.pool_id, target]),
+  // A member that is not a pool id the database can hold fails on its own below, not the whole pass.
+  const queryable = [...new Set(parsed.map((m) => m.poolId))].filter(
+    (id) => /^[0-9]{1,19}$/.test(id) && BigInt(id) <= MAX_BIGINT,
   );
+  const targets = new Map((await deps.targets(queryable)).map((target) => [target.pool_id, target]));
   const planned = parsed.map((m) => {
     const target = targets.get(m.poolId);
     return { ...m, plan: target && planFor(target, m.group) };
@@ -95,7 +99,14 @@ export async function refreshOnce(deps: RefreshDeps): Promise<RefreshReport> {
 
   let published = 0;
   for (const [poolId, poolFields] of fields) {
-    if (await publishPoolDelta(live, env, poolId, { writer: 'read', readRev: block, fields: poolFields })) published++;
+    if (
+      await publishPoolDelta(live, env, poolId, {
+        writer: 'read',
+        readRev: BigInt(block).toString(),
+        fields: poolFields,
+      })
+    )
+      published++;
   }
   await doneDue(live, env, chain, done, settings.done_batch);
   await clearFails(

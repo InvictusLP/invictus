@@ -20,7 +20,7 @@ export function registerAccessLog(app: FastifyInstance, readSampleOneIn: () => n
         {
           status,
           duration_ms: Math.round(reply.elapsedTime * 100) / 100,
-          cache: request.cacheResult,
+          cache: request.cacheResult ?? undefined,
           bytes: Number(reply.getHeader('content-length')) || 0,
           caller_kind: request.caller?.kind,
           cf_ray: typeof cfRay === 'string' ? cfRay.slice(0, 64) : undefined,

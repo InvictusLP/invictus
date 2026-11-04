@@ -1,4 +1,5 @@
 import { operations } from '@invictus/contracts';
+import { systemClock } from '@invictus/observability';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { fakeServices, serverBase, silentLog } from '../tests/fakes/services.ts';
@@ -46,7 +47,7 @@ describe('probes', () => {
 
 describe('listeners', () => {
   it('answers an unbuilt operation with a 501 problem that is never cached', async () => {
-    const res = await get('public', '/v1/network');
+    const res = await get('public', '/v1/pools');
     expect(res.statusCode).toBe(501);
     expect(res.headers['content-type']).toContain('application/problem+json');
     expect(res.headers['cache-control']).toBe('no-store');
@@ -78,7 +79,7 @@ describe('bind', () => {
       app,
       operation,
       bound,
-      { services, log: silentLog },
+      { services, log: silentLog, settings: () => defaultSettings, clock: systemClock },
       createResponseCache(() => defaultSettings['api.cache']),
     );
     const res = await app.inject('/v1/network');
