@@ -22,7 +22,15 @@ function setup(verdicts: Record<string, Verdict>, batch = 1000) {
   const snapshot = createSnapshot();
   const rejected = createRejected({ cap: 100, ttlMs: 1000 });
   let now = 0;
-  const sources = createSources({ snapshot, rejected, candidates: [candidate], batch, now: () => now });
+  const sources = createSources({
+    snapshot,
+    rejected,
+    candidates: [candidate],
+    batch,
+    concurrency: 4,
+    queue: 16,
+    now: () => now,
+  });
   return {
     calls,
     snapshot,
@@ -89,6 +97,8 @@ describe('sources', () => {
         { entry: second, verify: async (a) => a.map((): Verdict => 'ours') },
       ],
       batch: 10,
+      concurrency: 1,
+      queue: 4,
       now: () => 0,
     });
     await sources.resolve([pool]);
@@ -110,6 +120,8 @@ describe('sources', () => {
         },
       ],
       batch: 10,
+      concurrency: 1,
+      queue: 4,
       now: () => 0,
     });
     await expect(sources.resolve([pool])).rejects.toThrow('down');
@@ -123,9 +135,49 @@ describe('sources', () => {
       rejected: createRejected({ cap: 10, ttlMs: 10 }),
       candidates: [{ entry, verify: async () => [] }],
       batch: 10,
+      concurrency: 1,
+      queue: 4,
       now: () => 0,
     });
     await expect(sources.resolve([pool])).rejects.toThrow('different number');
+  });
+});
+
+describe('verification budget', () => {
+  it('runs at most `concurrency` calls at once and refuses work past the queue', async () => {
+    let active = 0;
+    let peak = 0;
+    const release: Array<() => void> = [];
+    const sources = createSources({
+      snapshot: createSnapshot(),
+      rejected: createRejected({ cap: 100, ttlMs: 1000 }),
+      candidates: [
+        {
+          entry,
+          verify: async (addresses) => {
+            active++;
+            peak = Math.max(peak, active);
+            await new Promise<void>((resolve) => release.push(resolve));
+            active--;
+            return addresses.map((): Verdict => 'foreign');
+          },
+        },
+      ],
+      batch: 1,
+      concurrency: 2,
+      queue: 1,
+      now: () => 0,
+    });
+    const addr = (n: number) => `0x${String(n).repeat(40)}`;
+    const running = [sources.resolve([addr(1)]), sources.resolve([addr(2)]), sources.resolve([addr(3)])];
+    await expect(sources.resolve([addr(4)])).rejects.toThrow('queue is full');
+    while (release.length < 2) await new Promise((r) => setTimeout(r, 1));
+    expect(peak).toBe(2);
+    for (const r of release.splice(0)) r();
+    while (release.length < 1) await new Promise((r) => setTimeout(r, 1));
+    for (const r of release.splice(0)) r();
+    await Promise.all(running);
+    expect(peak).toBe(2);
   });
 });
 
