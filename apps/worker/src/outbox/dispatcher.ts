@@ -16,6 +16,15 @@ const enqueueEvent = (queues: Queues, event: OutboxEvent): Promise<void> => {
   }
 };
 
+/** Settles with `work`, or rejects as soon as `signal` aborts, so a wait on a dead queue cannot hold a transaction open. */
+const until = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
+
 export function createOutbox(db: Kysely<DB>, queues: Queues, settings: OutboxSettings) {
   /**
    * Turns a row into its job. A row that is not an event of a version this worker knows is parked in the dispatcher's
@@ -31,12 +40,12 @@ export function createOutbox(db: Kysely<DB>, queues: Queues, settings: OutboxSet
   /**
    * One batch, oldest first, in one transaction: every job is confirmed by the queue before any row is marked, so a
    * failure leaves the whole batch undispatched and the retry derives the same job ids. Rows another dispatcher holds
-   * are skipped. Returns how many rows it took.
+   * are skipped. An abort of `signal` rolls the transaction back and frees the rows. Returns how many rows it took.
    */
-  const dispatchBatch = (): Promise<number> =>
+  const dispatchBatch = (signal: AbortSignal): Promise<number> =>
     db.transaction().execute(async (trx) => {
       const rows = await claimOutbox(trx, settings().batch);
-      for (const row of rows) await route(row);
+      for (const row of rows) await until(route(row), signal);
       await markDispatched(
         trx,
         rows.map((row) => row.id),
@@ -48,7 +57,7 @@ export function createOutbox(db: Kysely<DB>, queues: Queues, settings: OutboxSet
     /** The `outbox-dispatch` job: batches until one is not full or the job is told to stop. */
     handler: (async (_payload, { signal }) => {
       let full: boolean;
-      do full = (await dispatchBatch()) === settings().batch;
+      do full = (await dispatchBatch(signal)) === settings().batch;
       while (full && !signal.aborted);
     }) satisfies Handlers['outbox-dispatch'],
 

@@ -7,7 +7,7 @@ import { ensureEpoch } from '../../src/epoch.ts';
 import { createOutbox } from '../../src/outbox/dispatcher.ts';
 import type { Queues } from '../../src/queues.ts';
 import { openStack, type Stack } from '../fakes/stack.ts';
-import { until } from '../fakes/wait.ts';
+import { sleep, until } from '../fakes/wait.ts';
 import { events, row } from '../fixtures/events.ts';
 
 const settings = () => ({ batch: 10, poll_ms: 50, rebuild_window_s: 3_600 });
@@ -68,7 +68,7 @@ describe('outbox dispatcher', () => {
     };
     const worker = stack.as('worker');
     await expect(
-      createOutbox(worker, flaky, settings).handler({}, { signal: AbortSignal.abort(), attempt: 1 }),
+      createOutbox(worker, flaky, settings).handler({}, { signal: new AbortController().signal, attempt: 1 }),
     ).rejects.toThrow('redis down');
     expect(await undispatched()).toBe(3);
     await createOutbox(worker, real, settings).handler({}, { signal: new AbortController().signal, attempt: 1 });
@@ -76,6 +76,23 @@ describe('outbox dispatcher', () => {
     const q = new Queue(JOBS.enrich.queue, { connection: stack.redis, prefix: `${stack.prefix}-partial` });
     expect(await q.getJobCountByTypes('waiting')).toBe(3);
     await q.close();
+  });
+
+  it('rolls the batch back and frees its rows when the job is aborted while the queue does not answer', async () => {
+    await clear();
+    await feed(events.token(20), events.token(21));
+    const real = stack.queues({ prefix: `${stack.prefix}-hung` });
+    const hung: Queues = { ...real, enqueue: () => new Promise(() => {}) };
+    const worker = stack.as('worker');
+    const stop = new AbortController();
+    const running = createOutbox(worker, hung, settings).handler({}, { signal: stop.signal, attempt: 1 });
+    const failed = expect(running).rejects.toThrow('timed out');
+    await sleep(200);
+    stop.abort(new Error('timed out'));
+    await failed;
+    expect(await undispatched()).toBe(2);
+    await createOutbox(worker, real, settings).handler({}, { signal: new AbortController().signal, attempt: 1 });
+    expect(await undispatched()).toBe(0);
   });
 
   it('parks a row of an unknown version with its reason and still dispatches the rows behind it', async () => {
