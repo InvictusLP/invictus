@@ -12,6 +12,7 @@
     "@invictus/chains": "workspace:*",
     "@invictus/config": "workspace:*",
     "@invictus/core": "workspace:*",
+    "@invictus/protocols": "workspace:*",
     "viem": "2.57.11",
     "zod": "4.6.7"
   },

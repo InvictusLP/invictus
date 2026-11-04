@@ -9,6 +9,9 @@ export default defineConfig({
           name: 'integration',
           include: ['tests/integration/**/*.test.ts'],
           globalSetup: './tests/integration/global-setup.ts',
+          // Real containers: the 5 s default is for code that does no I/O.
+          testTimeout: 30_000,
+          hookTimeout: 120_000,
         },
       },
     ],
