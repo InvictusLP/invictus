@@ -9,7 +9,8 @@ describe('depth finality', () => {
     const finality = make(async () => 0);
     expect(finality.finalAt(10_000)).toBe(6000);
     expect(finality.finalAt(4000)).toBe(0);
-    expect(finality.finalAt(10)).toBe(0);
+    expect(finality.finalAt(3999)).toBeNull();
+    expect(finality.finalAt(10)).toBeNull();
   });
 
   it('keeps its own height when the provider safe tag goes back 5,906 blocks', async () => {
