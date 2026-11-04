@@ -8,7 +8,7 @@ export type SwapEvent = Readonly<SwapFields & { pool: string; event: IndexedEven
 type RegisteredPool = Readonly<{ pool: string; info: PoolInfo; block: number }>;
 
 /** What one batch produced, to be flushed in one transaction. */
-export type TouchedPool = Readonly<{ draft: PoolDraft; revision: bigint; block: number; timeMs: number }>;
+type TouchedPool = Readonly<{ draft: PoolDraft; revision: bigint; block: number; timeMs: number }>;
 
 export type BatchOutput = Readonly<{
   swaps: readonly SwapEvent[];

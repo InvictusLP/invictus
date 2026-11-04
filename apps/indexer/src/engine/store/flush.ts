@@ -4,7 +4,7 @@ import { candleRows, type Decimals } from '../candles/ingest.ts';
 import type { BatchOutput } from '../indexing/context.ts';
 
 /** A pool as the store knows it: its row in `market.pools` and the decimals of its two tokens. */
-export type PoolRecord = Readonly<Decimals & { poolId: string }>;
+type PoolRecord = Readonly<Decimals & { poolId: string }>;
 
 /** The pools that have a row, by the pool key the handlers use. */
 export type PoolDirectory = ReadonlyMap<string, PoolRecord>;
