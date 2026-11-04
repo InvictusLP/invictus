@@ -36,6 +36,7 @@ export type { LivePort, LuaScript } from './live/port.ts';
 export { publishPoolDelta } from './live/publish.ts';
 export { readPoolFields } from './live/read.ts';
 export { padRevision } from './live/revision.ts';
+export { publishTokenPrice } from './live/token-price.ts';
 export { publishWatermark, readWatermark } from './live/watermark.ts';
 export {
   ANCHOR_TIERS,
