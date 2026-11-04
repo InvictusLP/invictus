@@ -233,6 +233,9 @@ importers:
       '@invictus/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@invictus/protocols':
+        specifier: workspace:*
+        version: link:../../packages/protocols
       viem:
         specifier: 2.57.11
         version: 2.57.11(bufferutil@4.1.0)(typescript@7.0.2)(utf-8-validate@6.0.6)(zod@4.6.7)
