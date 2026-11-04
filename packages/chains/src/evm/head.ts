@@ -42,6 +42,10 @@ async function readBlock(
 export const readHead = (transport: Transport, channel: CallRequest['channel'], ring: HeaderRing): Promise<Header> =>
   readBlock(transport, channel, 'latest', ring);
 
+/** The block the provider calls `safe`. A provider's tag can move backwards: the caller decides how far to trust it. */
+export const readSafe = (transport: Transport, channel: CallRequest['channel'], ring: HeaderRing): Promise<Header> =>
+  readBlock(transport, channel, 'safe', ring);
+
 /** The header of block `number`, kept in the ring; an answer for another block is counted and the next endpoint asked. */
 export async function readHeaderAt(
   transport: Transport,

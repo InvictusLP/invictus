@@ -15,8 +15,14 @@ export type Services = {
 };
 
 export function createServices(env: Env, log: FastifyBaseLogger): Services {
-  const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 10, statement_timeout: 2000 });
-  const redis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1, enableOfflineQueue: false });
+  const pool = new pg.Pool({
+    connectionString: env.DATABASE_URL,
+    max: 10,
+    statement_timeout: 2000,
+    connectionTimeoutMillis: 2000,
+    query_timeout: 3000,
+  });
+  const redis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1, enableOfflineQueue: false, socketTimeout: 2000 });
   // Without a listener a lost idle connection (a store restart) is an uncaught exception that ends the process, and
   // ioredis would print to the console past the redacting logger.
   pool.on('error', (error) => log.error({ err: error }, 'postgres pool error'));
@@ -34,7 +40,16 @@ export function createServices(env: Env, log: FastifyBaseLogger): Services {
     },
     readSettings: async () => (await pool.query<SettingsRow>('select key, value from system.settings')).rows,
     close: async () => {
-      await Promise.all([pool.end(), redis.quit()]);
+      const results = await Promise.allSettled([
+        pool.end(),
+        redis.quit().catch((error: unknown) => {
+          redis.disconnect();
+          throw error;
+        }),
+      ]);
+      const errors = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
+      if (errors.length === 1) throw errors[0];
+      if (errors.length > 1) throw new AggregateError(errors, 'closing services failed');
     },
   };
 }
