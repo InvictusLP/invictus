@@ -140,12 +140,7 @@ export async function startIndexer(options: {
           rejected: { size: rejected.size, capacity: engine.rejectedCap },
           live,
           env: env.INVICTUS_ENV,
-          audit: auditReads(
-            transport,
-            topicsOf(pairs, 'Swap'),
-            current()['indexer.audit'].span,
-            current()['indexer.audit'].headerConcurrency,
-          ),
+          audit: auditReads(transport, topicsOf(pairs, 'Swap'), () => current()['indexer.audit']),
           settings: {
             runtime: () => current()['indexer.runtime'],
             follow: () => current()['indexer.follow'],

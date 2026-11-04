@@ -66,7 +66,10 @@ async function main(): Promise<number> {
   });
   const topics = topicsOf(buildRegistry(config).pairsOf(chain), 'Swap');
   if (topics.length === 0) throw new Error(`${chain} has no Swap event to compare`);
-  const other = auditReads(transport, topics, span, defaultAuditSettings.headerConcurrency);
+  const other = auditReads(transport, topics, () => ({
+    span,
+    headerConcurrency: defaultAuditSettings.headerConcurrency,
+  }));
   const head = await other.head();
   if (to > head) throw new Error(`--to ${to} is past the other operator's head ${head}`);
 

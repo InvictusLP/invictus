@@ -10,6 +10,7 @@ describe('audit settings', () => {
   it.each([
     { queueCapacity: 0 },
     { span: 0 },
+    { span: 2001 },
     { receiptConcurrency: 33 },
     { headerConcurrency: 0 },
     { retryMs: 10 },
