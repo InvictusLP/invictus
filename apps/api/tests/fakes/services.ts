@@ -16,6 +16,7 @@ export const silentLog: FastifyBaseLogger = createLogger({
 export function fakeServices(alive = () => true): Services {
   return {
     pool: { waitingCount: 0 },
+    redis: { defineCommand: () => undefined, apiGate: async () => ['anon', 0, '', 0] },
     ping: async () => alive(),
     readSettings: async () => [],
     close: async () => undefined,
@@ -26,3 +27,6 @@ export function fakeServices(alive = () => true): Services {
 export const webOrigin = 'https://app.invictus.test';
 
 export const settings = () => defaultSettings;
+
+/** The options every server of the tests shares. */
+export const serverBase = { settings, webOrigin, serviceToken: 'x'.repeat(32), env: 'local' };

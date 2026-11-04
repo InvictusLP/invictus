@@ -5,7 +5,7 @@ import { registerContext, requestId } from '../../src/http/context.ts';
 import { registerProblems } from '../../src/http/problem.ts';
 import { fakeServices, silentLog } from './services.ts';
 
-const operationOf = (id: string): ContractOperation => {
+export const operationOf = (id: string): ContractOperation => {
   const operation = operations.find(({ operationId }) => operationId === id);
   if (!operation) throw new Error(`${id} is not in the registry`);
   return operation;
