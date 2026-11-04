@@ -21,7 +21,7 @@ export async function publishPoolDelta(
   const written = await port.run(
     SET_IF_NEWER,
     [poolKey(env, pool)],
-    [channel, JSON.stringify(payload), revisionField, padRevision(revision), ...pairs],
+    [channel, JSON.stringify(payload), revisionField, padRevision(BigInt(revision)), ...pairs],
   );
   return written === 1;
 }

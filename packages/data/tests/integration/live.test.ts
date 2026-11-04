@@ -88,7 +88,11 @@ describe('set-if-newer', () => {
         async (revisions) => {
           const pool = unique();
           for (const rev of revisions)
-            await publishPoolDelta(port(), env, pool, { writer: 'event', rev, fields: { price: `p${rev}` } });
+            await publishPoolDelta(port(), env, pool, {
+              writer: 'event',
+              rev: String(rev),
+              fields: { price: `p${rev}` },
+            });
           const newest = Math.max(...revisions);
           expect(await redis.hgetall(poolKey(env, pool))).toEqual({ rev: padRevision(newest), price: `p${newest}` });
         },
@@ -108,13 +112,20 @@ describe('set-if-newer', () => {
     expect(await redis.hget(key, 'v')).toBe('newer');
   });
 
+  it('stores a revision past 2^53 exactly, as the text the writers send', async () => {
+    const pool = unique();
+    const big = ((1n << 60n) + 1n).toString();
+    expect(await publishPoolDelta(port(), env, pool, { writer: 'event', rev: big, fields: { price: '1' } })).toBe(true);
+    expect(await redis.hget(poolKey(env, pool), 'rev')).toBe(padRevision(BigInt(big)));
+  });
+
   it('keeps the event writer’s and the read writer’s fields apart, each under its own revision', async () => {
     const pool = unique();
     const p = port();
-    expect(await publishPoolDelta(p, env, pool, { writer: 'event', rev: 5, fields: { price: '1' } })).toBe(true);
-    expect(await publishPoolDelta(p, env, pool, { writer: 'read', readRev: 2, fields: { tvl: '9' } })).toBe(true);
-    expect(await publishPoolDelta(p, env, pool, { writer: 'event', rev: 4, fields: { price: '0' } })).toBe(false);
-    expect(await publishPoolDelta(p, env, pool, { writer: 'read', readRev: 3, fields: { tvl: '10' } })).toBe(true);
+    expect(await publishPoolDelta(p, env, pool, { writer: 'event', rev: '5', fields: { price: '1' } })).toBe(true);
+    expect(await publishPoolDelta(p, env, pool, { writer: 'read', readRev: '2', fields: { tvl: '9' } })).toBe(true);
+    expect(await publishPoolDelta(p, env, pool, { writer: 'event', rev: '4', fields: { price: '0' } })).toBe(false);
+    expect(await publishPoolDelta(p, env, pool, { writer: 'read', readRev: '3', fields: { tvl: '10' } })).toBe(true);
     expect(await redis.hgetall(poolKey(env, pool))).toEqual({
       rev: padRevision(5),
       price: '1',
@@ -131,7 +142,7 @@ describe('set-if-newer', () => {
     const pool = unique();
     for (const name of ['rev', 'readRev'])
       await expect(
-        publishPoolDelta(port(), env, pool, { writer: 'event', rev: 1, fields: { [name]: 'x' } }),
+        publishPoolDelta(port(), env, pool, { writer: 'event', rev: '1', fields: { [name]: 'x' } }),
       ).rejects.toThrow(/revision field/);
     expect(await redis.exists(poolKey(env, pool))).toBe(0);
   });
@@ -147,9 +158,9 @@ describe('set-if-newer', () => {
     const seen: string[] = [];
     subscriber.on('message', (_c, message) => seen.push(message));
     await subscriber.subscribe(channel);
-    const fresh = { writer: 'event', rev: 10, fields: { price: '2' } } as const;
+    const fresh = { writer: 'event', rev: '10', fields: { price: '2' } } as const;
     await publishPoolDelta(port(), env, pool, fresh);
-    await publishPoolDelta(port(), env, pool, { writer: 'event', rev: 9, fields: { price: '1' } });
+    await publishPoolDelta(port(), env, pool, { writer: 'event', rev: '9', fields: { price: '1' } });
     await redis.ping();
     await new Promise((r) => setTimeout(r, 100));
     expect(seen).toEqual([JSON.stringify(fresh)]);
