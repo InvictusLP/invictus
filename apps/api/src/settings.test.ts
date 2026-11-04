@@ -44,6 +44,7 @@ describe('api settings', () => {
         { key: 'api.cache', value: defaultSettings['api.cache'] },
         { key: 'api.log', value: defaultSettings['api.log'] },
         { key: 'api.network', value: defaultSettings['api.network'] },
+        { key: 'api.market', value: defaultSettings['api.market'] },
         { key: 'api.gate', value },
       ],
       onInvalid,
