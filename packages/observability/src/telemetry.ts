@@ -37,8 +37,11 @@ export type TelemetryOptions = {
 };
 
 export type Telemetry = {
-  /** Flushes and stops Sentry and the SDK; call last on SIGTERM. */
-  readonly shutdown: () => Promise<void>;
+  /**
+   * Flushes and stops Sentry and the SDK; call last on SIGTERM. It never rejects: telemetry that cannot be delivered
+   * (the Collector down) must not fail the process on its way out, so a failed flush is reported as `flushed: false`.
+   */
+  readonly shutdown: () => Promise<{ flushed: boolean }>;
 };
 
 const DEFAULT_ENDPOINT = 'http://127.0.0.1:4317';
@@ -101,8 +104,13 @@ export function startTelemetry(options: TelemetryOptions): Telemetry {
 
   return {
     shutdown: async () => {
-      await Sentry.close(FLUSH_TIMEOUT_MS);
-      await sdk.shutdown();
+      // Without a DSN Sentry never started, and `close` would answer false for a client it never had.
+      const sentry = options.sentryDsn === undefined || (await Sentry.close(FLUSH_TIMEOUT_MS).catch(() => false));
+      const otel = await sdk.shutdown().then(
+        () => true,
+        () => false,
+      );
+      return { flushed: sentry && otel };
     },
   };
 }
