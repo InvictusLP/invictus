@@ -23,8 +23,9 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   timeout, dead letter). A job run twice writes the same rows; a malformed or unknown-version payload goes to its
   dead-letter queue. Each job has a test that runs it twice.
 - Environment: `WORKER_ROLES` (comma-separated job kinds), `DATABASE_URL`, `QUEUE_REDIS_URL`, `CACHE_REDIS_URL` (live
-  pool fields and due sets), `INVICTUS_ENV`, and the chains' `RPC_*` endpoints. Queue keys start with `{env}:queue`.
-  Tests run on Testcontainers (Postgres and the queue Redis); a test uses a database and a key prefix of its own.
+  pool fields and due sets; required only by the refresh role), `INVICTUS_ENV`, and the chains' `RPC_*` endpoints.
+  Queue keys start with `{env}:queue`. Tests run on Testcontainers (Postgres and the queue Redis); a test uses a
+  database and a key prefix of its own.
 - A job id is the contract's `jobId` with the kind in front and percent-encoded, because BullMQ refuses ids that are
   integers or contain `:`.
 - Loops hold a lease row per chain or provider (`system.indexer_lease`, by kind); a lost lease stops the loop, within

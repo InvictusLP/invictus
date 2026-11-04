@@ -112,6 +112,18 @@ describe('set-if-newer', () => {
     expect(await redis.hget(key, 'v')).toBe('newer');
   });
 
+  it('merges the read writer’s fields at an equal revision and refuses an older one', async () => {
+    const pool = unique();
+    const p = port();
+    const read = (readRev: string, fields: Record<string, string>) =>
+      publishPoolDelta(p, env, pool, { writer: 'read', readRev, fields });
+    expect(await read('7', { a: '1' })).toBe(true);
+    expect(await read('7', { b: '2' })).toBe(true);
+    expect(await read('6', { c: '3' })).toBe(false);
+    expect(await redis.hgetall(poolKey(env, pool))).toMatchObject({ a: '1', b: '2' });
+    expect(await redis.hget(poolKey(env, pool), 'c')).toBeNull();
+  });
+
   it('stores a revision past 2^53 exactly, as the text the writers send', async () => {
     const pool = unique();
     const big = ((1n << 60n) + 1n).toString();

@@ -17,6 +17,9 @@ const settings = {
 } as const;
 const word = (value: bigint) => `0x${value.toString(16).padStart(64, '0')}` as const;
 const ok = (value: bigint): MemberResult => ({ ok: true, data: word(value) });
+// Pool ids are database bigints; a counter keeps each case on pools of its own.
+let nextPool = 1_000_000;
+const poolId = () => String(++nextPool);
 const ref = (id: string) => id.replaceAll('-', '').padEnd(40, '0');
 const target = (pool_id: string): PoolTarget => ({
   pool_id,
@@ -63,12 +66,12 @@ describe('refreshOnce', () => {
     );
 
   it('publishes a pool once under the block, removes what it read, and reports overdue members first', async () => {
-    const [a, b] = [randomUUID(), randomUUID()];
+    const [a, b] = [poolId(), poolId()];
     const { chain, deps } = setup((members) => members.map(() => ok(5n)), [a, b]);
     await mark(chain, [
       [`${a}|fee-growth`, 9_000],
       [`${b}|fee-growth`, 10_500],
-      [`${randomUUID()}|fee-growth`, 99_000],
+      [`${poolId()}|fee-growth`, 99_000],
     ]);
     expect(await refreshOnce(deps)).toEqual({ taken: 2, published: 2, overdue: 1, failed: 0, gaveUp: 0 });
     expect(await stack.redis.hgetall(poolKey(env, a))).toMatchObject({
@@ -80,7 +83,7 @@ describe('refreshOnce', () => {
   });
 
   it('keeps a member marked again during the read', async () => {
-    const pool = randomUUID();
+    const pool = poolId();
     const { chain, deps } = setup((members) => members.map(() => ok(1n)), [pool]);
     await mark(chain, [[`${pool}|fee-growth`, 9_000]]);
     const reading = deps.read;
@@ -95,7 +98,7 @@ describe('refreshOnce', () => {
   });
 
   it('fails only the member whose sub-call failed, retries it later and gives up after the attempts', async () => {
-    const [good, bad] = [randomUUID(), randomUUID()];
+    const [good, bad] = [poolId(), poolId()];
     // The bad pool answers its second call with a failure.
     const { chain, deps } = setup(
       (members) => members.map((m, i) => (m.target === `0x${ref(bad)}` && i % 2 === 1 ? { ok: false } : ok(1n))),
@@ -116,5 +119,16 @@ describe('refreshOnce', () => {
     });
     expect(second).toMatchObject({ failed: 1, gaveUp: 1 });
     expect(await stack.redis.zcard(dueKey(env, chain))).toBe(0);
+  });
+
+  it('fails a member whose pool id the database cannot hold on its own, not the pass', async () => {
+    const pool = poolId();
+    const { chain, deps } = setup((members) => members.map(() => ok(1n)), [pool]);
+    await mark(chain, [
+      [`${pool}|fee-growth`, 9_000],
+      ['not-a-pool|fee-growth', 9_000],
+      ['99999999999999999999|fee-growth', 9_000],
+    ]);
+    expect(await refreshOnce(deps)).toMatchObject({ taken: 3, published: 1, failed: 2 });
   });
 });

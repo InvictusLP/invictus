@@ -4,7 +4,7 @@
  * KEYS[1] the hash; ARGV[1] the channel and ARGV[2] the message (an empty channel publishes nothing); ARGV[3] the
  * revision field (`rev` for the event writer, `readRev` for the read writer); ARGV[4] the revision as 19 digits;
  * ARGV[5…] field and value pairs, none named `rev` or `readRev`. Returns 1 when written, 0 when the held revision is
- * the same or newer. Revisions compare as strings because Lua numbers are doubles, exact only below 2^53.
+ * newer, or the same for the event writer (the read writer's fields at one block merge). Revisions compare as strings because Lua numbers are doubles, exact only below 2^53.
  */
 export const SET_IF_NEWER = `
 local width = 19
@@ -27,7 +27,8 @@ end
 local held = redis.call('HGET', KEYS[1], revisionField)
 if held then
   if #held ~= width then return redis.error_reply('held revision is not ' .. width .. ' digits') end
-  if held >= revision then return 0 end
+  -- Two passes may read different field groups of a pool at one block, so the read writer's equal revision merges.
+  if held > revision or (held == revision and revisionField == 'rev') then return 0 end
 end
 local pairs = { revisionField, revision }
 for i = 5, #ARGV do pairs[#pairs + 1] = ARGV[i] end

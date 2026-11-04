@@ -22,7 +22,7 @@ const workerEnv = {
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   QUEUE_REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   /** The cache Redis, where live pool fields and the due sets are kept. */
-  CACHE_REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+  CACHE_REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
 };
 
 export const loadEnv = (source: Readonly<Record<string, string | undefined>> = process.env) =>
