@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { startPostgres } from '@invictus/db/tests';
 import { RedisContainer } from '@testcontainers/redis';
 import type { TestProject } from 'vitest/node';
 
 declare module 'vitest' {
   export interface ProvidedContext {
     redisUrl: string;
+    databaseUrl: string;
   }
 }
 
@@ -18,11 +20,12 @@ function composeImage(): string {
   return image;
 }
 
-// One Redis for the whole run; each test works in keys of its own.
+// One Redis and one Postgres for the whole run; each test works in keys or a database of its own.
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-  const container = await new RedisContainer(composeImage()).start();
+  const [container, postgres] = await Promise.all([new RedisContainer(composeImage()).start(), startPostgres()]);
   project.provide('redisUrl', container.getConnectionUrl());
+  project.provide('databaseUrl', postgres.url);
   return async () => {
-    await container.stop();
+    await Promise.all([container.stop(), postgres.stop()]);
   };
 }
