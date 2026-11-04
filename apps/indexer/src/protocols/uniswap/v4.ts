@@ -1,4 +1,5 @@
 import { inRange, uniswap } from '@invictus/protocols';
+import type { Address } from 'viem';
 import { defineVariant } from '../../engine/define.ts';
 import { shapesSwaps } from './hooks.ts';
 
@@ -20,19 +21,15 @@ export const v4Variant = defineVariant({
     .map((deployment) => ({ chain: deployment.chain, role: 'PoolManager', address: deployment.address })),
   handlers: {
     'PoolManager:Initialize': ({ event, context }) => {
-      const args = event.args as {
-        currency0: string;
-        currency1: string;
-        fee: number;
-        hooks: `0x${string}`;
-        sqrtPriceX96: bigint;
-        tick: number;
-      };
+      const args = v4.parse.initialize(event.args);
+      const hooked = BigInt(args.hooks) !== 0n;
       const pool = context.pools.add(event.pool, {
         token0: args.currency0.toLowerCase(),
         token1: args.currency1.toLowerCase(),
         feePpb: feePpb(args.fee),
-        extra: { hooks: args.hooks.toLowerCase(), shapesSwaps: shapesSwaps(args.hooks) },
+        tickSpacing: args.tickSpacing,
+        ...(hooked && { hook: args.hooks.toLowerCase() }),
+        extra: { hooks: args.hooks.toLowerCase(), shapesSwaps: shapesSwaps(args.hooks as Address) },
       });
       pool.sqrtPrice = args.sqrtPriceX96;
       pool.tick = args.tick;
