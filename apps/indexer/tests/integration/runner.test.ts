@@ -335,7 +335,12 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
         [
           {
             pool: POOL,
-            info: { token0: TOKENS[0], token1: TOKENS[1], feePpb: 3_000_000n, tickSpacing: 60 },
+            info: {
+              token0: { kind: 'address', value: TOKENS[0] },
+              token1: { kind: 'address', value: TOKENS[1] },
+              feePpb: 3_000_000n,
+              tickSpacing: 60,
+            },
             event: { emitter: FACTORY.toLowerCase(), pair: 'uniswap/v3', block: CREATED, timeMs: 0 } as IndexedEvent,
           },
         ],
