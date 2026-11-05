@@ -62,11 +62,8 @@ export const pruneDepthChanges = async (db: Kysely<DB>, chainNo: number, block: 
   );
 };
 
-export type PoolDepthRewind = Pick<
-  Insertable<PoolDepth>,
-  'pool_id' | 'active_id' | 'block_number' | 'points' | 'reason'
-> &
-  Required<Pick<Insertable<PoolDepth>, 'state' | 'revision'>>;
+export type PoolDepthRewind = Pick<Insertable<PoolDepth>, 'pool_id' | 'block_number' | 'points'> &
+  Required<Pick<Insertable<PoolDepth>, 'active_id' | 'reason' | 'state' | 'revision'>>;
 
 /** Sets the distribution of existing rows, after a reorg undid changes. */
 export const rewindPoolDepths = async (db: Kysely<DB>, rows: readonly PoolDepthRewind[]): Promise<void> => {

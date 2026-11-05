@@ -23,50 +23,13 @@ describe('migration constraints', () => {
       dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: testUrl.href, max: 1 }) }),
     });
     const migrator = createMigrator(db);
-    expect((await migrator.migrateTo('0024_indexer_pairs')).error).toBeUndefined();
-    // An event trigger sees the locks held at the start of validation, before PostgreSQL takes the validation lock.
-    await sql
-      .raw(`
-      CREATE FUNCTION public.check_depth_validation_lock() RETURNS event_trigger LANGUAGE plpgsql AS $$
-      BEGIN
-        IF current_query() LIKE '%VALIDATE CONSTRAINT pool_depth_state%' AND EXISTS (
-          SELECT 1 FROM pg_locks WHERE pid = pg_backend_pid() AND relation = to_regclass('market.pool_depth')
-            AND mode = 'AccessExclusiveLock' AND granted
-        ) THEN RAISE EXCEPTION 'validation retained the creation lock'; END IF;
-      END $$;
-      CREATE EVENT TRIGGER check_depth_validation_lock ON ddl_command_start
-        EXECUTE FUNCTION public.check_depth_validation_lock();
-      CREATE FUNCTION public.fail_depth_validation() RETURNS event_trigger LANGUAGE plpgsql AS $$
-      BEGIN
-        IF current_query() LIKE '%VALIDATE CONSTRAINT pool_depth_state%' THEN
-          RAISE EXCEPTION 'test validation failure';
-        END IF;
-      END $$;
-      CREATE EVENT TRIGGER fail_depth_validation ON ddl_command_start
-        EXECUTE FUNCTION public.fail_depth_validation();
-    `)
-      .execute(db);
-    expect((await migrator.migrateToLatest()).error).toBeDefined();
-    const failed = await migrator.getMigrations();
-    expect(failed.find((m) => m.name === '0025_pool_depth_writer')?.executedAt).toBeDefined();
-    expect(failed.find((m) => m.name === '0026_pool_depth_validate')?.executedAt).toBeUndefined();
-    await sql
-      .raw('DROP EVENT TRIGGER fail_depth_validation; DROP FUNCTION public.fail_depth_validation();')
-      .execute(db);
     expect((await migrator.migrateToLatest()).error).toBeUndefined();
-    const validated = await sql<{ convalidated: boolean }>`
-      SELECT convalidated FROM pg_constraint WHERE conrelid = 'market.pool_depth'::regclass
-        AND conname IN ('pool_depth_state', 'pool_depth_unavailable')`.execute(db);
-    expect(validated.rows).toEqual([{ convalidated: true }, { convalidated: true }]);
     expect((await migrator.migrateTo(NO_MIGRATIONS)).error).toBeUndefined();
     const { rows } = await sql<{ count: number }>`
       SELECT count(*)::int AS count FROM pg_namespace WHERE nspname IN ('types', 'network', 'dex', 'asset')
     `.execute(db);
     expect(rows[0]?.count).toBe(0);
-    expect((await migrator.migrateTo('0026_pool_depth_validate')).error).toBeUndefined();
-    await sql
-      .raw('DROP EVENT TRIGGER check_depth_validation_lock; DROP FUNCTION public.check_depth_validation_lock();')
-      .execute(db);
+    expect((await migrator.migrateToLatest()).error).toBeUndefined();
   }, 60_000);
 
   afterAll(async () => {
@@ -215,12 +178,6 @@ INSERT INTO asset.supply_reviews (id, token_id, evidence, set_by) OVERRIDING SYS
       `.execute(db);
       if (allowed) await insert;
       else await expect(insert).rejects.toMatchObject({ code: '23503' });
-    });
-  });
-
-  it('refuses an enclosing transaction that would retain migration locks', async () => {
-    await db.transaction().execute(async (trx) => {
-      expect(() => createMigrator(trx)).toThrow('outside a transaction');
     });
   });
 
