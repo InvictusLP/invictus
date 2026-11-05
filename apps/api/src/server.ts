@@ -1,3 +1,4 @@
+import { invictusEnv } from '@invictus/contracts/internal';
 import { systemClock } from '@invictus/observability';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
 import { createResponseCache } from './cache/store.ts';
@@ -11,6 +12,8 @@ import { type Lifecycle, registerHealth } from './http/health.ts';
 import { registerProblems } from './http/problem.ts';
 import { registerRequire } from './http/require.ts';
 import { registerShed } from './http/shed.ts';
+import { createHub } from './live/hub.ts';
+import { poolOfTopic } from './live/topic.ts';
 import { registerLive } from './procedures/live/socket.ts';
 import { type ListenerKind, routesFor, STREAMED } from './routes.ts';
 import type { Services } from './services.ts';
@@ -75,6 +78,19 @@ export async function buildServer({
       bind(app, operation, bound, { services, log, settings, clock: systemClock }, cache);
   const live = operations.get('streamLiveEvents');
   if (kind === 'public' && live)
-    await registerLive(app, { operation: live, webOrigin, settings: () => settings()['api.live'], clock: systemClock });
+    await registerLive(app, {
+      operation: live,
+      webOrigin,
+      settings: () => settings()['api.live'],
+      clock: systemClock,
+      hub: createHub({
+        redis: services.redis,
+        env: invictusEnv.parse(env),
+        settings: () => settings()['api.live'],
+        now: systemClock.now,
+        resolve: (topic) => poolOfTopic(services.pool, topic),
+        log,
+      }),
+    });
   return app;
 }
