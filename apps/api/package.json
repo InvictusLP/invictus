@@ -27,7 +27,7 @@
     "@invictus/db": "workspace:*",
     "@invictus/typescript-config": "workspace:*",
     "@testcontainers/redis": "12.2.1",
-    "@types/node": "26.6.5",
+    "@types/node": "26.6.6",
     "@types/pg": "8.23.1",
     "@types/ws": "8.18.2",
     "fast-check": "4.10.2",
