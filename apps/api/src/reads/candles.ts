@@ -153,7 +153,7 @@ const covered = (ranges: readonly Range[], from: number, to: number) =>
 const ONE = createRatio(1n, 1n);
 
 /** The prices as the base token's in the quote token: inverted when the base is token1. Undefined if one is zero. */
-function oriented(prices: Sides, baseIsToken0: boolean): Sides | undefined {
+export function oriented(prices: Sides, baseIsToken0: boolean): Sides | undefined {
   if (baseIsToken0) return prices;
   const values = [prices.open, prices.high, prices.low, prices.close];
   if (values.some((value) => value.numerator === 0n)) return undefined;
