@@ -1,0 +1,94 @@
+import { createHmac } from 'node:crypto';
+import { exportJWK, generateKeyPair, type JSONWebKeySet, type JWK, SignJWT } from 'jose';
+import { describe, expect, it, vi } from 'vitest';
+import { AccessTokenError, createAccessTokenVerifier } from './access-token.ts';
+
+const issuer = 'privy.io';
+const audience = 'app-1';
+const NOW = 1_800_000_000_000;
+
+async function setup() {
+  const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true });
+  const jwk: JWK = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'ES256', use: 'sig' };
+  const sign = (claims: { aud?: string; iss?: string; exp?: number; nbf?: number } = {}, kid = 'k1') => {
+    const jwt = new SignJWT({}).setProtectedHeader({ alg: 'ES256', kid }).setSubject('did:privy:1');
+    jwt.setIssuer(claims.iss ?? issuer).setAudience(claims.aud ?? audience);
+    jwt.setIssuedAt(NOW / 1000 - 10).setExpirationTime(claims.exp ?? NOW / 1000 + 600);
+    if (claims.nbf) jwt.setNotBefore(claims.nbf);
+    return jwt.sign(privateKey);
+  };
+  const fetchKeys = vi.fn(async (): Promise<JSONWebKeySet> => ({ keys: [jwk] }));
+  let clock = NOW;
+  const verify = createAccessTokenVerifier({ issuer, audience, fetchKeys, now: () => clock });
+  return { sign, verify, fetchKeys, jwk, advance: (ms: number) => (clock += ms) };
+}
+
+const refused = async (promise: Promise<unknown>, reason: string) => {
+  const error = await promise.then(
+    () => undefined,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(AccessTokenError);
+  expect((error as AccessTokenError).reason).toBe(reason);
+};
+
+const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+describe('verifyAccessToken', () => {
+  it('accepts a valid token and returns the user id', async () => {
+    const { sign, verify } = await setup();
+    expect(await verify(await sign())).toEqual({ userId: 'did:privy:1', expiresAt: NOW / 1000 + 600 });
+  });
+
+  it('refuses an expired token', async () => {
+    const { sign, verify } = await setup();
+    await refused(verify(await sign({ exp: NOW / 1000 - 60 })), 'expired');
+  });
+
+  it('refuses a token not yet valid, a wrong audience and a wrong issuer', async () => {
+    const { sign, verify } = await setup();
+    await refused(verify(await sign({ nbf: NOW / 1000 + 3600 })), 'invalid');
+    await refused(verify(await sign({ aud: 'other-app' })), 'invalid');
+    await refused(verify(await sign({ iss: 'evil.example' })), 'invalid');
+  });
+
+  it('refuses alg none', async () => {
+    const { verify } = await setup();
+    const token = `${b64({ alg: 'none', kid: 'k1' })}.${b64({ sub: 'x', iss: issuer, aud: audience, exp: NOW / 1000 + 60 })}.`;
+    await refused(verify(token), 'invalid');
+  });
+
+  it('refuses HS256 signed with the public key as the secret', async () => {
+    const { verify, jwk } = await setup();
+    const head = b64({ alg: 'HS256', kid: 'k1' });
+    const body = b64({ sub: 'x', iss: issuer, aud: audience, exp: NOW / 1000 + 60 });
+    const sig = createHmac('sha256', JSON.stringify(jwk)).update(`${head}.${body}`).digest('base64url');
+    await refused(verify(`${head}.${body}.${sig}`), 'invalid');
+  });
+
+  it('refuses garbage and a token with a tampered signature', async () => {
+    const { sign, verify } = await setup();
+    await refused(verify('not-a-token'), 'invalid');
+    const token = await sign();
+    await refused(verify(`${token.slice(0, -4)}AAAA`), 'invalid');
+  });
+
+  it('reads the key set once for a known kid and at most once a minute for unknown ones', async () => {
+    const { sign, verify, fetchKeys, advance } = await setup();
+    await verify(await sign());
+    await verify(await sign());
+    expect(fetchKeys).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 20; i++) await refused(verify(await sign({}, `made-up-${i}`)), 'invalid');
+    expect(fetchKeys).toHaveBeenCalledTimes(1);
+    advance(61_000);
+    await refused(verify(await sign({}, 'made-up-late')), 'invalid');
+    expect(fetchKeys).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails closed when the key set cannot be read', async () => {
+    const { sign, fetchKeys } = await setup();
+    fetchKeys.mockRejectedValueOnce(new Error('down'));
+    const verify = createAccessTokenVerifier({ issuer, audience, fetchKeys, now: () => NOW });
+    await refused(verify(await sign()), 'keys-unavailable');
+  });
+});
