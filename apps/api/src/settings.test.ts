@@ -64,6 +64,7 @@ describe('api settings', () => {
         { key: 'api.network', value: defaultSettings['api.network'] },
         { key: 'api.market', value: defaultSettings['api.market'] },
         { key: 'api.live', value: defaultSettings['api.live'] },
+        { key: 'api.attention', value: defaultSettings['api.attention'] },
         { key: 'api.gate', value },
       ],
       onInvalid,

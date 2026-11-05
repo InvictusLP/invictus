@@ -1,4 +1,4 @@
-import type { CandleInterval } from '@invictus/contracts';
+import { type CandleInterval, chainSlug } from '@invictus/contracts';
 import {
   type InvictusEnv,
   poolTopicMessage,
@@ -6,11 +6,13 @@ import {
   tokenPriceTopicPayload,
   topicChannel,
 } from '@invictus/contracts/internal';
-import type { LivePort } from '@invictus/data';
+import { chainIdOf } from '@invictus/core';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Redis } from 'ioredis';
 import type { ApiSettings } from '../settings.ts';
+import type { Attention } from './attention.ts';
 import type { Patch } from './patch.ts';
+import { livePort } from './port.ts';
 import { after, heightOf, parseJson, readSnapshot, type Snapshot } from './snapshot.ts';
 import { createStream, type Dirty, ingest, join, resnapshot, type Stream, tick, type Watcher } from './tick.ts';
 import { poolPriceUsd, readTokenPrice, type UsdInputs, type UsdModel } from './usd.ts';
@@ -48,6 +50,8 @@ type Topic = {
   /** The topic could not start; nobody holds it. */
   failed: boolean;
   watchers: number;
+  /** Repeats the pool's hot heartbeat while somebody watches it. */
+  beat: NodeJS.Timeout | undefined;
   /** Bumped each time the watchers fall to zero, so a release in the queue knows whether it is still due. */
   idle: number;
   ready: Promise<void>;
@@ -72,6 +76,8 @@ export type HubOptions = {
   readonly resolve: (topic: string) => Promise<Profile | undefined>;
   /** What values a pool in US dollars; undefined for a pool that cannot be valued. */
   readonly model: (poolId: string) => Promise<UsdModel | undefined>;
+  /** Holds a viewed pool hot; promotion marks its groups due. */
+  readonly attention: Pick<Attention, 'heartbeatHot' | 'heartbeatMs'>;
   readonly log: FastifyBaseLogger;
 };
 
@@ -81,11 +87,8 @@ export type HubOptions = {
  * may have lost deltas, gives every watcher a snapshot.
  */
 export function createHub(options: HubOptions) {
-  const { redis, env, settings, now, resolve, model, log } = options;
-  const port: LivePort = {
-    run: (script, keys, args) => redis.eval(script, keys.length, ...keys, ...args),
-    command: (words) => redis.call(words[0] as string, ...words.slice(1)),
-  };
+  const { redis, env, settings, now, resolve, model, attention, log } = options;
+  const port = livePort(redis);
   const topics = new Map<string, Topic>();
   const byChannel = new Map<string, Topic>();
   /** The topics each quote token's price channel feeds: one Redis subscription per token, however many pools. */
@@ -278,6 +281,7 @@ export function createHub(options: HubOptions) {
       profile: undefined,
       failed: false,
       watchers: 0,
+      beat: undefined,
       idle: 0,
       held: new Map(),
       live: new Map(),
@@ -354,9 +358,24 @@ export function createHub(options: HubOptions) {
     for (const held of topic.live.values()) dirty.delete(held.stream);
   }
 
+  /** Holds the pool hot now and every `heartbeatMs` until nobody watches it; a failed heartbeat is logged, never thrown. */
+  function beat(topic: Topic) {
+    if (topic.beat || topic.failed) return;
+    const [, chain] = topic.name.split('/');
+    const send = () =>
+      attention
+        .heartbeatHot(chainIdOf(chainSlug.parse(chain)), (topic.profile as Profile).poolId)
+        .catch((error: unknown) => log.error({ err: error }, 'attention heartbeat failed'));
+    void send();
+    topic.beat = setInterval(() => void send(), attention.heartbeatMs());
+    topic.beat.unref();
+  }
+
   function leave(topic: Topic) {
     topic.watchers -= 1;
     if (topic.watchers > 0 || topic.failed) return;
+    clearInterval(topic.beat);
+    topic.beat = undefined;
     topic.idle += 1;
     releases.push({ topic, idle: topic.idle, due: now() + settings().releaseAfterMs });
   }
@@ -380,6 +399,7 @@ export function createHub(options: HubOptions) {
       const held = await heldFor(topic, interval);
       if (released) return 'unavailable';
       join(held.stream, dirty, watcher);
+      beat(topic);
       return { release, resync: () => reload(topic, interval, held).then(() => undefined) };
     } catch (error) {
       release();
@@ -437,6 +457,7 @@ export function createHub(options: HubOptions) {
     /** The number of Redis subscriptions held, for tests and metrics. */
     subscriptions: () => byChannel.size,
     close: async () => {
+      for (const topic of topics.values()) clearInterval(topic.beat);
       if (!live) return;
       clearInterval(live.timer);
       await live.subscriber.quit().catch(() => live?.subscriber.disconnect());

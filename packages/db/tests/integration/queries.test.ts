@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import {
   createMigrator,
   type DB,
+  deletePoolsAbove,
   insertCheck,
   insertOutbox,
   markProcessed,
@@ -14,6 +15,7 @@ import {
   readPoolTargets,
   readRiskTargets,
   rewindPoolDepths,
+  upsertFiatRates,
   upsertPoolDepths,
   upsertPoolRisks,
   upsertPoolStates,
@@ -106,6 +108,41 @@ describe('queries', () => {
         Object.fromEntries(rows.map((r) => [r.column_name, { nullable: r.nullable, generated: r.generated }])),
       );
     }
+  });
+
+  it('rolls back a pool created past the fork with the rows the worker derived from it, and only that pool', async () => {
+    // Two pools of their own: one created before the fork point (block 10) and one after it (block 100).
+    const { rows } = await sql<{ pool_id: string }>`
+      INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
+        token1_id, fee_kind, fee_ppb, tick_spacing, created_block)
+      SELECT 1, 1, 'tick', 'contract', 1, decode(repeat(ref, 20), 'hex'), 1, 1, 2, 'fixed', 3000000, 60, block
+      FROM (VALUES ('a1', 10), ('b2', 100)) AS v(ref, block)
+      RETURNING pool_id::text AS pool_id`.execute(owner);
+    const [kept, rolledBack] = rows.map((row) => row.pool_id) as [string, string];
+    const ids = sql`SELECT pool_id FROM market.pools WHERE pool_id IN (${kept}, ${rolledBack})`;
+    await sql`
+      INSERT INTO market.pool_cards (pool_id, chain_no, protocol_id, variant_id, base_token_id, quote_token_id,
+          has_hook, liquidity, as_of)
+        SELECT pool_id, 1, 1, 1, 1, 2, false, 'active', now() FROM (${ids}) AS p`.execute(owner);
+    await sql`INSERT INTO market.pool_risks (pool_id, source, checked_at) SELECT pool_id, 'test', now() FROM (${ids}) AS p`.execute(
+      owner,
+    );
+    await sql`
+      INSERT INTO market.pool_windows (pool_id, timeframe, chain_no, block_number, as_of)
+        SELECT pool_id, '1h', 1, 1, now() FROM (${ids}) AS p`.execute(owner);
+    await deletePoolsAbove(indexer, 1, 50n);
+    const left = async (table: string) =>
+      (
+        await sql<{ pool_id: string }>`
+          SELECT pool_id::text AS pool_id FROM ${sql.table(table)} WHERE pool_id IN (${kept}, ${rolledBack})`.execute(
+          owner,
+        )
+      ).rows.map((row) => row.pool_id);
+    for (const table of ['market.pools', 'market.pool_cards', 'market.pool_risks', 'market.pool_windows'])
+      expect(await left(table), table).toEqual([kept]);
+    // The pool kept is removed with its rows, so the tests after this one see the pools they expect.
+    for (const table of ['market.pool_cards', 'market.pool_risks', 'market.pool_windows', 'market.pools'])
+      await sql`DELETE FROM ${sql.table(table)} WHERE pool_id = ${kept}`.execute(owner);
   });
 
   it('moves a pool state only forward', async () => {
@@ -212,6 +249,25 @@ describe('queries', () => {
     expect((await ask('2026-01-05T00:00:00Z')).map((t) => t.pool_id)).toEqual(['4', '1']);
     await sql`UPDATE market.pools SET status = 'discovered', status_reason = NULL WHERE pool_id = 3`.execute(owner);
     await sql`DELETE FROM market.pool_risks`.execute(owner);
+  });
+
+  it('keeps one rate per currency and replaces it by a newer observation only', async () => {
+    const at = (iso: string) => new Date(iso);
+    await upsertFiatRates(worker, [
+      { currency: 'EUR', rate: '0.889912', observedAt: at('2026-11-05T10:00:00Z') },
+      { currency: 'IDR', rate: '18132.167129', observedAt: at('2026-11-05T10:00:00Z') },
+    ]);
+    await upsertFiatRates(worker, [{ currency: 'EUR', rate: '0.9', observedAt: at('2026-11-05T09:00:00Z') }]);
+    await upsertFiatRates(worker, [{ currency: 'IDR', rate: '18140', observedAt: at('2026-11-05T11:00:00Z') }]);
+    const { rows } = await sql<{ currency: string; rate: string }>`
+      SELECT currency, rate::text FROM asset.fiat_rates ORDER BY currency`.execute(owner);
+    expect(rows).toEqual([
+      { currency: 'EUR', rate: '0.889912' },
+      { currency: 'IDR', rate: '18140' },
+    ]);
+    await expect(
+      upsertFiatRates(worker, [{ currency: 'GBP', rate: '0', observedAt: at('2026-11-05T11:00:00Z') }]),
+    ).rejects.toThrow();
   });
 
   it('records a verification pass as one summary row and a row per mismatch', async () => {
