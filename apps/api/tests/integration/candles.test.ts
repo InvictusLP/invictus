@@ -112,6 +112,18 @@ describe('listPoolCandles seconds', () => {
     expect(page.older).toBe(T0 + 400);
   });
 
+  it('reads swaps and coverage in one repeatable-read transaction', async () => {
+    const spy = vi.spyOn(pg.Client.prototype, 'query');
+    // A limit no other test uses, so the answer is not one the cache kept.
+    await app.inject(`${URL}?interval=5s&before=${T0 + 10}&limit=3`);
+    const sql = spy.mock.calls.map(([text]) => (typeof text === 'string' ? text : '')).filter(Boolean);
+    spy.mockRestore();
+    const begin = sql.findIndex((text) => text.startsWith('BEGIN ISOLATION LEVEL REPEATABLE READ'));
+    const commit = sql.indexOf('COMMIT');
+    expect(begin).toBeGreaterThanOrEqual(0);
+    expect(sql.slice(begin, commit).filter((text) => /market\.(swaps|candle_coverage)/.test(text))).toHaveLength(2);
+  });
+
   it('answers USD seconds as missing, never at a made-up price', async () => {
     const page = candlePageSchema.parse(
       (await app.inject(`${URL}?interval=1s&unit=usd&before=${T0 + 4}&limit=4`)).json(),
