@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { fakeDeps, fixture } from '../../tests/fakes/fetch.ts';
+import { jupiterToken } from './jupiter.ts';
+
+const MINT = 'DHxM6TfgiWJXLZd5B4UMXoCWQ7nRGfP8teFd3b4wpump';
+
+describe('jupiterToken', () => {
+  it('reads the creation time and the launchpad of the token whose id is the mint', async () => {
+    const deps = fakeDeps({ body: fixture('jupiter-tokens-v2-search-solana') });
+    const { reading, cost } = await jupiterToken(deps, MINT);
+    expect(deps.urls).toEqual([`https://lite-api.jup.ag/tokens/v2/search?query=${MINT}`]);
+    expect(cost).toBe(1);
+    expect(reading).toEqual({
+      value: { createdAt: Date.UTC(2026, 9, 16, 22, 41, 7) / 1000, launchpad: 'pump.fun' },
+      source: 'jupiter',
+      observedAt: 1_793_000_000,
+    });
+  });
+
+  it('never takes a lookalike for the token', async () => {
+    const { reading } = await jupiterToken(fakeDeps({ body: fixture('jupiter-tokens-v2-search-solana') }), 'other');
+    expect(reading).toEqual({ unavailable: 'token not known to the provider' });
+  });
+
+  it('is unavailable with no figure, and for a failure or a wrong shape', async () => {
+    const bare = JSON.stringify([{ id: MINT }]);
+    expect((await jupiterToken(fakeDeps({ body: bare }), MINT)).reading).toEqual({
+      unavailable: 'provider has no figure for the token',
+    });
+    expect((await jupiterToken(fakeDeps({ status: 429 }), MINT)).reading).toEqual({ unavailable: 'rate limited' });
+    expect((await jupiterToken(fakeDeps({ body: '{}' }), MINT)).reading).toEqual({
+      unavailable: 'answer has an unexpected shape',
+    });
+  });
+});
