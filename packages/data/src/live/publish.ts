@@ -13,6 +13,7 @@ import type { LivePort } from './port.ts';
 import { padRevision } from './revision.ts';
 import { SET_IF_NEWER } from './scripts/set-if-newer.ts';
 import { SWAPS_ADD } from './scripts/swaps-add.ts';
+import { SWAPS_ROLLBACK } from './scripts/swaps-rollback.ts';
 
 /**
  * Stores a pool's live fields under their writer's revision and, only if they were newer than what was held, pushes
@@ -66,6 +67,25 @@ export async function publishSwaps(
     SWAPS_ADD,
     [swapStreamKey(env, pool)],
     [topicChannel(env, `pool/${pool}`), String(bounds.length), String(bounds.ttlSeconds), ...pairs],
+  )) as number;
+}
+
+/**
+ * Drops the swaps of blocks above `block` from a pool's stream, which a reorg orphaned, and publishes a reset so the
+ * topic's watchers read it again. The swaps of earlier blocks stay, and the replacement ones can be published under
+ * their ids. Returns how many were dropped.
+ */
+export async function rollbackSwaps(
+  port: LivePort,
+  env: InvictusEnv,
+  pool: string,
+  block: number,
+  bounds: SwapStreamBounds,
+): Promise<number> {
+  return (await port.run(
+    SWAPS_ROLLBACK,
+    [swapStreamKey(env, pool)],
+    [topicChannel(env, `pool/${pool}`), `${block + 1}-0`, String(bounds.ttlSeconds)],
   )) as number;
 }
 

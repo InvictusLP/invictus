@@ -7,7 +7,14 @@ describe('indexer settings', () => {
       expect(schema.safeParse(settingDefaults[name as keyof typeof settingDefaults]).success, name).toBe(true);
   });
 
-  it.each([{ ringSize: 8 }, { publishConcurrency: 0 }, { verifyQueue: -1 }, { unknown: 1 }])('rejects %j', (patch) => {
+  it.each([
+    { ringSize: 8 },
+    { publishConcurrency: 0 },
+    { swapStreamLength: 49 },
+    { swapStreamTtlSeconds: 0 },
+    { verifyQueue: -1 },
+    { unknown: 1 },
+  ])('rejects %j', (patch) => {
     expect(engineSettingsSchema.safeParse({ ...settingDefaults['indexer.engine'], ...patch }).success).toBe(false);
   });
 

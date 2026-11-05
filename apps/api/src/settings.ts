@@ -96,6 +96,8 @@ const liveSettingsSchema = z
     maxSockets: z.int().min(1).max(1_000_000),
     /** A socket is closed with 4000 after this long (at most the timer limit); the web reconnects and resubscribes. */
     maxLifeMs: z.int().min(60_000).max(2_147_483_647),
+    /** Decimal places a live USD price is written with, toward zero. */
+    usdPlaces: z.int().min(0).max(30).default(18),
     /** The one timer of a process sends what is pending this often; read once when the server starts. */
     tickMs: z.int().min(10).max(5000),
     /** Hidden tabs get a frame every this many ticks. */
@@ -150,6 +152,7 @@ export const defaultSettings = {
     maxSocketsPerCaller: 8,
     maxSockets: 10_000,
     tickMs: 100,
+    usdPlaces: 18,
     hiddenEveryTicks: 10,
     releaseAfterMs: 30_000,
     maxLifeMs: 3_600_000,

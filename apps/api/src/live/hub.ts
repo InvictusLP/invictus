@@ -1,12 +1,19 @@
 import type { CandleInterval } from '@invictus/contracts';
-import { type InvictusEnv, poolTopicMessage, sessionRevokedChannel, topicChannel } from '@invictus/contracts/internal';
+import {
+  type InvictusEnv,
+  poolTopicMessage,
+  sessionRevokedChannel,
+  tokenPriceTopicPayload,
+  topicChannel,
+} from '@invictus/contracts/internal';
 import type { LivePort } from '@invictus/data';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Redis } from 'ioredis';
 import type { ApiSettings } from '../settings.ts';
 import type { Patch } from './patch.ts';
-import { heightOf, readSnapshot } from './snapshot.ts';
+import { heightOf, readSnapshot, type Snapshot } from './snapshot.ts';
 import { createStream, type Dirty, ingest, join, resnapshot, type Stream, tick, type Watcher } from './tick.ts';
+import { poolPriceUsd, readTokenPrice, type UsdInputs, type UsdModel } from './usd.ts';
 
 const parseJson = (text: string): unknown => {
   try {
@@ -46,6 +53,14 @@ type Topic = {
   ready: Promise<void>;
   readonly held: Map<CandleInterval, Promise<Held>>;
   readonly live: Map<CandleInterval, Held>;
+  /** What the pool's USD price is made of: the model of its tokens and the last inputs seen, each with its revision. */
+  readonly usd: {
+    model: UsdModel | undefined;
+    channel: string | undefined;
+    inputs: UsdInputs;
+    eventRev: bigint;
+    quoteRev: number;
+  };
 };
 
 export type HubOptions = {
@@ -55,6 +70,8 @@ export type HubOptions = {
   readonly now: () => number;
   /** The pool id a topic names, or undefined when no stored pool does. */
   readonly resolve: (topic: string) => Promise<string | undefined>;
+  /** What values a pool in US dollars; undefined for a pool that cannot be valued. */
+  readonly model: (poolId: string) => Promise<UsdModel | undefined>;
   readonly log: FastifyBaseLogger;
 };
 
@@ -64,13 +81,15 @@ export type HubOptions = {
  * may have lost deltas, gives every watcher a snapshot.
  */
 export function createHub(options: HubOptions) {
-  const { redis, env, settings, now, resolve, log } = options;
+  const { redis, env, settings, now, resolve, model, log } = options;
   const port: LivePort = {
     run: (script, keys, args) => redis.eval(script, keys.length, ...keys, ...args),
     command: (words) => redis.call(words[0] as string, ...words.slice(1)),
   };
   const topics = new Map<string, Topic>();
   const byChannel = new Map<string, Topic>();
+  /** The topics each quote token's price channel feeds: one Redis subscription per token, however many pools. */
+  const byToken = new Map<string, Set<Topic>>();
   const dirty: Dirty = new Set();
   const revocations = new Set<RevocationListener>();
   let watching: Promise<void> | undefined;
@@ -84,7 +103,7 @@ export function createHub(options: HubOptions) {
 
   function patchOf(held: Held, payload: ReturnType<typeof poolTopicMessage.parse>): Patch | undefined {
     // The swaps and the candle reach the wire in the next change.
-    if (payload.writer === 'swaps' || payload.writer === 'candle') return undefined;
+    if (payload.writer === 'swaps' || payload.writer === 'candle' || payload.writer === 'reset') return undefined;
     if (payload.writer === 'read') {
       const readRev = BigInt(payload.readRev);
       if (readRev < held.read) return undefined;
@@ -97,12 +116,35 @@ export function createHub(options: HubOptions) {
     return 'liquidity' in payload.fields ? { asOf: seconds(), liquidityRevision: heightOf(rev) } : undefined;
   }
 
+  const usdOf = (topic: Topic) => poolPriceUsd(topic.usd.model, topic.usd.inputs, settings().usdPlaces);
+
+  /** Gives every watcher of the topic its current USD price, at the next tick. */
+  function pushUsd(topic: Topic) {
+    const patch: Patch = { asOf: seconds(), priceUsd: usdOf(topic) };
+    for (const held of topic.live.values()) ingest(held.stream, dirty, patch);
+  }
+
+  /** Takes the state a snapshot read, unless a delta already moved past it. */
+  async function absorb(topic: Topic, snapshot: Snapshot) {
+    const { usd } = topic;
+    if (snapshot.event >= usd.eventRev) {
+      usd.eventRev = snapshot.event;
+      usd.inputs.sqrtPrice = snapshot.sqrtPrice;
+    }
+    if (!usd.model) return;
+    const seen = usd.quoteRev;
+    const read = await readTokenPrice(redis, env, usd.model.quoteToken);
+    // A price message that arrived during the read is newer than the stored value the read returned.
+    if (usd.quoteRev === seen) usd.inputs.quote = read;
+  }
+
   async function reload(topic: Topic, interval: CandleInterval, held: Held): Promise<boolean> {
     const snapshot = await readSnapshot(port, env, topic.poolId, interval, seconds());
     if (!snapshot) return false;
+    await absorb(topic, snapshot);
     held.event = snapshot.event;
     held.read = snapshot.read;
-    resnapshot(held.stream, snapshot.state, snapshot.asOf);
+    resnapshot(held.stream, { ...snapshot.state, priceUsd: usdOf(topic) }, snapshot.asOf);
     return true;
   }
 
@@ -123,10 +165,31 @@ export function createHub(options: HubOptions) {
         for (const listener of revocations) listener.revoked(text);
         return;
       }
+      const priced = byToken.get(channel);
+      if (priced) {
+        const price = tokenPriceTopicPayload.safeParse(parseJson(text));
+        if (!price.success) return log.warn({ channel }, 'live token price refused');
+        for (const topic of priced) {
+          if (price.data.rev <= topic.usd.quoteRev) continue;
+          topic.usd.quoteRev = price.data.rev;
+          topic.usd.inputs.quote = price.data.price;
+          pushUsd(topic);
+        }
+        return;
+      }
       const topic = byChannel.get(channel);
       if (!topic) return;
       const payload = poolTopicMessage.safeParse(parseJson(text));
       if (!payload.success) return log.warn({ channel }, 'live delta refused');
+      if (
+        payload.data.writer === 'event' &&
+        'sqrtPrice' in payload.data.fields &&
+        BigInt(payload.data.rev) > topic.usd.eventRev
+      ) {
+        topic.usd.eventRev = BigInt(payload.data.rev);
+        topic.usd.inputs.sqrtPrice = payload.data.fields.sqrtPrice;
+        pushUsd(topic);
+      }
       for (const held of topic.live.values()) {
         const patch = patchOf(held, payload.data);
         if (patch) ingest(held.stream, dirty, patch);
@@ -139,7 +202,7 @@ export function createHub(options: HubOptions) {
         return;
       }
       // Deltas published while the connection was down are lost: subscribe again, then read every topic's state.
-      const channels = [...byChannel.keys(), ...(revocations.size > 0 ? [revokedChannel] : [])];
+      const channels = [...byChannel.keys(), ...byToken.keys(), ...(revocations.size > 0 ? [revokedChannel] : [])];
       const again = channels.length > 0 ? subscriber.subscribe(...channels) : Promise.resolve();
       for (const listener of revocations) listener.reset();
       again.then(resyncAll).catch((error: unknown) => log.error({ err: error }, 'live resubscribe failed'));
@@ -165,6 +228,13 @@ export function createHub(options: HubOptions) {
       idle: 0,
       held: new Map(),
       live: new Map(),
+      usd: {
+        model: undefined,
+        channel: undefined,
+        inputs: { sqrtPrice: undefined, quote: undefined },
+        eventRev: 0n,
+        quoteRev: -1,
+      },
       ready: Promise.resolve(),
     };
     const ready = (async () => {
@@ -173,12 +243,18 @@ export function createHub(options: HubOptions) {
       topic.poolId = poolId;
       topic.channel = topicChannel(env, `pool/${poolId}`);
       byChannel.set(topic.channel, topic);
-      await started().subscriber.subscribe(topic.channel);
+      topic.usd.model = await model(poolId);
+      if (topic.usd.model) {
+        topic.usd.channel = topicChannel(env, `token/${topic.usd.model.quoteToken}`);
+        byToken.set(topic.usd.channel, (byToken.get(topic.usd.channel) ?? new Set()).add(topic));
+      }
+      await started().subscriber.subscribe(topic.channel, ...(topic.usd.channel ? [topic.usd.channel] : []));
     })();
     ready.catch(() => {
       topic.failed = true;
       topics.delete(name);
       byChannel.delete(topic.channel);
+      forget(topic);
     });
     topic.ready = ready;
     topics.set(name, topic);
@@ -191,8 +267,9 @@ export function createHub(options: HubOptions) {
       held = (async () => {
         const snapshot = await readSnapshot(port, env, topic.poolId, interval, seconds());
         if (!snapshot) throw new Error('unavailable');
+        await absorb(topic, snapshot);
         const made: Held = {
-          stream: createStream(topic.name, snapshot.state, snapshot.asOf),
+          stream: createStream(topic.name, { ...snapshot.state, priceUsd: usdOf(topic) }, snapshot.asOf),
           event: snapshot.event,
           read: snapshot.read,
         };
@@ -203,6 +280,16 @@ export function createHub(options: HubOptions) {
       held.catch(() => topic.held.delete(interval));
     }
     return held;
+  }
+
+  /** Removes the topic from its token's feed; returns the token channel when no topic is left on it. */
+  function forget(topic: Topic): string | undefined {
+    const { channel } = topic.usd;
+    const feed = channel ? byToken.get(channel) : undefined;
+    feed?.delete(topic);
+    if (!channel || !feed || feed.size > 0) return undefined;
+    byToken.delete(channel);
+    return channel;
   }
 
   function drop(topic: Topic) {
@@ -250,8 +337,9 @@ export function createHub(options: HubOptions) {
       const { topic, idle } = releases.shift() as (typeof releases)[number];
       if (topic.watchers > 0 || topic.idle !== idle) continue;
       drop(topic);
+      const idleToken = forget(topic);
       started()
-        .subscriber.unsubscribe(topic.channel)
+        .subscriber.unsubscribe(topic.channel, ...(idleToken ? [idleToken] : []))
         .catch((error: unknown) => log.error({ err: error }, 'unsubscribe failed'));
     }
   }
