@@ -21,5 +21,6 @@ export const samples: { [K in WorkerRole]: Payload<K> } = {
   'anti-entropy': { level: 'warm', tick: 1 },
   fx: { hour: 100 },
   sanctions: { day: 20 },
+  'idempotency-purge': { day: 20 },
   'outbox-dispatch': {},
 };

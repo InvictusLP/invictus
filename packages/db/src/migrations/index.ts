@@ -30,6 +30,7 @@ import riskRetryValidate from './0028_risk_retry_validate.ts';
 import poolChildrenCascade from './0029_pool_children_cascade.ts';
 import poolChildrenCascadeValidate from './0030_pool_children_cascade_validate.ts';
 import poolDaysRollback from './0031_pool_days_rollback.ts';
+import idempotencyPurge from './0032_idempotency_purge.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -64,4 +65,5 @@ export const migrations: Record<string, Migration> = {
   '0029_pool_children_cascade': poolChildrenCascade,
   '0030_pool_children_cascade_validate': poolChildrenCascadeValidate,
   '0031_pool_days_rollback': poolDaysRollback,
+  '0032_idempotency_purge': idempotencyPurge,
 };

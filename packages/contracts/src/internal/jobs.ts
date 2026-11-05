@@ -115,6 +115,16 @@ export const sanctions = /* @__PURE__ */ defineJob({
   timeoutMs: 120_000,
   deadLetter: dead('sanctions'),
 });
+export const idempotencyPurge = /* @__PURE__ */ defineJob({
+  queue: 'idempotency-purge',
+  payload: z.strictObject({ day: count }),
+  jobId: ({ day }) => String(day),
+  attempts: 5,
+  backoff: exponential,
+  concurrency: 1,
+  timeoutMs: 120_000,
+  deadLetter: dead('idempotency-purge'),
+});
 export const outboxDispatch = /* @__PURE__ */ defineJob({
   queue: 'outbox-dispatch',
   payload: z.strictObject({}),
@@ -137,5 +147,6 @@ export const JOBS = {
   'anti-entropy': antiEntropy,
   fx,
   sanctions,
+  'idempotency-purge': idempotencyPurge,
   'outbox-dispatch': outboxDispatch,
 } as const;

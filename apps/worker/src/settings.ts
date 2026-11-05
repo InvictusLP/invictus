@@ -40,6 +40,8 @@ export const settingSchemas = {
       .min(1)
       .max(32),
   }),
+  /** Expired idempotency keys are deleted each `tick_s` seconds, `batch` rows to a statement. */
+  'worker.idempotency_purge': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(100_000) }),
   'worker.provider_refresh': z.strictObject({
     tick_ms: ms,
     /** Tokens one pass reads at most, and how many at once. */
@@ -83,6 +85,7 @@ export const settingDefaults = {
   },
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
   'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
+  'worker.idempotency_purge': { tick_s: 86_400, batch: 10_000 },
   'worker.provider_refresh': {
     tick_ms: 60_000,
     batch: 20,
