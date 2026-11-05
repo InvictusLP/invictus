@@ -1,7 +1,7 @@
 import { createRatio, formatRatio, parseRatio, type Ratio } from '@invictus/core';
 import { type CandleSwap, foldSwaps } from '@invictus/data';
 import { describe, expect, it } from 'vitest';
-import { candlePage, type StoredCandle } from './candles.ts';
+import { candlePage, type PageInput, type StoredCandle, storedBuckets, swapBuckets } from './candles.ts';
 
 const H = 3600;
 const DAY0 = 1_700_006_400; // 00:00 UTC, a multiple of 4 h
@@ -42,6 +42,9 @@ function rows(swaps: readonly CandleSwap[], interval: '1h' | '4h'): StoredCandle
   }));
 }
 
+const pageOf = ({ rows, ...input }: Omit<PageInput, 'buckets'> & { rows: readonly StoredCandle[] }) =>
+  candlePage({ ...input, buckets: storedBuckets(input.interval, rows, input.ranges) });
+
 const base = {
   baseIsToken0: true,
   subject: { base: 'WETH', quote: 'USDC' },
@@ -59,7 +62,7 @@ const swaps = [
 
 describe('candlePage', () => {
   it('folds 1h rows into a 4h page equal to a direct fold of the swaps', () => {
-    const page = candlePage({
+    const page = pageOf({
       ...base,
       interval: '4h',
       from: DAY0,
@@ -86,7 +89,7 @@ describe('candlePage', () => {
   });
 
   it('marks a 4h bucket partial when a missing hour is outside covered time', () => {
-    const page = candlePage({
+    const page = pageOf({
       ...base,
       interval: '4h',
       from: DAY0,
@@ -99,7 +102,7 @@ describe('candlePage', () => {
   });
 
   it('tells no_trades inside covered time from missing outside it', () => {
-    const page = candlePage({
+    const page = pageOf({
       ...base,
       interval: '1h',
       from: DAY0,
@@ -112,7 +115,7 @@ describe('candlePage', () => {
   });
 
   it('has no traded item in USD without USD coverage', () => {
-    const page = candlePage({
+    const page = pageOf({
       ...base,
       unit: 'usd',
       interval: '1h',
@@ -139,18 +142,18 @@ describe('candlePage', () => {
       ranges: [{ from: DAY0, to: DAY0 + H }],
       earliest: DAY0,
     };
-    expect(candlePage({ ...input, baseIsToken0: false }).items[0]).toMatchObject({
+    expect(pageOf({ ...input, baseIsToken0: false }).items[0]).toMatchObject({
       open: '0.25',
       high: '0.50',
       low: '0.25',
       close: '0.50',
     });
-    expect(candlePage({ ...input, unit: 'usd' }).items[0]).toMatchObject({ open: '2.00', close: '2.00' });
-    expect(candlePage({ ...input, unit: 'usd', baseIsToken0: false }).items[0]).toMatchObject({ open: '1.00' });
+    expect(pageOf({ ...input, unit: 'usd' }).items[0]).toMatchObject({ open: '2.00', close: '2.00' });
+    expect(pageOf({ ...input, unit: 'usd', baseIsToken0: false }).items[0]).toMatchObject({ open: '1.00' });
   });
 
   it('leaves out buckets before the pool history and says whether older ones exist', () => {
-    const page = candlePage({
+    const page = pageOf({
       ...base,
       interval: '1h',
       from: DAY0 - 2 * H,
@@ -162,12 +165,31 @@ describe('candlePage', () => {
     expect(page.items.map((item) => item.time)).toEqual([DAY0 - H, DAY0]);
     expect(page.older).toBeNull();
     expect(
-      candlePage({ ...base, interval: '1h', from: DAY0, to: DAY0 + H, rows: [], ranges: [], earliest: DAY0 - H }).older,
+      pageOf({ ...base, interval: '1h', from: DAY0, to: DAY0 + H, rows: [], ranges: [], earliest: DAY0 - H }).older,
     ).toBe(DAY0);
   });
 
-  it('is not no_trades when a gap between coverage ranges lies inside the bucket', () => {
+  it('builds a 5s page from swaps equal to its 1s candles folded', () => {
+    const second = [swap(1, DAY0 + 1, '2'), swap(2, DAY0 + 3, '3'), swap(3, DAY0 + 7, '1')];
     const page = candlePage({
+      ...base,
+      interval: '5s',
+      from: DAY0,
+      to: DAY0 + 15,
+      buckets: swapBuckets(second, '5s', [{ from: DAY0, to: DAY0 + 15 }]),
+      ranges: [{ from: DAY0, to: DAY0 + 15 }],
+      earliest: DAY0,
+      places: 2,
+    });
+    expect(page.items).toEqual([
+      expect.objectContaining({ time: DAY0, kind: 'traded', open: '2.00', high: '3.00', low: '2.00', close: '3.00' }),
+      expect.objectContaining({ time: DAY0 + 5, kind: 'traded', open: '1.00', close: '1.00' }),
+      { time: DAY0 + 10, kind: 'no_trades', coverage: 'complete' },
+    ]);
+  });
+
+  it('is not no_trades when a gap between coverage ranges lies inside the bucket', () => {
+    const page = pageOf({
       ...base,
       interval: '1h',
       from: DAY0,
@@ -183,7 +205,7 @@ describe('candlePage', () => {
   });
 
   it('is partial when coverage ends inside an absent base hour of a 4h bucket', () => {
-    const page = candlePage({
+    const page = pageOf({
       ...base,
       interval: '4h',
       from: DAY0,
@@ -193,5 +215,32 @@ describe('candlePage', () => {
       earliest: DAY0,
     });
     expect(page.items[0]).toMatchObject({ kind: 'traded', coverage: 'partial' });
+  });
+
+  it('is partial while the bucket is still open', () => {
+    const page = pageOf({
+      ...base,
+      interval: '1h',
+      from: DAY0,
+      to: DAY0 + H,
+      now: DAY0 + 600,
+      rows: rows([swap(1, DAY0 + 1, '2')], '1h'),
+      ranges: [{ from: DAY0, to: DAY0 + H }],
+      earliest: DAY0,
+    });
+    expect(page.items[0]).toMatchObject({ kind: 'traded', coverage: 'partial' });
+  });
+
+  it('is partial for seconds the coverage has not reached the end of', () => {
+    const page = candlePage({
+      ...base,
+      interval: '5s',
+      from: DAY0,
+      to: DAY0 + 10,
+      buckets: swapBuckets([swap(1, DAY0 + 1, '2'), swap(2, DAY0 + 6, '2')], '5s', [{ from: DAY0, to: DAY0 + 8 }]),
+      ranges: [{ from: DAY0, to: DAY0 + 8 }],
+      earliest: DAY0,
+    });
+    expect(page.items.map((item) => item.kind === 'traded' && item.coverage)).toEqual(['complete', 'partial']);
   });
 });

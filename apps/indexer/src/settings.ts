@@ -11,6 +11,9 @@ export const engineSettingsSchema = z
   .object({
     /** Pools published at once after a flush. */
     publishConcurrency: z.int().min(1).max(64),
+    /** What a pool's swap stream keeps for a live topic: its length, and the seconds an idle one lives. */
+    swapStreamLength: z.int().min(50).max(10_000),
+    swapStreamTtlSeconds: z.int().min(60).max(604_800),
     /** The shortest wait before the pool directory is read again for a pool it lacks. */
     directoryRefreshMs: z.int().min(1000).max(3_600_000),
     /** The header ring: it must hold the widest range. */
@@ -32,6 +35,8 @@ export const engineSettingsSchema = z
 
 const defaultEngineSettings = {
   publishConcurrency: 8,
+  swapStreamLength: 200,
+  swapStreamTtlSeconds: 86_400,
   directoryRefreshMs: 30_000,
   ringSize: 512,
   rejectedCap: 100_000,

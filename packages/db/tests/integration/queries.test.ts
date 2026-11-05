@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import {
   createMigrator,
   type DB,
+  deletePoolsAbove,
   insertCheck,
   insertOutbox,
   markProcessed,
@@ -107,6 +108,41 @@ describe('queries', () => {
         Object.fromEntries(rows.map((r) => [r.column_name, { nullable: r.nullable, generated: r.generated }])),
       );
     }
+  });
+
+  it('rolls back a pool created past the fork with the rows the worker derived from it, and only that pool', async () => {
+    // Two pools of their own: one created before the fork point (block 10) and one after it (block 100).
+    const { rows } = await sql<{ pool_id: string }>`
+      INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
+        token1_id, fee_kind, fee_ppb, tick_spacing, created_block)
+      SELECT 1, 1, 'tick', 'contract', 1, decode(repeat(ref, 20), 'hex'), 1, 1, 2, 'fixed', 3000000, 60, block
+      FROM (VALUES ('a1', 10), ('b2', 100)) AS v(ref, block)
+      RETURNING pool_id::text AS pool_id`.execute(owner);
+    const [kept, rolledBack] = rows.map((row) => row.pool_id) as [string, string];
+    const ids = sql`SELECT pool_id FROM market.pools WHERE pool_id IN (${kept}, ${rolledBack})`;
+    await sql`
+      INSERT INTO market.pool_cards (pool_id, chain_no, protocol_id, variant_id, base_token_id, quote_token_id,
+          has_hook, liquidity, as_of)
+        SELECT pool_id, 1, 1, 1, 1, 2, false, 'active', now() FROM (${ids}) AS p`.execute(owner);
+    await sql`INSERT INTO market.pool_risks (pool_id, source, checked_at) SELECT pool_id, 'test', now() FROM (${ids}) AS p`.execute(
+      owner,
+    );
+    await sql`
+      INSERT INTO market.pool_windows (pool_id, timeframe, chain_no, block_number, as_of)
+        SELECT pool_id, '1h', 1, 1, now() FROM (${ids}) AS p`.execute(owner);
+    await deletePoolsAbove(indexer, 1, 50n);
+    const left = async (table: string) =>
+      (
+        await sql<{ pool_id: string }>`
+          SELECT pool_id::text AS pool_id FROM ${sql.table(table)} WHERE pool_id IN (${kept}, ${rolledBack})`.execute(
+          owner,
+        )
+      ).rows.map((row) => row.pool_id);
+    for (const table of ['market.pools', 'market.pool_cards', 'market.pool_risks', 'market.pool_windows'])
+      expect(await left(table), table).toEqual([kept]);
+    // The pool kept is removed with its rows, so the tests after this one see the pools they expect.
+    for (const table of ['market.pool_cards', 'market.pool_risks', 'market.pool_windows', 'market.pools'])
+      await sql`DELETE FROM ${sql.table(table)} WHERE pool_id = ${kept}`.execute(owner);
   });
 
   it('moves a pool state only forward', async () => {
@@ -295,6 +331,22 @@ describe('queries', () => {
     // Token 2 was checked on the 5th, token 1 on the 2nd: only token 1 is stale for a bound on the 3rd.
     expect((await ask('2026-01-03T00:00:00Z')).map((t) => t.token_id)).toEqual(['1']);
     expect(await ask('2026-01-01T00:00:00Z')).toEqual([]);
+
+    // A fallback is due only for tokens its owner settled on unknown: token 2 is read, token 1 is not.
+    await upsertRisks(worker, [{ ...row('2', 'unknown', '2026-01-06T00:00:00Z'), source: 'honeypot' }]);
+    await upsertRisks(worker, [{ ...row('1', 'ok', '2026-01-06T00:00:00Z'), source: 'honeypot' }]);
+    expect(
+      (
+        await readRiskTargets(worker, {
+          source: 'geckoterminal',
+          caip2: ['eip155:1'],
+          after: { 'eip155:1': 'honeypot' },
+          olderThan: new Date('2026-01-10T00:00:00Z'),
+          now: new Date('2026-01-10T00:00:00Z'),
+          limit: 10,
+        })
+      ).map((t) => t.token_id),
+    ).toEqual(['2']);
 
     // A failed read waits for its retry time, whatever its age, and comes back with its attempt count.
     await upsertRisks(worker, [

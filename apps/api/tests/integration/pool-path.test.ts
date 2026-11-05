@@ -2,7 +2,7 @@ import { operations } from '@invictus/contracts';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
-import pg from 'pg';
+import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
@@ -20,8 +20,8 @@ const young = `/v1/pools/base/uniswap/v3/base/0x${'00'.repeat(19)}02`;
 
 beforeAll(async () => {
   database = await createTestDatabase(inject('databaseUrl'));
-  owner = new pg.Pool({ connectionString: database.url, max: 2 });
-  reader = new pg.Pool({ connectionString: database.url, max: 4, options: '-c role=api' });
+  owner = database.pool({ max: 2 });
+  reader = database.pool({ max: 4, options: '-c role=api' });
   redis = new Redis(inject('redisUrl'));
   app = await buildServer({
     ...serverBase,

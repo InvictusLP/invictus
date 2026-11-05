@@ -27,6 +27,8 @@ import poolDepthWriter from './0025_pool_depth_writer.ts';
 import poolDepthValidate from './0026_pool_depth_validate.ts';
 import riskRetry from './0027_risk_retry.ts';
 import riskRetryValidate from './0028_risk_retry_validate.ts';
+import poolChildrenCascade from './0029_pool_children_cascade.ts';
+import poolChildrenCascadeValidate from './0030_pool_children_cascade_validate.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -58,4 +60,6 @@ export const migrations: Record<string, Migration> = {
   '0026_pool_depth_validate': poolDepthValidate,
   '0027_risk_retry': riskRetry,
   '0028_risk_retry_validate': riskRetryValidate,
+  '0029_pool_children_cascade': poolChildrenCascade,
+  '0030_pool_children_cascade_validate': poolChildrenCascadeValidate,
 };
