@@ -61,12 +61,12 @@ describe('live socket', () => {
     expect(response.statusCode).toBe(403);
   });
 
-  it('refuses a topic until the hub serves it, and closes 1008 on an invalid frame', async () => {
+  it('answers a resync of a topic it does not hold with an error, and closes 1008 on an invalid frame', async () => {
     const { open } = await start();
     const socket = open();
     await message(socket);
     socket.send(JSON.stringify({ type: 'resync', topic }));
-    expect(await message(socket)).toMatchObject({ type: 'error', topic, code: 'unavailable' });
+    expect(await message(socket)).toMatchObject({ type: 'error', topic, code: 'not_subscribed' });
     socket.send('{');
     expect(await closed(socket)).toBe(1008);
   });
