@@ -42,14 +42,18 @@ beforeAll(async () => {
     INSERT INTO asset.tokens (chain_no, vm, standard, address, decimals, symbol, name) VALUES
       (1, 'evm', 'erc20', decode(repeat('11', 20), 'hex'), 18, 'AAA', 'Token A'),
       (1, 'evm', 'erc20', decode(repeat('22', 20), 'hex'), 6, 'BBB', 'Token B');
+    INSERT INTO asset.tokens (chain_no, vm, standard, address, decimals) VALUES
+      (1, 'evm', 'erc20', decode(repeat('33', 20), 'hex'), 18);
     INSERT INTO market.pairs (chain_no, token_a_id, token_b_id, quote_token_id, reason, confidence, registry_version)
-      VALUES (1, 1, 2, 2, 'address_order', 'high', 1);
+      VALUES (1, 1, 2, 2, 'address_order', 'high', 1), (1, 1, 3, 3, 'address_order', 'high', 1);
     INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
         token1_id, fee_kind, fee_ppb, tick_spacing)
-      VALUES (1, 1, 'tick', 'contract', 1, decode(repeat('00', 19) || '01', 'hex'), 1, 1, 2, 'fixed', 500000, 60);
+      VALUES (1, 1, 'tick', 'contract', 1, decode(repeat('00', 19) || '01', 'hex'), 1, 1, 2, 'fixed', 500000, 60),
+             (1, 1, 'tick', 'contract', 1, decode(repeat('00', 19) || '02', 'hex'), 2, 1, 3, 'fixed', 500000, 60);
     INSERT INTO market.pool_cards (pool_id, chain_no, protocol_id, variant_id, base_token_id, quote_token_id, fee_ppb,
         spacing, has_hook, liquidity, as_of)
-      VALUES (1, 1, 1, 1, 1, 2, 500000, 60, false, 'active', now());
+      VALUES (1, 1, 1, 1, 1, 2, 500000, 60, false, 'active', now()),
+             (2, 1, 1, 1, 1, 3, 500000, 60, false, 'active', now());
     INSERT INTO market.candles_htf (pool_id, resolution, bucket, basis, coverage, open, high, low, close, volume0,
         volume1, volume_usd, token0_open_usd, token0_high_usd, token0_low_usd, token0_close_usd, token1_open_usd,
         token1_high_usd, token1_low_usd, token1_close_usd, usd_coverage, trades)
@@ -96,8 +100,14 @@ describe('listPoolCandles', () => {
     expect(page.items[0]).toMatchObject({ kind: 'traded', open: '7.000000000000000000' });
   });
 
-  it('answers 404 for an unknown pool', async () => {
+  it('answers 503, not 404, for a stored pool whose token has no symbol yet', async () => {
     const res = await app.inject(`${URL.replace('0001', '0002')}?interval=1h`);
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toMatchObject({ status: 503 });
+  });
+
+  it('answers 404 for an unknown pool', async () => {
+    const res = await app.inject(`${URL.replace('0001', '0003')}?interval=1h`);
     expect(res.statusCode).toBe(404);
   });
 });

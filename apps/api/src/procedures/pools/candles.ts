@@ -58,7 +58,13 @@ export const listPoolCandles = handler(
       db.query<{ earliest: string | null }>(EARLIEST, [pool.poolId, source]),
     ]);
     const side = orientation.rows[0];
-    if (!side?.base || !side.quote) throw new AppError(404, 'not_found', 'No such pool');
+    // The pool exists but its card or a token symbol is not stored yet: a later read may answer.
+    if (!side?.base || !side.quote)
+      throw new AppError(
+        503,
+        'unavailable',
+        'Candles are not available yet: the pool has no card or a token has no symbol',
+      );
     const first = earliest.rows[0]?.earliest;
     return candlePage({
       interval: query.interval,

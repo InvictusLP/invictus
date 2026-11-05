@@ -113,26 +113,28 @@ const bucketOf = (row: StoredCandle): Bucket => ({
 
 /**
  * The buckets of the page. A derived interval folds the buckets of its base: it is complete only when every base
- * bucket is, and each base bucket that has no row lies inside covered time (the writer saw no trade there).
+ * bucket is, and each base bucket that has no row lies inside covered time (the writer saw no trade there). Each
+ * derived bucket looks its `length / step` base buckets up by time, so the cost is O(rows + buckets × length / step).
  */
-function buckets({ interval, rows, ranges }: PageInput): Map<number, Bucket> {
+export function storedBuckets(
+  interval: CandleInterval,
+  rows: readonly StoredCandle[],
+  ranges: readonly Range[],
+): Map<number, Bucket> {
   const stored = new Map(rows.map((row) => [row.bucket, bucketOf(row)]));
   if (!(interval in DERIVED_FROM)) return stored;
-  const base = storedInterval(interval);
-  const step = CANDLE_INTERVAL_SECONDS[base];
-  const length = CANDLE_INTERVAL_SECONDS[interval];
+  const step = CANDLE_INTERVAL_SECONDS[storedInterval(interval)];
+  const count = CANDLE_INTERVAL_SECONDS[interval] / step;
   const timed: TimedCandle[] = [...stored.values()].map(({ time, candle }) => ({ time, candle }));
   const out = new Map<number, Bucket>();
   for (const { time, candle } of deriveCandles(interval as DerivedInterval, timed)) {
-    const parts = [...stored.values()].filter((part) => part.time >= time && part.time < time + length);
-    const covered = Array.from({ length: length / step }, (_, i) => time + i * step).every(
-      (at) => stored.has(at) || covers(ranges, at),
-    );
+    const slots = Array.from({ length: count }, (_, i) => time + i * step);
+    const parts = slots.flatMap((at) => stored.get(at) ?? []);
     out.set(time, {
       time,
       candle,
       basis: parts.every((part) => part.basis === 'swap') ? 'swap' : 'provider',
-      complete: covered && parts.every((part) => part.complete),
+      complete: parts.every((part) => part.complete) && slots.every((at) => stored.has(at) || covers(ranges, at)),
       volumeUsd: parts.every((part) => part.volumeUsd !== null)
         ? parts.reduce<Ratio>((sum, part) => addRatios(sum, part.volumeUsd as Ratio), createRatio(0n, 1n))
         : null,
@@ -167,7 +169,7 @@ const MISSING_DATA = { kind: 'missing', coverage: 'missing', reason: 'no-data' }
 export function candlePage(input: PageInput): CandlePage {
   const { interval, unit, from, to, ranges, earliest, baseIsToken0, subject, now, places } = input;
   const length = CANDLE_INTERVAL_SECONDS[interval];
-  const held = buckets(input);
+  const held = storedBuckets(input.interval, input.rows, input.ranges);
   const text = (value: Ratio) => formatRatio(value, places, 'toward-zero');
   const start = earliest === null ? to : Math.max(from, earliest - (earliest % length));
 
