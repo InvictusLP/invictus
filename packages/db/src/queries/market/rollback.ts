@@ -92,3 +92,23 @@ export const takeLiquidityBack = async (
     ) d
     WHERE s.pool_id = d.pool_id`.execute(db);
 };
+
+/**
+ * For pools rewound to the state of their latest remaining swap: adds the liquidity changes that came after that swap
+ * and are still kept, since the swap's liquidity does not include them. Only changes in range of the swap's tick count,
+ * as when the handlers moved the liquidity. Run after the changes above the fork point are deleted.
+ */
+export const addLiquidityAfterSwap = async (db: Kysely<DB>, poolIds: readonly string[]): Promise<void> => {
+  if (poolIds.length === 0) return;
+  await sql`
+    UPDATE market.pool_state s SET liquidity = s.liquidity + d.delta
+    FROM (
+      SELECT p.pool_id, sum(c.liquidity_delta) AS delta
+      FROM market.pool_state p
+      JOIN market.pool_depth_changes c ON c.pool_id = p.pool_id
+      WHERE p.pool_id = ANY(${poolIds}::bigint[]) AND p.tick >= c.tick_lower AND p.tick < c.tick_upper
+        AND c.block_number::numeric * 4294967296 + c.event_index > p.revision
+      GROUP BY p.pool_id
+    ) d
+    WHERE s.pool_id = d.pool_id`.execute(db);
+};

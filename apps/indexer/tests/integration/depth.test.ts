@@ -200,6 +200,33 @@ describe('pool depth', () => {
     expect(state.rows).toEqual([{ liquidity: '1000000', block_number: '14', revision: String(14n * 2n ** 32n) }]);
   }, 120_000);
 
+  it('keeps the liquidity that canonical mints added after the last remaining swap', async () => {
+    const database = await open();
+    const swap = (block: number, n: number) => outputOf([swapAt(A, block * 2, n, 2n ** 96n, 10n)]);
+    const put = (expect: bigint, block: number, output: ReturnType<typeof outputOf>) =>
+      flush({
+        db: database.indexer,
+        chainNo: CHAIN_NO,
+        expect,
+        tip: tipAt(block),
+        output,
+        directory,
+        forkBound: FORK_BOUND,
+      });
+    await put(0n, 10, swap(10, 1));
+    await write(database, 1n, 12, [liquidityAt(A, 12, 2, -60, 60, 500n), liquidityAt(A, 12, 3, 600, 900, 70n)]);
+    // The handler added the in-range mint to the state after the swap's liquidity.
+    await sql`UPDATE market.pool_state SET liquidity = liquidity + 500 WHERE pool_id = 1`.execute(database.owner);
+    await put(2n, 16, swap(16, 4));
+
+    await rollback({ db: database.indexer, chainNo: CHAIN_NO, expect: 3n, to: tipAt(14), directory });
+
+    const state = await sql<{ liquidity: string }>`SELECT liquidity FROM market.pool_state WHERE pool_id = 1`.execute(
+      database.owner,
+    );
+    expect(state.rows).toEqual([{ liquidity: '1000500' }]);
+  }, 120_000);
+
   it('never stores a distribution larger than the column allows, for the widest numbers', async () => {
     const database = await open();
     const points: { tick: number; net: string }[] = [];

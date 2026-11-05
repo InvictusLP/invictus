@@ -1,6 +1,7 @@
 import type { CandleInterval } from '@invictus/contracts';
 import { bucketStart } from '@invictus/data';
 import {
+  addLiquidityAfterSwap,
   type CandleKey,
   type DB,
   deleteCandles,
@@ -87,6 +88,7 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
     });
     await rewindPoolStates(trx, rewinds);
     const removed = await deleteDepthChangesAbove(trx, chainNo, to.block);
+    await addLiquidityAfterSwap(trx, [...latest.keys()]);
     await rewindPoolDepths(trx, await undoDepth(trx, removed, to.block));
     // A pool whose only orphaned events moved liquidity has no swap to take its state from: its active liquidity
     // gives back what the orphaned changes added, and its revision returns to the fork point so the next event writes.
