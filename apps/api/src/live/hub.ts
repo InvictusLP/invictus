@@ -1,0 +1,254 @@
+import type { CandleInterval } from '@invictus/contracts';
+import { type InvictusEnv, poolTopicPayload, topicChannel } from '@invictus/contracts/internal';
+import type { LivePort } from '@invictus/data';
+import type { FastifyBaseLogger } from 'fastify';
+import type { Redis } from 'ioredis';
+import type { ApiSettings } from '../settings.ts';
+import type { Patch } from './patch.ts';
+import { heightOf, readSnapshot } from './snapshot.ts';
+import { createStream, type Dirty, ingest, join, resnapshot, type Stream, tick, type Watcher } from './tick.ts';
+
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
+/** Why a topic could not start. */
+export type HubError = 'not_found' | 'unavailable';
+
+/** A watcher's hold on a topic. */
+export type Subscription = {
+  /** Reads the topic's warm state again and gives every watcher of it a snapshot. */
+  readonly resync: () => Promise<void>;
+  readonly release: () => void;
+};
+
+type Held = { readonly stream: Stream; event: bigint; read: bigint };
+type Topic = {
+  readonly name: string;
+  channel: string;
+  poolId: string;
+  /** The topic could not start; nobody holds it. */
+  failed: boolean;
+  watchers: number;
+  /** Bumped each time the watchers fall to zero, so a release in the queue knows whether it is still due. */
+  idle: number;
+  ready: Promise<void>;
+  readonly held: Map<CandleInterval, Promise<Held>>;
+  readonly live: Map<CandleInterval, Held>;
+};
+
+export type HubOptions = {
+  readonly redis: Redis;
+  readonly env: InvictusEnv;
+  readonly settings: () => ApiSettings['api.live'];
+  readonly now: () => number;
+  /** The pool id a topic names, or undefined when no stored pool does. */
+  readonly resolve: (topic: string) => Promise<string | undefined>;
+  readonly log: FastifyBaseLogger;
+};
+
+/**
+ * Holds, per topic a socket of this process watches, one Redis subscription and the latest state, and fans deltas out
+ * on one timer. A subscription is released `releaseAfterMs` after its last watcher; a lost connection to Redis, which
+ * may have lost deltas, gives every watcher a snapshot.
+ */
+export function createHub(options: HubOptions) {
+  const { redis, env, settings, now, resolve, log } = options;
+  const port: LivePort = {
+    run: (script, keys, args) => redis.eval(script, keys.length, ...keys, ...args),
+    command: (words) => redis.call(words[0] as string, ...words.slice(1)),
+  };
+  const topics = new Map<string, Topic>();
+  const byChannel = new Map<string, Topic>();
+  const dirty: Dirty = new Set();
+  /** Topics in the order their last watcher left, each due `releaseAfterMs` later: one delay, so no heap. */
+  const releases: { topic: Topic; idle: number; due: number }[] = [];
+  let count = 0;
+  let connected = false;
+
+  const seconds = () => Math.floor(now() / 1000);
+
+  function patchOf(held: Held, payload: ReturnType<typeof poolTopicPayload.parse>): Patch | undefined {
+    if (payload.writer === 'read') {
+      const readRev = BigInt(payload.readRev);
+      if (readRev < held.read) return undefined;
+      held.read = readRev;
+      return undefined;
+    }
+    const rev = BigInt(payload.rev);
+    if (rev <= held.event) return undefined;
+    held.event = rev;
+    return 'liquidity' in payload.fields ? { asOf: seconds(), liquidityRevision: heightOf(rev) } : undefined;
+  }
+
+  async function reload(topic: Topic, interval: CandleInterval, held: Held): Promise<boolean> {
+    const snapshot = await readSnapshot(port, env, topic.poolId, interval, seconds());
+    if (!snapshot) return false;
+    held.event = snapshot.event;
+    held.read = snapshot.read;
+    resnapshot(held.stream, snapshot.state, snapshot.asOf);
+    return true;
+  }
+
+  async function resyncAll() {
+    for (const topic of topics.values())
+      for (const [interval, held] of topic.live)
+        await reload(topic, interval, held).catch((error: unknown) => log.error({ err: error }, 'live resync failed'));
+  }
+
+  let live: { readonly subscriber: Redis; readonly timer: NodeJS.Timeout } | undefined;
+  /** The subscriber connection and the tick timer start with the first topic, so an idle process holds neither. */
+  function started() {
+    if (live) return live;
+    const subscriber = redis.duplicate();
+    subscriber.on('error', (error) => log.error({ err: error }, 'live subscriber error'));
+    subscriber.on('message', (channel: string, text: string) => {
+      const topic = byChannel.get(channel);
+      if (!topic) return;
+      const payload = poolTopicPayload.safeParse(parseJson(text));
+      if (!payload.success) return log.warn({ channel }, 'live delta refused');
+      for (const held of topic.live.values()) {
+        const patch = patchOf(held, payload.data);
+        if (patch) ingest(held.stream, dirty, patch);
+      }
+    });
+
+    subscriber.on('ready', () => {
+      if (!connected) {
+        connected = true;
+        return;
+      }
+      // Deltas published while the connection was down are lost: subscribe again, then read every topic's state.
+      const channels = [...byChannel.keys()];
+      const again = channels.length > 0 ? subscriber.subscribe(...channels) : Promise.resolve();
+      again.then(resyncAll).catch((error: unknown) => log.error({ err: error }, 'live resubscribe failed'));
+    });
+
+    const timer = setInterval(() => {
+      count += 1;
+      tick(dirty, count, settings().hiddenEveryTicks);
+      expire();
+    }, settings().tickMs);
+    timer.unref();
+    live = { subscriber, timer };
+    return live;
+  }
+
+  function open(name: string): Topic {
+    const topic: Topic = {
+      name,
+      channel: '',
+      poolId: '',
+      failed: false,
+      watchers: 0,
+      idle: 0,
+      held: new Map(),
+      live: new Map(),
+      ready: Promise.resolve(),
+    };
+    const ready = (async () => {
+      const poolId = await resolve(name);
+      if (poolId === undefined) throw new Error('not_found');
+      topic.poolId = poolId;
+      topic.channel = topicChannel(env, `pool/${poolId}`);
+      byChannel.set(topic.channel, topic);
+      await started().subscriber.subscribe(topic.channel);
+    })();
+    ready.catch(() => {
+      topic.failed = true;
+      topics.delete(name);
+      byChannel.delete(topic.channel);
+    });
+    topic.ready = ready;
+    topics.set(name, topic);
+    return topic;
+  }
+
+  function heldFor(topic: Topic, interval: CandleInterval): Promise<Held> {
+    let held = topic.held.get(interval);
+    if (!held) {
+      held = (async () => {
+        const snapshot = await readSnapshot(port, env, topic.poolId, interval, seconds());
+        if (!snapshot) throw new Error('unavailable');
+        const made: Held = {
+          stream: createStream(topic.name, snapshot.state, snapshot.asOf),
+          event: snapshot.event,
+          read: snapshot.read,
+        };
+        topic.live.set(interval, made);
+        return made;
+      })();
+      topic.held.set(interval, held);
+      held.catch(() => topic.held.delete(interval));
+    }
+    return held;
+  }
+
+  function drop(topic: Topic) {
+    topics.delete(topic.name);
+    byChannel.delete(topic.channel);
+    for (const held of topic.live.values()) dirty.delete(held.stream);
+  }
+
+  function leave(topic: Topic) {
+    topic.watchers -= 1;
+    if (topic.watchers > 0 || topic.failed) return;
+    topic.idle += 1;
+    releases.push({ topic, idle: topic.idle, due: now() + settings().releaseAfterMs });
+  }
+
+  /** Starts `watcher` on `topic` at `interval`: its snapshot, then its deltas. */
+  async function subscribe(name: string, interval: CandleInterval, watcher: Watcher): Promise<Subscription | HubError> {
+    const topic = topics.get(name) ?? open(name);
+    topic.watchers += 1;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      for (const held of topic.live.values()) {
+        held.stream.watchers.delete(watcher);
+        held.stream.joining.delete(watcher);
+      }
+      leave(topic);
+    };
+    try {
+      await topic.ready;
+      const held = await heldFor(topic, interval);
+      if (released) return 'unavailable';
+      join(held.stream, dirty, watcher);
+      return { release, resync: () => reload(topic, interval, held).then(() => undefined) };
+    } catch (error) {
+      release();
+      return error instanceof Error && error.message === 'not_found' ? 'not_found' : 'unavailable';
+    }
+  }
+
+  function expire() {
+    const at = now();
+    while (releases[0] && releases[0].due <= at) {
+      const { topic, idle } = releases.shift() as (typeof releases)[number];
+      if (topic.watchers > 0 || topic.idle !== idle) continue;
+      drop(topic);
+      started()
+        .subscriber.unsubscribe(topic.channel)
+        .catch((error: unknown) => log.error({ err: error }, 'unsubscribe failed'));
+    }
+  }
+
+  return {
+    subscribe,
+    /** The number of Redis subscriptions held, for tests and metrics. */
+    subscriptions: () => byChannel.size,
+    close: async () => {
+      if (!live) return;
+      clearInterval(live.timer);
+      await live.subscriber.quit().catch(() => live?.subscriber.disconnect());
+    },
+  };
+}
+
+export type Hub = ReturnType<typeof createHub>;
