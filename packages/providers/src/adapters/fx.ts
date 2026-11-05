@@ -13,18 +13,21 @@ export type FxAnswer = {
 
 const MAX_RATES = 1_000;
 const MAX_CODE = 40;
+/** The year 2100: a timestamp past it is no publication day. */
+const MAX_UNIX_S = 4_102_444_800;
 const day = z.iso.date();
-const table = z.record(z.string().max(MAX_CODE), z.number()).refine((rates) => Object.keys(rates).length <= MAX_RATES);
+/** Rates arrive as the text the source wrote (see `callJson`), so a float never stands for a rate. */
+const table = z
+  .record(z.string().max(MAX_CODE), z.string().max(MAX_CODE))
+  .refine((rates) => Object.keys(rates).length <= MAX_RATES);
 
-/** A rate as the digits the source wrote; a rate that is not positive, finite and plain decimal is not a rate. */
-const rateText = (value: number): string | undefined => {
-  const text = String(value);
-  return value > 0 && /^\d{1,15}(\.\d{1,15})?$/.test(text) ? text : undefined;
-};
+/** A rate as the digits the source wrote; text that is not a positive plain decimal (an exponent, zero) is no rate. */
+const rateText = (text: string): string | undefined =>
+  /^\d{1,15}(\.\d{1,18})?$/.test(text) && /[1-9]/.test(text) ? text : undefined;
 
 /** The asked currencies found in a table keyed by `key(currency)`, or why there are none. */
 const pick = (
-  rates: Record<string, number>,
+  rates: Record<string, string>,
   currencies: readonly string[],
   key: (currency: string) => string,
   publishedOn: string,
@@ -45,13 +48,21 @@ const pick = (
 
 const exchangerateApi = z.object({
   result: z.literal('success'),
-  time_last_update_unix: z.int().positive(),
+  base_code: z.literal('USD'),
+  // Numbers arrive as text (see `table`): a count of seconds is read from its digits.
+  time_last_update_unix: z
+    .string()
+    .regex(/^\d{1,10}$/)
+    .transform(Number)
+    .pipe(z.int().positive().max(MAX_UNIX_S)),
   rates: table,
 });
 
 /** ExchangeRate-API's open endpoint: all rates against the US dollar, published once a day. */
 export const exchangerateApiRates = async (deps: Deps, currencies: readonly string[]): Promise<Answered<FxAnswer>> => {
-  const fetched = await callJson(deps, 'https://open.er-api.com/v6/latest/USD', exchangerateApi);
+  const fetched = await callJson(deps, 'https://open.er-api.com/v6/latest/USD', exchangerateApi, {
+    numbersAsText: true,
+  });
   if ('unavailable' in fetched) return { reading: { unavailable: fetched.unavailable }, cost: 1 };
   const published = new Date(fetched.body.time_last_update_unix * 1000).toISOString().slice(0, 10);
   return pick(fetched.body.rates, currencies, (c) => c, published, deps, 'exchangerate-api');
@@ -66,6 +77,7 @@ export const frankfurterRates = async (deps: Deps, currencies: readonly string[]
     deps,
     `https://api.frankfurter.dev/v1/latest?base=USD&symbols=${symbols}`,
     frankfurter,
+    { numbersAsText: true },
   );
   if ('unavailable' in fetched) return { reading: { unavailable: fetched.unavailable }, cost: 1 };
   return pick(fetched.body.rates, currencies, (c) => c, fetched.body.date, deps, 'frankfurter');
@@ -82,7 +94,7 @@ export const exchangeApiRates = async (deps: Deps, currencies: readonly string[]
   let cost = 0;
   let reason = 'no mirror asked';
   for (const url of EXCHANGE_API_MIRRORS) {
-    const fetched = await callJson(deps, url, exchangeApi);
+    const fetched = await callJson(deps, url, exchangeApi, { numbersAsText: true });
     cost += 1;
     if ('unavailable' in fetched) {
       reason = fetched.unavailable;
