@@ -68,7 +68,7 @@ const WRITERS: Record<string, Role[]> = {
   'market.candles_ltf': ['indexer'],
   'market.candles_htf': ['indexer', 'worker'], // the worker only outside the indexer's coverage
   'market.candle_coverage': ['indexer', 'worker'],
-  'market.pool_days': ['worker'],
+  'market.pool_days': ['indexer', 'worker'], // the indexer only deletes a rolled-back pool's days
   'market.position_days': ['worker'],
   'system.indexer_lease': ['indexer', 'worker'], // each takes the leases of its own kinds
 };
@@ -192,6 +192,12 @@ describe('writers', () => {
         // A role that only updates (the console on dex.hooks) cannot insert.
         if (table === 'dex.hooks' && role === 'console') {
           expect(await as(role, `INSERT INTO ${table} DEFAULT VALUES`)).toBe('42501');
+          continue;
+        }
+        // The indexer only deletes a rolled-back pool's days.
+        if (table === 'market.pool_days' && role === 'indexer') {
+          expect(await as(role, `INSERT INTO ${table} DEFAULT VALUES`)).toBe('42501');
+          expect(await as(role, `DELETE FROM ${table} WHERE false`)).toBeNull();
           continue;
         }
         const code = await as(role, `INSERT INTO ${table} DEFAULT VALUES`);
