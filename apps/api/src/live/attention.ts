@@ -49,10 +49,10 @@ export function createAttention({ port, env, now, settings }: AttentionOptions) 
     const at = now();
     const { holdMs, markBatch } = settings();
     const held = await holds(port, env, 'hot', chain, pool, at);
+    // The marks go first: if they fail, no hold is written and the next heartbeat promotes again.
+    if (!held) await markDue(port, env, chain, dueNow(pool, at), markBatch);
     await heartbeat(port, env, 'hot', chain, pool, at + holdMs);
-    if (held) return 'held';
-    await markDue(port, env, chain, dueNow(pool, at), markBatch);
-    return 'promoted';
+    return held ? 'held' : 'promoted';
   }
 
   /**
@@ -80,7 +80,8 @@ export function createAttention({ port, env, now, settings }: AttentionOptions) 
         [String(BUDGET_WINDOW_MS), String(marksPerMinute), String(claimed.length)],
       ),
     );
-    for (const refused of claimed.splice(granted)) await port.command(['DEL', searchMarkKey(env, refused.pool)]);
+    const refused = claimed.splice(granted).map(({ pool }) => searchMarkKey(env, pool));
+    for (let i = 0; i < refused.length; i += markBatch) await port.command(['DEL', ...refused.slice(i, i + markBatch)]);
     const byChain = new Map<string, ShownPool[]>();
     for (const one of claimed) byChain.set(one.chain, [...(byChain.get(one.chain) ?? []), one]);
     for (const [chain, pools] of byChain)

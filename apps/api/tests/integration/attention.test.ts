@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { attentionKey, dueKey, FIELD_GROUPS, searchBudgetKey } from '@invictus/contracts/internal';
+import { attentionKey, dueKey, FIELD_GROUPS, searchBudgetKey, searchMarkKey } from '@invictus/contracts/internal';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createAttention, type ShownPool } from '../../src/live/attention.ts';
@@ -87,5 +87,22 @@ describe('markStale', () => {
     await redis.set(searchBudgetKey('local', user), '0');
     await attention.markStale(user, [shown(randomUUID(), 3_600_000, chain)]);
     expect(await redis.pttl(searchBudgetKey('local', user))).toBeGreaterThan(0);
+  });
+
+  it('releases the claims a spent budget refused, so the pools can be asked for again', async () => {
+    const chain = `test:${randomUUID()}`;
+    const pools = Array.from({ length: 3 }, () => randomUUID());
+    const attention = attentionOf({ marksPerMinute: 3, markBatch: 1 });
+    const user = randomUUID();
+    await redis.set(searchBudgetKey('local', user), '2', 'PX', 60_000);
+    expect(
+      await attention.markStale(
+        user,
+        pools.map((pool) => shown(pool, 3_600_000, chain)),
+      ),
+    ).toEqual([pools[0]]);
+    expect(
+      await redis.exists(searchMarkKey('local', pools[1] as string), searchMarkKey('local', pools[2] as string)),
+    ).toBe(0);
   });
 });
