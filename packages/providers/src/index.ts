@@ -1,6 +1,6 @@
 // The public API of the package and nothing more.
 
-export type { Answered, Deps, Reading } from './adapters/call.ts';
+export { type Answered, type Deps, isTransient, type Reading } from './adapters/call.ts';
 export { dexscreenerPrice, type PriceAnswer } from './adapters/dexscreener.ts';
 export { geckoterminalLockedLiquidity, geckoterminalTokenSecurity } from './adapters/geckoterminal.ts';
 export { goplusSecurity } from './adapters/goplus.ts';
@@ -12,3 +12,12 @@ export { codexCost } from './budget/usage.ts';
 export { CATALOGUE, FIELD_IDS, type FieldId, type FieldSpec, POLICIES, type Policy } from './catalogue.ts';
 export { type FetchOptions, type FetchResult, GuardedFetchError, guardedFetch } from './http/guarded-fetch.ts';
 export { isBlockedAddress } from './http/ip-ranges.ts';
+export {
+  asks,
+  type Findings,
+  findingsSchema,
+  type Risk,
+  readSecurity,
+  SECURITY_PROVIDERS,
+  type SecurityProvider,
+} from './security/read.ts';

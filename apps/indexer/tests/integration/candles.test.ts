@@ -74,6 +74,7 @@ describe('candles ingest', () => {
         await flush({
           db: database.indexer,
           chainNo: CHAIN_NO,
+          forkBound: 64,
           expect: expectRevision,
           tip: { block: BigInt(from + size), hash: Buffer.alloc(32, 1) },
           output: outputOf(swaps.slice(from, from + size)),

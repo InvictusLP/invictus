@@ -44,7 +44,15 @@ describe('replay and rollback', () => {
     return database;
   };
   const write = (database: TestDatabase, expect: bigint, swaps: readonly SwapEvent[]) =>
-    flush({ db: database.indexer, chainNo: CHAIN_NO, expect, tip: tipOf(swaps), output: outputOf(swaps), directory });
+    flush({
+      db: database.indexer,
+      chainNo: CHAIN_NO,
+      expect,
+      tip: tipOf(swaps),
+      output: outputOf(swaps),
+      directory,
+      forkBound: 64,
+    });
 
   /** Everything the batches derived from the swaps, in a stable order. */
   const stored = async (database: TestDatabase) => {

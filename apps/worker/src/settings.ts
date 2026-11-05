@@ -1,5 +1,6 @@
 import { loadSettings, type SettingsRow } from '@invictus/config';
 import type { DB } from '@invictus/db';
+import { CATALOGUE, SECURITY_PROVIDERS } from '@invictus/providers';
 import { type Kysely, sql } from 'kysely';
 import { z } from 'zod';
 
@@ -31,6 +32,26 @@ export const settingSchemas = {
     }),
   }),
   'worker.anti_entropy': z.strictObject({ warm_ms: ms, cooling_ms: ms, batch: z.int().min(1).max(1_000) }),
+  'worker.provider_refresh': z.strictObject({
+    tick_ms: ms,
+    /** Tokens one pass reads at most, and how many at once. */
+    batch: z.int().min(1).max(500),
+    concurrency: z.int().min(1).max(16),
+    /** The age past which a token's security is read again. */
+    max_age_s: seconds,
+    /** A token whose read failed is asked again after a doubling delay, `max_attempts` times in all. */
+    retry: z.strictObject({ base_ms: ms, cap_ms: ms }).refine((retry) => retry.base_ms <= retry.cap_ms),
+    max_attempts: z.int().min(1).max(20),
+  }),
+  /** Per metered provider, in the provider's own unit (calls here); past `stop_share` only security calls go on. */
+  'worker.provider_budget': z.record(
+    z.enum(SECURITY_PROVIDERS),
+    z.strictObject({
+      month_cap: z.int().min(0).max(1_000_000_000),
+      reserve: z.int().min(0).max(1_000_000_000),
+      stop_share: z.number().min(0).max(1),
+    }),
+  ),
   'worker.queue_retention': z.strictObject({
     completed_s: seconds,
     completed_max: z.int().min(0).max(1_000_000),
@@ -53,6 +74,19 @@ export const settingDefaults = {
     multicall: { gasPerMember: 500_000, maxReturnBytes: 4_096, maxMembers: 200 },
   },
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
+  'worker.provider_refresh': {
+    tick_ms: 60_000,
+    batch: 20,
+    concurrency: 4,
+    max_age_s: CATALOGUE.honeypot.defaultMaxAgeS,
+    retry: { base_ms: 60_000, cap_ms: 3_600_000 },
+    max_attempts: 5,
+  },
+  'worker.provider_budget': {
+    goplus: { month_cap: 900_000, reserve: 0, stop_share: 0.9 },
+    honeypot: { month_cap: 900_000, reserve: 0, stop_share: 0.9 },
+    geckoterminal: { month_cap: 900_000, reserve: 0, stop_share: 0.9 },
+  },
   'worker.queue_retention': { completed_s: 86_400, completed_max: 10_000, failed_s: 604_800 },
 } as const satisfies { [K in keyof typeof settingSchemas]: z.infer<(typeof settingSchemas)[K]> };
 

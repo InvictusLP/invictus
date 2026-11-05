@@ -1,6 +1,6 @@
 # Grouped, and never a release younger than pnpm's seven-day minimum: npm weekly, actions and images monthly. Minor and
 # patch updates come as one pull request; each major update comes alone, since it can change behaviour. A pull request
-# is not rebased on every change to main, since each rebase is a CI run; comment `@dependabot rebase` when it conflicts.
+# is not rebased on every change to main; comment `@dependabot rebase` when it conflicts.
 version: 2
 updates:
   - package-ecosystem: npm

@@ -79,7 +79,7 @@ const marketSettingsSchema = z
     /** How many days `getPoolAnalytics` lists. */
     analyticsDays: z.int().min(1).max(90),
     /** Decimal places a candle price is written with, toward zero. */
-    candlePlaces: z.int().min(0).max(30),
+    candlePlaces: z.int().min(0).max(30).default(18),
     /** The most swaps one page of second candles reads; a page over it drops its oldest seconds. */
     secondsMaxSwaps: z.int().min(1000).max(1_000_000),
     /** How many days of swaps are kept, so how far back second candles reach. */

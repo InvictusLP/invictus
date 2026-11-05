@@ -1,5 +1,6 @@
+import { base58 } from '@invictus/core';
 import { describe, expect, it } from 'vitest';
-import { addressText, base58, fromBase58 } from './address.ts';
+import { addressText, fromBase58 } from './address.ts';
 
 describe('addressText', () => {
   it('writes an EVM reference as 0x hex', () => {

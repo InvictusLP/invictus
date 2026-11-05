@@ -1,5 +1,6 @@
 import { CANDLE_INTERVAL_SECONDS } from '@invictus/contracts';
-import { addRange, type Range } from '@invictus/data';
+import { addRange, type CandleSwap, type Range } from '@invictus/data';
+import { sqrtPriceToPrice } from '@invictus/protocols';
 import { type Ctx, handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import {
@@ -63,7 +64,7 @@ type Side = { base_is_token0: boolean; base: string | null; quote: string | null
 
 /** The swaps of a window as candle inputs, oldest first; position in the query's order stands for the revision. */
 function swapsOf(rows: readonly SwapRow[], decimals0: number, decimals1: number): CandleSwap[] {
-  return rows.toReversed().map((row, index) => ({
+  return [...rows].reverse().map((row, index) => ({
     revision: BigInt(index),
     time: Number(row.time),
     price: sqrtPriceToPrice(BigInt(row.sqrt_price), decimals0, decimals1),
@@ -84,8 +85,9 @@ export const listPoolCandles = handler(
     const now = Math.floor(clock.now() / 1000);
     const { candlePlaces, secondsMaxSwaps, swapDays } = settings()['api.market'];
     const length = CANDLE_INTERVAL_SECONDS[query.interval];
-    // The window ends with the bucket before `before`, or with the current one.
-    const to = query.before === undefined ? now - (now % length) + length : Math.ceil(query.before / length) * length;
+    // The window ends with the bucket before `before`, or with the current one; the future has no buckets.
+    const current = now - (now % length) + length;
+    const to = query.before === undefined ? current : Math.min(current, Math.ceil(query.before / length) * length);
     let from = Math.max(0, to - query.limit * length);
     const args = [pool.poolId, source, from, to];
     const db = services.pool;
@@ -99,7 +101,13 @@ export const listPoolCandles = handler(
       db.query<{ earliest: string | null }>(EARLIEST, [pool.poolId, source]),
     ]);
     const side = orientation.rows[0];
-    if (!side?.base || !side.quote) throw new AppError(404, 'not_found', 'No such pool');
+    // The pool exists but its card or a token symbol is not stored yet: a later read may answer.
+    if (!side?.base || !side.quote)
+      throw new AppError(
+        503,
+        'unavailable',
+        'Candles are not available yet: the pool has no card or a token has no symbol',
+      );
     const first = earliest.rows[0]?.earliest;
     let known = first == null ? null : Number(first);
     let buckets: Map<number, Bucket>;

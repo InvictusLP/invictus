@@ -3,20 +3,25 @@ import { createTransport, defaultTransportSettings, endpointsFromEnv, evmChains 
 import { EnvError } from '@invictus/config';
 import type { DB } from '@invictus/db';
 import { createLogger, systemClock } from '@invictus/observability';
+import { guardedFetch, SECURITY_PROVIDERS } from '@invictus/providers';
 import { Redis } from 'ioredis';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import pkg from '../package.json' with { type: 'json' };
+import { createBudget } from './budget/guard.ts';
 import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
+import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
 import { createOutbox } from './outbox/dispatcher.ts';
 import { createQueues, type Handlers } from './queues.ts';
 import { loadWorkerSettings, readSettingRows } from './settings.ts';
 
 const SETTINGS_REFRESH_MS = 30_000;
+/** Spend counters outlive the month they count in, so a late read still sees them. */
+const BUDGET_KEY_TTL_S = 40 * 86_400;
 
 async function main(): Promise<void> {
   const env = loadEnv();
@@ -56,11 +61,46 @@ async function main(): Promise<void> {
   // The loops that keep live figures need the cache Redis; a process without those roles neither requires nor opens it.
   const scheduled: (() => Promise<void>)[] = [];
   let cache: Redis | undefined;
-  if (env.WORKER_ROLES.includes('refresh') || env.WORKER_ROLES.includes('anti-entropy')) {
+  const needsCache = ['refresh', 'anti-entropy', 'provider-refresh'] as const;
+  if (needsCache.some((role) => env.WORKER_ROLES.includes(role))) {
     if (!env.CACHE_REDIS_URL)
-      throw new EnvError(['CACHE_REDIS_URL'], 'CACHE_REDIS_URL is required by the refresh and anti-entropy roles');
+      throw new EnvError(
+        ['CACHE_REDIS_URL'],
+        'CACHE_REDIS_URL is required by the refresh, anti-entropy and provider-refresh roles',
+      );
     const connection = new Redis(env.CACHE_REDIS_URL);
     cache = connection;
+    if (env.WORKER_ROLES.includes('provider-refresh')) {
+      const budget = createBudget({
+        env: env.INVICTUS_ENV,
+        now: systemClock.now,
+        limits: (provider) => settings.current()['worker.provider_budget'][provider],
+        counters: {
+          add: async (key, amount) => {
+            await connection.incrbyfloat(key, amount);
+            await connection.expire(key, BUDGET_KEY_TTL_S);
+          },
+          read: async (keys) => (await connection.mget([...keys])).map((value) => Number(value ?? 0)),
+        },
+      });
+      const providerRefresh = createProviderRefresh({
+        db,
+        queues,
+        budget,
+        fetchDeps: { fetch: guardedFetch, now: () => Math.floor(systemClock.now() / 1000) },
+        providers: SECURITY_PROVIDERS,
+        settings: () => settings.current()['worker.provider_refresh'],
+        lease: () => settings.current()['worker.lease'],
+        holder: randomUUID(),
+        now: systemClock.now,
+        onReport: (provider, report) => {
+          if (report.stopped) log.warn({ provider, ...report }, 'provider refresh stopped early');
+        },
+        onError,
+      });
+      handlers['provider-refresh'] = providerRefresh.handler;
+      scheduled.push(providerRefresh.schedule);
+    }
     const endpointUrls = Object.fromEntries(
       Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
     );

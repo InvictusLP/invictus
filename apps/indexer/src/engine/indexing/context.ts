@@ -1,9 +1,12 @@
 import type { ChainId } from '@invictus/core';
-import type { Context, PoolDraft, PoolInfo, SwapFields } from '../define.ts';
+import type { Context, LiquidityFields, PoolDraft, PoolInfo, SwapFields } from '../define.ts';
 import type { IndexedEvent } from './decode.ts';
 
 /** A swap with where and when it happened. */
 export type SwapEvent = Readonly<SwapFields & { pool: string; event: IndexedEvent }>;
+
+/** A liquidity change with where it happened. */
+export type LiquidityEvent = Readonly<LiquidityFields & { pool: string; event: IndexedEvent }>;
 
 /** A pool a creation event announced, with the event that did. */
 export type RegisteredPool = Readonly<{ pool: string; info: PoolInfo; event: IndexedEvent }>;
@@ -13,6 +16,7 @@ type TouchedPool = Readonly<{ draft: PoolDraft; revision: bigint; block: number;
 
 export type BatchOutput = Readonly<{
   swaps: readonly SwapEvent[];
+  liquidity: readonly LiquidityEvent[];
   registered: readonly RegisteredPool[];
   /** Every pool the batch touched: its draft after the batch and the last event that touched it. */
   touched: ReadonlyMap<string, TouchedPool>;
@@ -35,6 +39,7 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
   const drafts = new Map(loaded);
   const touched = new Map<string, TouchedPool>();
   const swaps: SwapEvent[] = [];
+  const liquidity: LiquidityEvent[] = [];
   const registered: RegisteredPool[] = [];
   const added = new Set<string>();
   let current: { event: IndexedEvent; pool: string } | undefined;
@@ -75,6 +80,11 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
         const { event, pool } = entered();
         swaps.push({ ...fields, pool, event });
       },
+      liquidity(fields) {
+        if (fields.liquidityDelta === 0n) return;
+        const { event, pool } = entered();
+        liquidity.push({ ...fields, pool, event });
+      },
     },
   };
 
@@ -83,6 +93,6 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
     enter: (event, pool) => {
       current = { event, pool };
     },
-    output: () => ({ swaps, registered, touched }),
+    output: () => ({ swaps, liquidity, registered, touched }),
   };
 }

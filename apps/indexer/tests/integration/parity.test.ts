@@ -50,7 +50,7 @@ describe('Postgres and Redis parity', () => {
       swapAt(POOLS[0] as string, 1_800_000_050, 2, 2n * Q96, 20n),
     ]);
     const tip = { block: 100n, hash: Buffer.alloc(32, 1) };
-    await flush({ db: database.indexer, chainNo: CHAIN_NO, expect: 0n, tip, output, directory });
+    await flush({ db: database.indexer, chainNo: CHAIN_NO, expect: 0n, tip, output, directory, forkBound: 64 });
     const stored = await publishWarm(port(), 'local', directory, output.touched, 8);
     const poolId = (directory.get(POOLS[0] as string) as { poolId: string }).poolId;
     expect(stored).toEqual([poolId]);

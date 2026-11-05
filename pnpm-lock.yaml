@@ -485,6 +485,9 @@ importers:
       '@invictus/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@invictus/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@invictus/data':
         specifier: workspace:*
         version: link:../../packages/data
@@ -497,6 +500,9 @@ importers:
       '@invictus/protocols':
         specifier: workspace:*
         version: link:../../packages/protocols
+      '@invictus/providers':
+        specifier: workspace:*
+        version: link:../../packages/providers
       bullmq:
         specifier: 6.5.0
         version: 6.5.0(ioredis@6.0.0(supports-color@8.1.1))(pg@8.23.1)
@@ -600,6 +606,9 @@ importers:
       '@invictus/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config
+      fast-check:
+        specifier: 4.10.2
+        version: 4.10.2
       vitest:
         specifier: 5.0.5
         version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@26.6.4)(vite@8.3.4(@types/node@26.6.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))

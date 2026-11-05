@@ -7,6 +7,7 @@ export const createMigrator = (db: Kysely<unknown>): Migrator =>
   new Migrator({ db, provider: { getMigrations: async () => migrations } });
 export { type ChainBatch, chainTx, type DepthBatch, type Folded } from './chain-tx.ts';
 export { upsertPrices } from './queries/asset/prices.ts';
+export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
 export { upsertCandles } from './queries/market/candles.ts';
 export {
   type DepthChangeRow,
@@ -23,12 +24,14 @@ export { upsertPoolStates } from './queries/market/pool-state.ts';
 export { type PoolTarget, readPoolTargets } from './queries/market/pool-targets.ts';
 export { deletePoolsAbove, type NewPool, registerPools } from './queries/market/pools.ts';
 export {
+  addLiquidityAfterSwap,
   type CandleKey,
   deleteCandles,
   deleteSwapsAbove,
   latestSwaps,
   type PoolRewind,
   rewindPoolStates,
+  takeLiquidityBack,
 } from './queries/market/rollback.ts';
 export { insertSwaps, type SwapRow } from './queries/market/swaps.ts';
 export {
