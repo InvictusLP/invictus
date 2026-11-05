@@ -15,7 +15,7 @@ type Params = Record<string, string | number | undefined>;
 // One more attempt, and only for a failure that may pass by itself. A limit is not asked again at once, and a refused
 // request or an answer of the wrong shape cannot succeed the second time. The failure is then shown.
 const retry = (failures: number, error: unknown) =>
-  failures < 1 && error instanceof ApiError && (error.kind === 'network' || error.kind === 'server');
+  failures < 1 && error instanceof ApiError && (error.kind === 'network' || error.kind === 'server') && error.retryable;
 
 const pageQuery = (params: Params, cursor: string | undefined) => ({
   queryKey: [...queryKeys.pools(params), cursor ?? null],
