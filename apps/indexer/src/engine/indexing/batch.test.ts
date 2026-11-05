@@ -1,5 +1,6 @@
 import type { RawLog } from '@invictus/chains';
 import { createChainId } from '@invictus/core';
+import { revisionOf } from '@invictus/data';
 import { encodeAbiParameters, encodeEventTopics, type Hex, parseAbi } from 'viem';
 import { describe, expect, it } from 'vitest';
 import {
@@ -19,7 +20,6 @@ import { createSnapshot } from '../sources/snapshot.ts';
 import { createSources, type Verdict } from '../sources/verify.ts';
 import { indexBatch, pairKey, seedSnapshot } from './batch.ts';
 import { createBatchContext } from './context.ts';
-import { RevisionOverflow, revisionOf } from './revision.ts';
 
 const chainId = createChainId('eip155:4663');
 const FACTORY = '0x00000000000000000000000000000000000000f1';
@@ -131,14 +131,6 @@ function setup(verdict: Verdict = 'foreign', selectedVariant = variant) {
   const run = (logs: RawLog[]) => indexBatch({ pairs, snapshot, sources, batch, logs, timeMsOf: (b) => b * 1000 });
   return { run, batch, asked, snapshot };
 }
-
-describe('revisionOf', () => {
-  it('orders by block, then position, and refuses a position that does not fit', () => {
-    expect(revisionOf(1, 0)).toBe(2n ** 32n);
-    expect(revisionOf(1, 5) < revisionOf(2, 0)).toBe(true);
-    expect(() => revisionOf(1, 2 ** 32)).toThrow(RevisionOverflow);
-  });
-});
 
 describe('indexBatch', () => {
   it('applies a creation before the swap of the same block, whatever order the logs arrive in (P7)', async () => {

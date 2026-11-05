@@ -71,9 +71,9 @@ beforeAll(async () => {
       SELECT 1, to_timestamp(${T0 + 400}), decode(repeat('cc', 32), 'hex'), decode(repeat('03', 32), 'hex'), i, 3, 0, i,
              1, -5, 7, ${2n ** 96n}, 1
       FROM generate_series(1, ${defaultSettings['api.market'].secondsMaxSwaps + 1}) i;
-    INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis)
-      VALUES (1, '1h', to_timestamp(${T0}), to_timestamp(${T0 + 8 * 3600}), 'swap'),
-             (1, '1m', to_timestamp(${T0}), to_timestamp(${T0 + 600}), 'swap');
+    INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis, source)
+      VALUES (1, '1h', to_timestamp(${T0}), to_timestamp(${T0 + 8 * 3600}), 'swap', 'indexer'),
+             (1, '1m', to_timestamp(${T0}), to_timestamp(${T0 + 600}), 'swap', 'indexer');
   `);
 });
 
