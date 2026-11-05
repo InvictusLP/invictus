@@ -51,6 +51,7 @@ export async function buildServer({
     loggerInstance: log,
     logController: new LogController({ disableRequestLogging: true }),
     trustProxy: trustProxy ?? false,
+    bodyLimit: settings()['api.runtime'].maxBodyBytes,
     genReqId: (request) => requestId(request.headers),
   });
   app.decorateRequest('input', null);
