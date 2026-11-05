@@ -49,7 +49,8 @@ export const cspOf = (hashes, env = {}) => {
     'style-src': ["'self'", "'unsafe-inline'"],
     'img-src': ["'self'", 'data:', 'blob:', ...(logos ? [logos] : [])],
     'font-src': ["'self'"],
-    'connect-src': ["'self'", ...(api ? [api] : []), ...PRIVY_CONNECT],
+    // The API's live stream is a WebSocket: `https:` in a source does not cover `wss:`, so the API is named in both.
+    'connect-src': ["'self'", ...(api ? [api, api.replace(/^https/, 'wss')] : []), ...PRIVY_CONNECT],
     'frame-src': [...PRIVY_FRAMES, TURNSTILE],
     'worker-src': ["'self'", 'blob:'],
     'manifest-src': ["'self'"],
