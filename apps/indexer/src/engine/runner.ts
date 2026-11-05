@@ -5,6 +5,7 @@ import { type LivePort, rollbackSwaps, type SwapStreamBounds } from '@invictus/d
 import { type DB, moveCheckpoint, startCheckpoint } from '@invictus/db';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
+import { identityOf, type StoredEvent } from './audit/compare.ts';
 import { type AuditRange, createAuditQueue } from './audit/queue.ts';
 import { auditRange, type RangeAudit } from './audit/range.ts';
 import type { AuditSettings } from './audit/settings.ts';
@@ -30,6 +31,7 @@ import { decimalsOf, flush, type PoolDirectory } from './store/flush.ts';
 import { loadDrafts } from './store/load.ts';
 import { owedPools, refoldCandles } from './store/refold.ts';
 import { loadDeployments, registerCreated } from './store/register.ts';
+import { removeSwaps } from './store/remove.ts';
 import { rollback } from './store/rollback.ts';
 
 const DATASET = 'swaps';
@@ -52,7 +54,15 @@ export type RunnerEvent =
       flushMs: number;
     }>
   | Readonly<{ type: 'reorg'; depth: number; to: number; pools: number }>
-  | Readonly<{ type: 'audit'; from: number; to: number; repaired: number; removed: number; unsettled: number }>
+  | Readonly<{
+      type: 'audit';
+      from: number;
+      to: number;
+      repaired: number;
+      removed: number;
+      held: number;
+      unsettled: number;
+    }>
   | Readonly<{ type: 'refold'; pools: number; swaps: number }>
   | Readonly<{ type: 'audit-moved'; range: AuditRange; moved: number }>
   | Readonly<{ type: 'audit-failed'; from: number; to: number; retryInMs: number }>
@@ -291,6 +301,8 @@ export function createRunner(deps: RunnerDeps): Runner {
         if (range.from > to) return;
         const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
         const refs = new Set([...directory.keys()].map((pool) => pool.split(':').pop()?.slice(2) ?? ''));
+        /** The height of each stored event the audit read, to tell which removals are past the reorg window. */
+        const heights = new Map<string, number>();
         let found: Awaited<ReturnType<typeof auditRange>>;
         try {
           found = await auditRange({
@@ -304,18 +316,18 @@ export function createRunner(deps: RunnerDeps): Runner {
               (
                 await db
                   .selectFrom('market.swaps')
-                  .select(['block_hash', 'event_index', 'tx_hash', 'pool_id'])
+                  .select(['block_hash', 'block_number', 'event_index', 'tx_hash', 'pool_id'])
                   .where('chain_no', '=', chainNo)
                   .where('block_number', '>=', String(start))
                   .where('block_number', '<=', String(end))
                   .execute()
               )
                 .filter((swap) => byId.has(String(swap.pool_id)))
-                .map((swap) => ({
-                  blockHash: `0x${swap.block_hash.toString('hex')}`,
-                  logIndex: swap.event_index,
-                  txHash: `0x${swap.tx_hash.toString('hex')}`,
-                })),
+                .map((swap) => {
+                  const blockHash = `0x${swap.block_hash.toString('hex')}`;
+                  heights.set(identityOf(blockHash, swap.event_index), Number(swap.block_number));
+                  return { blockHash, logIndex: swap.event_index, txHash: `0x${swap.tx_hash.toString('hex')}` };
+                }),
           });
         } catch {
           // The audit is optional and runs after the commit: a failed read of the other operator must not stop the
@@ -325,15 +337,52 @@ export function createRunner(deps: RunnerDeps): Runner {
           report({ type: 'audit-failed', from: range.from, to, retryInMs: retryMs });
           return;
         }
+        // A removal is final: only a range past the reorg window is trusted to be canonical, so the chain cannot
+        // still reorganise to the swaps the other operator lacks. A nearer one is reported and left.
+        const removable = found.remove.filter(
+          (event) =>
+            (heights.get(identityOf(event.blockHash, event.logIndex)) ?? Infinity) <= Number(cp.block) - forkBound,
+        );
         report({
           type: 'audit',
           from: range.from,
           to,
           repaired: found.repair.length,
-          removed: found.remove.length,
+          removed: removable.length,
+          held: found.remove.length - removable.length,
           unsettled: found.unsettled,
         });
         if (found.repair.length > 0) await repair(found.repair);
+        if (removable.length > 0) await remove(removable, range.from, to);
+      };
+
+      /**
+       * Deletes stored swaps the chain does not hold and refolds what they fed. The pools' live keys are dropped so
+       * the next event writes them again, and their drafts are read again from the store.
+       */
+      const remove = async (events: readonly StoredEvent[], from: number, to: number) => {
+        const pools = await removeSwaps({
+          db,
+          chainNo,
+          checkpoint: { revision: cp.revision, block: cp.block, hash: cp.hash as Buffer | null },
+          range: { from: BigInt(from), to: BigInt(to) },
+          events,
+          directory,
+        });
+        cp = { ...cp, revision: cp.revision + 1n };
+        const changed = [...directory].filter(([, record]) => pools.includes(record.poolId));
+        for (const [, record] of changed)
+          await live.command([
+            'DEL',
+            poolKey(env, record.poolId),
+            ...CANDLE_INTERVALS.map((i) => candleKey(env, record.poolId, i)),
+          ]);
+        for (const [pool, draft] of await loadDrafts(
+          db,
+          directory,
+          changed.map(([pool]) => pool),
+        ))
+          memory.set(pool, draft);
       };
 
       /**

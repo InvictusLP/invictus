@@ -35,6 +35,7 @@ export {
   type CandleKey,
   deleteCandles,
   deleteSwapsAbove,
+  deleteSwapsByEvent,
   latestSwaps,
   type PoolRewind,
   rewindPoolStates,
