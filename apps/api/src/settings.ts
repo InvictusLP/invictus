@@ -61,6 +61,16 @@ const logSettingsSchema = z
   })
   .strict();
 
+/** The `system.settings` value `api.csp`: the endpoint that receives the browser's CSP violation reports. */
+const cspSettingsSchema = z
+  .object({
+    /** Reports kept in one minute by this process; the rest are dropped unread, so a flood costs nothing. */
+    maxPerMinute: z.int().min(1).max(10_000),
+    /** The largest report body read, in bytes. */
+    maxBytes: z.int().min(256).max(65_536),
+  })
+  .strict();
+
 /** The `system.settings` value `api.network`: when a network figure is called stale. */
 const networkSettingsSchema = z
   .object({
@@ -148,6 +158,7 @@ export const settingsSchemas = {
   'api.gate': gateSettingsSchema,
   'api.cache': cacheSettingsSchema,
   'api.log': logSettingsSchema,
+  'api.csp': cspSettingsSchema,
   'api.network': networkSettingsSchema,
   'api.market': marketSettingsSchema,
   'api.live': liveSettingsSchema,
@@ -161,6 +172,7 @@ export const defaultSettings = {
   'api.runtime': { drainTimeoutMs: 25_000 },
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
+  'api.csp': { maxPerMinute: 120, maxBytes: 8192 },
   'api.network': { staleAfterSeconds: 120 },
   'api.market': {
     staleAfterSeconds: 900,
