@@ -17,6 +17,19 @@ describe('jupiterToken', () => {
     });
   });
 
+  it("reads a null launchpad as absent and never reports a pool creation as the token's", async () => {
+    const body = JSON.stringify([
+      { id: MINT, launchpad: null, createdAt: '2026-10-16T22:41:07Z' },
+      { id: 'other', createdAt: null, firstPool: { createdAt: '2026-10-16T22:41:07Z' } },
+    ]);
+    expect((await jupiterToken(fakeDeps({ body }), MINT)).reading).toMatchObject({
+      value: { createdAt: Date.UTC(2026, 9, 16, 22, 41, 7) / 1000 },
+    });
+    expect((await jupiterToken(fakeDeps({ body }), 'other')).reading).toEqual({
+      unavailable: 'provider has no figure for the token',
+    });
+  });
+
   it('never takes a lookalike for the token', async () => {
     const { reading } = await jupiterToken(fakeDeps({ body: fixture('jupiter-tokens-v2-search-solana') }), 'other');
     expect(reading).toEqual({ unavailable: 'token not known to the provider' });
