@@ -5,10 +5,12 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { createMigrator } from '../../src/index.ts';
 import { migrations } from '../../src/migrations/index.ts';
+import { poolTracker } from '../index.ts';
 
 const url = inject('databaseUrl');
 
 describe('market integrity', () => {
+  const pools = poolTracker();
   const database = `market_integrity_${randomUUID().replaceAll('-', '')}`;
   let admin: pg.Client;
   let db: Kysely<unknown> | undefined;
@@ -24,7 +26,7 @@ describe('market integrity', () => {
     await admin.query(`GRANT CONNECT, CREATE ON DATABASE "${database}" TO migrator`);
     const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;
-    const pool = new pg.Pool({ connectionString: testUrl.toString(), max: 1 });
+    const pool = pools.open({ connectionString: testUrl.toString(), max: 1 });
     db = new Kysely<unknown>({ dialect: new PostgresDialect({ pool }) });
     const migrator = createMigrator(db);
     for (const target of [undefined, NO_MIGRATIONS, undefined]) {
@@ -82,7 +84,7 @@ describe('market integrity', () => {
         await client.query('ROLLBACK');
         client.release();
       }
-      await db?.destroy();
+      await pools.close();
       if (created) await admin.query(`DROP DATABASE "${database}"`);
     } finally {
       await admin?.end();

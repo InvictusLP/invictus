@@ -18,6 +18,7 @@ import {
   upsertPrices,
   upsertRisks,
 } from '../../src/index.ts';
+import { poolTracker } from '../index.ts';
 
 const url = inject('databaseUrl');
 
@@ -25,15 +26,14 @@ describe('queries', () => {
   const database = `queries_${randomUUID().replaceAll('-', '')}`;
   let admin: pg.Pool;
   let owner: Kysely<DB>;
-  const pools: pg.Pool[] = [];
+  const pools = poolTracker();
 
   /** A connection set to an application role for every statement, as the real process connects. */
   const as = (role: 'indexer' | 'worker'): Kysely<DB> => {
     const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;
-    const pool = new pg.Pool({ connectionString: testUrl.href, max: 2 });
+    const pool = pools.open({ connectionString: testUrl.href, max: 2 });
     pool.on('connect', (c) => void c.query(`SET ROLE ${role}`));
-    pools.push(pool);
     return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
   };
   let indexer: Kysely<DB>;
@@ -47,8 +47,7 @@ describe('queries', () => {
     await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${database} TO migrator`);
     const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;
-    const pool = new pg.Pool({ connectionString: testUrl.href, max: 2 });
-    pools.push(pool);
+    const pool = pools.open({ connectionString: testUrl.href, max: 2 });
     owner = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
     expect((await createMigrator(owner as unknown as Kysely<unknown>).migrateToLatest()).error).toBeUndefined();
     await sql`
@@ -72,7 +71,7 @@ describe('queries', () => {
   }, 60_000);
 
   afterAll(async () => {
-    await Promise.all(pools.map((p) => p.end()));
+    await pools.close();
     if (admin) {
       try {
         await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
