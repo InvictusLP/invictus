@@ -1,3 +1,4 @@
+import { CONSENT_KINDS } from '@invictus/contracts';
 import { z } from 'zod';
 
 /** The `system.settings` value `api.runtime`; every field has a default below. */
@@ -44,6 +45,26 @@ const gateSettingsSchema = z
     },
     { message: 'Request costs must not exceed either burst' },
   );
+
+/** The `system.settings` value `api.account`: who may sign in, and the consent texts the app is gated on. */
+const accountSettingsSchema = z
+  .object({
+    /** False: only an invited or allowed account signs in. Opening access is flipped here at launch. */
+    open: z.boolean(),
+    /** The consent texts every account must have accepted, by version; a new version asks again. */
+    consents: z
+      .array(
+        z
+          .object({
+            kind: z.enum(CONSENT_KINDS),
+            version: z.string().min(1).max(32),
+            url: z.string().regex(/^\/(?!\/)/),
+          })
+          .strict(),
+      )
+      .max(5),
+  })
+  .strict();
 
 /** The `system.settings` value `api.cache`: the in-process response cache. */
 const cacheSettingsSchema = z
@@ -146,6 +167,7 @@ export const settingsSchemas = {
   'api.runtime': runtimeSettingsSchema,
   'api.shed': shedSettingsSchema,
   'api.gate': gateSettingsSchema,
+  'api.account': accountSettingsSchema,
   'api.cache': cacheSettingsSchema,
   'api.log': logSettingsSchema,
   'api.network': networkSettingsSchema,
@@ -191,6 +213,7 @@ export const defaultSettings = {
     maxFrameBytes: 4096,
     slow: { hardBytes: 4_194_304, softBytes: 1_048_576, softMs: 5000 },
   },
+  'api.account': { open: false, consents: [] },
   'api.cache': { maxBytes: 64_000_000, compressMinBytes: 1024 },
   'api.gate': {
     public: { perMinute: 120, burst: 30 },

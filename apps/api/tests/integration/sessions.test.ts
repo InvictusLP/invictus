@@ -1,15 +1,13 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { sessionPageSchema } from '@invictus/contracts';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { cacheSession } from '../../src/auth/sessions.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
-import { defaultSettings } from '../../src/settings.ts';
 import { serverBase, silentLog, webOrigin } from '../fakes/services.ts';
+import { type Opened, openSession } from '../fakes/session.ts';
 
 let database: TestDatabase;
 let owner: pg.Pool;
@@ -17,27 +15,7 @@ let reader: pg.Pool;
 let redis: Redis;
 let app: FastifyInstance;
 
-type Opened = { principal: string; cookie: string; hash: string };
-
-/** What sign-in will do: open a session through the definer function, and cache it for the gate. */
-async function open(privyUser: string, device = 'Firefox on Linux'): Promise<Opened> {
-  const cookie = randomBytes(32).toString('base64url');
-  const hash = createHash('sha256').update(cookie).digest();
-  const { rows } = await reader.query<{ principal_id: string }>('SELECT * FROM users.open_session($1, $2, $3, $4)', [
-    privyUser,
-    hash,
-    device,
-    'ID',
-  ]);
-  const principal = rows[0]?.principal_id ?? '';
-  await cacheSession(redis, 'local', {
-    hash: hash.toString('hex'),
-    principal,
-    nowMs: Date.now(),
-    absoluteMs: defaultSettings['api.gate'].sessionAbsoluteMs,
-  });
-  return { principal, cookie, hash: hash.toString('hex') };
-}
+const open = (user: string, device?: string) => openSession(reader, redis, user, device);
 
 const call = (method: 'GET' | 'DELETE', url: string, session: Opened) =>
   app.inject({
