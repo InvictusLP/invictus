@@ -19,6 +19,9 @@ export type PoolDirectory = ReadonlyMap<string, PoolRecord>;
 /** The version of the decoding a row was written with; a change of what a handler stores raises it. */
 const DECODER_REV = 1;
 
+/** What a flush stored: the swaps it was given and the candle rows its fold wrote. */
+export type Flushed = Readonly<{ swaps: number; candles: readonly Insertable<DB['market.candles_ltf']>[] }>;
+
 export type FlushInput = Readonly<{
   db: Kysely<DB>;
   /** `network.chains.chain_no` of the chain. */
@@ -40,9 +43,10 @@ const bytes = (hex: string): Buffer => Buffer.from(hex.slice(2), 'hex');
  * the liquidity changes and the distributions they move, one outbox row per new swap, and the checkpoint. A swap of a pool whose decimals are unknown is stored without its
  * candles, which are folded when the decimals are known. A batch that touches a pool without a row in `market.pools` is
  * rejected before anything is written, so the checkpoint never moves past a swap that was dropped; the caller registers
- * the pool and retries. Writing the same batch again inserts nothing and fails on the checkpoint.
+ * the pool and retries. Writing the same batch again inserts nothing and fails on the checkpoint. Returns the number
+ * of swaps offered and the candle rows the fold wrote, for the caller to publish once the transaction has committed.
  */
-export async function flush(input: FlushInput): Promise<number> {
+export async function flush(input: FlushInput): Promise<Flushed> {
   const { db, chainNo, expect, tip, output, directory, forkBound } = input;
   const unregistered = new Set<string>();
   type Swaps = DB['market.swaps'];
@@ -119,21 +123,25 @@ export async function flush(input: FlushInput): Promise<number> {
 
   if (unregistered.size > 0) throw new Error(`pools without a row: ${[...unregistered].join(', ')}`);
 
+  let candles: Insertable<DB['market.candles_ltf']>[] = [];
   const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
   const batch: ChainBatch = {
     checkpoint: { chainNo, dataset: 'swaps', expect, block: tip.block, hash: tip.hash },
     swaps,
     poolStates,
     depth: { changes, keepFrom, fold: (inserted, trx) => foldDepth(trx, inserted) },
-    fold: async (inserted, trx) => ({
-      candles: await candleRows(inserted, trx, (pool) => decimalsOf(byId.get(pool))),
-      outbox: inserted.map((swap) => ({
-        topic: 'swap',
-        key: `${swap.pool_id}/${swap.block_number}`,
-        payload: { poolId: String(swap.pool_id), blockNumber: String(swap.block_number) },
-      })),
-    }),
+    fold: async (inserted, trx) => {
+      candles = await candleRows(inserted, trx, (pool) => decimalsOf(byId.get(pool)));
+      return {
+        candles,
+        outbox: inserted.map((swap) => ({
+          topic: 'swap',
+          key: `${swap.pool_id}/${swap.block_number}`,
+          payload: { poolId: String(swap.pool_id), blockNumber: String(swap.block_number) },
+        })),
+      };
+    },
   };
   await chainTx(db, batch);
-  return swaps.length;
+  return { swaps: swaps.length, candles };
 }

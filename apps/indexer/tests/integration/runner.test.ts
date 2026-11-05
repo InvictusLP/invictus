@@ -201,6 +201,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
         follow: () => defaultFollowSettings,
         audit: () => ({ ...defaultAuditSettings, retryMs: 1000 }),
         publishConcurrency: () => 4,
+        swapStream: () => ({ length: 100, ttlSeconds: 3600 }),
         directoryRefreshMs: () => 1000,
       },
       clock: wallClock,

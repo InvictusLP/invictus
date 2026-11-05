@@ -146,6 +146,10 @@ export async function startIndexer(options: {
             follow: () => current()['indexer.follow'],
             audit: () => current()['indexer.audit'],
             publishConcurrency: () => current()['indexer.engine'].publishConcurrency,
+            swapStream: () => ({
+              length: current()['indexer.engine'].swapStreamLength,
+              ttlSeconds: current()['indexer.engine'].swapStreamTtlSeconds,
+            }),
             directoryRefreshMs: () => current()['indexer.engine'].directoryRefreshMs,
           },
           clock: wallClock,
