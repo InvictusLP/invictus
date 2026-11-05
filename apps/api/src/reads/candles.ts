@@ -7,11 +7,11 @@ import {
 import { addRatios, createRatio, divideRatios, formatRatio, parseRatio, type Ratio } from '@invictus/core';
 import {
   type Candle,
-  covers,
   DERIVED_FROM,
   type DerivedInterval,
   deriveCandles,
   type Range,
+  subtractRanges,
   type TimedCandle,
 } from '@invictus/data';
 import { missing } from './figure.ts';
@@ -116,7 +116,7 @@ const bucketOf = (row: StoredCandle): Bucket => ({
  * bucket is, and each base bucket that has no row lies inside covered time (the writer saw no trade there). Each
  * derived bucket looks its `length / step` base buckets up by time, so the cost is O(rows + buckets × length / step).
  */
-export function storedBuckets(
+function storedBuckets(
   interval: CandleInterval,
   rows: readonly StoredCandle[],
   ranges: readonly Range[],
@@ -134,7 +134,8 @@ export function storedBuckets(
       time,
       candle,
       basis: parts.every((part) => part.basis === 'swap') ? 'swap' : 'provider',
-      complete: parts.every((part) => part.complete) && slots.every((at) => stored.has(at) || covers(ranges, at)),
+      complete:
+        parts.every((part) => part.complete) && slots.every((at) => stored.has(at) || covered(ranges, at, at + step)),
       volumeUsd: parts.every((part) => part.volumeUsd !== null)
         ? parts.reduce<Ratio>((sum, part) => addRatios(sum, part.volumeUsd as Ratio), createRatio(0n, 1n))
         : null,
@@ -142,6 +143,10 @@ export function storedBuckets(
   }
   return out;
 }
+
+/** Whether the ranges cover all of `[from, to)`, not only its ends. */
+const covered = (ranges: readonly Range[], from: number, to: number) =>
+  subtractRanges([{ from, to }], ranges).length === 0;
 
 const ONE = createRatio(1n, 1n);
 
@@ -200,7 +205,7 @@ export function candlePage(input: PageInput): CandlePage {
   for (let time = start; time < to; time += length) {
     const bucket = held.get(time);
     if (bucket) items.push(traded(bucket));
-    else if (covers(ranges, time) && covers(ranges, time + length - 1)) {
+    else if (covered(ranges, time, time + length)) {
       items.push({ time, kind: 'no_trades', coverage: 'complete' });
     } else items.push({ time, ...MISSING_DATA });
   }

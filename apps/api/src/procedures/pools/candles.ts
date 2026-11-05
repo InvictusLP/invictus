@@ -46,8 +46,9 @@ export const listPoolCandles = handler(
     const pool = await findPool(services.pool, path);
     const now = Math.floor(clock.now() / 1000);
     const length = CANDLE_INTERVAL_SECONDS[query.interval];
-    // The window ends with the bucket before `before`, or with the current one.
-    const to = query.before === undefined ? now - (now % length) + length : Math.ceil(query.before / length) * length;
+    // The window ends with the bucket before `before`, or with the current one; the future has no buckets.
+    const current = now - (now % length) + length;
+    const to = query.before === undefined ? current : Math.min(current, Math.ceil(query.before / length) * length);
     const from = Math.max(0, to - query.limit * length);
     const args = [pool.poolId, source, from, to];
     const db = services.pool;

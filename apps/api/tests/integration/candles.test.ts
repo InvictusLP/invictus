@@ -100,6 +100,12 @@ describe('listPoolCandles', () => {
     expect(page.items[0]).toMatchObject({ kind: 'traded', open: '7.000000000000000000' });
   });
 
+  it('answers a `before` in the future as the newest page', async () => {
+    const newest = (await app.inject(`${URL}?interval=1d&limit=2`)).json();
+    const future = (await app.inject(`${URL}?interval=1d&limit=2&before=${2 ** 31}`)).json();
+    expect(future.items).toEqual(newest.items);
+  });
+
   it('answers 503, not 404, for a stored pool whose token has no symbol yet', async () => {
     const res = await app.inject(`${URL.replace('0001', '0002')}?interval=1h`);
     expect(res.statusCode).toBe(503);

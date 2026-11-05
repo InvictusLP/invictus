@@ -165,4 +165,33 @@ describe('candlePage', () => {
       candlePage({ ...base, interval: '1h', from: DAY0, to: DAY0 + H, rows: [], ranges: [], earliest: DAY0 - H }).older,
     ).toBe(DAY0);
   });
+
+  it('is not no_trades when a gap between coverage ranges lies inside the bucket', () => {
+    const page = candlePage({
+      ...base,
+      interval: '1h',
+      from: DAY0,
+      to: DAY0 + H,
+      rows: [],
+      ranges: [
+        { from: DAY0, to: DAY0 + 600 },
+        { from: DAY0 + 1200, to: DAY0 + H },
+      ],
+      earliest: DAY0,
+    });
+    expect(page.items[0]).toMatchObject({ kind: 'missing' });
+  });
+
+  it('is partial when coverage ends inside an absent base hour of a 4h bucket', () => {
+    const page = candlePage({
+      ...base,
+      interval: '4h',
+      from: DAY0,
+      to: DAY0 + 4 * H,
+      rows: rows(swaps.slice(0, 1), '1h'),
+      ranges: [{ from: DAY0, to: DAY0 + 2 * H - 600 }],
+      earliest: DAY0,
+    });
+    expect(page.items[0]).toMatchObject({ kind: 'traded', coverage: 'partial' });
+  });
 });
