@@ -121,6 +121,27 @@ const liveSettingsSchema = z
   })
   .strict();
 
+/** The `system.settings` value `api.attention`: how the api keeps pools hot and asks for stale figures. */
+const attentionSettingsSchema = z
+  .object({
+    /** A viewed pool's heartbeat repeats this often. */
+    heartbeatMs: z.int().min(1000).max(300_000),
+    /** A heartbeat holds the hot level this long, so a lost heartbeat expires on its own. */
+    holdMs: z.int().min(2000).max(3_600_000),
+    /** Due members written in one Redis call. */
+    markBatch: z.int().min(1).max(5000),
+    /** A search result whose figures are older than this has its pool asked for. */
+    staleAfterMs: z.int().min(1000).max(86_400_000),
+    /** A pool a search asked for is not asked for again within this time. */
+    suppressMs: z.int().min(1000).max(3_600_000),
+    /** The pools one user's searches may ask for each minute. */
+    marksPerMinute: z.int().min(1).max(10_000),
+  })
+  .strict()
+  .refine((attention) => attention.heartbeatMs < attention.holdMs, {
+    message: 'a heartbeat must repeat before the level it holds expires',
+  });
+
 export const settingsSchemas = {
   'api.runtime': runtimeSettingsSchema,
   'api.shed': shedSettingsSchema,
@@ -130,6 +151,7 @@ export const settingsSchemas = {
   'api.network': networkSettingsSchema,
   'api.market': marketSettingsSchema,
   'api.live': liveSettingsSchema,
+  'api.attention': attentionSettingsSchema,
 } as const;
 
 export type ApiSettings = { [K in keyof typeof settingsSchemas]: z.infer<(typeof settingsSchemas)[K]> };
@@ -147,6 +169,14 @@ export const defaultSettings = {
     candlePlaces: 18,
     secondsMaxSwaps: 50_000,
     swapDays: 30,
+  },
+  'api.attention': {
+    heartbeatMs: 20_000,
+    holdMs: 60_000,
+    markBatch: 500,
+    staleAfterMs: 900_000,
+    suppressMs: 30_000,
+    marksPerMinute: 60,
   },
   'api.live': {
     maxSocketsPerCaller: 8,
