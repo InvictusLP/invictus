@@ -17,7 +17,8 @@ pnpm knip          # unused files, exports and dependencies
 
 `pnpm install` also installs the git hooks (lefthook): Biome, markdownlint and gitleaks before a commit, commitlint on
 the message, type checks and boundaries before a push. gitleaks runs from `PATH` if installed, otherwise from its
-pinned Docker image. CI runs every check again, plus `pnpm audit` and the license allowlist.
+pinned Docker image. CI runs on `main` after each merge (what changed, and those apps' images), weekly on everything,
+and on a branch on demand; it repeats every check, plus `pnpm audit` and the license allowlist.
 
 Environments share `compose.yaml` and add one file each; they never share a database, Redis or key:
 

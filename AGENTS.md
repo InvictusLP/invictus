@@ -134,13 +134,15 @@ Turborepo follows its installed version: read `node_modules/turbo/docs` before c
    pnpm lint && pnpm check-types && pnpm test && pnpm run boundaries && pnpm exec knip && pnpm run lint:md
    ```
 
-- Branch from `main`; `main` takes squash-merged pull requests that pass CI and review.
+- Branch from `main`; `main` takes squash-merged pull requests that pass their Done-when, the maintainer's own run of
+  it and review. GitHub Actions does not run per pull request: it checks each push to `main` (what changed, and those
+  apps' images), every package weekly, and a branch on demand (`gh workflow run ci --ref <branch>`).
 - Commits and pull request titles: `type(scope): outcome`; the scope is an app or package name, `deps` or `ci`, or
   none.
 - A pull request stays near 400 changed lines, closes its issue and follows `.github/pull_request_template.md`. One
   that moves money, signs or authenticates opens as a draft with its plan and waits for approval.
-- A pull request opens as a draft and is marked ready once its Done-when passes locally: CI skips drafts, and each
-  push to a ready one is a CI run, so a round of fixes goes up as one push.
+- A pull request opens as a draft and is marked ready once its Done-when passes locally; a round of fixes goes up as
+  one push.
 - Every review comment is fixed or answered with a reason before merge. History on a shared branch is never
   rewritten; a false secret-scan finding goes in `.gitleaksignore` by fingerprint.
 - Report what was run with its output, and what was not verified.
