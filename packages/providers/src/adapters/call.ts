@@ -20,16 +20,24 @@ const MAX_BYTES = 1_048_576;
 
 export type Fetched<T> = { body: T } | { unavailable: string; retryAfterS?: number };
 
+/** A `JSON.parse` reviver that hands numbers on as the text the source wrote. */
+const textOfNumbers = (_key: string, value: unknown, context?: { source?: string }): unknown =>
+  typeof value === 'number' ? context?.source : value;
+
 /** One GET or POST through the guarded fetch, the body parsed once by `schema`; any failure is a reason, not a throw. */
 export const callJson = async <T>(
   deps: Deps,
   url: string,
   schema: z.ZodType<T>,
-  options: Pick<FetchOptions, 'headers' | 'body' | 'method'> = {},
+  options: Pick<FetchOptions, 'headers' | 'body' | 'method'> & {
+    /** Numbers reach the schema as the text the source wrote (`"0.5"`), never as binary floats. */
+    numbersAsText?: boolean;
+  } = {},
 ): Promise<Fetched<T>> => {
+  const { numbersAsText = false, ...fetchOptions } = options;
   let result: Awaited<ReturnType<typeof guardedFetch>>;
   try {
-    result = await deps.fetch(url, { contentTypes: JSON_TYPES, maxBytes: MAX_BYTES, ...options });
+    result = await deps.fetch(url, { contentTypes: JSON_TYPES, maxBytes: MAX_BYTES, ...fetchOptions });
   } catch (error) {
     if (error instanceof GuardedFetchError) return { unavailable: `refused: ${error.code}` };
     throw error;
@@ -43,7 +51,7 @@ export const callJson = async <T>(
   if (result.status < 200 || result.status > 299) return { unavailable: `status ${result.status}` };
   let json: unknown;
   try {
-    json = JSON.parse(new TextDecoder().decode(result.body));
+    json = JSON.parse(new TextDecoder().decode(result.body), numbersAsText ? textOfNumbers : undefined);
   } catch {
     return { unavailable: 'answer is not JSON' };
   }
