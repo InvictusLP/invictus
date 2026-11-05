@@ -41,8 +41,31 @@ export type TestDatabase = {
   owner: Kysely<DB>;
   /** A connection that sets an application role for every statement, as the real process connects. */
   as: (role: 'indexer' | 'worker' | 'api') => Kysely<DB>;
+  /** A raw pool on the database, closed with it: `drop` waits until its sockets have closed. */
+  pool: (config?: Omit<pg.PoolConfig, 'connectionString'>) => pg.Pool;
   drop: () => Promise<void>;
 };
+
+/**
+ * Pools whose sockets are all closed before their database is dropped: `pool.end()` resolves before the sockets close,
+ * and a drop with FORCE would then end a client that reports it as an unhandled error.
+ */
+export function poolTracker() {
+  const pools: pg.Pool[] = [];
+  const closing: Promise<void>[] = [];
+  return {
+    open(config: pg.PoolConfig): pg.Pool {
+      const pool = new pg.Pool(config);
+      pool.on('connect', (client) => closing.push(new Promise((resolve) => client.once('end', () => resolve()))));
+      pools.push(pool);
+      return pool;
+    },
+    async close(): Promise<void> {
+      await Promise.all(pools.filter((pool) => !pool.ended).map((pool) => pool.end()));
+      await Promise.all(closing);
+    },
+  };
+}
 
 /** A migrated database of its own inside the run's Postgres, so tests never share rows. */
 export async function createTestDatabase(url: string): Promise<TestDatabase> {
@@ -52,14 +75,10 @@ export async function createTestDatabase(url: string): Promise<TestDatabase> {
   await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${name} TO migrator`);
   const target = new URL(url);
   target.pathname = `/${name}`;
-  const pools: pg.Pool[] = [];
-  // `pool.end()` returns before the sockets have closed, so the drop waits for every client to say it has.
-  const closing: Promise<void>[] = [];
+  const pools = poolTracker();
   const open = (role?: string) => {
     // The role is a startup parameter, so no statement can run before it applies and a bad role fails the connection.
-    const pool = new pg.Pool({ connectionString: target.href, max: 4, ...(role && { options: `-c role=${role}` }) });
-    pool.on('connect', (client) => closing.push(new Promise((resolve) => client.once('end', () => resolve()))));
-    pools.push(pool);
+    const pool = pools.open({ connectionString: target.href, max: 4, ...(role && { options: `-c role=${role}` }) });
     return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
   };
   const owner = open();
@@ -69,9 +88,9 @@ export async function createTestDatabase(url: string): Promise<TestDatabase> {
     url: target.href,
     owner,
     as: open,
+    pool: (config = {}) => pools.open({ ...config, connectionString: target.href }),
     drop: async () => {
-      await Promise.all(pools.filter((pool) => !pool.ended).map((pool) => pool.end()));
-      await Promise.all(closing);
+      await pools.close();
       await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
       await admin.end();
     },
