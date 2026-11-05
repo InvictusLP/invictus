@@ -30,6 +30,13 @@ describe('jupiterToken', () => {
     });
   });
 
+  it('accepts a creation time written with an offset', async () => {
+    const body = JSON.stringify([{ id: MINT, createdAt: '2026-10-17T05:41:07+07:00' }]);
+    expect((await jupiterToken(fakeDeps({ body }), MINT)).reading).toMatchObject({
+      value: { createdAt: Date.UTC(2026, 9, 16, 22, 41, 7) / 1000 },
+    });
+  });
+
   it('never takes a lookalike for the token', async () => {
     const { reading } = await jupiterToken(fakeDeps({ body: fixture('jupiter-tokens-v2-search-solana') }), 'other');
     expect(reading).toEqual({ unavailable: 'token not known to the provider' });

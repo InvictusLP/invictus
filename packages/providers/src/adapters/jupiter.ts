@@ -8,7 +8,7 @@ const token = z.object({
   id: z.string().max(100),
   // Both are nullable in the provider's answer; null is read as absent.
   launchpad: z.string().min(1).max(80).nullish(),
-  createdAt: z.iso.datetime().nullish(),
+  createdAt: z.iso.datetime({ offset: true }).nullish(),
 });
 const answer = z.array(token).max(MAX_TOKENS);
 
