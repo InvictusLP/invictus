@@ -9,6 +9,7 @@ export default defineConfig({
           name: 'integration',
           include: ['tests/integration/**/*.test.ts'],
           globalSetup: './tests/integration/global-setup.ts',
+          hookTimeout: 120_000,
         },
       },
     ],
