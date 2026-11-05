@@ -5,10 +5,12 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { createMigrator } from '../../src/index.ts';
 import { asMigrator } from '../../src/migrations/as-migrator.ts';
+import { poolTracker } from '../index.ts';
 
 const url = inject('databaseUrl');
 
 describe('migration constraints', () => {
+  const pools = poolTracker();
   const database = `constraints_${randomUUID().replaceAll('-', '')}`;
   let admin: pg.Pool;
   let db: Kysely<unknown>;
@@ -20,7 +22,7 @@ describe('migration constraints', () => {
     const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;
     db = new Kysely({
-      dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: testUrl.href, max: 1 }) }),
+      dialect: new PostgresDialect({ pool: pools.open({ connectionString: testUrl.href, max: 1 }) }),
     });
     const migrator = createMigrator(db);
     expect((await migrator.migrateToLatest()).error).toBeUndefined();
@@ -33,7 +35,7 @@ describe('migration constraints', () => {
   }, 60_000);
 
   afterAll(async () => {
-    await db?.destroy();
+    await pools.close();
     if (admin) {
       try {
         await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
