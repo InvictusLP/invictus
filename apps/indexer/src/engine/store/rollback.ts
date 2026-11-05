@@ -12,6 +12,7 @@ import {
   type PoolRewind,
   rewindPoolDepths,
   rewindPoolStates,
+  takeLiquidityBack,
   upsertCandles,
 } from '@invictus/db';
 import type { Kysely } from 'kysely';
@@ -85,8 +86,13 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
           };
     });
     await rewindPoolStates(trx, rewinds);
-    await rewindPoolDepths(trx, await undoDepth(trx, await deleteDepthChangesAbove(trx, chainNo, to.block), to.block));
+    const removed = await deleteDepthChangesAbove(trx, chainNo, to.block);
+    await rewindPoolDepths(trx, await undoDepth(trx, removed, to.block));
+    // A pool whose only orphaned events moved liquidity has no swap to take its state from: its active liquidity
+    // gives back what the orphaned changes added, and its revision returns to the fork point so the next event writes.
+    const onlyLiquidity = removed.filter((change) => !pools.includes(String(change.pool_id)));
+    await takeLiquidityBack(trx, onlyLiquidity, to.block, revisionOf(Number(to.block), 0));
     await deletePoolsAbove(trx, chainNo, to.block);
-    return pools;
+    return [...new Set([...pools, ...onlyLiquidity.map((change) => String(change.pool_id))])];
   });
 }

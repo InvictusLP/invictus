@@ -1,6 +1,7 @@
 import { type Kysely, sql } from 'kysely';
 import type { DB } from '../../schema.ts';
 import { toRecords } from '../records.ts';
+import type { DepthChangeRow } from './pool-depth.ts';
 import type { SwapRow } from './swaps.ts';
 
 // Write path: the indexer undoes the blocks of a reorg inside the transaction that moves the checkpoint back. The
@@ -65,4 +66,29 @@ export const rewindPoolStates = async (db: Kysely<DB>, rows: readonly PoolRewind
     FROM jsonb_to_recordset(${toRecords(rows)}::jsonb) AS v(pool_id bigint, block_number bigint,
       block_time timestamptz, sqrt_price numeric, tick integer, liquidity numeric, revision bigint)
     WHERE p.pool_id = v.pool_id`.execute(db);
+};
+
+/**
+ * For pools whose orphaned events only moved liquidity: takes each change that sat in the pool's current tick range
+ * out of its active liquidity, and sets the block and revision to the fork point. A pool with unknown liquidity stays
+ * unknown.
+ */
+export const takeLiquidityBack = async (
+  db: Kysely<DB>,
+  changes: readonly DepthChangeRow[],
+  block: bigint,
+  revision: bigint,
+): Promise<void> => {
+  if (changes.length === 0) return;
+  await sql`
+    UPDATE market.pool_state s SET block_number = ${block.toString()}::bigint, revision = ${revision.toString()}::bigint,
+      liquidity = s.liquidity - coalesce(d.delta, 0)
+    FROM (
+      SELECT p.pool_id, sum(c.liquidity_delta) FILTER (WHERE p.tick >= c.tick_lower AND p.tick < c.tick_upper) AS delta
+      FROM jsonb_to_recordset(${toRecords(changes)}::jsonb) AS c(pool_id bigint, tick_lower integer, tick_upper integer,
+        liquidity_delta numeric)
+      JOIN market.pool_state p ON p.pool_id = c.pool_id
+      GROUP BY p.pool_id
+    ) d
+    WHERE s.pool_id = d.pool_id`.execute(db);
 };

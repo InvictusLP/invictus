@@ -25,14 +25,24 @@ const changeOf = (row: DepthChangeRow): DepthChange => ({
 
 const stored = (depth: TickDepth) =>
   depth.state === 'exact'
-    ? { points: depth.points as { tick: number; net: string }[], state: 'exact' as const, reason: null }
-    : { points: [], state: 'unavailable' as const, reason: depth.reason };
+    ? {
+        points: depth.points as { tick: number; net: string }[],
+        state: 'exact' as const,
+        reason: null,
+        active_id: null,
+      }
+    : { points: [], state: 'unavailable' as const, reason: depth.reason, active_id: null };
 
 const position = (row: DepthChangeRow): bigint => revisionOf(Number(row.block_number), row.event_index);
 
 const byPool = (rows: readonly DepthChangeRow[]): Map<string, DepthChangeRow[]> => {
   const groups = new Map<string, DepthChangeRow[]>();
-  for (const row of rows) groups.set(String(row.pool_id), [...(groups.get(String(row.pool_id)) ?? []), row]);
+  for (const row of rows) {
+    const pool = String(row.pool_id);
+    const group = groups.get(pool);
+    if (group === undefined) groups.set(pool, [row]);
+    else group.push(row);
+  }
   return groups;
 };
 

@@ -29,6 +29,7 @@ export {
   latestSwaps,
   type PoolRewind,
   rewindPoolStates,
+  takeLiquidityBack,
 } from './queries/market/rollback.ts';
 export { insertSwaps, type SwapRow } from './queries/market/swaps.ts';
 export {

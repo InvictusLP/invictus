@@ -1,4 +1,4 @@
-import { EMPTY_TICK_DEPTH, foldTickDepth } from '@invictus/data';
+import { EMPTY_TICK_DEPTH, foldTickDepth, tickPointsSchema } from '@invictus/data';
 import { startCheckpoint } from '@invictus/db';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -6,7 +6,7 @@ import type { LiquidityEvent } from '../../src/engine/indexing/context.ts';
 import { flush, type PoolDirectory } from '../../src/engine/store/flush.ts';
 import { rollback } from '../../src/engine/store/rollback.ts';
 import { CHAIN_NO, createTestDatabase, type TestDatabase } from './database.ts';
-import { liquidityAt, outputOf, POOLS } from './fixtures.ts';
+import { liquidityAt, outputOf, POOLS, swapAt } from './fixtures.ts';
 
 const [A, B] = POOLS as [string, string];
 const refs = POOLS.map((pool) => Buffer.from(pool.slice(2), 'hex'));
@@ -170,5 +170,49 @@ describe('pool depth', () => {
     );
     await rollback({ db: database.indexer, chainNo: CHAIN_NO, expect: 2n, to: tipAt(14), directory });
     expect((await depths(database)).map((row) => row.pool_id)).toEqual(['1']);
+  }, 120_000);
+
+  it('gives a pool back the liquidity that orphaned mints added when no swap was orphaned', async () => {
+    const database = await open();
+    await flush({
+      db: database.indexer,
+      chainNo: CHAIN_NO,
+      expect: 0n,
+      tip: tipAt(14),
+      output: outputOf(
+        [swapAt(A, 28, 1, 2n ** 96n, 10n)],
+        canonical.filter((e) => e.pool === A),
+      ),
+      directory,
+      forkBound: FORK_BOUND,
+    });
+    await write(database, 1n, 16, [liquidityAt(A, 16, 8, -60, 60, 500n), liquidityAt(A, 16, 9, 600, 900, 70n)]);
+    // The handler moved the active liquidity of the orphaned mint into the state, under the orphaned revision.
+    await sql`UPDATE market.pool_state SET liquidity = liquidity + 500, block_number = 16, revision = 99999999999 WHERE pool_id = 1`.execute(
+      database.owner,
+    );
+
+    const changed = await rollback({ db: database.indexer, chainNo: CHAIN_NO, expect: 2n, to: tipAt(14), directory });
+
+    expect(changed).toEqual(['1']);
+    const state = await sql<{ liquidity: string; block_number: string; revision: string }>`
+      SELECT liquidity, block_number, revision FROM market.pool_state WHERE pool_id = 1`.execute(database.owner);
+    expect(state.rows).toEqual([{ liquidity: '1000000', block_number: '14', revision: String(14n * 2n ** 32n) }]);
+  }, 120_000);
+
+  it('never stores a distribution larger than the column allows, for the widest numbers', async () => {
+    const database = await open();
+    const points: { tick: number; net: string }[] = [];
+    const net = `-${'9'.repeat(38)}`;
+    while (tickPointsSchema.safeParse([...points, { tick: -887_272 + points.length, net }]).success)
+      points.push({ tick: -887_272 + points.length, net });
+    expect(points.length).toBeGreaterThan(1000);
+    await sql`INSERT INTO market.pool_depth (pool_id, grid, block_number, points) VALUES (1, 'ticks', 1, ${JSON.stringify(points)}::jsonb)`.execute(
+      database.owner,
+    );
+    const { rows } = await sql<{ size: number }>`SELECT pg_column_size(points) AS size FROM market.pool_depth`.execute(
+      database.owner,
+    );
+    expect(rows[0]?.size).toBeLessThanOrEqual(262_144);
   }, 120_000);
 });
