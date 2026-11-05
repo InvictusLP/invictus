@@ -503,6 +503,17 @@ describe('swaps and candles of a pool', () => {
     );
   });
 
+  it('raises a Redis error that is not a refused id, after publishing the swaps stored before it', async () => {
+    const pool = unique();
+    const messages = await listen(pool);
+    const bad = { ...swap(21, 0), id: 'x' };
+    await expect(publishSwaps(port(), env, pool, [swap(20, 0), bad, swap(22, 0)], bounds)).rejects.toThrow();
+    await settle();
+    expect(messages.map((m) => (m as { swaps: { id: string }[] }).swaps.map((s) => s.id))).toEqual([['20-0']]);
+    // A retry of the whole batch finds the stored swap as a duplicate and publishes the rest once.
+    expect(await publishSwaps(port(), env, pool, [swap(20, 0), swap(22, 0)], bounds)).toBe(1);
+  });
+
   const candle = (time: number, close: string) => ({
     interval: '1m' as const,
     time,
