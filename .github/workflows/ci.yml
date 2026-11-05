@@ -1,33 +1,31 @@
-# Checks of a pull request, each gated on what it touches: title, secrets, lint, contract, dependencies and affected
-# packages. A push to main runs every check on every package, so main itself is proven after each merge.
+# No run per pull request: a pull request is gated by its Done-when run locally and the maintainer's verification.
+# Each push to main checks what changed since the previous main commit and builds, scans and pushes those apps' images;
+# the weekly run and a manual run (`gh workflow run ci --ref <branch>`) check every package and every image.
 name: ci
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
 
-# A new push to a pull request replaces its running check; every run on main finishes.
+# Every run finishes: each one proves one commit.
 concurrency:
-  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.sha }}-${{ github.event_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
   ci:
-    # A draft waits for ready_for_review; a job skipped by a condition reports success to a required check.
-    if: ${{ github.event_name == 'push' || !github.event.pull_request.draft }}
     # A repository variable moves the job to a self-hosted runner (its label) while hosted minutes run out.
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     env:
-      # What changed since this commit decides the steps and the packages checked; empty on main, so all of them run.
-      TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha }}
-      # The commits to scan for secrets start here: the pull request's base, or main before the push.
-      SECRETS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      # What changed since this commit decides the steps and the packages checked: main before the push, or nothing on
+      # a weekly or manual run, so all of them run.
+      TURBO_SCM_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
     steps:
       - name: Checkout with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,24 +34,14 @@ jobs:
       - name: Changes
         id: changes
         run: tooling/scripts/changes.sh "$TURBO_SCM_BASE" >> "$GITHUB_OUTPUT"
-      - name: Secrets in the commits since the base
-        run: tooling/scripts/gitleaks.sh git --redact --no-banner --log-opts="--diff-merges=first-parent $SECRETS_BASE..HEAD"
+      - name: Secrets in the pushed commits
+        if: github.event_name == 'push'
+        run: tooling/scripts/gitleaks.sh git --redact --no-banner --log-opts="--diff-merges=first-parent $TURBO_SCM_BASE..HEAD"
       # Without code to check, only root devDependencies (commitlint, markdownlint) are needed.
       - name: Setup
         uses: ./.github/actions/setup
         with:
           filter: ${{ steps.changes.outputs.code != 'true' && '.' || '' }}
-      # The title becomes the squashed commit's message; it is read now, so a re-run checks the current one. An edit of
-      # the title alone runs pr-title.
-      - name: Pull request title
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          COMMITLINT_TITLE: 'true'
-        run: |
-          title=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .title)
-          printf '%s\n' "$title" | pnpm exec commitlint
       - name: Markdown
         run: pnpm run lint:md
       - name: Format and lint
@@ -105,18 +93,17 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
       # The database tests start Postgres through Testcontainers from the image of compose.yaml, an input of that task.
-      - name: Types and build of the affected packages, or of all of them on main
+      - name: Types and build of the affected packages, or of all of them on a weekly or manual run
         if: steps.changes.outputs.code == 'true'
-        run: pnpm exec turbo run check-types build ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+        run: pnpm exec turbo run check-types build ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
       # Apart from the build and two packages at a time: timing tests (lease renewal, property tests) starved of CPU
       # beside a Next build and several database containers.
-      - name: Tests of the affected packages, or of all of them on main
+      - name: Tests of the affected packages, or of all of them on a weekly or manual run
         if: steps.changes.outputs.code == 'true'
-        run: pnpm exec turbo run test --concurrency=2 ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+        run: pnpm exec turbo run test --concurrency=2 ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
 
   # Which apps' images this change can alter, as a matrix for `images`.
   plan:
-    if: ${{ github.event_name == 'push' || !github.event.pull_request.draft }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
@@ -128,9 +115,9 @@ jobs:
           fetch-depth: 0
       - name: Changes
         id: changes
-        run: tooling/scripts/changes.sh "${{ github.event.pull_request.base.sha }}" | grep '^images=' >> "$GITHUB_OUTPUT"
+        run: tooling/scripts/changes.sh "${{ github.event_name == 'push' && github.event.before || '' }}" | grep '^images=' >> "$GITHUB_OUTPUT"
 
-  # One image per changed app: built, scanned, and on main pushed to GHCR. The digest it prints is what the deploy
+  # One image per changed app (every app on a weekly or manual run): built, scanned, and on a push to main pushed to GHCR. The digest it prints is what the deploy
   # promotes. The scan fails on a HIGH or CRITICAL finding that has a fix.
   images:
     needs: plan
