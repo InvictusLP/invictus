@@ -2,6 +2,7 @@ import websocket from '@fastify/websocket';
 import { type ContractOperation, LIVE_SUBSCRIPTION_LIMIT, type LiveClientMessage } from '@invictus/contracts';
 import type { Clock } from '@invictus/observability';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { sessionHashOf } from '../../http/gate.ts';
 import { AppError } from '../../http/problem.ts';
 import { CLOSE, type Connection, runConnection } from '../../live/connection.ts';
 import type { Hub, Subscription } from '../../live/hub.ts';
@@ -29,12 +30,35 @@ export async function registerLive(app: FastifyInstance, options: LiveOptions): 
   const { operation, webOrigin, settings, clock, hub } = options;
   const open = new Map<string, Set<Connection>>();
   let total = 0;
+  /** The sockets of each signed-in session, by the hash the session is stored under. */
+  const sessions = new Map<string, Set<Connection>>();
+  const endSession = (hash: string) => {
+    for (const connection of sessions.get(hash) ?? []) connection.close(CLOSE.policy, 'session ended');
+  };
+  let stopWatching: (() => void) | undefined;
+  // Started with the first signed-in socket. After a lost connection to Redis a revocation may have been missed, so
+  // each session is checked against its tombstone.
+  const watchRevocations = () => {
+    stopWatching ??= hub.watchRevocations({
+      revoked: endSession,
+      reset: () => {
+        for (const hash of sessions.keys())
+          hub
+            .isRevoked(hash)
+            .then((revoked) => revoked && endSession(hash))
+            .catch((error: unknown) => app.log.error({ err: error }, 'session check failed'));
+      },
+    });
+  };
   // Before the plugin's own preClose hook, which would end the sockets with no code.
   app.addHook('preClose', async () => {
     for (const connections of open.values())
       for (const connection of connections) connection.close(CLOSE.goingAway, 'server stopping');
   });
-  app.addHook('onClose', () => hub.close());
+  app.addHook('onClose', () => {
+    stopWatching?.();
+    return hub.close();
+  });
   await app.register(websocket, {
     options: { maxPayload: settings().maxFrameBytes, perMessageDeflate: false },
   });
@@ -53,6 +77,7 @@ export async function registerLive(app: FastifyInstance, options: LiveOptions): 
       const mine = open.get(key) ?? new Set<Connection>();
       if (mine.size >= settings().maxSocketsPerCaller) return socket.close(CLOSE.policy, 'too many sockets');
       open.set(key, mine);
+      const hash = request.caller.kind === 'session' ? sessionHashOf(request.headers.cookie) : undefined;
       const subscriptions = new Map<string, Subscription>();
       let closed = false;
       // One message at a time, so a subscribe and the resync after it cannot overtake each other.
@@ -97,12 +122,26 @@ export async function registerLive(app: FastifyInstance, options: LiveOptions): 
             for (const held of subscriptions.values()) held.release();
             subscriptions.clear();
           });
+          const same = hash ? sessions.get(hash) : undefined;
+          same?.delete(connection);
+          if (hash && same?.size === 0) sessions.delete(hash);
           mine.delete(connection);
           total -= 1;
           if (mine.size === 0) open.delete(key);
         },
       });
       mine.add(connection);
+      if (hash) {
+        watchRevocations();
+        const same = sessions.get(hash) ?? new Set<Connection>();
+        same.add(connection);
+        sessions.set(hash, same);
+        // A revocation published before the subscription was ready is not seen: read the tombstone once.
+        hub
+          .isRevoked(hash)
+          .then((revoked) => revoked && endSession(hash))
+          .catch((error: unknown) => request.log.error({ err: error }, 'session check failed'));
+      }
       total += 1;
     },
   );

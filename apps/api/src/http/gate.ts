@@ -41,6 +41,12 @@ const cookieOf = (header: string | undefined, name: string): string | undefined 
 export const costOf = (operation: ContractOperation, gate: ApiSettings['api.gate']): number =>
   gate.costs[operation.operationId] ?? (operation.method === 'get' ? gate.readCost : gate.writeCost);
 
+/** The hash a session is stored under, from a request's cookie; undefined without one. */
+export const sessionHashOf = (cookieHeader: string | undefined): string | undefined => {
+  const cookie = cookieOf(cookieHeader, SESSION_COOKIE);
+  return cookie ? sha256(cookie) : undefined;
+};
+
 export type Gate = (request: FastifyRequest, cost: number) => Promise<CallerIdentity>;
 
 export function createGate(redis: Redis, env: string, settings: () => ApiSettings['api.gate']): Gate {

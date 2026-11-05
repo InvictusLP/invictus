@@ -1,5 +1,5 @@
 import type { CandleInterval } from '@invictus/contracts';
-import { type InvictusEnv, poolTopicPayload, topicChannel } from '@invictus/contracts/internal';
+import { type InvictusEnv, poolTopicPayload, sessionRevokedChannel, topicChannel } from '@invictus/contracts/internal';
 import type { LivePort } from '@invictus/data';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Redis } from 'ioredis';
@@ -18,6 +18,13 @@ const parseJson = (text: string): unknown => {
 
 /** Why a topic could not start. */
 export type HubError = 'not_found' | 'unavailable';
+
+/** What a process does when a session is revoked, and when it may have missed a revocation. */
+export type RevocationListener = {
+  readonly revoked: (sessionHash: string) => void;
+  /** The subscriber connection was lost and came back: revocations in between may be missed. */
+  readonly reset: () => void;
+};
 
 /** A watcher's hold on a topic. */
 export type Subscription = {
@@ -65,6 +72,8 @@ export function createHub(options: HubOptions) {
   const topics = new Map<string, Topic>();
   const byChannel = new Map<string, Topic>();
   const dirty: Dirty = new Set();
+  const revocations = new Set<RevocationListener>();
+  const revokedChannel = sessionRevokedChannel(env);
   /** Topics in the order their last watcher left, each due `releaseAfterMs` later: one delay, so no heap. */
   const releases: { topic: Topic; idle: number; due: number }[] = [];
   let count = 0;
@@ -107,6 +116,10 @@ export function createHub(options: HubOptions) {
     const subscriber = redis.duplicate();
     subscriber.on('error', (error) => log.error({ err: error }, 'live subscriber error'));
     subscriber.on('message', (channel: string, text: string) => {
+      if (channel === revokedChannel) {
+        for (const listener of revocations) listener.revoked(text);
+        return;
+      }
       const topic = byChannel.get(channel);
       if (!topic) return;
       const payload = poolTopicPayload.safeParse(parseJson(text));
@@ -123,8 +136,9 @@ export function createHub(options: HubOptions) {
         return;
       }
       // Deltas published while the connection was down are lost: subscribe again, then read every topic's state.
-      const channels = [...byChannel.keys()];
+      const channels = [...byChannel.keys(), ...(revocations.size > 0 ? [revokedChannel] : [])];
       const again = channels.length > 0 ? subscriber.subscribe(...channels) : Promise.resolve();
+      for (const listener of revocations) listener.reset();
       again.then(resyncAll).catch((error: unknown) => log.error({ err: error }, 'live resubscribe failed'));
     });
 
@@ -241,6 +255,19 @@ export function createHub(options: HubOptions) {
 
   return {
     subscribe,
+    /** Calls `listener` when a session is revoked, from now until the returned function is called. */
+    watchRevocations: (listener: RevocationListener): (() => void) => {
+      revocations.add(listener);
+      started()
+        .subscriber.subscribe(revokedChannel)
+        .catch((error: unknown) => log.error({ err: error }, 'revocation subscribe failed'));
+      return () => {
+        revocations.delete(listener);
+      };
+    },
+    /** Whether Redis holds a revocation tombstone for the session. */
+    isRevoked: async (sessionHash: string): Promise<boolean> =>
+      (await redis.hexists(`${env}:session:${sessionHash}`, 'revoked')) === 1,
     /** The number of Redis subscriptions held, for tests and metrics. */
     subscriptions: () => byChannel.size,
     close: async () => {
