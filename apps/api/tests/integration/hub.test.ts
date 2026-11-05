@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { poolKey } from '@invictus/contracts/internal';
-import { padRevision, publishPoolDelta } from '@invictus/data';
+import { padRevision, publishCandle, publishPoolDelta, publishSwaps } from '@invictus/data';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createHub, type Hub } from '../../src/live/hub.ts';
@@ -14,13 +14,14 @@ let redis: Redis;
 const hubs: Hub[] = [];
 const rev = (height: number, position = 0) => ((BigInt(height) << 32n) | BigInt(position)).toString();
 
+const profileOf = (poolId: string) => ({ poolId, baseIsToken0: true, decimals0: 18, decimals1: 6, places: 18 });
 const hubOf = (pools: Record<string, string> = {}) => {
   const hub = createHub({
     redis: new Redis(redisUrl()),
     env: 'local',
     settings: () => live,
     now: Date.now,
-    resolve: async (topic) => pools[topic],
+    resolve: async (topic) => (pools[topic] === undefined ? undefined : profileOf(pools[topic])),
     log: silentLog,
   });
   hubs.push(hub);
@@ -49,6 +50,20 @@ const publish = (pool: string, height: number, fields: Record<string, string> = 
     pool,
     { writer: 'event', rev: rev(height), fields },
   );
+const port = {
+  run: async (script: string, keys: readonly string[], args: readonly string[]) =>
+    redis.eval(script, keys.length, ...keys, ...args),
+  command: async (words: readonly string[]) => redis.call(words[0] as string, ...words.slice(1)),
+};
+const swap = (block: number, index: number, base: string, quote: string) => ({
+  id: `${block}-${index}`,
+  time: 1_800_000_000 + block,
+  amount0: base,
+  amount1: quote,
+  txHash: `0x${block.toString(16).padStart(64, '0')}`,
+  sender: null,
+});
+const bounds = { length: 100, ttlSeconds: 60 };
 const numsub = async (channel: string) => Number(((await redis.pubsub('NUMSUB', channel)) as [string, number])[1]);
 
 beforeAll(() => {
@@ -92,6 +107,62 @@ describe('live hub on one Redis', () => {
       const seen = deltas.map((frame) => frame.liquidityRevision as number);
       expect(seen).toEqual([...seen].sort((x, y) => x - y));
     }
+  });
+
+  it('shows a swap once, from the snapshot and the stream, and a candle in the wire shape', async () => {
+    const pool = randomUUID();
+    const topic = `pool/base/uniswap/v3/base/${pool}`;
+    await publish(pool, 50);
+    await publishSwaps(port, 'local', pool, [swap(1, 0, '-2000000000000000000', '6000000')], bounds);
+    const hub = hubOf({ [topic]: pool });
+    const { w, frames } = watcher();
+    await hub.subscribe(topic, '1m', w);
+    expect(frames[0]).toMatchObject({ type: 'snapshot' });
+    // The first swap is held by the snapshot; a redelivery of it and a new one go out as one.
+    await publishSwaps(
+      port,
+      'local',
+      pool,
+      [swap(1, 0, '-2000000000000000000', '6000000'), swap(2, 3, '1000000000000000000', '-2900000')],
+      bounds,
+    );
+    await publishCandle(port, 'local', pool, 9n, {
+      interval: '1m',
+      time: 1_800_000_000,
+      quote: { open: '3', high: '4', low: '2', close: '3.5' },
+      volume_token0: '10',
+      volume_token1: '30',
+      token0_usd: null,
+      token1_usd: null,
+      usd_coverage: 'none',
+      basis: 'swap',
+      trades: 2,
+    });
+    await publishCandle(port, 'local', pool, 8n, {
+      interval: '5m',
+      time: 1_800_000_000,
+      quote: { open: '1', high: '1', low: '1', close: '1' },
+      volume_token0: '1',
+      volume_token1: '1',
+      token0_usd: null,
+      token1_usd: null,
+      usd_coverage: 'none',
+      basis: 'swap',
+      trades: 1,
+    });
+    await until(() => frames.some((frame) => frame.candle) && frames.some((frame) => frame.swaps));
+    const swaps = frames.flatMap((frame) => (frame.swaps as { id: string }[] | undefined) ?? []);
+    expect(swaps.map((item) => item.id)).toEqual(['2-3']);
+    expect(swaps[0]).toMatchObject({
+      side: 'sell',
+      price: '2.900000000000000000',
+      base: '1000000000000000000',
+      quote: '2900000',
+    });
+    const candles = frames.flatMap((frame) => (frame.candle ? [frame.candle] : []));
+    expect(candles).toEqual([
+      expect.objectContaining({ kind: 'traded', open: '3.000000000000000000', close: '3.500000000000000000' }),
+    ]);
   });
 
   it('drops a delta older than the held revision', async () => {

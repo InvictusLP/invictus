@@ -5,16 +5,9 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { Redis } from 'ioredis';
 import type { ApiSettings } from '../settings.ts';
 import type { Patch } from './patch.ts';
-import { heightOf, readSnapshot } from './snapshot.ts';
+import { after, heightOf, parseJson, readSnapshot } from './snapshot.ts';
 import { createStream, type Dirty, ingest, join, resnapshot, type Stream, tick, type Watcher } from './tick.ts';
-
-const parseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
+import { type Profile, wireCandle, wireSwap } from './wire.ts';
 
 /** Why a topic could not start. */
 export type HubError = 'not_found' | 'unavailable';
@@ -33,11 +26,18 @@ export type Subscription = {
   readonly release: () => void;
 };
 
-type Held = { readonly stream: Stream; event: bigint; read: bigint };
+type Held = {
+  readonly stream: Stream;
+  event: bigint;
+  read: bigint;
+  /** The revision of the candle held, and the id of the newest swap held: what a message must be past to count. */
+  candle: bigint;
+  swap: string | undefined;
+};
 type Topic = {
   readonly name: string;
   channel: string;
-  poolId: string;
+  profile: Profile | undefined;
   /** The topic could not start; nobody holds it. */
   failed: boolean;
   watchers: number;
@@ -53,8 +53,8 @@ export type HubOptions = {
   readonly env: InvictusEnv;
   readonly settings: () => ApiSettings['api.live'];
   readonly now: () => number;
-  /** The pool id a topic names, or undefined when no stored pool does. */
-  readonly resolve: (topic: string) => Promise<string | undefined>;
+  /** The pool a topic names with what maps its figures onto the wire, or undefined when no stored pool does. */
+  readonly resolve: (topic: string) => Promise<Profile | undefined>;
   readonly log: FastifyBaseLogger;
 };
 
@@ -82,9 +82,27 @@ export function createHub(options: HubOptions) {
 
   const seconds = () => Math.floor(now() / 1000);
 
-  function patchOf(held: Held, payload: ReturnType<typeof poolTopicMessage.parse>): Patch | undefined {
-    // The swaps and the candle reach the wire in the next change.
-    if (payload.writer === 'swaps' || payload.writer === 'candle') return undefined;
+  function patchOf(
+    held: Held,
+    interval: CandleInterval,
+    profile: Profile,
+    payload: ReturnType<typeof poolTopicMessage.parse>,
+  ): Patch | undefined {
+    if (payload.writer === 'swaps') {
+      // The swaps come newest first; one the snapshot already holds is not shown twice.
+      const fresh = payload.swaps.filter((swap) => held.swap === undefined || after(swap.id, held.swap));
+      const newest = fresh[0];
+      if (!newest) return undefined;
+      held.swap = newest.id;
+      const swaps = fresh.flatMap((swap) => wireSwap(swap, profile) ?? []);
+      return swaps.length > 0 ? { asOf: seconds(), swaps } : undefined;
+    }
+    if (payload.writer === 'candle') {
+      const candleRev = BigInt(payload.rev);
+      if (payload.candle.interval !== interval || candleRev <= held.candle) return undefined;
+      held.candle = candleRev;
+      return { asOf: seconds(), candle: wireCandle(payload.candle, profile) };
+    }
     if (payload.writer === 'read') {
       const readRev = BigInt(payload.readRev);
       if (readRev < held.read) return undefined;
@@ -98,10 +116,12 @@ export function createHub(options: HubOptions) {
   }
 
   async function reload(topic: Topic, interval: CandleInterval, held: Held): Promise<boolean> {
-    const snapshot = await readSnapshot(port, env, topic.poolId, interval, seconds());
+    const snapshot = await readSnapshot(port, env, topic.profile as Profile, interval, seconds());
     if (!snapshot) return false;
     held.event = snapshot.event;
     held.read = snapshot.read;
+    held.candle = snapshot.candle;
+    held.swap = snapshot.swap;
     resnapshot(held.stream, snapshot.state, snapshot.asOf);
     return true;
   }
@@ -127,8 +147,10 @@ export function createHub(options: HubOptions) {
       if (!topic) return;
       const payload = poolTopicMessage.safeParse(parseJson(text));
       if (!payload.success) return log.warn({ channel }, 'live delta refused');
-      for (const held of topic.live.values()) {
-        const patch = patchOf(held, payload.data);
+      const { profile } = topic;
+      if (!profile) return;
+      for (const [interval, held] of topic.live) {
+        const patch = patchOf(held, interval, profile, payload.data);
         if (patch) ingest(held.stream, dirty, patch);
       }
     });
@@ -159,7 +181,7 @@ export function createHub(options: HubOptions) {
     const topic: Topic = {
       name,
       channel: '',
-      poolId: '',
+      profile: undefined,
       failed: false,
       watchers: 0,
       idle: 0,
@@ -168,10 +190,10 @@ export function createHub(options: HubOptions) {
       ready: Promise.resolve(),
     };
     const ready = (async () => {
-      const poolId = await resolve(name);
-      if (poolId === undefined) throw new Error('not_found');
-      topic.poolId = poolId;
-      topic.channel = topicChannel(env, `pool/${poolId}`);
+      const profile = await resolve(name);
+      if (profile === undefined) throw new Error('not_found');
+      topic.profile = profile;
+      topic.channel = topicChannel(env, `pool/${profile.poolId}`);
       byChannel.set(topic.channel, topic);
       await started().subscriber.subscribe(topic.channel);
     })();
@@ -189,12 +211,15 @@ export function createHub(options: HubOptions) {
     let held = topic.held.get(interval);
     if (!held) {
       held = (async () => {
-        const snapshot = await readSnapshot(port, env, topic.poolId, interval, seconds());
+        const profile = topic.profile as Profile;
+        const snapshot = await readSnapshot(port, env, profile, interval, seconds());
         if (!snapshot) throw new Error('unavailable');
         const made: Held = {
           stream: createStream(topic.name, snapshot.state, snapshot.asOf),
           event: snapshot.event,
           read: snapshot.read,
+          candle: snapshot.candle,
+          swap: snapshot.swap,
         };
         topic.live.set(interval, made);
         return made;
