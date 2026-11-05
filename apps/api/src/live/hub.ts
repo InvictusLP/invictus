@@ -103,7 +103,7 @@ export function createHub(options: HubOptions) {
 
   function patchOf(held: Held, payload: ReturnType<typeof poolTopicMessage.parse>): Patch | undefined {
     // The swaps and the candle reach the wire in the next change.
-    if (payload.writer === 'swaps' || payload.writer === 'candle') return undefined;
+    if (payload.writer === 'swaps' || payload.writer === 'candle' || payload.writer === 'reset') return undefined;
     if (payload.writer === 'read') {
       const readRev = BigInt(payload.readRev);
       if (readRev < held.read) return undefined;
