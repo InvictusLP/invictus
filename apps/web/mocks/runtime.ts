@@ -74,6 +74,11 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
     if (url.pathname === '/v1/me/wallets' && method === 'POST') return wallets.create(init.body, init.idempotencyKey);
     if (url.pathname === '/v1/me/rewards/claims' && method === 'POST')
       return claims.create(init.body, init.idempotencyKey, at);
+    const approvals = /^\/v1\/me\/wallets\/((?:evm|solana)(?::|%3[Aa])[A-Za-z0-9]{1,57})\/approvals$/.exec(
+      url.pathname,
+    );
+    if (approvals?.[1] && method === 'GET')
+      return wallets.approvals(decodeURIComponent(approvals[1]), url.searchParams, seconds);
     const wallet = /^\/v1\/me\/wallets\/((?:evm|solana)(?::|%3[Aa])[A-Za-z0-9]{1,57})$/.exec(url.pathname);
     if (wallet?.[1] && method === 'PATCH') return wallets.rename(decodeURIComponent(wallet[1]), init.body);
     if (wallet?.[1] && method === 'DELETE') return wallets.remove(decodeURIComponent(wallet[1]));
