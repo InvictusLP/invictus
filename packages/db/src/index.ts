@@ -6,6 +6,7 @@ import { migrations } from './migrations/index.ts';
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
   new Migrator({ db, provider: { getMigrations: async () => migrations } });
 export { type ChainBatch, chainTx, type DepthBatch, type Folded } from './chain-tx.ts';
+export { type FiatRateRow, upsertFiatRates } from './queries/asset/fiat-rates.ts';
 export { upsertPrices } from './queries/asset/prices.ts';
 export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
 export { upsertCandles } from './queries/market/candles.ts';
