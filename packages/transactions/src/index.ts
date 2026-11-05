@@ -11,3 +11,13 @@ export {
   type SelectorEntry,
   type WrapperEntry,
 } from './decode/registry.ts';
+export {
+  type Asset,
+  type AssetBound,
+  type BalanceChange,
+  type Bounds,
+  type BoundsRefusal,
+  boundsFrom,
+  checkBounds,
+} from './simulate/bounds.ts';
+export { type SimulationPort, type SimulationResult, type Verified, verifySimulation } from './simulate/verify.ts';
