@@ -75,8 +75,8 @@ describe('publishSwapsAndCandles', () => {
     const swaps = calls.filter(({ key }) => key.startsWith('local:swaps:'));
     expect(swaps.map(({ key }) => key)).toEqual([swapStreamKey('local', '7'), swapStreamKey('local', '8')]);
     expect(swaps[0]?.args.slice(1, 3)).toEqual(['100', '60']);
-    expect(swaps[0]?.args.filter((_, i) => i >= 3 && i % 2 === 1)).toEqual(['10-1', '10-4']);
-    expect(JSON.parse(swaps[0]?.args[4] as string)).toEqual({
+    expect(swaps[0]?.args.filter((_, i) => i >= 4 && i % 2 === 0)).toEqual(['10-1', '10-4']);
+    expect(JSON.parse(swaps[0]?.args[5] as string)).toEqual({
       id: '10-1',
       time: 1_800_000_000,
       amount0: '5',

@@ -39,6 +39,10 @@ calls no other third party and serves no client.
   changes nothing. The log keeps the blocks a reorg can reach; a rollback deletes the changes above the fork point and
   takes them back out of the points. A change older than that window is not stored (a repair of it could count twice).
   A distribution over the stored size is `unavailable` and stays so.
+- A batch's swaps and candles are published to Redis after the commit (`publish/swaps.ts`), and a rollback trims the
+  swap stream above the fork point. A failure there is not repeated by following the chain, so at start the runner
+  publishes again what Postgres committed for the pools that changed in the last fork-bound blocks and drops live data
+  above it (`publish/reconcile.ts`); every write is revision- or id-guarded, so running it twice changes nothing.
 - `src/engine/audit/` keeps the flushed ranges in a bounded queue (the oldest move to a counted re-check when it is
   full), compares a range with another operator's logs and confirms each difference by receipt before it repairs or
   deletes (`queue.ts`, `compare.ts`, `range.ts`). Repairs go through the flush.
