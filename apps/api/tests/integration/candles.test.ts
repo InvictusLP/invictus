@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { readUsdModel } from '../../src/live/usd.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
@@ -84,6 +85,22 @@ afterAll(async () => {
 });
 
 const URL = '/v1/pools/base/uniswap/v3/base/0x0000000000000000000000000000000000000001/candles';
+
+describe('readUsdModel', () => {
+  it('names the quote token and the decimals of a tick pool', async () => {
+    expect(await readUsdModel(reader, '1')).toEqual({
+      quoteToken: '2',
+      quoteIsToken0: false,
+      decimals0: 18,
+      decimals1: 6,
+    });
+    expect(await readUsdModel(reader, '999')).toBeUndefined();
+    // A card naming a quote token that is not one of the pool's tokens values nothing.
+    await owner.query('UPDATE market.pool_cards SET quote_token_id = 2 WHERE pool_id = 2');
+    expect(await readUsdModel(reader, '2')).toBeUndefined();
+    await owner.query('UPDATE market.pool_cards SET quote_token_id = 3 WHERE pool_id = 2');
+  });
+});
 
 describe('listPoolCandles seconds', () => {
   beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: (T0 + 700) * 1000 }));
