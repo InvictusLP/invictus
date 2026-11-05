@@ -34,6 +34,8 @@ describe('poolPriceUsd', () => {
       poolPriceUsd(model, none, 2),
       poolPriceUsd(model, { sqrtPrice: SQRT_ONE, quote: undefined }, 2),
       poolPriceUsd(model, { sqrtPrice: '0', quote: price('2') }, 2),
+      poolPriceUsd(model, { sqrtPrice: '1.5', quote: price('2') }, 2),
+      poolPriceUsd(model, { sqrtPrice: '', quote: price('2') }, 2),
       poolPriceUsd(model, { sqrtPrice: SQRT_ONE, quote: { status: 'unavailable', reason: 'no route' } }, 2),
     ])
       expect(answer).toEqual({ status: 'unavailable', reason: expect.any(String) });

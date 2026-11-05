@@ -95,6 +95,10 @@ describe('readUsdModel', () => {
       decimals1: 6,
     });
     expect(await readUsdModel(reader, '999')).toBeUndefined();
+    // A card naming a quote token that is not one of the pool's tokens values nothing.
+    await owner.query('UPDATE market.pool_cards SET quote_token_id = 2 WHERE pool_id = 2');
+    expect(await readUsdModel(reader, '2')).toBeUndefined();
+    await owner.query('UPDATE market.pool_cards SET quote_token_id = 3 WHERE pool_id = 2');
   });
 });
 
