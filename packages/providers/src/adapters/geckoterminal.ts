@@ -99,11 +99,13 @@ export type TokenDisplay = {
   socials: { label: string; url: string }[];
 };
 
-/** A website that is an https URL; any other scheme, or text that is not a URL, is dropped. */
+const MAX_URL = 500;
+
+/** A website that is an https URL within the contract's length once written out; anything else is dropped. */
 const httpsUrl = (text: string): string | undefined => {
   try {
     const url = new URL(text);
-    return url.protocol === 'https:' ? url.href : undefined;
+    return url.protocol === 'https:' && url.href.length <= MAX_URL ? url.href : undefined;
   } catch {
     return undefined;
   }

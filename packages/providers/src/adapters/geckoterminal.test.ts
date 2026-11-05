@@ -109,6 +109,15 @@ describe('geckoterminalTokenDisplay', () => {
     expect(reading).toMatchObject({ value: { links: [{ label: 'example.org', url: 'https://example.org/a' }] } });
   });
 
+  it('drops a website whose written-out address passes the contract bound', async () => {
+    // 489 characters after `https://a?` is 499 long as given; 490 becomes 501 once `https://a/?` is written out.
+    const fits = `https://a?${'q'.repeat(488)}`;
+    const grows = `https://a?${'q'.repeat(490)}`;
+    const body = JSON.stringify({ data: { attributes: { websites: [fits, grows] } } });
+    const { reading } = await geckoterminalTokenDisplay(fakeDeps({ body }), 'base', '0xa');
+    expect(reading).toMatchObject({ value: { links: [{ url: `https://a/?${'q'.repeat(488)}` }] } });
+  });
+
   it('refuses a handle that is not a handle, and drops a description past the contract bound', async () => {
     const bad = JSON.stringify({ data: { attributes: { twitter_handle: 'x/../..\\evil' } } });
     expect((await geckoterminalTokenDisplay(fakeDeps({ body: bad }), 'base', '0xa')).reading).toEqual({
