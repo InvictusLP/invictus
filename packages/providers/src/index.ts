@@ -3,7 +3,12 @@
 export { type Answered, type Deps, isTransient, type Reading } from './adapters/call.ts';
 export { dexscreenerPrice, type PriceAnswer } from './adapters/dexscreener.ts';
 export { type FxAnswer, fiatRates } from './adapters/fx.ts';
-export { geckoterminalLockedLiquidity, geckoterminalTokenSecurity } from './adapters/geckoterminal.ts';
+export {
+  geckoterminalLockedLiquidity,
+  geckoterminalTokenDisplay,
+  geckoterminalTokenSecurity,
+  type TokenDisplay,
+} from './adapters/geckoterminal.ts';
 export { goplusSecurity } from './adapters/goplus.ts';
 export { honeypotSecurity } from './adapters/honeypot.ts';
 export { type JupiterToken, jupiterToken } from './adapters/jupiter.ts';
