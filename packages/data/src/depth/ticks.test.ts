@@ -64,6 +64,31 @@ describe('foldTickDepth', () => {
     expect(foldTickDepth(full, [{ tickLower: 0, tickUpper: 1, liquidityDelta: -1n }])).toBe(full);
   });
 
+  it('accounts for jsonb overhead even when JSON text fits', () => {
+    const points = Array.from({ length: 5_578 }, (_, tick) => ({ tick, net: '1' }));
+    expect(JSON.stringify(points).length).toBeLessThan(MAX_DEPTH_BYTES);
+    expect(tickPointsSchema.safeParse(points.slice(0, -1)).success).toBe(true);
+    expect(tickPointsSchema.safeParse(points).success).toBe(false);
+    const changes = Array.from({ length: 2_800 }, (_, i) => ({
+      tickLower: 2 * i,
+      tickUpper: 2 * i + 1,
+      liquidityDelta: 1n,
+    }));
+    expect(foldTickDepth(EMPTY_TICK_DEPTH, changes)).toEqual({ state: 'unavailable', reason: 'too-many-points' });
+  });
+
+  it('rejects final net overflow in either direction but allows cancelling changes', () => {
+    const max = (1n << 127n) - 1n;
+    for (const liquidityDelta of [max, -max]) {
+      const change = { tickLower: 0, tickUpper: 1, liquidityDelta };
+      const depth = foldTickDepth(EMPTY_TICK_DEPTH, [change]);
+      expect(tickPointsSchema.safeParse(pointsOf(depth)).success).toBe(true);
+      const extra = { ...change, liquidityDelta: liquidityDelta > 0n ? 1n : -1n };
+      expect(() => foldTickDepth(depth, [extra])).toThrow(RangeError);
+      expect(foldTickDepth(depth, [extra, { ...extra, liquidityDelta: -extra.liquidityDelta }])).toEqual(depth);
+    }
+  });
+
   it('matches the definition: liquidity at a tick is the prefix sum of the nets', () => {
     fc.assert(
       fc.property(history, fc.integer({ min: -320, max: 420 }), (changes, tick) => {

@@ -2,12 +2,18 @@ import { MAX_TICK, MIN_TICK } from '@invictus/protocols';
 import { z } from 'zod';
 
 /**
- * The most JSON text a stored distribution may take. The column allows 256 KiB of binary JSON; text of this size stays
- * well inside it, whatever the numbers are.
+ * The existing limit on JSON text; binary jsonb has additional per-element overhead checked separately below.
  */
 export const MAX_DEPTH_BYTES = 196_608;
 
 const MAX_NET = (1n << 127n) - 1n;
+
+// jsonb: root varlena and array header (8 bytes), plus per point an array entry (4), object header (4),
+// four object entries (16), key bytes (7), net string bytes, and at most 15 bytes for the aligned tick numeric.
+// Tick is bounded to six digits, so 15 covers its numeric header, digits, and alignment padding.
+const fitsStoredDepth = (points: readonly TickPoint[]): boolean =>
+  JSON.stringify(points).length <= MAX_DEPTH_BYTES &&
+  points.reduce((size, point) => size + 46 + point.net.length, 8) <= 262_144;
 
 const point = z.strictObject({
   tick: z.int().min(MIN_TICK).max(MAX_TICK),
@@ -27,7 +33,7 @@ export const tickPointsSchema = z
   .refine((points) => points.every((p, i) => i === 0 || (points[i - 1] as { tick: number }).tick < p.tick), {
     message: 'ticks must ascend and be unique',
   })
-  .refine((points) => JSON.stringify(points).length <= MAX_DEPTH_BYTES, { message: 'distribution too large' });
+  .refine(fitsStoredDepth, { message: 'distribution too large' });
 
 export type TickPoint = z.infer<typeof point>;
 
@@ -63,10 +69,11 @@ export function foldTickDepth(depth: TickDepth, changes: readonly DepthChange[])
   const points: TickPoint[] = [...nets]
     .filter(([, net]) => net !== 0n)
     .sort(([a], [b]) => a - b)
-    .map(([tick, net]) => ({ tick, net: net.toString() }));
-  return JSON.stringify(points).length > MAX_DEPTH_BYTES
-    ? { state: 'unavailable', reason: 'too-many-points' }
-    : { state: 'exact', points };
+    .map(([tick, net]) => {
+      if (net < -MAX_NET || net > MAX_NET) throw new RangeError('Tick net out of range');
+      return { tick, net: net.toString() };
+    });
+  return !fitsStoredDepth(points) ? { state: 'unavailable', reason: 'too-many-points' } : { state: 'exact', points };
 }
 
 /** Takes changes back out: the distribution before them, when they were the latest. */

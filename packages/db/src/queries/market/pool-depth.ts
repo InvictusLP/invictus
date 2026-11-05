@@ -62,16 +62,16 @@ export const pruneDepthChanges = async (db: Kysely<DB>, chainNo: number, block: 
   );
 };
 
-export type PoolDepthRewind = Pick<Insertable<PoolDepth>, 'pool_id' | 'block_number' | 'points' | 'reason'> &
-  Required<Pick<Insertable<PoolDepth>, 'state' | 'revision'>>;
+export type PoolDepthRewind = Pick<Insertable<PoolDepth>, 'pool_id' | 'block_number' | 'points'> &
+  Required<Pick<Insertable<PoolDepth>, 'active_id' | 'reason' | 'state' | 'revision'>>;
 
 /** Sets the distribution of existing rows, after a reorg undid changes. */
 export const rewindPoolDepths = async (db: Kysely<DB>, rows: readonly PoolDepthRewind[]): Promise<void> => {
   if (rows.length === 0) return;
   await sql`
-    UPDATE market.pool_depth d SET block_number = v.block_number, points = v.points, state = v.state,
+    UPDATE market.pool_depth d SET active_id = v.active_id, block_number = v.block_number, points = v.points, state = v.state,
       reason = v.reason, revision = v.revision
-    FROM jsonb_to_recordset(${toRecords(rows)}::jsonb) AS v(pool_id bigint, block_number bigint, points jsonb,
+    FROM jsonb_to_recordset(${toRecords(rows)}::jsonb) AS v(pool_id bigint, active_id integer, block_number bigint, points jsonb,
       state text, reason text, revision bigint)
     WHERE d.pool_id = v.pool_id`.execute(db);
 };
