@@ -169,8 +169,8 @@ describe('market integrity', () => {
 
   const insertCoverage = (resolution: string) =>
     client?.query(
-      `INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis)
-       VALUES (1, $1, now(), now() + interval '1 hour', 'swap')`,
+      `INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis, source)
+       VALUES (1, $1, now(), now() + interval '1 hour', 'swap', 'indexer')`,
       [resolution],
     );
   it.each(['1m', '5m', '15m', '30m', '1h', '1d'])('accepts candle coverage resolution %s', async (resolution) => {
@@ -178,6 +178,42 @@ describe('market integrity', () => {
   });
   it.each(['1s', '4h', '1w', 'invalid', ''])('rejects candle coverage resolution %s', async (resolution) => {
     await expect(insertCoverage(resolution)).rejects.toMatchObject({ code: '23514' });
+  });
+
+  const coverage = (role: string, source: string, from: string, to: string, basis = 'swap') =>
+    client?.query(
+      `SET LOCAL ROLE ${role};
+       INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis, source)
+       VALUES (1, '1m', '${from}', '${to}', '${basis}', '${source}')`,
+    );
+  it('lets the indexer write only its own coverage and the worker only history and provider coverage', async () => {
+    await expect(coverage('indexer', 'indexer', '2026-01-01', '2026-01-02')).resolves.toBeDefined();
+    await client?.query('RESET ROLE');
+    await expect(coverage('indexer', 'history', '2026-02-01', '2026-02-02')).rejects.toMatchObject({ code: '42501' });
+  });
+  it('refuses the worker coverage of the indexer', async () => {
+    await expect(coverage('worker', 'indexer', '2026-01-01', '2026-01-02')).rejects.toMatchObject({ code: '42501' });
+  });
+  it('lets the worker write history coverage', async () => {
+    await expect(coverage('worker', 'history', '2026-01-01', '2026-01-02')).resolves.toBeDefined();
+  });
+  it('refuses overlapping coverage of one basis, from any writer, and accepts touching or another basis', async () => {
+    await client?.query(`INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis, source)
+      VALUES (1, '1m', '2026-01-02', '2026-01-03', 'swap', 'indexer')`);
+    await client?.query('SAVEPOINT overlap');
+    await expect(coverage('worker', 'history', '2026-01-02 12:00', '2026-01-04')).rejects.toMatchObject({
+      code: '23P01',
+    });
+    await client?.query('ROLLBACK TO SAVEPOINT overlap');
+    await expect(coverage('worker', 'history', '2026-01-01', '2026-01-02')).resolves.toBeDefined();
+    await client?.query('RESET ROLE');
+    await expect(coverage('worker', 'provider', '2026-01-02', '2026-01-03', 'provider')).resolves.toBeDefined();
+  });
+  it('ties the provider basis to the provider source', async () => {
+    await expect(
+      client?.query(`INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis, source)
+        VALUES (1, '1m', '2026-01-01', '2026-01-02', 'swap', 'provider')`),
+    ).rejects.toMatchObject({ code: '23514' });
   });
 
   const insertPosition = (lower: number | null, upper: number | null, incentive: number | null = null) =>
