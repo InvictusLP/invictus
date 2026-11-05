@@ -364,7 +364,7 @@ export function createHub(options: HubOptions) {
     const [, chain] = topic.name.split('/');
     const send = () =>
       attention
-        .heartbeatHot(chainIdOf(chainSlug.parse(chain)), topic.poolId)
+        .heartbeatHot(chainIdOf(chainSlug.parse(chain)), (topic.profile as Profile).poolId)
         .catch((error: unknown) => log.error({ err: error }, 'attention heartbeat failed'));
     void send();
     topic.beat = setInterval(() => void send(), attention.heartbeatMs());
