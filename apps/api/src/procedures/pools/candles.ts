@@ -110,6 +110,7 @@ export const listPoolCandles = handler(
       );
     const first = earliest.rows[0]?.earliest;
     let known = first == null ? null : Number(first);
+    let dense = false;
     let buckets: Map<number, Bucket>;
     const covered = ranges.rows.reduce<Range[]>(
       (all, row) => addRange(all, { from: Number(row.from), to: Number(row.to) }),
@@ -129,6 +130,12 @@ export const listPoolCandles = handler(
         const oldest = Number((swaps.at(-1) as SwapRow).time);
         from = Math.ceil((oldest + 1) / length) * length;
         swaps = swaps.filter((row) => Number(row.time) >= from);
+        // One bucket holds more swaps than a page may read: its candle is not known, so it is `missing`, and the
+        // cursor still moves past it.
+        if (from >= to) {
+          from = to - length;
+          dense = true;
+        }
       }
       const kept = Math.ceil((now - swapDays * DAY) / length) * length;
       known = tick && known !== null ? Math.max(known, kept) : null;
@@ -140,7 +147,7 @@ export const listPoolCandles = handler(
       from,
       to,
       buckets,
-      ranges: covered,
+      ranges: dense ? [] : covered,
       earliest: known,
       baseIsToken0: side.base_is_token0,
       subject: { base: side.base, quote: side.quote },

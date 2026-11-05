@@ -216,4 +216,18 @@ describe('candlePage', () => {
     });
     expect(page.items[0]).toMatchObject({ kind: 'traded', coverage: 'partial' });
   });
+
+  it('is partial while the bucket is still open', () => {
+    const page = pageOf({
+      ...base,
+      interval: '1h',
+      from: DAY0,
+      to: DAY0 + H,
+      now: DAY0 + 600,
+      rows: rows([swap(1, DAY0 + 1, '2')], '1h'),
+      ranges: [{ from: DAY0, to: DAY0 + H }],
+      earliest: DAY0,
+    });
+    expect(page.items[0]).toMatchObject({ kind: 'traded', coverage: 'partial' });
+  });
 });

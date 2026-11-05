@@ -36,6 +36,7 @@ export function poolPriceUsd(model: UsdModel | undefined, inputs: UsdInputs, pla
   if (!quote) return unavailable('the quote token has no price yet');
   if (quote.status !== 'exact' && quote.status !== 'stale')
     return unavailable(quote.status === 'unavailable' ? quote.reason : `the quote token price is ${quote.status}`);
+  if (!/^[0-9]{1,78}$/.test(inputs.sqrtPrice)) return unavailable('the published pool price is not a number');
   const sqrt = BigInt(inputs.sqrtPrice);
   if (sqrt <= 0n) return unavailable('the pool price is not positive');
   const prices = usdPrices(sqrtPriceToPrice(sqrt, model.decimals0, model.decimals1), {
@@ -54,7 +55,7 @@ FROM market.pools p
 JOIN market.pool_cards pc ON pc.pool_id = p.pool_id
 JOIN asset.tokens t0 ON t0.token_id = p.token0_id
 JOIN asset.tokens t1 ON t1.token_id = p.token1_id
-WHERE p.pool_id = $1 AND p.family = 'tick' AND t0.decimals IS NOT NULL AND t1.decimals IS NOT NULL`;
+WHERE p.pool_id = $1 AND p.family = 'tick' AND pc.quote_token_id IN (p.token0_id, p.token1_id) AND t0.decimals IS NOT NULL AND t1.decimals IS NOT NULL`;
 
 /** The model of a tick pool, or undefined for another family or a token without decimals. One indexed read. */
 export async function readUsdModel(db: Pick<pg.Pool, 'query'>, poolId: string): Promise<UsdModel | undefined> {

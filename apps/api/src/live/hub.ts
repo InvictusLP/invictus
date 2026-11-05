@@ -132,7 +132,11 @@ export function createHub(options: HubOptions) {
       usd.eventRev = snapshot.event;
       usd.inputs.sqrtPrice = snapshot.sqrtPrice;
     }
-    if (usd.model) usd.inputs.quote = await readTokenPrice(redis, env, usd.model.quoteToken);
+    if (!usd.model) return;
+    const seen = usd.quoteRev;
+    const read = await readTokenPrice(redis, env, usd.model.quoteToken);
+    // A price message that arrived during the read is newer than the stored value the read returned.
+    if (usd.quoteRev === seen) usd.inputs.quote = read;
   }
 
   async function reload(topic: Topic, interval: CandleInterval, held: Held): Promise<boolean> {

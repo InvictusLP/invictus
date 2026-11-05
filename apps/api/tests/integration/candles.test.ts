@@ -66,6 +66,11 @@ beforeAll(async () => {
               -5, 7, ${2n ** 96n}, 1),
              (1, to_timestamp(${T0 + 3}), decode(repeat('ab', 32), 'hex'), decode(repeat('02', 32), 'hex'), 0, 2, 0, 0, 1,
               5, -7, ${2n ** 97n}, 1);
+    INSERT INTO market.swaps (chain_no, block_time, block_hash, tx_hash, event_ordinal, block_number, tx_index,
+        event_index, pool_id, amount0, amount1, sqrt_price, decoder_rev)
+      SELECT 1, to_timestamp(${T0 + 400}), decode(repeat('cc', 32), 'hex'), decode(repeat('03', 32), 'hex'), i, 3, 0, i,
+             1, -5, 7, ${2n ** 96n}, 1
+      FROM generate_series(1, ${defaultSettings['api.market'].secondsMaxSwaps + 1}) i;
     INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis)
       VALUES (1, '1h', to_timestamp(${T0}), to_timestamp(${T0 + 8 * 3600}), 'swap'),
              (1, '1m', to_timestamp(${T0}), to_timestamp(${T0 + 600}), 'swap');
@@ -90,11 +95,15 @@ describe('readUsdModel', () => {
       decimals1: 6,
     });
     expect(await readUsdModel(reader, '999')).toBeUndefined();
+    // A card naming a quote token that is not one of the pool's tokens values nothing.
+    await owner.query('UPDATE market.pool_cards SET quote_token_id = 2 WHERE pool_id = 2');
+    expect(await readUsdModel(reader, '2')).toBeUndefined();
+    await owner.query('UPDATE market.pool_cards SET quote_token_id = 3 WHERE pool_id = 2');
   });
 });
 
 describe('listPoolCandles seconds', () => {
-  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: (T0 + 100) * 1000 }));
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: (T0 + 700) * 1000 }));
   afterEach(() => void vi.useRealTimers());
 
   it('builds 5s candles from the pool swaps, with no USD value', async () => {
@@ -112,6 +121,12 @@ describe('listPoolCandles seconds', () => {
       }),
       { time: T0 + 5, kind: 'no_trades', coverage: 'complete' },
     ]);
+  });
+
+  it('moves past a bucket with more swaps than a page may read, as missing', async () => {
+    const page = candlePageSchema.parse((await app.inject(`${URL}?interval=5s&before=${T0 + 405}&limit=1`)).json());
+    expect(page.items).toEqual([{ time: T0 + 400, kind: 'missing', coverage: 'missing', reason: 'no-data' }]);
+    expect(page.older).toBe(T0 + 400);
   });
 
   it('answers USD seconds as missing, never at a made-up price', async () => {
