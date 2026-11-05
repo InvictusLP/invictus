@@ -1,0 +1,30 @@
+[
+  {
+    "id": "DHxM6TfgiWJXLZd5B4UMXoCWQ7nRGfP8teFd3b4wpump",
+    "name": "XCADE",
+    "symbol": "XCADE",
+    "icon": "https://desperate-moccasin-minnow.myfilebase.com/ipfs/QmRJtCExqxbCAEdEm82SXUyxQ1nzo5qsCMHoSDxq1Lh9nu",
+    "decimals": 6,
+    "twitter": "https://x.com/playxcade/status/2111010900010582133?s=20",
+    "dev": "DnHNd1HtLaHbT18vn4LGGsDpVFeZMd5nRCArp8FpYCsX",
+    "circSupply": 1000000000,
+    "totalSupply": 1000000000,
+    "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    "launchpad": "pump.fun",
+    "holderCount": 2,
+    "firstPool": {
+      "id": "DHxM6TfgiWJXLZd5B4UMXoCWQ7nRGfP8teFd3b4wpump",
+      "createdAt": "2026-10-16T22:41:07Z"
+    },
+    "audit": {
+      "mintAuthorityDisabled": true,
+      "freezeAuthorityDisabled": true,
+      "topHoldersPercentage": 2.8204934821696
+    },
+    "organicScore": 0,
+    "organicScoreLabel": "low",
+    "tags": ["unknown", "token-2022"],
+    "createdAt": "2026-10-16T22:41:07Z",
+    "updatedAt": "0001-01-01T00:00:00Z"
+  }
+]
