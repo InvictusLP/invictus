@@ -26,6 +26,9 @@ pnpm --filter @invictus/api test
 - Work for other processes is asked only through an outbox row written in the same transaction as its cause, or a
   bounded Redis mark. A GET writes no outbox row. The queue client is never imported (enforced by boundaries).
 - Session, rate limit and touch resolve in one Redis call; Postgres answers a miss.
+- A private query runs only through `call.db(principal, ...)`, a transaction that sets `app.principal_id` for its own
+  life. Procedures under `account/` and `wallets/` import neither `pg` nor the services (enforced by boundaries).
+- Ending a session records `revoked_at`, tombstones its cache key for the gate and publishes its hash, so sockets close.
 - The api writes no `market`, `asset` or `network` table (bar its own RPC usage counts), calls no third party per
   request, never signs or broadcasts, and never imports the signing entry of `wallets`.
 - A live socket is bounded by `api.live`: sockets per caller, frame size and rate, send buffer, life and ping. A frame

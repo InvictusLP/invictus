@@ -1,15 +1,18 @@
 import type { ContractOperation, OperationById, OperationId } from '@invictus/contracts';
 import type { Clock } from '@invictus/observability';
-import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
+import type { Db } from '../auth/db.ts';
+import { privateDb } from '../auth/db.ts';
 import type { ResponseCache } from '../cache/store.ts';
 import type { Services } from '../services.ts';
 import type { ApiSettings } from '../settings.ts';
 import { type CachePolicy, serveCached } from './cache.ts';
+import { type CallerIdentity, SESSION_COOKIE, sessionHashOf } from './gate.ts';
 import { type Idempotency, readIdempotency } from './idempotency.ts';
 import { parseInput } from './input.ts';
 import { parseOutput } from './output.ts';
-import { sendProblem } from './problem.ts';
+import { AppError, sendProblem } from './problem.ts';
 
 /** What a handler reaches besides its input. */
 export type Ctx = {
@@ -17,6 +20,20 @@ export type Ctx = {
   readonly log: FastifyBaseLogger;
   readonly settings: () => ApiSettings;
   readonly clock: Clock;
+  /** The deployment's name, which prefixes every key the API keeps in Redis. */
+  readonly env: string;
+};
+
+/** What a handler learns about the request itself: who calls, and the one way to private data. */
+export type Call = {
+  readonly caller: CallerIdentity;
+  /** The hash the caller's session is stored under, from its cookie. */
+  readonly session: string | undefined;
+  readonly ip: string;
+  readonly db: Db;
+  /** The signed-in principal; a caller without one is refused 401. */
+  readonly principal: () => string;
+  readonly cookie: { readonly set: (value: string, maxAgeSeconds: number) => void; readonly clear: () => void };
 };
 
 type Request<Id extends OperationId> = OperationById<Id>['request'];
@@ -31,7 +48,7 @@ export type Output<Id extends OperationId> =
 
 export type Bound<Id extends OperationId> = {
   readonly id: Id;
-  readonly run: (ctx: Ctx, input: Input<Id>) => Promise<Output<Id>>;
+  readonly run: (ctx: Ctx, input: Input<Id>, call: Call) => Promise<Output<Id>>;
   /** Only a public GET has one; its answer is then built once per version and served as bytes. */
   readonly cache?: CachePolicy<Ctx, Input<Id>>;
 };
@@ -45,7 +62,7 @@ export const handler = <const Id extends OperationId>(
 
 /** A bound handler with its operation erased, as the route table holds it. */
 export type Erased = {
-  readonly run: (ctx: Ctx, input: never) => Promise<unknown>;
+  readonly run: (ctx: Ctx, input: never, call: Call) => Promise<unknown>;
   readonly cache?: CachePolicy<Ctx, never>;
 };
 
@@ -66,6 +83,26 @@ declare module 'fastify' {
 
 /** `/v1/pools/{chain}` is `/v1/pools/:chain` in Fastify. */
 const fastifyUrl = (path: string): string => path.replace(/\{(\w+)\}/g, ':$1');
+
+const callOf = (request: FastifyRequest, reply: FastifyReply, ctx: Ctx): Call => ({
+  caller: request.caller,
+  session: sessionHashOf(request.headers.cookie),
+  ip: request.ip,
+  db: privateDb(ctx.services.pool),
+  principal: () => {
+    if (request.caller.kind !== 'session') throw new AppError(401, 'unauthenticated', 'Authentication required');
+    return request.caller.principal;
+  },
+  cookie: {
+    set: (value, maxAgeSeconds) =>
+      void reply.header(
+        'set-cookie',
+        `${SESSION_COOKIE}=${value}; Max-Age=${maxAgeSeconds}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+      ),
+    clear: () =>
+      void reply.header('set-cookie', `${SESSION_COOKIE}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax`),
+  },
+});
 
 /** Registers one registry entry as a route: its method, path and success status. `bound` absent answers 501. */
 export function bind(
@@ -96,6 +133,7 @@ export function bind(
         });
       }
       const input = request.input as never;
+      const call = callOf(request, reply, ctx);
       if (policy) {
         return serveCached(cache, request, reply, {
           operationId: operation.operationId,
@@ -103,10 +141,11 @@ export function bind(
           version: await policy.version(ctx, input),
           maxAgeSeconds: policy.maxAgeSeconds,
           staleWhileRevalidateSeconds: policy.staleWhileRevalidateSeconds,
-          build: async () => Buffer.from(JSON.stringify(parseOutput(operation, await bound.run(ctx, input)))),
+          build: async () => Buffer.from(JSON.stringify(parseOutput(operation, await bound.run(ctx, input, call)))),
         });
       }
-      const output = parseOutput(operation, await bound.run(ctx, input));
+      const output = parseOutput(operation, await bound.run(ctx, input, call));
+      if (status === 204) return reply.code(204).header('cache-control', 'no-store').send();
       return reply.code(status).header('cache-control', 'no-store').send(output);
     },
   });

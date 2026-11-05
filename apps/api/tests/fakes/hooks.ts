@@ -49,7 +49,7 @@ export function serve(
     app,
     operation,
     { run, ...(cache && { cache }) },
-    { services: fakeServices(), log: silentLog, settings: () => defaultSettings, clock: systemClock },
+    { services: fakeServices(), log: silentLog, settings: () => defaultSettings, clock: systemClock, env: 'local' },
     store,
   );
 }

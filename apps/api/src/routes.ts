@@ -1,5 +1,6 @@
 import { type ContractOperation, type OperationId, operations } from '@invictus/contracts';
 import type { Bound, Erased } from './http/bind.ts';
+import { deleteSession, endOtherSessions, listSessions, revokeSession } from './procedures/account/sessions.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
 import { getNetworkStatus } from './procedures/market/network.ts';
 import { getPoolFacets, listPools } from './procedures/market/pools.ts';
@@ -20,6 +21,10 @@ export const built = {
   listPoolCandles,
   listTokens,
   getExchangeRates,
+  deleteSession,
+  listSessions,
+  endOtherSessions,
+  revokeSession,
 } satisfies {
   [Id in OperationId]?: Bound<Id>;
 };
@@ -34,13 +39,9 @@ export const NOT_IMPLEMENTED = [
   'quoteZap',
   'quoteSwap',
   'createSession',
-  'deleteSession',
   'getMe',
   'syncIdentities',
   'acceptConsent',
-  'listSessions',
-  'endOtherSessions',
-  'revokeSession',
   'startStepUp',
   'finishStepUp',
   'getSettings',

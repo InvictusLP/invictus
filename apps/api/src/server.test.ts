@@ -79,7 +79,7 @@ describe('bind', () => {
       app,
       operation,
       bound,
-      { services, log: silentLog, settings: () => defaultSettings, clock: systemClock },
+      { services, log: silentLog, settings: () => defaultSettings, clock: systemClock, env: 'local' },
       createResponseCache(() => defaultSettings['api.cache']),
     );
     const res = await app.inject('/v1/network');

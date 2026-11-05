@@ -1,6 +1,8 @@
 import { invictusEnv } from '@invictus/contracts/internal';
 import { systemClock } from '@invictus/observability';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
+import { privateDb } from './auth/db.ts';
+import { registerTouch } from './auth/touch.ts';
 import { createResponseCache } from './cache/store.ts';
 import { registerAccessLog } from './http/access-log.ts';
 import { bind } from './http/bind.ts';
@@ -75,10 +77,11 @@ export async function buildServer({
     operations,
   });
   registerRequire(app, operations);
+  registerTouch(app, { redis: services.redis, env, db: privateDb(services.pool), now: systemClock.now });
   const cache = createResponseCache(() => settings()['api.cache']);
   for (const { operation, bound } of routes)
     if (!(STREAMED as readonly string[]).includes(operation.operationId))
-      bind(app, operation, bound, { services, log, settings, clock: systemClock }, cache);
+      bind(app, operation, bound, { services, log, settings, clock: systemClock, env }, cache);
   const live = operations.get('streamLiveEvents');
   if (kind === 'public' && live)
     await registerLive(app, {
