@@ -76,3 +76,65 @@ export const geckoterminalLockedLiquidity = async (
     cost: 1,
   };
 };
+
+const MAX_DESCRIPTION = 2_000;
+const MAX_LINKS = 16;
+/** A social handle as GeckoTerminal gives it: a name or a short path, never a URL. */
+const handle = z.string().regex(/^[A-Za-z0-9_.-]{1,60}(\/[A-Za-z0-9_.?=&-]{1,100}){0,3}$/);
+const tokenDisplayInfo = z.object({
+  data: z.object({
+    attributes: z.object({
+      description: z.string().max(20_000).nullish(),
+      websites: z.array(z.string().max(500)).max(50).nullish(),
+      twitter_handle: handle.nullish(),
+      telegram_handle: handle.nullish(),
+    }),
+  }),
+});
+
+/** What a token declares about itself, as GeckoTerminal passes it on; every field is untrusted text. */
+export type TokenDisplay = {
+  description?: string;
+  links: { label: string; url: string }[];
+  socials: { label: string; url: string }[];
+};
+
+/** A website that is an https URL; any other scheme, or text that is not a URL, is dropped. */
+const httpsUrl = (text: string): string | undefined => {
+  try {
+    const url = new URL(text);
+    return url.protocol === 'https:' ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** GeckoTerminal token info for display: the description, the websites and the social accounts the token declares. */
+export const geckoterminalTokenDisplay = async (
+  deps: Deps,
+  chain: ChainSlug,
+  address: string,
+): Promise<Answered<TokenDisplay>> => {
+  const fetched = await callJson(
+    deps,
+    `${BASE}/${network(chain)}/tokens/${encodeURIComponent(address)}/info`,
+    tokenDisplayInfo,
+  );
+  if ('unavailable' in fetched) return { reading: { unavailable: fetched.unavailable }, cost: 1 };
+  const { description, websites, twitter_handle, telegram_handle } = fetched.body.data.attributes;
+  const text = description?.trim();
+  const value: TokenDisplay = {
+    ...(text && text.length <= MAX_DESCRIPTION ? { description: text } : {}),
+    links: (websites ?? [])
+      .flatMap((site) => httpsUrl(site) ?? [])
+      .slice(0, MAX_LINKS)
+      .map((url) => ({ label: new URL(url).hostname.slice(0, 40), url })),
+    socials: [
+      ...(twitter_handle == null ? [] : [{ label: 'X', url: `https://x.com/${twitter_handle}` }]),
+      ...(telegram_handle == null ? [] : [{ label: 'Telegram', url: `https://t.me/${telegram_handle}` }]),
+    ],
+  };
+  if (value.description === undefined && value.links.length === 0 && value.socials.length === 0)
+    return { reading: { unavailable: 'token declares nothing to display' }, cost: 1 };
+  return { reading: { value, source: 'geckoterminal', observedAt: deps.now() }, cost: 1 };
+};
