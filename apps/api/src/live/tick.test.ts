@@ -66,7 +66,7 @@ function client(visible: boolean) {
 }
 
 const newStream = (): { stream: Stream; dirty: Dirty } => ({
-  stream: createStream(topic, initial, 0, 0),
+  stream: createStream(topic, initial, 0),
   dirty: new Set(),
 });
 
@@ -106,7 +106,7 @@ describe('live tick', () => {
     for (let t = 0; t < 10; t += 1) {
       for (let i = 1; i <= 10; i += 1) {
         const n = t * 10 + i;
-        ingest(stream, dirty, n, {
+        ingest(stream, dirty, {
           asOf: n,
           price: measuredAt(String(n)),
           candle: candleAt(0, String(n)),
@@ -122,20 +122,12 @@ describe('live tick', () => {
     expect(dirty.size).toBe(0);
   });
 
-  it('drops a repeated revision and reports a skipped one as a gap', () => {
-    const { stream, dirty } = newStream();
-    expect(ingest(stream, dirty, 1, { asOf: 1 })).toBe('applied');
-    expect(ingest(stream, dirty, 1, { asOf: 1 })).toBe('duplicate');
-    expect(ingest(stream, dirty, 3, { asOf: 3 })).toBe('gap');
-    expect(stream.revision).toBe(1);
-  });
-
   it('keeps hidden watchers to every tenth tick and still reaches the same state', () => {
     const { stream, dirty } = newStream();
     const hidden = client(false);
     join(stream, dirty, hidden.watcher);
     for (let n = 1; n <= 20; n += 1) {
-      ingest(stream, dirty, n, { asOf: n, price: measuredAt(String(n)) });
+      ingest(stream, dirty, { asOf: n, price: measuredAt(String(n)) });
       tick(dirty, n, 10);
     }
     expect(hidden.frames.filter((frame) => frame.type === 'delta')).toHaveLength(2);
@@ -146,7 +138,7 @@ describe('live tick', () => {
     const { stream, dirty } = newStream();
     const first = client(true);
     join(stream, dirty, first.watcher);
-    ingest(stream, dirty, 1, { asOf: 1, price: measuredAt('2') });
+    ingest(stream, dirty, { asOf: 1, price: measuredAt('2') });
     const late = client(false);
     join(stream, dirty, late.watcher);
     expect(late.frames).toEqual([]);
@@ -154,7 +146,7 @@ describe('live tick', () => {
     expect(first.frames.map((frame) => frame.type)).toEqual(['snapshot', 'delta']);
     expect(late.frames.map((frame) => frame.type)).toEqual(['snapshot']);
     expect(late.state()).toEqual(stream.state);
-    ingest(stream, dirty, 2, { asOf: 2, price: measuredAt('3') });
+    ingest(stream, dirty, { asOf: 2, price: measuredAt('3') });
     tick(dirty, 10, 10);
     expect(late.state()).toEqual(stream.state);
   });
@@ -163,12 +155,11 @@ describe('live tick', () => {
     const { stream, dirty } = newStream();
     const a = client(true);
     join(stream, dirty, a.watcher);
-    ingest(stream, dirty, 1, { asOf: 1, price: measuredAt('2') });
+    ingest(stream, dirty, { asOf: 1, price: measuredAt('2') });
     tick(dirty, 1, 10);
-    resnapshot(stream, { ...initial, price: measuredAt('9') }, 5, 7);
+    resnapshot(stream, { ...initial, price: measuredAt('9') }, 5);
     expect(a.frames.at(-1)).toMatchObject({ type: 'snapshot', revision: 0, asOf: 5 });
     expect(a.watcher.seq).toBe(0);
-    expect(ingest(stream, dirty, 8, { asOf: 6 })).toBe('applied');
   });
 
   it('keeps every client equal to the stream, with no gap and every closed bucket seen, for any run', () => {
@@ -187,7 +178,7 @@ describe('live tick', () => {
           const time = last * 60;
           if (raw.length > 0 && (raw.at(-1) as { time: number }).time !== time) buckets += 1;
           raw.push({ time, close: String(step.close) });
-          ingest(stream, dirty, n, {
+          ingest(stream, dirty, {
             asOf: n,
             candle: candleAt(time, String(step.close)),
             ...(step.price ? { price: measuredAt(String(n)) } : {}),
