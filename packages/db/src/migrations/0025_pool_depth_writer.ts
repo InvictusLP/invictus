@@ -14,10 +14,11 @@ REVOKE INSERT, UPDATE ON market.pool_depth FROM worker;
 GRANT INSERT, UPDATE, DELETE ON market.pool_depth TO indexer;
 
 ALTER TABLE market.pool_depth
-  ADD COLUMN state text NOT NULL DEFAULT 'exact' CHECK (state IN ('exact', 'unavailable')),
+  ADD COLUMN state text NOT NULL DEFAULT 'exact',
   ADD COLUMN reason text,
+  ADD CONSTRAINT pool_depth_state CHECK (state IN ('exact', 'unavailable')) NOT VALID,
   ADD CONSTRAINT pool_depth_unavailable CHECK ((state = 'unavailable') = (reason IS NOT NULL)
-    AND (state = 'exact' OR points = '[]'::jsonb));
+    AND (state = 'exact' OR points = '[]'::jsonb)) NOT VALID;
 
 CREATE TABLE market.pool_depth_changes (                        -- indexer; the blocks a reorg can reach
   pool_id         bigint NOT NULL,
@@ -41,7 +42,8 @@ async function down(db: Kysely<unknown>): Promise<void> {
     db,
     `
 DROP TABLE market.pool_depth_changes;
-ALTER TABLE market.pool_depth DROP CONSTRAINT pool_depth_unavailable, DROP COLUMN reason, DROP COLUMN state;
+ALTER TABLE market.pool_depth DROP CONSTRAINT pool_depth_unavailable, DROP CONSTRAINT pool_depth_state,
+  DROP COLUMN reason, DROP COLUMN state;
 REVOKE INSERT, UPDATE, DELETE ON market.pool_depth FROM indexer;
 GRANT INSERT, UPDATE ON market.pool_depth TO worker;
 `,

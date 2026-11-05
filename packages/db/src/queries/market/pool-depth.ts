@@ -5,7 +5,7 @@ import { toRecords } from '../records.ts';
 // Write path: the indexer records each Mint and Burn as a change keyed by its place in the chain (pool, block, log
 // index), so a replay inserts nothing; only the inserted changes come back, and only they move the distribution. The
 // changes of the blocks a reorg can still reach are kept: undoing a block deletes its changes and applies them in
-// reverse. A distribution with a revision at or below the stored one loses, except in a rewind.
+// reverse. The log is what makes a write idempotent, so the upsert and the rewind both replace the stored row.
 export type DepthChangeRow = Selectable<PoolDepthChanges>;
 export type PoolDepthRow = Selectable<PoolDepth>;
 
@@ -30,19 +30,19 @@ export const readPoolDepths = async (db: Kysely<DB>, poolIds: readonly string[])
   return result.rows;
 };
 
-/** One distribution per pool: a statement cannot update one row twice. */
+/** Stores the distributions the new changes produced, one per pool: a statement cannot update one row twice. */
 export const upsertPoolDepths = async (db: Kysely<DB>, rows: readonly Insertable<PoolDepth>[]): Promise<void> => {
   if (rows.length === 0) return;
   await sql`
     INSERT INTO market.pool_depth (pool_id, grid, active_id, block_number, points, state, reason, revision)
     SELECT pool_id, grid, active_id, block_number, points, coalesce(state, 'exact'), reason, coalesce(revision, 0)
     FROM jsonb_populate_recordset(NULL::market.pool_depth, ${toRecords(rows)}::jsonb)
-    ON CONFLICT (pool_id) DO UPDATE SET block_number = excluded.block_number, points = excluded.points,
-      state = excluded.state, reason = excluded.reason, revision = excluded.revision
-    WHERE market.pool_depth.revision < excluded.revision`.execute(db);
+    ON CONFLICT (pool_id) DO UPDATE SET grid = excluded.grid, active_id = excluded.active_id,
+      block_number = excluded.block_number, points = excluded.points, state = excluded.state,
+      reason = excluded.reason, revision = excluded.revision`.execute(db);
 };
 
-/** Deletes the chain's changes above `block` and returns them, newest first, so the caller can undo them. */
+/** Deletes the chain's changes above `block` and returns them, in no order: undoing them is order-independent. */
 export const deleteDepthChangesAbove = async (
   db: Kysely<DB>,
   chainNo: number,
@@ -62,12 +62,10 @@ export const pruneDepthChanges = async (db: Kysely<DB>, chainNo: number, block: 
   );
 };
 
-export type PoolDepthRewind = Pick<
-  Insertable<PoolDepth>,
-  'pool_id' | 'block_number' | 'points' | 'state' | 'reason' | 'revision'
->;
+export type PoolDepthRewind = Pick<Insertable<PoolDepth>, 'pool_id' | 'block_number' | 'points' | 'reason'> &
+  Required<Pick<Insertable<PoolDepth>, 'state' | 'revision'>>;
 
-/** Sets the distribution of existing rows whatever revision they hold; the one place the revision rule gives way. */
+/** Sets the distribution of existing rows, after a reorg undid changes. */
 export const rewindPoolDepths = async (db: Kysely<DB>, rows: readonly PoolDepthRewind[]): Promise<void> => {
   if (rows.length === 0) return;
   await sql`
