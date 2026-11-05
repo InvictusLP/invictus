@@ -91,7 +91,7 @@ export async function buildServer({
         env: invictusEnv.parse(env),
         settings: () => settings()['api.live'],
         now: systemClock.now,
-        resolve: (topic) => poolOfTopic(services.pool, topic),
+        resolve: (topic) => poolOfTopic(services.pool, topic, settings()['api.market'].candlePlaces),
         model: (poolId) => readUsdModel(services.pool, poolId),
         attention: createAttention({
           port: livePort(services.redis),
