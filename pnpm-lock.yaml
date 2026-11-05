@@ -245,6 +245,9 @@ importers:
       '@invictus/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@invictus/protocols':
+        specifier: workspace:*
+        version: link:../../packages/protocols
       '@opentelemetry/api':
         specifier: 1.10.0
         version: 1.10.0
