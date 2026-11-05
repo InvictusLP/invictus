@@ -19,7 +19,10 @@ export function accountText(value: string): string {
 
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
-/** The base58 text of bytes, as Solana writes an account: each leading zero byte is a `1`. */
+/**
+ * The base58 text of bytes, as Solana writes an account: each leading zero byte is a `1`. Made for accounts (32 bytes);
+ * the cost is quadratic in the length, which is fine to a few hundred bytes.
+ */
 export function base58(bytes: Uint8Array): string {
   let n = 0n;
   for (const byte of bytes) n = (n << 8n) | BigInt(byte);
