@@ -19,7 +19,7 @@
     "@invictus/observability": "workspace:*",
     "@invictus/providers": "workspace:*",
     "@invictus/protocols": "workspace:*",
-    "bullmq": "6.5.0",
+    "bullmq": "6.5.1",
     "ioredis": "6.0.0",
     "kysely": "0.29.7",
     "pg": "8.23.1",
@@ -28,7 +28,7 @@
   "devDependencies": {
     "@invictus/typescript-config": "workspace:*",
     "@testcontainers/redis": "12.2.1",
-    "@types/node": "26.6.5",
+    "@types/node": "26.6.6",
     "@types/pg": "8.23.1",
     "vitest": "5.0.5"
   }
