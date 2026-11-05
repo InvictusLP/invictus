@@ -12,10 +12,20 @@ export type RiskTarget = Readonly<{
 }>;
 
 // Read path: the worker's provider pass takes the tokens of the chains a provider is asked about that have no row from
-// that source, then the stalest rows and the ones whose retry is due, by the primary key of asset.risks (token_id, source). One query per pass.
+// that source, then the stalest rows and the ones whose retry is due, by the primary key of asset.risks (token_id, source).
+// On a chain listed in `after`, the source is a fallback: a token is due only once the named source has settled on
+// "unknown" for it (read, no retry pending). One query per pass.
 export const readRiskTargets = async (
   db: Kysely<DB>,
-  query: { source: string; caip2: readonly string[]; olderThan: Date; now: Date; limit: number },
+  query: {
+    source: string;
+    caip2: readonly string[];
+    /** Chain (CAIP-2) to the source this one follows there. */
+    after?: Readonly<Record<string, string>>;
+    olderThan: Date;
+    now: Date;
+    limit: number;
+  },
 ): Promise<RiskTarget[]> => {
   if (query.caip2.length === 0) return [];
   const { rows } = await sql<RiskTarget>`
@@ -24,7 +34,10 @@ export const readRiskTargets = async (
     FROM asset.tokens t
     JOIN network.chains c USING (chain_no)
     LEFT JOIN asset.risks r ON r.token_id = t.token_id AND r.source = ${query.source}
+    LEFT JOIN asset.risks o ON o.token_id = t.token_id AND o.source = (${JSON.stringify(query.after ?? {})}::jsonb ->> c.caip2)
     WHERE t.address IS NOT NULL AND c.caip2 = ANY(${query.caip2}::text[])
+      AND (${JSON.stringify(query.after ?? {})}::jsonb ->> c.caip2 IS NULL
+        OR (o.verdict = 'unknown' AND o.retry_at IS NULL))
       AND (r.checked_at IS NULL
         OR (r.retry_at IS NULL AND r.checked_at < ${query.olderThan})
         OR r.retry_at <= ${query.now})

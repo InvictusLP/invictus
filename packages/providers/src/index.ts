@@ -15,6 +15,7 @@ export { isBlockedAddress } from './http/ip-ranges.ts';
 export {
   asks,
   type Findings,
+  fallbackTo,
   findingsSchema,
   type Risk,
   readSecurity,
