@@ -138,6 +138,9 @@ export const registerPools = async (
 
 /** Deletes the chain's pools created above `block`, with their state: the reorg took their creation. */
 export const deletePoolsAbove = async (db: Kysely<DB>, chainNo: number, block: bigint): Promise<void> => {
+  const created = sql`(SELECT pool_id FROM market.pools WHERE chain_no = ${chainNo} AND created_block > ${block.toString()}::bigint)`;
+  await sql`DELETE FROM market.pool_depth_changes WHERE pool_id IN ${created}`.execute(db);
+  await sql`DELETE FROM market.pool_depth WHERE pool_id IN ${created}`.execute(db);
   await sql`
     DELETE FROM market.pool_state WHERE pool_id IN
       (SELECT pool_id FROM market.pools WHERE chain_no = ${chainNo} AND created_block > ${block.toString()}::bigint)`.execute(

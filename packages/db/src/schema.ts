@@ -91,6 +91,27 @@ export interface PoolState {
   revision: ExactGenerated;
 }
 
+export interface PoolDepth {
+  pool_id: Exact;
+  grid: 'ticks' | 'bins';
+  active_id: number | null;
+  block_number: Exact;
+  points: Json[];
+  state: Generated<'exact' | 'unavailable'>;
+  reason: string | null;
+  revision: ExactGenerated;
+}
+
+export interface PoolDepthChanges {
+  pool_id: Exact;
+  chain_no: number;
+  block_number: Exact;
+  event_index: number;
+  tick_lower: number;
+  tick_upper: number;
+  liquidity_delta: Exact;
+}
+
 export interface Candles {
   pool_id: Exact;
   resolution: string;
@@ -140,6 +161,8 @@ export interface DB {
   'system.processed_events': ProcessedEvents;
   'market.swaps': Swaps;
   'market.pool_state': PoolState;
+  'market.pool_depth': PoolDepth;
+  'market.pool_depth_changes': PoolDepthChanges;
   'market.candles_ltf': Candles;
   'market.candles_htf': Candles;
   'asset.prices': Prices;
