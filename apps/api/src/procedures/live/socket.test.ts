@@ -128,25 +128,18 @@ describe('live socket', () => {
 });
 
 describe('live socket session check', () => {
-  it('closes a signed-in socket 1013 when the revocation check fails, so the client is checked again', async () => {
+  async function signedIn(hub: Partial<Record<'isRevoked' | 'watchRevocations', unknown>>) {
     const app = Fastify({ loggerInstance: silentLog });
     app.decorateRequest('caller', null as never);
     app.addHook('onRequest', async (request) => {
       request.caller = { kind: 'session', principal: 'p', touch: false };
     });
-    const hub = {
-      isRevoked: async () => {
-        throw new Error('redis down');
-      },
-      watchRevocations: () => () => undefined,
-      close: async () => undefined,
-    } as unknown as Hub;
     await registerLive(app, {
       operation: operations.find(({ operationId }) => operationId === 'streamLiveEvents') as ContractOperation,
       webOrigin: serverBase.webOrigin,
       settings: () => defaultSettings['api.live'],
       clock: systemClock,
-      hub,
+      hub: { close: async () => undefined, ...hub } as unknown as Hub,
     });
     await app.listen({ port: 0, host: '127.0.0.1' });
     servers.push(app);
@@ -155,6 +148,43 @@ describe('live socket session check', () => {
       headers: { cookie: '__Host-invictus_session=abc' },
     });
     sockets.push(socket);
+    return socket;
+  }
+
+  it('closes a signed-in socket 1013 when the revocation check fails, so the client is checked again', async () => {
+    const socket = await signedIn({
+      isRevoked: async () => {
+        throw new Error('redis down');
+      },
+      watchRevocations: async () => () => undefined,
+    });
     expect(await closed(socket)).toBe(1013);
+  });
+
+  it('closes a signed-in socket 1013 when the revocation subscription fails', async () => {
+    const socket = await signedIn({
+      isRevoked: async () => false,
+      watchRevocations: async () => {
+        throw new Error('subscribe failed');
+      },
+    });
+    expect(await closed(socket)).toBe(1013);
+  });
+
+  it('reads the tombstone only after the revocation subscription is in place', async () => {
+    const order: string[] = [];
+    const socket = await signedIn({
+      watchRevocations: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        order.push('subscribed');
+        return () => undefined;
+      },
+      isRevoked: async () => {
+        order.push('read');
+        return true;
+      },
+    });
+    expect(await closed(socket)).toBe(1008);
+    expect(order).toEqual(['subscribed', 'read']);
   });
 });

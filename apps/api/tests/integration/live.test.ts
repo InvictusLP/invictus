@@ -62,9 +62,9 @@ async function start(poolId: string) {
     return { socket, frames, closed };
   };
 }
-const until = async (check: () => boolean) => {
-  for (let i = 0; i < 200 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
-  if (!check()) throw new Error('condition not reached');
+const until = async (check: () => boolean | Promise<boolean>) => {
+  for (let i = 0; i < 200 && !(await check()); i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+  if (!(await check())) throw new Error('condition not reached');
 };
 const port = {
   run: async (script: string, keys: readonly string[], args: readonly string[]) =>
@@ -106,8 +106,11 @@ describe('live socket on a real Redis', () => {
     const open = await start(poolId);
     const { frames, closed } = open(cookie);
     await until(() => frames.length === 1);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    await redis.publish(sessionRevokedChannel('local'), hash);
-    expect(await closed).toBe(1008);
+    const channel = sessionRevokedChannel('local');
+    await until(async () => Number(((await redis.pubsub('NUMSUB', channel)) as [string, number])[1]) >= 1);
+    await redis.publish(channel, hash);
+    expect(await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 5000, 'timeout'))])).toBe(1008);
+    // The last signed-in socket is gone, so the process stops watching.
+    await until(async () => Number(((await redis.pubsub('NUMSUB', channel)) as [string, number])[1]) === 0);
   });
 });

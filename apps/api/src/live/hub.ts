@@ -73,6 +73,7 @@ export function createHub(options: HubOptions) {
   const byChannel = new Map<string, Topic>();
   const dirty: Dirty = new Set();
   const revocations = new Set<RevocationListener>();
+  let watching: Promise<void> | undefined;
   const revokedChannel = sessionRevokedChannel(env);
   /** Topics in the order their last watcher left, each due `releaseAfterMs` later: one delay, so no heap. */
   const releases: { topic: Topic; idle: number; due: number }[] = [];
@@ -255,14 +256,33 @@ export function createHub(options: HubOptions) {
 
   return {
     subscribe,
-    /** Calls `listener` when a session is revoked, from now until the returned function is called. */
-    watchRevocations: (listener: RevocationListener): (() => void) => {
+    /**
+     * Calls `listener` when a session is revoked, once the subscription is in place, and resolves to the function that
+     * stops it. The last listener to stop unsubscribes the channel. Rejects when the subscription fails, so a caller
+     * does not rely on a watch that is not there.
+     */
+    watchRevocations: async (listener: RevocationListener): Promise<() => void> => {
       revocations.add(listener);
-      started()
+      watching ??= started()
         .subscriber.subscribe(revokedChannel)
-        .catch((error: unknown) => log.error({ err: error }, 'revocation subscribe failed'));
+        .then(() => undefined)
+        .catch((error: unknown) => {
+          watching = undefined;
+          throw error;
+        });
+      try {
+        await watching;
+      } catch (error) {
+        revocations.delete(listener);
+        throw error;
+      }
       return () => {
         revocations.delete(listener);
+        if (revocations.size > 0) return;
+        watching = undefined;
+        started()
+          .subscriber.unsubscribe(revokedChannel)
+          .catch((error: unknown) => log.error({ err: error }, 'revocation unsubscribe failed'));
       };
     },
     /** Whether Redis holds a revocation tombstone for the session. */

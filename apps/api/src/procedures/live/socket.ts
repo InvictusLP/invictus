@@ -35,33 +35,46 @@ export async function registerLive(app: FastifyInstance, options: LiveOptions): 
   const endSession = (hash: string, code: number = CLOSE.policy, reason = 'session ended') => {
     for (const connection of sessions.get(hash) ?? []) connection.close(code, reason);
   };
-  // A check that cannot be made proves nothing: the session's sockets close, and the client reconnects to be checked.
-  const verify = (hash: string, log: FastifyBaseLogger) =>
-    hub
-      .isRevoked(hash)
-      .then((revoked) => revoked && endSession(hash))
+  // Watching starts with the first signed-in socket and ends with the last. After a lost connection to Redis a
+  // revocation may have been missed, so each session is checked against its tombstone.
+  let watching: Promise<() => void> | undefined;
+  const watch = (): Promise<() => void> => {
+    watching ??= hub
+      .watchRevocations({
+        revoked: endSession,
+        reset: () => {
+          for (const hash of sessions.keys()) void check(hash, app.log);
+        },
+      })
       .catch((error: unknown) => {
-        log.error({ err: error }, 'session check failed');
-        endSession(hash, CLOSE.tooSlow, 'try again later');
+        watching = undefined;
+        throw error;
       });
-  let stopWatching: (() => void) | undefined;
-  // Started with the first signed-in socket. After a lost connection to Redis a revocation may have been missed, so
-  // each session is checked against its tombstone.
-  const watchRevocations = () => {
-    stopWatching ??= hub.watchRevocations({
-      revoked: endSession,
-      reset: () => {
-        for (const hash of sessions.keys()) void verify(hash, app.log);
-      },
-    });
+    return watching;
   };
-  // Before the plugin's own preClose hook, which would end the sockets with no code.
+  const stopWatching = () => {
+    const stop = watching;
+    watching = undefined;
+    stop?.then((end) => end()).catch(() => undefined);
+  };
+  // The subscription is in place before the tombstone is read, so a revocation cannot fall between the two. A check that
+  // cannot be made proves nothing: the session's sockets close, and the client reconnects to be checked again.
+  const check = async (hash: string, log: FastifyBaseLogger) => {
+    if (!sessions.has(hash)) return;
+    try {
+      await watch();
+      if ((await hub.isRevoked(hash)) && sessions.has(hash)) endSession(hash);
+    } catch (error) {
+      log.error({ err: error }, 'session check failed');
+      endSession(hash, CLOSE.tooSlow, 'try again later');
+    }
+  };
   app.addHook('preClose', async () => {
     for (const connections of open.values())
       for (const connection of connections) connection.close(CLOSE.goingAway, 'server stopping');
   });
   app.addHook('onClose', () => {
-    stopWatching?.();
+    stopWatching();
     return hub.close();
   });
   await app.register(websocket, {
@@ -130,6 +143,7 @@ export async function registerLive(app: FastifyInstance, options: LiveOptions): 
           const same = hash ? sessions.get(hash) : undefined;
           same?.delete(connection);
           if (hash && same?.size === 0) sessions.delete(hash);
+          if (sessions.size === 0) stopWatching();
           mine.delete(connection);
           total -= 1;
           if (mine.size === 0) open.delete(key);
@@ -137,12 +151,11 @@ export async function registerLive(app: FastifyInstance, options: LiveOptions): 
       });
       mine.add(connection);
       if (hash) {
-        watchRevocations();
         const same = sessions.get(hash) ?? new Set<Connection>();
         same.add(connection);
         sessions.set(hash, same);
         // A revocation published before the subscription was ready is not seen: read the tombstone once.
-        void verify(hash, request.log);
+        void check(hash, request.log);
       }
       total += 1;
     },
