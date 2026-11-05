@@ -31,7 +31,7 @@ CREATE TABLE market.pool_depth_changes (                        -- indexer; the 
   FOREIGN KEY (pool_id, chain_no) REFERENCES market.pools (pool_id, chain_no)
 );
 CREATE INDEX ON market.pool_depth_changes (chain_no, block_number);  -- reorg rollback and pruning by block
-GRANT INSERT, DELETE ON market.pool_depth_changes TO indexer;
+GRANT SELECT, INSERT, DELETE ON market.pool_depth_changes TO indexer;
 `,
   );
 }
