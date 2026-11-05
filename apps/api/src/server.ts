@@ -11,7 +11,8 @@ import { type Lifecycle, registerHealth } from './http/health.ts';
 import { registerProblems } from './http/problem.ts';
 import { registerRequire } from './http/require.ts';
 import { registerShed } from './http/shed.ts';
-import { type ListenerKind, routesFor } from './routes.ts';
+import { registerLive } from './procedures/live/socket.ts';
+import { type ListenerKind, routesFor, STREAMED } from './routes.ts';
 import type { Services } from './services.ts';
 import type { ApiSettings } from './settings.ts';
 
@@ -70,6 +71,10 @@ export async function buildServer({
   registerRequire(app, operations);
   const cache = createResponseCache(() => settings()['api.cache']);
   for (const { operation, bound } of routes)
-    bind(app, operation, bound, { services, log, settings, clock: systemClock }, cache);
+    if (!(STREAMED as readonly string[]).includes(operation.operationId))
+      bind(app, operation, bound, { services, log, settings, clock: systemClock }, cache);
+  const live = operations.get('streamLiveEvents');
+  if (kind === 'public' && live)
+    await registerLive(app, { operation: live, webOrigin, settings: () => settings()['api.live'], clock: systemClock });
   return app;
 }

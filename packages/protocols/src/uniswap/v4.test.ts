@@ -14,7 +14,11 @@ const initialize = {
 
 describe('v4 creation event', () => {
   it('accepts the decoded arguments of Initialize, a native currency and a dynamic fee included', () => {
-    expect(v4.parse.initialize(initialize)).toEqual(initialize);
+    expect(v4.parse.initialize(initialize)).toEqual({
+      ...initialize,
+      currency0: { kind: 'native' },
+      currency1: { kind: 'address', value: initialize.currency1 },
+    });
   });
 
   it.each([

@@ -24,8 +24,8 @@ export const v4Variant = defineVariant({
       const args = v4.parse.initialize(event.args);
       const hooked = BigInt(args.hooks) !== 0n;
       const pool = context.pools.add(event.pool, {
-        token0: args.currency0.toLowerCase(),
-        token1: args.currency1.toLowerCase(),
+        token0: args.currency0,
+        token1: args.currency1,
         feePpb: feePpb(args.fee),
         tickSpacing: args.tickSpacing,
         ...(hooked && { hook: args.hooks.toLowerCase() }),
