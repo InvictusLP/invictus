@@ -1,4 +1,5 @@
 import type { ChainId } from '@invictus/core';
+import type { Currency } from '@invictus/protocols';
 import type { Abi, GetEventArgs, Hex } from 'viem';
 
 /** The live fields of one pool as the batch changes them in memory; `null` is not known, never zero. */
@@ -13,9 +14,13 @@ export type PoolDraft = {
 
 /** What a creation event announces about a pool. */
 export type PoolInfo = Readonly<{
-  token0: string;
-  token1: string;
+  token0: Currency;
+  token1: Currency;
+  /** `null` is a fee set per swap by a hook. */
   feePpb: bigint | null;
+  tickSpacing: number;
+  /** The hook contract of a pool that has one. */
+  hook?: string;
   extra?: Readonly<Record<string, unknown>>;
 }>;
 

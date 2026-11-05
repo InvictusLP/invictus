@@ -3,8 +3,14 @@ import type { Insertable, Kysely } from 'kysely';
 import { candleRows, type Decimals } from '../candles/ingest.ts';
 import type { BatchOutput } from '../indexing/context.ts';
 
-/** A pool as the store knows it: its row in `market.pools` and the decimals of its two tokens. */
-type PoolRecord = Readonly<Decimals & { poolId: string }>;
+/** A pool as the store knows it: its row in `market.pools` and the decimals of its two tokens, `null` until known. */
+type PoolRecord = Readonly<{ poolId: string; decimals0: number | null; decimals1: number | null }>;
+
+/** The decimals of a pool's two tokens, or nothing while either is unknown: its candles cannot be priced. */
+export const decimalsOf = (record: PoolRecord | undefined): Decimals | undefined =>
+  record === undefined || record.decimals0 === null || record.decimals1 === null
+    ? undefined
+    : { decimals0: record.decimals0, decimals1: record.decimals1 };
 
 /** The pools that have a row, by the pool key the handlers use. */
 export type PoolDirectory = ReadonlyMap<string, PoolRecord>;
@@ -28,7 +34,8 @@ const bytes = (hex: string): Buffer => Buffer.from(hex.slice(2), 'hex');
 
 /**
  * Writes a batch in one transaction: swaps, the candles folded from the swaps that were new, the pools' latest state,
- * one outbox row per new swap, and the checkpoint. A batch that touches a pool without a row in `market.pools` is
+ * one outbox row per new swap, and the checkpoint. A swap of a pool whose decimals are unknown is stored without its
+ * candles, which are folded when the decimals are known. A batch that touches a pool without a row in `market.pools` is
  * rejected before anything is written, so the checkpoint never moves past a swap that was dropped; the caller registers
  * the pool and retries. Writing the same batch again inserts nothing and fails on the checkpoint.
  */
@@ -94,7 +101,7 @@ export async function flush(input: FlushInput): Promise<number> {
     swaps,
     poolStates,
     fold: async (inserted, trx) => ({
-      candles: await candleRows(inserted, trx, (pool) => byId.get(pool)),
+      candles: await candleRows(inserted, trx, (pool) => decimalsOf(byId.get(pool))),
       outbox: inserted.map((swap) => ({
         topic: 'swap',
         key: `${swap.pool_id}/${swap.block_number}`,

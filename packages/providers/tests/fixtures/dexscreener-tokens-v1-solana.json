@@ -1,0 +1,80 @@
+[
+  {
+    "chainId": "solana",
+    "dexId": "orca",
+    "url": "https://dexscreener.com/solana/c1mglojnlwbkadvu9bhdtgzz1ozx4dz5zgdgcgvvw8wz",
+    "pairAddress": "C1MgLojNLWBKADvu9BHdtgzz1oZX4dZ5zGdGcgvvW8Wz",
+    "labels": ["wp"],
+    "baseToken": {
+      "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "name": "Jupiter",
+      "symbol": "JUP"
+    },
+    "quoteToken": {
+      "address": "So11111111111111111111111111111111111111112",
+      "name": "Wrapped SOL",
+      "symbol": "SOL"
+    },
+    "priceNative": "0.002748",
+    "priceUsd": "0.2800",
+    "txns": {
+      "m5": {
+        "buys": 4,
+        "sells": 28
+      },
+      "h1": {
+        "buys": 107,
+        "sells": 235
+      },
+      "h6": {
+        "buys": 1507,
+        "sells": 2276
+      },
+      "h24": {
+        "buys": 4801,
+        "sells": 7068
+      }
+    },
+    "volume": {
+      "h24": 886875.02,
+      "h6": 309428.91,
+      "h1": 26609.84,
+      "m5": 1923.05
+    },
+    "priceChange": {
+      "m5": -0.13,
+      "h1": -0.52,
+      "h6": -1.43,
+      "h24": -0.13
+    },
+    "liquidity": {
+      "usd": 648141.61,
+      "base": 1439809,
+      "quote": 2403.05175
+    },
+    "fdv": 1960597153,
+    "marketCap": 929709405,
+    "pairCreatedAt": 1706675725000,
+    "info": {
+      "imageUrl": "https://cdn.dexscreener.com/cms/images/4afaadf0f388adf44bd3a33cedfc601938f74ab7ede6d78e4063777bb0f64780?width=800&height=800&quality=95&format=auto",
+      "header": "https://cdn.dexscreener.com/cms/images/97669b5c651a5568520c92b0d265278d9368368e69fa88b9aeb3815e35f9c8ea?width=1500&height=500&quality=95&format=auto",
+      "openGraph": "https://cdn.dexscreener.com/token-images/og/solana/JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN?timestamp=1793235000000",
+      "websites": [
+        {
+          "url": "https://jup.ag",
+          "label": "Website"
+        }
+      ],
+      "socials": [
+        {
+          "url": "https://twitter.com/JupiterExchange",
+          "type": "twitter"
+        },
+        {
+          "url": "https://discord.gg/jup",
+          "type": "discord"
+        }
+      ]
+    }
+  }
+]

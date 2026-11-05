@@ -65,7 +65,12 @@ const variant = defineVariant({
   deployments: [{ chain: chainId, role: 'Factory', address: FACTORY }],
   handlers: {
     'Factory:PoolCreated': ({ event, context }) => {
-      context.pools.add(String(event.args.pool).toLowerCase(), { token0: '0x1', token1: '0x2', feePpb: 3000n });
+      context.pools.add(String(event.args.pool).toLowerCase(), {
+        token0: { kind: 'address', value: '0x1' },
+        token1: { kind: 'address', value: '0x2' },
+        feePpb: 3000n,
+        tickSpacing: 60,
+      });
     },
     'Pool:Swap': ({ event, context }) => {
       const pool = context.pools.get(event.pool);
@@ -185,7 +190,12 @@ describe('indexBatch', () => {
       },
       handlers: {
         'Factory:PoolCreated': ({ event, context }) => {
-          context.pools.add(event.args.pool, { token0: '0x1', token1: '0x2', feePpb: 3000n });
+          context.pools.add(event.args.pool, {
+            token0: { kind: 'address', value: '0x1' },
+            token1: { kind: 'address', value: '0x2' },
+            feePpb: 3000n,
+            tickSpacing: 60,
+          });
         },
       },
     });

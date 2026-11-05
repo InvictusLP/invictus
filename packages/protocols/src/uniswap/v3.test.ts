@@ -1,7 +1,7 @@
 import { decodeFunctionData, encodeAbiParameters, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { MAX_SQRT_PRICE, MAX_TICK, MIN_SQRT_PRICE, MIN_TICK, tickToSqrtPrice } from '../families/tick/sqrt-price.ts';
-import { v3ReadPlan } from './v3.ts';
+import { v3, v3ReadPlan } from './v3.ts';
 
 const pool = `0x${'11'.repeat(20)}` as Hex;
 const token0 = `0x${'22'.repeat(20)}` as Hex;
@@ -163,5 +163,23 @@ describe('v3ReadPlan', () => {
   it('refuses an answer that is not the type, and has no plan for a group it cannot read', () => {
     expect(() => v3ReadPlan('balances', target)?.decode(['0x', word(1n)])).toThrow();
     expect(v3ReadPlan('depth', target)).toBeUndefined();
+  });
+});
+
+describe('v3 creation event', () => {
+  const created = { token0, token1, fee: 3000, tickSpacing: 60, pool };
+
+  it('accepts the decoded arguments of PoolCreated', () => {
+    expect(v3.parse.poolCreated(created)).toEqual(created);
+  });
+
+  it.each([
+    { ...created, pool: '0x1' },
+    { ...created, tickSpacing: 0 },
+    { ...created, fee: 1_000_000 },
+    { ...created, extra: 1 },
+    { token0, token1, fee: 3000, pool },
+  ])('refuses case %#', (args) => {
+    expect(() => v3.parse.poolCreated(args)).toThrow();
   });
 });

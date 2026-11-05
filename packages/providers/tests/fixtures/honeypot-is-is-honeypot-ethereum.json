@@ -1,0 +1,79 @@
+{
+  "token": {
+    "name": "Ankr Network",
+    "symbol": "ANKR",
+    "decimals": 18,
+    "address": "0x8290333ceF9e6D528dD5618Fb97a76f268f3EDD4",
+    "totalHolders": 61695
+  },
+  "withToken": {
+    "name": "Wrapped Ether",
+    "symbol": "WETH",
+    "decimals": 18,
+    "address": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    "totalHolders": 3337364
+  },
+  "summary": {
+    "risk": "low",
+    "riskLevel": 1,
+    "flags": []
+  },
+  "simulationSuccess": true,
+  "honeypotResult": {
+    "isHoneypot": false
+  },
+  "simulationResult": {
+    "buyTax": 0,
+    "sellTax": 0,
+    "transferTax": 0,
+    "buyGas": "178543",
+    "sellGas": "134264"
+  },
+  "holderAnalysis": {
+    "holders": "839",
+    "successful": "839",
+    "failed": "0",
+    "siphoned": "0",
+    "averageTax": 0,
+    "averageGas": 118196.69845053635,
+    "highestTax": 0,
+    "highTaxWallets": "0",
+    "taxDistribution": [
+      {
+        "tax": 0,
+        "count": 839
+      }
+    ],
+    "snipersFailed": 0,
+    "snipersSuccess": 0
+  },
+  "flags": [],
+  "contractCode": {
+    "openSource": true,
+    "rootOpenSource": true,
+    "isProxy": false,
+    "hasProxyCalls": false
+  },
+  "chain": {
+    "id": "1",
+    "name": "Ethereum",
+    "shortName": "eth",
+    "currency": "ETH"
+  },
+  "router": "0xE592427A0AEce92De3Edee1F18E0157C05861564",
+  "pair": {
+    "pair": {
+      "name": "Uniswap V3: ANKR-WETH",
+      "address": "0x13dC0a39dc00F394E030B97b0B569dedBe634c0d",
+      "type": "UniswapV3"
+    },
+    "chainId": "1",
+    "reserves0": "642582564785899427784991",
+    "reserves1": "649341567201308034",
+    "liquidity": 3058.9572152659534,
+    "router": "0xE592427A0AEce92De3Edee1F18E0157C05861564",
+    "createdAtTimestamp": "1620249974",
+    "creationTxHash": "0x8bbcc3466aec3281b1db8b5232f587a0dba138a413bc16c136872d2b31f705ca"
+  },
+  "pairAddress": "0x13dC0a39dc00F394E030B97b0B569dedBe634c0d"
+}

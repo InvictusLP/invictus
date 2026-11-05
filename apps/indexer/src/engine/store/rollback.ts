@@ -4,6 +4,7 @@ import {
   type CandleKey,
   type DB,
   deleteCandles,
+  deletePoolsAbove,
   deleteSwapsAbove,
   latestSwaps,
   moveCheckpoint,
@@ -14,7 +15,7 @@ import {
 import type { Kysely } from 'kysely';
 import { candleRows } from '../candles/ingest.ts';
 import { revisionOf } from '../indexing/revision.ts';
-import type { PoolDirectory } from './flush.ts';
+import { decimalsOf, type PoolDirectory } from './flush.ts';
 
 /** The resolutions the indexer stores; a deleted swap touches the bucket of each that holds it. */
 const RESOLUTIONS = ['1m', '5m', '15m', '30m', '1h', '1d'] as const satisfies readonly CandleInterval[];
@@ -56,7 +57,7 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
         });
       }
     await deleteCandles(trx, [...stale.values()]);
-    await upsertCandles(trx, await candleRows(deleted, trx, (pool) => byId.get(pool)));
+    await upsertCandles(trx, await candleRows(deleted, trx, (pool) => decimalsOf(byId.get(pool))));
 
     const latest = new Map((await latestSwaps(trx, pools)).map((swap) => [String(swap.pool_id), swap]));
     const rewinds: PoolRewind[] = pools.map((pool) => {
@@ -81,6 +82,7 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
           };
     });
     await rewindPoolStates(trx, rewinds);
+    await deletePoolsAbove(trx, chainNo, to.block);
     return pools;
   });
 }
