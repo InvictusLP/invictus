@@ -41,6 +41,8 @@ export type TestDatabase = {
   owner: Kysely<DB>;
   /** A connection that sets an application role for every statement, as the real process connects. */
   as: (role: 'indexer' | 'worker' | 'api') => Kysely<DB>;
+  /** A raw pool on the database, closed with it: `drop` waits until its sockets have closed. */
+  pool: (config?: Omit<pg.PoolConfig, 'connectionString'>) => pg.Pool;
   drop: () => Promise<void>;
 };
 
@@ -86,6 +88,7 @@ export async function createTestDatabase(url: string): Promise<TestDatabase> {
     url: target.href,
     owner,
     as: open,
+    pool: (config = {}) => pools.open({ ...config, connectionString: target.href }),
     drop: async () => {
       await pools.close();
       await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
