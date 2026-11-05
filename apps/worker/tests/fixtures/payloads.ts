@@ -16,6 +16,7 @@ export const samples: { [K in WorkerRole]: Payload<K> } = {
   'provider-refresh': { provider: 'mobula', tick: 1 },
   enrich: { event: { type: 'token.discovered', v: 1, chain: 'eip155:8453', token: '0xa', block } },
   'pool-history': { pool },
+  'candle-repair': { pool, from: 1_793_836_800, to: 1_793_923_200 },
   'wallet-backfill': { wallet: 'evm:0xabc' },
   'operation-status': { operation: 'op_0123456789' },
   'anti-entropy': { level: 'warm', tick: 1 },

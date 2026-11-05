@@ -40,6 +40,11 @@ export const settingSchemas = {
       .min(1)
       .max(32),
   }),
+  /**
+   * A repair rebuilds candles from the swaps the database keeps, no further back than `swap_days` days, and writes the
+   * lower resolutions only for the last `lower_days`, which the database keeps them for.
+   */
+  'worker.candle_repair': z.strictObject({ swap_days: z.int().min(1).max(30), lower_days: z.int().min(1).max(30) }),
   'worker.provider_refresh': z.strictObject({
     tick_ms: ms,
     /** Tokens one pass reads at most, and how many at once. */
@@ -83,6 +88,7 @@ export const settingDefaults = {
   },
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
   'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
+  'worker.candle_repair': { swap_days: 30, lower_days: 7 },
   'worker.provider_refresh': {
     tick_ms: 60_000,
     batch: 20,

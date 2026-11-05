@@ -6,7 +6,7 @@ status and advance, candle repair, outbox dispatch, alerts and housekeeping.
 Layout: `src/env.ts` (variables), `settings.ts` (its `system.settings` keys, each with a default), `queues.ts`
 (every job kind, dead letters), `epoch.ts` (lost-queue rebuild), `lease.ts` (leased loops), `chain-read.ts` (head and
 pinned reads), `outbox/dispatcher.ts`, `budget/guard.ts` (provider spend in the cache Redis),
-`loops/{refresh,anti-entropy,provider-refresh}/`, `main.ts`. A job kind or loop joins with its
+`loops/{refresh,anti-entropy,provider-refresh}/`, `jobs/{fx,candle-repair}/`, `main.ts`. A job kind or loop joins with its
 own folder and registration in `main.ts`; nothing else changes.
 
 ## Commands
@@ -55,7 +55,9 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   asked again after a doubling delay (`retry`), `max_attempts` times, then recorded as `unknown`; a rate limit ends the
   pass and counts against no token. Spend is counted per provider and UTC day under `{env}:budget:{provider}:{day}`;
   security calls are not held back by the 90% stop of other calls, only by the daily allowance and the month cap.
-- Candles are written only outside the indexer's coverage; swaps never.
+- Candles are written only outside the indexer's coverage, except by the `candle-repair` job: for whole days of one
+  pool it removes the stored candles and writes the fold of the stored swaps (within the days they are kept), in one
+  transaction, so a second run writes the same rows. Swaps are never written.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 
 ## Lessons learned

@@ -12,6 +12,7 @@ import { createBudget } from './budget/guard.ts';
 import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
+import { createCandleRepair } from './jobs/candle-repair/index.ts';
 import { createFx } from './jobs/fx.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
@@ -74,6 +75,13 @@ async function main(): Promise<void> {
     handlers.fx = fx.handler;
     scheduled.push(fx.schedule);
   }
+  if (env.WORKER_ROLES.includes('candle-repair'))
+    handlers['candle-repair'] = createCandleRepair({
+      db,
+      settings: () => settings.current()['worker.candle_repair'],
+      now: () => Math.floor(systemClock.now() / 1000),
+      onReport: (report) => log.info(report, 'candles repaired'),
+    }).handler;
   let cache: Redis | undefined;
   const needsCache = ['refresh', 'anti-entropy', 'provider-refresh'] as const;
   if (needsCache.some((role) => env.WORKER_ROLES.includes(role))) {

@@ -1,0 +1,137 @@
+import type { CandleInterval } from '@invictus/contracts';
+import { foldSwaps, revisionOf, swapCandleRecord } from '@invictus/data';
+import { type DB, upsertCandles } from '@invictus/db';
+import { sqrtPriceToPrice } from '@invictus/protocols';
+import { UnrecoverableError } from 'bullmq';
+import { type Kysely, sql } from 'kysely';
+import type { Handlers, Payload } from '../../queues.ts';
+
+/** The buckets stored for a pool, finest to coarsest. 1s to 30s and 4h are built when read. */
+const RESOLUTIONS = ['1m', '5m', '15m', '30m', '1h', '1d'] as const satisfies readonly CandleInterval[];
+const LOWER = new Set<string>(['1m', '5m', '15m', '30m']);
+const DAY = 86_400;
+
+export type RepairSettings = Readonly<{
+  /** How many days of swaps the database keeps. */
+  swap_days: number;
+  /** How many days the lower resolutions are kept (`candles_ltf`). */
+  lower_days: number;
+}>;
+
+export type RepairReport = Readonly<{
+  swaps: number;
+  /** Candle rows the range held before, and rows written for it. */
+  removed: number;
+  written: number;
+}>;
+
+type Pool = Payload<'candle-repair'>['pool'];
+
+/** The pool's id and its tokens' decimals, or undefined when no stored pool has the identity. */
+async function findPool(db: Kysely<DB>, pool: Pool) {
+  if (!/^0x(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(pool.poolKey.value))
+    throw new UnrecoverableError('only a pool addressed by hex bytes can be repaired');
+  const { rows } = await sql<{ pool_id: string; decimals0: number | null; decimals1: number | null }>`
+    SELECT p.pool_id::text AS pool_id, t0.decimals AS decimals0, t1.decimals AS decimals1
+    FROM market.pools p
+    JOIN network.chains ch ON ch.chain_no = p.chain_no
+    JOIN dex.deployments d ON d.deployment_id = p.deployment_id
+    JOIN dex.variants v ON v.variant_id = p.variant_id
+    JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
+    JOIN asset.tokens t0 ON t0.token_id = p.token0_id
+    JOIN asset.tokens t1 ON t1.token_id = p.token1_id
+    WHERE ch.caip2 = ${pool.chain} AND pr.slug = ${pool.protocol} AND v.slug = ${pool.variant}
+      AND d.slug = ${pool.deployment} AND p.pool_ref = ${Buffer.from(pool.poolKey.value.slice(2), 'hex')}`.execute(db);
+  return rows[0];
+}
+
+const abs = (value: bigint): bigint => (value < 0n ? -value : value);
+
+/**
+ * Rebuilds a pool's candles over whole days from the swaps the database keeps, replacing only that range: every stored
+ * candle of the range goes and the fold of the range's swaps is written, in one transaction. Each resolution is folded
+ * from the swaps directly, which equals the indexer's joins of finer candles, so a repaired range is the one the
+ * indexer would have written. It can run twice, and beside the indexer, which refolds a bucket from every stored swap.
+ * USD values are not recomputed: those fields stay absent, as in the ingest. A range past the swaps still kept would
+ * fold to partial candles, so it fails without a retry.
+ */
+export async function repairCandles(options: {
+  db: Kysely<DB>;
+  pool: Pool;
+  from: number;
+  to: number;
+  settings: RepairSettings;
+  now: number;
+}): Promise<RepairReport> {
+  const { db, pool, from, to, settings, now } = options;
+  if (from < Math.ceil((now - settings.swap_days * DAY) / DAY) * DAY)
+    throw new UnrecoverableError('the range reaches back past the swaps that are kept');
+  const found = await findPool(db, pool);
+  if (!found) throw new UnrecoverableError('no stored pool has this identity');
+  const { pool_id: poolId, decimals0, decimals1 } = found;
+  if (decimals0 === null || decimals1 === null) throw new Error('the decimals of the pool tokens are not known yet');
+  const start = new Date(from * 1000);
+  const end = new Date(to * 1000);
+  const lowerFrom = Math.max(from, Math.ceil((now - settings.lower_days * DAY) / DAY) * DAY);
+
+  return db.transaction().execute(async (trx) => {
+    const stored = await trx
+      .selectFrom('market.swaps')
+      .select(['block_time', 'block_number', 'event_index', 'amount0', 'amount1', 'sqrt_price'])
+      .where('pool_id', '=', poolId)
+      .where('block_time', '>=', start)
+      .where('block_time', '<', end)
+      .execute();
+    const swaps = stored.map((swap) => {
+      if (swap.sqrt_price === null) throw new Error('a stored swap has no price');
+      return {
+        revision: revisionOf(Number(swap.block_number), swap.event_index),
+        time: Math.floor(swap.block_time.getTime() / 1000),
+        price: sqrtPriceToPrice(BigInt(swap.sqrt_price), decimals0, decimals1),
+        amount0: abs(BigInt(swap.amount0)),
+        amount1: abs(BigInt(swap.amount1)),
+        usd: null,
+      };
+    });
+    const rows = RESOLUTIONS.flatMap((resolution) =>
+      foldSwaps(swaps, resolution)
+        .filter(({ time }) => !LOWER.has(resolution) || time >= lowerFrom)
+        .map(({ time, candle }) => swapCandleRecord(poolId, resolution, new Date(time * 1000), candle)),
+    );
+    const removedLower = await trx
+      .deleteFrom('market.candles_ltf')
+      .where('pool_id', '=', poolId)
+      .where('bucket', '>=', start)
+      .where('bucket', '<', end)
+      .executeTakeFirst();
+    const removedHigher = await trx
+      .deleteFrom('market.candles_htf')
+      .where('pool_id', '=', poolId)
+      .where('bucket', '>=', start)
+      .where('bucket', '<', end)
+      .executeTakeFirst();
+    await upsertCandles(trx, rows);
+    return {
+      swaps: swaps.length,
+      removed: Number(removedLower.numDeletedRows + removedHigher.numDeletedRows),
+      written: rows.length,
+    };
+  });
+}
+
+export type CandleRepairOptions = Readonly<{
+  db: Kysely<DB>;
+  settings: () => RepairSettings;
+  now: () => number;
+  onReport: (report: RepairReport) => void;
+}>;
+
+/** The `candle-repair` job: one range of one pool, asked for by whoever found a fix or an audit repair to make. */
+export function createCandleRepair(options: CandleRepairOptions) {
+  const handler: NonNullable<Handlers['candle-repair']> = async ({ pool, from, to }) => {
+    options.onReport(
+      await repairCandles({ db: options.db, pool, from, to, settings: options.settings(), now: options.now() }),
+    );
+  };
+  return { handler };
+}
