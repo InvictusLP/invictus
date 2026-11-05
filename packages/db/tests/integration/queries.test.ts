@@ -11,6 +11,8 @@ import {
   markProcessed,
   quarantineEvents,
   readPoolTargets,
+  rewindPoolDepths,
+  upsertPoolDepths,
   upsertPoolStates,
   upsertPrices,
 } from '../../src/index.ts';
@@ -112,6 +114,38 @@ describe('queries', () => {
       block_number: string;
     }>`SELECT block_number FROM market.pool_state WHERE pool_id = 1`.execute(owner);
     expect(rows[0]?.block_number).toBe('50');
+  });
+
+  it('rewinds the active position with the matching distribution, including null', async () => {
+    await upsertPoolDepths(indexer, [
+      {
+        pool_id: '1',
+        grid: 'ticks',
+        active_id: 10,
+        block_number: '10',
+        points: [{ tick: 10, net: '1' }],
+        reason: null,
+      },
+    ]);
+    for (const activeId of [5, null]) {
+      const points = [{ tick: 5, net: '1' }];
+      await rewindPoolDepths(indexer, [
+        { pool_id: '1', active_id: activeId, block_number: '5', points, state: 'exact', reason: null, revision: '5' },
+      ]);
+      const row = await owner
+        .selectFrom('market.pool_depth')
+        .selectAll()
+        .where('pool_id', '=', '1')
+        .executeTakeFirstOrThrow();
+      expect(row).toMatchObject({
+        active_id: activeId,
+        block_number: '5',
+        points,
+        state: 'exact',
+        reason: null,
+        revision: '5',
+      });
+    }
   });
 
   it('resolves the read targets of pools for the worker, in one query', async () => {
