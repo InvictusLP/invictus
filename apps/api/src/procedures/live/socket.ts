@@ -1,7 +1,7 @@
 import websocket from '@fastify/websocket';
 import { type ContractOperation, LIVE_SUBSCRIPTION_LIMIT, type LiveClientMessage } from '@invictus/contracts';
 import type { Clock } from '@invictus/observability';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 import { sessionHashOf } from '../../http/gate.ts';
 import { AppError } from '../../http/problem.ts';
 import { CLOSE, type Connection, runConnection } from '../../live/connection.ts';
@@ -32,9 +32,18 @@ export async function registerLive(app: FastifyInstance, options: LiveOptions): 
   let total = 0;
   /** The sockets of each signed-in session, by the hash the session is stored under. */
   const sessions = new Map<string, Set<Connection>>();
-  const endSession = (hash: string) => {
-    for (const connection of sessions.get(hash) ?? []) connection.close(CLOSE.policy, 'session ended');
+  const endSession = (hash: string, code: number = CLOSE.policy, reason = 'session ended') => {
+    for (const connection of sessions.get(hash) ?? []) connection.close(code, reason);
   };
+  // A check that cannot be made proves nothing: the session's sockets close, and the client reconnects to be checked.
+  const verify = (hash: string, log: FastifyBaseLogger) =>
+    hub
+      .isRevoked(hash)
+      .then((revoked) => revoked && endSession(hash))
+      .catch((error: unknown) => {
+        log.error({ err: error }, 'session check failed');
+        endSession(hash, CLOSE.tooSlow, 'try again later');
+      });
   let stopWatching: (() => void) | undefined;
   // Started with the first signed-in socket. After a lost connection to Redis a revocation may have been missed, so
   // each session is checked against its tombstone.
@@ -42,11 +51,7 @@ export async function registerLive(app: FastifyInstance, options: LiveOptions): 
     stopWatching ??= hub.watchRevocations({
       revoked: endSession,
       reset: () => {
-        for (const hash of sessions.keys())
-          hub
-            .isRevoked(hash)
-            .then((revoked) => revoked && endSession(hash))
-            .catch((error: unknown) => app.log.error({ err: error }, 'session check failed'));
+        for (const hash of sessions.keys()) void verify(hash, app.log);
       },
     });
   };
@@ -137,10 +142,7 @@ export async function registerLive(app: FastifyInstance, options: LiveOptions): 
         same.add(connection);
         sessions.set(hash, same);
         // A revocation published before the subscription was ready is not seen: read the tombstone once.
-        hub
-          .isRevoked(hash)
-          .then((revoked) => revoked && endSession(hash))
-          .catch((error: unknown) => request.log.error({ err: error }, 'session check failed'));
+        void verify(hash, request.log);
       }
       total += 1;
     },
