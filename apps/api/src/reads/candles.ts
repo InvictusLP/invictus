@@ -191,7 +191,11 @@ export function candlePage(input: PageInput): CandlePage {
     return {
       time,
       kind: 'traded',
-      coverage: bucket.complete && (unit === 'quote' || candle.usdCoverage === 'complete') ? 'complete' : 'partial',
+      coverage:
+        // A bucket still open can take more trades, so it is not complete.
+        bucket.complete && bucket.time + length <= now && (unit === 'quote' || candle.usdCoverage === 'complete')
+          ? 'complete'
+          : 'partial',
       basis: bucket.basis,
       open: text(base.open),
       high: text(base.high),
