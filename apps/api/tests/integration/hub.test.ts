@@ -254,5 +254,25 @@ describe('live hub on one Redis', () => {
       await new Promise((resolve) => setTimeout(resolve, 150));
       expect(beats.length).toBe(stopped);
     });
+
+    it('stops every heartbeat when the hub closes with watchers still on', async () => {
+      const pool = randomUUID();
+      const topic = `pool/base/uniswap/v3/base/${pool}`;
+      await publish(pool, 10);
+      let beats = 0;
+      const hub = hubOf({ [topic]: pool }, undefined, live.tickMs, {
+        heartbeatHot: async () => {
+          beats += 1;
+          return 'held';
+        },
+        heartbeatMs: () => 30,
+      });
+      await hub.subscribe(topic, '1m', watcher().w);
+      await until(() => beats >= 2);
+      await hub.close();
+      const stopped = beats;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(beats).toBe(stopped);
+    });
   });
 });

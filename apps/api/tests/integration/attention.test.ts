@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { attentionKey, dueKey, FIELD_GROUPS } from '@invictus/contracts/internal';
+import { attentionKey, dueKey, FIELD_GROUPS, searchBudgetKey } from '@invictus/contracts/internal';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createAttention, type ShownPool } from '../../src/live/attention.ts';
@@ -72,5 +72,20 @@ describe('markStale', () => {
     );
     expect(first).toEqual(pools.slice(0, 2));
     expect(await attention.markStale(user, [shown(pools[3] as string, 3_600_000, chain)])).toEqual([]);
+  });
+
+  it('charges the budget only for pools it claimed, and gives a budget without expiry one', async () => {
+    const chain = `test:${randomUUID()}`;
+    const [taken, fresh] = [randomUUID(), randomUUID()];
+    const attention = attentionOf({ marksPerMinute: 1 });
+    await attention.markStale('someone', [shown(taken, 3_600_000, chain)]);
+    const user = randomUUID();
+    expect(await attention.markStale(user, [shown(taken, 3_600_000, chain)])).toEqual([]);
+    expect(await attention.markStale(user, [shown(fresh, 3_600_000, chain)])).toEqual([fresh]);
+    expect(await redis.pttl(searchBudgetKey('local', user))).toBeGreaterThan(0);
+    // A budget key that lost its expiry is given one by the next spend, not left to block the user for good.
+    await redis.set(searchBudgetKey('local', user), '0');
+    await attention.markStale(user, [shown(randomUUID(), 3_600_000, chain)]);
+    expect(await redis.pttl(searchBudgetKey('local', user))).toBeGreaterThan(0);
   });
 });

@@ -8,6 +8,21 @@ import {
 import { heartbeat, holds, type LivePort, markDue } from '@invictus/data';
 import type { ApiSettings } from '../settings.ts';
 
+/**
+ * KEYS[1] a user's budget; ARGV[1] the window in ms, ARGV[2] the cap, ARGV[3] how many are asked for. Grants up to what
+ * is left of the cap, counts the grant, and gives a budget without an expiry one, all in one step. Returns the grant.
+ */
+const SPEND = `
+local used = tonumber(redis.call('GET', KEYS[1]) or '0')
+local grant = math.min(tonumber(ARGV[3]), math.max(0, tonumber(ARGV[2]) - used))
+if grant > 0 then
+  redis.call('INCRBY', KEYS[1], grant)
+  if redis.call('PTTL', KEYS[1]) < 0 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+end
+return grant
+`;
+const BUDGET_WINDOW_MS = 60_000;
+
 export type AttentionOptions = {
   readonly port: LivePort;
   readonly env: InvictusEnv;
@@ -52,14 +67,20 @@ export function createAttention({ port, env, now, settings }: AttentionOptions) 
       ...new Map(shown.filter((one) => at - one.asOfMs > staleAfterMs).map((one) => [one.pool, one])).values(),
     ];
     if (stale.length === 0) return [];
-    const budget = searchBudgetKey(env, principal);
-    await port.command(['SET', budget, '0', 'NX', 'PX', '60000']);
-    const used = Number(await port.command(['INCRBY', budget, String(stale.length)]));
-    const allowed = stale.slice(0, Math.max(0, marksPerMinute - (used - stale.length)));
+    // Claim first, so a pool another search already asked for costs the user nothing; give back what the budget refuses.
     const claimed: ShownPool[] = [];
-    for (const one of allowed)
+    for (const one of stale)
       if ((await port.command(['SET', searchMarkKey(env, one.pool), '1', 'NX', 'PX', String(suppressMs)])) === 'OK')
         claimed.push(one);
+    if (claimed.length === 0) return [];
+    const granted = Number(
+      await port.run(
+        SPEND,
+        [searchBudgetKey(env, principal)],
+        [String(BUDGET_WINDOW_MS), String(marksPerMinute), String(claimed.length)],
+      ),
+    );
+    for (const refused of claimed.splice(granted)) await port.command(['DEL', searchMarkKey(env, refused.pool)]);
     const byChain = new Map<string, ShownPool[]>();
     for (const one of claimed) byChain.set(one.chain, [...(byChain.get(one.chain) ?? []), one]);
     for (const [chain, pools] of byChain)

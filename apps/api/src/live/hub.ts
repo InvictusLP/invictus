@@ -399,6 +399,7 @@ export function createHub(options: HubOptions) {
     /** The number of Redis subscriptions held, for tests and metrics. */
     subscriptions: () => byChannel.size,
     close: async () => {
+      for (const topic of topics.values()) clearInterval(topic.beat);
       if (!live) return;
       clearInterval(live.timer);
       await live.subscriber.quit().catch(() => live?.subscriber.disconnect());
