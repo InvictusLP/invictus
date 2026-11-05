@@ -31,6 +31,26 @@ type SecurityField = (typeof FIELDS)[number];
 export const ownedFields = (provider: SecurityProvider, chain: ChainSlug): readonly SecurityField[] =>
   FIELDS.filter((field) => sourcesFor(field, chain)[0] === ALLOCATED_AS[provider]);
 
+/** The fields a provider answers on a chain as a fallback: the ones another source owns and the provider follows. */
+const fallbackFields = (provider: SecurityProvider, chain: ChainSlug): readonly SecurityField[] =>
+  FIELDS.filter((field) => {
+    const order = sourcesFor(field, chain);
+    return order[0] !== ALLOCATED_AS[provider] && order.includes(ALLOCATED_AS[provider]);
+  });
+
+/**
+ * The provider whose settled "unknown" makes this one asked on a chain, for a provider that owns nothing there but
+ * follows another security provider as a fallback; none where it is an owner (always asked) or follows no one.
+ */
+export const fallbackTo = (provider: SecurityProvider, chain: ChainSlug): SecurityProvider | undefined =>
+  ownedFields(provider, chain).length > 0
+    ? undefined
+    : SECURITY_PROVIDERS.find(
+        (owner) =>
+          owner !== provider &&
+          fallbackFields(provider, chain).some((field) => sourcesFor(field, chain)[0] === ALLOCATED_AS[owner]),
+      );
+
 /** What `asset.risks.findings` holds, and what the API reads back. */
 export const findingsSchema = /* @__PURE__ */ z.strictObject({
   checks: z.array(z.strictObject({ check: z.string().max(40), risk: z.enum(['none', 'caution', 'danger']) })).max(16),
@@ -104,7 +124,8 @@ export const readSecurity = async (
   chain: ChainSlug,
   address: string,
 ): Promise<Answered<Risk>> => {
-  const fields = ownedFields(provider, chain);
+  const own = ownedFields(provider, chain);
+  const fields = own.length > 0 ? own : fallbackFields(provider, chain);
   if (fields.length === 0)
     return { reading: { unavailable: 'provider owns no security field on this chain' }, cost: 0 };
   const { reading, cost } = await READERS[provider](deps, chain, address);

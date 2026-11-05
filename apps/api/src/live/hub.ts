@@ -1,7 +1,7 @@
 import type { CandleInterval } from '@invictus/contracts';
 import {
   type InvictusEnv,
-  poolTopicPayload,
+  poolTopicMessage,
   sessionRevokedChannel,
   tokenPriceTopicPayload,
   topicChannel,
@@ -101,7 +101,9 @@ export function createHub(options: HubOptions) {
 
   const seconds = () => Math.floor(now() / 1000);
 
-  function patchOf(held: Held, payload: ReturnType<typeof poolTopicPayload.parse>): Patch | undefined {
+  function patchOf(held: Held, payload: ReturnType<typeof poolTopicMessage.parse>): Patch | undefined {
+    // The swaps and the candle reach the wire in the next change.
+    if (payload.writer === 'swaps' || payload.writer === 'candle') return undefined;
     if (payload.writer === 'read') {
       const readRev = BigInt(payload.readRev);
       if (readRev < held.read) return undefined;
@@ -177,7 +179,7 @@ export function createHub(options: HubOptions) {
       }
       const topic = byChannel.get(channel);
       if (!topic) return;
-      const payload = poolTopicPayload.safeParse(parseJson(text));
+      const payload = poolTopicMessage.safeParse(parseJson(text));
       if (!payload.success) return log.warn({ channel }, 'live delta refused');
       if (
         payload.data.writer === 'event' &&
