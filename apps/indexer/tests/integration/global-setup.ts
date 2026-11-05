@@ -59,6 +59,8 @@ export default async function setup(project: TestProject): Promise<() => Promise
     .withDatabase('invictus_test')
     .withUsername('postgres')
     .withSharedMemorySize(SHARED_MEMORY)
+    // Tests write every row themselves; TimescaleDB's own jobs (retention, compression) would drop or lock their rows.
+    .withCommand(['postgres', '-c', 'timescaledb.max_background_workers=0'])
     .withCopyFilesToContainer([{ source: ROLES, target: '/docker-entrypoint-initdb.d/100_roles.sql' }])
     .start();
   const redis = await new RedisContainer(redisImage()).start();
