@@ -21,6 +21,26 @@ describe('exchangerateApiRates', () => {
     expect(reading).toEqual({ unavailable: 'source has no rate for the currencies asked' });
   });
 
+  it('keeps the digits the source wrote, past what a float holds', async () => {
+    const body = JSON.stringify({
+      result: 'success',
+      base_code: 'USD',
+      time_last_update_unix: 1,
+      rates: { EUR: 0 },
+    }).replace('"EUR":0', '"EUR":0.889912123456789012');
+    const { reading } = await exchangerateApiRates(fakeDeps({ body }), ['EUR']);
+    expect(reading).toHaveProperty('value.rates', { EUR: '0.889912123456789012' });
+  });
+
+  it('refuses rates against another base and a timestamp no date can hold', async () => {
+    const other = { result: 'success', base_code: 'EUR', time_last_update_unix: 1_793_836_951, rates: { USD: 1.1 } };
+    const far = { ...other, base_code: 'USD', time_last_update_unix: 10_000_000_000_000 };
+    for (const body of [other, far])
+      expect((await exchangerateApiRates(fakeDeps({ body: JSON.stringify(body) }), ['USD'])).reading).toEqual({
+        unavailable: 'answer has an unexpected shape',
+      });
+  });
+
   it('refuses an answer of the wrong shape and a failed one', async () => {
     const wrong = await exchangerateApiRates(fakeDeps({ body: '{"result":"error"}' }), ASKED);
     expect(wrong.reading).toEqual({ unavailable: 'answer has an unexpected shape' });
@@ -44,6 +64,8 @@ describe('exchangeApiRates', () => {
     const deps = fakeDeps({ body: fixture('exchange-api-usd') });
     const { reading } = await exchangeApiRates(deps, ['EUR', 'BTC']);
     expect(reading).toMatchObject({ value: { rates: { EUR: '0.89036459' }, publishedOn: '2026-11-04' } });
+    // The BTC rate is written with an exponent in the fixture: it is dropped, not turned into a figure.
+    expect(reading).toHaveProperty('value.rates', { EUR: '0.89036459' });
   });
 
   it('asks the second mirror only when the first has no answer', async () => {
