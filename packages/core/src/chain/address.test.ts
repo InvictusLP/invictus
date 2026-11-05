@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { base58 } from './address.ts';
+import { base58, fromBase58 } from './address.ts';
 
 const bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
 
@@ -45,5 +45,19 @@ describe('base58', () => {
   it('writes the wrapped SOL mint as Solana does', () => {
     const mint = '069b8857feab8184fb687f634618c035dac439dc1aeb3b5598a0f00000000001';
     expect(base58(bytes(mint))).toBe('So11111111111111111111111111111111111111112');
+  });
+});
+
+describe('fromBase58', () => {
+  it('is the inverse of base58 for any bytes, leading zeros included', () => {
+    fc.assert(
+      fc.property(fc.uint8Array({ maxLength: 64 }), (input) => {
+        expect(fromBase58(base58(input))).toEqual(input);
+      }),
+    );
+  });
+
+  it('refuses a character outside the alphabet', () => {
+    expect(fromBase58('0OIl')).toBeUndefined();
   });
 });
