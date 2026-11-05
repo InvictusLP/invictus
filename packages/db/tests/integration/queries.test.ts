@@ -15,6 +15,7 @@ import {
   readPoolTargets,
   readRiskTargets,
   rewindPoolDepths,
+  upsertFiatRates,
   upsertPoolDepths,
   upsertPoolRisks,
   upsertPoolStates,
@@ -248,6 +249,25 @@ describe('queries', () => {
     expect((await ask('2026-01-05T00:00:00Z')).map((t) => t.pool_id)).toEqual(['4', '1']);
     await sql`UPDATE market.pools SET status = 'discovered', status_reason = NULL WHERE pool_id = 3`.execute(owner);
     await sql`DELETE FROM market.pool_risks`.execute(owner);
+  });
+
+  it('keeps one rate per currency and replaces it by a newer observation only', async () => {
+    const at = (iso: string) => new Date(iso);
+    await upsertFiatRates(worker, [
+      { currency: 'EUR', rate: '0.889912', observedAt: at('2026-11-05T10:00:00Z') },
+      { currency: 'IDR', rate: '18132.167129', observedAt: at('2026-11-05T10:00:00Z') },
+    ]);
+    await upsertFiatRates(worker, [{ currency: 'EUR', rate: '0.9', observedAt: at('2026-11-05T09:00:00Z') }]);
+    await upsertFiatRates(worker, [{ currency: 'IDR', rate: '18140', observedAt: at('2026-11-05T11:00:00Z') }]);
+    const { rows } = await sql<{ currency: string; rate: string }>`
+      SELECT currency, rate::text FROM asset.fiat_rates ORDER BY currency`.execute(owner);
+    expect(rows).toEqual([
+      { currency: 'EUR', rate: '0.889912' },
+      { currency: 'IDR', rate: '18140' },
+    ]);
+    await expect(
+      upsertFiatRates(worker, [{ currency: 'GBP', rate: '0', observedAt: at('2026-11-05T11:00:00Z') }]),
+    ).rejects.toThrow();
   });
 
   it('records a verification pass as one summary row and a row per mismatch', async () => {

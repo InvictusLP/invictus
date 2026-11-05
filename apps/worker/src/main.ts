@@ -12,6 +12,7 @@ import { createBudget } from './budget/guard.ts';
 import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
+import { createFx } from './jobs/fx.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
@@ -60,6 +61,19 @@ async function main(): Promise<void> {
 
   // The loops that keep live figures need the cache Redis; a process without those roles neither requires nor opens it.
   const scheduled: (() => Promise<void>)[] = [];
+  if (env.WORKER_ROLES.includes('fx')) {
+    const fx = createFx({
+      db,
+      queues,
+      fetchDeps: { fetch: guardedFetch, now: () => Math.floor(systemClock.now() / 1000) },
+      settings: () => settings.current()['worker.fx'],
+      onReport: (report) => {
+        if (report.missing.length > 0) log.warn(report, 'fiat rates missing for some currencies');
+      },
+    });
+    handlers.fx = fx.handler;
+    scheduled.push(fx.schedule);
+  }
   let cache: Redis | undefined;
   const needsCache = ['refresh', 'anti-entropy', 'provider-refresh'] as const;
   if (needsCache.some((role) => env.WORKER_ROLES.includes(role))) {
