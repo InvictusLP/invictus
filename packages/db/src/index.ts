@@ -24,12 +24,14 @@ export { upsertPoolStates } from './queries/market/pool-state.ts';
 export { type PoolTarget, readPoolTargets } from './queries/market/pool-targets.ts';
 export { deletePoolsAbove, type NewPool, registerPools } from './queries/market/pools.ts';
 export {
+  addLiquidityAfterSwap,
   type CandleKey,
   deleteCandles,
   deleteSwapsAbove,
   latestSwaps,
   type PoolRewind,
   rewindPoolStates,
+  takeLiquidityBack,
 } from './queries/market/rollback.ts';
 export { insertSwaps, type SwapRow } from './queries/market/swaps.ts';
 export {

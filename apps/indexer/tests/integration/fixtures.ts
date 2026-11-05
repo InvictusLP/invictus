@@ -1,4 +1,4 @@
-import type { BatchOutput, SwapEvent } from '../../src/engine/indexing/context.ts';
+import type { BatchOutput, LiquidityEvent, SwapEvent } from '../../src/engine/indexing/context.ts';
 import type { IndexedEvent } from '../../src/engine/indexing/decode.ts';
 import { revisionOf } from '../../src/engine/indexing/revision.ts';
 
@@ -40,7 +40,34 @@ export function swapAt(pool: string, timeSec: number, n: number, sqrtPrice: bigi
   };
 }
 
-export function outputOf(swaps: readonly SwapEvent[]): BatchOutput {
+/** A Mint (positive delta) or Burn (negative) of `pool` in `block`, with its own log index. */
+export function liquidityAt(
+  pool: string,
+  block: number,
+  n: number,
+  tickLower: number,
+  tickUpper: number,
+  liquidityDelta: bigint,
+): LiquidityEvent {
+  const logIndex = n % 1000;
+  const event: IndexedEvent = {
+    key: liquidityDelta > 0n ? 'Pool:Mint' : 'Pool:Burn',
+    pair: 'uniswap/v3',
+    source: 'Pool',
+    emitter: pool,
+    args: {},
+    block,
+    logIndex,
+    blockHash: hex(block, 64),
+    txHash: hex(n + 1, 64),
+    txIndex: 0,
+    revision: revisionOf(block, logIndex),
+    timeMs: block * 2 * 1000,
+  };
+  return { pool, event, tickLower, tickUpper, liquidityDelta };
+}
+
+export function outputOf(swaps: readonly SwapEvent[], liquidity: readonly LiquidityEvent[] = []): BatchOutput {
   const touched = new Map<string, BatchOutput['touched'] extends ReadonlyMap<string, infer T> ? T : never>();
   for (const swap of swaps) {
     const held = touched.get(swap.pool);
@@ -52,5 +79,5 @@ export function outputOf(swaps: readonly SwapEvent[]): BatchOutput {
       timeMs: swap.event.timeMs,
     });
   }
-  return { swaps, registered: [], touched };
+  return { swaps, liquidity, registered: [], touched };
 }

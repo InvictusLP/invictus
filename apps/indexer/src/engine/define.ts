@@ -38,6 +38,9 @@ export type SwapFields = Readonly<{
   sender: string;
 }>;
 
+/** Liquidity added (positive) or removed (negative) on the ticks `[tickLower, tickUpper)` of a tick-spacing pool. */
+export type LiquidityFields = Readonly<{ tickLower: number; tickUpper: number; liquidityDelta: bigint }>;
+
 /** What a handler may touch. Nothing on it returns a promise: the engine loaded every pool the batch needs. */
 export interface Context {
   readonly chain: ChainId;
@@ -47,7 +50,11 @@ export interface Context {
     /** Registers a pool a creation event announced, with an empty draft. */
     add(pool: string, info: PoolInfo): PoolDraft;
   };
-  readonly events: { swap(fields: SwapFields): void };
+  readonly events: {
+    swap(fields: SwapFields): void;
+    /** A change of the pool's liquidity; a zero delta is not a change and is dropped. */
+    liquidity(fields: LiquidityFields): void;
+  };
 }
 
 export type Follow = Readonly<{ kind: 'per-block' } | { kind: 'range'; coalesceMs: number; maxSpan: number }>;
