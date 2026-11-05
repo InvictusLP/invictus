@@ -51,9 +51,10 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
 - The `provider-refresh` job, a tick per security provider under the provider's lease, takes the tokens on the chains
   where the provider owns a security field that have no check from it or the stalest, reads them within the batch,
   concurrency and budget, and writes one `asset.risks` row per token and source, cut to the fields the provider owns.
-  A token the provider has no answer for is recorded as `unknown` with the reason; a limit, a refusal or a server error
-  leaves it due, and a rate limit ends the pass. Spend is counted per provider and UTC day under
-  `{env}:budget:{provider}:{day}`; security calls stop at the month cap, never at the share that stops other calls.
+  A token the provider has no answer for is recorded as `unknown` with the reason. A refusal or a server error is
+  asked again after a doubling delay (`retry`), `max_attempts` times, then recorded as `unknown`; a rate limit ends the
+  pass and counts against no token. Spend is counted per provider and UTC day under `{env}:budget:{provider}:{day}`;
+  security calls are not held back by the 90% stop of other calls, only by the daily allowance and the month cap.
 - Candles are written only outside the indexer's coverage; swaps never.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 

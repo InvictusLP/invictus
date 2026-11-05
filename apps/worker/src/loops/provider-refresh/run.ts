@@ -11,7 +11,13 @@ import {
 } from '@invictus/providers';
 import { addressText } from './address.ts';
 
-export type ProviderRefreshSettings = Readonly<{ batch: number; concurrency: number; max_age_s: number }>;
+export type ProviderRefreshSettings = Readonly<{
+  batch: number;
+  concurrency: number;
+  max_age_s: number;
+  retry: Readonly<{ base_ms: number; cap_ms: number }>;
+  max_attempts: number;
+}>;
 
 export type ProviderRefreshDeps = Readonly<{
   provider: SecurityProvider;
@@ -23,6 +29,7 @@ export type ProviderRefreshDeps = Readonly<{
     source: string;
     caip2: readonly string[];
     olderThan: Date;
+    now: Date;
     limit: number;
   }) => Promise<readonly RiskTarget[]>;
   write: (rows: readonly RiskRow[]) => Promise<void>;
@@ -34,7 +41,7 @@ export type ProviderRefreshReport = {
   read: number;
   /** Tokens the provider has no answer for, recorded as unknown with the reason. */
   unknown: number;
-  /** Tokens left for a later pass: a limit, a refusal or a server error. */
+  /** Tokens whose read failed and will be asked again later, after a delay. */
   deferred: number;
   /** Why the pass ended before its batch was done. */
   stopped?: 'budget' | 'rate-limited';
@@ -46,7 +53,8 @@ const EXPECTED_COST = 1;
 
 /**
  * One pass for one provider: the tokens with no check from it or the stalest, read within the budget, concurrency and
- * batch, each written as one `asset.risks` row. Stops at a rate limit or when the budget refuses. Safe to run twice:
+ * batch, each written as one `asset.risks` row. A failed read is asked again after a doubling delay, `max_attempts` times, then recorded as unknown. Stops at a rate limit
+ * or when the budget refuses. Safe to run twice:
  * a token written is no longer due, and a repeated write is the same row.
  */
 export const refreshProvider = async (deps: ProviderRefreshDeps): Promise<ProviderRefreshReport> => {
@@ -57,6 +65,7 @@ export const refreshProvider = async (deps: ProviderRefreshDeps): Promise<Provid
     source: provider,
     caip2: chains.map((chain) => chainIdOf(chain)),
     olderThan: new Date(deps.now() - settings.max_age_s * 1000),
+    now: new Date(deps.now()),
     limit: settings.batch,
   });
   const state = await deps.budget.state();
@@ -86,25 +95,41 @@ export const refreshProvider = async (deps: ProviderRefreshDeps): Promise<Provid
       const { reading } = answered;
       const checkedAt = new Date(deps.now());
       if ('unavailable' in reading) {
-        if (isTransient(reading.unavailable)) {
-          report.deferred += 1;
-          if (reading.unavailable === 'rate limited') report.stopped = 'rate-limited';
-          continue;
-        }
-        report.unknown += 1;
-        rows.push({
+        const unavailable = { checks: [], unavailable: reading.unavailable };
+        const unknown = {
           tokenId: target.token_id,
           source: provider,
           verdict: 'unknown',
           buyTaxBps: null,
           sellTaxBps: null,
-          findings: { checks: [], unavailable: reading.unavailable },
+          findings: unavailable,
           checkedAt,
-        });
+        } as const;
+        if (!isTransient(reading.unavailable)) {
+          report.unknown += 1;
+          rows.push({ ...unknown, attempts: 0, retryAt: null });
+        } else if (reading.unavailable === 'rate limited') {
+          // A limit says nothing about the token: the pass ends and the attempt is not counted.
+          report.deferred += 1;
+          report.stopped = 'rate-limited';
+        } else {
+          const attempts = target.attempts + 1;
+          const delay = Math.min(settings.retry.cap_ms, settings.retry.base_ms * 2 ** (attempts - 1));
+          const last = attempts >= settings.max_attempts;
+          report[last ? 'unknown' : 'deferred'] += 1;
+          rows.push({ ...unknown, attempts, retryAt: last ? null : new Date(deps.now() + delay) });
+        }
         continue;
       }
       report.read += 1;
-      rows.push({ tokenId: target.token_id, source: provider, ...reading.value, checkedAt });
+      rows.push({
+        tokenId: target.token_id,
+        source: provider,
+        ...reading.value,
+        checkedAt,
+        attempts: 0,
+        retryAt: null,
+      });
     }
     await deps.write(rows);
   }

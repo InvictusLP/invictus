@@ -39,6 +39,9 @@ export const settingSchemas = {
     concurrency: z.int().min(1).max(16),
     /** The age past which a token's security is read again. */
     max_age_s: seconds,
+    /** A token whose read failed is asked again after a doubling delay, `max_attempts` times in all. */
+    retry: z.strictObject({ base_ms: ms, cap_ms: ms }).refine((retry) => retry.base_ms <= retry.cap_ms),
+    max_attempts: z.int().min(1).max(20),
   }),
   /** Per metered provider, in the provider's own unit (calls here); past `stop_share` only security calls go on. */
   'worker.provider_budget': z.record(
@@ -76,6 +79,8 @@ export const settingDefaults = {
     batch: 20,
     concurrency: 4,
     max_age_s: CATALOGUE.honeypot.defaultMaxAgeS,
+    retry: { base_ms: 60_000, cap_ms: 3_600_000 },
+    max_attempts: 5,
   },
   'worker.provider_budget': {
     goplus: { month_cap: 900_000, reserve: 0, stop_share: 0.9 },

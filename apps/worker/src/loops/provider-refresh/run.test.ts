@@ -18,6 +18,7 @@ const target = (id: string): RiskTarget => ({
   caip2: 'eip155:8453',
   vm: 'evm',
   address: id.padStart(40, '0'),
+  attempts: 0,
 });
 const goplusBody = JSON.stringify({
   code: 1,
@@ -31,6 +32,7 @@ const world = (
   budget = state(),
 ) => {
   const rows = new Map<string, RiskRow>();
+  const clock = { at: NOW };
   const tokens = ['1', '2', '3', '4', '5'].map(target);
   const spent: number[] = [];
   const urls: string[] = [];
@@ -45,10 +47,23 @@ const world = (
   };
   const deps = (over: Partial<ProviderRefreshDeps> = {}): ProviderRefreshDeps => ({
     provider: 'goplus',
-    settings: { batch: 10, concurrency: 2, max_age_s: 3600 },
+    settings: {
+      batch: 10,
+      concurrency: 2,
+      max_age_s: 3600,
+      retry: { base_ms: 60_000, cap_ms: 150_000 },
+      max_attempts: 3,
+    },
     fetchDeps,
-    now: () => NOW,
-    targets: async (q) => tokens.filter((t) => !rows.has(t.token_id)).slice(0, q.limit),
+    now: () => clock.at,
+    targets: async (q) =>
+      tokens
+        .filter((t) => {
+          const row = rows.get(t.token_id);
+          return !row || (row.retryAt !== null && row.retryAt <= q.now);
+        })
+        .map((t) => ({ ...t, attempts: rows.get(t.token_id)?.attempts ?? 0 }))
+        .slice(0, q.limit),
     write: async (batch) => {
       for (const r of batch) rows.set(r.tokenId, r);
     },
@@ -56,7 +71,7 @@ const world = (
     signal: new AbortController().signal,
     ...over,
   });
-  return { rows, spent, urls, deps };
+  return { rows, spent, urls, deps, clock };
 };
 
 describe('refreshProvider', () => {
@@ -66,7 +81,13 @@ describe('refreshProvider', () => {
     // The fake body answers token 1 only; the other four are recorded as unknown with the reason, never as passed.
     expect(report).toMatchObject({ read: 1, unknown: 4, deferred: 0, cost: 5 });
     expect(w.spent.reduce((a, b) => a + b, 0)).toBe(5);
-    expect(w.rows.get('1')).toMatchObject({ source: 'goplus', verdict: 'ok', checkedAt: new Date(NOW) });
+    expect(w.rows.get('1')).toMatchObject({
+      source: 'goplus',
+      verdict: 'ok',
+      checkedAt: new Date(NOW),
+      attempts: 0,
+      retryAt: null,
+    });
     expect(w.rows.get('2')).toMatchObject({
       verdict: 'unknown',
       buyTaxBps: null,
@@ -89,14 +110,47 @@ describe('refreshProvider', () => {
     const report = await refreshProvider(w.deps());
     expect(report.stopped).toBe('rate-limited');
     expect(report.deferred).toBe(2);
+    // No attempt is counted against a token for a limit: nothing is written and all five stay due.
     expect(w.rows.size).toBe(0);
+    expect((await refreshProvider(w.deps())).deferred).toBe(2);
   });
 
-  it('defers a server error or a refusal without writing a row', async () => {
+  it('asks a failed token again after a doubling delay, and gives up after max_attempts', async () => {
     const w = world(() => ({ status: 500 }));
-    const report = await refreshProvider(w.deps());
-    expect(report).toMatchObject({ read: 0, unknown: 0, deferred: 5 });
-    expect(w.rows.size).toBe(0);
+    expect(await refreshProvider(w.deps())).toMatchObject({ read: 0, unknown: 0, deferred: 5 });
+    expect(w.rows.get('1')).toMatchObject({ verdict: 'unknown', attempts: 1, retryAt: new Date(NOW + 60_000) });
+    // In backoff nobody is asked.
+    const calls = w.urls.length;
+    expect(await refreshProvider(w.deps())).toMatchObject({ deferred: 0, cost: 0 });
+    expect(w.urls.length).toBe(calls);
+    // The second delay doubles; the third attempt is the last and ends in a plain unknown.
+    w.clock.at = NOW + 60_000;
+    await refreshProvider(w.deps());
+    expect(w.rows.get('1')).toMatchObject({ attempts: 2, retryAt: new Date(NOW + 60_000 + 120_000) });
+    w.clock.at = NOW + 60_000 + 120_000;
+    expect(await refreshProvider(w.deps())).toMatchObject({ unknown: 5, deferred: 0 });
+    expect(w.rows.get('1')).toMatchObject({
+      verdict: 'unknown',
+      attempts: 3,
+      retryAt: null,
+      findings: { unavailable: 'status 500' },
+    });
+    expect(await refreshProvider(w.deps())).toMatchObject({ cost: 0 });
+  });
+
+  it('caps the delay', async () => {
+    const w = world(() => ({ status: 500 }), state());
+    const settings = {
+      batch: 10,
+      concurrency: 2,
+      max_age_s: 3600,
+      retry: { base_ms: 100_000, cap_ms: 150_000 },
+      max_attempts: 9,
+    };
+    await refreshProvider(w.deps({ settings }));
+    w.clock.at = NOW + 100_000;
+    await refreshProvider(w.deps({ settings }));
+    expect(w.rows.get('1')?.retryAt).toEqual(new Date(NOW + 100_000 + 150_000));
   });
 
   it('never spends past what the budget allows', async () => {
