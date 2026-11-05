@@ -7,9 +7,11 @@ import {
 import { addRatios, createRatio, divideRatios, formatRatio, parseRatio, type Ratio } from '@invictus/core';
 import {
   type Candle,
+  type CandleSwap,
   DERIVED_FROM,
   type DerivedInterval,
   deriveCandles,
+  foldSwaps,
   type Range,
   subtractRanges,
   type TimedCandle,
@@ -51,8 +53,8 @@ export type PageInput = {
   /** Buckets `[from, to)` of `interval`, aligned to it. */
   readonly from: number;
   readonly to: number;
-  /** Rows of `storedInterval(interval)` inside the window. */
-  readonly rows: readonly StoredCandle[];
+  /** The candles of the window by bucket start. */
+  readonly buckets: ReadonlyMap<number, Bucket>;
   /** Where the writers looked, sorted and disjoint, for `storedInterval(interval)`. */
   readonly ranges: readonly Range[];
   /** The start of the pool's earliest covered bucket, or null when nothing is covered. */
@@ -66,7 +68,7 @@ export type PageInput = {
 };
 
 type Sides = { open: Ratio; high: Ratio; low: Ratio; close: Ratio };
-type Bucket = {
+export type Bucket = {
   time: number;
   candle: Candle;
   basis: 'swap' | 'provider';
@@ -116,7 +118,7 @@ const bucketOf = (row: StoredCandle): Bucket => ({
  * bucket is, and each base bucket that has no row lies inside covered time (the writer saw no trade there). Each
  * derived bucket looks its `length / step` base buckets up by time, so the cost is O(rows + buckets × length / step).
  */
-function storedBuckets(
+export function storedBuckets(
   interval: CandleInterval,
   rows: readonly StoredCandle[],
   ranges: readonly Range[],
@@ -174,7 +176,7 @@ const MISSING_DATA = { kind: 'missing', coverage: 'missing', reason: 'no-data' }
 export function candlePage(input: PageInput): CandlePage {
   const { interval, unit, from, to, ranges, earliest, baseIsToken0, subject, now, places } = input;
   const length = CANDLE_INTERVAL_SECONDS[interval];
-  const held = storedBuckets(input.interval, input.rows, input.ranges);
+  const held = input.buckets;
   const text = (value: Ratio) => formatRatio(value, places, 'toward-zero');
   const start = earliest === null ? to : Math.max(from, earliest - (earliest % length));
 
@@ -189,7 +191,11 @@ export function candlePage(input: PageInput): CandlePage {
     return {
       time,
       kind: 'traded',
-      coverage: bucket.complete && (unit === 'quote' || candle.usdCoverage === 'complete') ? 'complete' : 'partial',
+      coverage:
+        // A bucket still open can take more trades, so it is not complete.
+        bucket.complete && bucket.time + length <= now && (unit === 'quote' || candle.usdCoverage === 'complete')
+          ? 'complete'
+          : 'partial',
       basis: bucket.basis,
       open: text(base.open),
       high: text(base.high),
@@ -228,4 +234,23 @@ export function candlePage(input: PageInput): CandlePage {
     older: earliest !== null && start > earliest ? start : null,
     asOf: now,
   };
+}
+
+/**
+ * The candles of a pool's swaps for `interval`, in the swap basis with no USD value (a swap has none). A bucket is
+ * complete only when the writers' coverage reaches its end: swaps arrive in batches, so a second the coverage has not
+ * passed may still lack swaps.
+ */
+export function swapBuckets(
+  swaps: readonly CandleSwap[],
+  interval: CandleInterval,
+  ranges: readonly Range[],
+): Map<number, Bucket> {
+  const length = CANDLE_INTERVAL_SECONDS[interval];
+  return new Map(
+    foldSwaps(swaps, interval).map(({ time, candle }) => [
+      time,
+      { time, candle, basis: 'swap', complete: covered(ranges, time, time + length), volumeUsd: null },
+    ]),
+  );
 }

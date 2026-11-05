@@ -3,7 +3,8 @@ import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { readUsdModel } from '../../src/live/usd.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
@@ -18,8 +19,8 @@ let app: FastifyInstance;
 
 beforeAll(async () => {
   database = await createTestDatabase(inject('databaseUrl'));
-  owner = new pg.Pool({ connectionString: database.url, max: 2 });
-  reader = new pg.Pool({ connectionString: database.url, max: 4, options: '-c role=api' });
+  owner = database.pool({ max: 2 });
+  reader = database.pool({ max: 4, options: '-c role=api' });
   redis = new Redis(inject('redisUrl'));
   app = await buildServer({
     ...serverBase,
@@ -59,8 +60,20 @@ beforeAll(async () => {
         token1_high_usd, token1_low_usd, token1_close_usd, usd_coverage, trades)
       VALUES (1, '1h', to_timestamp(${T0}), 'swap', 'complete', 2, 4, 2, 3, 10, 20, 5, 7, 9, 7, 8, 1, 1, 1, 1, 'complete', 3),
              (1, '1h', to_timestamp(${T0 + 3 * 3600}), 'swap', 'complete', 3, 5, 1, 4, 10, 20, 5, 8, 9, 6, 7, 1, 1, 1, 1, 'complete', 2);
+    INSERT INTO market.swaps (chain_no, block_time, block_hash, tx_hash, event_ordinal, block_number, tx_index,
+        event_index, pool_id, amount0, amount1, sqrt_price, decoder_rev)
+      VALUES (1, to_timestamp(${T0 + 1}), decode(repeat('aa', 32), 'hex'), decode(repeat('01', 32), 'hex'), 0, 1, 0, 0, 1,
+              -5, 7, ${2n ** 96n}, 1),
+             (1, to_timestamp(${T0 + 3}), decode(repeat('ab', 32), 'hex'), decode(repeat('02', 32), 'hex'), 0, 2, 0, 0, 1,
+              5, -7, ${2n ** 97n}, 1);
+    INSERT INTO market.swaps (chain_no, block_time, block_hash, tx_hash, event_ordinal, block_number, tx_index,
+        event_index, pool_id, amount0, amount1, sqrt_price, decoder_rev)
+      SELECT 1, to_timestamp(${T0 + 400}), decode(repeat('cc', 32), 'hex'), decode(repeat('03', 32), 'hex'), i, 3, 0, i,
+             1, -5, 7, ${2n ** 96n}, 1
+      FROM generate_series(1, ${defaultSettings['api.market'].secondsMaxSwaps + 1}) i;
     INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis)
-      VALUES (1, '1h', to_timestamp(${T0}), to_timestamp(${T0 + 8 * 3600}), 'swap');
+      VALUES (1, '1h', to_timestamp(${T0}), to_timestamp(${T0 + 8 * 3600}), 'swap'),
+             (1, '1m', to_timestamp(${T0}), to_timestamp(${T0 + 600}), 'swap');
   `);
 });
 
@@ -72,6 +85,70 @@ afterAll(async () => {
 });
 
 const URL = '/v1/pools/base/uniswap/v3/base/0x0000000000000000000000000000000000000001/candles';
+
+describe('readUsdModel', () => {
+  it('names the quote token and the decimals of a tick pool', async () => {
+    expect(await readUsdModel(reader, '1')).toEqual({
+      quoteToken: '2',
+      quoteIsToken0: false,
+      decimals0: 18,
+      decimals1: 6,
+    });
+    expect(await readUsdModel(reader, '999')).toBeUndefined();
+    // A card naming a quote token that is not one of the pool's tokens values nothing.
+    await owner.query('UPDATE market.pool_cards SET quote_token_id = 2 WHERE pool_id = 2');
+    expect(await readUsdModel(reader, '2')).toBeUndefined();
+    await owner.query('UPDATE market.pool_cards SET quote_token_id = 3 WHERE pool_id = 2');
+  });
+});
+
+describe('listPoolCandles seconds', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: (T0 + 700) * 1000 }));
+  afterEach(() => void vi.useRealTimers());
+
+  it('builds 5s candles from the pool swaps, with no USD value', async () => {
+    const res = await app.inject(`${URL}?interval=5s&before=${T0 + 10}&limit=2`);
+    expect(res.statusCode).toBe(200);
+    const page = candlePageSchema.parse(res.json());
+    expect(page.items).toEqual([
+      expect.objectContaining({
+        time: T0,
+        kind: 'traded',
+        open: '1000000000000.000000000000000000',
+        high: '4000000000000.000000000000000000',
+        close: '4000000000000.000000000000000000',
+        volumeUsd: { status: 'unavailable', reason: expect.any(String) },
+      }),
+      { time: T0 + 5, kind: 'no_trades', coverage: 'complete' },
+    ]);
+  });
+
+  it('moves past a bucket with more swaps than a page may read, as missing', async () => {
+    const page = candlePageSchema.parse((await app.inject(`${URL}?interval=5s&before=${T0 + 405}&limit=1`)).json());
+    expect(page.items).toEqual([{ time: T0 + 400, kind: 'missing', coverage: 'missing', reason: 'no-data' }]);
+    expect(page.older).toBe(T0 + 400);
+  });
+
+  it('reads swaps and coverage in one repeatable-read transaction', async () => {
+    const spy = vi.spyOn(pg.Client.prototype, 'query');
+    // A limit no other test uses, so the answer is not one the cache kept.
+    await app.inject(`${URL}?interval=5s&before=${T0 + 10}&limit=3`);
+    const sql = spy.mock.calls.map(([text]) => (typeof text === 'string' ? text : '')).filter(Boolean);
+    spy.mockRestore();
+    const begin = sql.findIndex((text) => text.startsWith('BEGIN ISOLATION LEVEL REPEATABLE READ'));
+    const commit = sql.indexOf('COMMIT');
+    expect(begin).toBeGreaterThanOrEqual(0);
+    expect(sql.slice(begin, commit).filter((text) => /market\.(swaps|candle_coverage)/.test(text))).toHaveLength(2);
+  });
+
+  it('answers USD seconds as missing, never at a made-up price', async () => {
+    const page = candlePageSchema.parse(
+      (await app.inject(`${URL}?interval=1s&unit=usd&before=${T0 + 4}&limit=4`)).json(),
+    );
+    expect(page.usdCoverage).toBe('none');
+    expect(page.items.some((item) => item.kind === 'traded')).toBe(false);
+  });
+});
 
 describe('listPoolCandles', () => {
   it('folds the stored 1h rows into 4h candles, in the registry schema', async () => {

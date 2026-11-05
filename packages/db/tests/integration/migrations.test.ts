@@ -189,13 +189,14 @@ describe('migrations', () => {
     expect(rows.filter((r) => !r.enabled || !r.forced || r.policies === 0)).toEqual([]);
   });
 
-  it('has no cascading foreign key', async () => {
+  it('has no cascading foreign key but the worker-derived children of a pool', async () => {
     const { rows } = await pool.query(
-      `SELECT conrelid::regclass::text AS name, conname FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
-       WHERE c.contype = 'f' AND n.nspname = ANY ($1) AND 'c' IN (c.confdeltype, c.confupdtype)`,
+      `SELECT conrelid::regclass::text AS name FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+       WHERE c.contype = 'f' AND n.nspname = ANY ($1) AND 'c' IN (c.confdeltype, c.confupdtype)
+       ORDER BY 1`,
       [ours],
     );
-    expect(rows).toEqual([]);
+    expect(rows.map((row) => row.name)).toEqual(['market.pool_cards', 'market.pool_risks', 'market.pool_windows']);
   });
 
   /** The columns of our tables, with their type as Postgres prints it. */

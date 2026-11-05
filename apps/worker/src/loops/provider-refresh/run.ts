@@ -4,6 +4,7 @@ import {
   asks,
   type BudgetState,
   type Deps,
+  fallbackTo,
   isTransient,
   mayCall,
   readSecurity,
@@ -28,6 +29,7 @@ export type ProviderRefreshDeps = Readonly<{
   targets: (query: {
     source: string;
     caip2: readonly string[];
+    after: Readonly<Record<string, string>>;
     olderThan: Date;
     now: Date;
     limit: number;
@@ -60,10 +62,19 @@ const EXPECTED_COST = 1;
 export const refreshProvider = async (deps: ProviderRefreshDeps): Promise<ProviderRefreshReport> => {
   const { provider, settings } = deps;
   const report: ProviderRefreshReport = { read: 0, unknown: 0, deferred: 0, cost: 0 };
-  const chains = CHAIN_SLUGS.filter((chain) => asks(provider, chain));
+  // Asked on every token of the chains it owns a field on, and on the chains it follows only for the tokens the owner
+  // settled as unknown.
+  const after = Object.fromEntries(
+    CHAIN_SLUGS.flatMap((chain) => {
+      const owner = fallbackTo(provider, chain);
+      return owner === undefined ? [] : [[chainIdOf(chain), owner] as const];
+    }),
+  );
+  const chains = CHAIN_SLUGS.filter((chain) => asks(provider, chain) || chainIdOf(chain) in after);
   const due = await deps.targets({
     source: provider,
     caip2: chains.map((chain) => chainIdOf(chain)),
+    after,
     olderThan: new Date(deps.now() - settings.max_age_s * 1000),
     now: new Date(deps.now()),
     limit: settings.batch,

@@ -1,7 +1,7 @@
 import type { HeaderRing, RawLog } from '@invictus/chains';
-import type { InvictusEnv } from '@invictus/contracts/internal';
-import { poolKey } from '@invictus/contracts/internal';
-import type { LivePort } from '@invictus/data';
+import { CANDLE_INTERVALS } from '@invictus/contracts';
+import { candleKey, type InvictusEnv, poolKey } from '@invictus/contracts/internal';
+import { type LivePort, rollbackSwaps, type SwapStreamBounds } from '@invictus/data';
 import { type DB, moveCheckpoint, startCheckpoint } from '@invictus/db';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
@@ -14,6 +14,7 @@ import type { FollowSettings } from './follow/settings.ts';
 import { indexBatch } from './indexing/batch.ts';
 import { type BatchOutput, createBatchContext } from './indexing/context.ts';
 import { topicsOf } from './indexing/topics.ts';
+import { publishSwapsAndCandles } from './publish/swaps.ts';
 import { publishWarm } from './publish/warm.ts';
 import type { Registry } from './registry.ts';
 import { type CommittedBlock, createCommitted } from './reorg/committed.ts';
@@ -81,6 +82,8 @@ export type RunnerDeps = Readonly<{
     audit: () => AuditSettings;
     /** Pools published concurrently after a flush. */
     publishConcurrency: () => number;
+    /** What a pool's swap stream keeps for its live topic. */
+    swapStream: () => SwapStreamBounds;
     /** The shortest wait before the pool directory is read again for a pool it lacks. */
     directoryRefreshMs: () => number;
   }>;
@@ -255,7 +258,11 @@ export function createRunner(deps: RunnerDeps): Runner {
         // The stored state is back at the fork point: drop the live fields of the pools it changed so the next event
         // writes them again under their revision, and the headers read after the fork.
         const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
-        for (const pool of pools) if (byId.has(pool)) await live.command(['DEL', poolKey(env, pool)]);
+        for (const pool of pools) {
+          if (!byId.has(pool)) continue;
+          await live.command(['DEL', poolKey(env, pool), ...CANDLE_INTERVALS.map((i) => candleKey(env, pool, i))]);
+          await rollbackSwaps(live, env, pool, block.height, settings.swapStream());
+        }
         await readDirectory();
         for (const pool of memory.keys()) if (!directory.has(pool)) memory.delete(pool);
         const changed = [...directory].filter(([, record]) => pools.includes(record.poolId)).map(([pool]) => pool);
@@ -390,7 +397,15 @@ export function createRunner(deps: RunnerDeps): Runner {
           await refreshDirectory();
         }
         const tip = { block: BigInt(batch.tip.number), hash: hex(batch.tip.hash) };
-        await flush({ db, chainNo, expect: cp.revision, tip, output: settled.output, directory, forkBound });
+        const flushed = await flush({
+          db,
+          chainNo,
+          expect: cp.revision,
+          tip,
+          output: settled.output,
+          directory,
+          forkBound,
+        });
         for (const swap of settled.output.swaps) committed.record(swap.event.block, swap.event.blockHash);
         committed.record(batch.tip.number, batch.tip.hash);
         // A pool created in this batch continues from the state the batch gave it.
@@ -401,6 +416,15 @@ export function createRunner(deps: RunnerDeps): Runner {
         cp = { block: tip.block, hash: tip.hash, revision: cp.revision + 1n };
 
         await publishWarm(live, env, directory, settled.output.touched, settings.publishConcurrency());
+        await publishSwapsAndCandles(
+          live,
+          env,
+          directory,
+          settled.output,
+          flushed.candles,
+          settings.swapStream(),
+          settings.publishConcurrency(),
+        );
         const moved = queue.push({ from: batch.range.from, to: batch.range.to, mode: 'range' });
         if (moved !== undefined) report({ type: 'audit-moved', range: moved, moved: queue.moved() });
         await auditStep();
