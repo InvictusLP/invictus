@@ -96,6 +96,9 @@ async function main(): Promise<void> {
         onReport: (provider, report) => {
           if (report.stopped) log.warn({ provider, ...report }, 'provider refresh stopped early');
         },
+        onPoolReport: (report) => {
+          if (report.stopped) log.warn(report, 'pool lock refresh stopped early');
+        },
         onError,
       });
       handlers['provider-refresh'] = providerRefresh.handler;
