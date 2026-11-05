@@ -27,6 +27,8 @@ export async function startPostgres(): Promise<{ url: string; stop: () => Promis
     .withDatabase('invictus_test')
     .withUsername('postgres')
     .withSharedMemorySize(SHARED_MEMORY)
+    // Tests write every row themselves; TimescaleDB's own jobs (retention, compression) would drop or lock their rows.
+    .withCommand(['postgres', '-c', 'timescaledb.max_background_workers=0'])
     .withCopyFilesToContainer([{ source: ROLES, target: '/docker-entrypoint-initdb.d/100_roles.sql' }])
     .start();
   return { url: container.getConnectionUri(), stop: async () => void (await container.stop()) };
