@@ -1,9 +1,10 @@
-import { type DB, readRiskTargets, upsertRisks } from '@invictus/db';
+import { type DB, readPoolRiskTargets, readRiskTargets, upsertPoolRisks, upsertRisks } from '@invictus/db';
 import { type Deps, SECURITY_PROVIDERS, type SecurityProvider } from '@invictus/providers';
 import type { Kysely } from 'kysely';
 import type { Budget } from '../../budget/guard.ts';
 import { holdLease, type LeaseTiming } from '../../lease.ts';
 import type { Handlers, Queues } from '../../queues.ts';
+import { type PoolLocksReport, refreshPoolLocks } from './pools.ts';
 import { type ProviderRefreshReport, type ProviderRefreshSettings, refreshProvider } from './run.ts';
 
 export type ProviderRefreshJobOptions = Readonly<{
@@ -18,6 +19,7 @@ export type ProviderRefreshJobOptions = Readonly<{
   holder: string;
   now: () => number;
   onReport: (provider: SecurityProvider, report: ProviderRefreshReport) => void;
+  onPoolReport: (report: PoolLocksReport) => void;
   onError: (error: unknown) => void;
 }>;
 
@@ -36,17 +38,34 @@ export function createProviderRefresh(options: ProviderRefreshJobOptions) {
     );
     if (!lease) return;
     try {
-      const report = await refreshProvider({
-        provider: known,
+      const common = {
         settings: options.settings(),
         fetchDeps: options.fetchDeps,
         now: options.now,
-        targets: (query) => readRiskTargets(db, query),
-        write: (rows) => upsertRisks(db, rows),
-        budget: { state: () => options.budget.state(known), record: (cost) => options.budget.record(known, cost) },
+        budget: {
+          state: () => options.budget.state(known),
+          record: (cost: number) => options.budget.record(known, cost),
+        },
         signal: AbortSignal.any([lease.signal, signal]),
-      });
-      options.onReport(known, report);
+      };
+      options.onReport(
+        known,
+        await refreshProvider({
+          ...common,
+          provider: known,
+          targets: (query) => readRiskTargets(db, query),
+          write: (rows) => upsertRisks(db, rows),
+        }),
+      );
+      // GeckoTerminal also owns the locked share of each pool's liquidity, read under the same budget.
+      if (known === 'geckoterminal')
+        options.onPoolReport(
+          await refreshPoolLocks({
+            ...common,
+            targets: (query) => readPoolRiskTargets(db, query),
+            write: (rows) => upsertPoolRisks(db, rows),
+          }),
+        );
     } finally {
       await lease.release().catch(options.onError);
     }
