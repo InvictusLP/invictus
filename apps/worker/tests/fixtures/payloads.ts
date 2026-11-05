@@ -19,6 +19,7 @@ export const samples: { [K in WorkerRole]: Payload<K> } = {
   'wallet-backfill': { wallet: 'evm:0xabc' },
   'operation-status': { operation: 'op_0123456789' },
   'anti-entropy': { level: 'warm', tick: 1 },
+  discover: { chain: 'eip155:8453', tick: 1 },
   fx: { hour: 100 },
   sanctions: { day: 20 },
   'outbox-dispatch': {},

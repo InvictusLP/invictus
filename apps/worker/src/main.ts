@@ -14,6 +14,7 @@ import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
 import { createFx } from './jobs/fx.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
+import { createDiscover } from './loops/discover/job.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
 import { createOutbox } from './outbox/dispatcher.ts';
@@ -75,12 +76,12 @@ async function main(): Promise<void> {
     scheduled.push(fx.schedule);
   }
   let cache: Redis | undefined;
-  const needsCache = ['refresh', 'anti-entropy', 'provider-refresh'] as const;
+  const needsCache = ['refresh', 'anti-entropy', 'provider-refresh', 'discover'] as const;
   if (needsCache.some((role) => env.WORKER_ROLES.includes(role))) {
     if (!env.CACHE_REDIS_URL)
       throw new EnvError(
         ['CACHE_REDIS_URL'],
-        'CACHE_REDIS_URL is required by the refresh, anti-entropy and provider-refresh roles',
+        'CACHE_REDIS_URL is required by the refresh, anti-entropy, provider-refresh and discover roles',
       );
     const connection = new Redis(env.CACHE_REDIS_URL);
     cache = connection;
@@ -165,6 +166,18 @@ async function main(): Promise<void> {
     });
     if (env.WORKER_ROLES.includes('refresh')) handlers.refresh = refresh.handler;
     if (env.WORKER_ROLES.includes('refresh')) scheduled.push(refresh.schedule);
+    const discover = createDiscover({
+      db,
+      live,
+      env: env.INVICTUS_ENV,
+      queues,
+      chains: [...reads.keys()],
+      settings: () => settings.current()['worker.discover'],
+      now: systemClock.now,
+      onReport: (chain, report) => log.debug({ chain, ...report }, 'discover lists rebuilt'),
+    });
+    if (env.WORKER_ROLES.includes('discover')) handlers.discover = discover.handler;
+    if (env.WORKER_ROLES.includes('discover')) scheduled.push(discover.schedule);
     const antiEntropy = createAntiEntropy({
       db,
       live,

@@ -32,6 +32,8 @@ export const settingSchemas = {
     }),
   }),
   'worker.anti_entropy': z.strictObject({ warm_ms: ms, cooling_ms: ms, batch: z.int().min(1).max(1_000) }),
+  /** Each chain's Discover first pages are rebuilt each `tick_ms`: the top `k` of the warm pools, read `batch` at a time. */
+  'worker.discover': z.strictObject({ tick_ms: ms, k: z.int().min(1).max(500), batch: z.int().min(1).max(1_000) }),
   /** The fiat rates read each `tick_ms`: the currencies users may show figures in, as ISO 4217 codes. */
   'worker.fx': z.strictObject({
     tick_ms: ms,
@@ -83,6 +85,7 @@ export const settingDefaults = {
   },
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
   'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
+  'worker.discover': { tick_ms: 15_000, k: 100, batch: 500 },
   'worker.provider_refresh': {
     tick_ms: 60_000,
     batch: 20,

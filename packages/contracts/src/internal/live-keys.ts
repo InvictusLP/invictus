@@ -17,6 +17,9 @@ export const watermarkKey = (env: InvictusEnv, chain: string) => `${env}:wm:${ch
 export const tokenPriceKey = (env: InvictusEnv, tokenId: string) => `${env}:token:${tokenId}:price`;
 export const dueKey = (env: InvictusEnv, chain: string) => `${env}:due:${chain}`;
 export const dueFailKey = (env: InvictusEnv, chain: string) => `${env}:due:fail:${chain}`;
+/** The first page of a Discover list, kept warm by the worker: JSON `{ stamp, poolIds }` in the sort's descending order. */
+export const discoverKey = (env: InvictusEnv, chain: string, tab: string, sort: string) =>
+  `${env}:discover:${chain}:${tab}:${sort}`;
 export const attentionKey = (env: InvictusEnv, level: AttentionLevel, chain: string) => `${env}:att:${level}:${chain}`;
 /** The latest swaps of a pool, a stream capped at its length: the snapshot of a new watcher and the memory of what was published. */
 export const swapStreamKey = (env: InvictusEnv, poolId: string) => `${env}:swaps:${poolId}`;
