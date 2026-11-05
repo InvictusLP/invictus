@@ -176,7 +176,7 @@ describe('candlePage', () => {
       interval: '5s',
       from: DAY0,
       to: DAY0 + 15,
-      buckets: swapBuckets(second, '5s'),
+      buckets: swapBuckets(second, '5s', [{ from: DAY0, to: DAY0 + 15 }]),
       ranges: [{ from: DAY0, to: DAY0 + 15 }],
       earliest: DAY0,
       places: 2,
@@ -229,5 +229,18 @@ describe('candlePage', () => {
       earliest: DAY0,
     });
     expect(page.items[0]).toMatchObject({ kind: 'traded', coverage: 'partial' });
+  });
+
+  it('is partial for seconds the coverage has not reached the end of', () => {
+    const page = candlePage({
+      ...base,
+      interval: '5s',
+      from: DAY0,
+      to: DAY0 + 10,
+      buckets: swapBuckets([swap(1, DAY0 + 1, '2'), swap(2, DAY0 + 6, '2')], '5s', [{ from: DAY0, to: DAY0 + 8 }]),
+      ranges: [{ from: DAY0, to: DAY0 + 8 }],
+      earliest: DAY0,
+    });
+    expect(page.items.map((item) => item.kind === 'traded' && item.coverage)).toEqual(['complete', 'partial']);
   });
 });

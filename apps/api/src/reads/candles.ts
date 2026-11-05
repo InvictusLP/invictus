@@ -236,12 +236,21 @@ export function candlePage(input: PageInput): CandlePage {
   };
 }
 
-/** The candles of a pool's swaps for `interval`: complete, in the swap basis, with no USD value (a swap has none). */
-export function swapBuckets(swaps: readonly CandleSwap[], interval: CandleInterval): Map<number, Bucket> {
+/**
+ * The candles of a pool's swaps for `interval`, in the swap basis with no USD value (a swap has none). A bucket is
+ * complete only when the writers' coverage reaches its end: swaps arrive in batches, so a second the coverage has not
+ * passed may still lack swaps.
+ */
+export function swapBuckets(
+  swaps: readonly CandleSwap[],
+  interval: CandleInterval,
+  ranges: readonly Range[],
+): Map<number, Bucket> {
+  const length = CANDLE_INTERVAL_SECONDS[interval];
   return new Map(
     foldSwaps(swaps, interval).map(({ time, candle }) => [
       time,
-      { time, candle, basis: 'swap', complete: true, volumeUsd: null },
+      { time, candle, basis: 'swap', complete: covered(ranges, time, time + length), volumeUsd: null },
     ]),
   );
 }

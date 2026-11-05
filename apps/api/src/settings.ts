@@ -82,8 +82,8 @@ const marketSettingsSchema = z
     candlePlaces: z.int().min(0).max(30).default(18),
     /** The most swaps one page of second candles reads; a page over it drops its oldest seconds. */
     secondsMaxSwaps: z.int().min(1000).max(1_000_000),
-    /** How many days of swaps are kept, so how far back second candles reach. */
-    swapDays: z.int().min(1).max(365),
+    /** How many days of swaps are kept, so how far back second candles reach; at most the swaps' retention. */
+    swapDays: z.int().min(1).max(30),
   })
   .strict();
 

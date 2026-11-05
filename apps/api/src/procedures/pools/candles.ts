@@ -139,7 +139,7 @@ export const listPoolCandles = handler(
       }
       const kept = Math.ceil((now - swapDays * DAY) / length) * length;
       known = tick && known !== null ? Math.max(known, kept) : null;
-      buckets = swapBuckets(swapsOf(swaps, side.decimals0 ?? 0, side.decimals1 ?? 0), query.interval);
+      buckets = swapBuckets(swapsOf(swaps, side.decimals0 ?? 0, side.decimals1 ?? 0), query.interval, covered);
     }
     return candlePage({
       interval: query.interval,
