@@ -8,6 +8,12 @@ export { type PoolKey, poolKeyToId } from './families/singleton/pool-key.ts';
 export { amount0Delta, amount1Delta, inRange } from './families/tick/liquidity.ts';
 export { priceToSqrtPrice, priceToTick, sqrtPriceToPrice, tickToPrice } from './families/tick/price.ts';
 export {
+  type InitialisedTick,
+  quoteSwap,
+  type SwapQuote,
+  type TickPoolState,
+} from './families/tick/quote.ts';
+export {
   MAX_SQRT_PRICE,
   MAX_TICK,
   MIN_SQRT_PRICE,
@@ -16,4 +22,10 @@ export {
   tickToSqrtPrice,
 } from './families/tick/sqrt-price.ts';
 export { type SwapFlow, swapFlow } from './families/tick/swap.ts';
+export {
+  computeSwapStep,
+  nextSqrtPriceFromInput,
+  nextSqrtPriceFromOutput,
+  type SwapStep,
+} from './families/tick/swap-step.ts';
 export * as uniswap from './uniswap/index.ts';
