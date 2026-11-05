@@ -20,6 +20,12 @@ export {
   rewindPoolDepths,
   upsertPoolDepths,
 } from './queries/market/pool-depth.ts';
+export {
+  type PoolRiskRow,
+  type PoolRiskTarget,
+  readPoolRiskTargets,
+  upsertPoolRisks,
+} from './queries/market/pool-risks.ts';
 export { upsertPoolStates } from './queries/market/pool-state.ts';
 export { type PoolTarget, readPoolTargets } from './queries/market/pool-targets.ts';
 export { deletePoolsAbove, type NewPool, registerPools } from './queries/market/pools.ts';
