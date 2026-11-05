@@ -22,7 +22,7 @@ const attentionOf = (overrides: Partial<(typeof defaultSettings)['api.attention'
   });
 const dueOf = async (chain: string) => {
   const due: Record<string, number> = {};
-  for (const member of await redis.zrange(dueKey('local', chain), 0, -1))
+  for (const member of await redis.zrange(dueKey('local', chain), '0', '-1'))
     due[member] = Number(await redis.zscore(dueKey('local', chain), member));
   return due;
 };
