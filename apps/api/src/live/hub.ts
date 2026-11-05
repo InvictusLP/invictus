@@ -133,7 +133,12 @@ export function createHub(options: HubOptions) {
    */
   async function reset(topic: Topic) {
     for (const [interval, held] of topic.live) {
-      if (await reload(topic, interval, held)) continue;
+      // A failed read is not an empty pool: that interval keeps its state, the others still reset.
+      const read = await reload(topic, interval, held).catch((error: unknown) => {
+        log.error({ err: error }, 'live reset failed');
+        return true;
+      });
+      if (read) continue;
       held.event = held.read = held.candle = 0n;
       held.swap = undefined;
       const missingCandle = { time: seconds(), kind: 'missing', coverage: 'missing', reason: 'no-data' } as const;
