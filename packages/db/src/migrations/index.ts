@@ -24,6 +24,7 @@ import outboxTrace from './0022_outbox_trace.ts';
 import outboxTraceValidate from './0023_outbox_trace_validate.ts';
 import indexerPairs from './0024_indexer_pairs.ts';
 import poolDepthWriter from './0025_pool_depth_writer.ts';
+import poolDepthValidate from './0026_pool_depth_validate.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -52,4 +53,5 @@ export const migrations: Record<string, Migration> = {
   '0023_outbox_trace_validate': outboxTraceValidate,
   '0024_indexer_pairs': indexerPairs,
   '0025_pool_depth_writer': poolDepthWriter,
+  '0026_pool_depth_validate': poolDepthValidate,
 };
