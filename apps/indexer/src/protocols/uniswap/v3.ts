@@ -1,6 +1,6 @@
 import { inRange, uniswap } from '@invictus/protocols';
 import { decodeFunctionResult, encodeFunctionData, type Hex } from 'viem';
-import { type ChainRead, defineVariant, factory } from '../../engine/define.ts';
+import { type ChainRead, type Context, defineVariant, factory } from '../../engine/define.ts';
 
 const { v3, deployments } = uniswap;
 
@@ -64,11 +64,13 @@ async function verify(addresses: readonly string[], chain: ChainRead, factories:
   });
 }
 
-type Pool = { liquidity: bigint | null; tick: number | null };
-const liquidityMoves = (pool: Pool, lower: number, upper: number, delta: bigint): void => {
+/** Moves the pool's active liquidity and records the change in its distribution. */
+const liquidityMoves = (context: Context, pool: string, lower: number, upper: number, delta: bigint): void => {
+  const draft = context.pools.get(pool);
+  context.events.liquidity({ tickLower: lower, tickUpper: upper, liquidityDelta: delta });
   // Unknown stays unknown: the next swap carries the active liquidity.
-  if (pool.tick === null || pool.liquidity === null) return;
-  if (inRange(pool.tick, lower, upper)) pool.liquidity += delta;
+  if (draft.tick === null || draft.liquidity === null) return;
+  if (inRange(draft.tick, lower, upper)) draft.liquidity += delta;
 };
 
 export const v3Variant = defineVariant({
@@ -128,11 +130,11 @@ export const v3Variant = defineVariant({
     },
     'Pool:Mint': ({ event, context }) => {
       const args = event.args as { tickLower: number; tickUpper: number; amount: bigint };
-      liquidityMoves(context.pools.get(event.pool), args.tickLower, args.tickUpper, args.amount);
+      liquidityMoves(context, event.pool, args.tickLower, args.tickUpper, args.amount);
     },
     'Pool:Burn': ({ event, context }) => {
       const args = event.args as { tickLower: number; tickUpper: number; amount: bigint };
-      liquidityMoves(context.pools.get(event.pool), args.tickLower, args.tickUpper, -args.amount);
+      liquidityMoves(context, event.pool, args.tickLower, args.tickUpper, -args.amount);
     },
   },
 });
