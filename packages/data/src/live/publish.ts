@@ -1,7 +1,18 @@
-import { type InvictusEnv, type PoolTopicPayload, poolKey, topicChannel } from '@invictus/contracts/internal';
+import { SWAP_LIMIT } from '@invictus/contracts';
+import {
+  type CandleRow,
+  candleKey,
+  type InvictusEnv,
+  type LiveSwap,
+  type PoolTopicPayload,
+  poolKey,
+  swapStreamKey,
+  topicChannel,
+} from '@invictus/contracts/internal';
 import type { LivePort } from './port.ts';
 import { padRevision } from './revision.ts';
 import { SET_IF_NEWER } from './scripts/set-if-newer.ts';
+import { SWAPS_ADD } from './scripts/swaps-add.ts';
 
 /**
  * Stores a pool's live fields under their writer's revision and, only if they were newer than what was held, pushes
@@ -22,6 +33,58 @@ export async function publishPoolDelta(
     SET_IF_NEWER,
     [poolKey(env, pool)],
     [channel, JSON.stringify(payload), revisionField, padRevision(BigInt(revision)), ...pairs],
+  );
+  return written === 1;
+}
+
+/** How much a pool's swap stream keeps: its length and how long an idle one lives. */
+export type SwapStreamBounds = Readonly<{ length: number; ttlSeconds: number }>;
+
+/**
+ * Appends a pool's swaps (oldest first) to its stream and publishes the ones that were new, in one script. Call it after
+ * the transaction that stored them has committed. A swap whose id the stream already holds is not published again, so a
+ * redelivery shows nowhere twice. At most the newest `SWAP_LIMIT` go out per call, the most a client shows. Returns how
+ * many were new.
+ */
+export async function publishSwaps(
+  port: LivePort,
+  env: InvictusEnv,
+  pool: string,
+  swaps: readonly LiveSwap[],
+  bounds: SwapStreamBounds,
+): Promise<number> {
+  if (
+    !Number.isSafeInteger(bounds.length) ||
+    bounds.length < SWAP_LIMIT ||
+    !Number.isSafeInteger(bounds.ttlSeconds) ||
+    bounds.ttlSeconds < 1
+  )
+    throw new RangeError('the stream holds at least a client page and lives at least a second');
+  if (swaps.length === 0) return 0;
+  const pairs = swaps.slice(-SWAP_LIMIT).flatMap((swap) => [swap.id, JSON.stringify(swap)]);
+  return (await port.run(
+    SWAPS_ADD,
+    [swapStreamKey(env, pool)],
+    [topicChannel(env, `pool/${pool}`), String(bounds.length), String(bounds.ttlSeconds), ...pairs],
+  )) as number;
+}
+
+/**
+ * Stores a pool's candle at one interval under the revision of the last swap that moved it and, only if that is newer
+ * than what was held, publishes it. Call it after the commit. Returns whether it was stored.
+ */
+export async function publishCandle(
+  port: LivePort,
+  env: InvictusEnv,
+  pool: string,
+  rev: bigint,
+  candle: CandleRow,
+): Promise<boolean> {
+  const message = JSON.stringify({ writer: 'candle', rev: rev.toString(), candle });
+  const written = await port.run(
+    SET_IF_NEWER,
+    [candleKey(env, pool, candle.interval)],
+    [topicChannel(env, `pool/${pool}`), message, 'rev', padRevision(rev), 'json', JSON.stringify(candle)],
   );
   return written === 1;
 }

@@ -43,7 +43,7 @@ export {
 export { attended, heartbeat, holds, trim } from './live/attention.ts';
 export { clearFails, type Due, doneDue, type FailOutcome, failDue, markDue, takeDue } from './live/due.ts';
 export type { LivePort, LuaScript } from './live/port.ts';
-export { publishPoolDelta } from './live/publish.ts';
+export { publishCandle, publishPoolDelta, publishSwaps, type SwapStreamBounds } from './live/publish.ts';
 export { readPoolFields } from './live/read.ts';
 export { padRevision } from './live/revision.ts';
 export { publishTokenPrice } from './live/token-price.ts';
