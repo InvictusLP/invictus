@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { poolKey } from '@invictus/contracts/internal';
-import { padRevision, publishCandle, publishPoolDelta, publishSwaps } from '@invictus/data';
+import { padRevision, publishCandle, publishPoolDelta, publishSwaps, rollbackSwaps } from '@invictus/data';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createHub, type Hub } from '../../src/live/hub.ts';
@@ -163,6 +163,46 @@ describe('live hub on one Redis', () => {
     expect(candles).toEqual([
       expect.objectContaining({ kind: 'traded', open: '3.000000000000000000', close: '3.500000000000000000' }),
     ]);
+  });
+
+  it('gives watchers a snapshot of only the canonical swaps after a reorg trimmed the stream', async () => {
+    const pool = randomUUID();
+    const topic = `pool/base/uniswap/v3/base/${pool}`;
+    await publish(pool, 60);
+    await publishSwaps(
+      port,
+      'local',
+      pool,
+      [swap(1, 0, '-1000000000000000000', '3000000'), swap(2, 0, '1000000000000000000', '-2900000')],
+      bounds,
+    );
+    const hub = hubOf({ [topic]: pool });
+    const { w, frames } = watcher();
+    await hub.subscribe(topic, '1m', w);
+    expect(frames[0]).toMatchObject({ state: { swaps: [{ id: '2-0' }, { id: '1-0' }] } });
+    await rollbackSwaps(port, 'local', pool, 1, bounds);
+    await until(() => frames.some((frame, i) => i > 0 && frame.type === 'snapshot'));
+    const after = frames.filter((frame) => frame.type === 'snapshot').at(-1);
+    expect(after).toMatchObject({ state: { swaps: [{ id: '1-0' }] } });
+    expect(after).toMatchObject({ state: { swaps: { length: 1 } } });
+    // The replacement chain's swap under the orphaned id reaches the client.
+    await publishSwaps(port, 'local', pool, [swap(2, 0, '2000000000000000000', '-5800000')], bounds);
+    await until(() => frames.some((frame) => (frame.swaps as { id: string }[] | undefined)?.[0]?.id === '2-0'));
+  });
+
+  it('empties the swaps and the candle of a pool a reorg left with nothing warm', async () => {
+    const pool = randomUUID();
+    const topic = `pool/base/uniswap/v3/base/${pool}`;
+    await publish(pool, 70);
+    await publishSwaps(port, 'local', pool, [swap(1, 0, '-1000000000000000000', '3000000')], bounds);
+    const hub = hubOf({ [topic]: pool });
+    const { w, frames } = watcher();
+    await hub.subscribe(topic, '1m', w);
+    await redis.del(poolKey('local', pool));
+    await rollbackSwaps(port, 'local', pool, 0, bounds);
+    await until(() => frames.some((frame, i) => i > 0 && frame.type === 'snapshot'));
+    const after = frames.filter((frame) => frame.type === 'snapshot').at(-1);
+    expect(after?.state).toMatchObject({ swaps: [], candle: { kind: 'missing' } });
   });
 
   it('drops a delta older than the held revision', async () => {

@@ -1,7 +1,7 @@
 import type { HeaderRing, RawLog } from '@invictus/chains';
 import { CANDLE_INTERVALS } from '@invictus/contracts';
-import { candleKey, type InvictusEnv, poolKey, swapStreamKey } from '@invictus/contracts/internal';
-import type { LivePort, SwapStreamBounds } from '@invictus/data';
+import { candleKey, type InvictusEnv, poolKey } from '@invictus/contracts/internal';
+import { type LivePort, rollbackSwaps, type SwapStreamBounds } from '@invictus/data';
 import { type DB, moveCheckpoint, startCheckpoint } from '@invictus/db';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
@@ -258,14 +258,11 @@ export function createRunner(deps: RunnerDeps): Runner {
         // The stored state is back at the fork point: drop the live fields of the pools it changed so the next event
         // writes them again under their revision, and the headers read after the fork.
         const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
-        for (const pool of pools)
-          if (byId.has(pool))
-            await live.command([
-              'DEL',
-              poolKey(env, pool),
-              swapStreamKey(env, pool),
-              ...CANDLE_INTERVALS.map((interval) => candleKey(env, pool, interval)),
-            ]);
+        for (const pool of pools) {
+          if (!byId.has(pool)) continue;
+          await live.command(['DEL', poolKey(env, pool), ...CANDLE_INTERVALS.map((i) => candleKey(env, pool, i))]);
+          await rollbackSwaps(live, env, pool, block.height, settings.swapStream());
+        }
         await readDirectory();
         for (const pool of memory.keys()) if (!directory.has(pool)) memory.delete(pool);
         const changed = [...directory].filter(([, record]) => pools.includes(record.poolId)).map(([pool]) => pool);

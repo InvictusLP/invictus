@@ -88,6 +88,7 @@ export function createHub(options: HubOptions) {
     profile: Profile,
     payload: ReturnType<typeof poolTopicMessage.parse>,
   ): Patch | undefined {
+    if (payload.writer === 'reset') return undefined;
     if (payload.writer === 'swaps') {
       // The swaps come newest first; one the snapshot already holds is not shown twice.
       const fresh = payload.swaps.filter((swap) => held.swap === undefined || after(swap.id, held.swap));
@@ -126,6 +127,20 @@ export function createHub(options: HubOptions) {
     return true;
   }
 
+  /**
+   * A reorg dropped swaps and candles: every watcher gets the state read again. A pool the reorg left with nothing warm
+   * starts from nothing, so no swap or candle of the orphaned chain stays on a client.
+   */
+  async function reset(topic: Topic) {
+    for (const [interval, held] of topic.live) {
+      if (await reload(topic, interval, held)) continue;
+      held.event = held.read = held.candle = 0n;
+      held.swap = undefined;
+      const missingCandle = { time: seconds(), kind: 'missing', coverage: 'missing', reason: 'no-data' } as const;
+      resnapshot(held.stream, { ...held.stream.state, swaps: [], candle: missingCandle }, seconds());
+    }
+  }
+
   async function resyncAll() {
     for (const topic of topics.values())
       for (const [interval, held] of topic.live)
@@ -149,6 +164,10 @@ export function createHub(options: HubOptions) {
       if (!payload.success) return log.warn({ channel }, 'live delta refused');
       const { profile } = topic;
       if (!profile) return;
+      if (payload.data.writer === 'reset') {
+        reset(topic).catch((error: unknown) => log.error({ err: error }, 'live reset failed'));
+        return;
+      }
       for (const [interval, held] of topic.live) {
         const patch = patchOf(held, interval, profile, payload.data);
         if (patch) ingest(held.stream, dirty, patch);

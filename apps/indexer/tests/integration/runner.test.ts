@@ -152,6 +152,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     seedSnapshot(pairs, snapshot);
     if (known) snapshot.add(POOL, { pair: 'uniswap/v3', source: 'Pool' });
     const events: RunnerEvent[] = [];
+    const scripts: { script: string; args: readonly string[] }[] = [];
     const stopping = new AbortController();
     let failures = typeof audited === 'object' ? 1 : 0;
     const read = (n: number) => {
@@ -194,7 +195,13 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
         },
       }),
       rejected: { size: () => 0, capacity: 10 },
-      live: { run: async () => 1, command: async () => 0 },
+      live: {
+        run: async (script, _keys, args) => {
+          scripts.push({ script, args });
+          return 1;
+        },
+        command: async () => 0,
+      },
       env: 'local',
       settings: {
         runtime: () => ({ ...defaultRuntimeSettings, leaseTtlMs: 3000, leaseRenewMs: 1000, leaseStopMs: 2000 }),
@@ -211,6 +218,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     done.catch(() => undefined);
     return {
       events,
+      scripts,
       done,
       stop: () => {
         stopping.abort();
@@ -258,6 +266,11 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       expect(await stored(database)).toEqual(canonical(chain));
     }
     expect(runner.events.flatMap((event) => (event.type === 'reorg' ? [event.depth] : []))).toEqual([1, 3]);
+    // Each reorg trimmed the pool's published swaps of the blocks above the fork point and reset its watchers.
+    expect(runner.scripts.filter(({ script }) => script.includes('XRANGE')).map(({ args }) => args[1])).toEqual([
+      `${START + 12}-0`,
+      `${START + 14 - 3 + 1}-0`,
+    ]);
 
     // A reorg past the fork bound: no block we committed is canonical, so the runner stops with the reason.
     chain.reorg(FORK_BOUND + 3, 1);
