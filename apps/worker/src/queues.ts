@@ -74,8 +74,11 @@ export function createQueues(options: QueueOptions): Queues {
 
   const schedule: Queues['schedule'] = async (kind, payload, everyMs) => {
     const def = JOBS[kind] as JobDefinition<z.ZodType>;
+    // Schedulers were once named by the kind alone; one left in the queue would keep adding jobs beside the new one.
+    await queue(kind).removeJobScheduler(kind);
+    // One scheduler per kind and payload: a job kind kept per chain or provider has one for each.
     await queue(kind).upsertJobScheduler(
-      kind,
+      queueJobId(kind, def.jobId(def.payload.parse(payload))),
       { every: everyMs },
       { name: kind, data: def.payload.parse(payload), opts: jobOptions(kind) },
     );

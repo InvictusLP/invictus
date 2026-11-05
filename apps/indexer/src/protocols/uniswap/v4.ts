@@ -63,6 +63,7 @@ export const v4Variant = defineVariant({
     'PoolManager:ModifyLiquidity': ({ event, context }) => {
       const args = event.args as { tickLower: number; tickUpper: number; liquidityDelta: bigint };
       const pool = context.pools.get(event.pool);
+      context.events.liquidity(args);
       if (pool.tick === null || pool.liquidity === null) return;
       if (inRange(pool.tick, args.tickLower, args.tickUpper)) pool.liquidity += args.liquidityDelta;
     },

@@ -47,11 +47,19 @@ describe('the chain lease on Postgres', () => {
     const fresh = await takeCheckpoint(database.indexer, key);
     expect(fresh.revision).toBe(stale.revision + 1n);
     await expect(
-      flush({ db: database.indexer, chainNo: CHAIN_NO, expect: stale.revision, tip, output, directory }),
+      flush({ db: database.indexer, chainNo: CHAIN_NO, expect: stale.revision, tip, output, directory, forkBound: 64 }),
     ).rejects.toBeInstanceOf(CasError);
     expect((await database.owner.selectFrom('market.swaps').selectAll().execute()).length).toBe(0);
 
-    await flush({ db: database.indexer, chainNo: CHAIN_NO, expect: fresh.revision, tip, output, directory });
+    await flush({
+      db: database.indexer,
+      chainNo: CHAIN_NO,
+      expect: fresh.revision,
+      tip,
+      output,
+      directory,
+      forkBound: 64,
+    });
     expect((await getCheckpoint(database.indexer, key))?.cursor_block).toBe('100');
   }, 120_000);
 
