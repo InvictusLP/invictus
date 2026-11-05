@@ -32,6 +32,14 @@ export const settingSchemas = {
     }),
   }),
   'worker.anti_entropy': z.strictObject({ warm_ms: ms, cooling_ms: ms, batch: z.int().min(1).max(1_000) }),
+  /** The fiat rates read each `tick_ms`: the currencies users may show figures in, as ISO 4217 codes. */
+  'worker.fx': z.strictObject({
+    tick_ms: ms,
+    currencies: z
+      .array(z.string().regex(/^[A-Z]{3}$/))
+      .min(1)
+      .max(32),
+  }),
   'worker.provider_refresh': z.strictObject({
     tick_ms: ms,
     /** Tokens one pass reads at most, and how many at once. */
@@ -74,6 +82,7 @@ export const settingDefaults = {
     multicall: { gasPerMember: 500_000, maxReturnBytes: 4_096, maxMembers: 200 },
   },
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
+  'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
   'worker.provider_refresh': {
     tick_ms: 60_000,
     batch: 20,
