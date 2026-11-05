@@ -1,6 +1,13 @@
 import { CHAIN_SLUGS, type ChainSlug, chainIdOf, slugOf } from '@invictus/core';
 import type { PoolRiskRow, PoolRiskTarget } from '@invictus/db';
-import { type BudgetState, type Deps, geckoterminalLockedLiquidity, mayCall, sourcesFor } from '@invictus/providers';
+import {
+  type BudgetState,
+  type Deps,
+  geckoterminalLockedLiquidity,
+  isTransient,
+  mayCall,
+  sourcesFor,
+} from '@invictus/providers';
 import { addressText } from './address.ts';
 import type { ProviderRefreshSettings } from './run.ts';
 
@@ -83,7 +90,10 @@ export const refreshPoolLocks = async (deps: PoolLocksDeps): Promise<PoolLocksRe
           poolId: target.pool_id,
           source: SOURCE,
           lockedLiquidityPct: null,
-          findings: { unavailable: reading.unavailable },
+          // A failed read is asked again after `max_age_s`; the figure measured before stays until then.
+          findings: isTransient(reading.unavailable)
+            ? { unavailable: reading.unavailable, transient: true }
+            : { unavailable: reading.unavailable },
           checkedAt,
         });
       } else {

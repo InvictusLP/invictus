@@ -20,7 +20,7 @@
     "check:names": "node tooling/scripts/check-names.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.3",
+    "@biomejs/biome": "2.6.4",
     "@commitlint/cli": "21.2.4",
     "@commitlint/config-conventional": "21.2.4",
     "@swc/core": "1.16.20",
