@@ -12,6 +12,10 @@ export const PROVIDER_IDS = [
   'goplus',
   'rugcheck',
   'honeypot',
+  'jupiter',
+  'exchangerate-api',
+  'frankfurter',
+  'exchange-api',
 ] as const;
 export const providerId = /* @__PURE__ */ z.enum(PROVIDER_IDS);
 export type ProviderId = z.infer<typeof providerId>;
