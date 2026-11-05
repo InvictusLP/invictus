@@ -37,7 +37,8 @@ describe('flush', () => {
       directory,
       forkBound: 64,
     });
-    expect(first).toBe(2);
+    expect(first.swaps).toBe(2);
+    expect(first.candles).toHaveLength(6);
 
     const count = async (table: 'market.swaps' | 'market.candles_ltf' | 'market.candles_htf' | 'system.outbox') =>
       (await database.owner.selectFrom(table).selectAll().execute()).length;

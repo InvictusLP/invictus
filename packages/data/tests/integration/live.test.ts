@@ -29,6 +29,7 @@ import {
   publishWatermark,
   readPoolFields,
   readWatermark,
+  rollbackSwaps,
   takeDue,
   trim,
 } from '../../src/index.ts';
@@ -501,6 +502,22 @@ describe('swaps and candles of a pool', () => {
     await expect(publishSwaps(port(), env, pool, [swap(1, 1)], { length: 10, ttlSeconds: 100 })).rejects.toThrow(
       RangeError,
     );
+  });
+
+  it('after a reorg keeps only the earlier swaps, publishes a reset, and takes the replacement swaps under the same ids', async () => {
+    const pool = unique();
+    const messages = await listen(pool);
+    await publishSwaps(port(), env, pool, [swap(10, 1), swap(11, 0), swap(11, 2), swap(12, 5)], bounds);
+    expect(await rollbackSwaps(port(), env, pool, 10, bounds)).toBe(3);
+    const ids = async () => (await redis.xrange(swapStreamKey(env, pool), '-', '+')).map(([id]) => id);
+    expect(await ids()).toEqual(['10-1']);
+    expect(await redis.ttl(swapStreamKey(env, pool))).toBeGreaterThan(0);
+    // The replacement chain reuses block 11 and 12 and is not refused as a duplicate.
+    expect(await publishSwaps(port(), env, pool, [swap(10, 1), swap(11, 0), swap(12, 1)], bounds)).toBe(2);
+    expect(await ids()).toEqual(['10-1', '11-0', '12-1']);
+    await settle();
+    expect(messages.map((m) => (m as { writer: string }).writer)).toEqual(['swaps', 'reset', 'swaps']);
+    expect(await rollbackSwaps(port(), env, unique(), 5, bounds)).toBe(0);
   });
 
   it('raises a Redis error that is not a refused id, after publishing the swaps stored before it', async () => {

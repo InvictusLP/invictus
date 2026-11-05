@@ -85,6 +85,8 @@ export const poolTopicMessage = /* @__PURE__ */ z.discriminatedUnion('writer', [
   z.strictObject({ writer: z.literal('swaps'), swaps: z.array(liveSwap).min(1).max(SWAP_LIMIT) }),
   /** The candle of a bucket after the swaps that moved it, under the revision of the last of them. */
   z.strictObject({ writer: z.literal('candle'), rev: revision, candle: candleRow }),
+  /** A reorg dropped swaps and candles: the watchers read the pool's state again. */
+  z.strictObject({ writer: z.literal('reset') }),
 ]);
 export type PoolTopicMessage = z.infer<typeof poolTopicMessage>;
 
