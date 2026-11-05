@@ -16,6 +16,7 @@ import {
   poolTopicPayload,
   providerBudget,
   providerUsage,
+  sessionRevokedChannel,
   tokenPriceTopicPayload,
   topicChannel,
   watermark,
@@ -171,6 +172,7 @@ describe('due queue and keys', () => {
     expect(attentionKey('local', 'hot', 'eip155:1')).toBe('local:att:hot:eip155:1');
     expect(budgetKey('production', 'mobula', '2026-10-30')).toBe('production:budget:mobula:2026-10-30');
     expect(topicChannel('local', 'pool/x')).toBe('local:t:pool/x');
+    expect(sessionRevokedChannel('staging')).toBe('staging:session:revoked');
   });
 
   it('refuses a day that is not on the calendar', () => {

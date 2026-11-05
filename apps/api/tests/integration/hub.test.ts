@@ -60,6 +60,18 @@ afterAll(async () => {
 });
 
 describe('live hub on one Redis', () => {
+  it('watches revocations while a listener is there and unsubscribes with the last', async () => {
+    const hub = hubOf();
+    const seen: string[] = [];
+    const stop = await hub.watchRevocations({ revoked: (hash) => seen.push(hash), reset: () => undefined });
+    expect(await numsub('local:session:revoked')).toBe(1);
+    await redis.publish('local:session:revoked', 'abc');
+    await until(() => seen.length === 1);
+    expect(seen).toEqual(['abc']);
+    stop();
+    await until(async () => (await numsub('local:session:revoked')) === 0);
+  });
+
   it('delivers a delta published once to watchers of two processes, in order, from a snapshot', async () => {
     const pool = randomUUID();
     const topic = `pool/base/uniswap/v3/base/${pool}`;
