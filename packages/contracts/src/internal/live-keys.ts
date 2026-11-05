@@ -32,6 +32,10 @@ export const privateTopicChannel = (env: InvictusEnv, principal: string, topic: 
   `${env}:u:${principal}:${topic}`;
 /** The channel on which a revoked session's hash is published, so every api process closes that session's sockets. */
 export const sessionRevokedChannel = (env: InvictusEnv) => `${env}:session:revoked`;
+/** Set while a search has asked for a pool's stale figures, so a burst of searches asks once. */
+export const searchMarkKey = (env: InvictusEnv, pool: string) => `${env}:attn:search:${pool}`;
+/** The count of pools one user's searches asked for in the current minute. */
+export const searchBudgetKey = (env: InvictusEnv, principal: string) => `${env}:attn:budget:${principal}`;
 export const attentionChangedChannel = (env: InvictusEnv, chain: string) => `${env}:attn:changed:${chain}`;
 
 /** A revision as the integer's decimal text: it is `height · 2³² + position`, past what a number holds exactly. */
