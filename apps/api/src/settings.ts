@@ -78,6 +78,8 @@ const marketSettingsSchema = z
     ratesStaleAfterSeconds: z.int().min(1).max(604_800).default(7200),
     /** How many days `getPoolAnalytics` lists. */
     analyticsDays: z.int().min(1).max(90),
+    /** Decimal places a candle price is written with, toward zero. */
+    candlePlaces: z.int().min(0).max(30).default(18),
   })
   .strict();
 
@@ -132,7 +134,7 @@ export const defaultSettings = {
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
   'api.network': { staleAfterSeconds: 120 },
-  'api.market': { staleAfterSeconds: 900, ratesStaleAfterSeconds: 7200, analyticsDays: 30 },
+  'api.market': { staleAfterSeconds: 900, ratesStaleAfterSeconds: 7200, analyticsDays: 30, candlePlaces: 18 },
   'api.live': {
     maxSocketsPerCaller: 8,
     maxSockets: 10_000,

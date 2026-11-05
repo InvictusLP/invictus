@@ -10,14 +10,17 @@ import {
   insertOutbox,
   markProcessed,
   quarantineEvents,
+  readPoolRiskTargets,
   readPoolTargets,
   readRiskTargets,
   rewindPoolDepths,
   upsertPoolDepths,
+  upsertPoolRisks,
   upsertPoolStates,
   upsertPrices,
   upsertRisks,
 } from '../../src/index.ts';
+import { poolTracker } from '../index.ts';
 
 const url = inject('databaseUrl');
 
@@ -25,15 +28,14 @@ describe('queries', () => {
   const database = `queries_${randomUUID().replaceAll('-', '')}`;
   let admin: pg.Pool;
   let owner: Kysely<DB>;
-  const pools: pg.Pool[] = [];
+  const pools = poolTracker();
 
   /** A connection set to an application role for every statement, as the real process connects. */
   const as = (role: 'indexer' | 'worker'): Kysely<DB> => {
     const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;
-    const pool = new pg.Pool({ connectionString: testUrl.href, max: 2 });
+    const pool = pools.open({ connectionString: testUrl.href, max: 2 });
     pool.on('connect', (c) => void c.query(`SET ROLE ${role}`));
-    pools.push(pool);
     return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
   };
   let indexer: Kysely<DB>;
@@ -47,8 +49,7 @@ describe('queries', () => {
     await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${database} TO migrator`);
     const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;
-    const pool = new pg.Pool({ connectionString: testUrl.href, max: 2 });
-    pools.push(pool);
+    const pool = pools.open({ connectionString: testUrl.href, max: 2 });
     owner = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
     expect((await createMigrator(owner as unknown as Kysely<unknown>).migrateToLatest()).error).toBeUndefined();
     await sql`
@@ -72,7 +73,7 @@ describe('queries', () => {
   }, 60_000);
 
   afterAll(async () => {
-    await Promise.all(pools.map((p) => p.end()));
+    await pools.close();
     if (admin) {
       try {
         await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
@@ -166,6 +167,53 @@ describe('queries', () => {
     });
   });
 
+  it('lists the pools without a lock reading first, then the stalest, and keeps the newer check', async () => {
+    const ask = (olderThan: string, limit = 10, caip2 = ['eip155:1']) =>
+      readPoolRiskTargets(worker, { source: 'geckoterminal', caip2, olderThan: new Date(olderThan), limit });
+    expect((await ask('2026-01-10T00:00:00Z')).map((t) => t.pool_id)).toEqual(['1', '2', '3', '4']);
+    expect(await ask('2026-01-10T00:00:00Z', 1)).toEqual([
+      { pool_id: '1', caip2: 'eip155:1', vm: 'evm', pool_ref: '01'.repeat(20) },
+    ]);
+    expect(await ask('2026-01-10T00:00:00Z', 5, [])).toEqual([]);
+
+    const row = (poolId: string, pct: string | null, at: string) =>
+      ({
+        poolId,
+        source: 'geckoterminal',
+        lockedLiquidityPct: pct,
+        findings: pct === null ? { unavailable: 'no figure' } : {},
+        checkedAt: new Date(at),
+      }) as const;
+    await upsertPoolRisks(worker, [row('1', '12.5', '2026-01-02T00:00:00Z'), row('2', null, '2026-01-05T00:00:00Z')]);
+    await upsertPoolRisks(worker, [row('1', '12.5', '2026-01-02T00:00:00Z')]);
+    await upsertPoolRisks(worker, [row('1', '99', '2026-01-01T00:00:00Z')]);
+    // A failed read keeps the figure measured before; a settled "no figure" replaces it.
+    await upsertPoolRisks(worker, [
+      { ...row('1', null, '2026-01-03T00:00:00Z'), findings: { unavailable: 'status 500', transient: true } },
+    ]);
+    expect(
+      (
+        await sql<{
+          p: string;
+        }>`SELECT locked_liquidity_pct::text AS p FROM market.pool_risks WHERE pool_id = 1`.execute(owner)
+      ).rows[0]?.p,
+    ).toBe('12.5');
+    await upsertPoolRisks(worker, [row('1', '12.5', '2026-01-04T00:00:00Z')]);
+    const { rows: stored } = await sql<{ pool_id: string; locked_liquidity_pct: string | null }>`
+      SELECT pool_id::text, locked_liquidity_pct::text FROM market.pool_risks ORDER BY pool_id`.execute(owner);
+    expect(stored).toEqual([
+      { pool_id: '1', locked_liquidity_pct: '12.5' },
+      { pool_id: '2', locked_liquidity_pct: null },
+    ]);
+    // Pool 3 and 4 have no row, pool 1 is the stalest of those read.
+    expect((await ask('2026-01-10T00:00:00Z')).map((t) => t.pool_id)).toEqual(['3', '4', '1', '2']);
+    expect((await ask('2026-01-05T00:00:00Z')).map((t) => t.pool_id)).toEqual(['3', '4', '1']);
+    await sql`UPDATE market.pools SET status = 'disabled', status_reason = 'test' WHERE pool_id = 3`.execute(owner);
+    expect((await ask('2026-01-05T00:00:00Z')).map((t) => t.pool_id)).toEqual(['4', '1']);
+    await sql`UPDATE market.pools SET status = 'discovered', status_reason = NULL WHERE pool_id = 3`.execute(owner);
+    await sql`DELETE FROM market.pool_risks`.execute(owner);
+  });
+
   it('records a verification pass as one summary row and a row per mismatch', async () => {
     const pass = { deployment_id: 1, name: 'pool_state', at_block: '77', checked: 3 };
     await insertCheck(worker, pass, [
@@ -227,6 +275,22 @@ describe('queries', () => {
     // Token 2 was checked on the 5th, token 1 on the 2nd: only token 1 is stale for a bound on the 3rd.
     expect((await ask('2026-01-03T00:00:00Z')).map((t) => t.token_id)).toEqual(['1']);
     expect(await ask('2026-01-01T00:00:00Z')).toEqual([]);
+
+    // A fallback is due only for tokens its owner settled on unknown: token 2 is read, token 1 is not.
+    await upsertRisks(worker, [{ ...row('2', 'unknown', '2026-01-06T00:00:00Z'), source: 'honeypot' }]);
+    await upsertRisks(worker, [{ ...row('1', 'ok', '2026-01-06T00:00:00Z'), source: 'honeypot' }]);
+    expect(
+      (
+        await readRiskTargets(worker, {
+          source: 'geckoterminal',
+          caip2: ['eip155:1'],
+          after: { 'eip155:1': 'honeypot' },
+          olderThan: new Date('2026-01-10T00:00:00Z'),
+          now: new Date('2026-01-10T00:00:00Z'),
+          limit: 10,
+        })
+      ).map((t) => t.token_id),
+    ).toEqual(['2']);
 
     // A failed read waits for its retry time, whatever its age, and comes back with its attempt count.
     await upsertRisks(worker, [

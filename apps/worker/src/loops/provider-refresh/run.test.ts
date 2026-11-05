@@ -1,3 +1,4 @@
+import { chainIdOf } from '@invictus/core';
 import type { RiskRow, RiskTarget } from '@invictus/db';
 import type { BudgetState, Deps } from '@invictus/providers';
 import { describe, expect, it } from 'vitest';
@@ -75,6 +76,23 @@ const world = (
 };
 
 describe('refreshProvider', () => {
+  it('asks the owner of each chain a provider follows, and every token only where it owns', async () => {
+    const queries: { caip2: readonly string[]; after: Readonly<Record<string, string>> }[] = [];
+    const w = world(() => ({ status: 200, body: '{}' }));
+    await refreshProvider({
+      ...w.deps({ provider: 'geckoterminal' }),
+      targets: async (q) => {
+        queries.push(q);
+        return [];
+      },
+    });
+    expect(queries[0]?.caip2).toContain('eip155:8453');
+    expect(queries[0]?.after['eip155:8453']).toBe('goplus');
+    // Where it owns the field (HyperEVM) it is asked about every token: no owner to wait for.
+    expect(queries[0]?.caip2).toContain(chainIdOf('hyperevm'));
+    expect(queries[0]?.after).not.toHaveProperty(chainIdOf('hyperevm'));
+  });
+
   it('reads every due token once, writes its row and records the cost', async () => {
     const w = world(() => ({ status: 200, body: goplusBody }));
     const report = await refreshProvider(w.deps());
