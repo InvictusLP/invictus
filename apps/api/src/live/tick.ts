@@ -13,8 +13,6 @@ export type Stream = {
   readonly topic: string;
   state: PoolLiveState;
   asOf: number;
-  /** The source revision of `state`; the sequence of a watcher is its own. */
-  revision: number;
   pendingVisible: Patch | undefined;
   pendingHidden: Patch | undefined;
   readonly watchers: Set<Watcher>;
@@ -22,11 +20,10 @@ export type Stream = {
   readonly joining: Set<Watcher>;
 };
 
-export const createStream = (topic: string, state: PoolLiveState, asOf: number, revision: number): Stream => ({
+export const createStream = (topic: string, state: PoolLiveState, asOf: number): Stream => ({
   topic,
   state,
   asOf,
-  revision,
   pendingVisible: undefined,
   pendingHidden: undefined,
   watchers: new Set(),
@@ -36,24 +33,17 @@ export const createStream = (topic: string, state: PoolLiveState, asOf: number, 
 /** `dirty` holds the streams with something to send, so a tick costs by them and not by every topic. */
 export type Dirty = Set<Stream>;
 
-export type Ingested = 'applied' | 'duplicate' | 'gap';
-
 /**
- * Takes the delta of source revision `revision`. An old or repeated revision is dropped; one that skips ahead is a gap
- * the caller repairs with a snapshot; the next one is merged into what is pending. A candle of a new bucket sends what
- * is pending first, so the closing values of a bucket reach every client.
+ * Takes a delta already ordered by its source. It is merged into what is pending; a candle of a new bucket sends what is
+ * pending first, so the closing values of a bucket reach every client.
  */
-export function ingest(stream: Stream, dirty: Dirty, revision: number, patch: Patch): Ingested {
-  if (revision <= stream.revision) return 'duplicate';
-  if (revision > stream.revision + 1) return 'gap';
+export function ingest(stream: Stream, dirty: Dirty, patch: Patch): void {
   if (opensBucket(stream.pendingHidden, patch)) flush(stream, true);
   stream.state = applyPatch(stream.state, patch);
   stream.asOf = patch.asOf;
-  stream.revision = revision;
   stream.pendingVisible = stream.pendingVisible ? mergePatch(stream.pendingVisible, patch) : patch;
   stream.pendingHidden = stream.pendingHidden ? mergePatch(stream.pendingHidden, patch) : patch;
   dirty.add(stream);
-  return 'applied';
 }
 
 /** The frame of a patch for one watcher: the shared body with the watcher's next sequence spliced in. */
@@ -105,10 +95,9 @@ export function join(stream: Stream, dirty: Dirty, watcher: Watcher): void {
 }
 
 /** Replaces the stream's state with a fresher read and gives every watcher a snapshot of it: the repair of a gap. */
-export function resnapshot(stream: Stream, state: PoolLiveState, asOf: number, revision: number): void {
+export function resnapshot(stream: Stream, state: PoolLiveState, asOf: number): void {
   stream.state = state;
   stream.asOf = asOf;
-  stream.revision = revision;
   stream.pendingVisible = undefined;
   stream.pendingHidden = undefined;
   const everyone = [...stream.watchers, ...stream.joining];
