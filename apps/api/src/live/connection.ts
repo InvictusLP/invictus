@@ -8,6 +8,8 @@ export const CLOSE = { goingAway: 1001, policy: 1008, maxLife: 4000, tooSlow: 10
 
 export type Connection = {
   readonly send: (message: LiveServerMessage) => void;
+  /** A frame already serialized, as the tick shares one body among watchers. */
+  readonly sendText: (text: string) => void;
   readonly close: (code: number, reason: string) => void;
 };
 
@@ -35,16 +37,14 @@ export function runConnection(socket: WebSocket, options: ConnectionOptions): Co
   const checkBuffer = () => {
     if (slow(socket.bufferedAmount, now())) close(CLOSE.tooSlow, 'too slow');
   };
-  const connection: Connection = {
-    send: (message) => {
-      if (socket.readyState !== socket.OPEN) return;
-      socket.send(JSON.stringify(message), (error) => {
-        if (error) socket.terminate();
-      });
-      checkBuffer();
-    },
-    close,
+  const sendText = (text: string) => {
+    if (socket.readyState !== socket.OPEN) return;
+    socket.send(text, (error) => {
+      if (error) socket.terminate();
+    });
+    checkBuffer();
   };
+  const connection: Connection = { send: (message) => sendText(JSON.stringify(message)), sendText, close };
 
   const life = setTimeout(close, settings().maxLifeMs, CLOSE.maxLife, 'maximum life');
   const ping = setInterval(() => {
