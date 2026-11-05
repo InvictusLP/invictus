@@ -80,6 +80,10 @@ const marketSettingsSchema = z
     analyticsDays: z.int().min(1).max(90),
     /** Decimal places a candle price is written with, toward zero. */
     candlePlaces: z.int().min(0).max(30).default(18),
+    /** The most swaps one page of second candles reads; a page over it drops its oldest seconds. */
+    secondsMaxSwaps: z.int().min(1000).max(1_000_000),
+    /** How many days of swaps are kept, so how far back second candles reach; at most the swaps' retention. */
+    swapDays: z.int().min(1).max(30),
   })
   .strict();
 
@@ -92,6 +96,8 @@ const liveSettingsSchema = z
     maxSockets: z.int().min(1).max(1_000_000),
     /** A socket is closed with 4000 after this long (at most the timer limit); the web reconnects and resubscribes. */
     maxLifeMs: z.int().min(60_000).max(2_147_483_647),
+    /** Decimal places a live USD price is written with, toward zero. */
+    usdPlaces: z.int().min(0).max(30).default(18),
     /** The one timer of a process sends what is pending this often; read once when the server starts. */
     tickMs: z.int().min(10).max(5000),
     /** Hidden tabs get a frame every this many ticks. */
@@ -134,11 +140,19 @@ export const defaultSettings = {
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
   'api.network': { staleAfterSeconds: 120 },
-  'api.market': { staleAfterSeconds: 900, ratesStaleAfterSeconds: 7200, analyticsDays: 30, candlePlaces: 18 },
+  'api.market': {
+    staleAfterSeconds: 900,
+    ratesStaleAfterSeconds: 7200,
+    analyticsDays: 30,
+    candlePlaces: 18,
+    secondsMaxSwaps: 50_000,
+    swapDays: 30,
+  },
   'api.live': {
     maxSocketsPerCaller: 8,
     maxSockets: 10_000,
     tickMs: 100,
+    usdPlaces: 18,
     hiddenEveryTicks: 10,
     releaseAfterMs: 30_000,
     maxLifeMs: 3_600_000,

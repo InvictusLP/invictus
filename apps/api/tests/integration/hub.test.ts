@@ -1,10 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { poolKey } from '@invictus/contracts/internal';
-import { padRevision, publishCandle, publishPoolDelta, publishSwaps, rollbackSwaps } from '@invictus/data';
+import {
+  type LivePort,
+  padRevision,
+  publishCandle,
+  publishPoolDelta,
+  publishSwaps,
+  publishTokenPrice,
+  rollbackSwaps,
+} from '@invictus/data';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createHub, type Hub } from '../../src/live/hub.ts';
 import type { Watcher } from '../../src/live/tick.ts';
+import type { UsdModel } from '../../src/live/usd.ts';
 import { defaultSettings } from '../../src/settings.ts';
 import { silentLog } from '../fakes/services.ts';
 
@@ -15,13 +24,14 @@ const hubs: Hub[] = [];
 const rev = (height: number, position = 0) => ((BigInt(height) << 32n) | BigInt(position)).toString();
 
 const profileOf = (poolId: string) => ({ poolId, baseIsToken0: true, decimals0: 18, decimals1: 6, places: 18 });
-const hubOf = (pools: Record<string, string> = {}) => {
+const hubOf = (pools: Record<string, string> = {}, model: UsdModel | undefined = undefined, tickMs = live.tickMs) => {
   const hub = createHub({
     redis: new Redis(redisUrl()),
     env: 'local',
-    settings: () => live,
+    settings: () => ({ ...live, tickMs }),
     now: Date.now,
     resolve: async (topic) => (pools[topic] === undefined ? undefined : profileOf(pools[topic])),
+    model: async () => model,
     log: silentLog,
   });
   hubs.push(hub);
@@ -50,10 +60,9 @@ const publish = (pool: string, height: number, fields: Record<string, string> = 
     pool,
     { writer: 'event', rev: rev(height), fields },
   );
-const port = {
-  run: async (script: string, keys: readonly string[], args: readonly string[]) =>
-    redis.eval(script, keys.length, ...keys, ...args),
-  command: async (words: readonly string[]) => redis.call(words[0] as string, ...words.slice(1)),
+const port: LivePort = {
+  run: async (script, keys, args) => redis.eval(script, keys.length, ...keys, ...args),
+  command: async (words) => redis.call(words[0] as string, ...words.slice(1)),
 };
 const swap = (block: number, index: number, base: string, quote: string) => ({
   id: `${block}-${index}`,
@@ -64,6 +73,8 @@ const swap = (block: number, index: number, base: string, quote: string) => ({
   sender: null,
 });
 const bounds = { length: 100, ttlSeconds: 60 };
+const SQRT_ONE = (2n ** 96n).toString();
+const price = (value: string) => ({ status: 'exact' as const, value, observedAt: 1 });
 const numsub = async (channel: string) => Number(((await redis.pubsub('NUMSUB', channel)) as [string, number])[1]);
 
 beforeAll(() => {
@@ -260,5 +271,62 @@ describe('live hub on one Redis', () => {
     again.release();
     await until(async () => (await numsub(channel)) === 0);
     expect(hub.subscriptions()).toBe(0);
+  });
+
+  describe('USD price', () => {
+    // Token0 has 18 decimals and token1 6: a sqrt price of 2^96 is 10^12 token1 per token0.
+    const model: UsdModel = { quoteToken: '', quoteIsToken0: false, decimals0: 18, decimals1: 6 };
+    const usd = (frame: Record<string, unknown> | undefined) =>
+      (frame?.priceUsd ?? (frame?.state as never as { priceUsd: unknown })?.priceUsd) as unknown;
+
+    it('pushes a new USD value to every hot pool of a token when its price changes', async () => {
+      const token = randomUUID();
+      const quote = { ...model, quoteToken: token };
+      const pools = [randomUUID(), randomUUID()];
+      const topics = pools.map((pool) => `pool/base/uniswap/v3/base/${pool}`);
+      await publishTokenPrice(port, 'local', token, 1, price('2'));
+      for (const [i, pool] of pools.entries()) await publish(pool, 10 + i, { liquidity: '1', sqrtPrice: SQRT_ONE });
+      const hub = hubOf(Object.fromEntries(topics.map((topic, i) => [topic, pools[i] as string])), quote);
+      const watched = topics.map(() => watcher());
+      for (const [i, topic] of topics.entries())
+        await hub.subscribe(topic, '1m', (watched[i] as ReturnType<typeof watcher>).w);
+      for (const { frames } of watched)
+        expect(usd(frames[0])).toMatchObject({ status: 'exact', value: '2000000000000.000000000000000000' });
+      await publishTokenPrice(port, 'local', token, 2, price('3'));
+      await until(() => watched.every(({ frames }) => frames.length > 1));
+      for (const { frames } of watched)
+        expect(usd(frames.at(-1))).toMatchObject({ status: 'exact', value: '3000000000000.000000000000000000' });
+      expect(await numsub(`local:t:token/${token}`)).toBe(1);
+    });
+
+    it('is unavailable with a reason until the pool price and the token price are known, never zero', async () => {
+      const token = randomUUID();
+      const pool = randomUUID();
+      const topic = `pool/base/uniswap/v3/base/${pool}`;
+      await publish(pool, 10);
+      const hub = hubOf({ [topic]: pool }, { ...model, quoteToken: token });
+      const { w, frames } = watcher();
+      await hub.subscribe(topic, '1m', w);
+      expect(usd(frames[0])).toMatchObject({ status: 'unavailable', reason: expect.any(String) });
+      await publish(pool, 11, { sqrtPrice: SQRT_ONE });
+      await until(() => frames.length > 1);
+      expect(usd(frames.at(-1))).toMatchObject({ status: 'unavailable', reason: 'the quote token has no price yet' });
+      await publishTokenPrice(port, 'local', token, 1, price('4'));
+      await until(() => (usd(frames.at(-1)) as { status: string }).status === 'exact');
+    });
+
+    it('sends a burst of price changes at the tick rate, ending on the last price', async () => {
+      const token = randomUUID();
+      const pool = randomUUID();
+      const topic = `pool/base/uniswap/v3/base/${pool}`;
+      await publish(pool, 10, { liquidity: '1', sqrtPrice: SQRT_ONE });
+      const hub = hubOf({ [topic]: pool }, { ...model, quoteToken: token }, 100);
+      const { w, frames } = watcher();
+      await hub.subscribe(topic, '1m', w);
+      await publishTokenPrice(port, 'local', token, 1, price('1'));
+      for (let i = 2; i <= 40; i += 1) await publishTokenPrice(port, 'local', token, i, price(String(i)));
+      await until(() => (usd(frames.at(-1)) as { value?: string }).value?.startsWith('40000000000000') === true);
+      expect(frames.length - 1).toBeLessThanOrEqual(5);
+    });
   });
 });

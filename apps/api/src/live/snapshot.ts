@@ -13,6 +13,8 @@ export type Snapshot = {
   /** The revision of the candle the state holds, and the id of the newest swap it holds. */
   readonly candle: bigint;
   readonly swap: string | undefined;
+  /** The pool's published `sqrtPrice`, if any. */
+  readonly sqrtPrice: string | undefined;
 };
 
 /** A revision is `height · 2³² + position`; the block height is what a client can hold exactly. */
@@ -50,8 +52,12 @@ export async function readSnapshot(
   interval: CandleInterval,
   asOf: number,
 ): Promise<Snapshot | undefined> {
-  const [[rev, readRev]] = [
-    (await readPoolFields(port, env, [profile.poolId], ['rev', 'readRev'])).get(profile.poolId) ?? [null, null],
+  const [[rev, readRev, sqrtPrice]] = [
+    (await readPoolFields(port, env, [profile.poolId], ['rev', 'readRev', 'sqrtPrice'])).get(profile.poolId) ?? [
+      null,
+      null,
+      null,
+    ],
   ];
   if (rev === null && readRev === null) return undefined;
   const event = BigInt(rev ?? 0);
@@ -80,5 +86,6 @@ export async function readSnapshot(
     read: BigInt(readRev ?? 0),
     candle: candle.success ? BigInt(held[0] ?? 0) : 0n,
     swap: stored[0]?.id,
+    sqrtPrice: sqrtPrice ?? undefined,
   };
 }

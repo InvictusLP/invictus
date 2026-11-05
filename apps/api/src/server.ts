@@ -14,6 +14,7 @@ import { registerRequire } from './http/require.ts';
 import { registerShed } from './http/shed.ts';
 import { createHub } from './live/hub.ts';
 import { poolOfTopic } from './live/topic.ts';
+import { readUsdModel } from './live/usd.ts';
 import { registerLive } from './procedures/live/socket.ts';
 import { type ListenerKind, routesFor, STREAMED } from './routes.ts';
 import type { Services } from './services.ts';
@@ -89,6 +90,7 @@ export async function buildServer({
         settings: () => settings()['api.live'],
         now: systemClock.now,
         resolve: (topic) => poolOfTopic(services.pool, topic, settings()['api.market'].candlePlaces),
+        model: (poolId) => readUsdModel(services.pool, poolId),
         log,
       }),
     });
