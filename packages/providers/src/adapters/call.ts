@@ -50,3 +50,6 @@ export const callJson = async <T>(
   const parsed = schema.safeParse(json);
   return parsed.success ? { body: parsed.data } : { unavailable: 'answer has an unexpected shape' };
 };
+
+/** A reason that says "ask again later", not "there is no answer": a limit, a refusal or a server error. */
+export const isTransient = (reason: string): boolean => /^(rate limited|refused: |status 5)/.test(reason);

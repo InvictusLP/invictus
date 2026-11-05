@@ -11,10 +11,12 @@ import {
   markProcessed,
   quarantineEvents,
   readPoolTargets,
+  readRiskTargets,
   rewindPoolDepths,
   upsertPoolDepths,
   upsertPoolStates,
   upsertPrices,
+  upsertRisks,
 } from '../../src/index.ts';
 
 const url = inject('databaseUrl');
@@ -178,6 +180,61 @@ describe('queries', () => {
       { mismatches: 2, n: '2' },
       { mismatches: 0, n: '0' },
     ]);
+  });
+
+  it('lists the tokens without a risk row first, then the stalest, and keeps the newer check', async () => {
+    const ask = (olderThan: string, limit = 10, now = olderThan) =>
+      readRiskTargets(worker, {
+        source: 'goplus',
+        caip2: ['eip155:1'],
+        olderThan: new Date(olderThan),
+        now: new Date(now),
+        limit,
+      });
+    expect((await ask('2026-01-10T00:00:00Z')).map((t) => t.token_id)).toEqual(['1', '2']);
+    expect(await ask('2026-01-10T00:00:00Z', 1)).toEqual([
+      { token_id: '1', caip2: 'eip155:1', vm: 'evm', address: '11'.repeat(20), attempts: 0 },
+    ]);
+    expect(
+      await readRiskTargets(worker, { source: 'goplus', caip2: [], olderThan: new Date(), now: new Date(), limit: 5 }),
+    ).toEqual([]);
+
+    const row = (tokenId: string, verdict: 'ok' | 'blocked' | 'unknown', at: string) =>
+      ({
+        tokenId,
+        source: 'goplus',
+        verdict,
+        buyTaxBps: null,
+        sellTaxBps: 30,
+        findings: { checks: [] },
+        checkedAt: new Date(at),
+        attempts: 0,
+        retryAt: null,
+      }) as const;
+    await upsertRisks(worker, [row('1', 'ok', '2026-01-02T00:00:00Z')]);
+    await upsertRisks(worker, [row('1', 'ok', '2026-01-02T00:00:00Z'), row('2', 'ok', '2026-01-05T00:00:00Z')]);
+    await upsertRisks(worker, [row('1', 'blocked', '2026-01-01T00:00:00Z')]);
+    const { rows: stored } = await sql<{
+      token_id: string;
+      verdict: string;
+      buy_tax_bps: number | null;
+      sell_tax_bps: number | null;
+    }>`SELECT token_id::text, verdict, buy_tax_bps, sell_tax_bps FROM asset.risks ORDER BY token_id`.execute(owner);
+    expect(stored).toEqual([
+      { token_id: '1', verdict: 'ok', buy_tax_bps: null, sell_tax_bps: 30 },
+      { token_id: '2', verdict: 'ok', buy_tax_bps: null, sell_tax_bps: 30 },
+    ]);
+    // Token 2 was checked on the 5th, token 1 on the 2nd: only token 1 is stale for a bound on the 3rd.
+    expect((await ask('2026-01-03T00:00:00Z')).map((t) => t.token_id)).toEqual(['1']);
+    expect(await ask('2026-01-01T00:00:00Z')).toEqual([]);
+
+    // A failed read waits for its retry time, whatever its age, and comes back with its attempt count.
+    await upsertRisks(worker, [
+      { ...row('2', 'unknown', '2026-01-06T00:00:00Z'), attempts: 2, retryAt: new Date('2026-01-20T00:00:00Z') },
+    ]);
+    expect((await ask('2026-01-03T00:00:00Z', 10, '2026-01-10T00:00:00Z')).map((t) => t.token_id)).toEqual(['1']);
+    const retry = await ask('2026-01-01T00:00:00Z', 10, '2026-01-21T00:00:00Z');
+    expect(retry.map((t) => [t.token_id, t.attempts])).toEqual([['2', 2]]);
   });
 
   it('keeps the newer price whichever role writes last', async () => {
