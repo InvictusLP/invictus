@@ -42,7 +42,7 @@ services:
   # BullMQ's queue: no job is evicted or lost on restart.
   queue:
     <<: *hardened
-    image: redis:8.10.1-alpine@sha256:ef216d85ec44f4fdf7c0e6df2d1757a4734ed32fbb278cabd3181b5a27353b79
+    image: redis:8.10.3-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
     user: redis
     # redis-server directly: the image's entrypoint would load the bundled modules (search, JSON, ...), unused here.
     entrypoint: [redis-server]
@@ -60,7 +60,7 @@ services:
   cache:
     <<: *hardened
     # Spelled out, not a YAML alias: Dependabot rewrites each image line and fails on an alias.
-    image: redis:8.10.1-alpine@sha256:ef216d85ec44f4fdf7c0e6df2d1757a4734ed32fbb278cabd3181b5a27353b79
+    image: redis:8.10.3-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
     user: redis
     entrypoint: [redis-server]
     command: [--maxmemory, 512mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
