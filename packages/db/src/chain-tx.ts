@@ -1,5 +1,6 @@
 import type { Insertable, Kysely, Transaction } from 'kysely';
 import { upsertCandles } from './queries/market/candles.ts';
+import { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts';
 import {
   type DepthChangeRow,
   insertDepthChanges,
@@ -15,6 +16,8 @@ import type { Candles, DB, Outbox, PoolDepth, PoolDepthChanges, PoolState, Swaps
 /** What the fold derives from the swaps a batch newly inserted. */
 export interface Folded {
   candles: readonly Insertable<Candles>[];
+  /** Where the indexer has now seen every swap of a pool; written with the candles. */
+  coverage: readonly CoverageSpan[];
   outbox: readonly Pick<Insertable<Outbox>, 'topic' | 'key' | 'payload'>[];
 }
 
@@ -51,6 +54,7 @@ export const chainTx = (db: Kysely<DB>, batch: ChainBatch): Promise<void> =>
     const inserted = await insertSwaps(trx, batch.swaps);
     const folded = await batch.fold(inserted, trx);
     await upsertCandles(trx, folded.candles);
+    await recordCoverage(trx, folded.coverage);
     await upsertPoolStates(trx, batch.poolStates);
     await insertOutbox(trx, folded.outbox);
     if (batch.depth !== undefined) {

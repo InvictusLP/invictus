@@ -1,4 +1,5 @@
 import type { RawLog } from '@invictus/chains';
+import { revisionOf } from '@invictus/data';
 import type { Registry } from '../registry.ts';
 import { childAddress } from '../sources/factory.ts';
 import type { Snapshot } from '../sources/snapshot.ts';
@@ -6,7 +7,6 @@ import type { Sources } from '../sources/verify.ts';
 import type { BatchContext } from './context.ts';
 import { createDecoder, type Decoder, type IndexedEvent, isQuarantined, type Quarantined } from './decode.ts';
 import { dispatch } from './dispatch.ts';
-import { revisionOf } from './revision.ts';
 
 type Pair = Registry['pairs'][number];
 
