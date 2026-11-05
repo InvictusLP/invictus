@@ -5,6 +5,7 @@ import { refreshFx } from './fx.ts';
 
 const body = JSON.stringify({
   result: 'success',
+  base_code: 'USD',
   time_last_update_unix: 1_793_836_951,
   rates: { EUR: 0.889912, IDR: 18132.167129 },
 });
