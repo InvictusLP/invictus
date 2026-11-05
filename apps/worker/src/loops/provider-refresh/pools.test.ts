@@ -83,7 +83,10 @@ describe('refreshPoolLocks', () => {
   it('records a server error as unavailable so it does not hold up the pools behind it', async () => {
     const w = world(() => ({ status: 500 }));
     expect(await refreshPoolLocks(w.deps())).toMatchObject({ read: 0, unavailable: 3 });
-    expect(w.rows.get('1')).toMatchObject({ lockedLiquidityPct: null, findings: { unavailable: 'status 500' } });
+    expect(w.rows.get('1')).toMatchObject({
+      lockedLiquidityPct: null,
+      findings: { unavailable: 'status 500', transient: true },
+    });
   });
 
   it('asks nobody when the budget refuses', async () => {

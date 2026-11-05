@@ -37,7 +37,8 @@ export type PoolRiskRow = Readonly<{
   checkedAt: Date;
 }>;
 
-// Write path: one row per pool, replaced by a newer check only; a retry or a replay writes the same row.
+// Write path: one row per pool, replaced by a newer check only; a retry or a replay writes the same row. A check whose
+// findings say `transient` (the read failed and will be asked again) keeps the figure measured before.
 export const upsertPoolRisks = async (db: Kysely<DB>, rows: readonly PoolRiskRow[]): Promise<void> => {
   if (rows.length === 0) return;
   await sql`
@@ -53,7 +54,8 @@ export const upsertPoolRisks = async (db: Kysely<DB>, rows: readonly PoolRiskRow
       })),
     )}::jsonb) AS x(pool_id text, source text, locked_liquidity_pct numeric, findings jsonb, checked_at timestamptz)
     ON CONFLICT (pool_id) DO UPDATE SET source = excluded.source,
-      locked_liquidity_pct = excluded.locked_liquidity_pct, findings = excluded.findings,
+      locked_liquidity_pct = CASE WHEN excluded.findings @> '{"transient": true}'
+        THEN market.pool_risks.locked_liquidity_pct ELSE excluded.locked_liquidity_pct END, findings = excluded.findings,
       checked_at = excluded.checked_at
     WHERE market.pool_risks.checked_at <= excluded.checked_at`.execute(db);
 };

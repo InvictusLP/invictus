@@ -48,17 +48,15 @@ export function createProviderRefresh(options: ProviderRefreshJobOptions) {
         },
         signal: AbortSignal.any([lease.signal, signal]),
       };
-      options.onReport(
-        known,
-        await refreshProvider({
-          ...common,
-          provider: known,
-          targets: (query) => readRiskTargets(db, query),
-          write: (rows) => upsertRisks(db, rows),
-        }),
-      );
+      const report = await refreshProvider({
+        ...common,
+        provider: known,
+        targets: (query) => readRiskTargets(db, query),
+        write: (rows) => upsertRisks(db, rows),
+      });
+      options.onReport(known, report);
       // GeckoTerminal also owns the locked share of each pool's liquidity, read under the same budget.
-      if (known === 'geckoterminal')
+      if (known === 'geckoterminal' && report.stopped !== 'rate-limited')
         options.onPoolReport(
           await refreshPoolLocks({
             ...common,

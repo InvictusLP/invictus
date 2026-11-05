@@ -188,6 +188,18 @@ describe('queries', () => {
     await upsertPoolRisks(worker, [row('1', '12.5', '2026-01-02T00:00:00Z'), row('2', null, '2026-01-05T00:00:00Z')]);
     await upsertPoolRisks(worker, [row('1', '12.5', '2026-01-02T00:00:00Z')]);
     await upsertPoolRisks(worker, [row('1', '99', '2026-01-01T00:00:00Z')]);
+    // A failed read keeps the figure measured before; a settled "no figure" replaces it.
+    await upsertPoolRisks(worker, [
+      { ...row('1', null, '2026-01-03T00:00:00Z'), findings: { unavailable: 'status 500', transient: true } },
+    ]);
+    expect(
+      (
+        await sql<{
+          p: string;
+        }>`SELECT locked_liquidity_pct::text AS p FROM market.pool_risks WHERE pool_id = 1`.execute(owner)
+      ).rows[0]?.p,
+    ).toBe('12.5');
+    await upsertPoolRisks(worker, [row('1', '12.5', '2026-01-04T00:00:00Z')]);
     const { rows: stored } = await sql<{ pool_id: string; locked_liquidity_pct: string | null }>`
       SELECT pool_id::text, locked_liquidity_pct::text FROM market.pool_risks ORDER BY pool_id`.execute(owner);
     expect(stored).toEqual([
@@ -196,9 +208,9 @@ describe('queries', () => {
     ]);
     // Pool 3 and 4 have no row, pool 1 is the stalest of those read.
     expect((await ask('2026-01-10T00:00:00Z')).map((t) => t.pool_id)).toEqual(['3', '4', '1', '2']);
-    expect((await ask('2026-01-03T00:00:00Z')).map((t) => t.pool_id)).toEqual(['3', '4', '1']);
+    expect((await ask('2026-01-05T00:00:00Z')).map((t) => t.pool_id)).toEqual(['3', '4', '1']);
     await sql`UPDATE market.pools SET status = 'disabled', status_reason = 'test' WHERE pool_id = 3`.execute(owner);
-    expect((await ask('2026-01-03T00:00:00Z')).map((t) => t.pool_id)).toEqual(['4', '1']);
+    expect((await ask('2026-01-05T00:00:00Z')).map((t) => t.pool_id)).toEqual(['4', '1']);
     await sql`UPDATE market.pools SET status = 'discovered', status_reason = NULL WHERE pool_id = 3`.execute(owner);
     await sql`DELETE FROM market.pool_risks`.execute(owner);
   });
