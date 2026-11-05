@@ -27,8 +27,11 @@ export type Source = ProviderId | 'chain';
  */
 export type Rule = { order: readonly [Source, ...Source[]] } | { none: string };
 
-/** A provider switched off by configuration: nothing depends on it, its rules fall to the next source. */
-export const DISABLED_BY_DEFAULT: readonly ProviderId[] = ['mobula'];
+/**
+ * Providers switched off: nothing depends on them and their rules fall to the next source. Mobula is not contracted;
+ * RugCheck stays off until its terms allow use by a server, so its Solana checks are unavailable, not read.
+ */
+export const DISABLED_BY_DEFAULT: readonly ProviderId[] = ['mobula', 'rugcheck'];
 
 const everywhere = (rule: Rule): Record<ChainSlug, Rule> =>
   Object.fromEntries(CHAIN_SLUGS.map((c) => [c, rule])) as Record<ChainSlug, Rule>;
