@@ -105,7 +105,8 @@ const poolKeysOf = (log: RawLog): string[] => {
 function scoped(output: Scoped['output'], directory: PoolDirectory): Scoped {
   const swaps = output.swaps.filter((swap) => directory.has(swap.pool));
   const touched = new Map([...output.touched].filter(([pool]) => directory.has(pool)));
-  return { output: { ...output, swaps, touched }, skipped: output.swaps.length - swaps.length };
+  const liquidity = output.liquidity.filter((change) => directory.has(change.pool));
+  return { output: { ...output, swaps, liquidity, touched }, skipped: output.swaps.length - swaps.length };
 }
 
 /**
@@ -348,6 +349,7 @@ export function createRunner(deps: RunnerDeps): Runner {
           tip: { block: cp.block, hash: cp.hash as Buffer },
           output,
           directory,
+          forkBound,
         });
         cp = { ...cp, revision: cp.revision + 1n };
       };
@@ -388,7 +390,7 @@ export function createRunner(deps: RunnerDeps): Runner {
           await refreshDirectory();
         }
         const tip = { block: BigInt(batch.tip.number), hash: hex(batch.tip.hash) };
-        await flush({ db, chainNo, expect: cp.revision, tip, output: settled.output, directory });
+        await flush({ db, chainNo, expect: cp.revision, tip, output: settled.output, directory, forkBound });
         for (const swap of settled.output.swaps) committed.record(swap.event.block, swap.event.blockHash);
         committed.record(batch.tip.number, batch.tip.hash);
         // A pool created in this batch continues from the state the batch gave it.

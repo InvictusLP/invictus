@@ -1,7 +1,11 @@
+import { createChainId } from '@invictus/core';
 import { uniswap } from '@invictus/protocols';
 import { decodeFunctionData, encodeFunctionResult, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 import type { ChainRead, Source } from '../../engine/define.ts';
+import { createBatchContext } from '../../engine/indexing/context.ts';
+import type { IndexedEvent } from '../../engine/indexing/decode.ts';
+import { dispatch } from '../../engine/indexing/dispatch.ts';
 import { v3Variant } from './v3.ts';
 
 const { v3 } = uniswap;
@@ -68,5 +72,43 @@ describe('uniswap v3 verification', () => {
         throw new Error('down');
       }, [FACTORY]),
     ).rejects.toThrow('down');
+  });
+});
+
+describe('uniswap v3 liquidity', () => {
+  it('records Mint and Burn as changes of the distribution and still moves the active liquidity', () => {
+    const batch = createBatchContext(
+      createChainId('eip155:4663'),
+      new Map([[OURS, { sqrtPrice: 1n, tick: 0, liquidity: 10n, feePpb: 0n, extra: {} }]]),
+    );
+    const at = (key: string, args: Record<string, unknown>, order: number): IndexedEvent => ({
+      key,
+      pair: 'uniswap/v3',
+      source: 'Pool',
+      emitter: OURS,
+      args,
+      block: 1,
+      logIndex: order,
+      blockHash: 'hash',
+      txHash: 'transaction',
+      txIndex: 0,
+      revision: BigInt(order),
+      timeMs: 1000,
+    });
+    dispatch(
+      [
+        at('Pool:Mint', { tickLower: -60, tickUpper: 60, amount: 5n }, 1),
+        at('Pool:Burn', { tickLower: -60, tickUpper: 60, amount: 0n }, 2),
+        at('Pool:Burn', { tickLower: 60, tickUpper: 120, amount: 3n }, 3),
+      ],
+      (entry) => ({ pool: OURS, handler: v3Variant.handlers[entry.key] }),
+      batch,
+    );
+
+    expect(batch.output().liquidity.map((entry) => [entry.tickLower, entry.tickUpper, entry.liquidityDelta])).toEqual([
+      [-60, 60, 5n],
+      [60, 120, -3n],
+    ]);
+    expect(batch.output().touched.get(OURS)?.draft.liquidity).toBe(15n);
   });
 });

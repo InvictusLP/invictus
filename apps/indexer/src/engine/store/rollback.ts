@@ -4,17 +4,20 @@ import {
   type CandleKey,
   type DB,
   deleteCandles,
+  deleteDepthChangesAbove,
   deletePoolsAbove,
   deleteSwapsAbove,
   latestSwaps,
   moveCheckpoint,
   type PoolRewind,
+  rewindPoolDepths,
   rewindPoolStates,
   upsertCandles,
 } from '@invictus/db';
 import type { Kysely } from 'kysely';
 import { candleRows } from '../candles/ingest.ts';
 import { revisionOf } from '../indexing/revision.ts';
+import { undoDepth } from './depth.ts';
 import { decimalsOf, type PoolDirectory } from './flush.ts';
 
 /** The resolutions the indexer stores; a deleted swap touches the bucket of each that holds it. */
@@ -33,7 +36,7 @@ export type RollbackInput = Readonly<{
 /**
  * Undoes every block above the fork point in one transaction: the checkpoint moves back by compare-and-swap, the swaps
  * above it go, the candles they fed are refolded from the swaps that remain, and each affected pool takes the state of
- * its latest remaining swap. A pool left with no swap has no price, tick or liquidity until its next swap: unknown, not
+ * its latest remaining swap, and the liquidity changes above it are taken back out of each distribution. A pool left with no swap has no price, tick or liquidity until its next swap: unknown, not
  * the last orphaned value. Returns the pools it changed, for the caller to publish again.
  */
 export async function rollback(input: RollbackInput): Promise<readonly string[]> {
@@ -82,6 +85,7 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
           };
     });
     await rewindPoolStates(trx, rewinds);
+    await rewindPoolDepths(trx, await undoDepth(trx, await deleteDepthChangesAbove(trx, chainNo, to.block), to.block));
     await deletePoolsAbove(trx, chainNo, to.block);
     return pools;
   });

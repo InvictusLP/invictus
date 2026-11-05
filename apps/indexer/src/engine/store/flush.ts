@@ -2,6 +2,7 @@ import { type ChainBatch, chainTx, type DB } from '@invictus/db';
 import type { Insertable, Kysely } from 'kysely';
 import { candleRows, type Decimals } from '../candles/ingest.ts';
 import type { BatchOutput } from '../indexing/context.ts';
+import { foldDepth } from './depth.ts';
 
 /** A pool as the store knows it: its row in `market.pools` and the decimals of its two tokens, `null` until known. */
 type PoolRecord = Readonly<{ poolId: string; decimals0: number | null; decimals1: number | null }>;
@@ -28,19 +29,21 @@ export type FlushInput = Readonly<{
   tip: Readonly<{ block: bigint; hash: Buffer }>;
   output: BatchOutput;
   directory: PoolDirectory;
+  /** Blocks a reorg can reach: liquidity changes older than the tip by more are not kept. */
+  forkBound: number;
 }>;
 
 const bytes = (hex: string): Buffer => Buffer.from(hex.slice(2), 'hex');
 
 /**
  * Writes a batch in one transaction: swaps, the candles folded from the swaps that were new, the pools' latest state,
- * one outbox row per new swap, and the checkpoint. A swap of a pool whose decimals are unknown is stored without its
+ * the liquidity changes and the distributions they move, one outbox row per new swap, and the checkpoint. A swap of a pool whose decimals are unknown is stored without its
  * candles, which are folded when the decimals are known. A batch that touches a pool without a row in `market.pools` is
  * rejected before anything is written, so the checkpoint never moves past a swap that was dropped; the caller registers
  * the pool and retries. Writing the same batch again inserts nothing and fails on the checkpoint.
  */
 export async function flush(input: FlushInput): Promise<number> {
-  const { db, chainNo, expect, tip, output, directory } = input;
+  const { db, chainNo, expect, tip, output, directory, forkBound } = input;
   const unregistered = new Set<string>();
   type Swaps = DB['market.swaps'];
   const swaps: Insertable<Swaps>[] = [];
@@ -72,6 +75,27 @@ export async function flush(input: FlushInput): Promise<number> {
     });
   }
 
+  // A change older than the kept window could be one already folded and pruned, which a repair would count twice.
+  const keepFrom = tip.block > BigInt(forkBound) ? tip.block - BigInt(forkBound) : 0n;
+  const changes: Insertable<DB['market.pool_depth_changes']>[] = [];
+  for (const change of output.liquidity) {
+    const record = directory.get(change.pool);
+    if (record === undefined) {
+      unregistered.add(change.pool);
+      continue;
+    }
+    if (BigInt(change.event.block) < keepFrom) continue;
+    changes.push({
+      pool_id: record.poolId,
+      chain_no: chainNo,
+      block_number: String(change.event.block),
+      event_index: change.event.logIndex,
+      tick_lower: change.tickLower,
+      tick_upper: change.tickUpper,
+      liquidity_delta: change.liquidityDelta.toString(),
+    });
+  }
+
   const poolStates: Insertable<DB['market.pool_state']>[] = [];
   for (const [pool, touched] of output.touched) {
     const record = directory.get(pool);
@@ -100,6 +124,7 @@ export async function flush(input: FlushInput): Promise<number> {
     checkpoint: { chainNo, dataset: 'swaps', expect, block: tip.block, hash: tip.hash },
     swaps,
     poolStates,
+    depth: { changes, keepFrom, fold: (inserted, trx) => foldDepth(trx, inserted) },
     fold: async (inserted, trx) => ({
       candles: await candleRows(inserted, trx, (pool) => decimalsOf(byId.get(pool))),
       outbox: inserted.map((swap) => ({

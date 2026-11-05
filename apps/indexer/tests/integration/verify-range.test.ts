@@ -41,6 +41,7 @@ describe('scripts/verify-range.ts against a node that answers over HTTP', () => 
     await flush({
       db: database.indexer,
       chainNo: CHAIN_NO,
+      forkBound: 64,
       expect: 0n,
       tip: { block: BigInt(LAST), hash: Buffer.alloc(32, 1) },
       output: outputOf(swaps),

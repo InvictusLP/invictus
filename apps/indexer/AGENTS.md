@@ -33,6 +33,12 @@ calls no other third party and serves no client.
   skipped, never stored. A pool whose tokens have no known decimals keeps its swaps without candles; the runner folds
   its candles from those swaps (`store/refold.ts`) when the directory shows the decimals, which only the worker's
   metadata read sets.
+- A tick-spacing pool's liquidity distribution is `market.pool_depth`, the indexer's alone. Mint, Burn and
+  ModifyLiquidity handlers emit liquidity changes; the flush stores each in `market.pool_depth_changes` (keyed by pool,
+  block and log index) and folds only the changes that were new into the pool's points (`store/depth.ts`), so a replay
+  changes nothing. The log keeps the blocks a reorg can reach; a rollback deletes the changes above the fork point and
+  takes them back out of the points. A change older than that window is not stored (a repair of it could count twice).
+  A distribution over the stored size is `unavailable` and stays so.
 - `src/engine/audit/` keeps the flushed ranges in a bounded queue (the oldest move to a counted re-check when it is
   full), compares a range with another operator's logs and confirms each difference by receipt before it repairs or
   deletes (`queue.ts`, `compare.ts`, `range.ts`). Repairs go through the flush.
