@@ -2,9 +2,9 @@ import fc from 'fast-check';
 import { encodeAbiParameters, encodeFunctionData, parseAbi } from 'viem';
 import { describe, expect, it } from 'vitest';
 import type { Call, Hex } from './call.ts';
-import { decodeCalls } from './decode.ts';
 import { MULTICALL_SELECTOR, selfMulticall } from './multicall.ts';
 import { type ContractEntry, createRegistry } from './registry.ts';
+import { decodeCalls } from './tree.ts';
 
 const CHAIN = 'eip155:1';
 const MANAGER = '0x00000000000000000000000000000000000000a1' as Hex;

@@ -4,7 +4,7 @@
 place protocol SDKs run.
 
 Layout: `src/decode/` decodes the calls of a transaction down to their leaves against a registry of the contracts INVICTUS
-may call (`registry.ts`, `decode.ts`, `multicall.ts`); `src/simulate/` holds the bounds a review
+may call (`registry.ts`, `tree.ts`, `multicall.ts`); `src/simulate/` holds the bounds a review
 confirms (`bounds.ts`: out at most, in at least, nothing else out) and the check of a simulation against them
 (`verify.ts`, through a `SimulationPort` the caller supplies); `src/index.ts` is the public API.
 
