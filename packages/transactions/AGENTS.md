@@ -4,7 +4,7 @@
 place protocol SDKs run.
 
 Layout: `src/decode/` decodes the calls of a transaction down to their leaves against a registry of the contracts INVICTUS
-may call (`registry.ts`, `decode.ts`, `multicall.ts`); `src/index.ts` is the public API.
+may call (`registry.ts`, `tree.ts`, `multicall.ts`); `src/index.ts` is the public API.
 
 ## Commands
 

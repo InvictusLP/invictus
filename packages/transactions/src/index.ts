@@ -1,7 +1,6 @@
 // The public API of the package and nothing more.
 
 export type { Call, Decoded, Hex, Leaf, Refusal, RefusalReason } from './decode/call.ts';
-export { type DecodeLimits, decodeCalls, defaultLimits } from './decode/decode.ts';
 export { MULTICALL_SELECTOR, selfMulticall } from './decode/multicall.ts';
 export {
   type ContractEntry,
@@ -11,3 +10,4 @@ export {
   type SelectorEntry,
   type WrapperEntry,
 } from './decode/registry.ts';
+export { type DecodeLimits, decodeCalls, defaultLimits } from './decode/tree.ts';
