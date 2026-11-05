@@ -3,6 +3,7 @@ import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createMigrator } from '../../src/index.ts';
+import { poolTracker } from '../index.ts';
 
 // Each table has one writing process, and the grants say so. This file holds the table of writers and checks it
 // against the catalog; a new table in these schemas fails here until its writer is named.
@@ -73,6 +74,7 @@ const WRITERS: Record<string, Role[]> = {
 };
 
 describe('writers', () => {
+  const pools = poolTracker();
   const database = `writers_${randomUUID().replaceAll('-', '')}`;
   let admin: pg.Pool;
   let pool: pg.Pool;
@@ -100,16 +102,15 @@ describe('writers', () => {
     await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${database} TO migrator`);
     const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;
-    pool = new pg.Pool({ connectionString: testUrl.href, max: 2 });
+    pool = pools.open({ connectionString: testUrl.href, max: 2 });
     db = new Kysely({
-      dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: testUrl.href, max: 1 }) }),
+      dialect: new PostgresDialect({ pool: pools.open({ connectionString: testUrl.href, max: 1 }) }),
     });
     expect((await createMigrator(db).migrateToLatest()).error).toBeUndefined();
   }, 60_000);
 
   afterAll(async () => {
-    await db?.destroy();
-    await pool?.end();
+    await pools.close();
     if (admin) {
       try {
         await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
