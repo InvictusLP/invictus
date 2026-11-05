@@ -1,6 +1,5 @@
 import { amount0Delta, amount1Delta } from './liquidity.ts';
 
-const Q96 = 1n << 96n;
 const MAX_UINT160 = (1n << 160n) - 1n;
 const MAX_UINT256 = (1n << 256n) - 1n;
 /** Fees are parts per million. */
