@@ -1,19 +1,17 @@
-import { randomUUID } from 'node:crypto';
-import { type Insertable, Kysely, PostgresDialect, sql } from 'kysely';
-import pg from 'pg';
+import { type Insertable, type Kysely, sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import {
   acquireLease,
   CasError,
   type ChainBatch,
   chainTx,
-  createMigrator,
   type DB,
   releaseLease,
   renewLease,
   startCheckpoint,
 } from '../../src/index.ts';
 import type { Candles, Swaps } from '../../src/schema.ts';
+import { createTestDatabase, type TestDatabase } from '../index.ts';
 
 const url = inject('databaseUrl');
 
@@ -77,20 +75,8 @@ const fold: ChainBatch['fold'] = async (inserted, trx) => {
 };
 
 describe('chain-tx', () => {
-  const database = `chain_tx_${randomUUID().replaceAll('-', '')}`;
-  let admin: pg.Pool;
+  let database: TestDatabase;
   let owner: Kysely<DB>;
-  const pools: pg.Pool[] = [];
-
-  /** A connection set to an application role for every statement, as the real process connects. */
-  const as = (role: 'indexer' | 'worker'): Kysely<DB> => {
-    const testUrl = new URL(url);
-    testUrl.pathname = `/${database}`;
-    const pool = new pg.Pool({ connectionString: testUrl.href, max: 2 });
-    pool.on('connect', (c) => void c.query(`SET ROLE ${role}`));
-    pools.push(pool);
-    return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
-  };
   let indexer: Kysely<DB>;
   let worker: Kysely<DB>;
 
@@ -110,15 +96,8 @@ describe('chain-tx', () => {
     ).rows;
 
   beforeAll(async () => {
-    admin = new pg.Pool({ connectionString: url });
-    await admin.query(`CREATE DATABASE ${database}`);
-    await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${database} TO migrator`);
-    const testUrl = new URL(url);
-    testUrl.pathname = `/${database}`;
-    const pool = new pg.Pool({ connectionString: testUrl.href, max: 2 });
-    pools.push(pool);
-    owner = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
-    expect((await createMigrator(owner as unknown as Kysely<unknown>).migrateToLatest()).error).toBeUndefined();
+    database = await createTestDatabase(url);
+    owner = database.owner;
     await sql`
       INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
         VALUES (1, 'eip155:1', 'chain-one', 'evm', 'Chain One', 1, 1, 1000);
@@ -135,19 +114,12 @@ describe('chain-tx', () => {
         token0_id, token1_id, fee_kind, fee_ppb, tick_spacing)
         SELECT 1, 1, 'tick', 'contract', 1, decode(repeat(lpad(n::text, 2, '0'), 20), 'hex'), 1, 1, 2, 'fixed',
           3000000, 60 FROM generate_series(1, 4) AS n`.execute(owner);
-    indexer = as('indexer');
-    worker = as('worker');
+    indexer = database.as('indexer');
+    worker = database.as('worker');
   }, 60_000);
 
   afterAll(async () => {
-    await Promise.all(pools.map((p) => p.end()));
-    if (admin) {
-      try {
-        await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
-      } finally {
-        await admin.end();
-      }
-    }
+    await database?.drop();
   });
 
   it('applies a batch once and writes nothing when it is applied again', async () => {

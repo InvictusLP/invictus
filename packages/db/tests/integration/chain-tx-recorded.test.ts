@@ -1,10 +1,9 @@
-import { randomUUID } from 'node:crypto';
-import { type Insertable, Kysely, PostgresDialect, sql } from 'kysely';
-import pg from 'pg';
+import { type Insertable, type Kysely, sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { type ChainBatch, chainTx, createMigrator, type DB, startCheckpoint } from '../../src/index.ts';
+import { type ChainBatch, chainTx, type DB, startCheckpoint } from '../../src/index.ts';
 import type { PoolState, Swaps } from '../../src/schema.ts';
 import recorded from '../fixtures/robinhood-swaps.json' with { type: 'json' };
+import { createTestDatabase, type TestDatabase } from '../index.ts';
 
 // Four Swap logs read from Robinhood Chain (chain id 4663): one Uniswap v3 pool and two v4 pools, with the block hash
 // and timestamp of each block. `args` are the event arguments read by hand from the same logs.
@@ -42,27 +41,13 @@ const toSwap = (entry: (typeof recorded)[number], poolId: string): Insertable<Sw
 };
 
 describe('chain-tx on recorded Robinhood swaps', () => {
-  const database = `chain_tx_recorded_${randomUUID().replaceAll('-', '')}`;
-  let admin: pg.Pool;
+  let database: TestDatabase;
   let owner: Kysely<DB>;
   let indexer: Kysely<DB>;
-  const pools: pg.Pool[] = [];
-
-  const connect = (role?: string) => {
-    const testUrl = new URL(url);
-    testUrl.pathname = `/${database}`;
-    const pool = new pg.Pool({ connectionString: testUrl.href, max: 2 });
-    if (role) pool.on('connect', (c) => void c.query(`SET ROLE ${role}`));
-    pools.push(pool);
-    return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
-  };
 
   beforeAll(async () => {
-    admin = new pg.Pool({ connectionString: url });
-    await admin.query(`CREATE DATABASE ${database}`);
-    await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${database} TO migrator`);
-    owner = connect();
-    expect((await createMigrator(owner as unknown as Kysely<unknown>).migrateToLatest()).error).toBeUndefined();
+    database = await createTestDatabase(url);
+    owner = database.owner;
     // The pools' identities are the recorded ones; their tokens are stand-ins, as no token appears in a Swap log.
     await sql`
       INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
@@ -95,18 +80,11 @@ describe('chain-tx on recorded Robinhood swaps', () => {
         VALUES (${CHAIN_NO}, ${v3 ? 1 : 2}, 'tick', ${v3 ? 'contract' : 'singleton'}, ${v3 ? 1 : 2}, ${hex(ref)}, 1, 1, 2,
           ${v3 ? 'fixed' : 'dynamic'}, ${v3 ? '3000000' : null}, 60)`.execute(owner);
     }
-    indexer = connect('indexer');
+    indexer = database.as('indexer');
   }, 60_000);
 
   afterAll(async () => {
-    await Promise.all(pools.map((p) => p.end()));
-    if (admin) {
-      try {
-        await admin.query(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
-      } finally {
-        await admin.end();
-      }
-    }
+    await database?.drop();
   });
 
   it('writes the recorded swaps, the pools latest state, the outbox and the checkpoint as the indexer role', async () => {
