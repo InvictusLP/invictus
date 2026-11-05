@@ -11,6 +11,7 @@ import {
 } from '@invictus/data';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import type { Attention } from '../../src/live/attention.ts';
 import { createHub, type Hub } from '../../src/live/hub.ts';
 import type { Watcher } from '../../src/live/tick.ts';
 import type { UsdModel } from '../../src/live/usd.ts';
@@ -24,7 +25,15 @@ const hubs: Hub[] = [];
 const rev = (height: number, position = 0) => ((BigInt(height) << 32n) | BigInt(position)).toString();
 
 const profileOf = (poolId: string) => ({ poolId, baseIsToken0: true, decimals0: 18, decimals1: 6, places: 18 });
-const hubOf = (pools: Record<string, string> = {}, model: UsdModel | undefined = undefined, tickMs = live.tickMs) => {
+const hubOf = (
+  pools: Record<string, string> = {},
+  model: UsdModel | undefined = undefined,
+  tickMs = live.tickMs,
+  attention: Pick<Attention, 'heartbeatHot' | 'heartbeatMs'> = {
+    heartbeatHot: async () => 'held',
+    heartbeatMs: () => 60_000,
+  },
+) => {
   const hub = createHub({
     redis: new Redis(redisUrl()),
     env: 'local',
@@ -32,6 +41,7 @@ const hubOf = (pools: Record<string, string> = {}, model: UsdModel | undefined =
     now: Date.now,
     resolve: async (topic) => (pools[topic] === undefined ? undefined : profileOf(pools[topic])),
     model: async () => model,
+    attention,
     log: silentLog,
   });
   hubs.push(hub);
@@ -327,6 +337,56 @@ describe('live hub on one Redis', () => {
       for (let i = 2; i <= 40; i += 1) await publishTokenPrice(port, 'local', token, i, price(String(i)));
       await until(() => (usd(frames.at(-1)) as { value?: string }).value?.startsWith('40000000000000') === true);
       expect(frames.length - 1).toBeLessThanOrEqual(5);
+    });
+  });
+
+  describe('attention', () => {
+    it('holds a watched pool hot on its chain, repeats while watched and stops after the last watcher left', async () => {
+      const pool = randomUUID();
+      const topic = `pool/base/uniswap/v3/base/${pool}`;
+      await publish(pool, 10);
+      const beats: string[] = [];
+      const hub = hubOf({ [topic]: pool }, undefined, live.tickMs, {
+        heartbeatHot: async (chain, id) => {
+          beats.push(`${chain}/${id}`);
+          return 'held';
+        },
+        heartbeatMs: () => 40,
+      });
+      const first = await hub.subscribe(topic, '1m', watcher().w);
+      const second = await hub.subscribe(topic, '1m', watcher().w);
+      if (typeof first === 'string' || typeof second === 'string') throw new Error('subscribe');
+      await until(() => beats.length >= 3);
+      expect(new Set(beats)).toEqual(new Set([`eip155:8453/${pool}`]));
+      first.release();
+      const count = beats.length;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(beats.length).toBeGreaterThan(count);
+      second.release();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      const stopped = beats.length;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(beats.length).toBe(stopped);
+    });
+
+    it('stops every heartbeat when the hub closes with watchers still on', async () => {
+      const pool = randomUUID();
+      const topic = `pool/base/uniswap/v3/base/${pool}`;
+      await publish(pool, 10);
+      let beats = 0;
+      const hub = hubOf({ [topic]: pool }, undefined, live.tickMs, {
+        heartbeatHot: async () => {
+          beats += 1;
+          return 'held';
+        },
+        heartbeatMs: () => 30,
+      });
+      await hub.subscribe(topic, '1m', watcher().w);
+      await until(() => beats >= 2);
+      await hub.close();
+      const stopped = beats;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(beats).toBe(stopped);
     });
   });
 });

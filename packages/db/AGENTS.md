@@ -35,8 +35,10 @@ docker compose down -v                             # removes the container and i
 - Every object is owned by `migrator` (`asMigrator`); app roles own nothing and get only the grants
   their writes need.
 - Every table with `principal_id` has row-level security enabled and forced, with its policies; a child references
-  its parent by `(parent_id, principal_id)`. No foreign key cascades; append-only tables carry the `append_only`
-  trigger. The tests check all of this from the catalog, so a new table that breaks a rule fails CI.
+  its parent by `(parent_id, principal_id)`. No foreign key cascades, but the keys from the worker-derived rows of a pool
+  (`pool_cards`, `pool_risks`, `pool_windows`) to `market.pools`, which a rollback of the pool's creation removes with it;
+  append-only tables carry the `append_only` trigger. The tests check all of this from the catalog, so a new table
+  that breaks a rule fails CI.
 - Names: snake_case, a schema per domain, tables in the plural but for mass nouns (`audit.log`, `system.outbox`). A
   timestamptz ends in `_at`, `_until` or `_time`; a date in `_on`; a USD figure is `numeric` ending in `_usd`; an
   interval is `starts_at` and `ends_at`; a closed set is `kind` or `status`, never `type`. No binary float (IEEE 754),
