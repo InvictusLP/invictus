@@ -163,6 +163,25 @@ describe('writers', () => {
     });
   });
 
+  it('gives the indexer what the depth fold, the reorg rollback and the prune need, and nothing more', async () => {
+    const { rows } = await pool.query<Record<string, boolean>>(
+      `SELECT has_table_privilege('indexer', 'market.pool_depth_changes', 'SELECT') AS read_changes,
+         has_table_privilege('indexer', 'market.pool_depth_changes', 'INSERT') AS insert_changes,
+         has_table_privilege('indexer', 'market.pool_depth_changes', 'DELETE') AS delete_changes,
+         has_any_column_privilege('indexer', 'market.pool_depth_changes', 'UPDATE') AS update_changes,
+         has_table_privilege('indexer', 'market.pool_depth', 'SELECT') AS read_depth,
+         has_table_privilege('indexer', 'market.pool_depth', 'DELETE') AS delete_depth`,
+    );
+    expect(rows[0]).toEqual({
+      read_changes: true,
+      insert_changes: true,
+      delete_changes: true,
+      update_changes: false,
+      read_depth: true,
+      delete_depth: true,
+    });
+  });
+
   it('lets each writer past the privilege check of its own tables and refuses every other role', async () => {
     const wrong: string[] = [];
     for (const [table, writers] of Object.entries(WRITERS)) {
