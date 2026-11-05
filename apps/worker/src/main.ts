@@ -16,6 +16,7 @@ import { createFx } from './jobs/fx.ts';
 import { createIdempotencyPurge } from './jobs/idempotency-purge.ts';
 import { createSanctions } from './jobs/sanctions.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
+import { createAttentionTrim } from './loops/attention-trim/job.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
 import { createOutbox } from './outbox/dispatcher.ts';
@@ -102,12 +103,12 @@ async function main(): Promise<void> {
     scheduled.push(purge.schedule);
   }
   let cache: Redis | undefined;
-  const needsCache = ['refresh', 'anti-entropy', 'provider-refresh'] as const;
+  const needsCache = ['refresh', 'anti-entropy', 'provider-refresh', 'attention-trim'] as const;
   if (needsCache.some((role) => env.WORKER_ROLES.includes(role))) {
     if (!env.CACHE_REDIS_URL)
       throw new EnvError(
         ['CACHE_REDIS_URL'],
-        'CACHE_REDIS_URL is required by the refresh, anti-entropy and provider-refresh roles',
+        'CACHE_REDIS_URL is required by the refresh, anti-entropy, provider-refresh and attention-trim roles',
       );
     const connection = new Redis(env.CACHE_REDIS_URL);
     cache = connection;
@@ -211,6 +212,20 @@ async function main(): Promise<void> {
     });
     if (env.WORKER_ROLES.includes('anti-entropy')) handlers['anti-entropy'] = antiEntropy.handler;
     if (env.WORKER_ROLES.includes('anti-entropy')) scheduled.push(antiEntropy.schedule);
+    const attentionTrim = createAttentionTrim({
+      db,
+      live,
+      env: env.INVICTUS_ENV,
+      queues,
+      chains: [...reads.keys()],
+      settings: () => settings.current()['worker.attention_trim'],
+      now: systemClock.now,
+      onReport: (chain, report) => {
+        if (report.enqueued > 0) log.info({ chain, ...report }, 'pool history requested for attended pools');
+      },
+    });
+    if (env.WORKER_ROLES.includes('attention-trim')) handlers['attention-trim'] = attentionTrim.handler;
+    if (env.WORKER_ROLES.includes('attention-trim')) scheduled.push(attentionTrim.schedule);
   }
 
   const epoch = await ensureEpoch({ db, redis, prefix, rebuild: outbox.rebuild });

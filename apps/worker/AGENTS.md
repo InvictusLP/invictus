@@ -60,6 +60,9 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
 - The `sanctions` job copies the EVM and Solana digital-currency addresses of OFAC's SDN list into
   `compliance.sanctioned_addresses` once a day, stamped with the day, and deletes the ones no longer listed. A list that
   cannot be read, or holds no address, fails the job and leaves the stored list as it was.
+- The `attention-trim` job, once per chain per tick (a minute by default), drops the expired members of every attention
+  level, then walks the members left in pages and enqueues one `pool-history` job per pool that has no candle coverage;
+  the job id is the pool's, so a pool is not queued twice. It holds no lease: two runs only repeat each other.
 - Candles are written only outside the indexer's coverage; swaps never.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 

@@ -22,6 +22,7 @@ export {
   rewindPoolDepths,
   upsertPoolDepths,
 } from './queries/market/pool-depth.ts';
+export { readUncoveredPools, type UncoveredPool } from './queries/market/pool-history-targets.ts';
 export {
   type PoolRiskRow,
   type PoolRiskTarget,
