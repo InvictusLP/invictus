@@ -618,10 +618,13 @@ importers:
       '@invictus/core':
         specifier: workspace:*
         version: link:../core
-    devDependencies:
       '@invictus/protocols':
         specifier: workspace:*
         version: link:../protocols
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
       '@invictus/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config

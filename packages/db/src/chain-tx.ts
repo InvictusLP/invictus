@@ -1,15 +1,30 @@
 import type { Insertable, Kysely, Transaction } from 'kysely';
 import { upsertCandles } from './queries/market/candles.ts';
+import {
+  type DepthChangeRow,
+  insertDepthChanges,
+  pruneDepthChanges,
+  upsertPoolDepths,
+} from './queries/market/pool-depth.ts';
 import { upsertPoolStates } from './queries/market/pool-state.ts';
 import { insertSwaps, type SwapRow } from './queries/market/swaps.ts';
 import { type CheckpointKey, moveCheckpoint } from './queries/network/checkpoints.ts';
 import { insertOutbox } from './queries/system/outbox.ts';
-import type { Candles, DB, Outbox, PoolState, Swaps } from './schema.ts';
+import type { Candles, DB, Outbox, PoolDepth, PoolDepthChanges, PoolState, Swaps } from './schema.ts';
 
 /** What the fold derives from the swaps a batch newly inserted. */
 export interface Folded {
   candles: readonly Insertable<Candles>[];
   outbox: readonly Pick<Insertable<Outbox>, 'topic' | 'key' | 'payload'>[];
+}
+
+/** The liquidity changes of a batch and how they move the stored distributions. */
+export interface DepthBatch {
+  changes: readonly Insertable<PoolDepthChanges>[];
+  /** Changes below this block are forgotten: no reorg reaches them. */
+  keepFrom: bigint;
+  /** Called with the changes that were new, never with a replayed one; returns the distributions to store. */
+  fold: (inserted: DepthChangeRow[], trx: Transaction<DB>) => Promise<readonly Insertable<PoolDepth>[]>;
 }
 
 export interface ChainBatch {
@@ -22,6 +37,7 @@ export interface ChainBatch {
    * stored. Its result is written in the same transaction.
    */
   fold: (inserted: SwapRow[], trx: Transaction<DB>) => Promise<Folded>;
+  depth?: DepthBatch;
 }
 
 /**
@@ -37,4 +53,9 @@ export const chainTx = (db: Kysely<DB>, batch: ChainBatch): Promise<void> =>
     await upsertCandles(trx, folded.candles);
     await upsertPoolStates(trx, batch.poolStates);
     await insertOutbox(trx, folded.outbox);
+    if (batch.depth !== undefined) {
+      const { changes, keepFrom, fold } = batch.depth;
+      await upsertPoolDepths(trx, await fold(await insertDepthChanges(trx, changes), trx));
+      await pruneDepthChanges(trx, batch.checkpoint.chainNo, keepFrom);
+    }
   });

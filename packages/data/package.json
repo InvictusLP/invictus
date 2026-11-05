@@ -14,10 +14,11 @@
   },
   "dependencies": {
     "@invictus/contracts": "workspace:*",
-    "@invictus/core": "workspace:*"
+    "@invictus/core": "workspace:*",
+    "@invictus/protocols": "workspace:*",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@invictus/protocols": "workspace:*",
     "@invictus/typescript-config": "workspace:*",
     "@testcontainers/redis": "12.2.1",
     "@types/node": "26.6.5",

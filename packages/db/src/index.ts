@@ -5,10 +5,21 @@ import { migrations } from './migrations/index.ts';
 /** A migrator over the static list of migrations, so nothing is read from disk at run time. */
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
   new Migrator({ db, provider: { getMigrations: async () => migrations } });
-export { type ChainBatch, chainTx, type Folded } from './chain-tx.ts';
+export { type ChainBatch, chainTx, type DepthBatch, type Folded } from './chain-tx.ts';
 export { upsertPrices } from './queries/asset/prices.ts';
 export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
 export { upsertCandles } from './queries/market/candles.ts';
+export {
+  type DepthChangeRow,
+  deleteDepthChangesAbove,
+  insertDepthChanges,
+  type PoolDepthRewind,
+  type PoolDepthRow,
+  pruneDepthChanges,
+  readPoolDepths,
+  rewindPoolDepths,
+  upsertPoolDepths,
+} from './queries/market/pool-depth.ts';
 export { upsertPoolStates } from './queries/market/pool-state.ts';
 export { type PoolTarget, readPoolTargets } from './queries/market/pool-targets.ts';
 export { deletePoolsAbove, type NewPool, registerPools } from './queries/market/pools.ts';

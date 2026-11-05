@@ -23,6 +23,8 @@ export const topicChannel = (env: InvictusEnv, topic: string) => `${env}:t:${top
 /** A private topic; never published on a public channel. */
 export const privateTopicChannel = (env: InvictusEnv, principal: string, topic: string) =>
   `${env}:u:${principal}:${topic}`;
+/** The channel on which a revoked session's hash is published, so every api process closes that session's sockets. */
+export const sessionRevokedChannel = (env: InvictusEnv) => `${env}:session:revoked`;
 export const attentionChangedChannel = (env: InvictusEnv, chain: string) => `${env}:attn:changed:${chain}`;
 
 /** A revision as the integer's decimal text: it is `height · 2³² + position`, past what a number holds exactly. */

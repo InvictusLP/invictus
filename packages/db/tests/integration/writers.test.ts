@@ -50,7 +50,8 @@ const WRITERS: Record<string, Role[]> = {
   'market.pools': ['indexer'],
   'market.incentives': ['indexer'],
   'market.pool_state': ['indexer'],
-  'market.pool_depth': ['worker'],
+  'market.pool_depth': ['indexer'],
+  'market.pool_depth_changes': ['indexer'],
   'market.pool_risks': ['worker'],
   'market.pool_cards': ['worker'],
   'market.pool_windows': ['indexer'],
@@ -159,6 +160,25 @@ describe('writers', () => {
     expect(Object.fromEntries(rows.map((r) => [r.role, [r.insert, r.update, r.remove]]))).toEqual({
       indexer: [true, false, false],
       worker: [true, true, false],
+    });
+  });
+
+  it('gives the indexer what the depth fold, the reorg rollback and the prune need, and nothing more', async () => {
+    const { rows } = await pool.query<Record<string, boolean>>(
+      `SELECT has_table_privilege('indexer', 'market.pool_depth_changes', 'SELECT') AS read_changes,
+         has_table_privilege('indexer', 'market.pool_depth_changes', 'INSERT') AS insert_changes,
+         has_table_privilege('indexer', 'market.pool_depth_changes', 'DELETE') AS delete_changes,
+         has_any_column_privilege('indexer', 'market.pool_depth_changes', 'UPDATE') AS update_changes,
+         has_table_privilege('indexer', 'market.pool_depth', 'SELECT') AS read_depth,
+         has_table_privilege('indexer', 'market.pool_depth', 'DELETE') AS delete_depth`,
+    );
+    expect(rows[0]).toEqual({
+      read_changes: true,
+      insert_changes: true,
+      delete_changes: true,
+      update_changes: false,
+      read_depth: true,
+      delete_depth: true,
     });
   });
 
