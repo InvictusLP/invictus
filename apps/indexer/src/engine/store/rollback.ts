@@ -1,20 +1,25 @@
 import type { CandleInterval } from '@invictus/contracts';
 import { bucketStart } from '@invictus/data';
 import {
+  addLiquidityAfterSwap,
   type CandleKey,
   type DB,
   deleteCandles,
+  deleteDepthChangesAbove,
   deletePoolsAbove,
   deleteSwapsAbove,
   latestSwaps,
   moveCheckpoint,
   type PoolRewind,
+  rewindPoolDepths,
   rewindPoolStates,
+  takeLiquidityBack,
   upsertCandles,
 } from '@invictus/db';
 import type { Kysely } from 'kysely';
 import { candleRows } from '../candles/ingest.ts';
 import { revisionOf } from '../indexing/revision.ts';
+import { undoDepth } from './depth.ts';
 import { decimalsOf, type PoolDirectory } from './flush.ts';
 
 /** The resolutions the indexer stores; a deleted swap touches the bucket of each that holds it. */
@@ -33,7 +38,7 @@ export type RollbackInput = Readonly<{
 /**
  * Undoes every block above the fork point in one transaction: the checkpoint moves back by compare-and-swap, the swaps
  * above it go, the candles they fed are refolded from the swaps that remain, and each affected pool takes the state of
- * its latest remaining swap. A pool left with no swap has no price, tick or liquidity until its next swap: unknown, not
+ * its latest remaining swap, and the liquidity changes above it are taken back out of each distribution. A pool left with no swap has no price, tick or liquidity until its next swap: unknown, not
  * the last orphaned value. Returns the pools it changed, for the caller to publish again.
  */
 export async function rollback(input: RollbackInput): Promise<readonly string[]> {
@@ -82,7 +87,14 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
           };
     });
     await rewindPoolStates(trx, rewinds);
+    const removed = await deleteDepthChangesAbove(trx, chainNo, to.block);
+    await addLiquidityAfterSwap(trx, [...latest.keys()]);
+    await rewindPoolDepths(trx, await undoDepth(trx, removed, to.block));
+    // A pool whose only orphaned events moved liquidity has no swap to take its state from: its active liquidity
+    // gives back what the orphaned changes added, and its revision returns to the fork point so the next event writes.
+    const onlyLiquidity = removed.filter((change) => !pools.includes(String(change.pool_id)));
+    await takeLiquidityBack(trx, onlyLiquidity, to.block, revisionOf(Number(to.block), 0));
     await deletePoolsAbove(trx, chainNo, to.block);
-    return pools;
+    return [...new Set([...pools, ...onlyLiquidity.map((change) => String(change.pool_id))])];
   });
 }

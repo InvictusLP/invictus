@@ -78,3 +78,23 @@ describe('uniswap v4 fees', () => {
     expect(batch.output().swaps.map((entry) => entry.feePpb)).toEqual([500_000n, 0n, 1_000_000n]);
   });
 });
+
+describe('uniswap v4 liquidity', () => {
+  it('records each ModifyLiquidity as a change of the distribution, and a zero delta as none', () => {
+    const batch = createBatchContext(
+      chain,
+      new Map([[pool, { sqrtPrice: 1n, tick: 0, liquidity: 10n, feePpb: 0n, extra: {} }]]),
+    );
+    const modify = (liquidityDelta: bigint, order: number) =>
+      event('PoolManager:ModifyLiquidity', { tickLower: -60, tickUpper: 60, liquidityDelta }, order);
+    dispatch([modify(5n, 1), modify(0n, 2), modify(-2n, 3)], route, batch);
+
+    expect(
+      batch.output().liquidity.map((entry) => [entry.pool, entry.tickLower, entry.tickUpper, entry.liquidityDelta]),
+    ).toEqual([
+      [pool, -60, 60, 5n],
+      [pool, -60, 60, -2n],
+    ]);
+    expect(batch.output().touched.get(pool)?.draft.liquidity).toBe(13n);
+  });
+});

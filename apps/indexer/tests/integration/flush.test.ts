@@ -28,7 +28,15 @@ describe('flush', () => {
       swapAt(POOLS[0] as string, 1_800_000_030, 1, Q96, 10n),
       swapAt(POOLS[0] as string, 1_800_000_050, 2, 2n * Q96, 20n),
     ]);
-    const first = await flush({ db: database.indexer, chainNo: CHAIN_NO, expect: 0n, tip, output, directory });
+    const first = await flush({
+      db: database.indexer,
+      chainNo: CHAIN_NO,
+      expect: 0n,
+      tip,
+      output,
+      directory,
+      forkBound: 64,
+    });
     expect(first).toBe(2);
 
     const count = async (table: 'market.swaps' | 'market.candles_ltf' | 'market.candles_htf' | 'system.outbox') =>
@@ -43,7 +51,7 @@ describe('flush', () => {
     expect((await getCheckpoint(database.indexer, key))?.cursor_block).toBe('100');
 
     await expect(
-      flush({ db: database.indexer, chainNo: CHAIN_NO, expect: 0n, tip, output, directory }),
+      flush({ db: database.indexer, chainNo: CHAIN_NO, expect: 0n, tip, output, directory, forkBound: 64 }),
     ).rejects.toBeInstanceOf(CasError);
     expect(await count('market.swaps')).toBe(2);
     expect(await count('system.outbox')).toBe(2);
@@ -52,7 +60,15 @@ describe('flush', () => {
   it('rejects a batch with a pool that has no row, before the checkpoint moves', async () => {
     const output = outputOf([swapAt(POOLS[1] as string, 1_800_000_100, 3, Q96, 5n)]);
     await expect(
-      flush({ db: database.indexer, chainNo: CHAIN_NO, expect: 1n, tip: { ...tip, block: 101n }, output, directory }),
+      flush({
+        db: database.indexer,
+        chainNo: CHAIN_NO,
+        expect: 1n,
+        tip: { ...tip, block: 101n },
+        output,
+        directory,
+        forkBound: 64,
+      }),
     ).rejects.toThrow(`pools without a row: ${POOLS[1]}`);
     expect((await database.owner.selectFrom('market.swaps').selectAll().execute()).length).toBe(2);
     expect((await getCheckpoint(database.indexer, key))?.cursor_block).toBe('100');
