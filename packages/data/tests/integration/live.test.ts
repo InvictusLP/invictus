@@ -1,5 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { dueFailKey, dueKey, poolKey, tokenPriceKey, topicChannel, watermarkKey } from '@invictus/contracts/internal';
+import { SWAP_LIMIT } from '@invictus/contracts';
+import {
+  candleKey,
+  dueFailKey,
+  dueKey,
+  poolKey,
+  swapStreamKey,
+  tokenPriceKey,
+  topicChannel,
+  watermarkKey,
+} from '@invictus/contracts/internal';
 import fc from 'fast-check';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -12,7 +22,9 @@ import {
   holds,
   markDue,
   padRevision,
+  publishCandle,
   publishPoolDelta,
+  publishSwaps,
   publishTokenPrice,
   publishWatermark,
   readPoolFields,
@@ -431,5 +443,88 @@ describe('token price', () => {
       { rev: 10, price: at('2') },
       { rev: 12, price: at('3') },
     ]);
+  });
+});
+
+describe('swaps and candles of a pool', () => {
+  const bounds = { length: 60, ttlSeconds: 100 };
+  const swap = (block: number, index: number) => ({
+    id: `${block}-${index}`,
+    time: 1_800_000_000 + block,
+    amount0: '1000',
+    amount1: '-3000',
+    txHash: `0x${block.toString(16).padStart(64, '0')}`,
+    sender: null,
+  });
+  const listen = async (pool: string) => {
+    const messages: unknown[] = [];
+    const channel = topicChannel(env, `pool/${pool}`);
+    subscriber.on('message', (name: string, text: string) => {
+      if (name === channel) messages.push(JSON.parse(text));
+    });
+    await subscriber.subscribe(channel);
+    return messages;
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+  it('publishes new swaps newest first once, and a redelivery of them nowhere', async () => {
+    const pool = unique();
+    const messages = await listen(pool);
+    expect(await publishSwaps(port(), env, pool, [swap(10, 1), swap(10, 2), swap(11, 0)], bounds)).toBe(3);
+    expect(await publishSwaps(port(), env, pool, [swap(10, 2), swap(11, 0), swap(12, 5)], bounds)).toBe(1);
+    expect(await publishSwaps(port(), env, pool, [swap(10, 1), swap(12, 5)], bounds)).toBe(0);
+    await settle();
+    expect(messages.map((m) => (m as { swaps: { id: string }[] }).swaps.map((s) => s.id))).toEqual([
+      ['11-0', '10-2', '10-1'],
+      ['12-5'],
+    ]);
+    expect(await redis.xlen(swapStreamKey(env, pool))).toBe(4);
+    expect(await redis.ttl(swapStreamKey(env, pool))).toBeGreaterThan(0);
+  });
+
+  it('holds the stream to its length and publishes at most a client page, whatever the burst', async () => {
+    const pool = unique();
+    const messages = await listen(pool);
+    const burst = Array.from({ length: 500 }, (_, i) => swap(100 + i, 0));
+    expect(await publishSwaps(port(), env, pool, burst, bounds)).toBe(SWAP_LIMIT);
+    for (let round = 0; round < 3; round++)
+      await publishSwaps(
+        port(),
+        env,
+        pool,
+        Array.from({ length: 40 }, (_, i) => swap(1000 + round * 40 + i, 0)),
+        bounds,
+      );
+    await settle();
+    expect(await redis.xlen(swapStreamKey(env, pool))).toBeLessThanOrEqual(bounds.length);
+    expect(Math.max(...messages.map((m) => (m as { swaps: unknown[] }).swaps.length))).toBeLessThanOrEqual(SWAP_LIMIT);
+    await expect(publishSwaps(port(), env, pool, [swap(1, 1)], { length: 10, ttlSeconds: 100 })).rejects.toThrow(
+      RangeError,
+    );
+  });
+
+  const candle = (time: number, close: string) => ({
+    interval: '1m' as const,
+    time,
+    quote: { open: '3', high: '4', low: '2', close },
+    volume_token0: '10',
+    volume_token1: '30',
+    token0_usd: null,
+    token1_usd: null,
+    usd_coverage: 'none' as const,
+    basis: 'swap' as const,
+    trades: 2,
+  });
+
+  it('stores a candle and publishes it only when its revision is newer', async () => {
+    const pool = unique();
+    const messages = await listen(pool);
+    expect(await publishCandle(port(), env, pool, 5n, candle(60, '3'))).toBe(true);
+    expect(await publishCandle(port(), env, pool, 5n, candle(60, '9'))).toBe(false);
+    expect(await publishCandle(port(), env, pool, 4n, candle(60, '8'))).toBe(false);
+    expect(await publishCandle(port(), env, pool, 6n, candle(60, '4'))).toBe(true);
+    await settle();
+    expect(messages.map((m) => (m as { candle: { quote: { close: string } } }).candle.quote.close)).toEqual(['3', '4']);
+    expect(JSON.parse((await redis.hget(candleKey(env, pool, '1m'), 'json')) as string).quote.close).toBe('4');
   });
 });
