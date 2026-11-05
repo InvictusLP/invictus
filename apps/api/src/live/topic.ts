@@ -38,6 +38,6 @@ export async function poolOfTopic(
     [poolId],
   );
   const row = rows[0];
-  if (!row || row.decimals0 === null || row.decimals1 === null) throw new Error('unavailable');
+  if (typeof row?.decimals0 !== 'number' || typeof row.decimals1 !== 'number') throw new Error('unavailable');
   return { poolId, baseIsToken0: row.base_is_token0, decimals0: row.decimals0, decimals1: row.decimals1, places };
 }
