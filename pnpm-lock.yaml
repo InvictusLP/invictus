@@ -482,6 +482,9 @@ importers:
       '@invictus/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@invictus/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@invictus/data':
         specifier: workspace:*
         version: link:../../packages/data
@@ -494,6 +497,9 @@ importers:
       '@invictus/protocols':
         specifier: workspace:*
         version: link:../../packages/protocols
+      '@invictus/providers':
+        specifier: workspace:*
+        version: link:../../packages/providers
       bullmq:
         specifier: 6.5.0
         version: 6.5.0(ioredis@6.0.0(supports-color@8.1.1))(pg@8.23.1)

@@ -5,7 +5,8 @@ status and advance, candle repair, outbox dispatch, alerts and housekeeping.
 
 Layout: `src/env.ts` (variables), `settings.ts` (its `system.settings` keys, each with a default), `queues.ts`
 (every job kind, dead letters), `epoch.ts` (lost-queue rebuild), `lease.ts` (leased loops), `chain-read.ts` (head and
-pinned reads), `outbox/dispatcher.ts`, `loops/{refresh,anti-entropy}/`, `main.ts`. A job kind or loop joins with its
+pinned reads), `outbox/dispatcher.ts`, `budget/guard.ts` (provider spend in the cache Redis),
+`loops/{refresh,anti-entropy,provider-refresh}/`, `main.ts`. A job kind or loop joins with its
 own folder and registration in `main.ts`; nothing else changes.
 
 ## Commands
@@ -24,7 +25,8 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   timeout, dead letter). A job run twice writes the same rows; a malformed or unknown-version payload goes to its
   dead-letter queue. Each job has a test that runs it twice.
 - Environment: `WORKER_ROLES` (comma-separated job kinds), `DATABASE_URL`, `QUEUE_REDIS_URL`, `CACHE_REDIS_URL` (live
-  pool fields and due sets; required only by the refresh role), `INVICTUS_ENV`, and the chains' `RPC_*` endpoints.
+  pool fields, due sets and provider spend; required by the refresh, anti-entropy and provider-refresh roles),
+  `INVICTUS_ENV`, and the chains' `RPC_*` endpoints.
   Queue keys start with `{env}:queue`. Tests run on Testcontainers (Postgres and the queue Redis); a test uses a
   database and a key prefix of its own.
 - A job id is the contract's `jobId` with the kind in front and percent-encoded, because BullMQ refuses ids that are
@@ -46,6 +48,12 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   level's pools in one Multicall pinned to the indexer's watermark block and compares them with the stored fields. A
   difference repairs the pool with the read fields and is recorded in `system.checks` with its mismatches; the pass
   is dropped, writing nothing, when the watermark is missing or moves meanwhile. Mismatches are counted per protocol.
+- The `provider-refresh` job, a tick per security provider under the provider's lease, takes the tokens on the chains
+  where the provider owns a security field that have no check from it or the stalest, reads them within the batch,
+  concurrency and budget, and writes one `asset.risks` row per token and source, cut to the fields the provider owns.
+  A token the provider has no answer for is recorded as `unknown` with the reason; a limit, a refusal or a server error
+  leaves it due, and a rate limit ends the pass. Spend is counted per provider and UTC day under
+  `{env}:budget:{provider}:{day}`; security calls stop at the month cap, never at the share that stops other calls.
 - Candles are written only outside the indexer's coverage; swaps never.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 
