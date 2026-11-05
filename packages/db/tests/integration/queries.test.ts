@@ -312,6 +312,22 @@ describe('queries', () => {
     expect((await ask('2026-01-03T00:00:00Z')).map((t) => t.token_id)).toEqual(['1']);
     expect(await ask('2026-01-01T00:00:00Z')).toEqual([]);
 
+    // A fallback is due only for tokens its owner settled on unknown: token 2 is read, token 1 is not.
+    await upsertRisks(worker, [{ ...row('2', 'unknown', '2026-01-06T00:00:00Z'), source: 'honeypot' }]);
+    await upsertRisks(worker, [{ ...row('1', 'ok', '2026-01-06T00:00:00Z'), source: 'honeypot' }]);
+    expect(
+      (
+        await readRiskTargets(worker, {
+          source: 'geckoterminal',
+          caip2: ['eip155:1'],
+          after: { 'eip155:1': 'honeypot' },
+          olderThan: new Date('2026-01-10T00:00:00Z'),
+          now: new Date('2026-01-10T00:00:00Z'),
+          limit: 10,
+        })
+      ).map((t) => t.token_id),
+    ).toEqual(['2']);
+
     // A failed read waits for its retry time, whatever its age, and comes back with its attempt count.
     await upsertRisks(worker, [
       { ...row('2', 'unknown', '2026-01-06T00:00:00Z'), attempts: 2, retryAt: new Date('2026-01-20T00:00:00Z') },
