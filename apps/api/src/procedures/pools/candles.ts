@@ -1,6 +1,7 @@
 import { CANDLE_INTERVAL_SECONDS } from '@invictus/contracts';
 import { addRange, type CandleSwap, type Range } from '@invictus/data';
 import { sqrtPriceToPrice } from '@invictus/protocols';
+import type pg from 'pg';
 import { type Ctx, handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import {
@@ -59,6 +60,28 @@ const MAX_AGE_SECONDS = 10;
 
 type Raw = Omit<StoredCandle, 'bucket'> & { bucket: string };
 
+/**
+ * Runs the reads of one answer in one snapshot, so a bucket's rows and the coverage that vouches for them are from the
+ * same committed state (each statement of a default transaction would see its own).
+ */
+async function consistent<T>(
+  db: Pick<pg.Pool, 'connect'>,
+  reads: (read: <R extends pg.QueryResultRow>(sql: string, args: unknown[]) => Promise<R[]>) => Promise<T>,
+): Promise<T> {
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const answer = await reads(async (sql, args) => (await client.query(sql, args)).rows);
+    await client.query('COMMIT');
+    return answer;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 type SwapRow = { time: string; sqrt_price: string; amount0: string; amount1: string };
 type Side = { base_is_token0: boolean; base: string | null; quote: string | null; family: string };
 
@@ -92,13 +115,15 @@ export const listPoolCandles = handler(
     const args = [pool.poolId, source, from, to];
     const db = services.pool;
     const stored = !seconds;
-    const [orientation, rows, ranges, earliest] = await Promise.all([
+    const [orientation, earliest, { rows, ranges }] = await Promise.all([
       db.query<Side & { decimals0: number | null; decimals1: number | null }>(ORIENTATION, [pool.poolId]),
-      stored
-        ? db.query<Raw>(['1m', '5m', '15m', '30m'].includes(source) ? LOW : HIGH, args)
-        : db.query<SwapRow>(SWAPS, [pool.poolId, from, to, secondsMaxSwaps + 1]),
-      db.query<{ from: string; to: string }>(RANGES, args),
       db.query<{ earliest: string | null }>(EARLIEST, [pool.poolId, source]),
+      consistent(db, async (read) => ({
+        rows: stored
+          ? await read<Raw>(['1m', '5m', '15m', '30m'].includes(source) ? LOW : HIGH, args)
+          : await read<SwapRow>(SWAPS, [pool.poolId, from, to, secondsMaxSwaps + 1]),
+        ranges: await read<{ from: string; to: string }>(RANGES, args),
+      })),
     ]);
     const side = orientation.rows[0];
     // The pool exists but its card or a token symbol is not stored yet: a later read may answer.
@@ -112,20 +137,20 @@ export const listPoolCandles = handler(
     let known = first == null ? null : Number(first);
     let dense = false;
     let buckets: Map<number, Bucket>;
-    const covered = ranges.rows.reduce<Range[]>(
+    const covered = ranges.reduce<Range[]>(
       (all, row) => addRange(all, { from: Number(row.from), to: Number(row.to) }),
       [],
     );
     if (stored) {
       buckets = storedBuckets(
         query.interval,
-        (rows.rows as Raw[]).map((row) => ({ ...row, bucket: Number(row.bucket) })),
+        (rows as Raw[]).map((row) => ({ ...row, bucket: Number(row.bucket) })),
         covered,
       );
     } else {
       // Only a tick pool has swap prices; swaps past their retention are gone, so their time is not covered.
       const tick = side.family === 'tick' && side.decimals0 != null && side.decimals1 != null;
-      let swaps = tick ? (rows.rows as SwapRow[]) : [];
+      let swaps = tick ? (rows as SwapRow[]) : [];
       if (swaps.length > secondsMaxSwaps) {
         const oldest = Number((swaps.at(-1) as SwapRow).time);
         from = Math.ceil((oldest + 1) / length) * length;
