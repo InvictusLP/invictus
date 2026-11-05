@@ -1,14 +1,11 @@
-import type { CandleInterval } from '@invictus/contracts';
-import { foldSwaps, revisionOf, swapCandleRecord } from '@invictus/data';
+import { revisionOf } from '@invictus/data';
 import { type DB, upsertCandles } from '@invictus/db';
 import { sqrtPriceToPrice } from '@invictus/protocols';
 import { UnrecoverableError } from 'bullmq';
 import { type Kysely, sql } from 'kysely';
 import type { Handlers, Payload } from '../../queues.ts';
+import { LOWER, swapCandleRows } from '../swap-candles.ts';
 
-/** The buckets stored for a pool, finest to coarsest. 1s to 30s and 4h are built when read. */
-const RESOLUTIONS = ['1m', '5m', '15m', '30m', '1h', '1d'] as const satisfies readonly CandleInterval[];
-const LOWER = new Set<string>(['1m', '5m', '15m', '30m']);
 const DAY = 86_400;
 
 export type RepairSettings = Readonly<{
@@ -93,11 +90,7 @@ export async function repairCandles(options: {
         usd: null,
       };
     });
-    const rows = RESOLUTIONS.flatMap((resolution) =>
-      foldSwaps(swaps, resolution)
-        .filter(({ time }) => !LOWER.has(resolution) || time >= lowerFrom)
-        .map(({ time, candle }) => swapCandleRecord(poolId, resolution, new Date(time * 1000), candle)),
-    );
+    const rows = swapCandleRows(poolId, swaps, (resolution, time) => !LOWER.has(resolution) || time >= lowerFrom);
     const removedLower = await trx
       .deleteFrom('market.candles_ltf')
       .where('pool_id', '=', poolId)
