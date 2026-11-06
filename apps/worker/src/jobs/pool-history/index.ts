@@ -57,7 +57,7 @@ export type PoolHistoryOptions = Readonly<{
  */
 export function createPoolHistory(options: PoolHistoryOptions) {
   const { db } = options;
-  const handler: NonNullable<Handlers['pool-history']> = async ({ pool }) => {
+  const handler: NonNullable<Handlers['pool-history']> = async ({ pool }, { signal }) => {
     const idle = (reason: NonNullable<HistoryReport['idle']>) =>
       options.onReport({ days: 0, swaps: 0, skipped: 0, providerSeconds: 0, idle: reason });
     if (pool.protocol !== 'uniswap' || pool.variant !== 'v3') return idle('not replayable');
@@ -90,6 +90,8 @@ export function createPoolHistory(options: PoolHistoryOptions) {
     let skipped = 0;
     for (const range of plan.replay)
       for (let from = range.from; from < range.to; from += DAY) {
+        // After a timeout a retry may start: the day in hand finishes, no further day is read. Days done stay covered.
+        if (signal.aborted) throw new Error('the job was stopped before it filled every day');
         const logs = await readTopicLogs(chain, {
           address: pool.poolKey.value,
           topic0: uniswap.v3.topics.swap,

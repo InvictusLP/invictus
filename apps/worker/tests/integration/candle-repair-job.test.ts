@@ -42,7 +42,10 @@ describe('candle repair job', () => {
         VALUES (1, 1, 'tick', 'contract', 1, decode(lpad('1', 40, '0'), 'hex'), 1, 1, 2, 'fixed', 500000, 60);
       INSERT INTO market.swaps (chain_no, block_time, block_hash, tx_hash, event_ordinal, block_number, tx_index,
           event_index, pool_id, amount0, amount1, sqrt_price, tick, decoder_rev, liquidity) VALUES
-        ${swap(1, 10, Q96)}, ${swap(2, 40, 2n * Q96)}, ${swap(3, 70, 3n * Q96)}, ${swap(4, 3700, Q96)}, ${swap(5, DAY + 500, Q96)};`)
+        ${swap(1, 10, Q96)}, ${swap(2, 40, 2n * Q96)}, ${swap(3, 70, 3n * Q96)}, ${swap(4, 3700, Q96)}, ${swap(5, DAY + 500, Q96)};
+      INSERT INTO network.heads (chain_no, latest_block, safe_block, finalized_block, latest_time)
+        VALUES (1, 1000, 1000, 1000, to_timestamp(${NOW}));
+      INSERT INTO network.checkpoints (chain_no, dataset, scope, cursor_block) VALUES (1, 'swaps', '', 1000);`)
       .execute(stack.owner);
   }, 120_000);
   afterAll(() => stack.close());
@@ -111,9 +114,15 @@ describe('candle repair job', () => {
     await expect(repair(DAY0 - 40 * DAY, DAY0 - 39 * DAY)).rejects.toMatchObject({ name: 'UnrecoverableError' });
   });
 
-  it('asks to be tried again while the indexer has stored nothing of the chain past the range', async () => {
-    await expect(repair(DAY0 + DAY, DAY0 + 2 * DAY)).rejects.toThrow('has not stored past the range');
-    await expect(repair(DAY0 + DAY, DAY0 + 2 * DAY)).rejects.not.toMatchObject({ name: 'UnrecoverableError' });
+  it('asks to be tried again while the indexer is far behind the head, or the head is not past the range', async () => {
+    await sql`UPDATE network.checkpoints SET cursor_block = 1`.execute(stack.owner);
+    await expect(repair()).rejects.toThrow('has not caught up');
+    await expect(repair()).rejects.not.toMatchObject({ name: 'UnrecoverableError' });
+    await sql`UPDATE network.checkpoints SET cursor_block = 1000`.execute(stack.owner);
+    await sql`UPDATE network.heads SET latest_time = to_timestamp(${DAY0 + 100})`.execute(stack.owner);
+    await expect(repair()).rejects.toThrow('has not caught up');
+    await sql`UPDATE network.heads SET latest_time = to_timestamp(${NOW})`.execute(stack.owner);
+    expect(await repair()).toMatchObject({ swaps: 4 });
   });
 
   it('refuses a range that reaches the current day, which the indexer is writing', async () => {

@@ -135,6 +135,28 @@ describe('pool history job', () => {
     ]);
   });
 
+  it('stops between days when its signal aborts, keeping the days it finished', async () => {
+    await sql.raw(`DELETE FROM market.candle_coverage WHERE source = 'history'`).execute(stack.owner);
+    const controller = new AbortController();
+    const before = asked.length;
+    const stopping: ChainLogs = {
+      ...chain,
+      logs: async (query) => {
+        controller.abort();
+        return chain.logs(query);
+      },
+    };
+    await expect(
+      createPoolHistory(options({ chain: () => stopping })).handler(
+        { pool },
+        { signal: controller.signal, attempt: 1 },
+      ),
+    ).rejects.toThrow('stopped');
+    // The first day was read (five pieces) and stored; the second was not started.
+    expect(asked.length - before).toBe(5);
+    expect(await coverage()).toContainEqual({ source: 'history', days: '7-8' });
+  });
+
   it('is idle for a variant it cannot replay, and fails for a chain it has no endpoint for', async () => {
     const report = vi.fn();
     await createPoolHistory({ ...options(), onReport: report }).handler(

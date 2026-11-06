@@ -1,6 +1,7 @@
 import { decodeFunctionData, encodeAbiParameters, parseAbi } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { createFakeFetch, createManualClock, result, rpcError } from '../../tests/index.ts';
+import { ChainError } from '../errors.ts';
 import { ethereum } from '../registry/ethereum.ts';
 import { createTransport } from '../transport/index.ts';
 import { defaultTransportSettings } from '../transport/settings.ts';
@@ -383,6 +384,25 @@ describe('getLogsWithHeaders', () => {
         2,
       ),
     ).rejects.toMatchObject({ kind: 'invalid' });
+  });
+
+  it('stops reading headers once one read has failed', async () => {
+    const { transport } = setup(() => result([12, 13, 14, 15, 16, 17].map((block) => log(block))));
+    const reads: number[] = [];
+    await expect(
+      getLogsWithHeaders(
+        transport,
+        'backfill',
+        query,
+        createHeaderRing(),
+        async (block) => {
+          reads.push(block);
+          throw new ChainError('unavailable', 'node down');
+        },
+        1,
+      ),
+    ).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(reads).toEqual([12]);
   });
 
   it('reads no header for no logs', async () => {

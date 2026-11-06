@@ -23,6 +23,7 @@ const ERROR_DESCRIPTIONS: Record<ErrorStatus, string> = {
   422: 'Understood but refused.',
   429: 'Too many requests; `retryAfterSeconds` says when to ask again.',
   500: 'Server error.',
+  503: 'Not available yet: the figures it needs are not stored; the problem says why.',
 };
 
 export function buildOpenApi(): Json {

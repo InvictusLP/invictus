@@ -32,6 +32,14 @@ export const settingSchemas = {
     }),
   }),
   'worker.anti_entropy': z.strictObject({ warm_ms: ms, cooling_ms: ms, batch: z.int().min(1).max(1_000) }),
+  /** The warm keys are checked each `tick_ms`; a lost cache is refilled in pages of `batch` pools, `concurrency` at once. */
+  'worker.warm_up': z.strictObject({
+    tick_ms: ms,
+    batch: z.int().min(1).max(5_000),
+    concurrency: z.int().min(1).max(64),
+    /** The most pools one refill writes; the rest come with their next event. */
+    max_pools: z.int().min(1).max(1_000_000),
+  }),
   /** The fiat rates read each `tick_ms`: the currencies users may show figures in, as ISO 4217 codes. */
   'worker.fx': z.strictObject({
     tick_ms: ms,
@@ -44,7 +52,13 @@ export const settingSchemas = {
    * A repair rebuilds candles from the swaps the database keeps, no further back than `swap_days` days (at least two, as the current day is never repaired), and writes the
    * lower resolutions only for the last `lower_days`, which the database keeps them for.
    */
-  'worker.candle_repair': z.strictObject({ swap_days: z.int().min(2).max(30), lower_days: z.int().min(1).max(30) }),
+  'worker.candle_repair': z.strictObject({
+    swap_days: z.int().min(2).max(30),
+    /** At most the days the database keeps the lower resolutions (`candles_ltf`'s retention). */
+    lower_days: z.int().min(1).max(7),
+    /** A repair waits while the indexer's cursor is further than this many blocks behind the chain's head. */
+    indexer_lag_blocks: z.int().min(0).max(1_000_000),
+  }),
   /** The history of a pool before the indexer's coverage: days of its logs replayed, and the logs read in pieces. */
   'worker.pool_history': z.strictObject({
     replay_days: z.int().min(1).max(7),
@@ -95,8 +109,9 @@ export const settingDefaults = {
   },
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
   'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
-  'worker.candle_repair': { swap_days: 30, lower_days: 7 },
+  'worker.candle_repair': { swap_days: 30, lower_days: 7, indexer_lag_blocks: 200 },
   'worker.pool_history': { replay_days: 7, provider_days: 30, blocks_per_read: 2_000, header_concurrency: 8 },
+  'worker.warm_up': { tick_ms: 10_000, batch: 500, concurrency: 8, max_pools: 50_000 },
   'worker.provider_refresh': {
     tick_ms: 60_000,
     batch: 20,
