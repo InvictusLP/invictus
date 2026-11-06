@@ -1,4 +1,5 @@
 import { createLocalJWKSet, errors, type JSONWebKeySet, jwtVerify } from 'jose';
+import { z } from 'zod';
 
 export type AccessTokenOptions = {
   /** The issuer the token must name. */
@@ -11,6 +12,8 @@ export type AccessTokenOptions = {
   readonly now?: () => number;
   /** The least time between two key-set reads; an unknown `kid` cannot make more. */
   readonly refetchMinMs?: number;
+  /** The longest a key set is trusted without being read again, a withdrawn key included. */
+  readonly keysMaxAgeMs?: number;
   /** Seconds a token may be off the clock. */
   readonly clockToleranceS?: number;
 };
@@ -30,6 +33,12 @@ export class AccessTokenError extends Error {
 export type AccessClaims = { readonly userId: string; readonly expiresAt: number };
 
 const REFETCH_MIN_MS = 60_000;
+const KEYS_MAX_AGE_MS = 600_000;
+const MAX_TOKEN = 4096;
+const MAX_HEADER = 512;
+const header = z.object({ alg: z.literal('ES256'), kid: z.string().min(1).max(128) });
+const subject = z.string().min(1).max(256);
+const expiry = z.number().int().positive();
 const ALGORITHM = 'ES256';
 
 /**
@@ -39,7 +48,14 @@ const ALGORITHM = 'ES256';
  * an `AccessTokenError`, never the library's own.
  */
 export function createAccessTokenVerifier(options: AccessTokenOptions) {
-  const { issuer, audience, fetchKeys, now = Date.now, refetchMinMs = REFETCH_MIN_MS } = options;
+  const {
+    issuer,
+    audience,
+    fetchKeys,
+    now = Date.now,
+    refetchMinMs = REFETCH_MIN_MS,
+    keysMaxAgeMs = KEYS_MAX_AGE_MS,
+  } = options;
   let keys: JSONWebKeySet | undefined;
   let readAt = Number.NEGATIVE_INFINITY;
 
@@ -55,18 +71,16 @@ export function createAccessTokenVerifier(options: AccessTokenOptions) {
   const has = (kid: string | undefined) => keys?.keys.some((key) => key.kid === kid) === true;
 
   return async function verifyAccessToken(token: string): Promise<AccessClaims> {
-    let kid: string | undefined;
+    let kid: string;
     try {
-      const header = JSON.parse(Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8')) as {
-        kid?: unknown;
-        alg?: unknown;
-      };
-      if (header.alg !== ALGORITHM || typeof header.kid !== 'string') throw new AccessTokenError('invalid');
-      kid = header.kid;
+      const encoded = token.split('.')[0] ?? '';
+      if (token.length > MAX_TOKEN || encoded.length > MAX_HEADER) throw new AccessTokenError('invalid');
+      kid = header.parse(JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))).kid;
     } catch {
       throw new AccessTokenError('invalid');
     }
-    if (!keys || (!has(kid) && now() - readAt >= refetchMinMs)) await read();
+    // A key the vendor withdrew stops working within `keysMaxAgeMs`; an unknown `kid` reads at most once per minute.
+    if (!keys || now() - readAt >= keysMaxAgeMs || (!has(kid) && now() - readAt >= refetchMinMs)) await read();
     if (!keys || !has(kid)) throw new AccessTokenError('invalid');
     try {
       const { payload } = await jwtVerify(token, createLocalJWKSet(keys), {
@@ -77,7 +91,7 @@ export function createAccessTokenVerifier(options: AccessTokenOptions) {
         currentDate: new Date(now()),
         requiredClaims: ['sub', 'exp'],
       });
-      return { userId: payload.sub as string, expiresAt: payload.exp as number };
+      return { userId: subject.parse(payload.sub), expiresAt: expiry.parse(payload.exp) };
     } catch (error) {
       throw new AccessTokenError(error instanceof errors.JWTExpired ? 'expired' : 'invalid');
     }

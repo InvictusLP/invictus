@@ -145,6 +145,31 @@ describe('sessions', () => {
   });
 });
 
+describe('a Redis failure while ending a session', () => {
+  it('rolls the revocation back, so a retry ends it for real', async () => {
+    const mine = await open('did:privy:redis-down');
+    const other = await open('did:privy:redis-down', 'Safari');
+    const id = (await call('GET', '/v1/me/sessions', mine))
+      .json()
+      .sessions.find((s: { current: boolean }) => !s.current).id;
+    const multi = redis.multi.bind(redis);
+    redis.multi = (() => {
+      throw new Error('redis down');
+    }) as never;
+    try {
+      expect((await call('DELETE', `/v1/me/sessions/${id}`, mine)).statusCode).toBe(500);
+    } finally {
+      redis.multi = multi;
+    }
+    const { rows } = await owner.query("SELECT revoked_at FROM users.sessions WHERE token_hash = decode($1, 'hex')", [
+      other.hash,
+    ]);
+    expect(rows[0].revoked_at).toBeNull();
+    expect((await call('DELETE', `/v1/me/sessions/${id}`, mine)).statusCode).toBe(204);
+    expect((await call('GET', '/v1/me/sessions', other)).statusCode).toBe(401);
+  });
+});
+
 describe('row-level security', () => {
   it('shows one principal none of another’s sessions, even with no check of the API’s own', async () => {
     const a = await open('did:privy:rls-a');

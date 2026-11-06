@@ -94,6 +94,26 @@ describe('getMe', () => {
     expect(account.id).not.toBe(accountSchema.parse((await me(b)).json()).id);
   });
 
+  it('asks a required text from the rows, not from the first twenty an account holds', async () => {
+    const a = await openSession(reader, redis, 'did:privy:many-consents');
+    await owner.query(
+      `INSERT INTO users.consents (principal_id, kind, text_version)
+       SELECT $1, 'risk', 'old-' || n FROM generate_series(1, 25) n`,
+      [a.principal],
+    );
+    await owner.query("INSERT INTO users.consents (principal_id, kind, text_version) VALUES ($1, 'terms', '2')", [
+      a.principal,
+    ]);
+    const account = accountSchema.parse((await me(a)).json());
+    expect(account.requiredConsents.map((c) => [c.kind, c.version])).toEqual([['risk', '1']]);
+    expect(account.consents.length).toBeLessThanOrEqual(20);
+  });
+
+  it('says its second factor is not known yet', async () => {
+    const a = await openSession(reader, redis, 'did:privy:mfa');
+    expect(accountSchema.parse((await me(a)).json()).mfa).toBeNull();
+  });
+
   it('is 401 without a session', async () => {
     expect((await app.inject('/v1/me')).statusCode).toBe(401);
   });
