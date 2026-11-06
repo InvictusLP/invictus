@@ -142,19 +142,26 @@ export async function getLogsWithHeaders(
   const blocks = [...new Set(logs.map((log) => parseQuantity(log.blockNumber, 'log block')))];
   const headers = new Map<number, Header>();
   let next = 0;
+  // After one worker fails the others read no further header: the answer is refused, and each read costs the budget.
+  let failed = false;
   await Promise.all(
     Array.from({ length: Math.max(1, Math.min(concurrency, blocks.length)) }, async () => {
-      while (next < blocks.length) {
+      while (!failed && next < blocks.length) {
         const block = blocks[next++] as number;
         // A header the ring already held is the canonical one: a fresh read that disagrees is another fork's, and the
         // reader that stored it in the ring must not leave it there.
         const known = ring.get(block);
-        const header = await readHeader(block);
-        if (known && known.hash.toLowerCase() !== header.hash.toLowerCase()) {
-          ring.add(known);
-          throw invalid('header differs from the one the ring holds');
+        try {
+          const header = await readHeader(block);
+          if (known && known.hash.toLowerCase() !== header.hash.toLowerCase()) {
+            ring.add(known);
+            throw invalid('header differs from the one the ring holds');
+          }
+          headers.set(block, header);
+        } catch (error) {
+          failed = true;
+          throw error;
         }
-        headers.set(block, header);
       }
     }),
   );

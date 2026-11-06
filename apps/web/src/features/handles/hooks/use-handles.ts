@@ -10,8 +10,8 @@ import {
   usernameRequestSchema,
 } from '@invictus/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useDebounce } from 'use-debounce';
 import { ApiError, get, post, queryKeys } from '@/api';
-import { useSettled } from '@/hooks';
 import { formatDay } from '@/lib/format';
 import { useAccountId } from '@/providers/auth';
 
@@ -44,7 +44,7 @@ export const useProfile = () => {
  */
 export function useHandleCheck(kind: HandleKind, value: string): HandleState | 'checking' | null {
   const account = useAccountId();
-  const settled = useSettled(value, PAUSE_MS);
+  const [settled] = useDebounce(value, PAUSE_MS);
   const valid = settled !== '' && problemOf(kind, settled) === null;
   const query = useQuery({
     enabled: account !== null && valid,
