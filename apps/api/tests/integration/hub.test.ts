@@ -335,7 +335,10 @@ describe('live hub on one Redis', () => {
       await hub.subscribe(topic, '1m', w);
       const started = performance.now();
       await publishTokenPrice(port, 'local', token, 1, price('1'));
-      for (let i = 2; i <= 40; i += 1) await publishTokenPrice(port, 'local', token, i, price(String(i)));
+      // All at once: the changes reach the hub within a tick however slow the machine, so the count shows coalescing.
+      await Promise.all(
+        Array.from({ length: 39 }, (_, k) => publishTokenPrice(port, 'local', token, k + 2, price(String(k + 2)))),
+      );
       await until(() => (usd(frames.at(-1)) as { value?: string }).value?.startsWith('40000000000000') === true);
       const tickMs = 100;
       const elapsedMs = performance.now() - started;
