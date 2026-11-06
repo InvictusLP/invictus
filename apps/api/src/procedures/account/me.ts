@@ -26,7 +26,7 @@ const short = (text: string) => (text.length > 12 ? `${text.slice(0, 6)}…${tex
  * A consent still to accept is a required text, at its current version, that the account has no row for. `mfa` is not
  * stored here: it stays unenrolled until the linked logins are read from the vendor.
  */
-async function readAccount(
+export async function readAccount(
   client: PrivateClient,
   consents: ApiSettings['api.account']['consents'],
   nowSeconds: number,

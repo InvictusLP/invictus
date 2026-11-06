@@ -248,6 +248,12 @@ importers:
       '@invictus/protocols':
         specifier: workspace:*
         version: link:../../packages/protocols
+      '@invictus/providers':
+        specifier: workspace:*
+        version: link:../../packages/providers
+      '@invictus/wallets':
+        specifier: workspace:*
+        version: link:../../packages/wallets
       '@opentelemetry/api':
         specifier: 1.10.0
         version: 1.10.0
@@ -285,6 +291,9 @@ importers:
       fast-check:
         specifier: 4.10.2
         version: 4.10.2
+      jose:
+        specifier: 6.2.13
+        version: 6.2.13
       vitest:
         specifier: 5.0.5
         version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(vite@8.3.4(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1))

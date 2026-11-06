@@ -220,7 +220,7 @@ export const defaultSettings = {
     private: { perMinute: 300, burst: 60 },
     readCost: 1,
     writeCost: 2,
-    costs: { searchPools: 2, quoteSwap: 5, quoteZap: 5, submitOperation: 10, confirmOperation: 5 },
+    costs: { createSession: 10, searchPools: 2, quoteSwap: 5, quoteZap: 5, submitOperation: 10, confirmOperation: 5 },
     sessionIdleMs: 7 * 86_400_000,
     sessionAbsoluteMs: 30 * 86_400_000,
   },

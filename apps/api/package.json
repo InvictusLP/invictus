@@ -18,6 +18,8 @@
     "@invictus/data": "workspace:*",
     "@invictus/observability": "workspace:*",
     "@invictus/protocols": "workspace:*",
+    "@invictus/providers": "workspace:*",
+    "@invictus/wallets": "workspace:*",
     "@opentelemetry/api": "1.10.0",
     "fastify": "5.12.7",
     "ioredis": "6.0.0",
@@ -32,6 +34,7 @@
     "@types/pg": "8.23.1",
     "@types/ws": "8.18.2",
     "fast-check": "4.10.2",
+    "jose": "6.2.13",
     "vitest": "5.0.5",
     "ws": "8.22.0"
   }
