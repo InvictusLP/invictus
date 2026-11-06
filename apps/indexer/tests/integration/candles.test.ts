@@ -1,9 +1,8 @@
 import { formatRatio } from '@invictus/core';
-import { foldSwaps } from '@invictus/data';
+import { foldSwaps, revisionOf } from '@invictus/data';
 import { startCheckpoint } from '@invictus/db';
 import { sqrtPriceToPrice } from '@invictus/protocols';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { revisionOf } from '../../src/engine/indexing/revision.ts';
 import { flush, type PoolDirectory } from '../../src/engine/store/flush.ts';
 import { CHAIN_NO, createTestDatabase, type TestDatabase } from './database.ts';
 import { outputOf, POOLS, swapAt } from './fixtures.ts';
