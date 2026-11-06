@@ -35,7 +35,8 @@ beforeAll(async () => {
     log: silentLog,
     lifecycle: { draining: false },
   });
-  // Pool 1 AAA/BBB (deepest, stale), pool 2 AAA/CCC (fresh), pool 3 DDD/BBB (no liquidity stored, fresh).
+  // Pool 1 AAA/BBB (stale), pool 2 AAA/CCC (fresh), pool 3 DDD/BBB (no liquidity stored, fresh), pool 4 (the deepest and
+  // stale, but its base token has no symbol or name, so no hit can show it).
   await owner.query(`
     INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms, enabled)
       VALUES (1, 'eip155:8453', 'base', 'evm', 'Base', 1, 64, 20000, true);
@@ -47,20 +48,23 @@ beforeAll(async () => {
       (1, 'evm', 'erc20', decode(repeat('11', 20), 'hex'), 18, 'AAA', 'Token A'),
       (1, 'evm', 'erc20', decode(repeat('22', 20), 'hex'), 6, 'BBB', 'Token B'),
       (1, 'evm', 'erc20', decode(repeat('33', 20), 'hex'), 6, 'CCC', 'Token C'),
-      (1, 'evm', 'erc20', decode(repeat('44', 20), 'hex'), 6, 'DDD', 'Token D');
+      (1, 'evm', 'erc20', decode(repeat('44', 20), 'hex'), 6, 'DDD', 'Token D'),
+      (1, 'evm', 'erc20', decode(repeat('55', 20), 'hex'), 18, NULL, NULL);
     INSERT INTO market.pairs (chain_no, token_a_id, token_b_id, quote_token_id, reason, confidence, registry_version)
       VALUES (1, 1, 2, 2, 'address_order', 'high', 1), (1, 1, 3, 3, 'address_order', 'high', 1),
-             (1, 2, 4, 2, 'address_order', 'high', 1);
+             (1, 2, 4, 2, 'address_order', 'high', 1), (1, 1, 5, 1, 'address_order', 'high', 1);
     INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
         token1_id, fee_kind, fee_ppb, tick_spacing)
       VALUES (1, 1, 'tick', 'contract', 1, decode(lpad('1', 40, '0'), 'hex'), 1, 1, 2, 'fixed', 500000, 60),
              (1, 1, 'tick', 'contract', 1, decode(lpad('2', 40, '0'), 'hex'), 2, 1, 3, 'fixed', 500000, 60),
-             (1, 1, 'tick', 'contract', 1, decode(lpad('3', 40, '0'), 'hex'), 3, 4, 2, 'fixed', 500000, 60);
+             (1, 1, 'tick', 'contract', 1, decode(lpad('3', 40, '0'), 'hex'), 3, 4, 2, 'fixed', 500000, 60),
+             (1, 1, 'tick', 'contract', 1, decode(lpad('4', 40, '0'), 'hex'), 4, 1, 5, 'fixed', 500000, 60);
     INSERT INTO market.pool_cards (pool_id, chain_no, protocol_id, variant_id, base_token_id, quote_token_id, fee_ppb,
         spacing, has_hook, price_usd, tvl_usd, liquidity, gaps, as_of) VALUES
       (1, 1, 1, 1, 1, 2, 500000, 60, false, 1.5, 900, 'active', '{}', now() - interval '2 hours'),
       (2, 1, 1, 1, 1, 3, 500000, 60, false, 1.5, 100, 'active', '{}', now()),
-      (3, 1, 1, 1, 4, 2, 500000, 60, false, 1.5, NULL, 'active', '{"tvl_usd": "no liquidity data"}', now());
+      (3, 1, 1, 1, 4, 2, 500000, 60, false, 1.5, NULL, 'active', '{"tvl_usd": "no liquidity data"}', now()),
+      (4, 1, 1, 1, 5, 1, 500000, 60, false, 1.5, 9999, 'active', '{}', now() - interval '2 hours');
     INSERT INTO market.pool_windows (pool_id, timeframe, chain_no, volume_usd, volume_prev_usd, fee_apr, block_number, as_of)
       VALUES (1, '1h', 1, 7, 5, NULL, 1, now()), (1, '1d', 1, 70, 50, 12, 1, now());
   `);
@@ -115,7 +119,7 @@ describe('searchPools', () => {
     ]);
   });
 
-  it('limits the hits', async () => {
+  it('limits the hits, and a pool no hit can show takes none of them', async () => {
     expect(await search('limit=2')).toHaveLength(2);
     expect((await app.inject('/v1/search?limit=21')).statusCode).toBe(400);
   });
@@ -125,6 +129,8 @@ describe('searchPools', () => {
     await Promise.all([search(''), search(''), search('q=aaa')]);
     expect(await redis.exists(searchMarkKey('local', '1'))).toBe(1);
     expect(await redis.exists(searchMarkKey('local', '2'))).toBe(0);
+    // A pool no hit can show (its token has no symbol) is neither marked nor charged to the budget.
+    expect(await redis.exists(searchMarkKey('local', '4'))).toBe(0);
     const budgets = await redis.keys(searchBudgetKey('local', 'ip:*'));
     expect(budgets).toHaveLength(1);
     expect(await redis.get(budgets[0] as string)).toBe('1');

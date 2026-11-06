@@ -2,6 +2,10 @@ import { searchText } from '@invictus/data';
 import { fromBase58 } from './address.ts';
 import { CARD_COLUMNS, CARD_JOINS, WINDOW_COLUMNS } from './discover.ts';
 
+/** A pool whose tokens lack a symbol, name or decimals has no valid hit: left out here, so it takes no slot of the limit. */
+const SHOWABLE = `bt.symbol IS NOT NULL AND bt.name IS NOT NULL AND bt.decimals IS NOT NULL
+  AND qt.symbol IS NOT NULL AND qt.name IS NOT NULL AND qt.decimals IS NOT NULL`;
+
 /** A `LIKE` pattern's own `%`, `_` and `\` taken literally. */
 const literal = (text: string): string => text.replace(/[\\%_]/g, '\\$&');
 
@@ -49,7 +53,7 @@ export function searchQuery(rawText: string, limit: number): { text: string; val
 FROM market.pool_cards c ${CARD_JOINS}
   LEFT JOIN market.pool_windows w ON w.pool_id = c.pool_id AND w.timeframe = '1d'
   LEFT JOIN market.pool_windows hw ON hw.pool_id = c.pool_id AND hw.timeframe = '1h'
-WHERE ${where}
+WHERE ${where} AND ${SHOWABLE}
 ORDER BY ${rank && `${rank}, `}c.tvl_usd DESC NULLS LAST, c.pool_id
 LIMIT ${param(limit)}`,
     values,
