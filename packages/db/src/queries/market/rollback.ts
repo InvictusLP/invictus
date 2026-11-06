@@ -17,6 +17,25 @@ export const deleteSwapsAbove = async (db: Kysely<DB>, chainNo: number, block: b
   return result.rows;
 };
 
+/**
+ * Deletes the chain's swaps of blocks `from`..`to` that are one of `events` (block hash as hex without `0x`, log index)
+ * and returns them. The block bounds keep the delete on the chain's block index.
+ */
+export const deleteSwapsByEvent = async (
+  db: Kysely<DB>,
+  chainNo: number,
+  range: Readonly<{ from: bigint; to: bigint }>,
+  events: readonly { blockHash: string; logIndex: number }[],
+): Promise<SwapRow[]> => {
+  if (events.length === 0) return [];
+  const result = await sql<SwapRow>`
+    DELETE FROM market.swaps s USING jsonb_to_recordset(${toRecords(events)}::jsonb) AS e("blockHash" text, "logIndex" integer)
+    WHERE s.chain_no = ${chainNo} AND s.block_number BETWEEN ${range.from.toString()}::bigint AND ${range.to.toString()}::bigint
+      AND encode(s.block_hash, 'hex') = e."blockHash" AND s.event_index = e."logIndex"
+    RETURNING s.*`.execute(db);
+  return result.rows;
+};
+
 export type CandleKey = { pool_id: string; resolution: string; bucket: Date };
 
 /** Deletes the candles with these keys; the fold writes back the ones that still hold a swap. */

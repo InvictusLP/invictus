@@ -1,4 +1,4 @@
-# The five alerts of the baseline, in Prometheus rule format (Grafana Cloud imports it). Each links its runbook; each
+# The alerts of the baseline, in Prometheus rule format (Grafana Cloud imports it). Each links its runbook; each
 # fires on a burn rate or a level held for minutes, never on a single error. Thresholds marked provisional have no
 # decided value yet: change them here, with the runbook, when the figure is measured. These are static rules of the
 # monitoring stack, not process settings: no process reads them, so they live beside the runbooks they cite.
@@ -52,3 +52,13 @@ groups:
         annotations:
           summary: An outbox row has waited more than 30 s for dispatch
           runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/outbox-age.md
+      - alert: CspViolations
+        # A page that violates its own policy is a bug or an injection. Every directive is a series, so one noisy
+        # directive cannot hide another; the rate is per 10 minutes. The reports come from browsers and anyone can
+        # forge them, so this does not page: it is a ticket until the threshold rests on a measured baseline.
+        expr: sum by (directive) (increase(invictus_csp_violations_total[10m])) > 20  # provisional
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "More than 20 CSP violations of {{ $labels.directive }} in 10 minutes"
+          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/csp-violations.md
