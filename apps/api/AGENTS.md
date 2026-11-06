@@ -20,6 +20,10 @@ pnpm --filter @invictus/api test
 
 - One handler per `operationId`, bound through a typed, exhaustive map of the registry; auth, callers and idempotency
   come from the registry entry, never from the handler.
+- The public listener answers the web from its own origin (`api.lpinvictus.com`, apart from the web's): `@fastify/cors`
+  allows exactly `WEB_ORIGIN`, with credentials, the contract's methods and headers and a preflight cache of
+  `api.cors.maxAgeSeconds`; any other origin gets no CORS header. `@fastify/helmet` sets the security headers on both
+  listeners (HSTS on the public one only; no CSP on JSON). The session cookie stays host-only (`__Host-`).
 - Two listeners from one route table: the public one behind the edge proxy, and an internal one on the private
   network for service callers (the Telegram app). A service credential is accepted only on the internal listener.
 - Callers are `anon`, `session`, `service` or `key`. Row-level security is forced; another principal's id answers 404.

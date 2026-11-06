@@ -61,6 +61,14 @@ const logSettingsSchema = z
   })
   .strict();
 
+/** The `system.settings` value `api.cors`: how the web origin's preflights are answered. */
+const corsSettingsSchema = z
+  .object({
+    /** How long a browser may keep the answer to a preflight. */
+    maxAgeSeconds: z.int().min(0).max(86_400),
+  })
+  .strict();
+
 /** The `system.settings` value `api.network`: when a network figure is called stale. */
 const networkSettingsSchema = z
   .object({
@@ -148,6 +156,7 @@ export const settingsSchemas = {
   'api.gate': gateSettingsSchema,
   'api.cache': cacheSettingsSchema,
   'api.log': logSettingsSchema,
+  'api.cors': corsSettingsSchema,
   'api.network': networkSettingsSchema,
   'api.market': marketSettingsSchema,
   'api.live': liveSettingsSchema,
@@ -161,6 +170,7 @@ export const defaultSettings = {
   'api.runtime': { drainTimeoutMs: 25_000 },
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
+  'api.cors': { maxAgeSeconds: 600 },
   'api.network': { staleAfterSeconds: 120 },
   'api.market': {
     staleAfterSeconds: 900,
