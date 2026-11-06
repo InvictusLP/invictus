@@ -78,7 +78,9 @@ describe('pool history parity', () => {
                (s, n) =>
                  `(1, to_timestamp(${s.time}), decode(repeat('aa', 32), 'hex'), decode(lpad(to_hex(${n}), 64, '0'), 'hex'), 0, ${s.block}, 0, ${s.index}, 1, ${s.amount0}, ${s.amount1}, ${s.sqrtPrice}, 0, 1, 1)`,
              )
-             .join(',')}`,
+             .join(
+               ',',
+             )}, (1, to_timestamp(${T + DAY + 10}), decode(repeat('bb', 32), 'hex'), decode(lpad('ff', 64, '0'), 'hex'), 0, 999, 0, 0, 1, 1, 1, ${Q96}, 0, 1, 1)`,
       )
       .execute(stack.owner);
     await repairCandles({
@@ -93,7 +95,7 @@ describe('pool history parity', () => {
       from: T,
       to: T + DAY,
       settings: settingDefaults['worker.candle_repair'],
-      now: T + DAY + 10,
+      now: T + 2 * DAY + 10,
     });
     expect(await rows()).toEqual(history);
   });
