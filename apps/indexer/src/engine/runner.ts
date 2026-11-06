@@ -290,9 +290,36 @@ export function createRunner(deps: RunnerDeps): Runner {
       };
 
       let auditRetryAt = 0;
+      /**
+       * Ranges that held a swap the other operator lacks but that was still inside the reorg window, each with the
+       * block the chain must reach before it can be removed. They go back to the re-check then, not before, so a range
+       * inside the window is not read again on every step. Bounded by the queue's capacity: past it the two oldest
+       * become one range covering both.
+       */
+      const held: { range: AuditRange; readyAt: number }[] = [];
+      const hold = (range: AuditRange, readyAt: number) => {
+        held.push({ range, readyAt });
+        if (held.length > settings.audit().queueCapacity) {
+          const [a, b] = held.splice(0, 2) as [(typeof held)[number], (typeof held)[number]];
+          held.unshift({
+            range: {
+              from: Math.min(a.range.from, b.range.from),
+              to: Math.max(a.range.to, b.range.to),
+              mode: a.range.mode,
+            },
+            readyAt: Math.max(a.readyAt, b.readyAt),
+          });
+        }
+      };
       const auditStep = async () => {
         if (deps.audit === undefined) return;
         if (clock.now() < auditRetryAt) return;
+        for (let i = held.length - 1; i >= 0; i--) {
+          const entry = held[i] as (typeof held)[number];
+          if (Number(cp.block) < entry.readyAt) continue;
+          queue.restore(entry.range);
+          held.splice(i, 1);
+        }
         const { span, receiptConcurrency, retryMs } = settings.audit();
         const due = queue.take({ auditorHead: ring.head() ?? 0, lag: module.audit.lag, span });
         const range = due ?? queue.takeRecheck(span);
@@ -343,6 +370,13 @@ export function createRunner(deps: RunnerDeps): Runner {
           (event) =>
             (heights.get(identityOf(event.blockHash, event.logIndex)) ?? Infinity) <= Number(cp.block) - forkBound,
         );
+        const kept = found.remove.filter((event) => !removable.includes(event));
+        if (kept.length > 0) {
+          const newest = Math.max(
+            ...kept.map((event) => heights.get(identityOf(event.blockHash, event.logIndex)) ?? 0),
+          );
+          hold({ ...range, to }, newest + forkBound);
+        }
         report({
           type: 'audit',
           from: range.from,

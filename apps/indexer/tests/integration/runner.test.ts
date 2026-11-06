@@ -347,6 +347,13 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     const audits = second.events.filter((event) => event.type === 'audit');
     expect(audits.some((event) => event.removed === 1)).toBe(true);
     expect(audits.some((event) => event.held === 1)).toBe(true);
+
+    // Once the chain is a reorg window past it, the held swap is audited again and removed.
+    chain.mine(8);
+    await waitFor(
+      async () => JSON.stringify(await stored(database)) === JSON.stringify(canonical(chain)),
+      'the held swap to be removed after it left the reorg window',
+    );
     await second.stop();
   }, 120_000);
 
