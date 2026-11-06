@@ -103,6 +103,22 @@ describe('transport', () => {
     expect(calls.length).toBe(before + 1);
   });
 
+  it.each([403, 429])(
+    'does not send a call that waited behind a half-open trial the trial shut with %i',
+    async (status) => {
+      let down = true;
+      const { head, calls, clock } = setup([primary], () => (down ? { status: 500 } : { status }));
+      for (let i = 0; i < defaultTransportSettings.failureThreshold; i += 1) await head().catch(() => {});
+      clock.advance(defaultTransportSettings.openMs);
+      down = false;
+      const before = calls.length;
+      const settled = await Promise.allSettled([head(), head()]);
+      expect(settled.every((result) => result.status === 'rejected')).toBe(true);
+      // Only the trial call reached the endpoint; the one that waited behind it found the endpoint shut.
+      expect(calls.length).toBe(before + 1);
+    },
+  );
+
   it('disables an endpoint whose error text says the quota is spent', async () => {
     const { head, calls } = setup([primary, secondary], (c) =>
       c.url === URL_A ? rpcError(-32005, 'Monthly quota exhausted') : result('0x4'),

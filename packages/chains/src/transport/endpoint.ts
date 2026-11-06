@@ -257,10 +257,13 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
     tier,
     serves: (methodClass) => config.classes === undefined || config.classes.includes(methodClass),
     async call(methodClass, method, params, validate) {
-      const now = clock.now();
-      if (now < disabledUntil || now < (shedUntil.get(methodClass) ?? 0))
-        throw new ChainError('open', `${id}: open`, { endpoint: id });
+      // Checked on entry and again when the attempt starts: a call that waited behind a half-open trial must not reach
+      // the endpoint if that trial shut it (a fatal answer) or its class (a rate limit, a missing method).
+      const shut = () => clock.now() < disabledUntil || clock.now() < (shedUntil.get(methodClass) ?? 0);
+      const refuse = () => new ChainError('open', `${id}: open`, { endpoint: id });
+      if (shut()) throw refuse();
       const attempt = async (): Promise<Attempt> => {
+        if (shut()) throw refuse();
         try {
           return { result: await run(methodClass, method, params, validate) };
         } catch (error) {
