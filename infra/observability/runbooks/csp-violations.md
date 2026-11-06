@@ -2,6 +2,10 @@
 
 **Alert:** CspViolations: more than 20 reports of one directive in 10 minutes, for 10 minutes.
 
+Reports are sent by browsers and can be forged by anyone who can reach the endpoint, and a flood can use up the
+endpoint's per-minute budget. A count alone proves nothing: confirm a suspected violation with an independent signal (a
+matching page in the web logs, a dependency change, a user report) before treating it as an injection.
+
 ## Check
 
 1. Search the API log for `security.csp_violation`: each line has the directive, the blocked origin and the page path

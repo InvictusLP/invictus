@@ -65,7 +65,8 @@ export async function buildServer({
   await registerShed(app, services.pool, () => settings()['api.shed']);
   if (kind === 'public') registerCsrf(app, webOrigin);
   registerHealth(app, lifecycle, services.ping);
-  if (kind === 'public') registerCspReports(app, { log, settings: () => settings()['api.csp'], now: systemClock.now });
+  if (kind === 'public')
+    registerCspReports(app, { webOrigin, log, settings: () => settings()['api.csp'], now: systemClock.now });
   const routes = routesFor(kind);
   const operations = new Map(routes.map(({ operation }) => [operation.operationId, operation]));
   registerGate(app, {

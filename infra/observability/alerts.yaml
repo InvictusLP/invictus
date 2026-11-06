@@ -54,10 +54,11 @@ groups:
           runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/outbox-age.md
       - alert: CspViolations
         # A page that violates its own policy is a bug or an injection. Every directive is a series, so one noisy
-        # directive cannot hide another; the rate is per 10 minutes. Provisional: set from the first week's baseline.
+        # directive cannot hide another; the rate is per 10 minutes. The reports come from browsers and anyone can
+        # forge them, so this does not page: it is a ticket until the threshold rests on a measured baseline.
         expr: sum by (directive) (increase(invictus_csp_violations_total[10m])) > 20  # provisional
         for: 10m
-        labels: { severity: page }
+        labels: { severity: ticket }
         annotations:
           summary: "More than 20 CSP violations of {{ $labels.directive }} in 10 minutes"
           runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/csp-violations.md

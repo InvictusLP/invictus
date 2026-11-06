@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { fakeServices, serverBase, silentLog } from '../../tests/fakes/services.ts';
+import { fakeServices, serverBase, silentLog, webOrigin } from '../../tests/fakes/services.ts';
 import { buildServer } from '../server.ts';
 import { defaultSettings } from '../settings.ts';
 import { directiveOf } from './csp-report.ts';
@@ -100,6 +100,29 @@ describe('the CSP report endpoint', () => {
       payload: '{}',
     });
     expect(res.statusCode).toBe(404);
+  });
+});
+
+describe('the CSP report endpoint across origins', () => {
+  it('answers the preflight of the web origin, and only that one, and marks a report from it', async () => {
+    const app = await open();
+    const ok = await app.inject({
+      method: 'OPTIONS',
+      url: '/csp-report',
+      headers: { origin: webOrigin, 'access-control-request-method': 'POST' },
+    });
+    expect(ok.statusCode).toBe(204);
+    expect(ok.headers['access-control-allow-origin']).toBe(webOrigin);
+    expect(ok.headers['access-control-allow-headers']).toBe('content-type');
+    const other = await app.inject({ method: 'OPTIONS', url: '/csp-report', headers: { origin: 'https://evil.test' } });
+    expect(other.headers['access-control-allow-origin']).toBeUndefined();
+    const report = await app.inject({
+      method: 'POST',
+      url: '/csp-report',
+      headers: { 'content-type': 'application/reports+json', origin: webOrigin },
+      payload: '[]',
+    });
+    expect(report.headers['access-control-allow-origin']).toBe(webOrigin);
   });
 });
 
