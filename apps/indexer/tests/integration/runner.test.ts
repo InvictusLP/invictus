@@ -365,6 +365,46 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     await second.stop();
   }, 120_000);
 
+  it('removes a stored swap the chain does not hold once past the reorg window, and only then', async () => {
+    const database = await fresh();
+    const chain = fakeChain();
+    chain.mine(12);
+    const first = start(database, chain, 'p');
+    await waitFor(atHead(database, chain), 'the head');
+    await first.stop();
+    // A swap of a block that never was canonical: the same transaction, but in a block of another fork.
+    const stale = (block: number) =>
+      sql`INSERT INTO market.swaps
+        SELECT (jsonb_populate_record(NULL::market.swaps, to_jsonb(s) || jsonb_build_object(
+          'block_hash', ${`\\x${hashOf(block, 1).slice(2)}`}::text, 'event_index', s.event_index + 1))).*
+        FROM market.swaps s WHERE block_number = ${String(block)}::bigint`.execute(database.owner);
+    await stale(START + 6);
+    await stale(START + 12);
+    expect(await stored(database)).toHaveLength(14);
+
+    const second = start(database, chain, 'q', true);
+    chain.mine(2);
+    // The swap in the old part is gone; the one inside the reorg window stays and is reported as held.
+    await waitFor(
+      async () => (await stored(database)).length === 15 && second.events.some((event) => event.type === 'audit'),
+      'the audit to remove the swap past the reorg window',
+    );
+    expect(await stored(database)).toEqual(
+      [...canonical(chain), [START + 12, hashOf(START + 12, 1)]].sort((a, b) => Number(a[0]) - Number(b[0])),
+    );
+    const audits = second.events.filter((event) => event.type === 'audit');
+    expect(audits.some((event) => event.removed === 1)).toBe(true);
+    expect(audits.some((event) => event.held === 1)).toBe(true);
+
+    // Once the chain is a reorg window past it, the held swap is audited again and removed.
+    chain.mine(8);
+    await waitFor(
+      async () => JSON.stringify(await stored(database)) === JSON.stringify(canonical(chain)),
+      'the held swap to be removed after it left the reorg window',
+    );
+    await second.stop();
+  }, 120_000);
+
   describe('with the pool created on the chain', () => {
     const CREATED = START + 3;
     const created = async (database: TestDatabase) =>
