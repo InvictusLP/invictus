@@ -4,14 +4,14 @@ import type { Kysely } from 'kysely';
 import type { Handlers, Queues } from '../queues.ts';
 
 type SanctionsSettings = Readonly<{ tick_s: number }>;
-export type SanctionsReport = Readonly<{ evm: number; svm: number }>;
-
-const DAY_MS = 86_400_000;
+type SanctionsReport = Readonly<{ evm: number; svm: number; applied: boolean }>;
 
 /**
- * Copies the list's EVM and Solana addresses into `compliance.sanctioned_addresses`, stamped with the day, and removes
- * the ones no longer listed. With no answer it throws the reason, so the job is retried and the stored list stays as
- * it was: a list that could not be read is never taken for an empty one. Run twice in a day it writes the same rows.
+ * Copies the list's EVM and Solana addresses into `compliance.sanctioned_addresses`, each stamped with the time the list
+ * was read, and removes the ones no longer listed. With no answer, or an answer that is not the whole list, it throws
+ * the reason so the job is retried and the stored list stays as it was: a list that could not be read is never taken
+ * for an empty or a shorter one. A copy older than what is stored is dropped (`applied: false`). Run twice it leaves
+ * the same addresses and entries.
  */
 export async function refreshSanctions(options: {
   db: Kysely<DB>;
@@ -20,11 +20,11 @@ export async function refreshSanctions(options: {
 }): Promise<SanctionsReport> {
   const read = await ofacAddresses(options.fetchDeps);
   if ('unavailable' in read) throw new Error(`no sanctions list: ${read.unavailable}`);
-  const day = new Date(Math.floor(options.now.getTime() / DAY_MS) * DAY_MS);
-  await replaceSanctioned(options.db, read.addresses, day);
+  const applied = await replaceSanctioned(options.db, read.addresses, options.now);
   return {
     evm: read.addresses.filter((entry) => entry.vm === 'evm').length,
     svm: read.addresses.filter((entry) => entry.vm === 'svm').length,
+    applied,
   };
 }
 
