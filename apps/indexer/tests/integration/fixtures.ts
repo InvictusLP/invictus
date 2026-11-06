@@ -1,6 +1,6 @@
+import { revisionOf } from '@invictus/data';
 import type { BatchOutput, LiquidityEvent, SwapEvent } from '../../src/engine/indexing/context.ts';
 import type { IndexedEvent } from '../../src/engine/indexing/decode.ts';
-import { revisionOf } from '../../src/engine/indexing/revision.ts';
 
 export const POOLS = ['0x00000000000000000000000000000000000000a1', '0x00000000000000000000000000000000000000a2'];
 

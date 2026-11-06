@@ -1,6 +1,6 @@
 import { createHeaderRing, type Header } from '@invictus/chains';
 import type { InvictusEnv } from '@invictus/contracts/internal';
-import { swapStreamKey } from '@invictus/contracts/internal';
+import { swapStreamKey, topicChannel } from '@invictus/contracts/internal';
 import { createChainId } from '@invictus/core';
 import type { LivePort } from '@invictus/data';
 import { getCheckpoint, moveCheckpoint, startCheckpoint } from '@invictus/db';
@@ -320,6 +320,14 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       run: async (script, keys, args) => redis.eval(script, keys.length, ...keys, ...args),
       command: async (words) => redis.call(words[0] as string, ...words.slice(1)),
     };
+    // Subscribe to the pool's topic before the restart, so what the recovery announces is seen.
+    const announced: string[] = [];
+    const subscriber = new Redis(inject('redisUrl'));
+    subscriber.on('message', (_channel, message) => {
+      const body = JSON.parse(message) as { writer: string; swaps?: { id: string }[] };
+      if (body.writer === 'swaps') announced.push(...(body.swaps ?? []).map((swap) => swap.id));
+    });
+    await subscriber.subscribe(topicChannel('staging', 'pool/1'));
     const restarted = start(database, chain, 'b', false, true, { port: real, env: 'staging' });
     const swaps = await database.owner.selectFrom('market.swaps').select(['block_number', 'event_index']).execute();
     const expected = swaps.map((row) => `${row.block_number}-${row.event_index}`).sort();
@@ -327,7 +335,11 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     await waitFor(async () => (await redis.xlen(swapStreamKey('staging', '1'))) >= expected.length, 'the swaps');
     const held = (await redis.xrange(swapStreamKey('staging', '1'), '-', '+')).map(([id]) => id).sort();
     expect(held).toEqual(expected);
+    // Each recovered swap is announced on the topic, and once.
+    await waitFor(async () => announced.length >= expected.length, 'the announcements');
     await restarted.stop();
+    expect([...announced].sort()).toEqual(expected);
+    subscriber.disconnect();
     redis.disconnect();
   }, 120_000);
 

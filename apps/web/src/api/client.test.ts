@@ -74,6 +74,12 @@ describe('get', () => {
     expect([error.kind, error.retryable]).toEqual(['server', true]);
   });
 
+  it('does not ask again for a route the API does not serve yet', async () => {
+    answer(501, problem(501, { title: 'Not Implemented' }));
+    const error = await failureOf();
+    expect([error.kind, error.status, error.retryable]).toEqual(['server', 501, false]);
+  });
+
   it('turns a failed fetch into a network error but passes a cancel on', async () => {
     vi.stubGlobal(
       'fetch',

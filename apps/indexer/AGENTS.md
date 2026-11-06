@@ -43,6 +43,10 @@ calls no other third party and serves no client.
   swap stream above the fork point. A failure there is not repeated by following the chain, so at start the runner
   publishes again what Postgres committed for the pools that changed in the last fork-bound blocks and drops live data
   above it (`publish/reconcile.ts`); every write is revision- or id-guarded, so running it twice changes nothing.
+- The indexer records where it has seen a pool's swaps whole in `market.candle_coverage` (source `indexer`, basis
+  `swap`), in the flush that stores them: per pool and resolution one row that starts at the first bucket after the
+  pool's oldest stored swap and grows to the bucket of the last (`candles/coverage.ts`). The worker's history and
+  provider rows are its own: row-level policies split the table by `source`, and it refuses overlapping ranges.
 - `src/engine/audit/` keeps the flushed ranges in a bounded queue (the oldest move to a counted re-check when it is
   full), compares a range with another operator's logs and confirms each difference by receipt before it repairs or
   deletes (`queue.ts`, `compare.ts`, `range.ts`). Repairs go through the flush.
