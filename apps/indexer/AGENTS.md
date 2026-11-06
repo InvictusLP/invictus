@@ -39,6 +39,10 @@ calls no other third party and serves no client.
   changes nothing. The log keeps the blocks a reorg can reach; a rollback deletes the changes above the fork point and
   takes them back out of the points. A change older than that window is not stored (a repair of it could count twice).
   A distribution over the stored size is `unavailable` and stays so.
+- The indexer records where it has seen a pool's swaps whole in `market.candle_coverage` (source `indexer`, basis
+  `swap`), in the flush that stores them: per pool and resolution one row that starts at the first bucket after the
+  pool's oldest stored swap and grows to the bucket of the last (`candles/coverage.ts`). The worker's history and
+  provider rows are its own: row-level policies split the table by `source`, and it refuses overlapping ranges.
 - `src/engine/audit/` keeps the flushed ranges in a bounded queue (the oldest move to a counted re-check when it is
   full), compares a range with another operator's logs and confirms each difference by receipt before it repairs or
   deletes (`queue.ts`, `compare.ts`, `range.ts`). Repairs go through the flush. A stored swap the other operator

@@ -6,10 +6,10 @@ import {
   type LivePort,
   type PricedPool,
   type PriceRules,
+  priceText,
   publishTokenPrice,
   tokenPrice,
 } from '@invictus/data';
-import { priceText } from '../candles/ingest.ts';
 
 /** For each pool, the tokens whose price can depend on it. */
 export type RouteIndex = ReadonlyMap<string, ReadonlySet<string>>;

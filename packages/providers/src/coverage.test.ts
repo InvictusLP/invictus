@@ -63,6 +63,11 @@ describe('sourcesFor', () => {
     expect(sourcesFor('honeypot', 'hyperevm')).toEqual(['geckoterminal']);
   });
 
+  it('leaves the Solana security extras unread while RugCheck is off', () => {
+    expect(sourcesFor('security-extras', 'solana')).toEqual([]);
+    expect(sourcesFor('security-extras', 'solana', [])).toEqual(['rugcheck']);
+  });
+
   it('never asks a provider on a chain it does not serve', () => {
     expect(sourcesFor('honeypot', 'robinhood')).not.toContain('honeypot-is');
     expect(sourcesFor('security-extras', 'base')).toEqual([]);

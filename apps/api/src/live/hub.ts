@@ -13,17 +13,10 @@ import type { ApiSettings } from '../settings.ts';
 import type { Attention } from './attention.ts';
 import type { Patch } from './patch.ts';
 import { livePort } from './port.ts';
-import { heightOf, readSnapshot, type Snapshot } from './snapshot.ts';
+import { after, heightOf, parseJson, readSnapshot, type Snapshot } from './snapshot.ts';
 import { createStream, type Dirty, ingest, join, resnapshot, type Stream, tick, type Watcher } from './tick.ts';
 import { poolPriceUsd, readTokenPrice, type UsdInputs, type UsdModel } from './usd.ts';
-
-const parseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-};
+import { type Profile, wireCandle, wireSwap } from './wire.ts';
 
 /** Why a topic could not start. */
 export type HubError = 'not_found' | 'unavailable';
@@ -42,11 +35,18 @@ export type Subscription = {
   readonly release: () => void;
 };
 
-type Held = { readonly stream: Stream; event: bigint; read: bigint };
+type Held = {
+  readonly stream: Stream;
+  event: bigint;
+  read: bigint;
+  /** The revision of the candle held, and the id of the newest swap held: what a message must be past to count. */
+  candle: bigint;
+  swap: string | undefined;
+};
 type Topic = {
   readonly name: string;
   channel: string;
-  poolId: string;
+  profile: Profile | undefined;
   /** The topic could not start; nobody holds it. */
   failed: boolean;
   watchers: number;
@@ -72,8 +72,8 @@ export type HubOptions = {
   readonly env: InvictusEnv;
   readonly settings: () => ApiSettings['api.live'];
   readonly now: () => number;
-  /** The pool id a topic names, or undefined when no stored pool does. */
-  readonly resolve: (topic: string) => Promise<string | undefined>;
+  /** The pool a topic names with what maps its figures onto the wire, or undefined when no stored pool does. */
+  readonly resolve: (topic: string) => Promise<Profile | undefined>;
   /** What values a pool in US dollars; undefined for a pool that cannot be valued. */
   readonly model: (poolId: string) => Promise<UsdModel | undefined>;
   /** Holds a viewed pool hot; promotion marks its groups due. */
@@ -104,9 +104,28 @@ export function createHub(options: HubOptions) {
 
   const seconds = () => Math.floor(now() / 1000);
 
-  function patchOf(held: Held, payload: ReturnType<typeof poolTopicMessage.parse>): Patch | undefined {
-    // The swaps and the candle reach the wire in the next change.
-    if (payload.writer === 'swaps' || payload.writer === 'candle' || payload.writer === 'reset') return undefined;
+  function patchOf(
+    held: Held,
+    interval: CandleInterval,
+    profile: Profile,
+    payload: ReturnType<typeof poolTopicMessage.parse>,
+  ): Patch | undefined {
+    if (payload.writer === 'reset') return undefined;
+    if (payload.writer === 'swaps') {
+      // The swaps come newest first; one the snapshot already holds is not shown twice.
+      const fresh = payload.swaps.filter((swap) => held.swap === undefined || after(swap.id, held.swap));
+      const newest = fresh[0];
+      if (!newest) return undefined;
+      held.swap = newest.id;
+      const swaps = fresh.flatMap((swap) => wireSwap(swap, profile) ?? []);
+      return swaps.length > 0 ? { asOf: seconds(), swaps } : undefined;
+    }
+    if (payload.writer === 'candle') {
+      const candleRev = BigInt(payload.rev);
+      if (payload.candle.interval !== interval || candleRev <= held.candle) return undefined;
+      held.candle = candleRev;
+      return { asOf: seconds(), candle: wireCandle(payload.candle, profile) };
+    }
     if (payload.writer === 'read') {
       const readRev = BigInt(payload.readRev);
       if (readRev < held.read) return undefined;
@@ -142,13 +161,41 @@ export function createHub(options: HubOptions) {
   }
 
   async function reload(topic: Topic, interval: CandleInterval, held: Held): Promise<boolean> {
-    const snapshot = await readSnapshot(port, env, topic.poolId, interval, seconds());
+    const snapshot = await readSnapshot(port, env, topic.profile as Profile, interval, seconds());
     if (!snapshot) return false;
     await absorb(topic, snapshot);
     held.event = snapshot.event;
     held.read = snapshot.read;
+    held.candle = snapshot.candle;
+    held.swap = snapshot.swap;
     resnapshot(held.stream, { ...snapshot.state, priceUsd: usdOf(topic) }, snapshot.asOf);
     return true;
+  }
+
+  /**
+   * A reorg dropped swaps and candles: every watcher gets the state read again. A pool the reorg left with nothing warm
+   * starts from nothing, so no swap or candle of the orphaned chain stays on a client.
+   */
+  async function reset(topic: Topic) {
+    for (const [interval, held] of topic.live) {
+      // A failed read is not an empty pool: that interval keeps its state, the others still reset.
+      const read = await reload(topic, interval, held).catch((error: unknown) => {
+        log.error({ err: error }, 'live reset failed');
+        return true;
+      });
+      if (read) continue;
+      held.event = held.read = held.candle = 0n;
+      held.swap = undefined;
+      // The warm fields went with the orphaned chain, so the price they gave goes too.
+      topic.usd.eventRev = 0n;
+      topic.usd.inputs.sqrtPrice = undefined;
+      const missingCandle = { time: seconds(), kind: 'missing', coverage: 'missing', reason: 'no-data' } as const;
+      resnapshot(
+        held.stream,
+        { ...held.stream.state, priceUsd: usdOf(topic), swaps: [], candle: missingCandle },
+        seconds(),
+      );
+    }
   }
 
   async function resyncAll() {
@@ -184,6 +231,12 @@ export function createHub(options: HubOptions) {
       if (!topic) return;
       const payload = poolTopicMessage.safeParse(parseJson(text));
       if (!payload.success) return log.warn({ channel }, 'live delta refused');
+      const { profile } = topic;
+      if (!profile) return;
+      if (payload.data.writer === 'reset') {
+        reset(topic).catch((error: unknown) => log.error({ err: error }, 'live reset failed'));
+        return;
+      }
       if (
         payload.data.writer === 'event' &&
         'sqrtPrice' in payload.data.fields &&
@@ -193,8 +246,8 @@ export function createHub(options: HubOptions) {
         topic.usd.inputs.sqrtPrice = payload.data.fields.sqrtPrice;
         pushUsd(topic);
       }
-      for (const held of topic.live.values()) {
-        const patch = patchOf(held, payload.data);
+      for (const [interval, held] of topic.live) {
+        const patch = patchOf(held, interval, profile, payload.data);
         if (patch) ingest(held.stream, dirty, patch);
       }
     });
@@ -225,7 +278,7 @@ export function createHub(options: HubOptions) {
     const topic: Topic = {
       name,
       channel: '',
-      poolId: '',
+      profile: undefined,
       failed: false,
       watchers: 0,
       beat: undefined,
@@ -242,12 +295,12 @@ export function createHub(options: HubOptions) {
       ready: Promise.resolve(),
     };
     const ready = (async () => {
-      const poolId = await resolve(name);
-      if (poolId === undefined) throw new Error('not_found');
-      topic.poolId = poolId;
-      topic.channel = topicChannel(env, `pool/${poolId}`);
+      const profile = await resolve(name);
+      if (profile === undefined) throw new Error('not_found');
+      topic.profile = profile;
+      topic.channel = topicChannel(env, `pool/${profile.poolId}`);
       byChannel.set(topic.channel, topic);
-      topic.usd.model = await model(poolId);
+      topic.usd.model = await model(profile.poolId);
       if (topic.usd.model) {
         topic.usd.channel = topicChannel(env, `token/${topic.usd.model.quoteToken}`);
         byToken.set(topic.usd.channel, (byToken.get(topic.usd.channel) ?? new Set()).add(topic));
@@ -269,13 +322,16 @@ export function createHub(options: HubOptions) {
     let held = topic.held.get(interval);
     if (!held) {
       held = (async () => {
-        const snapshot = await readSnapshot(port, env, topic.poolId, interval, seconds());
+        const profile = topic.profile as Profile;
+        const snapshot = await readSnapshot(port, env, profile, interval, seconds());
         if (!snapshot) throw new Error('unavailable');
         await absorb(topic, snapshot);
         const made: Held = {
           stream: createStream(topic.name, { ...snapshot.state, priceUsd: usdOf(topic) }, snapshot.asOf),
           event: snapshot.event,
           read: snapshot.read,
+          candle: snapshot.candle,
+          swap: snapshot.swap,
         };
         topic.live.set(interval, made);
         return made;
@@ -308,7 +364,7 @@ export function createHub(options: HubOptions) {
     const [, chain] = topic.name.split('/');
     const send = () =>
       attention
-        .heartbeatHot(chainIdOf(chainSlug.parse(chain)), topic.poolId)
+        .heartbeatHot(chainIdOf(chainSlug.parse(chain)), (topic.profile as Profile).poolId)
         .catch((error: unknown) => log.error({ err: error }, 'attention heartbeat failed'));
     void send();
     topic.beat = setInterval(() => void send(), attention.heartbeatMs());
