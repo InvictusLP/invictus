@@ -1,12 +1,16 @@
 import { type ContractOperation, type OperationId, operations } from '@invictus/contracts';
 import type { Bound, Erased } from './http/bind.ts';
+import { getMe } from './procedures/account/me.ts';
+import { deleteSession, endOtherSessions, listSessions, revokeSession } from './procedures/account/sessions.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
 import { getNetworkStatus } from './procedures/market/network.ts';
 import { getPoolFacets, listPools } from './procedures/market/pools.ts';
 import { getExchangeRates } from './procedures/market/rates.ts';
+import { searchPools } from './procedures/market/search.ts';
 import { listTokens } from './procedures/market/tokens.ts';
 import { getPoolAnalytics } from './procedures/pools/analytics.ts';
 import { listPoolCandles } from './procedures/pools/candles.ts';
+import { getPoolDepth } from './procedures/pools/depth.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
 
 /** The operations that have a handler. */
@@ -14,33 +18,33 @@ export const built = {
   getNetworkStatus,
   listAnnouncements,
   listPools,
+  searchPools,
   getPoolFacets,
   getPoolStats,
+  getPoolDepth,
   getPoolAnalytics,
   listPoolCandles,
   listTokens,
   getExchangeRates,
+  deleteSession,
+  listSessions,
+  endOtherSessions,
+  revokeSession,
+  getMe,
 } satisfies {
   [Id in OperationId]?: Bound<Id>;
 };
 
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
-  'searchPools',
   'getToken',
   'getPool',
-  'getPoolDepth',
   'estimatePoolRange',
   'quoteZap',
   'quoteSwap',
   'createSession',
-  'deleteSession',
-  'getMe',
   'syncIdentities',
   'acceptConsent',
-  'listSessions',
-  'endOtherSessions',
-  'revokeSession',
   'startStepUp',
   'finishStepUp',
   'getSettings',

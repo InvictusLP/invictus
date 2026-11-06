@@ -18,7 +18,7 @@ declare module 'fastify' {
   }
 }
 
-const SESSION_COOKIE = '__Host-invictus_session';
+export const SESSION_COOKIE = '__Host-invictus_session';
 
 type GateReply = [state: string, retryAfterMs: number, principal: string, touch: number];
 type GateCommand = (session: string, touch: string, ...args: string[]) => Promise<GateReply>;
