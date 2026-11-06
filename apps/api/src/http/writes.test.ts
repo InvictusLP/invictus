@@ -17,6 +17,7 @@ const shared = (): Shared => ({
   settings: () => defaultSettings,
   clock: systemClock,
   attention: {} as Attention,
+  env: 'local',
 });
 
 const writes = operations.filter((operation) => operation.method !== 'get');

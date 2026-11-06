@@ -13,6 +13,7 @@ import {
   type PoolRewind,
   rewindPoolDepths,
   rewindPoolStates,
+  type SwapRow,
   takeLiquidityBack,
   upsertCandles,
 } from '@invictus/db';
@@ -23,6 +24,21 @@ import { decimalsOf, type PoolDirectory } from './flush.ts';
 
 /** The resolutions the indexer stores; a deleted swap touches the bucket of each that holds it. */
 const RESOLUTIONS = ['1m', '5m', '15m', '30m', '1h', '1d'] as const satisfies readonly CandleInterval[];
+
+/** The candle of each resolution that holds one of `swaps`: what a deletion of them leaves to be folded again. */
+export function staleCandles(swaps: readonly SwapRow[]): CandleKey[] {
+  const stale = new Map<string, CandleKey>();
+  for (const swap of swaps)
+    for (const resolution of RESOLUTIONS) {
+      const bucket = bucketStart(Math.floor(swap.block_time.getTime() / 1000), resolution);
+      stale.set(`${swap.pool_id}/${resolution}/${bucket}`, {
+        pool_id: String(swap.pool_id),
+        resolution,
+        bucket: new Date(bucket * 1000),
+      });
+    }
+  return [...stale.values()];
+}
 
 export type RollbackInput = Readonly<{
   db: Kysely<DB>;
@@ -50,17 +66,7 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
     if (unknown.size > 0) throw new Error(`pools without a row: ${[...unknown].join(', ')}`);
     const pools = [...new Set(deleted.map((swap) => String(swap.pool_id)))];
 
-    const stale = new Map<string, CandleKey>();
-    for (const swap of deleted)
-      for (const resolution of RESOLUTIONS) {
-        const bucket = bucketStart(Math.floor(swap.block_time.getTime() / 1000), resolution);
-        stale.set(`${swap.pool_id}/${resolution}/${bucket}`, {
-          pool_id: String(swap.pool_id),
-          resolution,
-          bucket: new Date(bucket * 1000),
-        });
-      }
-    await deleteCandles(trx, [...stale.values()]);
+    await deleteCandles(trx, staleCandles(deleted));
     await upsertCandles(trx, await candleRows(deleted, trx, (pool) => decimalsOf(byId.get(pool))));
 
     const latest = new Map((await latestSwaps(trx, pools)).map((swap) => [String(swap.pool_id), swap]));

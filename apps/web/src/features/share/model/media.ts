@@ -1,58 +1,39 @@
 // What a user may put behind a card or under its replay: a picture, a video or a sound of their own. A file never
-// leaves the browser; it is only decoded here. Its kind is read from its first bytes, never from its name or the type
+// leaves the browser; it is only decoded here. Its kind is read from its bytes, never from its name or the type
 // the browser guessed, so a file renamed to look like a picture is refused. SVG is refused outright: it can carry
 // script and would taint the canvas the card is drawn on.
 
 export type MediaKind = 'image' | 'video' | 'audio';
 
-/** The formats taken, by their signature in the first bytes of the file. `at` is where the signature starts. */
-const SIGNATURES: readonly { kind: MediaKind; type: string; at: number; bytes: readonly (number | null)[] }[] = [
-  { kind: 'image', type: 'image/png', at: 0, bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
-  { kind: 'image', type: 'image/jpeg', at: 0, bytes: [0xff, 0xd8, 0xff] },
-  { kind: 'image', type: 'image/gif', at: 0, bytes: [0x47, 0x49, 0x46, 0x38] },
-  // RIFF....WEBP and RIFF....WAVE share their start; the four bytes between are the length.
-  {
-    kind: 'image',
-    type: 'image/webp',
-    at: 0,
-    bytes: [0x52, 0x49, 0x46, 0x46, null, null, null, null, 0x57, 0x45, 0x42, 0x50],
-  },
-  {
-    kind: 'audio',
-    type: 'audio/wav',
-    at: 0,
-    bytes: [0x52, 0x49, 0x46, 0x46, null, null, null, null, 0x57, 0x41, 0x56, 0x45],
-  },
+/**
+ * The formats taken, by the type `file-type` reads from the bytes (its answer for Ogg and M4A is its own wording). Any
+ * other type it finds, and a file it cannot tell, is refused.
+ */
+const TAKEN: Readonly<Record<string, { kind: MediaKind; type: string }>> = {
+  'image/png': { kind: 'image', type: 'image/png' },
+  'image/jpeg': { kind: 'image', type: 'image/jpeg' },
+  'image/gif': { kind: 'image', type: 'image/gif' },
+  'image/webp': { kind: 'image', type: 'image/webp' },
+  'image/avif': { kind: 'image', type: 'image/avif' },
   // Matroska: WebM video, or WebM sound when it is offered as a sound.
-  { kind: 'video', type: 'video/webm', at: 0, bytes: [0x1a, 0x45, 0xdf, 0xa3] },
-  { kind: 'audio', type: 'audio/ogg', at: 0, bytes: [0x4f, 0x67, 0x67, 0x53] },
-  { kind: 'audio', type: 'audio/flac', at: 0, bytes: [0x66, 0x4c, 0x61, 0x43] },
-  { kind: 'audio', type: 'audio/mpeg', at: 0, bytes: [0x49, 0x44, 0x33] },
-  { kind: 'audio', type: 'audio/mpeg', at: 0, bytes: [0xff, 0xfb] },
-  { kind: 'audio', type: 'audio/mpeg', at: 0, bytes: [0xff, 0xf3] },
-  { kind: 'audio', type: 'audio/mpeg', at: 0, bytes: [0xff, 0xf2] },
-];
-
-/** ISO media (MP4, MOV, M4A, AVIF) says what it is in its `ftyp` box, after four bytes of length. */
-const FTYP = [0x66, 0x74, 0x79, 0x70];
-const BRANDS: Record<string, { kind: MediaKind; type: string }> = {
-  avif: { kind: 'image', type: 'image/avif' },
-  avis: { kind: 'image', type: 'image/avif' },
-  'M4A ': { kind: 'audio', type: 'audio/mp4' },
-  'qt  ': { kind: 'video', type: 'video/quicktime' },
+  'video/webm': { kind: 'video', type: 'video/webm' },
+  'video/mp4': { kind: 'video', type: 'video/mp4' },
+  'video/quicktime': { kind: 'video', type: 'video/quicktime' },
+  'audio/wav': { kind: 'audio', type: 'audio/wav' },
+  'application/ogg': { kind: 'audio', type: 'audio/ogg' },
+  'audio/flac': { kind: 'audio', type: 'audio/flac' },
+  'audio/mpeg': { kind: 'audio', type: 'audio/mpeg' },
+  'audio/x-m4a': { kind: 'audio', type: 'audio/mp4' },
 };
 
-const matches = (head: Uint8Array, at: number, bytes: readonly (number | null)[]) =>
-  bytes.every((byte, index) => byte === null || head[at + index] === byte);
-
-/** The kind and type of a file from its first bytes, or null when it is none of the formats taken. */
-const sniff = (head: Uint8Array): { kind: MediaKind; type: string } | null => {
-  if (matches(head, 4, FTYP)) {
-    const brand = String.fromCharCode(...head.slice(8, 12));
-    return BRANDS[brand] ?? { kind: 'video', type: 'video/mp4' };
-  }
-  const known = SIGNATURES.find((item) => matches(head, item.at, item.bytes));
-  return known ? { kind: known.kind, type: known.type } : null;
+/**
+ * The kind and type of a file from its bytes, or null when it is none of the formats taken. The reader is loaded when
+ * the first file is chosen, so it is not part of the page's first load.
+ */
+const sniff = async (file: Blob): Promise<{ kind: MediaKind; type: string } | null> => {
+  const { fileTypeFromBlob } = await import('file-type');
+  const found = await fileTypeFromBlob(file);
+  return found ? (TAKEN[found.mime] ?? null) : null;
 };
 
 /** The largest file of each kind, and the largest picture or video frame, in bytes and pixels. */
@@ -75,8 +56,7 @@ export class MediaError extends Error {}
  * sound, or the sound of a WebM file. The type it returns is the one its bytes say, for the object it is read into.
  */
 export const checkFile = async (file: File, want: 'background' | 'sound') => {
-  const head = new Uint8Array(await file.slice(0, 32).arrayBuffer());
-  const found = sniff(head);
+  const found = await sniff(file);
   if (!found) throw new MediaError('Not a picture, video or sound this card can use');
   // A WebM or an MP4 can hold sound only; offered as a sound, it is read as one.
   const kind = want === 'sound' && found.kind === 'video' ? 'audio' : found.kind;
@@ -92,16 +72,9 @@ export const fitsCard = (width: number, height: number) =>
 
 /** A promise that fails after `milliseconds`: a file that hangs its decoder is given up on. */
 export const within = <T>(work: Promise<T>, milliseconds: number, reason: string) =>
-  new Promise<T>((done, failed) => {
-    const timer = setTimeout(() => failed(new MediaError(reason)), milliseconds);
-    work.then(
-      (value) => {
-        clearTimeout(timer);
-        done(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        failed(error);
-      },
-    );
-  });
+  Promise.race([
+    work,
+    new Promise<never>((_, failed) =>
+      AbortSignal.timeout(milliseconds).addEventListener('abort', () => failed(new MediaError(reason)), { once: true }),
+    ),
+  ]);
