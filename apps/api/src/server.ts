@@ -1,11 +1,14 @@
 import { invictusEnv } from '@invictus/contracts/internal';
 import { systemClock } from '@invictus/observability';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
+import { privateDb } from './auth/db.ts';
+import { registerTouch } from './auth/touch.ts';
 import { createResponseCache } from './cache/store.ts';
 import { registerAccessLog } from './http/access-log.ts';
 import { bind } from './http/bind.ts';
 import { registerBrowser } from './http/browser.ts';
 import { registerContext, requestId } from './http/context.ts';
+import { registerCspReports } from './http/csp-report.ts';
 import { registerCsrf } from './http/csrf.ts';
 import { registerGate } from './http/gate.ts';
 import { type Lifecycle, registerHealth } from './http/health.ts';
@@ -64,6 +67,7 @@ export async function buildServer({
   await registerShed(app, services.pool, () => settings()['api.shed']);
   if (kind === 'public') registerCsrf(app, webOrigin);
   registerHealth(app, lifecycle, services.ping);
+  if (kind === 'public') registerCspReports(app, { log, settings: () => settings()['api.csp'], now: systemClock.now });
   const routes = routesFor(kind);
   const operations = new Map(routes.map(({ operation }) => [operation.operationId, operation]));
   registerGate(app, {
@@ -75,10 +79,17 @@ export async function buildServer({
     operations,
   });
   registerRequire(app, operations);
+  registerTouch(app, { redis: services.redis, env, db: privateDb(services.pool), now: systemClock.now });
   const cache = createResponseCache(() => settings()['api.cache']);
+  const attention = createAttention({
+    port: livePort(services.redis),
+    env: invictusEnv.parse(env),
+    now: systemClock.now,
+    settings: () => settings()['api.attention'],
+  });
   for (const { operation, bound } of routes)
     if (!(STREAMED as readonly string[]).includes(operation.operationId))
-      bind(app, operation, bound, { services, log, settings, clock: systemClock }, cache);
+      bind(app, operation, bound, { services, log, settings, clock: systemClock, attention, env }, cache);
   const live = operations.get('streamLiveEvents');
   if (kind === 'public' && live)
     await registerLive(app, {
@@ -93,12 +104,7 @@ export async function buildServer({
         now: systemClock.now,
         resolve: (topic) => poolOfTopic(services.pool, topic, settings()['api.market'].candlePlaces),
         model: (poolId) => readUsdModel(services.pool, poolId),
-        attention: createAttention({
-          port: livePort(services.redis),
-          env: invictusEnv.parse(env),
-          now: systemClock.now,
-          settings: () => settings()['api.attention'],
-        }),
+        attention,
         log,
       }),
     });

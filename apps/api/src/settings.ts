@@ -1,3 +1,4 @@
+import { CONSENT_KINDS } from '@invictus/contracts';
 import { z } from 'zod';
 
 /** The `system.settings` value `api.runtime`; every field has a default below. */
@@ -45,6 +46,26 @@ const gateSettingsSchema = z
     { message: 'Request costs must not exceed either burst' },
   );
 
+/** The `system.settings` value `api.account`: who may sign in, and the consent texts the app is gated on. */
+const accountSettingsSchema = z
+  .object({
+    /** False: only an invited or allowed account signs in. Opening access is flipped here at launch. */
+    open: z.boolean(),
+    /** The consent texts every account must have accepted, by version; a new version asks again. */
+    consents: z
+      .array(
+        z
+          .object({
+            kind: z.enum(CONSENT_KINDS),
+            version: z.string().min(1).max(32),
+            url: z.string().regex(/^\/(?!\/)/),
+          })
+          .strict(),
+      )
+      .max(5),
+  })
+  .strict();
+
 /** The `system.settings` value `api.cache`: the in-process response cache. */
 const cacheSettingsSchema = z
   .object({
@@ -66,6 +87,16 @@ const corsSettingsSchema = z
   .object({
     /** How long a browser may keep the answer to a preflight. */
     maxAgeSeconds: z.int().min(0).max(86_400),
+  })
+  .strict();
+
+/** The `system.settings` value `api.csp`: the endpoint that receives the browser's CSP violation reports. */
+const cspSettingsSchema = z
+  .object({
+    /** Reports kept in one minute by this process; the rest are dropped unread, so a flood costs nothing. */
+    maxPerMinute: z.int().min(1).max(10_000),
+    /** The largest report body read, in bytes. */
+    maxBytes: z.int().min(256).max(65_536),
   })
   .strict();
 
@@ -92,6 +123,12 @@ const marketSettingsSchema = z
     secondsMaxSwaps: z.int().min(1000).max(1_000_000),
     /** How many days of swaps are kept, so how far back second candles reach; at most the swaps' retention. */
     swapDays: z.int().min(1).max(30),
+    /** How many ticks one bin of a pool's depth spans; 100 ticks are about one percent of price. */
+    depthBinTicks: z.int().min(1).max(10_000).default(100),
+    /** Bins either side of the one the price is in; the answer holds twice this plus one. */
+    depthBinsEachSide: z.int().min(0).max(99).default(70),
+    /** Decimal places a depth price and USD value are written with, toward zero. */
+    depthPlaces: z.int().min(0).max(30).default(18),
   })
   .strict();
 
@@ -154,9 +191,11 @@ export const settingsSchemas = {
   'api.runtime': runtimeSettingsSchema,
   'api.shed': shedSettingsSchema,
   'api.gate': gateSettingsSchema,
+  'api.account': accountSettingsSchema,
   'api.cache': cacheSettingsSchema,
   'api.log': logSettingsSchema,
   'api.cors': corsSettingsSchema,
+  'api.csp': cspSettingsSchema,
   'api.network': networkSettingsSchema,
   'api.market': marketSettingsSchema,
   'api.live': liveSettingsSchema,
@@ -171,6 +210,7 @@ export const defaultSettings = {
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
   'api.cors': { maxAgeSeconds: 600 },
+  'api.csp': { maxPerMinute: 120, maxBytes: 8192 },
   'api.network': { staleAfterSeconds: 120 },
   'api.market': {
     staleAfterSeconds: 900,
@@ -179,6 +219,9 @@ export const defaultSettings = {
     candlePlaces: 18,
     secondsMaxSwaps: 50_000,
     swapDays: 30,
+    depthBinTicks: 100,
+    depthBinsEachSide: 70,
+    depthPlaces: 18,
   },
   'api.attention': {
     heartbeatMs: 20_000,
@@ -201,6 +244,7 @@ export const defaultSettings = {
     maxFrameBytes: 4096,
     slow: { hardBytes: 4_194_304, softBytes: 1_048_576, softMs: 5000 },
   },
+  'api.account': { open: false, consents: [] },
   'api.cache': { maxBytes: 64_000_000, compressMinBytes: 1024 },
   'api.gate': {
     public: { perMinute: 120, burst: 30 },

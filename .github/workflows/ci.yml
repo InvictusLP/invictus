@@ -53,6 +53,9 @@ jobs:
       - name: No file named after its folder
         if: steps.changes.outputs.code == 'true'
         run: pnpm run check:names
+      - name: Server code reaches the network only through the guarded fetch
+        if: steps.changes.outputs.code == 'true'
+        run: pnpm run check:fetch
       - name: Import graph
         if: steps.changes.outputs.code == 'true'
         run: pnpm run boundaries
