@@ -22,11 +22,15 @@ export function* csvRecords(text: string): Generator<string[]> {
     const char = text[i] as string;
     if (quoted) {
       if (char !== '"') field += char;
-      else if (text[i + 1] === '"') (field += '"'), i++;
-      else quoted = false;
+      else if (text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else quoted = false;
     } else if (char === '"') quoted = true;
-    else if (char === ',') record.push(field), (field = '');
-    else if (char === '\n' || char === '\r') {
+    else if (char === ',') {
+      record.push(field);
+      field = '';
+    } else if (char === '\n' || char === '\r') {
       if (char === '\r' && text[i + 1] === '\n') i++;
       record.push(field);
       field = '';
@@ -34,6 +38,8 @@ export function* csvRecords(text: string): Generator<string[]> {
       record = [];
     } else field += char;
   }
+  // A text that ends inside a quoted field was cut off.
+  if (quoted) throw new SyntaxError('a quoted field is not closed');
   if (field !== '' || record.length > 0) yield [...record, field];
 }
 
@@ -50,10 +56,23 @@ const asAddress = (text: string): Pick<SanctionedAddress, 'vm' | 'address'> | un
   return bytes?.length === 32 ? { vm: 'svm', address: Buffer.from(bytes) } : undefined;
 };
 
-/** The EVM and Solana addresses in the remarks of the list's records, once each; an entry is `SDN <number>`. */
+/** The Ctrl-Z the file ends with. */
+const END_OF_FILE = String.fromCharCode(26);
+
+/** The fields of a record of the list: number, name, type, program, title, call sign, vessel type, tonnage, GRT, flag, owner, remarks. */
+const FIELDS = 12;
+
+/**
+ * The EVM and Solana addresses in the remarks of the list's records, once each; an entry is `SDN <number>`. A text that
+ * is not the whole list throws: a record with other than twelve fields, a quoted field left open, or no
+ * end-of-file mark (Ctrl-Z, which the file ends with) means the answer was cut off or is not the list.
+ */
 export function sanctionedAddresses(csv: string): SanctionedAddress[] {
   const found = new Map<string, SanctionedAddress>();
-  for (const record of csvRecords(csv)) {
+  const body = csv.trimEnd();
+  if (!body.endsWith(END_OF_FILE)) throw new SyntaxError('the end-of-file mark is missing');
+  for (const record of csvRecords(body.slice(0, -1))) {
+    if (record.length !== FIELDS) throw new SyntaxError(`a record has ${record.length} fields, not ${FIELDS}`);
     const remarks = record[11] ?? '';
     if (!remarks.includes('Digital Currency Address')) continue;
     for (const match of remarks.matchAll(ADDRESS)) {
@@ -77,6 +96,11 @@ export const ofacAddresses = async (
     throw error;
   }
   if (result.status !== 200) return { unavailable: `status ${result.status}` };
-  const addresses = sanctionedAddresses(new TextDecoder().decode(result.body));
+  let addresses: SanctionedAddress[];
+  try {
+    addresses = sanctionedAddresses(new TextDecoder().decode(result.body));
+  } catch {
+    return { unavailable: 'the list is malformed or incomplete' };
+  }
   return addresses.length === 0 ? { unavailable: 'the list holds no address' } : { addresses };
 };
