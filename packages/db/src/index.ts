@@ -43,6 +43,7 @@ export {
   takeLiquidityBack,
 } from './queries/market/rollback.ts';
 export { insertSwaps, type SwapRow } from './queries/market/swaps.ts';
+export { readEnabledChains } from './queries/network/chains.ts';
 export {
   CasError,
   type CheckpointKey,

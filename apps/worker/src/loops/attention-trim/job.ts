@@ -27,8 +27,8 @@ export type AttentionTrimOptions = Readonly<{
   live: LivePort;
   env: InvictusEnv;
   queues: Queues;
-  /** The chains this process trims, by CAIP-2 id. */
-  chains: readonly string[];
+  /** The chains to trim, by CAIP-2 id, read when the schedule is made: every enabled chain, Solana included. */
+  chains: () => Promise<readonly string[]>;
   settings: () => AttentionTrimSettings;
   now: () => number;
   onReport: (chain: string, report: AttentionTrimReport) => void;
@@ -68,7 +68,7 @@ export function createAttentionTrim(options: AttentionTrimOptions) {
   return {
     handler,
     schedule: async () => {
-      for (const chain of options.chains)
+      for (const chain of await options.chains())
         await queues.schedule('attention-trim', { chain, tick: 0 }, options.settings().tick_ms);
     },
   };

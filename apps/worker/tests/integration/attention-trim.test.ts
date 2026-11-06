@@ -1,6 +1,7 @@
 import { JOBS } from '@invictus/contracts/internal';
 import type { LivePort } from '@invictus/data';
 import { heartbeat } from '@invictus/data';
+import { readEnabledChains } from '@invictus/db';
 import { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -60,7 +61,7 @@ describe('attention trim', () => {
       live,
       env: 'local',
       queues,
-      chains: [CHAIN],
+      chains: async () => [CHAIN],
       settings: () => ({ tick_ms: 60_000, batch: 1 }),
       now: () => NOW,
       onReport,
@@ -82,6 +83,23 @@ describe('attention trim', () => {
     expect(onReport).toHaveBeenLastCalledWith(CHAIN, { attended: 3, enqueued: 2 });
   });
 
+  it('schedules a trim for each enabled chain of the database, whether or not it has an RPC endpoint', async () => {
+    await sql`UPDATE network.chains SET enabled = true WHERE chain_no = 1`.execute(stack.owner);
+    const schedule = vi.fn();
+    const job = createAttentionTrim({
+      db: stack.as('worker'),
+      live,
+      env: 'local',
+      queues: { schedule } as unknown as Queues,
+      chains: () => readEnabledChains(stack.as('worker')),
+      settings: () => ({ tick_ms: 60_000, batch: 1 }),
+      now: () => NOW,
+      onReport: vi.fn(),
+    });
+    await job.schedule();
+    expect(schedule.mock.calls).toEqual([['attention-trim', { chain: CHAIN, tick: 0 }, 60_000]]);
+  });
+
   it('stops at its next checkpoint when the job is aborted', async () => {
     const aborted = new AbortController();
     aborted.abort(new Error('timed out'));
@@ -90,7 +108,7 @@ describe('attention trim', () => {
       live,
       env: 'local',
       queues: { enqueue: vi.fn() } as unknown as Queues,
-      chains: [CHAIN],
+      chains: async () => [CHAIN],
       settings: () => ({ tick_ms: 60_000, batch: 1 }),
       now: () => NOW,
       onReport: vi.fn(),

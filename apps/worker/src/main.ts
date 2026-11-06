@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createTransport, defaultTransportSettings, endpointsFromEnv, evmChains } from '@invictus/chains';
 import { EnvError } from '@invictus/config';
-import type { DB } from '@invictus/db';
+import { type DB, readEnabledChains } from '@invictus/db';
 import { createLogger, systemClock } from '@invictus/observability';
 import { guardedFetch, SECURITY_PROVIDERS } from '@invictus/providers';
 import { Redis } from 'ioredis';
@@ -217,7 +217,7 @@ async function main(): Promise<void> {
       live,
       env: env.INVICTUS_ENV,
       queues,
-      chains: evmChains.map((spec) => spec.id),
+      chains: () => readEnabledChains(db),
       settings: () => settings.current()['worker.attention_trim'],
       now: systemClock.now,
       onReport: (chain, report) => {
