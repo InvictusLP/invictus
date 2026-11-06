@@ -23,6 +23,10 @@ Changing one of these is the maintainers' decision, never a side effect of a cha
   does not control is fetched through the guarded fetch (scheme, resolved address, redirects, size, type, timeout).
 - **User data is kept.** Only the user's own erasure request removes personal data.
 - **The console is private.** It is reachable only on the private network; maintainers are not user accounts.
+- **Libraries before own code.** Where a maintained package does the job (HTTP plugins such as cookies, CORS,
+  security headers and rate limits; parsing, validation, retries, dates, crypto), use it rather than writing the
+  mechanism. Own code is for the product's domain and for what no fitting package does; a pull request that writes a
+  mechanism a package offers says why none fits.
 - **Dependencies.** A new one is added only with the code that uses it, at least seven days after its release, with a
   licence on the allowlist (`pnpm run check:licenses`). Verify that a suggested package name exists and is the
   intended one before installing it.
@@ -115,6 +119,7 @@ pnpm run check:openapi           # packages/contracts/openapi.json matches the r
 pnpm run check:lint-rules        # the security lint plugins still catch their fixture
 pnpm run check:neutral           # no ADR, spec or other-repository citations in tracked files
 pnpm run check:names             # no file named after its folder
+pnpm run check:fetch             # server code reaches the network only through the guarded fetch
 ```
 
 Iterate on the narrowest check (`pnpm --filter <package> test`), then run the full set below before a pull request.
