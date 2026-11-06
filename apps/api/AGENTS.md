@@ -20,6 +20,10 @@ pnpm --filter @invictus/api test
 
 - One handler per `operationId`, bound through a typed, exhaustive map of the registry; auth, callers and idempotency
   come from the registry entry, never from the handler.
+- `GET /docs` (Swagger UI, `@fastify/swagger-ui`) and `GET /openapi.json` serve the checked-in
+  `packages/contracts/openapi.json` on the public listener, assets from this process, in a scope of their own whose CSP
+  (`http/docs.ts`) names no outside origin; `API_PUBLIC_ORIGIN`, when set, is the document's only `servers` entry. They
+  read no database or Redis (the rate limit apart).
 - `POST /csp-report` (public listener, outside `/v1`) takes the browser's violation reports in either format, bounded
   by `api.csp`: it counts them by directive and logs a `security.csp_violation` event with the blocked origin and page
   path only. Security events are logged only through `logSecurityEvent`, whose fields cannot hold a secret.

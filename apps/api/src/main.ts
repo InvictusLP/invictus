@@ -42,6 +42,7 @@ try {
         lifecycle,
         settings: settings.current,
         webOrigin: env.WEB_ORIGIN,
+        ...(env.API_PUBLIC_ORIGIN ? { publicOrigin: env.API_PUBLIC_ORIGIN } : {}),
         serviceToken: env.SERVICE_TOKEN,
         env: env.INVICTUS_ENV,
         ...(env.API_TRUST_PROXY ? { trustProxy: env.API_TRUST_PROXY } : {}),
