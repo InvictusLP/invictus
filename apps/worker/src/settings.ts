@@ -32,6 +32,14 @@ export const settingSchemas = {
     }),
   }),
   'worker.anti_entropy': z.strictObject({ warm_ms: ms, cooling_ms: ms, batch: z.int().min(1).max(1_000) }),
+  /** The warm keys are checked each `tick_ms`; a lost cache is refilled in pages of `batch` pools, `concurrency` at once. */
+  'worker.warm_up': z.strictObject({
+    tick_ms: ms,
+    batch: z.int().min(1).max(5_000),
+    concurrency: z.int().min(1).max(64),
+    /** The most pools one refill writes; the rest come with their next event. */
+    max_pools: z.int().min(1).max(1_000_000),
+  }),
   /** The fiat rates read each `tick_ms`: the currencies users may show figures in, as ISO 4217 codes. */
   'worker.fx': z.strictObject({
     tick_ms: ms,
@@ -86,6 +94,7 @@ export const settingDefaults = {
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
   'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
   'worker.idempotency_purge': { tick_s: 86_400, batch: 10_000 },
+  'worker.warm_up': { tick_ms: 10_000, batch: 500, concurrency: 8, max_pools: 50_000 },
   'worker.provider_refresh': {
     tick_ms: 60_000,
     batch: 20,

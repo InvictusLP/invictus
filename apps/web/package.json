@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/build-worker.mjs && next dev -p 3000",
-    "build": "node scripts/clean-export.mjs && node scripts/build-worker.mjs && next build && node scripts/write-shells.mjs",
+    "build": "node scripts/clean-export.mjs && node scripts/build-worker.mjs && next build && node scripts/write-shells.mjs && node scripts/check-no-mock.mjs",
     "check-types": "node scripts/build-worker.mjs && next typegen && tsc --noEmit",
     "preview": "node scripts/preview.mjs",
     "mock:server": "node --import ./mocks/alias.ts mocks/server.ts",
@@ -28,6 +28,7 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "cmdk": "1.1.1",
+    "file-type": "22.3.0",
     "lucide-react": "1.64.0",
     "next": "16.4.3",
     "nuqs": "2.10.2",
@@ -37,6 +38,7 @@
     "react-resizable-panels": "4.15.1",
     "sonner": "2.0.8",
     "tailwind-merge": "3.7.0",
+    "use-debounce": "10.1.1",
     "viem": "2.57.13",
     "zod": "4.6.7"
   },

@@ -125,6 +125,16 @@ export const idempotencyPurge = /* @__PURE__ */ defineJob({
   timeoutMs: 120_000,
   deadLetter: dead('idempotency-purge'),
 });
+export const warmUp = /* @__PURE__ */ defineJob({
+  queue: 'warm-up',
+  payload: z.strictObject({ tick }),
+  jobId: ({ tick }) => String(tick),
+  attempts: 1,
+  backoff: noBackoff,
+  concurrency: 1,
+  timeoutMs: 120_000,
+  deadLetter: dead('warm-up'),
+});
 export const outboxDispatch = /* @__PURE__ */ defineJob({
   queue: 'outbox-dispatch',
   payload: z.strictObject({}),
@@ -145,6 +155,7 @@ export const JOBS = {
   'wallet-backfill': walletBackfill,
   'operation-status': operationStatus,
   'anti-entropy': antiEntropy,
+  'warm-up': warmUp,
   fx,
   sanctions,
   'idempotency-purge': idempotencyPurge,

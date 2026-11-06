@@ -63,6 +63,7 @@ import {
   type Wallet,
   worthOf,
 } from '../model/wallet-rules';
+import { ApprovalsButton } from './approvals';
 import { CardHead, Subject } from './card';
 import { Qr } from './qr';
 import { type Column, SimpleTable } from './simple-table';
@@ -820,7 +821,10 @@ function Wallets({ data }: { data: WalletList }) {
   const holdings = (
     <>
       <CardHead title="Holdings" count={wallet.holdings.length}>
-        <Usd value={wallet.valueUsd} asOf={data.asOf} />
+        <span className="flex items-center gap-3">
+          <ApprovalsButton walletId={wallet.id} name={wallet.name} />
+          <Usd value={wallet.valueUsd} asOf={data.asOf} />
+        </span>
       </CardHead>
       <div className="shrink-0 px-5 pb-3">
         <Composition wallet={wallet} />
