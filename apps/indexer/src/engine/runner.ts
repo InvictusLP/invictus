@@ -15,6 +15,7 @@ import type { FollowSettings } from './follow/settings.ts';
 import { indexBatch } from './indexing/batch.ts';
 import { type BatchOutput, createBatchContext } from './indexing/context.ts';
 import { topicsOf } from './indexing/topics.ts';
+import { reconcileLive } from './publish/reconcile.ts';
 import { publishSwapsAndCandles } from './publish/swaps.ts';
 import { publishWarm } from './publish/warm.ts';
 import type { Registry } from './registry.ts';
@@ -206,6 +207,18 @@ export function createRunner(deps: RunnerDeps): Runner {
       const deployments = await loadDeployments(db, chainNo);
       /** The state of every pool of the directory, kept between batches: the handlers change these drafts in place. */
       const memory = await loadDrafts(db, directory);
+      // A publish or a rollback cleanup that failed after the commit is not repeated by following: do it again here.
+      await reconcileLive({
+        db,
+        port: live,
+        env,
+        chainNo,
+        directory,
+        tip: cp.block,
+        window: forkBound,
+        bounds: deps.settings.swapStream(),
+        concurrency: deps.settings.publishConcurrency(),
+      });
       feed({ type: 'loaded' });
 
       const refreshDirectory = async () => {

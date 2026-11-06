@@ -43,6 +43,7 @@ export {
   takeLiquidityBack,
 } from './queries/market/rollback.ts';
 export { insertSwaps, type SwapRow } from './queries/market/swaps.ts';
+export { readWarmPools, type WarmPool } from './queries/market/warm-pools.ts';
 export {
   CasError,
   type CheckpointKey,

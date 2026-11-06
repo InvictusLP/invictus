@@ -17,7 +17,8 @@
     "check:openapi": "pnpm --filter @invictus/contracts check:openapi",
     "check:lint-rules": "node tooling/scripts/check-lint-rules.mjs",
     "check:neutral": "node tooling/scripts/check-neutral.mjs",
-    "check:names": "node tooling/scripts/check-names.mjs"
+    "check:names": "node tooling/scripts/check-names.mjs",
+    "check:fetch": "node tooling/scripts/check-fetch.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.4",

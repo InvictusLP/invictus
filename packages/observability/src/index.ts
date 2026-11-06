@@ -25,5 +25,6 @@ export {
 } from './propagation.ts';
 export { pseudonym } from './pseudonym.ts';
 export { redact, redactText } from './redact.ts';
+export { logSecurityEvent, SECURITY_EVENTS, type SecurityEvent, type SecurityFields, userOf } from './security.ts';
 export { createLogDestination, type LogTransportOptions, logTransportTargets } from './transport.ts';
 export { startUnit, type Unit } from './unit.ts';

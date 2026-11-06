@@ -61,6 +61,16 @@ const logSettingsSchema = z
   })
   .strict();
 
+/** The `system.settings` value `api.csp`: the endpoint that receives the browser's CSP violation reports. */
+const cspSettingsSchema = z
+  .object({
+    /** Reports kept in one minute by this process; the rest are dropped unread, so a flood costs nothing. */
+    maxPerMinute: z.int().min(1).max(10_000),
+    /** The largest report body read, in bytes. */
+    maxBytes: z.int().min(256).max(65_536),
+  })
+  .strict();
+
 /** The `system.settings` value `api.network`: when a network figure is called stale. */
 const networkSettingsSchema = z
   .object({
@@ -84,6 +94,12 @@ const marketSettingsSchema = z
     secondsMaxSwaps: z.int().min(1000).max(1_000_000),
     /** How many days of swaps are kept, so how far back second candles reach; at most the swaps' retention. */
     swapDays: z.int().min(1).max(30),
+    /** How many ticks one bin of a pool's depth spans; 100 ticks are about one percent of price. */
+    depthBinTicks: z.int().min(1).max(10_000).default(100),
+    /** Bins either side of the one the price is in; the answer holds twice this plus one. */
+    depthBinsEachSide: z.int().min(0).max(99).default(70),
+    /** Decimal places a depth price and USD value are written with, toward zero. */
+    depthPlaces: z.int().min(0).max(30).default(18),
   })
   .strict();
 
@@ -148,6 +164,7 @@ export const settingsSchemas = {
   'api.gate': gateSettingsSchema,
   'api.cache': cacheSettingsSchema,
   'api.log': logSettingsSchema,
+  'api.csp': cspSettingsSchema,
   'api.network': networkSettingsSchema,
   'api.market': marketSettingsSchema,
   'api.live': liveSettingsSchema,
@@ -161,6 +178,7 @@ export const defaultSettings = {
   'api.runtime': { drainTimeoutMs: 25_000 },
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
+  'api.csp': { maxPerMinute: 120, maxBytes: 8192 },
   'api.network': { staleAfterSeconds: 120 },
   'api.market': {
     staleAfterSeconds: 900,
@@ -169,6 +187,9 @@ export const defaultSettings = {
     candlePlaces: 18,
     secondsMaxSwaps: 50_000,
     swapDays: 30,
+    depthBinTicks: 100,
+    depthBinsEachSide: 70,
+    depthPlaces: 18,
   },
   'api.attention': {
     heartbeatMs: 20_000,
