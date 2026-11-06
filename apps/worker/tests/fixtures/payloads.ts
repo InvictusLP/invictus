@@ -20,6 +20,7 @@ export const samples: { [K in WorkerRole]: Payload<K> } = {
   'operation-status': { operation: 'op_0123456789' },
   'anti-entropy': { level: 'warm', tick: 1 },
   'attention-trim': { chain: 'eip155:8453', tick: 1 },
+  'warm-up': { tick: 1 },
   fx: { hour: 100 },
   sanctions: { day: 20 },
   'idempotency-purge': { day: 20 },

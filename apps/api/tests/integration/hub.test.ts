@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { poolKey } from '@invictus/contracts/internal';
-import { type LivePort, padRevision, publishPoolDelta, publishTokenPrice } from '@invictus/data';
+import {
+  type LivePort,
+  padRevision,
+  publishCandle,
+  publishPoolDelta,
+  publishSwaps,
+  publishTokenPrice,
+  rollbackSwaps,
+} from '@invictus/data';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { Attention } from '../../src/live/attention.ts';
@@ -16,6 +24,7 @@ let redis: Redis;
 const hubs: Hub[] = [];
 const rev = (height: number, position = 0) => ((BigInt(height) << 32n) | BigInt(position)).toString();
 
+const profileOf = (poolId: string) => ({ poolId, baseIsToken0: true, decimals0: 18, decimals1: 6, places: 18 });
 const hubOf = (
   pools: Record<string, string> = {},
   model: UsdModel | undefined = undefined,
@@ -30,7 +39,7 @@ const hubOf = (
     env: 'local',
     settings: () => ({ ...live, tickMs }),
     now: Date.now,
-    resolve: async (topic) => pools[topic],
+    resolve: async (topic) => (pools[topic] === undefined ? undefined : profileOf(pools[topic])),
     model: async () => model,
     attention,
     log: silentLog,
@@ -65,6 +74,15 @@ const port: LivePort = {
   run: async (script, keys, args) => redis.eval(script, keys.length, ...keys, ...args),
   command: async (words) => redis.call(words[0] as string, ...words.slice(1)),
 };
+const swap = (block: number, index: number, base: string, quote: string) => ({
+  id: `${block}-${index}`,
+  time: 1_800_000_000 + block,
+  amount0: base,
+  amount1: quote,
+  txHash: `0x${block.toString(16).padStart(64, '0')}`,
+  sender: null,
+});
+const bounds = { length: 100, ttlSeconds: 60 };
 const SQRT_ONE = (2n ** 96n).toString();
 const price = (value: string) => ({ status: 'exact' as const, value, observedAt: 1 });
 const numsub = async (channel: string) => Number(((await redis.pubsub('NUMSUB', channel)) as [string, number])[1]);
@@ -110,6 +128,102 @@ describe('live hub on one Redis', () => {
       const seen = deltas.map((frame) => frame.liquidityRevision as number);
       expect(seen).toEqual([...seen].sort((x, y) => x - y));
     }
+  });
+
+  it('shows a swap once, from the snapshot and the stream, and a candle in the wire shape', async () => {
+    const pool = randomUUID();
+    const topic = `pool/base/uniswap/v3/base/${pool}`;
+    await publish(pool, 50);
+    await publishSwaps(port, 'local', pool, [swap(1, 0, '-2000000000000000000', '6000000')], bounds);
+    const hub = hubOf({ [topic]: pool });
+    const { w, frames } = watcher();
+    await hub.subscribe(topic, '1m', w);
+    expect(frames[0]).toMatchObject({ type: 'snapshot' });
+    // The first swap is held by the snapshot; a redelivery of it and a new one go out as one.
+    await publishSwaps(
+      port,
+      'local',
+      pool,
+      [swap(1, 0, '-2000000000000000000', '6000000'), swap(2, 3, '1000000000000000000', '-2900000')],
+      bounds,
+    );
+    await publishCandle(port, 'local', pool, 9n, {
+      interval: '1m',
+      time: 1_800_000_000,
+      quote: { open: '3', high: '4', low: '2', close: '3.5' },
+      volume_token0: '10',
+      volume_token1: '30',
+      token0_usd: null,
+      token1_usd: null,
+      usd_coverage: 'none',
+      basis: 'swap',
+      trades: 2,
+    });
+    await publishCandle(port, 'local', pool, 8n, {
+      interval: '5m',
+      time: 1_800_000_000,
+      quote: { open: '1', high: '1', low: '1', close: '1' },
+      volume_token0: '1',
+      volume_token1: '1',
+      token0_usd: null,
+      token1_usd: null,
+      usd_coverage: 'none',
+      basis: 'swap',
+      trades: 1,
+    });
+    await until(() => frames.some((frame) => frame.candle) && frames.some((frame) => frame.swaps));
+    const swaps = frames.flatMap((frame) => (frame.swaps as { id: string }[] | undefined) ?? []);
+    expect(swaps.map((item) => item.id)).toEqual(['2-3']);
+    expect(swaps[0]).toMatchObject({
+      side: 'sell',
+      price: '2.900000000000000000',
+      base: '1000000000000000000',
+      quote: '2900000',
+    });
+    const candles = frames.flatMap((frame) => (frame.candle ? [frame.candle] : []));
+    expect(candles).toEqual([
+      expect.objectContaining({ kind: 'traded', open: '3.000000000000000000', close: '3.500000000000000000' }),
+    ]);
+  });
+
+  it('gives watchers a snapshot of only the canonical swaps after a reorg trimmed the stream', async () => {
+    const pool = randomUUID();
+    const topic = `pool/base/uniswap/v3/base/${pool}`;
+    await publish(pool, 60);
+    await publishSwaps(
+      port,
+      'local',
+      pool,
+      [swap(1, 0, '-1000000000000000000', '3000000'), swap(2, 0, '1000000000000000000', '-2900000')],
+      bounds,
+    );
+    const hub = hubOf({ [topic]: pool });
+    const { w, frames } = watcher();
+    await hub.subscribe(topic, '1m', w);
+    expect(frames[0]).toMatchObject({ state: { swaps: [{ id: '2-0' }, { id: '1-0' }] } });
+    await rollbackSwaps(port, 'local', pool, 1, bounds);
+    await until(() => frames.some((frame, i) => i > 0 && frame.type === 'snapshot'));
+    const after = frames.filter((frame) => frame.type === 'snapshot').at(-1);
+    expect(after).toMatchObject({ state: { swaps: [{ id: '1-0' }] } });
+    expect(after).toMatchObject({ state: { swaps: { length: 1 } } });
+    // The replacement chain's swap under the orphaned id reaches the client.
+    await publishSwaps(port, 'local', pool, [swap(2, 0, '2000000000000000000', '-5800000')], bounds);
+    await until(() => frames.some((frame) => (frame.swaps as { id: string }[] | undefined)?.[0]?.id === '2-0'));
+  });
+
+  it('empties the swaps and the candle of a pool a reorg left with nothing warm', async () => {
+    const pool = randomUUID();
+    const topic = `pool/base/uniswap/v3/base/${pool}`;
+    await publish(pool, 70);
+    await publishSwaps(port, 'local', pool, [swap(1, 0, '-1000000000000000000', '3000000')], bounds);
+    const hub = hubOf({ [topic]: pool });
+    const { w, frames } = watcher();
+    await hub.subscribe(topic, '1m', w);
+    await redis.del(poolKey('local', pool));
+    await rollbackSwaps(port, 'local', pool, 0, bounds);
+    await until(() => frames.some((frame, i) => i > 0 && frame.type === 'snapshot'));
+    const after = frames.filter((frame) => frame.type === 'snapshot').at(-1);
+    expect(after?.state).toMatchObject({ swaps: [], candle: { kind: 'missing' } });
   });
 
   it('drops a delta older than the held revision', async () => {
@@ -219,10 +333,21 @@ describe('live hub on one Redis', () => {
       const hub = hubOf({ [topic]: pool }, { ...model, quoteToken: token }, 100);
       const { w, frames } = watcher();
       await hub.subscribe(topic, '1m', w);
+      const started = performance.now();
       await publishTokenPrice(port, 'local', token, 1, price('1'));
-      for (let i = 2; i <= 40; i += 1) await publishTokenPrice(port, 'local', token, i, price(String(i)));
+      // All at once: the changes reach the hub within a tick however slow the machine, so the count shows coalescing.
+      await Promise.all(
+        Array.from({ length: 39 }, (_, k) => publishTokenPrice(port, 'local', token, k + 2, price(String(k + 2)))),
+      );
       await until(() => (usd(frames.at(-1)) as { value?: string }).value?.startsWith('40000000000000') === true);
-      expect(frames.length - 1).toBeLessThanOrEqual(5);
+      const tickMs = 100;
+      const elapsedMs = performance.now() - started;
+      const updates = frames.length - 1;
+      // At most one frame per tick of the time the burst took (plus the one that carried the first change): a slow
+      // machine takes longer to publish and rightly sends more frames, so the bound follows the clock, not a fixed 5.
+      expect(updates).toBeLessThanOrEqual(Math.ceil(elapsedMs / tickMs) + 1);
+      // And it is still coalescing: fewer frames than the 39 changes after the first.
+      expect(updates).toBeLessThan(39);
     });
   });
 

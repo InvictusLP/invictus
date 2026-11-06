@@ -65,6 +65,12 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
 - The `attention-trim` job, once per chain per tick (a minute by default), drops the expired members of every attention
   level, then walks the members left in pages and enqueues one `pool-history` job per pool that has no candle coverage;
   the job id is the pool's, so a pool is not queued twice. It holds no lease: two runs only repeat each other.
+- The `warm-up` job, every `tick_ms`, checks the marker `{env}:warm:marker` in the cache Redis. A cache that lost its
+  keys lost the marker too (a first start has none): a missing marker means refill. The refill writes each pool's live
+  fields from `market.pool_state` under its stored revision (a newer live write is never replaced), in pages, at most
+  `max_pools` pools a tick. While it runs the marker is `refilling:<owner>:<cursor>`; every change of it is a
+  compare-and-set, so a flush or a takeover makes the running refill stop, and only the last page sets `ready`. A pool
+  whose state holds no figure gets no key. Candles, prices and watermarks return with the indexer's next flush.
 - Candles are written only outside the indexer's coverage; swaps never.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 

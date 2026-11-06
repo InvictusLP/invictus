@@ -42,13 +42,21 @@ describe('the headers of a page', () => {
       NEXT_PUBLIC_API_ORIGIN: 'https://api.example.com',
       NEXT_PUBLIC_LOGO_ORIGIN: 'https://cdn.example.com',
     });
-    expect(named).toMatch(/connect-src [^;]*https:\/\/api\.example\.com/);
+    expect(named).toMatch(/connect-src [^;]*https:\/\/api\.example\.com wss:\/\/api\.example\.com/);
     expect(named).toMatch(/img-src [^;]*https:\/\/cdn\.example\.com/);
     for (const bad of ['http://cdn.example.com', 'https://cdn.example.com/x', '*', "https://a.com 'unsafe-inline'"]) {
       const csp = cspOf([], { NEXT_PUBLIC_LOGO_ORIGIN: bad, NEXT_PUBLIC_API_ORIGIN: bad });
       expect(csp).not.toContain('example.com/x');
       expect(csp).not.toMatch(/http:\/\/|unsafe-inline'[^;]*a\.com|img-src [^;]*\*/);
     }
+  });
+
+  it('send violation reports to the API, and only when the API is named', () => {
+    const env = { NEXT_PUBLIC_API_ORIGIN: 'https://api.example.com' };
+    expect(cspOf([], env)).toContain('report-uri https://api.example.com/csp-report; report-to csp');
+    expect(headersOf([], env)['reporting-endpoints']).toBe('csp="https://api.example.com/csp-report"');
+    expect(cspOf([])).not.toContain('report-');
+    expect(headersOf([])).not.toHaveProperty('reporting-endpoints');
   });
 
   it('carry the rest of the security headers', () => {

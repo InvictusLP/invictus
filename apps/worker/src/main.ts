@@ -19,6 +19,7 @@ import { createAntiEntropy } from './loops/anti-entropy/job.ts';
 import { createAttentionTrim } from './loops/attention-trim/job.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
+import { createWarmUp } from './loops/warm-up/job.ts';
 import { createOutbox } from './outbox/dispatcher.ts';
 import { createQueues, type Handlers } from './queues.ts';
 import { loadWorkerSettings, readSettingRows } from './settings.ts';
@@ -103,12 +104,12 @@ async function main(): Promise<void> {
     scheduled.push(purge.schedule);
   }
   let cache: Redis | undefined;
-  const needsCache = ['refresh', 'anti-entropy', 'provider-refresh', 'attention-trim'] as const;
+  const needsCache = ['refresh', 'anti-entropy', 'provider-refresh', 'attention-trim', 'warm-up'] as const;
   if (needsCache.some((role) => env.WORKER_ROLES.includes(role))) {
     if (!env.CACHE_REDIS_URL)
       throw new EnvError(
         ['CACHE_REDIS_URL'],
-        'CACHE_REDIS_URL is required by the refresh, anti-entropy, provider-refresh and attention-trim roles',
+        'CACHE_REDIS_URL is required by the refresh, anti-entropy, provider-refresh, attention-trim and warm-up roles',
       );
     const connection = new Redis(env.CACHE_REDIS_URL);
     cache = connection;
@@ -193,6 +194,16 @@ async function main(): Promise<void> {
     });
     if (env.WORKER_ROLES.includes('refresh')) handlers.refresh = refresh.handler;
     if (env.WORKER_ROLES.includes('refresh')) scheduled.push(refresh.schedule);
+    const warmUp = createWarmUp({
+      db,
+      live,
+      env: env.INVICTUS_ENV,
+      queues,
+      settings: () => settings.current()['worker.warm_up'],
+      onReport: (report) => log.info(report, 'warm keys refilled from Postgres'),
+    });
+    if (env.WORKER_ROLES.includes('warm-up')) handlers['warm-up'] = warmUp.handler;
+    if (env.WORKER_ROLES.includes('warm-up')) scheduled.push(warmUp.schedule);
     const antiEntropy = createAntiEntropy({
       db,
       live,

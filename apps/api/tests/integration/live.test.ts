@@ -28,7 +28,9 @@ async function start(poolId: string) {
   const services = {
     pool: {
       waitingCount: 0,
-      query: async () => ({ rows: [{ pool_id: poolId, created_at: null }] }),
+      query: async () => ({
+        rows: [{ pool_id: poolId, created_at: null, base_is_token0: true, decimals0: 18, decimals1: 6 }],
+      }),
     },
     redis: new Redis(inject('redisUrl')),
     ping: async () => true,
