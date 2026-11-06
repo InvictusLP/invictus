@@ -6,6 +6,7 @@ import type { Db } from '../auth/db.ts';
 import { privateDb } from '../auth/db.ts';
 import type { SignIn } from '../auth/sign-in.ts';
 import type { ResponseCache } from '../cache/store.ts';
+import type { Attention } from '../live/attention.ts';
 import type { Services } from '../services.ts';
 import type { ApiSettings } from '../settings.ts';
 import { type CachePolicy, serveCached } from './cache.ts';
@@ -15,17 +16,21 @@ import { parseInput } from './input.ts';
 import { parseOutput } from './output.ts';
 import { AppError, sendProblem } from './problem.ts';
 
-/** What a handler reaches besides its input. */
-export type Ctx = {
+/** What every request shares. */
+export type Shared = {
   readonly services: Services;
   readonly log: FastifyBaseLogger;
   readonly settings: () => ApiSettings;
   readonly clock: Clock;
+  readonly attention: Attention;
   /** The deployment's name, which prefixes every key the API keeps in Redis. */
   readonly env: string;
   /** What sign-in needs; absent while the environment has no keys, which refuses every sign-in. */
   readonly signIn?: SignIn;
 };
+
+/** What a handler reaches: the shared parts and who is calling. */
+export type Ctx = Shared & { readonly caller: CallerIdentity };
 
 /** What a handler learns about the request itself: who calls, and the one way to private data. */
 export type Call = {
@@ -109,7 +114,7 @@ export function bind(
   app: FastifyInstance,
   operation: ContractOperation,
   bound: Erased | undefined,
-  ctx: Ctx,
+  shared: Shared,
   cache: ResponseCache,
 ): void {
   const { status } = operation.response;
@@ -133,6 +138,7 @@ export function bind(
         });
       }
       const input = request.input as never;
+      const ctx: Ctx = { ...shared, caller: request.caller };
       const call = callOf(request, reply, ctx);
       if (policy) {
         return serveCached(cache, request, reply, {

@@ -5,11 +5,16 @@
 //
 // The list lives in this browser tab until the inbox of the API exists; then it is read from there.
 
+import type { ALERT_KINDS } from '@invictus/contracts';
+
 /**
- * What an alert is about. Each kind but a file has an alert in the settings that turns it on or off; a file the user
- * asked for, such as the video of a share card, is always kept, so it can be saved again from the list.
+ * What an alert is about: a kind of the API's alert rules, a file the user asked for (such as the video of a share
+ * card, always kept so it can be saved again from the list), or information.
  */
-export type AlertKind = 'out-of-range' | 'near-edge' | 'transaction' | 'file';
+export type AlertKind = (typeof ALERT_KINDS)[number] | 'file' | 'info';
+
+/** The kinds the account's settings turn on or off for the whole account; the web raises these itself. */
+type SwitchedKind = 'out-of-range' | 'near-edge' | 'fees-ready' | 'transaction';
 
 export type Alert = {
   id: string;
@@ -29,7 +34,7 @@ export type Alert = {
 
 /** Which kinds are on, from the settings, and how to open a page. Set by the alert center of the app. */
 type InboxRules = {
-  on: Record<Exclude<AlertKind, 'file'>, boolean>;
+  on: Record<SwitchedKind, boolean>;
   /** Shows a raised alert as a toast. A transaction has its own toast where it was confirmed, so it has none here. */
   toast: (alert: Alert, open: (() => void) | null) => void;
   navigate: (href: string) => void;
@@ -76,12 +81,7 @@ const createInbox = (now: () => number = Date.now) => {
      * Raises an alert. It is dropped when its kind is off, or before the settings are known; otherwise it leads
      * the list, unread, and is shown as a toast.
      */
-    raise: (
-      kind: Exclude<AlertKind, 'file'>,
-      title: string,
-      href: string | null = null,
-      subject: string | null = null,
-    ) => {
+    raise: (kind: SwitchedKind, title: string, href: string | null = null, subject: string | null = null) => {
       if (!rules?.on[kind]) return null;
       count += 1;
       const alert: Alert = {
