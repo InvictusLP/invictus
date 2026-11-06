@@ -70,6 +70,7 @@ const fold: ChainBatch['fold'] = async (inserted, trx) => {
   }
   return {
     candles: [...byBucket.values()],
+    coverage: [],
     outbox: inserted.map((s) => ({ topic: 'swap', key: `${s.pool_id}/${s.block_number}`, payload: { n: 1 } })),
   };
 };

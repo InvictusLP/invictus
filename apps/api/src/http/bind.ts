@@ -3,21 +3,27 @@ import type { Clock } from '@invictus/observability';
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import type { ResponseCache } from '../cache/store.ts';
+import type { Attention } from '../live/attention.ts';
 import type { Services } from '../services.ts';
 import type { ApiSettings } from '../settings.ts';
 import { type CachePolicy, serveCached } from './cache.ts';
+import type { CallerIdentity } from './gate.ts';
 import { type Idempotency, readIdempotency } from './idempotency.ts';
 import { parseInput } from './input.ts';
 import { parseOutput } from './output.ts';
 import { sendProblem } from './problem.ts';
 
-/** What a handler reaches besides its input. */
-export type Ctx = {
+/** What every request shares. */
+export type Shared = {
   readonly services: Services;
   readonly log: FastifyBaseLogger;
   readonly settings: () => ApiSettings;
   readonly clock: Clock;
+  readonly attention: Attention;
 };
+
+/** What a handler reaches: the shared parts and who is calling. */
+export type Ctx = Shared & { readonly caller: CallerIdentity };
 
 type Request<Id extends OperationId> = OperationById<Id>['request'];
 type Answer<Id extends OperationId> = OperationById<Id>['response'];
@@ -72,7 +78,7 @@ export function bind(
   app: FastifyInstance,
   operation: ContractOperation,
   bound: Erased | undefined,
-  ctx: Ctx,
+  shared: Shared,
   cache: ResponseCache,
 ): void {
   const { status } = operation.response;
@@ -98,6 +104,7 @@ export function bind(
         });
       }
       const input = request.input as never;
+      const ctx: Ctx = { ...shared, caller: request.caller };
       if (policy) {
         return serveCached(cache, request, reply, {
           operationId: operation.operationId,

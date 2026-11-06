@@ -128,6 +128,7 @@ describe('chain-tx on recorded Robinhood swaps', () => {
         roles.push((await sql<{ current_user: string }>`SELECT current_user`.execute(trx)).rows[0]?.current_user ?? '');
         return {
           candles: [],
+          coverage: [],
           outbox: inserted.map((s) => ({
             topic: 'swap.recorded',
             key: `${CHAIN_NO}/${s.tx_hash.toString('hex')}/${s.event_index}`,

@@ -24,10 +24,12 @@ export const queryKeys = {
   portfolio: (account: string, view: string, params: Record<string, string>) =>
     ['me', account, 'portfolio', view, params] as const,
   wallets: (account: string) => ['me', account, 'wallets'] as const,
+  approvals: (account: string, wallet: string) => ['me', account, 'wallets', wallet, 'approvals'] as const,
   positions: (account: string) => ['me', account, 'positions'] as const,
   replay: (account: string, id: string) => ['me', account, 'replay', id] as const,
   rewards: (account: string, view: string, params: Record<string, string>) =>
     ['me', account, 'rewards', view, params] as const,
+  sessions: (account: string) => ['me', account, 'sessions'] as const,
   profile: (account: string) => ['me', account, 'profile'] as const,
   handleCheck: (account: string, kind: string, value: string) => ['me', account, 'handles', kind, value] as const,
   operation: (account: string, id: string) => ['me', account, 'operation', id] as const,
