@@ -8,6 +8,7 @@ import { searchPools } from './procedures/market/search.ts';
 import { listTokens } from './procedures/market/tokens.ts';
 import { getPoolAnalytics } from './procedures/pools/analytics.ts';
 import { listPoolCandles } from './procedures/pools/candles.ts';
+import { getPoolDepth } from './procedures/pools/depth.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
 
 /** The operations that have a handler. */
@@ -18,6 +19,7 @@ export const built = {
   searchPools,
   getPoolFacets,
   getPoolStats,
+  getPoolDepth,
   getPoolAnalytics,
   listPoolCandles,
   listTokens,
@@ -30,7 +32,6 @@ export const built = {
 export const NOT_IMPLEMENTED = [
   'getToken',
   'getPool',
-  'getPoolDepth',
   'estimatePoolRange',
   'quoteZap',
   'quoteSwap',
