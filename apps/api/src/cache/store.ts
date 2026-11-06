@@ -94,8 +94,12 @@ export function createResponseCache(limits: () => CacheLimits): ResponseCache {
         packed.then(
           (bytes) => {
             entry.bytes += bytes.length;
-            // Stored again so the cache counts the bytes of the encoding; an entry already evicted, or replaced by a newer build of the same key, stays as it is.
-            if (current().peek(etag) === entry) current().set(etag, entry);
+            // Inserted again so the cache counts the bytes of the encoding; an entry already evicted, or replaced by a newer build of the same key, stays as it is.
+            if (current().peek(etag) === entry) {
+              // Removed and set again: `set` of the same object keeps its first size, a new insertion measures it afresh.
+              current().delete(etag);
+              current().set(etag, entry);
+            }
           },
           () => entry.encoded.delete(encoding),
         );
