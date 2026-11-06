@@ -6,7 +6,11 @@ import type { Insertable } from 'kysely';
 import type { BatchOutput, SwapEvent } from '../indexing/context.ts';
 import type { PoolDirectory } from '../store/flush.ts';
 
-type StoredCandle = Insertable<DB['market.candles_ltf']>;
+/** A stored candle row, whatever its table: what the live topic carries of it. */
+export type StoredCandle = Pick<
+  Insertable<DB['market.candles_ltf']>,
+  'pool_id' | 'resolution' | 'bucket' | 'open' | 'high' | 'low' | 'close' | 'volume0' | 'volume1' | 'trades'
+>;
 
 const swapOf = (swap: SwapEvent): LiveSwap => ({
   id: `${swap.event.block}-${swap.event.logIndex}`,
@@ -31,11 +35,46 @@ const candleOf = (row: StoredCandle): CandleRow => ({
   trades: row.trades,
 });
 
+/** What one pool's live topic is given: its swaps (oldest first), its candles and the revision they are published under. */
+export type LivePool = Readonly<{
+  poolId: string;
+  revision: bigint | undefined;
+  swaps: readonly LiveSwap[];
+  candles: readonly StoredCandle[];
+}>;
+
 /**
- * Publishes what a flushed batch changed in each pool's live topic: its swaps on the pool's stream and, per interval,
- * the newest candle the batch wrote, under the revision of the last event that touched the pool. Call it after the
- * commit. A swap or candle already published is recognised by Redis, so a retry shows nowhere twice. At most
- * `concurrency` scripts are in flight.
+ * Publishes each pool's swaps to its stream and, per interval, its newest candle under `revision`. A swap or candle
+ * already published is recognised by Redis, so a retry shows nowhere twice; `republish` sends the swaps the stream
+ * already holds too. At most `concurrency` scripts are in flight.
+ */
+export async function publishLive(
+  port: LivePort,
+  env: InvictusEnv,
+  pools: readonly LivePool[],
+  bounds: SwapStreamBounds,
+  concurrency: number,
+  republish = false,
+): Promise<void> {
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1) throw new RangeError('concurrency is a positive integer');
+  const jobs: (() => Promise<unknown>)[] = [];
+  for (const { poolId, revision, swaps, candles } of pools) {
+    if (swaps.length > 0) jobs.push(() => publishSwaps(port, env, poolId, swaps, bounds, republish));
+    const newest = new Map<string, StoredCandle>();
+    for (const row of candles) {
+      const held = newest.get(row.resolution);
+      if (held === undefined || (row.bucket as Date) > (held.bucket as Date)) newest.set(row.resolution, row);
+    }
+    if (revision !== undefined)
+      for (const row of newest.values()) jobs.push(() => publishCandle(port, env, poolId, revision, candleOf(row)));
+  }
+  for (let i = 0; i < jobs.length; i += concurrency)
+    await Promise.all(jobs.slice(i, i + concurrency).map((job) => job()));
+}
+
+/**
+ * Publishes what a flushed batch changed in each pool's live topic: its swaps and the newest candle per interval the
+ * batch wrote, under the revision of the last event that touched the pool. Call it after the commit.
  */
 export async function publishSwapsAndCandles(
   port: LivePort,
@@ -46,33 +85,25 @@ export async function publishSwapsAndCandles(
   bounds: SwapStreamBounds,
   concurrency: number,
 ): Promise<void> {
-  if (!Number.isSafeInteger(concurrency) || concurrency < 1) throw new RangeError('concurrency is a positive integer');
   const idOf = (pool: string) => {
     const record = directory.get(pool);
     if (record === undefined) throw new Error(`pool ${pool} has no row to publish under`);
     return record.poolId;
   };
-  const jobs: (() => Promise<unknown>)[] = [];
-  const swapsOf = new Map<string, LiveSwap[]>();
-  for (const swap of output.swaps) {
-    const list = swapsOf.get(swap.pool) ?? [];
-    list.push(swapOf(swap));
-    swapsOf.set(swap.pool, list);
-  }
-  for (const [pool, swaps] of swapsOf) jobs.push(() => publishSwaps(port, env, idOf(pool), swaps, bounds));
-
-  const revisionOf = new Map([...output.touched].map(([pool, touched]) => [idOf(pool), touched.revision]));
-  const newest = new Map<string, StoredCandle>();
-  for (const row of candles) {
-    const key = `${row.pool_id}/${row.resolution}`;
-    const held = newest.get(key);
-    if (held === undefined || (row.bucket as Date) > (held.bucket as Date)) newest.set(key, row);
-  }
-  for (const row of newest.values()) {
-    const revision = revisionOf.get(String(row.pool_id));
-    if (revision !== undefined) jobs.push(() => publishCandle(port, env, String(row.pool_id), revision, candleOf(row)));
-  }
-
-  for (let i = 0; i < jobs.length; i += concurrency)
-    await Promise.all(jobs.slice(i, i + concurrency).map((job) => job()));
+  const pools = new Map<string, { swaps: LiveSwap[]; candles: StoredCandle[] }>();
+  const poolOf = (poolId: string) => {
+    const held = pools.get(poolId) ?? { swaps: [], candles: [] };
+    pools.set(poolId, held);
+    return held;
+  };
+  for (const swap of output.swaps) poolOf(idOf(swap.pool)).swaps.push(swapOf(swap));
+  for (const row of candles) poolOf(String(row.pool_id)).candles.push(row);
+  const revisions = new Map([...output.touched].map(([pool, touched]) => [idOf(pool), touched.revision]));
+  return publishLive(
+    port,
+    env,
+    [...pools].map(([poolId, held]) => ({ poolId, revision: revisions.get(poolId), ...held })),
+    bounds,
+    concurrency,
+  );
 }

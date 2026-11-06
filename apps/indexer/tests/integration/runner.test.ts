@@ -1,8 +1,12 @@
 import { createHeaderRing, type Header } from '@invictus/chains';
+import type { InvictusEnv } from '@invictus/contracts/internal';
+import { swapStreamKey, topicChannel } from '@invictus/contracts/internal';
 import { createChainId } from '@invictus/core';
+import type { LivePort } from '@invictus/data';
 import { getCheckpoint, moveCheckpoint, startCheckpoint } from '@invictus/db';
 import { uniswap } from '@invictus/protocols';
 import { uniswapLogs } from '@invictus/protocols/tests';
+import { Redis } from 'ioredis';
 import { sql } from 'kysely';
 import { encodeAbiParameters, encodeEventTopics } from 'viem';
 import { afterAll, describe, expect, inject, it } from 'vitest';
@@ -146,6 +150,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     holder: string,
     audited: boolean | { failFirstRead: true } = false,
     known = true,
+    liveOf?: { port: LivePort; env: InvictusEnv },
   ) {
     const ring = createHeaderRing(64);
     const snapshot = createSnapshot();
@@ -195,14 +200,14 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
         },
       }),
       rejected: { size: () => 0, capacity: 10 },
-      live: {
+      live: liveOf?.port ?? {
         run: async (script, _keys, args) => {
           scripts.push({ script, args });
           return 1;
         },
         command: async () => 0,
       },
-      env: 'local',
+      env: liveOf?.env ?? 'local',
       settings: {
         runtime: () => ({ ...defaultRuntimeSettings, leaseTtlMs: 3000, leaseRenewMs: 1000, leaseStopMs: 2000 }),
         follow: () => defaultFollowSettings,
@@ -295,6 +300,49 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     await second.stop();
   }, 120_000);
 
+  it('publishes again at the next start the swaps a failed publish left after the commit, once', async () => {
+    const database = await fresh();
+    const chain = fakeChain();
+    chain.mine(4);
+    // A Redis that refuses the swap stream: the batch commits, its publish fails, and the runner stops.
+    const refusing: LivePort = {
+      run: async (script) => {
+        if (script.includes('XADD')) throw new Error('redis refused the swaps');
+        return 1;
+      },
+      command: async () => 0,
+    };
+    const broken = start(database, chain, 'a', false, true, { port: refusing, env: 'staging' });
+    await expect(broken.done).rejects.toThrow('redis refused the swaps');
+
+    const redis = new Redis(inject('redisUrl'));
+    const real: LivePort = {
+      run: async (script, keys, args) => redis.eval(script, keys.length, ...keys, ...args),
+      command: async (words) => redis.call(words[0] as string, ...words.slice(1)),
+    };
+    // Subscribe to the pool's topic before the restart, so what the recovery announces is seen.
+    const announced: string[] = [];
+    const subscriber = new Redis(inject('redisUrl'));
+    subscriber.on('message', (_channel, message) => {
+      const body = JSON.parse(message) as { writer: string; swaps?: { id: string }[] };
+      if (body.writer === 'swaps') announced.push(...(body.swaps ?? []).map((swap) => swap.id));
+    });
+    await subscriber.subscribe(topicChannel('staging', 'pool/1'));
+    const restarted = start(database, chain, 'b', false, true, { port: real, env: 'staging' });
+    const swaps = await database.owner.selectFrom('market.swaps').select(['block_number', 'event_index']).execute();
+    const expected = swaps.map((row) => `${row.block_number}-${row.event_index}`).sort();
+    expect(expected.length).toBeGreaterThan(0);
+    await waitFor(async () => (await redis.xlen(swapStreamKey('staging', '1'))) >= expected.length, 'the swaps');
+    const held = (await redis.xrange(swapStreamKey('staging', '1'), '-', '+')).map(([id]) => id).sort();
+    expect(held).toEqual(expected);
+    // Each recovered swap is announced on the topic, and once.
+    await waitFor(async () => announced.length >= expected.length, 'the announcements');
+    await restarted.stop();
+    expect([...announced].sort()).toEqual(expected);
+    subscriber.disconnect();
+    redis.disconnect();
+  }, 120_000);
+
   it('brings back a swap the flush missed, through the audit and the flush', async () => {
     const database = await fresh();
     const chain = fakeChain();
@@ -314,6 +362,46 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     await waitFor(async () => (await stored(database)).length === 10, 'the audit to repair the swap');
     expect(await stored(database)).toEqual(canonical(chain));
     expect(second.events.find((event) => event.type === 'audit')).toMatchObject({ repaired: 1, removed: 0 });
+    await second.stop();
+  }, 120_000);
+
+  it('removes a stored swap the chain does not hold once past the reorg window, and only then', async () => {
+    const database = await fresh();
+    const chain = fakeChain();
+    chain.mine(12);
+    const first = start(database, chain, 'p');
+    await waitFor(atHead(database, chain), 'the head');
+    await first.stop();
+    // A swap of a block that never was canonical: the same transaction, but in a block of another fork.
+    const stale = (block: number) =>
+      sql`INSERT INTO market.swaps
+        SELECT (jsonb_populate_record(NULL::market.swaps, to_jsonb(s) || jsonb_build_object(
+          'block_hash', ${`\\x${hashOf(block, 1).slice(2)}`}::text, 'event_index', s.event_index + 1))).*
+        FROM market.swaps s WHERE block_number = ${String(block)}::bigint`.execute(database.owner);
+    await stale(START + 6);
+    await stale(START + 12);
+    expect(await stored(database)).toHaveLength(14);
+
+    const second = start(database, chain, 'q', true);
+    chain.mine(2);
+    // The swap in the old part is gone; the one inside the reorg window stays and is reported as held.
+    await waitFor(
+      async () => (await stored(database)).length === 15 && second.events.some((event) => event.type === 'audit'),
+      'the audit to remove the swap past the reorg window',
+    );
+    expect(await stored(database)).toEqual(
+      [...canonical(chain), [START + 12, hashOf(START + 12, 1)]].sort((a, b) => Number(a[0]) - Number(b[0])),
+    );
+    const audits = second.events.filter((event) => event.type === 'audit');
+    expect(audits.some((event) => event.removed === 1)).toBe(true);
+    expect(audits.some((event) => event.held === 1)).toBe(true);
+
+    // Once the chain is a reorg window past it, the held swap is audited again and removed.
+    chain.mine(8);
+    await waitFor(
+      async () => JSON.stringify(await stored(database)) === JSON.stringify(canonical(chain)),
+      'the held swap to be removed after it left the reorg window',
+    );
     await second.stop();
   }, 120_000);
 

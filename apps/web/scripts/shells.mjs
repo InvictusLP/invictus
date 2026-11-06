@@ -49,7 +49,8 @@ export const cspOf = (hashes, env = {}) => {
     'style-src': ["'self'", "'unsafe-inline'"],
     'img-src': ["'self'", 'data:', 'blob:', ...(logos ? [logos] : [])],
     'font-src': ["'self'"],
-    'connect-src': ["'self'", ...(api ? [api] : []), ...PRIVY_CONNECT],
+    // The API's live stream is a WebSocket: `https:` in a source does not cover `wss:`, so the API is named in both.
+    'connect-src': ["'self'", ...(api ? [api, api.replace(/^https/, 'wss')] : []), ...PRIVY_CONNECT],
     'frame-src': [...PRIVY_FRAMES, TURNSTILE],
     'worker-src': ["'self'", 'blob:'],
     'manifest-src': ["'self'"],
@@ -62,12 +63,17 @@ export const cspOf = (hashes, env = {}) => {
   return [
     ...Object.entries(policy).map(([name, sources]) => `${name} ${sources.join(' ')}`),
     'upgrade-insecure-requests',
+    // Violations go to the API, which counts and logs them; `report-uri` is for browsers without `report-to`.
+    ...(api ? [`report-uri ${api}/csp-report`, 'report-to csp'] : []),
   ].join('; ');
 };
 
 /** Every header a page is served with: its CSP and the rest of the security headers. */
 export const headersOf = (hashes, env = {}) => ({
   'content-security-policy': cspOf(hashes, env),
+  ...(originOf(env.NEXT_PUBLIC_API_ORIGIN) && {
+    'reporting-endpoints': `csp="${originOf(env.NEXT_PUBLIC_API_ORIGIN)}/csp-report"`,
+  }),
   'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',

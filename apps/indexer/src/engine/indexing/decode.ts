@@ -1,7 +1,7 @@
 import type { RawLog } from '@invictus/chains';
+import { revisionOf } from '@invictus/data';
 import { createEvmDecoder, type DecodeError } from '@invictus/protocols';
 import type { Source } from '../define.ts';
-import { revisionOf } from './revision.ts';
 
 /** A log of a followed emitter, decoded completely. */
 export type IndexedEvent = Readonly<{

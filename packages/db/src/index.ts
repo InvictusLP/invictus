@@ -11,6 +11,7 @@ export { upsertPrices } from './queries/asset/prices.ts';
 export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
 export { upsertCandles } from './queries/market/candles.ts';
+export { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts';
 export {
   type DepthChangeRow,
   deleteDepthChangesAbove,
@@ -36,12 +37,14 @@ export {
   type CandleKey,
   deleteCandles,
   deleteSwapsAbove,
+  deleteSwapsByEvent,
   latestSwaps,
   type PoolRewind,
   rewindPoolStates,
   takeLiquidityBack,
 } from './queries/market/rollback.ts';
 export { insertSwaps, type SwapRow } from './queries/market/swaps.ts';
+export { readWarmPools, type WarmPool } from './queries/market/warm-pools.ts';
 export {
   CasError,
   type CheckpointKey,
