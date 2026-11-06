@@ -55,7 +55,7 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   asked again after a doubling delay (`retry`), `max_attempts` times, then recorded as `unknown`; a rate limit ends the
   pass and counts against no token. Spend is counted per provider and UTC day under `{env}:budget:{provider}:{day}`;
   security calls are not held back by the 90% stop of other calls, only by the daily allowance and the month cap.
-- The `idempotency-purge` job deletes expired `system.idempotency_keys` once a day, `batch` rows to a statement,
+- The `idempotency-purge` job deletes expired `system.idempotency_keys` once a day, about `batch` rows to a statement,
   oldest first; it never touches a key that has not expired. The worker's only privilege on that table is this delete.
 - Candles are written only outside the indexer's coverage; swaps never.
 - Every outside URL (images, metadata) goes through the guarded fetch.
