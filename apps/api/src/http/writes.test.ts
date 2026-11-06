@@ -4,10 +4,20 @@ import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { fakeServices, serverBase, silentLog, webOrigin } from '../../tests/fakes/services.ts';
 import { createResponseCache } from '../cache/store.ts';
+import type { Attention } from '../live/attention.ts';
 import { buildServer } from '../server.ts';
 import { defaultSettings } from '../settings.ts';
-import { bind, handler } from './bind.ts';
+import { bind, handler, type Shared } from './bind.ts';
 import { registerProblems } from './problem.ts';
+
+/** What a bound handler reaches besides its input; the writes under test touch none of it. */
+const shared = (): Shared => ({
+  services: fakeServices(),
+  log: silentLog,
+  settings: () => defaultSettings,
+  clock: systemClock,
+  attention: {} as Attention,
+});
 
 const writes = operations.filter((operation) => operation.method !== 'get');
 
@@ -79,7 +89,7 @@ describe('a bound write', () => {
       instance,
       operation,
       handler('markInboxRead', async () => ({ unread: 0 })),
-      { services: fakeServices(), log: silentLog, settings: () => defaultSettings, clock: systemClock },
+      shared(),
       createResponseCache(() => defaultSettings['api.cache']),
     );
     return instance;
@@ -121,7 +131,7 @@ describe('a bound write', () => {
       instance,
       operation,
       undefined,
-      { services: fakeServices(), log: silentLog, settings: () => defaultSettings, clock: systemClock },
+      shared(),
       createResponseCache(() => defaultSettings['api.cache']),
     );
     const post = (headers: Record<string, string>) =>
