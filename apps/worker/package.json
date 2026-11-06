@@ -17,8 +17,8 @@
     "@invictus/data": "workspace:*",
     "@invictus/db": "workspace:*",
     "@invictus/observability": "workspace:*",
-    "@invictus/providers": "workspace:*",
     "@invictus/protocols": "workspace:*",
+    "@invictus/providers": "workspace:*",
     "bullmq": "6.5.1",
     "ioredis": "6.0.0",
     "kysely": "0.29.7",
@@ -30,6 +30,7 @@
     "@testcontainers/redis": "12.2.1",
     "@types/node": "26.6.6",
     "@types/pg": "8.23.1",
+    "fast-check": "4.10.2",
     "vitest": "5.0.5"
   }
 }

@@ -6,7 +6,8 @@ import { upsertCandles } from './candles.ts';
 const RESOLUTIONS = ['1m', '5m', '15m', '30m', '1h', '1d'];
 
 // Write path: the worker fills a pool's history below the indexer's coverage. In one transaction it
-// 1. removes the provider's candles in the range and cuts the range out of the provider's coverage (own coverage that
+// 1. removes the candles of the range, the provider's and any earlier fold's (a write with fewer swaps must leave no
+//    candle of a swap that is no longer there), and cuts the range out of the provider's coverage (own coverage that
 //    reaches provider buckets replaces them, so the two are never mixed in one bucket),
 // 2. stores the candles built from the pool's own swaps,
 // 3. records the range as history coverage for every resolution, joined with the history ranges it touches.
@@ -22,7 +23,6 @@ export const writeHistory = async (
       await trx
         .deleteFrom(table)
         .where('pool_id', '=', poolId)
-        .where('basis', '=', 'provider')
         .where('bucket', '>=', from)
         .where('bucket', '<', to)
         .execute();

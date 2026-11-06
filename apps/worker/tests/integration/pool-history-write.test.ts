@@ -96,6 +96,7 @@ describe('pool history write', () => {
   });
 
   it('run twice, or with the next day, leaves the same rows and one joined history range', async () => {
+    await history(T + 2 * DAY, T + 3 * DAY);
     const before = await candles('swap');
     await history(T + 2 * DAY, T + 3 * DAY);
     expect(await candles('swap')).toEqual(before);
@@ -113,10 +114,27 @@ describe('pool history write', () => {
     ]);
   });
 
+  it('leaves no candle of a swap a later write no longer has', async () => {
+    await history(T + 5 * DAY, T + 6 * DAY);
+    expect((await candles('swap')).filter(([, at]) => Number(at) >= 5 && Number(at) < 6)).toHaveLength(2);
+    await history(T + 5 * DAY, T + 6 * DAY, []);
+    expect((await candles('swap')).filter(([, at]) => Number(at) >= 5 && Number(at) < 6)).toEqual([]);
+    expect(await coverage('history')).toContainEqual(['1d', 5, 6]);
+  });
+
   it('refuses a range inside the indexer coverage, writing nothing', async () => {
     const before = await coverage('history');
     await expect(history(T + 10 * DAY, T + 11 * DAY)).rejects.toMatchObject({ code: '23P01' });
     expect(await coverage('history')).toEqual(before);
+  });
+
+  it.each([
+    [T + DAY / 2, T + 2 * DAY],
+    [T + DAY, T + DAY + 3600],
+    [T + 2 * DAY, T + DAY],
+    [T + DAY, T + DAY],
+  ])('refuses a range that is not whole UTC days (%i to %i)', async (from, to) => {
+    await expect(history(from, to, [])).rejects.toThrow('whole UTC days');
   });
 
   it('refuses a swap outside its range', async () => {
