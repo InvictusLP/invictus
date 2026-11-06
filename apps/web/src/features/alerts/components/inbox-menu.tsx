@@ -1,6 +1,23 @@
 'use client';
 
-import { Bell, CheckCheck, CircleAlert, CircleCheck, Download, type LucideIcon, TriangleAlert } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Bell,
+  ChartColumn,
+  CheckCheck,
+  CircleAlert,
+  CircleCheck,
+  Coins,
+  Download,
+  Info,
+  KeyRound,
+  LogIn,
+  type LucideIcon,
+  Sparkles,
+  Target,
+  TrendingUp,
+  TriangleAlert,
+} from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@/components/states/empty-state';
 import { Button } from '@/components/ui/button';
@@ -12,11 +29,26 @@ import { formatAge } from '@/lib/format';
 import { type AlertKind, inbox } from '../model/inbox';
 import { useInbox } from './alert-center';
 
+/** Every kind the API can send has an icon and a colour: red for a loss, amber for care, green for good news. */
 const KIND: Record<AlertKind, { Icon: LucideIcon; tone: string }> = {
   'out-of-range': { Icon: CircleAlert, tone: 'text-neg' },
+  'back-in-range': { Icon: CircleCheck, tone: 'text-pos' },
   'near-edge': { Icon: TriangleAlert, tone: 'text-caution' },
+  'fees-ready': { Icon: Coins, tone: 'text-pos' },
+  'value-moved': { Icon: TrendingUp, tone: 'text-fg-soft' },
+  'closed-elsewhere': { Icon: CircleAlert, tone: 'text-caution' },
+  'price-level': { Icon: Target, tone: 'text-fg-soft' },
+  'price-move': { Icon: TrendingUp, tone: 'text-fg-soft' },
+  'pool-metric': { Icon: ChartColumn, tone: 'text-fg-soft' },
+  'new-pool': { Icon: Sparkles, tone: 'text-fg-soft' },
+  'token-change': { Icon: TriangleAlert, tone: 'text-caution' },
   transaction: { Icon: CircleCheck, tone: 'text-pos' },
+  'funds-moved': { Icon: ArrowLeftRight, tone: 'text-caution' },
+  'new-login': { Icon: LogIn, tone: 'text-caution' },
+  'key-export': { Icon: KeyRound, tone: 'text-neg' },
+  'source-stale': { Icon: TriangleAlert, tone: 'text-caution' },
   file: { Icon: Download, tone: 'text-fg-soft' },
+  info: { Icon: Info, tone: 'text-fg-soft' },
 };
 
 /**
