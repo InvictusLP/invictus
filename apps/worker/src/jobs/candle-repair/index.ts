@@ -31,8 +31,8 @@ type Pool = Payload<'candle-repair'>['pool'];
 async function findPool(db: Kysely<DB>, pool: Pool) {
   if (!/^0x(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(pool.poolKey.value))
     throw new UnrecoverableError('only a pool addressed by hex bytes can be repaired');
-  const { rows } = await sql<{ pool_id: string; decimals0: number | null; decimals1: number | null }>`
-    SELECT p.pool_id::text AS pool_id, t0.decimals AS decimals0, t1.decimals AS decimals1
+  const { rows } = await sql<{ pool_id: string; chain_no: number; decimals0: number | null; decimals1: number | null }>`
+    SELECT p.pool_id::text AS pool_id, p.chain_no, t0.decimals AS decimals0, t1.decimals AS decimals1
     FROM market.pools p
     JOIN network.chains ch ON ch.chain_no = p.chain_no
     JOIN dex.deployments d ON d.deployment_id = p.deployment_id
@@ -54,7 +54,8 @@ const abs = (value: bigint): bigint => (value < 0n ? -value : value);
  * indexer would have written. It can run twice, and beside the indexer, which refolds a bucket from every stored swap.
  * USD values are not recomputed: those fields stay absent, as in the ingest. A range past the swaps still kept would
  * fold to partial candles, and one that reaches the current UTC day would race the indexer's own writes there, so
- * both fail without a retry.
+ * both fail without a retry. While the indexer has stored nothing of the chain at or after the range's end (it is
+ * catching up through it), the job fails and is retried: it must not delete candles the indexer is about to write.
  */
 export async function repairCandles(options: {
   db: Kysely<DB>;
@@ -73,8 +74,21 @@ export async function repairCandles(options: {
     throw new UnrecoverableError('the range reaches the day the indexer is writing');
   const found = await findPool(db, pool);
   if (!found) throw new UnrecoverableError('no stored pool has this identity');
-  const { pool_id: poolId, decimals0, decimals1 } = found;
+  const { pool_id: poolId, chain_no: chainNo, decimals0, decimals1 } = found;
   if (decimals0 === null || decimals1 === null) throw new Error('the decimals of the pool tokens are not known yet');
+  // The indexer commits a swap and its candles in one transaction of its own. A repair may delete candles only where it
+  // has finished: once it has stored a swap of this chain at or after the end of the range, which comes in the chain's
+  // order. Until then the job is asked again later.
+  const latest = await db
+    .selectFrom('market.swaps')
+    .select('block_time')
+    .where('chain_no', '=', chainNo)
+    .orderBy('block_number', 'desc')
+    .orderBy('tx_index', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  if (!latest || latest.block_time.getTime() < to * 1000)
+    throw new Error('the indexer has not stored past the range yet');
   const start = new Date(from * 1000);
   const end = new Date(to * 1000);
   const lowerFrom = Math.max(from, Math.ceil((now - settings.lower_days * DAY) / DAY) * DAY);
