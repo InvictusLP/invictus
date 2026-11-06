@@ -50,7 +50,8 @@ const abs = (value: bigint): bigint => (value < 0n ? -value : value);
  * from the swaps directly, which equals the indexer's joins of finer candles, so a repaired range is the one the
  * indexer would have written. It can run twice, and beside the indexer, which refolds a bucket from every stored swap.
  * USD values are not recomputed: those fields stay absent, as in the ingest. A range past the swaps still kept would
- * fold to partial candles, so it fails without a retry.
+ * fold to partial candles, and one that reaches the current UTC day would race the indexer's own writes there, so
+ * both fail without a retry.
  */
 export async function repairCandles(options: {
   db: Kysely<DB>;
@@ -63,6 +64,10 @@ export async function repairCandles(options: {
   const { db, pool, from, to, settings, now } = options;
   if (from < Math.ceil((now - settings.swap_days * DAY) / DAY) * DAY)
     throw new UnrecoverableError('the range reaches back past the swaps that are kept');
+  // The indexer writes swaps and candles of the current day in transactions of its own: a repair that deleted candles
+  // while it committed one would drop that swap's candle.
+  if (to > Math.floor(now / DAY) * DAY)
+    throw new UnrecoverableError('the range reaches the day the indexer is writing');
   const found = await findPool(db, pool);
   if (!found) throw new UnrecoverableError('no stored pool has this identity');
   const { pool_id: poolId, decimals0, decimals1 } = found;

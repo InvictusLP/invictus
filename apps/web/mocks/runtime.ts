@@ -26,6 +26,7 @@ import { positionList } from './handlers/positions.ts';
 import { exchangeRates } from './handlers/rates.ts';
 import { claimPage, createClaims, leaderboardPage, referredPage, rewards } from './handlers/rewards.ts';
 import { searchPools } from './handlers/search.ts';
+import { createSessions } from './handlers/sessions.ts';
 import { finishStepUp, startStepUp } from './handlers/step-up.ts';
 import { tokenList, tokenLookup } from './handlers/tokens.ts';
 import { createWallets } from './handlers/wallets.ts';
@@ -41,6 +42,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
   const now = () => (configuration.frozen ? epoch : epoch + (Date.now() - start) / 1000);
   const handles = createHandles(scenario);
   const wallets = createWallets(scenario);
+  const sessions = createSessions(scenario, Math.floor(epoch));
   const claims = createClaims(scenario);
   const manifest = () => ({
     seed: MOCK_SEED,
@@ -71,6 +73,9 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
     if (url.pathname === '/v1/me/step-up' && method === 'POST') return startStepUp(init.body, Math.floor(at));
     const stepUp = /^\/v1\/me\/step-up\/([\w-]{1,64})$/.exec(url.pathname);
     if (stepUp?.[1] && method === 'POST') return finishStepUp(stepUp[1], init.body, Math.floor(at));
+    if (url.pathname === '/v1/me/sessions' && method === 'DELETE') return sessions.endOthers();
+    const session = /^\/v1\/me\/sessions\/([\w-]{8,64})$/.exec(url.pathname);
+    if (session?.[1] && method === 'DELETE') return sessions.revoke(session[1]);
     if (url.pathname === '/v1/me/wallets' && method === 'POST') return wallets.create(init.body, init.idempotencyKey);
     if (url.pathname === '/v1/me/rewards/claims' && method === 'POST')
       return claims.create(init.body, init.idempotencyKey, at);
@@ -111,6 +116,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       '/v1/rates': () => exchangeRates(scenario, seconds),
       '/v1/me/positions': () => positionList(positions(), scenario, seconds),
       '/v1/me/wallets': () => wallets.list(seconds),
+      '/v1/me/sessions': () => sessions.list(seconds),
       '/v1/me/rewards': () => rewards(scenario, seconds, handles.code(seconds), claims.claimed()),
       '/v1/me/profile': () => handles.profile(seconds),
       '/v1/me/handles/check': () => handles.check(url.searchParams),
