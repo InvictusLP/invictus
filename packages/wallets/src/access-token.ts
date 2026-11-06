@@ -37,6 +37,11 @@ const KEYS_MAX_AGE_MS = 600_000;
 const MAX_TOKEN = 4096;
 const MAX_HEADER = 512;
 const header = z.object({ alg: z.literal('ES256'), kid: z.string().min(1).max(128) });
+const MAX_KEYS = 32;
+/** The vendor's key set, bounded; each key is checked by the verifier when it is used. */
+const keySet = z.object({
+  keys: z.array(z.looseObject({ kty: z.string().max(16), kid: z.string().min(1).max(128).optional() })).max(MAX_KEYS),
+});
 const subject = z.string().min(1).max(256);
 const expiry = z.number().int().positive();
 const ALGORITHM = 'ES256';
@@ -63,19 +68,23 @@ export function createAccessTokenVerifier(options: AccessTokenOptions) {
   let triedAt = Number.NEGATIVE_INFINITY;
   let pending: Promise<void> | undefined;
 
+  const load = async (): Promise<void> => {
+    triedAt = now();
+    try {
+      // Parsed before it is trusted: a malformed answer is `keys-unavailable` and never makes the key set fresh.
+      keys = keySet.parse(await fetchKeys()) as JSONWebKeySet;
+      readAt = triedAt;
+    } catch {
+      throw new AccessTokenError('keys-unavailable');
+    }
+  };
+
   // One read at a time: callers that arrive while it runs wait for it, so an older answer never lands after a newer one.
+  // `finally` runs after `pending` is set, also when `fetchKeys` throws before it returns a promise.
   const read = (): Promise<void> => {
-    pending ??= (async () => {
-      triedAt = now();
-      try {
-        keys = await fetchKeys();
-        readAt = triedAt;
-      } catch {
-        throw new AccessTokenError('keys-unavailable');
-      } finally {
-        pending = undefined;
-      }
-    })();
+    pending ??= load().finally(() => {
+      pending = undefined;
+    });
     return pending;
   };
 
