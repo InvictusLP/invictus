@@ -172,6 +172,36 @@ describe('verifyAccessToken', () => {
     await refused(verify(token), 'invalid');
   });
 
+  it('reads again after a fetchKeys that throws before it returns a promise', async () => {
+    const { sign, jwk } = await setup();
+    let clock = NOW;
+    const fetchKeys = vi.fn((): Promise<JSONWebKeySet> => {
+      throw new Error('sync');
+    });
+    const verify = createAccessTokenVerifier({ issuer, audience, fetchKeys, now: () => clock });
+    const token = await sign();
+    await refused(verify(token), 'keys-unavailable');
+    clock += 61_000;
+    fetchKeys.mockImplementation(async () => ({ keys: [jwk] }));
+    expect((await verify(token)).userId).toBe('did:privy:1');
+    expect(fetchKeys).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not cache a key set that is malformed or has too many keys', async () => {
+    const { sign, jwk } = await setup();
+    let clock = NOW;
+    const answers: unknown[] = [{ keys: 'nope' }, { keys: Array.from({ length: 33 }, () => jwk) }, { keys: [jwk] }];
+    const fetchKeys = vi.fn(async () => answers.shift() as JSONWebKeySet);
+    const verify = createAccessTokenVerifier({ issuer, audience, fetchKeys, now: () => clock });
+    const token = await sign();
+    await refused(verify(token), 'keys-unavailable');
+    clock += 61_000;
+    await refused(verify(token), 'keys-unavailable');
+    clock += 61_000;
+    expect((await verify(token)).userId).toBe('did:privy:1');
+    expect(fetchKeys).toHaveBeenCalledTimes(3);
+  });
+
   it('reads once for callers that arrive together, and keeps the newest answer', async () => {
     const { sign, jwk } = await setup();
     let release: (set: JSONWebKeySet) => void = () => undefined;
