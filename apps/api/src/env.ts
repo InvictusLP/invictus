@@ -12,6 +12,11 @@ const apiEnv = {
   API_HOST: z.string().min(1).default('0.0.0.0'),
   /** The origin of the web app, the only origin that may write. */
   WEB_ORIGIN: z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin),
+  /** The API's own public origin, named as `servers` in the served OpenAPI document; absent leaves `servers` out. */
+  API_PUBLIC_ORIGIN: z
+    .url({ protocol: /^https?$/ })
+    .transform((value) => new URL(value).origin)
+    .optional(),
   /** The Telegram app's bearer credential, accepted on the internal listener only. */
   SERVICE_TOKEN: z.string().min(32),
   /** Addresses of the edge proxy whose forwarded client address is trusted; absent trusts none. */
