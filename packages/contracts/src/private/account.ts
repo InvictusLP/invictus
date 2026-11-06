@@ -89,7 +89,11 @@ export const accountSchema = /* @__PURE__ */ z
       .meta({ description: 'Consents still to accept; the app stays gated until this is empty.' }),
     mfa: z
       .object({ enrolled: z.boolean(), methods: z.array(z.enum(['passkey', 'totp'])).max(2) })
-      .meta({ description: 'Whether the user enrolled a second factor at Privy, and which methods.' }),
+      .nullable()
+      .meta({
+        description:
+          'Whether the user enrolled a second factor at Privy, and which methods; null while it has not been read from Privy.',
+      }),
     createdAt: unixSeconds.meta({ description: 'When the account was created, in Unix seconds.' }),
     asOf: unixSeconds.meta({ description: 'When this answer was read, in Unix seconds.' }),
   })

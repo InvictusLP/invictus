@@ -44,8 +44,9 @@ export type SwapStreamBounds = Readonly<{ length: number; ttlSeconds: number }>;
 /**
  * Appends a pool's swaps (oldest first) to its stream and publishes the ones that were new, in one script. Call it after
  * the transaction that stored them has committed. A swap whose id the stream already holds is not published again, so a
- * redelivery shows nowhere twice. At most the newest `SWAP_LIMIT` go out per call, the most a client shows. Returns how
- * many were new.
+ * redelivery shows nowhere twice, unless `republish` is set: a recovery of a publish that failed sends the swaps the
+ * stream already holds too, which a watcher drops by their id. At most the newest `SWAP_LIMIT` go out per call, the most
+ * a client shows. Returns how many were published.
  */
 export async function publishSwaps(
   port: LivePort,
@@ -53,6 +54,7 @@ export async function publishSwaps(
   pool: string,
   swaps: readonly LiveSwap[],
   bounds: SwapStreamBounds,
+  republish = false,
 ): Promise<number> {
   if (
     !Number.isSafeInteger(bounds.length) ||
@@ -66,7 +68,13 @@ export async function publishSwaps(
   return (await port.run(
     SWAPS_ADD,
     [swapStreamKey(env, pool)],
-    [topicChannel(env, `pool/${pool}`), String(bounds.length), String(bounds.ttlSeconds), ...pairs],
+    [
+      topicChannel(env, `pool/${pool}`),
+      String(bounds.length),
+      String(bounds.ttlSeconds),
+      republish ? '1' : '0',
+      ...pairs,
+    ],
   )) as number;
 }
 

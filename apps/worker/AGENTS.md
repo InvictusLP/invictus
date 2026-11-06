@@ -55,10 +55,19 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   asked again after a doubling delay (`retry`), `max_attempts` times, then recorded as `unknown`; a rate limit ends the
   pass and counts against no token. Spend is counted per provider and UTC day under `{env}:budget:{provider}:{day}`;
   security calls are not held back by the 90% stop of other calls, only by the daily allowance and the month cap.
-- The `discover` job, once per chain per tick (15 s by default), makes one pass over the pools holding the hot or warm
+- The `discover` job, once per enabled chain (as `network.chains` lists them, with or without an RPC endpoint here) per
+  tick (15 s by default), makes one pass over the pools holding the hot or warm
   level, `batch` at a time, keeps the first `k` of each sort in a bounded heap (O(n log k)) and writes
   `{env}:discover:{chain}:all:{sort}` as `{ stamp, poolIds }` with an expiry of four passes. The lists are over the
   1d timeframe and in descending order; a pool without the sort's figure is not on its list.
+- The `idempotency-purge` job deletes expired `system.idempotency_keys` once a day, `batch` rows to a statement,
+  oldest first; it never touches a key that has not expired. The worker's only privilege on that table is this delete.
+- The `warm-up` job, every `tick_ms`, checks the marker `{env}:warm:marker` in the cache Redis. A cache that lost its
+  keys lost the marker too (a first start has none): a missing marker means refill. The refill writes each pool's live
+  fields from `market.pool_state` under its stored revision (a newer live write is never replaced), in pages, at most
+  `max_pools` pools a tick. While it runs the marker is `refilling:<owner>:<cursor>`; every change of it is a
+  compare-and-set, so a flush or a takeover makes the running refill stop, and only the last page sets `ready`. A pool
+  whose state holds no figure gets no key. Candles, prices and watermarks return with the indexer's next flush.
 - Candles are written only outside the indexer's coverage; swaps never.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 

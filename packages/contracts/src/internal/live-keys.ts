@@ -20,6 +20,8 @@ export const dueFailKey = (env: InvictusEnv, chain: string) => `${env}:due:fail:
 /** The first page of a Discover list, kept warm by the worker: JSON `{ stamp, poolIds }` in the sort's descending order. */
 export const discoverKey = (env: InvictusEnv, chain: string, tab: string, sort: string) =>
   `${env}:discover:${chain}:${tab}:${sort}`;
+/** Set once the warm keys have been refilled from Postgres; a cache that lost its keys lost this too, which is how the worker knows. */
+export const warmMarkerKey = (env: InvictusEnv) => `${env}:warm:marker`;
 export const attentionKey = (env: InvictusEnv, level: AttentionLevel, chain: string) => `${env}:att:${level}:${chain}`;
 /** The latest swaps of a pool, a stream capped at its length: the snapshot of a new watcher and the memory of what was published. */
 export const swapStreamKey = (env: InvictusEnv, poolId: string) => `${env}:swaps:${poolId}`;

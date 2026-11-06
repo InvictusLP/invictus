@@ -74,4 +74,29 @@ describe('discover', () => {
     expect(onReport).toHaveBeenCalledWith(CHAIN, { pools: 3, written: 8 });
     expect(await stack.redis.pttl(discoverKey('local', CHAIN, 'all', 'tvl'))).toBeGreaterThan(0);
   });
+  it('run twice writes the same lists and stamps, reports the same counts and sets the expiry again', async () => {
+    const onReport = vi.fn();
+    const job = createDiscover({
+      db: stack.as('worker'),
+      live,
+      env: 'local',
+      queues: { schedule: vi.fn() } as unknown as Queues,
+      chains: [CHAIN],
+      settings: () => ({ tick_ms: 15_000, k: 2, batch: 2 }),
+      now: () => NOW,
+      onReport,
+    });
+    const sorts = ['tvl', 'price', 'age', 'volume', 'fees'];
+    const held = async () => Promise.all(sorts.map((sort) => list(sort)));
+    await job.handler({ chain: CHAIN, tick: 0 }, { signal: new AbortController().signal, attempt: 1 });
+    const first = await held();
+    await stack.redis.pexpire(discoverKey('local', CHAIN, 'all', 'tvl'), 1_000);
+    await job.handler({ chain: CHAIN, tick: 1 }, { signal: new AbortController().signal, attempt: 1 });
+    expect(await held()).toEqual(first);
+    expect(onReport.mock.calls[1]).toEqual(onReport.mock.calls[0]);
+    // The expiry is four passes again, not what the first run left.
+    const ttl = await stack.redis.pttl(discoverKey('local', CHAIN, 'all', 'tvl'));
+    expect(ttl).toBeGreaterThan(1_000);
+    expect(ttl).toBeLessThanOrEqual(4 * 15_000);
+  });
 });
