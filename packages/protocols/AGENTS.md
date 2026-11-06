@@ -7,7 +7,8 @@ Layout: `src/families/<family>/` holds the shared math of a family (`tick`, `sin
 holds one protocol (`abi/`, `deployments.ts`, one file per variant); `src/decode/` holds the strict decoders; `tests/`
 holds the naive exact oracles and `tests/fixtures/` the recorded logs the tests compare against. Unit tests sit beside
 their source; shared helpers are exported as `@invictus/protocols/tests` and imported only from tests. Imports: `core`
-and `chains` only, plus `viem` for keccak, ABI encoding and event decoding, and `zod` for the log shape.
+and `chains` only, plus `viem` for keccak, ABI encoding and event decoding, `@scure/base` for base58 accounts and `zod`
+for the log shape.
 
 ## Commands
 

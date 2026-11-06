@@ -1,6 +1,7 @@
 // The public API of the package and nothing more.
 
 export type { Currency } from './currency.ts';
+export { base58, fromBase58 } from './decode/base58.ts';
 export { createEvmDecoder, type DecodeError, type DecodeErrorReason, type DecodeResult } from './decode/evm.ts';
 export { amountIn, amountOut, reservePrice } from './families/product/swap.ts';
 export { singletonSwapFlow } from './families/singleton/deltas.ts';

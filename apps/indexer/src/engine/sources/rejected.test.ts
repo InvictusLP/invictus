@@ -6,8 +6,8 @@ describe('rejected', () => {
     const rejected = createRejected({ cap: 10, ttlMs: 100 });
     rejected.add('a', 0);
     expect(rejected.has('a', 99)).toBe(true);
-    expect(rejected.has('a', 99)).toBe(true);
-    expect(rejected.has('a', 100)).toBe(false);
+    expect(rejected.has('a', 100)).toBe(true);
+    expect(rejected.has('a', 101)).toBe(false);
     expect(rejected.size()).toBe(0);
   });
 
@@ -46,8 +46,7 @@ describe('rejected', () => {
     for (let step = 0; step < 2000; step++) {
       now += random() % 7;
       const address = `x${random() % 12}`;
-      for (let i = naive.length - 1; i >= 0; i--)
-        if ((naive[i] as { at: number }).at + ttlMs <= now) naive.splice(i, 1);
+      for (let i = naive.length - 1; i >= 0; i--) if ((naive[i] as { at: number }).at + ttlMs < now) naive.splice(i, 1);
       if (random() % 2 === 0) {
         const at = naive.findIndex((entry) => entry.address === address);
         if (at >= 0) naive.splice(at, 1);
