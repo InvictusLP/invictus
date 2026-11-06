@@ -121,6 +121,17 @@ describe('sessions', () => {
     expect((await call('GET', '/v1/me/sessions', mine)).statusCode).toBe(200);
   });
 
+  it('revokes the caller’s own session by id and clears the cookie', async () => {
+    const mine = await open('did:privy:revoke-own');
+    const id = (await call('GET', '/v1/me/sessions', mine)).json().sessions[0].id;
+    const res = await call('DELETE', `/v1/me/sessions/${id}`, mine);
+    expect(res.statusCode).toBe(204);
+    expect(res.headers['set-cookie']).toBe(
+      '__Host-invictus_session=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax',
+    );
+    expect((await call('GET', '/v1/me/sessions', mine)).statusCode).toBe(401);
+  });
+
   it('answers 404 for another account’s session id, and leaves that session alive', async () => {
     const a = await open('did:privy:owner-a');
     const b = await open('did:privy:owner-b');
@@ -157,13 +168,18 @@ describe('sessions', () => {
     const old = Date.now() - 120_000;
     await redis.hset(`local:session:${mine.hash}`, 'seen_ms', String(old));
     await call('GET', '/v1/me/sessions', mine);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(Number(await redis.hget(`local:session:${mine.hash}`, 'seen_ms'))).toBeGreaterThan(old);
-    const { rows } = await owner.query(
-      "SELECT last_active_at > now() - interval '1 minute' AS fresh FROM users.sessions WHERE token_hash = decode($1, 'hex')",
-      [mine.hash],
-    );
-    expect(rows[0].fresh).toBe(true);
+    await expect
+      .poll(async () => Number(await redis.hget(`local:session:${mine.hash}`, 'seen_ms')))
+      .toBeGreaterThan(old);
+    await expect
+      .poll(async () => {
+        const { rows } = await owner.query(
+          "SELECT last_active_at > now() - interval '1 minute' AS fresh FROM users.sessions WHERE token_hash = decode($1, 'hex')",
+          [mine.hash],
+        );
+        return rows[0].fresh;
+      })
+      .toBe(true);
   });
 });
 
