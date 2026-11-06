@@ -49,7 +49,9 @@ calls no other third party and serves no client.
   provider rows are its own: row-level policies split the table by `source`, and it refuses overlapping ranges.
 - `src/engine/audit/` keeps the flushed ranges in a bounded queue (the oldest move to a counted re-check when it is
   full), compares a range with another operator's logs and confirms each difference by receipt before it repairs or
-  deletes (`queue.ts`, `compare.ts`, `range.ts`). Repairs go through the flush.
+  deletes (`queue.ts`, `compare.ts`, `range.ts`). Repairs go through the flush. A stored swap the other operator
+  lacks is removed only when its block is past the reorg window (`store/remove.ts`: one transaction that also refolds
+  its candles and rewinds a pool state it fed); a nearer one is reported as held and left.
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands
