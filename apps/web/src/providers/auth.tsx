@@ -125,7 +125,17 @@ export function AuthProvider({ children, demoAvailable = false }: { children: Re
     if (entering) router.replace(routes.discover);
   }, [demoAvailable, pathname, router]);
   useEffect(() => {
-    if (demo) void loadDemo().then(setDemoKit, () => setDemo(false));
+    if (!demo) return;
+    loadDemo().then(setDemoKit, (error: unknown) => {
+      // A demo that cannot load must not come back on the next visit before the real sign-in.
+      try {
+        localStorage.removeItem(DEMO_KEY);
+      } catch {
+        /* Storage is optional. */
+      }
+      console.error('The demo session could not be loaded.', error);
+      setDemo(false);
+    });
   }, [demo]);
   const signIn = useCallback(() => {
     setVendorEnabled(true);

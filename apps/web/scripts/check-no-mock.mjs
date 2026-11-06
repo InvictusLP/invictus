@@ -1,7 +1,8 @@
 // After `next build`: a build without the mock (`NEXT_PUBLIC_MOCK_MODE=false`) must not carry any of it. Fails when the
 // export holds the mock worker, a mock module or the sample session; a build with the mock is left alone.
 import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** Text only the mock and the sample session contain; each is gone from a build whose bundler folded the mock away. */
 export const MOCK_MARKERS = [
@@ -28,7 +29,9 @@ export async function mockFiles(root) {
   return found;
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+// Compared as file paths: a checkout path with a space or on Windows differs from the URL's text, and a check that
+// never runs would pass.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.env.NEXT_PUBLIC_MOCK_MODE !== 'false') {
     console.log('Mock check skipped: this build has the mock.');
   } else {

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,25 @@ const check = (mockMode: string) =>
     encoding: 'utf8',
     env: { ...process.env, NEXT_PUBLIC_MOCK_MODE: mockMode },
   });
+
+describe('the command', () => {
+  it('still scans when the checkout path has a space', async () => {
+    const spaced = await mkdtemp(join(tmpdir(), 'invictus mock '));
+    try {
+      await mkdir(join(spaced, 'out/_mock'), { recursive: true });
+      await copyFile(script, join(spaced, 'check-no-mock.mjs'));
+      const result = spawnSync(process.execPath, [join(spaced, 'check-no-mock.mjs')], {
+        cwd: spaced,
+        encoding: 'utf8',
+        env: { ...process.env, NEXT_PUBLIC_MOCK_MODE: 'false' },
+      });
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain('_mock');
+    } finally {
+      await rm(spaced, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('a build without the mock', () => {
   it('passes when the export holds no mock', () => {
