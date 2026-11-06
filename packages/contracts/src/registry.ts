@@ -500,7 +500,7 @@ export const operations = [
     depthSchema,
     {
       request: poolPath,
-      errors: notFound,
+      errors: { ...notFound, 503: p },
     },
   ),
   get(
