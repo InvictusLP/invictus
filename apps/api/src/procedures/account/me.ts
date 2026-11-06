@@ -18,13 +18,17 @@ FROM wallet.wallets WHERE removed_at IS NULL AND kind <> 'watch' ORDER BY create
 const CONSENTS = `
 SELECT DISTINCT ON (kind, text_version) kind, text_version, extract(epoch FROM given_at)::bigint::text AS given
 FROM users.consents WHERE withdrawn_at IS NULL ORDER BY kind, text_version, given_at LIMIT 20`;
+// Whether each required text is accepted is asked on its own, so it never depends on the bounded list above.
+const REQUIRED_GIVEN = `
+SELECT DISTINCT kind, text_version FROM users.consents
+WHERE withdrawn_at IS NULL AND (kind, text_version) IN (SELECT * FROM unnest($1::text[], $2::text[]))`;
 
 const short = (text: string) => (text.length > 12 ? `${text.slice(0, 6)}…${text.slice(-4)}` : text);
 
 /**
  * The signed-in account, read inside the caller's own transaction (so row-level security shows only their rows).
  * A consent still to accept is a required text, at its current version, that the account has no row for. `mfa` is not
- * stored here: it stays unenrolled until the linked logins are read from the vendor.
+ * stored here, so it is null (unknown) until the linked logins are read from the vendor.
  */
 async function readAccount(
   client: PrivateClient,
@@ -47,7 +51,11 @@ async function readAccount(
   const accepted = await client.query<{ kind: 'terms' | 'risk'; text_version: string; given: string }>(CONSENTS);
   const me = principal.rows[0];
   if (!me) throw new Error('the principal of a session has no row');
-  const given = new Set(accepted.rows.map((row) => `${row.kind}:${row.text_version}`));
+  const givenRows = await client.query<{ kind: string; text_version: string }>(REQUIRED_GIVEN, [
+    consents.map(({ kind }) => kind),
+    consents.map(({ version }) => version),
+  ]);
+  const given = new Set(givenRows.rows.map((row) => `${row.kind}:${row.text_version}`));
   return {
     id: me.public_id,
     username: me.username,
@@ -74,7 +82,7 @@ async function readAccount(
       .filter((row) => row.kind === 'terms' || row.kind === 'risk')
       .map((row) => ({ kind: row.kind, version: row.text_version, acceptedAt: Number(row.given) })),
     requiredConsents: consents.filter(({ kind, version }) => !given.has(`${kind}:${version}`)),
-    mfa: { enrolled: false, methods: [] },
+    mfa: null,
     createdAt: Number(me.created),
     asOf: nowSeconds,
   };

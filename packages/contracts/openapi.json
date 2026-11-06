@@ -19181,28 +19181,35 @@
             "description": "Consents still to accept; the app stays gated until this is empty."
           },
           "mfa": {
-            "type": "object",
-            "properties": {
-              "enrolled": {
-                "type": "boolean"
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "enrolled": {
+                    "type": "boolean"
+                  },
+                  "methods": {
+                    "maxItems": 2,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "passkey",
+                        "totp"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "enrolled",
+                  "methods"
+                ]
               },
-              "methods": {
-                "maxItems": 2,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "enum": [
-                    "passkey",
-                    "totp"
-                  ]
-                }
+              {
+                "type": "null"
               }
-            },
-            "required": [
-              "enrolled",
-              "methods"
             ],
-            "description": "Whether the user enrolled a second factor at Privy, and which methods."
+            "description": "Whether the user enrolled a second factor at Privy, and which methods; null while it has not been read from Privy."
           },
           "createdAt": {
             "type": "integer",
