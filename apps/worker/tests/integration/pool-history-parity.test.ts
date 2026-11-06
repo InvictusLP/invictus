@@ -30,7 +30,10 @@ describe('pool history parity', () => {
         VALUES (1, 1, 2, 2, 'address_order', 'high', 1);
       INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
           token1_id, fee_kind, fee_ppb, tick_spacing)
-        VALUES (1, 1, 'tick', 'contract', 1, decode(lpad('1', 40, '0'), 'hex'), 1, 1, 2, 'fixed', 500000, 60);`)
+        VALUES (1, 1, 'tick', 'contract', 1, decode(lpad('1', 40, '0'), 'hex'), 1, 1, 2, 'fixed', 500000, 60);
+      INSERT INTO network.heads (chain_no, latest_block, safe_block, finalized_block, latest_time)
+        VALUES (1, 1000, 1000, 1000, to_timestamp(${T + 2 * DAY}));
+      INSERT INTO network.checkpoints (chain_no, dataset, scope, cursor_block) VALUES (1, 'swaps', '', 1000);`)
       .execute(stack.owner);
   }, 120_000);
   afterAll(() => stack.close());
