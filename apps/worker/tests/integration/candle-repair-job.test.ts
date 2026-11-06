@@ -111,6 +111,10 @@ describe('candle repair job', () => {
     await expect(repair(DAY0 - 40 * DAY, DAY0 - 39 * DAY)).rejects.toMatchObject({ name: 'UnrecoverableError' });
   });
 
+  it('refuses a range that reaches the current day, which the indexer is writing', async () => {
+    await expect(repair(DAY0 + DAY, DAY0 + 3 * DAY)).rejects.toMatchObject({ name: 'UnrecoverableError' });
+  });
+
   it('runs as the handler of the job and reports', async () => {
     const onReport = vi.fn();
     const { handler } = createCandleRepair({

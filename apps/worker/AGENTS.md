@@ -56,8 +56,9 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   pass and counts against no token. Spend is counted per provider and UTC day under `{env}:budget:{provider}:{day}`;
   security calls are not held back by the 90% stop of other calls, only by the daily allowance and the month cap.
 - Candles are written only outside the indexer's coverage, except by the `candle-repair` job: for whole days of one
-  pool it removes the stored candles and writes the fold of the stored swaps (within the days they are kept), in one
-  transaction, so a second run writes the same rows. Swaps are never written.
+  pool it removes the stored candles and writes the fold of the stored swaps (within the days they are kept, and
+  before the current day, which the indexer is writing), in one transaction, so a second run writes the same rows.
+  Swaps are never written.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 
 ## Lessons learned
