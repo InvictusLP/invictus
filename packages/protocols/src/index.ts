@@ -2,6 +2,7 @@
 
 export type { Currency } from './currency.ts';
 export { createEvmDecoder, type DecodeError, type DecodeErrorReason, type DecodeResult } from './decode/evm.ts';
+export { amountIn, amountOut, reservePrice } from './families/product/swap.ts';
 export { singletonSwapFlow } from './families/singleton/deltas.ts';
 export { type HookPermissions, hookPermissions } from './families/singleton/hook-flags.ts';
 export { type PoolKey, poolKeyToId } from './families/singleton/pool-key.ts';

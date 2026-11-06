@@ -1,4 +1,5 @@
 import fc from 'fast-check';
+import { toEventSelector } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { uniswapLogs } from '../../tests/uniswap-logs.ts';
 import { v3 } from '../uniswap/v3.ts';
@@ -101,8 +102,15 @@ describe('strictness', () => {
     expect(() => createEvmDecoder([{ type: 'event', name: 'Anonymous', anonymous: true, inputs: [] }])).toThrow(
       TypeError,
     );
-    expect(() =>
-      createEvmDecoder([{ type: 'event', name: 'Unnamed', inputs: [{ type: 'uint256', indexed: false, name: '' }] }]),
-    ).toThrow(TypeError);
+  });
+
+  it('names a parameter the ABI leaves unnamed by its position, and decodes it as strictly as any other', () => {
+    const decode = createEvmDecoder([
+      { type: 'event', name: 'Unnamed', inputs: [{ type: 'uint256', indexed: false, name: '' }] },
+    ]);
+    const data = `0x${'0'.repeat(63)}7`;
+    const topic0 = toEventSelector('Unnamed(uint256)');
+    expect(decode({ topics: [topic0], data })).toEqual({ ok: true, eventName: 'Unnamed', args: { unnamed0: 7n } });
+    expect(decode({ topics: [topic0], data: `${data}00` })).toMatchObject({ ok: false });
   });
 });

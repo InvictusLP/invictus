@@ -46,9 +46,14 @@ export function createEvmDecoder(abi: Abi): (log: { topics: readonly string[]; d
   const events = new Map<string, AbiEvent>();
   for (const item of abi) {
     if (item.type !== 'event') continue;
-    if (item.anonymous || item.inputs.some((input) => !input.name))
-      throw new TypeError(`Unsupported event ${item.name}`);
-    events.set(toEventSelector(item), item);
+    if (item.anonymous) throw new TypeError(`Unsupported event ${item.name}`);
+    // The selector is the types' alone. A parameter an ABI leaves unnamed (Uniswap v2's `PairCreated` has one) is named
+    // by its position, so every argument has a key; the strict checks below are the same for it.
+    const named = {
+      ...item,
+      inputs: item.inputs.map((input, i) => (input.name ? input : { ...input, name: `unnamed${i}` })),
+    };
+    events.set(toEventSelector(item), named);
   }
 
   return (log) => {
