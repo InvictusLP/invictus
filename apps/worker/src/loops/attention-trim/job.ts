@@ -43,7 +43,7 @@ export type AttentionTrimOptions = Readonly<{
 export function createAttentionTrim(options: AttentionTrimOptions) {
   const { db, live, env, queues } = options;
 
-  const handler: NonNullable<Handlers['attention-trim']> = async ({ chain }) => {
+  const handler: NonNullable<Handlers['attention-trim']> = async ({ chain }, { signal }) => {
     const now = options.now();
     await trim(live, env, chain, now);
     const { batch } = options.settings();
@@ -51,10 +51,12 @@ export function createAttentionTrim(options: AttentionTrimOptions) {
     let enqueued = 0;
     for (const level of LEVELS)
       for (let offset = 0; ; offset += batch) {
+        signal.throwIfAborted();
         const page = await attended(live, env, level, chain, now, offset, batch);
         const fresh = page.filter((pool) => !seen.has(pool));
         for (const pool of fresh) seen.add(pool);
         for (const pool of await readUncoveredPools(db, fresh)) {
+          signal.throwIfAborted();
           await queues.enqueue('pool-history', { pool: identityOf(pool) });
           enqueued++;
         }

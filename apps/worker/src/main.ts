@@ -217,7 +217,7 @@ async function main(): Promise<void> {
       live,
       env: env.INVICTUS_ENV,
       queues,
-      chains: [...reads.keys()],
+      chains: evmChains.map((spec) => spec.id),
       settings: () => settings.current()['worker.attention_trim'],
       now: systemClock.now,
       onReport: (chain, report) => {

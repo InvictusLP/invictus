@@ -1,5 +1,7 @@
+import { JOBS } from '@invictus/contracts/internal';
 import type { LivePort } from '@invictus/data';
 import { heartbeat } from '@invictus/data';
+import { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAttentionTrim } from '../../src/loops/attention-trim/job.ts';
@@ -51,26 +53,50 @@ describe('attention trim', () => {
     await heartbeat(live, 'local', 'warm', CHAIN, live2, NOW + 60_000);
     await heartbeat(live, 'local', 'cooling', CHAIN, covered, NOW + 60_000);
     await heartbeat(live, 'local', 'hot', CHAIN, '999999', NOW - 1);
-    const enqueue = vi.fn();
+    const queues = stack.queues();
     const onReport = vi.fn();
     const job = createAttentionTrim({
       db: stack.as('worker'),
       live,
       env: 'local',
-      queues: { enqueue } as unknown as Queues,
+      queues,
       chains: [CHAIN],
       settings: () => ({ tick_ms: 60_000, batch: 1 }),
       now: () => NOW,
       onReport,
     });
-    await job.handler({ chain: CHAIN, tick: 0 }, { signal: new AbortController().signal, attempt: 1 });
+    const run = () => job.handler({ chain: CHAIN, tick: 0 }, { signal: new AbortController().signal, attempt: 1 });
+    await run();
+    // Run again: the expired member is already gone, and the retained job of each pool is not queued a second time.
+    await run();
 
     expect(await stack.redis.zrange(`local:att:hot:${CHAIN}`, '0', '-1')).toEqual([live1]);
-    expect(enqueue.mock.calls.map(([, payload]) => payload.pool.poolKey.value).sort()).toEqual([
+    const history = new Queue(JOBS['pool-history'].queue, { connection: stack.redis, prefix: stack.prefix });
+    const jobs = await history.getJobs(['waiting', 'delayed', 'active', 'completed', 'failed']);
+    await history.close();
+    expect(jobs.map((item) => item.data.pool.poolKey.value).sort()).toEqual([
       `0x${'a1'.repeat(20)}`,
       `0x${'b2'.repeat(20)}`,
     ]);
-    expect(enqueue.mock.calls[0]?.[0]).toBe('pool-history');
-    expect(onReport).toHaveBeenCalledWith(CHAIN, { attended: 3, enqueued: 2 });
+    expect(onReport).toHaveBeenCalledTimes(2);
+    expect(onReport).toHaveBeenLastCalledWith(CHAIN, { attended: 3, enqueued: 2 });
+  });
+
+  it('stops at its next checkpoint when the job is aborted', async () => {
+    const aborted = new AbortController();
+    aborted.abort(new Error('timed out'));
+    const job = createAttentionTrim({
+      db: stack.as('worker'),
+      live,
+      env: 'local',
+      queues: { enqueue: vi.fn() } as unknown as Queues,
+      chains: [CHAIN],
+      settings: () => ({ tick_ms: 60_000, batch: 1 }),
+      now: () => NOW,
+      onReport: vi.fn(),
+    });
+    await expect(job.handler({ chain: CHAIN, tick: 0 }, { signal: aborted.signal, attempt: 1 })).rejects.toThrow(
+      'timed out',
+    );
   });
 });
