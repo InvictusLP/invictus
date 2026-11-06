@@ -1,4 +1,13 @@
-import { type Abi, decodeFunctionResult, encodeFunctionData, encodeFunctionResult, type Hex, parseAbi } from 'viem';
+import {
+  type Abi,
+  type AbiEvent,
+  decodeFunctionResult,
+  encodeFunctionData,
+  encodeFunctionResult,
+  type Hex,
+  parseAbi,
+  toEventSelector,
+} from 'viem';
 import { z } from 'zod';
 import { createEvmDecoder } from '../decode/evm.ts';
 import {
@@ -21,10 +30,15 @@ const poolCreated = z.strictObject({
   pool: address,
 });
 
+const swapEvent = (pool as Abi).find((item): item is AbiEvent => item.type === 'event' && item.name === 'Swap');
+if (!swapEvent) throw new TypeError('The v3 pool ABI has no Swap event');
+
 export const v3 = {
   name: 'v3',
   family: 'tick',
   abi: { factory: factory as Abi, pool: pool as Abi },
+  /** topic0 of the pool's events a reader asks logs by. */
+  topics: { swap: toEventSelector(swapEvent) },
   decode: { factory: createEvmDecoder(factory as Abi), pool: createEvmDecoder(pool as Abi) },
   /** The arguments of `PoolCreated`, checked once; anything else is a defect and throws. */
   parse: { poolCreated: (args: unknown) => poolCreated.parse(args) },
