@@ -347,6 +347,25 @@ describe('getLogsWithHeaders', () => {
     ).rejects.toMatchObject({ kind: 'invalid' });
   });
 
+  it("refuses a header that differs from the ring's own, and leaves the ring's header in place", async () => {
+    const ring = ringWith([12, h('1')]);
+    const { transport } = setup(() => result([log(12, h('3'))]));
+    await expect(
+      getLogsWithHeaders(
+        transport,
+        'backfill',
+        query,
+        ring,
+        async (block) => {
+          ring.add(header(block, h('3')));
+          return header(block, h('3'));
+        },
+        2,
+      ),
+    ).rejects.toMatchObject({ kind: 'invalid' });
+    expect(ring.get(12)?.hash).toBe(h('1'));
+  });
+
   it('refuses a log of a block past the head the ring knows', async () => {
     const ring = ringWith([11, h('9')]);
     const { transport } = setup(() => result([log(12)]));

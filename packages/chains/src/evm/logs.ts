@@ -112,8 +112,8 @@ export async function getLogs(
  * The logs of a long range with the header of every block that holds one, for a reader that needs the block times and
  * cannot hold a header for each block of the range (a backfill of days). The answer is checked for form first; then
  * the header of each distinct block is read (`concurrency` at a time, kept in the ring) and a log whose block hash is
- * not its header's is refused, as is a block past the head the ring knew when the call began (callers read the head
- * first). The ring must hold at least as many headers as the answer has blocks. O(logs + blocks) reads of headers.
+ * not its header's is refused, as is a header that differs from the ring's own for that block (the ring keeps its
+ * header) and a block past the head the ring knew when the call began (callers read the head first). The ring must hold at least as many headers as the answer has blocks. O(logs + blocks) reads of headers.
  */
 export async function getLogsWithHeaders(
   transport: Transport,
@@ -146,7 +146,15 @@ export async function getLogsWithHeaders(
     Array.from({ length: Math.max(1, Math.min(concurrency, blocks.length)) }, async () => {
       while (next < blocks.length) {
         const block = blocks[next++] as number;
-        headers.set(block, await readHeader(block));
+        // A header the ring already held is the canonical one: a fresh read that disagrees is another fork's, and the
+        // reader that stored it in the ring must not leave it there.
+        const known = ring.get(block);
+        const header = await readHeader(block);
+        if (known && known.hash.toLowerCase() !== header.hash.toLowerCase()) {
+          ring.add(known);
+          throw invalid('header differs from the one the ring holds');
+        }
+        headers.set(block, header);
       }
     }),
   );
