@@ -85,6 +85,40 @@ describe('verifyAccessToken', () => {
     expect(fetchKeys).toHaveBeenCalledTimes(2);
   });
 
+  it('stops trusting a key the vendor withdrew once the key set is older than its limit', async () => {
+    const { sign, verify, fetchKeys, advance } = await setup();
+    const token = await sign();
+    await verify(token);
+    fetchKeys.mockResolvedValueOnce({ keys: [] });
+    advance(601_000);
+    await refused(verify(token), 'invalid');
+    expect(fetchKeys).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses an oversized token and a header with another alg or no kid, without reading keys', async () => {
+    const { verify, fetchKeys } = await setup();
+    await refused(verify(`${b64({ alg: 'ES256', kid: 'k1' })}.${'a'.repeat(5000)}.x`), 'invalid');
+    await refused(verify(`${b64({ alg: 'ES256' })}.e30.x`), 'invalid');
+    await refused(verify(`${b64({ alg: 'ES256', kid: 'k1', pad: 'a'.repeat(600) })}.e30.x`), 'invalid');
+    expect(fetchKeys).not.toHaveBeenCalled();
+  });
+
+  it('refuses a signed token whose sub is not a text', async () => {
+    const { verify, jwk } = await setup();
+    void jwk;
+    const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true });
+    const key = { ...(await exportJWK(publicKey)), kid: 'k2', alg: 'ES256' };
+    const v = createAccessTokenVerifier({ issuer, audience, fetchKeys: async () => ({ keys: [key] }), now: () => NOW });
+    const token = await new SignJWT({ sub: 7 } as never)
+      .setProtectedHeader({ alg: 'ES256', kid: 'k2' })
+      .setIssuer(issuer)
+      .setAudience(audience)
+      .setExpirationTime(NOW / 1000 + 60)
+      .sign(privateKey);
+    await refused(v(token), 'invalid');
+    void verify;
+  });
+
   it('fails closed when the key set cannot be read', async () => {
     const { sign, fetchKeys } = await setup();
     fetchKeys.mockRejectedValueOnce(new Error('down'));
