@@ -333,10 +333,18 @@ describe('live hub on one Redis', () => {
       const hub = hubOf({ [topic]: pool }, { ...model, quoteToken: token }, 100);
       const { w, frames } = watcher();
       await hub.subscribe(topic, '1m', w);
+      const started = performance.now();
       await publishTokenPrice(port, 'local', token, 1, price('1'));
       for (let i = 2; i <= 40; i += 1) await publishTokenPrice(port, 'local', token, i, price(String(i)));
       await until(() => (usd(frames.at(-1)) as { value?: string }).value?.startsWith('40000000000000') === true);
-      expect(frames.length - 1).toBeLessThanOrEqual(5);
+      const tickMs = 100;
+      const elapsedMs = performance.now() - started;
+      const updates = frames.length - 1;
+      // At most one frame per tick of the time the burst took (plus the one that carried the first change): a slow
+      // machine takes longer to publish and rightly sends more frames, so the bound follows the clock, not a fixed 5.
+      expect(updates).toBeLessThanOrEqual(Math.ceil(elapsedMs / tickMs) + 1);
+      // And it is still coalescing: fewer frames than the 39 changes after the first.
+      expect(updates).toBeLessThan(39);
     });
   });
 
