@@ -351,7 +351,18 @@ describe('getLogsWithHeaders', () => {
     const ring = ringWith([11, h('9')]);
     const { transport } = setup(() => result([log(12)]));
     await expect(
-      getLogsWithHeaders(transport, 'backfill', query, ring, async (block) => header(block, h('1')), 2),
+      getLogsWithHeaders(
+        transport,
+        'backfill',
+        query,
+        ring,
+        async (block) => {
+          // Reading the header moves the ring's head to the block, as the real reader does.
+          ring.add(header(block, h('1')));
+          return header(block, h('1'));
+        },
+        2,
+      ),
     ).rejects.toMatchObject({ kind: 'invalid' });
   });
 

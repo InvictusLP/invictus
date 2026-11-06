@@ -112,8 +112,8 @@ export async function getLogs(
  * The logs of a long range with the header of every block that holds one, for a reader that needs the block times and
  * cannot hold a header for each block of the range (a backfill of days). The answer is checked for form first; then
  * the header of each distinct block is read (`concurrency` at a time, kept in the ring) and a log whose block hash is
- * not its header's is refused, as is a block past the head the ring knows. The ring must hold at least as many headers
- * as the answer has blocks. O(logs + blocks) reads of headers.
+ * not its header's is refused, as is a block past the head the ring knew when the call began (callers read the head
+ * first). The ring must hold at least as many headers as the answer has blocks. O(logs + blocks) reads of headers.
  */
 export async function getLogsWithHeaders(
   transport: Transport,
@@ -136,6 +136,9 @@ export async function getLogsWithHeaders(
     params: [filter],
     validate: (answer) => validateShape(answer, query),
   })) as RawLog[];
+  // The head the caller's ring knew before the headers were read: reading them moves the ring's head to the highest log
+  // block, so a head taken after would never refuse a block past it.
+  const head = ring.head();
   const blocks = [...new Set(logs.map((log) => parseQuantity(log.blockNumber, 'log block')))];
   const headers = new Map<number, Header>();
   let next = 0;
@@ -147,7 +150,6 @@ export async function getLogsWithHeaders(
       }
     }),
   );
-  const head = ring.head();
   for (const log of logs) {
     const block = parseQuantity(log.blockNumber, 'log block');
     const header = headers.get(block);
