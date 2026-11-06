@@ -6,6 +6,7 @@ import { createResponseCache } from '../../src/cache/store.ts';
 import { bind, type Erased } from '../../src/http/bind.ts';
 import { registerContext, requestId } from '../../src/http/context.ts';
 import { registerProblems } from '../../src/http/problem.ts';
+import type { Attention } from '../../src/live/attention.ts';
 import { defaultSettings } from '../../src/settings.ts';
 import { fakeServices, silentLog } from './services.ts';
 
@@ -49,7 +50,13 @@ export function serve(
     app,
     operation,
     { run, ...(cache && { cache }) },
-    { services: fakeServices(), log: silentLog, settings: () => defaultSettings, clock: systemClock },
+    {
+      services: fakeServices(),
+      log: silentLog,
+      settings: () => defaultSettings,
+      clock: systemClock,
+      attention: {} as Attention,
+    },
     store,
   );
 }
