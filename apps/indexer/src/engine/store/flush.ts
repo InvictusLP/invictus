@@ -1,5 +1,6 @@
 import { type ChainBatch, chainTx, type DB } from '@invictus/db';
 import type { Insertable, Kysely } from 'kysely';
+import { coverageSpans } from '../candles/coverage.ts';
 import { candleRows, type Decimals } from '../candles/ingest.ts';
 import type { BatchOutput } from '../indexing/context.ts';
 import { foldDepth } from './depth.ts';
@@ -134,6 +135,7 @@ export async function flush(input: FlushInput): Promise<Flushed> {
       candles = await candleRows(inserted, trx, (pool) => decimalsOf(byId.get(pool)));
       return {
         candles,
+        coverage: coverageSpans(inserted),
         outbox: inserted.map((swap) => ({
           topic: 'swap',
           key: `${swap.pool_id}/${swap.block_number}`,
