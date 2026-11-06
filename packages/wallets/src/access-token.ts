@@ -57,18 +57,30 @@ export function createAccessTokenVerifier(options: AccessTokenOptions) {
     keysMaxAgeMs = KEYS_MAX_AGE_MS,
   } = options;
   let keys: JSONWebKeySet | undefined;
+  /** When the trusted key set was read; only a successful read moves it. */
   let readAt = Number.NEGATIVE_INFINITY;
+  /** When a read was last tried, failed or not; it throttles reads and never makes a key set fresher. */
+  let triedAt = Number.NEGATIVE_INFINITY;
+  let pending: Promise<void> | undefined;
 
-  const read = async (): Promise<void> => {
-    readAt = now();
-    try {
-      keys = await fetchKeys();
-    } catch {
-      throw new AccessTokenError('keys-unavailable');
-    }
+  // One read at a time: callers that arrive while it runs wait for it, so an older answer never lands after a newer one.
+  const read = (): Promise<void> => {
+    pending ??= (async () => {
+      triedAt = now();
+      try {
+        keys = await fetchKeys();
+        readAt = triedAt;
+      } catch {
+        throw new AccessTokenError('keys-unavailable');
+      } finally {
+        pending = undefined;
+      }
+    })();
+    return pending;
   };
 
   const has = (kid: string | undefined) => keys?.keys.some((key) => key.kid === kid) === true;
+  const fresh = () => keys !== undefined && now() - readAt < keysMaxAgeMs;
 
   return async function verifyAccessToken(token: string): Promise<AccessClaims> {
     let kid: string;
@@ -79,9 +91,11 @@ export function createAccessTokenVerifier(options: AccessTokenOptions) {
     } catch {
       throw new AccessTokenError('invalid');
     }
-    // A key the vendor withdrew stops working within `keysMaxAgeMs`; an unknown `kid` reads at most once per minute.
-    if (!keys || now() - readAt >= keysMaxAgeMs || (!has(kid) && now() - readAt >= refetchMinMs)) await read();
-    if (!keys || !has(kid)) throw new AccessTokenError('invalid');
+    // A key the vendor withdrew stops working within `keysMaxAgeMs`, also when the vendor cannot be reached; reads,
+    // an unknown `kid` included, are at most one per `refetchMinMs`.
+    if ((!fresh() || !has(kid)) && (pending || now() - triedAt >= refetchMinMs)) await read();
+    if (!keys || !fresh()) throw new AccessTokenError('keys-unavailable');
+    if (!has(kid)) throw new AccessTokenError('invalid');
     try {
       const { payload } = await jwtVerify(token, createLocalJWKSet(keys), {
         algorithms: [ALGORITHM],

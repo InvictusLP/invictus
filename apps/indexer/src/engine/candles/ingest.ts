@@ -1,13 +1,18 @@
 import type { CandleInterval } from '@invictus/contracts';
-import { formatRatio, parseRatio, type Ratio } from '@invictus/core';
-import { bucketStart, type Candle, foldSwaps, mergeCandles, type TimedCandle } from '@invictus/data';
+import { parseRatio } from '@invictus/core';
+import {
+  bucketStart,
+  type Candle,
+  foldSwaps,
+  mergeCandles,
+  revisionOf,
+  swapCandleRecord,
+  type TimedCandle,
+} from '@invictus/data';
 import type { DB, SwapRow } from '@invictus/db';
 import { sqrtPriceToPrice } from '@invictus/protocols';
 import type { Insertable, Transaction } from 'kysely';
-import { revisionOf } from '../indexing/revision.ts';
 
-/** A price is stored with this many decimals, rounded away from zero so a positive price is never stored as zero. */
-const PRICE_DECIMALS = 36;
 type Candles = DB['market.candles_ltf'];
 const MINUTE = 60;
 const FROM_MINUTES = ['5m', '15m', '30m', '1h'] as const;
@@ -23,30 +28,6 @@ const LENGTH: Record<'1m' | (typeof FROM_MINUTES)[number] | '1d', number> = {
 export type Decimals = Readonly<{ decimals0: number; decimals1: number }>;
 type Key = string;
 const keyOf = (pool: string, time: number): Key => `${pool}/${time}`;
-
-export const priceText = (price: Ratio): string => formatRatio(price, PRICE_DECIMALS, 'away-from-zero');
-
-function rowOf(pool: string, resolution: CandleInterval, time: number, candle: Candle): Insertable<Candles> {
-  const { open, high, low, close } = candle.quote;
-  return {
-    pool_id: pool,
-    resolution,
-    bucket: new Date(time * 1000),
-    basis: 'swap',
-    // Every swap of the bucket that the indexer saw. A bucket that began before the pool was followed is made partial
-    // by the history backfill, which owns the coverage.
-    coverage: 'complete',
-    open: priceText(open),
-    high: priceText(high),
-    low: priceText(low),
-    close: priceText(close),
-    volume0: candle.volume0.toString(),
-    volume1: candle.volume1.toString(),
-    volume_usd: null,
-    usd_coverage: 'none',
-    trades: candle.trades,
-  };
-}
 
 /** A stored candle as a fold input. Its place in the order is its time, which is all a finer candle can say. */
 function candleOfRow(
@@ -133,7 +114,7 @@ export async function candleRows(
   const emit = (resolution: CandleInterval, map: ReadonlyMap<Key, Candle>) => {
     for (const [key, candle] of map) {
       const [pool, time] = key.split('/') as [string, string];
-      rows.push(rowOf(pool, resolution, Number(time), candle));
+      rows.push(swapCandleRecord(pool, resolution, new Date(Number(time) * 1000), candle));
     }
   };
   emit('1m', minutes);

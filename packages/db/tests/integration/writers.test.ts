@@ -65,8 +65,8 @@ const WRITERS: Record<string, Role[]> = {
   'market.limit_order_levels': ['indexer'],
   'market.swaps': ['indexer'],
   'market.position_events': ['indexer'],
-  'market.candles_ltf': ['indexer'],
-  'market.candles_htf': ['indexer', 'worker'], // the worker only outside the indexer's coverage
+  'market.candles_ltf': ['indexer', 'worker'], // the worker only repairs a range
+  'market.candles_htf': ['indexer', 'worker'], // the worker outside the indexer's coverage, or a repaired range
   'market.candle_coverage': ['indexer', 'worker'],
   'market.pool_days': ['indexer', 'worker'], // the indexer only deletes a rolled-back pool's days
   'market.position_days': ['worker'],
@@ -186,7 +186,8 @@ describe('writers', () => {
   it('lets each writer past the privilege check of its own tables and refuses every other role', async () => {
     const wrong: string[] = [];
     for (const [table, writers] of Object.entries(WRITERS)) {
-      if (table === 'system.indexer_lease') continue; // row-level security refuses an empty row; tested by kind below
+      // Row-level security refuses an empty row; tested by kind (the lease) and by source (coverage) in their own tests.
+      if (table === 'system.indexer_lease' || table === 'market.candle_coverage') continue;
       for (const role of ROLES) {
         // A writer is stopped later, by a constraint of the empty row; anyone else is stopped at the privilege.
         // A role that only updates (the console on dex.hooks) cannot insert.
