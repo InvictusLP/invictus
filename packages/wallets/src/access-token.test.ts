@@ -103,7 +103,11 @@ describe('verifyAccessToken', () => {
     fetchKeys.mockRejectedValueOnce(new Error('down')).mockRejectedValueOnce(new Error('still down'));
     await refused(verify(token), 'keys-unavailable');
     await refused(verify(token), 'keys-unavailable');
+    expect(fetchKeys).toHaveBeenCalledTimes(2);
+    advance(60_000);
+    await refused(verify(token), 'keys-unavailable');
     expect(fetchKeys).toHaveBeenCalledTimes(3);
+    advance(60_000);
     fetchKeys.mockResolvedValueOnce({ keys: [] });
     await refused(verify(token), 'invalid');
     expect(fetchKeys).toHaveBeenCalledTimes(4);
