@@ -59,10 +59,13 @@ export function createAccessTokenVerifier(options: AccessTokenOptions) {
   let keys: JSONWebKeySet | undefined;
   let readAt = Number.NEGATIVE_INFINITY;
 
+  let attemptedAt = Number.NEGATIVE_INFINITY;
+
   const read = async (): Promise<void> => {
-    readAt = now();
+    attemptedAt = now();
     try {
       keys = await fetchKeys();
+      readAt = now();
     } catch {
       throw new AccessTokenError('keys-unavailable');
     }
@@ -80,7 +83,7 @@ export function createAccessTokenVerifier(options: AccessTokenOptions) {
       throw new AccessTokenError('invalid');
     }
     // A key the vendor withdrew stops working within `keysMaxAgeMs`; an unknown `kid` reads at most once per minute.
-    if (!keys || now() - readAt >= keysMaxAgeMs || (!has(kid) && now() - readAt >= refetchMinMs)) await read();
+    if (!keys || now() - readAt >= keysMaxAgeMs || (!has(kid) && now() - attemptedAt >= refetchMinMs)) await read();
     if (!keys || !has(kid)) throw new AccessTokenError('invalid');
     try {
       const { payload } = await jwtVerify(token, createLocalJWKSet(keys), {
