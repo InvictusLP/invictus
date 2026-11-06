@@ -44,8 +44,8 @@ export class ApiError extends Error {
     this.reason = kind === 'rejected' ? options.reason : undefined;
   }
 
-  /** True when sending the same request again can succeed. */
+  /** True when sending the same request again can succeed. A route the API does not serve yet (501) cannot. */
   get retryable() {
-    return this.kind !== 'rejected' && this.kind !== 'invalid-answer';
+    return this.kind !== 'rejected' && this.kind !== 'invalid-answer' && this.status !== 501;
   }
 }

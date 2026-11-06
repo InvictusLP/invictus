@@ -11,7 +11,6 @@ import { createMockRuntime } from './runtime.ts';
 const NOT_IN_MOCK = new Set<string>([
   'streamLiveEvents',
   'getMe',
-  'listSessions',
   'getSettings',
   'listApprovals',
   'listAlertRules',
