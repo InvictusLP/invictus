@@ -1,10 +1,10 @@
-import { base58 } from '@invictus/core';
+import { base58 } from '@scure/base';
 import { describe, expect, it } from 'vitest';
 import type { Deps } from './call.ts';
 import { ofacAddresses, SDN_COMMENTS_URL, SDN_URL, sanctionedAddresses } from './ofac.ts';
 
 const END = String.fromCharCode(26);
-const SOL = base58(Uint8Array.from({ length: 32 }, (_, i) => i + 1));
+const SOL = base58.encode(Uint8Array.from({ length: 32 }, (_, i) => i + 1));
 /** A record of `sdn.csv`: twelve fields, the remarks last; a quote inside a quoted field is doubled. */
 const row = (id: number, name: string, remarks: string) =>
   `${id},"${name.replaceAll('"', '""')}",-0- ,"CYBER2",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"${remarks.replaceAll('"', '""')}"`;
