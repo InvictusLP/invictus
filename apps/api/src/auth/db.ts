@@ -2,6 +2,9 @@ import type pg from 'pg';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** The connection of such a transaction. */
+export type PrivateClient = pg.PoolClient;
+
 /** A transaction scoped to one principal: row-level security shows it that principal's rows and no others. */
 export type Db = <T>(principal: string, run: (client: pg.PoolClient) => Promise<T>) => Promise<T>;
 
