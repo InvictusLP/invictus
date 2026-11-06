@@ -3,7 +3,10 @@
 // on the next read, as the API would answer it.
 import {
   type AccountWallet,
+  type Approval,
   accountWalletSchema,
+  approvalPageSchema,
+  approvalQuerySchema,
   type WalletList,
   walletCreateSchema,
   walletListSchema,
@@ -40,6 +43,52 @@ const addressFor = (family: 'evm' | 'solana', serial: number) =>
   family === 'evm'
     ? `0x${serial.toString(16).padStart(4, '0').repeat(10)}`
     : `Mock${serial.toString().padStart(4, '0')}`.padEnd(44, 'x');
+
+const DAY = 86_400;
+const UINT256_MAX = (2n ** 256n - 1n).toString();
+/** Who the mock says may spend, by the order of the token in the wallet; the last one is not a known router. */
+const SPENDERS = [
+  { label: 'Uniswap v4 Position Manager', via: 'direct' as const },
+  { label: 'Uniswap Universal Router', via: 'permit2' as const },
+  { label: null, via: 'direct' as const },
+];
+
+/** What may spend the tokens of a wallet: one approval per token it holds, the largest value at risk first. */
+const approvalsOf = (wallet: StoredWallet, now: number): Approval[] =>
+  wallet.holdings
+    .filter((holding) => holding.address !== null)
+    .slice(0, SPENDERS.length)
+    .map((holding, index) => {
+      const decimals = DECIMALS[holding.symbol] ?? 18;
+      const spender = SPENDERS[index] ?? SPENDERS[0];
+      const via = wallet.family === 'solana' ? ('spl-delegate' as const) : (spender?.via ?? 'direct');
+      const cents = holdingCents(holding);
+      const approval: Approval = {
+        chain: holding.chain,
+        token: {
+          chain: holding.chain,
+          address: holding.address,
+          symbol: holding.symbol,
+          name: holding.name,
+          logo: null,
+          decimals,
+        },
+        spender: {
+          address:
+            wallet.family === 'solana' ? `Spend${index}`.padEnd(44, 'x') : `0x${(index + 1).toString(16).repeat(40)}`,
+          label: wallet.family === 'solana' ? null : (spender?.label ?? null),
+        },
+        via,
+        allowance: index === 0 ? UINT256_MAX : unitsOf(holding.micro, decimals),
+        unlimited: index === 0,
+        expiresAt: via === 'permit2' ? now + 30 * DAY : null,
+        valueAtRiskUsd: exact(decimal(cents, 2), now),
+        since: now - (index + 1) * 12 * DAY,
+      };
+      return { approval, cents };
+    })
+    .sort((a, b) => (a.cents === b.cents ? 0 : a.cents > b.cents ? -1 : 1))
+    .map(({ approval }) => approval);
 
 export function createWallets(scenario: Scenario) {
   let made = 0;
@@ -111,6 +160,23 @@ export function createWallets(scenario: Scenario) {
         asOf: now,
       };
       return { status: 200, body: walletListSchema.parse(body), delayMs: scenario === 'slow' ? 1500 : 0 };
+    },
+
+    approvals(id: string, query: URLSearchParams, now: number): MockResponse {
+      if (scenario === 'error-500') return error(500, 'internal', 'The approvals could not be read.');
+      const wallet = wallets[find(id)];
+      if (!wallet) return error(404, 'not_found', 'There is no such wallet.');
+      const parsed = approvalQuerySchema.safeParse(Object.fromEntries(query));
+      if (!parsed.success) return error(400, 'bad_request', 'The approvals query is not valid.');
+      const { chain, limit, cursor } = parsed.data;
+      // The cursor is the number of approvals already sent.
+      if (cursor !== undefined && !/^\d{1,4}$/.test(cursor))
+        return error(400, 'bad_request', 'The cursor is not valid.');
+      const from = cursor === undefined ? 0 : Number(cursor);
+      const all = approvalsOf(wallet, now).filter((approval) => chain === undefined || approval.chain === chain);
+      const items = all.slice(from, from + limit);
+      const nextCursor = from + limit < all.length ? String(from + limit) : null;
+      return { status: 200, body: approvalPageSchema.parse({ items, nextCursor, asOf: now }) };
     },
 
     create(body: unknown, key?: string): MockResponse {
