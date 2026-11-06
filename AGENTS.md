@@ -115,6 +115,7 @@ pnpm run check:openapi           # packages/contracts/openapi.json matches the r
 pnpm run check:lint-rules        # the security lint plugins still catch their fixture
 pnpm run check:neutral           # no ADR, spec or other-repository citations in tracked files
 pnpm run check:names             # no file named after its folder
+pnpm run check:fetch             # server code reaches the network only through the guarded fetch
 ```
 
 Iterate on the narrowest check (`pnpm --filter <package> test`), then run the full set below before a pull request.
