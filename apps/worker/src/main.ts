@@ -13,6 +13,7 @@ import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
 import { createFx } from './jobs/fx.ts';
+import { createIdempotencyPurge } from './jobs/idempotency-purge.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
@@ -74,6 +75,19 @@ async function main(): Promise<void> {
     });
     handlers.fx = fx.handler;
     scheduled.push(fx.schedule);
+  }
+  if (env.WORKER_ROLES.includes('idempotency-purge')) {
+    const purge = createIdempotencyPurge({
+      db,
+      queues,
+      settings: () => settings.current()['worker.idempotency_purge'],
+      now: systemClock.now,
+      onReport: (purged) => {
+        if (purged > 0) log.info({ purged }, 'expired idempotency keys deleted');
+      },
+    });
+    handlers['idempotency-purge'] = purge.handler;
+    scheduled.push(purge.schedule);
   }
   let cache: Redis | undefined;
   const needsCache = ['refresh', 'anti-entropy', 'provider-refresh', 'warm-up'] as const;
