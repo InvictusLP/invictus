@@ -95,6 +95,37 @@ describe('verifyAccessToken', () => {
     expect(fetchKeys).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps expired keys stale after failed refreshes for a still-valid known-kid token', async () => {
+    const { sign, verify, fetchKeys, advance } = await setup();
+    const token = await sign({ exp: NOW / 1000 + 3600 });
+    await verify(token);
+    advance(600_000);
+    fetchKeys.mockRejectedValueOnce(new Error('down')).mockRejectedValueOnce(new Error('still down'));
+    await refused(verify(token), 'keys-unavailable');
+    await refused(verify(token), 'keys-unavailable');
+    expect(fetchKeys).toHaveBeenCalledTimes(2);
+    advance(60_000);
+    await refused(verify(token), 'keys-unavailable');
+    expect(fetchKeys).toHaveBeenCalledTimes(3);
+    advance(60_000);
+    fetchKeys.mockResolvedValueOnce({ keys: [] });
+    await refused(verify(token), 'invalid');
+    expect(fetchKeys).toHaveBeenCalledTimes(4);
+  });
+
+  it('throttles unknown-kid refresh attempts even when a read fails', async () => {
+    const { sign, verify, fetchKeys, advance } = await setup();
+    await verify(await sign());
+    advance(60_000);
+    fetchKeys.mockRejectedValueOnce(new Error('down'));
+    await refused(verify(await sign({}, 'unknown')), 'keys-unavailable');
+    await refused(verify(await sign({}, 'another-unknown')), 'invalid');
+    expect(fetchKeys).toHaveBeenCalledTimes(2);
+    advance(60_000);
+    await refused(verify(await sign({}, 'unknown')), 'invalid');
+    expect(fetchKeys).toHaveBeenCalledTimes(3);
+  });
+
   it('refuses an oversized token and a header with another alg or no kid, without reading keys', async () => {
     const { verify, fetchKeys } = await setup();
     await refused(verify(`${b64({ alg: 'ES256', kid: 'k1' })}.${'a'.repeat(5000)}.x`), 'invalid');
@@ -124,5 +155,33 @@ describe('verifyAccessToken', () => {
     fetchKeys.mockRejectedValueOnce(new Error('down'));
     const verify = createAccessTokenVerifier({ issuer, audience, fetchKeys, now: () => NOW });
     await refused(verify(await sign()), 'keys-unavailable');
+  });
+
+  it('does not trust an expired key set when the read that should renew it fails', async () => {
+    const { sign, verify, fetchKeys, advance } = await setup();
+    const token = await sign();
+    await verify(token);
+    advance(601_000);
+    fetchKeys.mockRejectedValue(new Error('down'));
+    await refused(verify(token), 'keys-unavailable');
+    advance(1_000);
+    await refused(verify(token), 'keys-unavailable');
+    expect(fetchKeys).toHaveBeenCalledTimes(2);
+    advance(60_000);
+    fetchKeys.mockResolvedValue({ keys: [] });
+    await refused(verify(token), 'invalid');
+  });
+
+  it('reads once for callers that arrive together, and keeps the newest answer', async () => {
+    const { sign, jwk } = await setup();
+    let release: (set: JSONWebKeySet) => void = () => undefined;
+    const fetchKeys = vi.fn(() => new Promise<JSONWebKeySet>((resolve) => (release = resolve)));
+    const verify = createAccessTokenVerifier({ issuer, audience, fetchKeys, now: () => NOW });
+    const token = await sign();
+    const all = Promise.all([verify(token), verify(token), verify(token)]);
+    await vi.waitFor(() => expect(fetchKeys).toHaveBeenCalledTimes(1));
+    release({ keys: [jwk] });
+    expect((await all).map((claims) => claims.userId)).toEqual(['did:privy:1', 'did:privy:1', 'did:privy:1']);
+    expect(fetchKeys).toHaveBeenCalledTimes(1);
   });
 });
