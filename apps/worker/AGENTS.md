@@ -6,8 +6,8 @@ status and advance, candle repair, outbox dispatch, alerts and housekeeping.
 Layout: `src/env.ts` (variables), `settings.ts` (its `system.settings` keys, each with a default), `queues.ts`
 (every job kind, dead letters), `epoch.ts` (lost-queue rebuild), `lease.ts` (leased loops), `chain-read.ts` (head and
 pinned reads), `outbox/dispatcher.ts`, `budget/guard.ts` (provider spend in the cache Redis),
-`loops/{refresh,anti-entropy,provider-refresh}/`, `jobs/{fx,candle-repair}/`, `main.ts`. A job kind or loop joins with its
-own folder and registration in `main.ts`; nothing else changes.
+`loops/{refresh,anti-entropy,provider-refresh}/`, `jobs/{fx,candle-repair,pool-history}/`, `main.ts`. A job kind or
+loop joins with its own folder and registration in `main.ts`; nothing else changes.
 
 ## Commands
 
@@ -59,6 +59,12 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   pool it removes the stored candles and writes the fold of the stored swaps (within the days they are kept, and
   before the current day, which the indexer is writing), in one transaction, so a second run writes the same rows.
   Swaps are never written.
+- The `pool-history` job fills a pool's whole days before the indexer's coverage from the pool's logs (Uniswap v3 for
+  now; another variant is reported idle): the plan is made again from stored coverage on each run (`plan.ts`), each day
+  is read on the backfill channel with the headers of its swap blocks (`logs.ts`), decoded into swaps (`replay.ts`) and
+  stored as candles and history coverage in one transaction that also replaces provider bars there (`write.ts`). It
+  does nothing until the indexer has recorded coverage. Older days that only a provider's bars could fill are reported
+  and left.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 
 ## Lessons learned

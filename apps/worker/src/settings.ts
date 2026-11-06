@@ -45,6 +45,13 @@ export const settingSchemas = {
    * lower resolutions only for the last `lower_days`, which the database keeps them for.
    */
   'worker.candle_repair': z.strictObject({ swap_days: z.int().min(2).max(30), lower_days: z.int().min(1).max(30) }),
+  /** The history of a pool before the indexer's coverage: days of its logs replayed, and the logs read in pieces. */
+  'worker.pool_history': z.strictObject({
+    replay_days: z.int().min(1).max(7),
+    provider_days: z.int().min(1).max(365),
+    blocks_per_read: z.int().min(1).max(100_000),
+    header_concurrency: z.int().min(1).max(32),
+  }),
   'worker.provider_refresh': z.strictObject({
     tick_ms: ms,
     /** Tokens one pass reads at most, and how many at once. */
@@ -89,6 +96,7 @@ export const settingDefaults = {
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
   'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
   'worker.candle_repair': { swap_days: 30, lower_days: 7 },
+  'worker.pool_history': { replay_days: 7, provider_days: 30, blocks_per_read: 2_000, header_concurrency: 8 },
   'worker.provider_refresh': {
     tick_ms: 60_000,
     batch: 20,

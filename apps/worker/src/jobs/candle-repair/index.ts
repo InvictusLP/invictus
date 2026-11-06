@@ -2,8 +2,9 @@ import { revisionOf } from '@invictus/data';
 import { type DB, upsertCandles } from '@invictus/db';
 import { sqrtPriceToPrice } from '@invictus/protocols';
 import { UnrecoverableError } from 'bullmq';
-import { type Kysely, sql } from 'kysely';
-import type { Handlers, Payload } from '../../queues.ts';
+import type { Kysely } from 'kysely';
+import type { Handlers } from '../../queues.ts';
+import { findPool, type PoolIdentity } from '../pool.ts';
 import { LOWER, swapCandleRows } from '../swap-candles.ts';
 
 const DAY = 86_400;
@@ -22,26 +23,6 @@ export type RepairReport = Readonly<{
   written: number;
 }>;
 
-type Pool = Payload<'candle-repair'>['pool'];
-
-/** The pool's id and its tokens' decimals, or undefined when no stored pool has the identity. */
-async function findPool(db: Kysely<DB>, pool: Pool) {
-  if (!/^0x(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(pool.poolKey.value))
-    throw new UnrecoverableError('only a pool addressed by hex bytes can be repaired');
-  const { rows } = await sql<{ pool_id: string; chain_no: number; decimals0: number | null; decimals1: number | null }>`
-    SELECT p.pool_id::text AS pool_id, p.chain_no, t0.decimals AS decimals0, t1.decimals AS decimals1
-    FROM market.pools p
-    JOIN network.chains ch ON ch.chain_no = p.chain_no
-    JOIN dex.deployments d ON d.deployment_id = p.deployment_id
-    JOIN dex.variants v ON v.variant_id = p.variant_id
-    JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
-    JOIN asset.tokens t0 ON t0.token_id = p.token0_id
-    JOIN asset.tokens t1 ON t1.token_id = p.token1_id
-    WHERE ch.caip2 = ${pool.chain} AND pr.slug = ${pool.protocol} AND v.slug = ${pool.variant}
-      AND d.slug = ${pool.deployment} AND p.pool_ref = ${Buffer.from(pool.poolKey.value.slice(2), 'hex')}`.execute(db);
-  return rows[0];
-}
-
 const abs = (value: bigint): bigint => (value < 0n ? -value : value);
 
 /**
@@ -56,7 +37,7 @@ const abs = (value: bigint): bigint => (value < 0n ? -value : value);
  */
 export async function repairCandles(options: {
   db: Kysely<DB>;
-  pool: Pool;
+  pool: PoolIdentity;
   from: number;
   to: number;
   settings: RepairSettings;
@@ -71,7 +52,7 @@ export async function repairCandles(options: {
     throw new UnrecoverableError('the range reaches the day the indexer is writing');
   const found = await findPool(db, pool);
   if (!found) throw new UnrecoverableError('no stored pool has this identity');
-  const { pool_id: poolId, chain_no: chainNo, decimals0, decimals1 } = found;
+  const { poolId, chainNo, decimals0, decimals1 } = found;
   if (decimals0 === null || decimals1 === null) throw new Error('the decimals of the pool tokens are not known yet');
   // The indexer commits a swap and its candles in one transaction of its own. A repair may delete candles only where it
   // has finished: once it has stored a swap of this chain at or after the end of the range, which comes in the chain's
