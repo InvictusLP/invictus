@@ -39,6 +39,10 @@ calls no other third party and serves no client.
   changes nothing. The log keeps the blocks a reorg can reach; a rollback deletes the changes above the fork point and
   takes them back out of the points. A change older than that window is not stored (a repair of it could count twice).
   A distribution over the stored size is `unavailable` and stays so.
+- A batch's swaps and candles are published to Redis after the commit (`publish/swaps.ts`), and a rollback trims the
+  swap stream above the fork point. A failure there is not repeated by following the chain, so at start the runner
+  publishes again what Postgres committed for the pools that changed in the last fork-bound blocks and drops live data
+  above it (`publish/reconcile.ts`); every write is revision- or id-guarded, so running it twice changes nothing.
 - The indexer records where it has seen a pool's swaps whole in `market.candle_coverage` (source `indexer`, basis
   `swap`), in the flush that stores them: per pool and resolution one row that starts at the first bucket after the
   pool's oldest stored swap and grows to the bucket of the last (`candles/coverage.ts`). The worker's history and
