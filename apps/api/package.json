@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fastify/cookie": "11.1.5",
     "@fastify/under-pressure": "9.2.1",
     "@fastify/websocket": "11.3.4",
     "@invictus/config": "workspace:*",

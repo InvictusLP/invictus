@@ -1,3 +1,4 @@
+import cookie from '@fastify/cookie';
 import { invictusEnv } from '@invictus/contracts/internal';
 import { systemClock } from '@invictus/observability';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
@@ -64,6 +65,7 @@ export async function buildServer({
   app.decorateRequest('caller', null as never);
   app.decorateRequest('idempotency', null as never);
   app.decorateRequest('cacheResult', null as never);
+  if (kind === 'public') await app.register(cookie);
   registerProblems(app);
   registerHeaders(app, kind);
   registerContext(app);

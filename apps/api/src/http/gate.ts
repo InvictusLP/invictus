@@ -31,19 +31,16 @@ export const bucket = ({ perMinute, burst }: { perMinute: number; burst: number 
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
-const cookieOf = (header: string | undefined, name: string): string | undefined =>
-  header
-    ?.split(';')
-    .map((part) => part.trim().split('='))
-    .find(([key]) => key === name)?.[1];
+/** The session cookie's value, read by `@fastify/cookie` (public listener only; the internal one has no cookies). */
+const cookieOf = (request: FastifyRequest): string | undefined => request.cookies?.[SESSION_COOKIE];
 
 /** What one request spends: the operation's own cost, else the read or write default. */
 export const costOf = (operation: ContractOperation, gate: ApiSettings['api.gate']): number =>
   gate.costs[operation.operationId] ?? (operation.method === 'get' ? gate.readCost : gate.writeCost);
 
 /** The hash a session is stored under, from a request's cookie; undefined without one. */
-export const sessionHashOf = (cookieHeader: string | undefined): string | undefined => {
-  const cookie = cookieOf(cookieHeader, SESSION_COOKIE);
+export const sessionHashOf = (request: FastifyRequest): string | undefined => {
+  const cookie = cookieOf(request);
   return cookie ? sha256(cookie) : undefined;
 };
 
@@ -54,7 +51,7 @@ export function createGate(redis: Redis, env: string, settings: () => ApiSetting
   const run = (redis as unknown as { apiGate: GateCommand }).apiGate.bind(redis);
   return async (request, cost) => {
     const gate = settings();
-    const cookie = cookieOf(request.headers.cookie, SESSION_COOKIE);
+    const cookie = cookieOf(request);
     const session = cookie ? sha256(cookie) : 'none';
     const pub = bucket(gate.public);
     const priv = bucket(gate.private);

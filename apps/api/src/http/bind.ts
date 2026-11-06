@@ -88,9 +88,12 @@ declare module 'fastify' {
 /** `/v1/pools/{chain}` is `/v1/pools/:chain` in Fastify. */
 const fastifyUrl = (path: string): string => path.replace(/\{(\w+)\}/g, ':$1');
 
+/** Never `Domain` (the `__Host-` prefix forbids it), always `Secure`; the value is an opaque token, so it is unsigned. */
+const COOKIE = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' } as const;
+
 const callOf = (request: FastifyRequest, reply: FastifyReply, ctx: Ctx): Call => ({
   caller: request.caller,
-  session: sessionHashOf(request.headers.cookie),
+  session: sessionHashOf(request),
   ip: request.ip,
   userAgent: request.headers['user-agent'],
   db: privateDb(ctx.services.pool),
@@ -99,13 +102,8 @@ const callOf = (request: FastifyRequest, reply: FastifyReply, ctx: Ctx): Call =>
     return request.caller.principal;
   },
   cookie: {
-    set: (value, maxAgeSeconds) =>
-      void reply.header(
-        'set-cookie',
-        `${SESSION_COOKIE}=${value}; Max-Age=${maxAgeSeconds}; Path=/; Secure; HttpOnly; SameSite=Lax`,
-      ),
-    clear: () =>
-      void reply.header('set-cookie', `${SESSION_COOKIE}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax`),
+    set: (value, maxAgeSeconds) => void reply.setCookie(SESSION_COOKIE, value, { ...COOKIE, maxAge: maxAgeSeconds }),
+    clear: () => void reply.clearCookie(SESSION_COOKIE, COOKIE),
   },
 });
 

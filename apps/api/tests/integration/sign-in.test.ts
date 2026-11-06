@@ -109,7 +109,7 @@ describe('createSession', () => {
     expect(res.headers['cache-control']).toBe('no-store');
     const cookie = cookieOf(res);
     expect(res.headers['set-cookie']).toBe(
-      `${COOKIE}=${cookie}; Max-Age=2592000; Path=/; Secure; HttpOnly; SameSite=Lax`,
+      `${COOKIE}=${cookie}; Max-Age=2592000; Path=/; HttpOnly; Secure; SameSite=Lax`,
     );
     expect(cookie).toHaveLength(43);
     const account = accountSchema.parse(res.json());

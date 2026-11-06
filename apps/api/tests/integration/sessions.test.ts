@@ -120,8 +120,8 @@ describe('sessions', () => {
     const mine = await open('did:privy:delete');
     const res = await call('DELETE', '/v1/session', mine);
     expect(res.statusCode).toBe(204);
-    expect(res.headers['set-cookie']).toBe(
-      '__Host-invictus_session=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax',
+    expect(res.headers['set-cookie']).toMatch(
+      /^__Host-invictus_session=; Max-Age=0; Path=\/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax$/,
     );
     expect((await call('GET', '/v1/me/sessions', mine)).statusCode).toBe(401);
   });
