@@ -16,6 +16,8 @@ export type RepairSettings = Readonly<{
   lower_days: number;
   /** How far behind the chain's head the indexer's cursor may be for a repair to run. */
   indexer_lag_blocks: number;
+  /** Seconds the chain's head must be past the end of a range: the time the indexer's audit takes to settle it. */
+  settle_s: number;
 }>;
 
 export type RepairReport = Readonly<{
@@ -58,7 +60,9 @@ export async function repairCandles(options: {
   const { poolId, chainNo, decimals0, decimals1 } = found;
   if (decimals0 === null || decimals1 === null) throw new Error('the decimals of the pool tokens are not known yet');
   // The indexer commits a swap and its candles in one transaction of its own. A repair may delete candles only where it
-  // has finished: when the chain's head is past the end of the range and the indexer's cursor is within
+  // has finished: when the chain's head is `settle_s` past the end of the range (the audit re-checks a flushed range
+  // within that time and may insert a missed swap, which a repair reading before and deleting after would drop) and the
+  // indexer's cursor is within
   // `indexer_lag_blocks` of that head (it is following, not catching up through the range). Until then the job is asked
   // again later.
   const { rows: progress } = await sql<{ lag: string; head_time: string }>`
@@ -67,7 +71,7 @@ export async function repairCandles(options: {
     JOIN network.checkpoints c ON c.chain_no = h.chain_no AND c.dataset = 'swaps' AND c.scope = ''
     WHERE h.chain_no = ${chainNo} AND h.latest_time IS NOT NULL`.execute(db);
   const head = progress[0];
-  if (!head || Number(head.head_time) < to || Number(head.lag) > settings.indexer_lag_blocks)
+  if (!head || Number(head.head_time) < to + settings.settle_s || Number(head.lag) > settings.indexer_lag_blocks)
     throw new Error('the indexer has not caught up past the range yet');
   const start = new Date(from * 1000);
   const end = new Date(to * 1000);

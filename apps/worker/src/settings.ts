@@ -58,6 +58,8 @@ export const settingSchemas = {
     lower_days: z.int().min(1).max(7),
     /** A repair waits while the indexer's cursor is further than this many blocks behind the chain's head. */
     indexer_lag_blocks: z.int().min(0).max(1_000_000),
+    /** A repair waits until the chain's head is this many seconds past the end of its range, so the audit has settled it. */
+    settle_s: z.int().min(0).max(86_400),
   }),
   /** The history of a pool before the indexer's coverage: days of its logs replayed, and the logs read in pieces. */
   'worker.pool_history': z.strictObject({
@@ -109,7 +111,7 @@ export const settingDefaults = {
   },
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
   'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
-  'worker.candle_repair': { swap_days: 30, lower_days: 7, indexer_lag_blocks: 200 },
+  'worker.candle_repair': { swap_days: 30, lower_days: 7, indexer_lag_blocks: 200, settle_s: 3600 },
   'worker.pool_history': { replay_days: 7, provider_days: 30, blocks_per_read: 2_000, header_concurrency: 8 },
   'worker.warm_up': { tick_ms: 10_000, batch: 500, concurrency: 8, max_pools: 50_000 },
   'worker.provider_refresh': {
