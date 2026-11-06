@@ -146,8 +146,10 @@ describe('sessions', () => {
     const old = Date.now() - 120_000;
     await redis.hset(`local:session:${mine.hash}`, 'seen_ms', String(old));
     await call('GET', '/v1/me/sessions', mine);
+    // The touch runs after the answer is sent; the default wait of one second is short when the whole suite runs.
+    const wait = { timeout: 10_000 };
     await expect
-      .poll(async () => Number(await redis.hget(`local:session:${mine.hash}`, 'seen_ms')))
+      .poll(async () => Number(await redis.hget(`local:session:${mine.hash}`, 'seen_ms')), wait)
       .toBeGreaterThan(old);
     await expect
       .poll(async () => {
@@ -156,7 +158,7 @@ describe('sessions', () => {
           [mine.hash],
         );
         return rows[0].fresh;
-      })
+      }, wait)
       .toBe(true);
   });
 });

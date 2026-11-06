@@ -232,7 +232,7 @@ export const components = {
   DeliveryPage: deliveryPageSchema,
 } satisfies Record<string, z.ZodType>;
 
-const ERROR_STATUSES = [400, 401, 403, 404, 409, 410, 422, 429, 500] as const;
+const ERROR_STATUSES = [400, 401, 403, 404, 409, 410, 422, 429, 500, 503] as const;
 export type ErrorStatus = (typeof ERROR_STATUSES)[number];
 export const TAGS = [
   'Market',
@@ -500,7 +500,7 @@ export const operations = [
     depthSchema,
     {
       request: poolPath,
-      errors: notFound,
+      errors: { ...notFound, 503: p },
     },
   ),
   get(
