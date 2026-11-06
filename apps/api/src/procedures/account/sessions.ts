@@ -46,18 +46,22 @@ export const listSessions = handler(
   },
 );
 
-/** Marks sessions revoked in the record and tombstones them for the gate; answers how many ended. */
+/**
+ * Marks sessions revoked in the record and tombstones them for the gate; answers how many ended. The tombstone is
+ * written before the transaction commits: if Redis fails, the update rolls back and a retry runs the whole revocation;
+ * if the commit fails after the tombstone, the session is refused while its row is live, which is the safe side.
+ */
 async function end(ctx: Ctx, call: Call, where: string, values: readonly unknown[]): Promise<number> {
-  const hashes = await call.db(call.principal(), async (client) => {
+  return call.db(call.principal(), async (client) => {
     const { rows } = await client.query<{ hash: string }>(
       `UPDATE users.sessions SET revoked_at = now() WHERE revoked_at IS NULL AND ${where}
        RETURNING encode(token_hash, 'hex') AS hash`,
       [...values],
     );
-    return rows.map((row) => row.hash);
+    const hashes = rows.map((row) => row.hash);
+    await revokeCached(ctx.services.redis, ctx.env, hashes, ctx.settings()['api.gate'].sessionAbsoluteMs);
+    return hashes.length;
   });
-  await revokeCached(ctx.services.redis, ctx.env, hashes, ctx.settings()['api.gate'].sessionAbsoluteMs);
-  return hashes.length;
 }
 
 /** Ends the session of this request and clears its cookie. */
