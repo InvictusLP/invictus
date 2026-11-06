@@ -1,5 +1,6 @@
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip, zstdCompress } from 'node:zlib';
+import { LRUCache } from 'lru-cache';
 
 export const ENCODINGS = ['zstd', 'br', 'gzip'] as const;
 export type Encoding = (typeof ENCODINGS)[number];
@@ -20,8 +21,8 @@ export type CacheLimits = {
 type Entry = {
   readonly identity: Buffer;
   readonly encoded: Map<Encoding, Promise<Buffer>>;
+  /** The bytes this entry holds: its identity and every encoding built so far. */
   bytes: number;
-  live: boolean;
 };
 
 /** A serialized answer: its bytes in the encoding the caller accepts. */
@@ -35,47 +36,41 @@ export type ResponseCache = {
 };
 
 /**
- * An in-process LRU bounded by bytes. Each entry is built once per key and version, and each encoding is compressed
- * on first use and kept. Eviction removes the least recently used entry first.
+ * An in-process LRU bounded by bytes (`lru-cache`, `maxSize` with each entry's own size). Each entry is built once per
+ * key and version, and each encoding is compressed on first use and kept; the entry is stored again when an encoding
+ * is added, which makes the cache count its new size. Eviction removes the least recently used entry first. An answer
+ * over the bound is served but never kept (`maxEntrySize`), so it cannot push every other entry out. A change of the
+ * bound in the settings starts a new, empty store.
  */
 export function createResponseCache(limits: () => CacheLimits): ResponseCache {
-  const entries = new Map<string, Entry>();
   const flights = new Map<string, Promise<Entry>>();
-  let total = 0;
-
-  const evict = (): void => {
+  const store = (maxBytes: number) =>
+    new LRUCache<string, Entry>({
+      maxSize: maxBytes,
+      maxEntrySize: maxBytes,
+      sizeCalculation: (entry) => Math.max(1, entry.bytes),
+    });
+  let bound = limits().maxBytes;
+  let lru = store(bound);
+  /** The store for the current bound. */
+  const current = (): LRUCache<string, Entry> => {
     const { maxBytes } = limits();
-    for (const [key, entry] of entries) {
-      if (total <= maxBytes) return;
-      entries.delete(key);
-      entry.live = false;
-      total -= entry.bytes;
+    if (maxBytes !== bound) {
+      bound = maxBytes;
+      lru = store(maxBytes);
     }
-  };
-
-  const add = (entry: Entry, bytes: number): void => {
-    entry.bytes += bytes;
-    if (entry.live) total += bytes;
+    return lru;
   };
 
   const load = (etag: string, build: () => Promise<Buffer>): Promise<Entry> => {
-    const hit = entries.get(etag);
-    if (hit) {
-      entries.delete(etag);
-      entries.set(etag, hit);
-      evict();
-      return Promise.resolve(hit);
-    }
+    const kept = current().get(etag);
+    if (kept) return Promise.resolve(kept);
     let flight = flights.get(etag);
     if (!flight) {
       flight = build()
         .then((identity) => {
-          // An answer over the bound is served but never kept, so it cannot push every other entry out.
-          const entry: Entry = { identity, encoded: new Map(), bytes: 0, live: identity.length <= limits().maxBytes };
-          if (!entry.live) return entry;
-          entries.set(etag, entry);
-          add(entry, identity.length);
-          evict();
+          const entry: Entry = { identity, encoded: new Map(), bytes: identity.length };
+          current().set(etag, entry);
           return entry;
         })
         .finally(() => flights.delete(etag));
@@ -85,9 +80,9 @@ export function createResponseCache(limits: () => CacheLimits): ResponseCache {
   };
 
   return {
-    size: () => total,
+    size: () => current().calculatedSize,
     body: async (etag, encoding, build) => {
-      const hit = entries.has(etag);
+      const hit = current().has(etag);
       const entry = await load(etag, build);
       if (!encoding || entry.identity.length < limits().compressMinBytes) {
         return { bytes: entry.identity, encoding: undefined, hit };
@@ -98,8 +93,9 @@ export function createResponseCache(limits: () => CacheLimits): ResponseCache {
         entry.encoded.set(encoding, packed);
         packed.then(
           (bytes) => {
-            add(entry, bytes.length);
-            evict();
+            entry.bytes += bytes.length;
+            // Stored again so the cache counts the bytes of the encoding; an entry already evicted stays out.
+            if (current().has(etag)) current().set(etag, entry);
           },
           () => entry.encoded.delete(encoding),
         );
