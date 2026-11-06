@@ -91,6 +91,14 @@ module.exports = {
       to: { path: '^packages/wallets/src/signer' },
     },
     {
+      name: 'private-procedures-through-ctx-db',
+      comment:
+        'A private procedure reaches the database only through `call.db`, which scopes the transaction to the caller: it imports neither `pg` nor the services.',
+      severity: 'error',
+      from: { path: '^apps/api/src/procedures/(account|wallets)/' },
+      to: { path: ['node_modules/pg/', '^apps/api/src/services\\.ts$'] },
+    },
+    {
       name: 'api-no-queue-client',
       comment: '`api` asks for work through outbox rows, never through the queue client.',
       severity: 'error',
