@@ -3,7 +3,7 @@
 `@invictus/wallets`: the wallet vendor's server side. The root entry verifies tokens and step-ups and lists wallets
 for the api; the `./signer` entry holds the authorization credential and its signing calls.
 
-Planned: this folder holds only its guidance until its first task adds `package.json` and code.
+The root entry verifies vendor access tokens today; step-ups and wallet lists follow.
 
 ## Commands
 

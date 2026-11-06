@@ -6,4 +6,3 @@ export { useLastTab, useRememberTab, useStoredTab } from './use-last-tab';
 export { useMediaQuery } from './use-media-query';
 export { useMoney, useRates } from './use-money';
 export { useRememberedQuery } from './use-remembered-query';
-export { useSettled } from './use-settled';

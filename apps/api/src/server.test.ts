@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { fakeServices, serverBase, silentLog } from '../tests/fakes/services.ts';
 import { createResponseCache } from './cache/store.ts';
 import { bind, handler } from './http/bind.ts';
+import type { Attention } from './live/attention.ts';
 import { buildServer } from './server.ts';
 import { defaultSettings } from './settings.ts';
 
@@ -47,7 +48,7 @@ describe('probes', () => {
 
 describe('listeners', () => {
   it('answers an unbuilt operation with a 501 problem that is never cached', async () => {
-    const res = await get('public', '/v1/search');
+    const res = await get('public', '/v1/tokens/base/0x0000000000000000000000000000000000000001');
     expect(res.statusCode).toBe(501);
     expect(res.headers['content-type']).toContain('application/problem+json');
     expect(res.headers['cache-control']).toBe('no-store');
@@ -79,7 +80,14 @@ describe('bind', () => {
       app,
       operation,
       bound,
-      { services, log: silentLog, settings: () => defaultSettings, clock: systemClock },
+      {
+        services,
+        log: silentLog,
+        settings: () => defaultSettings,
+        clock: systemClock,
+        attention: {} as Attention,
+        env: 'local',
+      },
       createResponseCache(() => defaultSettings['api.cache']),
     );
     const res = await app.inject('/v1/network');
