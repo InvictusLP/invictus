@@ -82,14 +82,20 @@ describe('removeSwaps', () => {
   });
 
   it('leaves the liquidity unknown, not guessed, when the changes after the kept swap are past the log', async () => {
-    const revision = async () => BigInt((await getCheckpoint(database.indexer, key))?.revision ?? 0);
+    const revision = async () => {
+      const checkpoint = await getCheckpoint(database.indexer, key);
+      if (!checkpoint) throw new Error('the checkpoint was not started');
+      return BigInt(checkpoint.revision);
+    };
+    // The swap that stays, so this test does not depend on the ones before it; the other moves the price and goes.
+    const kept = swapAt(POOLS[1] as string, 1_800_000_080, 39, 2n * Q96, 5n);
     const extra = swapAt(POOLS[1] as string, 1_800_000_090, 40, 7n * Q96, 5n);
     await flush({
       db: database.indexer,
       chainNo: CHAIN_NO,
       expect: await revision(),
       tip,
-      output: outputOf([extra]),
+      output: outputOf([kept, extra]),
       directory,
       forkBound: 64,
     });
