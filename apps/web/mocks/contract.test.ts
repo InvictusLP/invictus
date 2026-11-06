@@ -12,7 +12,6 @@ const NOT_IN_MOCK = new Set<string>([
   'streamLiveEvents',
   'getMe',
   'getSettings',
-  'listApprovals',
   'listAlertRules',
   'listInbox',
   // Answers only an operation submitted first; covered with the operations domain.

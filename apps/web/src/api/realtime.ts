@@ -238,7 +238,12 @@ export const liveClient = () => {
   const transport: LiveTransportFactory = (handlers) => {
     let closed = false;
     let active: LiveTransport | undefined;
-    void import('../../mocks/browser/client.ts')
+    // Behind the build's own mock switch, which the bundler folds away: a build without the mock has no mock module.
+    const mock =
+      process.env.NEXT_PUBLIC_MOCK_MODE !== 'false'
+        ? import('../../mocks/browser/client.ts')
+        : Promise.reject(new Error('The mock transport needs the mock.'));
+    void mock
       .then(({ mockLiveTransport }) => {
         if (!closed) active = mockLiveTransport(handlers);
       })
