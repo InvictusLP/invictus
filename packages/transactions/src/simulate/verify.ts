@@ -16,6 +16,10 @@ export type SimulationPort = Readonly<{
   simulate: (request: Readonly<{ chain: string; from: Hex; calls: readonly Call[] }>) => Promise<SimulationResult>;
 }>;
 
+/** An asset is the native coin or a token by its address in lower case, as the bounds name it. */
+const isAsset = (value: unknown): boolean =>
+  value === 'native' || (typeof value === 'string' && /^0x[0-9a-f]{40}$/.test(value));
+
 const isResult = (value: unknown): value is SimulationResult => {
   if (typeof value !== 'object' || value === null) return false;
   const { reverted, changes, block, gasUsed } = value as Record<string, unknown>;
@@ -28,7 +32,7 @@ const isResult = (value: unknown): value is SimulationResult => {
       (change) =>
         typeof change === 'object' &&
         change !== null &&
-        typeof (change as { asset?: unknown }).asset === 'string' &&
+        isAsset((change as { asset?: unknown }).asset) &&
         typeof (change as { delta?: unknown }).delta === 'bigint',
     )
   );

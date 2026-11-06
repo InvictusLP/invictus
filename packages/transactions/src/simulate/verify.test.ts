@@ -69,6 +69,9 @@ describe('verifySimulation', () => {
       result({ changes: [{ asset: TOKEN, delta: 5 as never }] }),
       { ...result(), changes: 'none' },
     ];
+    // A malformed asset is no result, even when the bounds would let that asset arrive: it must not pass as a valid arrival.
+    answers.push(result({ changes: [spent, { asset: 'not-an-asset' as never, delta: 5n }] }));
+    answers.push(result({ changes: [spent, { asset: TOKEN.toUpperCase().replace('0X', '0x') as never, delta: 5n }] }));
     for (const answer of answers)
       expect(
         await verifySimulation(
@@ -79,6 +82,15 @@ describe('verifySimulation', () => {
         ok: false,
         reason: 'unreadable',
       });
+  });
+
+  it('still accepts a valid arrival the bounds do not name', async () => {
+    const other = '0x00000000000000000000000000000000000000d4' as Hex;
+    const outcome = await verifySimulation(
+      { simulate: async () => result({ changes: [spent, received, { asset: other, delta: 9n }] }) },
+      { chain: 'eip155:1', from: WALLET, calls, bounds },
+    );
+    expect(outcome.ok).toBe(true);
   });
 
   it('fails closed when the simulation cannot be read', async () => {
