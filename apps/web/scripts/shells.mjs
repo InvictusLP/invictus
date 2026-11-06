@@ -63,12 +63,17 @@ export const cspOf = (hashes, env = {}) => {
   return [
     ...Object.entries(policy).map(([name, sources]) => `${name} ${sources.join(' ')}`),
     'upgrade-insecure-requests',
+    // Violations go to the API, which counts and logs them; `report-uri` is for browsers without `report-to`.
+    ...(api ? [`report-uri ${api}/csp-report`, 'report-to csp'] : []),
   ].join('; ');
 };
 
 /** Every header a page is served with: its CSP and the rest of the security headers. */
 export const headersOf = (hashes, env = {}) => ({
   'content-security-policy': cspOf(hashes, env),
+  ...(originOf(env.NEXT_PUBLIC_API_ORIGIN) && {
+    'reporting-endpoints': `csp="${originOf(env.NEXT_PUBLIC_API_ORIGIN)}/csp-report"`,
+  }),
   'strict-transport-security': 'max-age=63072000; includeSubDomains; preload',
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',

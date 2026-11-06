@@ -20,6 +20,9 @@ pnpm --filter @invictus/api test
 
 - One handler per `operationId`, bound through a typed, exhaustive map of the registry; auth, callers and idempotency
   come from the registry entry, never from the handler.
+- `POST /csp-report` (public listener, outside `/v1`) takes the browser's violation reports in either format, bounded
+  by `api.csp`: it counts them by directive and logs a `security.csp_violation` event with the blocked origin and page
+  path only. Security events are logged only through `logSecurityEvent`, whose fields cannot hold a secret.
 - Two listeners from one route table: the public one behind the edge proxy, and an internal one on the private
   network for service callers (the Telegram app). A service credential is accepted only on the internal listener.
 - Callers are `anon`, `session`, `service` or `key`. Row-level security is forced; another principal's id answers 404.
