@@ -1,3 +1,5 @@
+import { base58 as codec } from '@scure/base';
+
 // The written form of an address, checked as text only. Whether it is the right contract or account is proven onchain.
 export function nonzeroAddress(value: string): string {
   if (
@@ -17,17 +19,14 @@ export function accountText(value: string): string {
   return value;
 }
 
-const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+/** The base58 text of bytes, as Solana writes an account: each leading zero byte is a `1`. */
+export const base58 = (bytes: Uint8Array): string => codec.encode(bytes);
 
-/**
- * The base58 text of bytes, as Solana writes an account: each leading zero byte is a `1`. Made for accounts (32 bytes);
- * the cost is quadratic in the length, which is fine to a few hundred bytes.
- */
-export function base58(bytes: Uint8Array): string {
-  let n = 0n;
-  for (const byte of bytes) n = (n << 8n) | BigInt(byte);
-  let out = '';
-  for (; n > 0n; n /= 58n) out = BASE58[Number(n % 58n)] + out;
-  const zeros = bytes.findIndex((byte) => byte !== 0);
-  return '1'.repeat(zeros === -1 ? bytes.length : zeros) + out;
+/** The bytes a base58 text writes, or undefined when it holds a character outside the alphabet. */
+export function fromBase58(text: string): Uint8Array | undefined {
+  try {
+    return codec.decode(text);
+  } catch {
+    return undefined;
+  }
 }

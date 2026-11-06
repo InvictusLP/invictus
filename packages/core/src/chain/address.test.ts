@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { base58 } from './address.ts';
+import { base58, fromBase58 } from './address.ts';
 
 const bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
 
@@ -22,6 +22,17 @@ const oracle = (input: Uint8Array): string => {
   const zeros = input.findIndex((b) => b !== 0);
   return '1'.repeat(zeros === -1 ? input.length : zeros) + out;
 };
+
+describe('fromBase58', () => {
+  it('reverses base58 for any bytes, and refuses a character outside the alphabet', () => {
+    fc.assert(
+      fc.property(fc.uint8Array({ maxLength: 64 }), (input) => {
+        expect(fromBase58(base58(input))).toEqual(input);
+      }),
+    );
+    expect(fromBase58('0OIl')).toBeUndefined();
+  });
+});
 
 describe('base58', () => {
   // Input is an account, 32 bytes; the encoder is quadratic in the length, so the property goes to 64 bytes.

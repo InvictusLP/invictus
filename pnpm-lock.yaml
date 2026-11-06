@@ -324,6 +324,9 @@ importers:
       kysely:
         specifier: 0.29.7
         version: 0.29.7
+      lru-cache:
+        specifier: 11.5.3
+        version: 11.5.3
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -602,6 +605,10 @@ importers:
         version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(vite@8.3.4(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/core:
+    dependencies:
+      '@scure/base':
+        specifier: 2.4.0
+        version: 2.4.0
     devDependencies:
       '@invictus/typescript-config':
         specifier: workspace:*
