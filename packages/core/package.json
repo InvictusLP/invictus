@@ -14,10 +14,6 @@
   },
   "devDependencies": {
     "@invictus/typescript-config": "workspace:*",
-    "fast-check": "4.10.2",
     "vitest": "5.0.5"
-  },
-  "dependencies": {
-    "@scure/base": "2.4.0"
   }
 }

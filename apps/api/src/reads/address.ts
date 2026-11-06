@@ -1,4 +1,4 @@
-import { base58, fromBase58 as decodeBase58 } from '@invictus/core';
+import { base58, fromBase58 as decodeBase58 } from '@invictus/protocols';
 
 /** A token or pool reference as its chain writes it: `0x` hex on EVM, base58 on Solana. */
 export const addressText = (caip2: string, bytes: Buffer): string =>

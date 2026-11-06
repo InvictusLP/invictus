@@ -605,17 +605,10 @@ importers:
         version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(vite@8.3.4(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/core:
-    dependencies:
-      '@scure/base':
-        specifier: 2.4.0
-        version: 2.4.0
     devDependencies:
       '@invictus/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config
-      fast-check:
-        specifier: 4.10.2
-        version: 4.10.2
       vitest:
         specifier: 5.0.5
         version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@26.6.5)(vite@8.3.4(@types/node@26.6.5)(jiti@2.7.0)(yaml@2.9.1))
@@ -748,6 +741,9 @@ importers:
       '@invictus/core':
         specifier: workspace:*
         version: link:../core
+      '@scure/base':
+        specifier: 2.4.0
+        version: 2.4.0
       viem:
         specifier: 2.57.13
         version: 2.57.13(bufferutil@4.1.0)(typescript@7.0.2)(utf-8-validate@6.0.6)(zod@4.6.7)

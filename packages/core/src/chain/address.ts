@@ -1,5 +1,3 @@
-import { base58 as codec } from '@scure/base';
-
 // The written form of an address, checked as text only. Whether it is the right contract or account is proven onchain.
 export function nonzeroAddress(value: string): string {
   if (
@@ -17,16 +15,4 @@ export function accountText(value: string): string {
   if (typeof value !== 'string' || value.trim() !== value || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value))
     throw new TypeError('Invalid Solana account text');
   return value;
-}
-
-/** The base58 text of bytes, as Solana writes an account: each leading zero byte is a `1`. */
-export const base58 = (bytes: Uint8Array): string => codec.encode(bytes);
-
-/** The bytes a base58 text writes, or undefined when it holds a character outside the alphabet. */
-export function fromBase58(text: string): Uint8Array | undefined {
-  try {
-    return codec.decode(text);
-  } catch {
-    return undefined;
-  }
 }
