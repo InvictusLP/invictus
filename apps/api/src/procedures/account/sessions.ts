@@ -47,20 +47,20 @@ export const listSessions = handler(
 );
 
 /**
- * Marks sessions revoked in the record and tombstones them for the gate; answers how many ended. The tombstone is
- * written before the transaction commits: if Redis fails, the update rolls back and a retry runs the whole revocation;
+ * Marks sessions revoked in the record and tombstones them for the gate; returns each caller-session match.
+ * The tombstone is written before the transaction commits: if Redis fails, the update rolls back and a retry runs the whole revocation;
  * if the commit fails after the tombstone, the session is refused while its row is live, which is the safe side.
  */
-async function end(ctx: Ctx, call: Call, where: string, values: readonly unknown[]): Promise<number> {
+async function end(ctx: Ctx, call: Call, where: string, values: readonly unknown[]): Promise<{ current: boolean }[]> {
   return call.db(call.principal(), async (client) => {
-    const { rows } = await client.query<{ hash: string }>(
+    const { rows } = await client.query<{ hash: string; current: boolean }>(
       `UPDATE users.sessions SET revoked_at = now() WHERE revoked_at IS NULL AND ${where}
-       RETURNING encode(token_hash, 'hex') AS hash`,
-      [...values],
+       RETURNING encode(token_hash, 'hex') AS hash, token_hash = decode($${values.length + 1}, 'hex') AS current`,
+      [...values, call.session ?? ''],
     );
     const hashes = rows.map((row) => row.hash);
     await revokeCached(ctx.services.redis, ctx.env, hashes, ctx.settings()['api.gate'].sessionAbsoluteMs);
-    return hashes.length;
+    return rows;
   });
 }
 
@@ -77,14 +77,7 @@ export const endOtherSessions = handler('endOtherSessions', async (ctx, _input, 
 
 /** Ends one session by its id; an id that is not the caller's answers 404 like one that does not exist. */
 export const revokeSession = handler('revokeSession', async (ctx, { path }, call): Promise<undefined> => {
-  const own = call.session ?? '';
-  if ((await end(ctx, call, 'public_id = $1', [path.id])) === 0) throw new AppError(404, 'not_found', 'Not found');
-  const current = await call.db(call.principal(), async (client) => {
-    const { rows } = await client.query<{ current: boolean }>(
-      "SELECT token_hash = decode($2, 'hex') AS current FROM users.sessions WHERE public_id = $1",
-      [path.id, own],
-    );
-    return rows[0]?.current === true;
-  });
-  if (current) call.cookie.clear();
+  const ended = await end(ctx, call, 'public_id = $1', [path.id]);
+  if (ended.length === 0) throw new AppError(404, 'not_found', 'Not found');
+  if (ended.some((row) => row.current)) call.cookie.clear();
 });
