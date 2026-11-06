@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { type InvictusEnv, warmMarkerKey } from '@invictus/contracts/internal';
 import { type LivePort, publishPoolDelta } from '@invictus/data';
 import { type DB, readWarmPools, type WarmPool } from '@invictus/db';
@@ -28,28 +29,56 @@ export type WarmUpOptions = Readonly<{
 }>;
 
 /**
- * The `warm-up` job. The marker key is set when the warm keys are complete, and a cache that lost its keys lost the
- * marker with them (a first start has none either): a missing marker means refill. The refill walks the pools' stored
- * state in pages and writes each pool's live fields under its stored revision, so a newer live write is never
- * replaced; the marker is first set to `refilling` with an expiry, and to `ready` after the last page, so a flush or a
- * crash in the middle leaves no marker and the next tick starts again. Reads of the api go to Postgres meanwhile.
+ * Sets the marker to `next` only while it still holds `expected` (`ARGV[3]` is its expiry in ms, 0 for none): the
+ * transition of an owned marker, atomic, so a flush or a takeover in between makes it fail and leaves the marker as the
+ * other party made it.
+ */
+const SWAP_MARKER = `
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+if ARGV[3] == '0' then redis.call('SET', KEYS[1], ARGV[2]) else redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3]) end
+return 1`;
+
+/**
+ * The `warm-up` job. The marker `{env}:warm:marker` is `ready` when the warm keys are complete, and a cache that lost
+ * its keys lost the marker with them (a first start has none either): a missing marker means refill. The refill walks
+ * the pools' stored state in pages and writes each pool's live fields under its stored revision, so a newer live write
+ * is never replaced. While it runs the marker is `refilling:<owner>:<last pool id>` with an expiry; each page moves the
+ * cursor, and each tick does at most `max_pools` pools and picks up from the cursor, so a long list is finished over
+ * several ticks. Every change of the marker is a compare-and-set against the value this handler last wrote: if the
+ * cache was flushed meanwhile (the marker is gone) or another process took the refill over, the change fails and the
+ * handler stops, leaving no `ready` over keys that are not there. Only the last page sets `ready`.
  */
 export function createWarmUp(options: WarmUpOptions) {
   const { db, live, env, queues } = options;
   const key = warmMarkerKey(env);
+  const owner = randomUUID();
+  const swap = async (expected: string, next: string, ttlMs: number) =>
+    (await live.run(SWAP_MARKER, [key], [expected, next, String(ttlMs)])) === 1;
 
-  const handler: NonNullable<Handlers['warm-up']> = async ({ tick }, { signal }) => {
+  const handler: NonNullable<Handlers['warm-up']> = async (_job, { signal }) => {
     const { batch, concurrency, max_pools } = options.settings();
-    if ((await live.command(['EXISTS', key])) === 1) return;
-    // NX: one process refills at a time; the loser sees the marker on its next tick.
-    if ((await live.command(['SET', key, `refilling:${tick}`, 'PX', String(REFILLING_MS), 'NX'])) !== 'OK') return;
+    const seen = await live.command(['GET', key]);
+    if (seen === 'ready') return;
+    let held: string;
+    let after: string | undefined;
+    if (seen === null) {
+      // NX: one process starts at a time; the loser sees the marker on its next tick.
+      held = `refilling:${owner}:0`;
+      if ((await live.command(['SET', key, held, 'PX', String(REFILLING_MS), 'NX'])) !== 'OK') return;
+    } else {
+      const match = typeof seen === 'string' ? /^refilling:[0-9a-f-]+:(\d+)$/.exec(seen) : null;
+      if (!match) return;
+      // An earlier tick of this process, or one whose refill expired: take it over from its cursor, if still unchanged.
+      held = `refilling:${owner}:${match[1]}`;
+      if (!(await swap(seen as string, held, REFILLING_MS))) return;
+      after = match[1] === '0' ? undefined : match[1];
+    }
     let pools = 0;
     let stored = 0;
-    let after: string | undefined;
     while (pools < max_pools) {
       signal.throwIfAborted();
-      const page = await readWarmPools(db, after, Math.min(batch, max_pools - pools));
-      if (page.length === 0) break;
+      const limit = Math.min(batch, max_pools - pools);
+      const page = await readWarmPools(db, after, limit);
       for (let i = 0; i < page.length; i += concurrency) {
         const results = await Promise.all(
           page.slice(i, i + concurrency).map((pool) => {
@@ -62,10 +91,17 @@ export function createWarmUp(options: WarmUpOptions) {
         stored += results.filter(Boolean).length;
       }
       pools += page.length;
+      if (page.length < limit) {
+        // The last page of the list: complete, if the marker is still ours.
+        if (await swap(held, 'ready', 0)) options.onReport({ refilled: true, pools, stored });
+        return;
+      }
       after = (page.at(-1) as WarmPool).pool_id;
+      const next = `refilling:${owner}:${after}`;
+      if (!(await swap(held, next, REFILLING_MS))) return;
+      held = next;
     }
-    await live.command(['SET', key, 'ready']);
-    options.onReport({ refilled: true, pools, stored });
+    options.onReport({ refilled: false, pools, stored });
   };
 
   return {
