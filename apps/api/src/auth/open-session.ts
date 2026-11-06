@@ -75,9 +75,16 @@ export async function openSession(pool: pg.Pool, request: OpenRequest): Promise<
         ).rowCount === 1);
     if (!admitted) throw NEEDS_INVITE;
     if (request.previousHash) {
-      await client.query('UPDATE users.sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL', [
-        request.previousHash,
-      ]);
+      // The cookie this request carried may belong to another account than the one signing in. `resume_session` finds
+      // its owner and applies that principal under row-level security for the rest of this transaction, so the update
+      // reaches the row; it answers nothing for a session already ended or unknown. Nothing else runs after it.
+      const carried = await client.query('SELECT 1 FROM users.resume_session($1)', [request.previousHash]);
+      if (carried.rowCount) {
+        await client.query(
+          'UPDATE users.sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL',
+          [request.previousHash],
+        );
+      }
     }
     await client.query('COMMIT');
     return { principal };

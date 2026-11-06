@@ -143,6 +143,32 @@ describe('createSession', () => {
     ).toBe(1);
   });
 
+  it('ends in the database the session of another account that the request carried', async () => {
+    const hashOf = (cookie: string) => createHash('sha256').update(cookie).digest();
+    const bob = cookieOf(await signIn({}, {}, await sign({ sub: 'did:privy:carried-bob' })));
+    const carol = await signIn({}, { cookie: `${COOKIE}=${bob}` }, await sign({ sub: 'did:privy:carried-carol' }));
+    expect(carol.statusCode).toBe(201);
+    const ended = 'SELECT count(*) AS n FROM users.sessions WHERE token_hash = $1 AND revoked_at IS NOT NULL';
+    expect(await count(ended, hashOf(bob))).toBe(1);
+    expect(await count(ended, hashOf(cookieOf(carol)))).toBe(0);
+  });
+
+  it('drops the cookie of an ended session, so the next sign-in is not blocked by it', async () => {
+    const first = cookieOf(await signIn({}));
+    await app.inject({
+      method: 'DELETE',
+      url: '/v1/session',
+      headers: { origin: webOrigin, cookie: `${COOKIE}=${first}` },
+    });
+    const blocked = await signIn({}, { cookie: `${COOKIE}=${first}` });
+    expect(blocked.statusCode).toBe(401);
+    expect(blocked.json().code).toBe('session_ended');
+    expect(blocked.headers['set-cookie']).toMatch(
+      /^__Host-invictus_session=; Max-Age=0; Path=\/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax$/,
+    );
+    expect((await signIn({})).statusCode).toBe(201);
+  });
+
   it.each([
     ['an expired token', () => sign({ exp: Math.floor(Date.now() / 1000) - 600 })],
     ['another app’s token', () => sign({ aud: 'someone-else' })],

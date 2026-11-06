@@ -9,7 +9,7 @@ import type { ResponseCache } from '../cache/store.ts';
 import type { Services } from '../services.ts';
 import type { ApiSettings } from '../settings.ts';
 import { type CachePolicy, serveCached } from './cache.ts';
-import { type CallerIdentity, SESSION_COOKIE, sessionHashOf } from './gate.ts';
+import { type CallerIdentity, COOKIE, SESSION_COOKIE, sessionHashOf } from './gate.ts';
 import { type Idempotency, readIdempotency } from './idempotency.ts';
 import { parseInput } from './input.ts';
 import { parseOutput } from './output.ts';
@@ -87,9 +87,6 @@ declare module 'fastify' {
 
 /** `/v1/pools/{chain}` is `/v1/pools/:chain` in Fastify. */
 const fastifyUrl = (path: string): string => path.replace(/\{(\w+)\}/g, ':$1');
-
-/** Never `Domain` (the `__Host-` prefix forbids it), always `Secure`; the value is an opaque token, so it is unsigned. */
-const COOKIE = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' } as const;
 
 const callOf = (request: FastifyRequest, reply: FastifyReply, ctx: Ctx): Call => ({
   caller: request.caller,

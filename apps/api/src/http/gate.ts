@@ -20,6 +20,9 @@ declare module 'fastify' {
 
 export const SESSION_COOKIE = '__Host-invictus_session';
 
+/** Never `Domain` (the `__Host-` prefix forbids it), always `Secure`; the value is an opaque token, so it is unsigned. */
+export const COOKIE = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' } as const;
+
 type GateReply = [state: string, retryAfterMs: number, principal: string, touch: number];
 type GateCommand = (session: string, touch: string, ...args: string[]) => Promise<GateReply>;
 
@@ -105,7 +108,7 @@ export type GateOptions = {
 export function registerGate(app: FastifyInstance, options: GateOptions): void {
   const { kind, redis, env, settings, serviceToken, operations } = options;
   const gate = createGate(redis, env, settings);
-  app.addHook('preHandler', async (request) => {
+  app.addHook('preHandler', async (request, reply) => {
     const operation = operations.get(request.routeOptions.config.operationId ?? '');
     if (!operation) return;
     const authorization = request.headers.authorization;
@@ -118,6 +121,13 @@ export function registerGate(app: FastifyInstance, options: GateOptions): void {
       return;
     }
     if (authorization !== undefined) throw new AppError(401, 'unauthenticated', 'Authentication required');
-    request.caller = await gate(request, costOf(operation, settings()));
+    try {
+      request.caller = await gate(request, costOf(operation, settings()));
+    } catch (error) {
+      // An ended session's cookie is HttpOnly, so the page cannot drop it; clearing it here lets the next sign-in,
+      // which this answer would otherwise block on every try, go through.
+      if (error instanceof AppError && error.code === 'session_ended') reply.clearCookie(SESSION_COOKIE, COOKIE);
+      throw error;
+    }
   });
 }
