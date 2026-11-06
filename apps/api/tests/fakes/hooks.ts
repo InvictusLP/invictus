@@ -56,6 +56,7 @@ export function serve(
       settings: () => defaultSettings,
       clock: systemClock,
       attention: {} as Attention,
+      env: 'local',
     },
     store,
   );
