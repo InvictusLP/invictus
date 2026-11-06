@@ -78,38 +78,60 @@ describe('a bound write', () => {
     bind(
       instance,
       operation,
-      handler('markInboxRead', async () => undefined as never),
+      handler('markInboxRead', async () => ({ unread: 0 })),
       { services: fakeServices(), log: silentLog, settings: () => defaultSettings, clock: systemClock },
       createResponseCache(() => defaultSettings['api.cache']),
     );
     return instance;
   };
 
-  it('answers a missing, empty or malformed Idempotency-Key with 400 idempotency_key_required', async () => {
-    const server = await app();
+  const send = async (headers: Record<string, string>, payload: unknown) =>
+    (await app()).inject({
+      method: operation.method.toUpperCase() as 'PATCH',
+      url: operation.path,
+      headers: { 'content-type': 'application/json', ...headers },
+      payload: JSON.stringify(payload),
+    });
+
+  it('answers a missing, empty or malformed Idempotency-Key, on a valid body, with 400 idempotency_key_required', async () => {
     for (const key of [undefined, '', 'has space', 'x'.repeat(201)]) {
-      const res = await server.inject({
-        method: operation.method.toUpperCase() as 'PATCH',
-        url: operation.path.replace(/\{\w+\}/g, 'x'),
-        headers: { 'content-type': 'application/json', ...(key === undefined ? {} : { 'idempotency-key': key }) },
-        payload: '{}',
-      });
+      const res = await send(key === undefined ? {} : { 'idempotency-key': key }, { all: true });
       expect(res.statusCode, String(key)).toBe(400);
+      expect(res.json(), String(key)).toMatchObject({ code: 'idempotency_key_required' });
     }
+    expect((await send({ 'idempotency-key': 'key-0001' }, { all: true })).statusCode).toBe(200);
   });
 
   it('answers an unknown body key as a problem that names the field and carries no stack', async () => {
-    const server = await app();
-    const res = await server.inject({
-      method: operation.method.toUpperCase() as 'PATCH',
-      url: operation.path.replace(/\{\w+\}/g, 'x'),
-      headers: { 'content-type': 'application/json', 'idempotency-key': 'key-0001' },
-      payload: JSON.stringify({ unexpected: 1 }),
-    });
+    const res = await send({ 'idempotency-key': 'key-0001' }, { all: true, unexpected: 1 });
     expect(res.statusCode).toBe(400);
     expect(res.headers['content-type']).toContain('application/problem+json');
     const body = res.json();
     expect(body.code).toBe('invalid_input');
+    expect(body.errors.map((error: { field: string }) => error.field.split('.')[0])).toContain('body');
     expect(JSON.stringify(body)).not.toMatch(/\bat .*\.ts|stack|node_modules/);
+  });
+
+  it('holds a write whose handler does not exist yet to the same rules, before its 501', async () => {
+    const instance = Fastify();
+    instance.decorateRequest('input', null);
+    instance.decorateRequest('idempotency', null as never);
+    registerProblems(instance);
+    bind(
+      instance,
+      operation,
+      undefined,
+      { services: fakeServices(), log: silentLog, settings: () => defaultSettings, clock: systemClock },
+      createResponseCache(() => defaultSettings['api.cache']),
+    );
+    const post = (headers: Record<string, string>) =>
+      instance.inject({
+        method: operation.method.toUpperCase() as 'PATCH',
+        url: operation.path,
+        headers: { 'content-type': 'application/json', ...headers },
+        payload: JSON.stringify({ all: true }),
+      });
+    expect((await post({})).json()).toMatchObject({ code: 'idempotency_key_required' });
+    expect((await post({ 'idempotency-key': 'key-0001' })).statusCode).toBe(501);
   });
 });

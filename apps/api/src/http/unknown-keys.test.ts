@@ -34,11 +34,17 @@ describe('unknownKeys', () => {
   it('finds the extra key wherever it is put, for any key name the schema lacks', () => {
     fc.assert(
       fc.property(
-        fc
-          .string({ minLength: 1, maxLength: 12 })
-          .filter((key) => !['a', 'nested', 'either', 'map', 'b', 'list', '__proto__'].includes(key)),
+        fc.string({ minLength: 1, maxLength: 12 }),
         fc.constantFrom('', 'nested', 'nested.list.0', 'map.k'),
         (key, where) => {
+          // A key the schema declares at that place is no unknown key there.
+          const declared: Record<string, string[]> = {
+            '': ['a', 'nested', 'either', 'map'],
+            nested: ['b', 'list'],
+            'nested.list.0': ['c'],
+            'map.k': ['d'],
+          };
+          fc.pre(!declared[where]?.includes(key) && key !== '__proto__');
           const value = structuredClone(good) as Record<string, unknown>;
           let holder: Record<string, unknown> = value;
           for (const step of where === '' ? [] : where.split('.')) holder = holder[step] as Record<string, unknown>;
