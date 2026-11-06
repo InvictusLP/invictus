@@ -25,5 +25,23 @@
     "match": "match",
     "verifiedAt": "2026-09-08T09:35:27Z",
     "fetchedOn": "2026-10-30"
+  },
+  "v2-factory.json": {
+    "source": "Sourcify",
+    "url": "https://sourcify.dev/server/v2/contract/1/0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f",
+    "chain": "eip155:1",
+    "address": "0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f",
+    "match": "match",
+    "verifiedAt": "2024-08-08T10:54:33Z",
+    "fetchedOn": "2026-11-06"
+  },
+  "v2-pair.json": {
+    "source": "Sourcify",
+    "url": "https://sourcify.dev/server/v2/contract/1/0xB4e16d0168e52d35CaCD2c6185b44281Ec28C9Dc",
+    "chain": "eip155:1",
+    "address": "0xB4e16d0168e52d35CaCD2c6185b44281Ec28C9Dc",
+    "match": "match",
+    "verifiedAt": "2024-08-08T13:25:35Z",
+    "fetchedOn": "2026-11-06"
   }
 }

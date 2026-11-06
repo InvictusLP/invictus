@@ -1,4 +1,5 @@
 import fc from 'fast-check';
+import { keccak256, toBytes, toEventSelector } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { uniswapLogs } from '../../tests/uniswap-logs.ts';
 import { v3 } from '../uniswap/v3.ts';
@@ -101,8 +102,34 @@ describe('strictness', () => {
     expect(() => createEvmDecoder([{ type: 'event', name: 'Anonymous', anonymous: true, inputs: [] }])).toThrow(
       TypeError,
     );
-    expect(() =>
-      createEvmDecoder([{ type: 'event', name: 'Unnamed', inputs: [{ type: 'uint256', indexed: false, name: '' }] }]),
-    ).toThrow(TypeError);
+  });
+
+  it('decodes an indexed string, which the log holds as a hash, and refuses another hash in its place', () => {
+    const decode = createEvmDecoder([
+      {
+        type: 'event',
+        name: 'Labelled',
+        inputs: [
+          { type: 'string', indexed: true, name: '' },
+          { type: 'uint256', indexed: false, name: 'value' },
+        ],
+      },
+    ]);
+    const topic0 = toEventSelector('Labelled(string,uint256)');
+    const label = keccak256(toBytes('hello'));
+    const data = `0x${'0'.repeat(63)}9`;
+    expect(decode({ topics: [topic0, label], data })).toMatchObject({ ok: true, eventName: 'Labelled' });
+    expect(decode({ topics: [topic0], data })).toMatchObject({ ok: false });
+    expect(decode({ topics: [topic0, label, label], data })).toMatchObject({ ok: false });
+  });
+
+  it('names a parameter the ABI leaves unnamed by its position, and decodes it as strictly as any other', () => {
+    const decode = createEvmDecoder([
+      { type: 'event', name: 'Unnamed', inputs: [{ type: 'uint256', indexed: false, name: '' }] },
+    ]);
+    const data = `0x${'0'.repeat(63)}7`;
+    const topic0 = toEventSelector('Unnamed(uint256)');
+    expect(decode({ topics: [topic0], data })).toEqual({ ok: true, eventName: 'Unnamed', args: { unnamed0: 7n } });
+    expect(decode({ topics: [topic0], data: `${data}00` })).toMatchObject({ ok: false });
   });
 });
