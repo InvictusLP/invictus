@@ -1,7 +1,8 @@
 import type { Clock } from '@invictus/observability';
+import { type BulkheadPolicy, BulkheadRejectedError, bulkhead } from 'cockatiel';
 import { ChainError } from '../errors.ts';
 import type { ChainSpec } from '../registry/spec.ts';
-import { type Channel, channels, channelTiers, createLimiter, type Limiter } from './channels.ts';
+import { type Channel, channels, channelTiers } from './channels.ts';
 import { createEndpoint, type EndpointConfig, type EndpointStats, type Fetch, type Log } from './endpoint.ts';
 import type { TransportSettings } from './settings.ts';
 import { type MethodClass, tiers } from './tiers.ts';
@@ -40,7 +41,10 @@ export function createTransport(options: TransportOptions): Transport {
   const deps = { chain: spec.id, clock, fetch, log, settings };
   const ordered = tiers.flatMap((tier) => configs.filter((config) => config.tier === tier));
   const endpoints = ordered.map((config) => createEndpoint(config, deps));
-  const limiters = Object.fromEntries(channels.map((c) => [c, createLimiter(settings[c])])) as Record<Channel, Limiter>;
+  // At most `concurrency` calls run on a channel and `queue` wait; a call past that is refused, not buffered.
+  const limiters = Object.fromEntries(
+    channels.map((c) => [c, bulkhead(settings[c].concurrency, settings[c].queue)]),
+  ) as Record<Channel, BulkheadPolicy>;
 
   async function route(request: CallRequest): Promise<unknown> {
     const { channel, methodClass, method, params, validate } = request;
@@ -67,7 +71,13 @@ export function createTransport(options: TransportOptions): Transport {
 
   return {
     spec,
-    call: (request) => limiters[request.channel].run(() => route(request)),
+    call: (request) =>
+      limiters[request.channel]
+        .execute(() => route(request))
+        .catch((error: unknown) => {
+          if (error instanceof BulkheadRejectedError) throw new ChainError('saturated', 'Channel is full');
+          throw error;
+        }),
     stats: () => Object.fromEntries(endpoints.map((e) => [e.id, e.stats()])),
   };
 }

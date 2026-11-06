@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFetch, createManualClock, result, rpcError } from '../../tests/index.ts';
 import { ChainError } from '../errors.ts';
 import { ethereum } from '../registry/ethereum.ts';
@@ -13,12 +13,28 @@ const primary: EndpointConfig = { id: 'a-primary', tier: 'primary', url: URL_A }
 const secondary: EndpointConfig = { id: 'b-secondary', tier: 'secondary', url: URL_B };
 const free: EndpointConfig = { id: 'c-free', tier: 'free', url: URL_C };
 
+afterEach(() => vi.useRealTimers());
+
+/** The manual clock the transport reads, which also sets the system time the breaker library reads. */
+function syncedClock() {
+  const manual = createManualClock();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(manual.now());
+  return {
+    now: manual.now,
+    advance: (ms: number) => {
+      manual.advance(ms);
+      vi.setSystemTime(manual.now());
+    },
+  };
+}
+
 function setup(
   endpoints: readonly EndpointConfig[],
   answer: Parameters<typeof createFakeFetch>[0],
   settings = defaultTransportSettings,
 ) {
-  const clock = createManualClock();
+  const clock = syncedClock();
   const logs: string[] = [];
   const log = {
     warn: (fields: Record<string, unknown>, message: string) => void logs.push(JSON.stringify({ fields, message })),

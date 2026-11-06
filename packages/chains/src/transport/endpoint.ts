@@ -1,7 +1,13 @@
 import type { Clock } from '@invictus/observability';
+import {
+  BrokenCircuitError,
+  type CircuitBreakerPolicy,
+  ConsecutiveBreaker,
+  circuitBreaker,
+  handleType,
+} from 'cockatiel';
 import { z } from 'zod';
 import { ChainError, type ErrorKind } from '../errors.ts';
-import { createBreaker } from './breaker.ts';
 import type { TransportSettings } from './settings.ts';
 import { type MethodClass, methodClasses, type Tier, tiers } from './tiers.ts';
 
@@ -109,45 +115,141 @@ function classifyRpcError(code: number, message: string): ErrorKind {
   return 'provider';
 }
 
+/**
+ * A fault of the endpoint itself: the one kind the breaker counts. It carries the error the caller gets, so a refused
+ * answer and a node-side error pass through the breaker and come out unchanged.
+ */
+class EndpointFault extends Error {
+  readonly error: ChainError;
+  constructor(error: ChainError) {
+    super(error.message);
+    this.error = error;
+  }
+}
+
+/** The caller's own mistake, which the endpoint answered: the breaker sees a success. */
+class Refusal extends Error {
+  readonly error: ChainError;
+  constructor(error: ChainError) {
+    super(error.message);
+    this.error = error;
+  }
+}
+
+/** What an attempt gives back without being a fault of the endpoint: the answer, or the caller's own mistake. */
+type Attempt = { readonly result: unknown } | { readonly refused: ChainError };
+
 export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endpoint {
   const { chain, clock, fetch, log, settings } = deps;
   const { id, tier } = config;
-  const breakers = new Map<MethodClass, ReturnType<typeof createBreaker>>();
+  // One breaker per method class: consecutive faults open it, and after `openMs` one trial call decides.
+  const breakers = new Map<MethodClass, CircuitBreakerPolicy>();
   const breakerOf = (methodClass: MethodClass) => {
     let breaker = breakers.get(methodClass);
     if (!breaker) {
-      breaker = createBreaker(settings, clock);
+      breaker = circuitBreaker(handleType(EndpointFault), {
+        halfOpenAfter: settings.openMs,
+        breaker: new ConsecutiveBreaker(settings.failureThreshold),
+      });
+      breaker.onBreak(() => log.warn({ chain, endpoint: id, methodClass }, 'breaker opened'));
       breakers.set(methodClass, breaker);
     }
     return breaker;
   };
+  // A rate limit or a missing method closes the class for a while without counting a fault; a fatal answer closes the
+  // whole endpoint.
+  const shedUntil = new Map<MethodClass, number>();
   let disabledUntil = 0;
   const stats: EndpointStats = { calls: 0, faults: 0, rateLimited: 0, invalid: 0, disabled: 0 };
 
   // Every failure goes through here so the breaker, the counters and the log agree. Only ids and kinds are logged.
   function fail(methodClass: MethodClass, kind: ErrorKind, what: string, retryAfterMs?: number): never {
-    const breaker = breakerOf(methodClass);
-    if (kind === 'provider') {
-      stats.faults += 1;
-      if (breaker.failure()) log.warn({ chain, endpoint: id, methodClass }, 'breaker opened');
-    } else if (kind === 'rate') {
-      stats.rateLimited += 1;
-      breaker.shed(retryAfterMs ?? settings.openMs);
-    } else if (kind === 'fatal') {
-      stats.disabled += 1;
-      disabledUntil = clock.now() + settings.disableMs;
-      breaker.shed(settings.disableMs); // Also ends a half-open trial, so a later one can be admitted.
-      log.warn({ chain, endpoint: id, what }, 'endpoint disabled');
-    } else if (kind === 'capability') {
-      breaker.shed(settings.disableMs);
-    } else {
-      breaker.success(); // The endpoint answered; the request is what failed.
-    }
-    throw new ChainError(
+    const error = new ChainError(
       kind,
       `${id}: ${what}`,
       retryAfterMs === undefined ? { endpoint: id } : { endpoint: id, retryAfterMs },
     );
+    if (kind === 'provider') {
+      stats.faults += 1;
+      throw new EndpointFault(error);
+    }
+    if (kind === 'rate') {
+      stats.rateLimited += 1;
+      shedUntil.set(methodClass, clock.now() + (retryAfterMs ?? settings.openMs));
+    } else if (kind === 'fatal') {
+      stats.disabled += 1;
+      disabledUntil = clock.now() + settings.disableMs;
+      log.warn({ chain, endpoint: id, what }, 'endpoint disabled');
+    } else if (kind === 'capability') {
+      shedUntil.set(methodClass, clock.now() + settings.disableMs);
+    }
+    // A request fault is the caller's own mistake and the endpoint answered: handed back, the breaker sees a success.
+    if (kind === 'request') throw new Refusal(error);
+    throw error;
+  }
+
+  // One call to the endpoint, which throws what it is not: an `EndpointFault` for the breaker to count, a `Refusal` for
+  // the caller's own mistake, or the `ChainError` that closes the endpoint or the class.
+  async function run(
+    methodClass: MethodClass,
+    method: string,
+    params: readonly unknown[],
+    validate?: (result: unknown) => void,
+  ): Promise<unknown> {
+    stats.calls += 1;
+    let response: Awaited<ReturnType<Fetch>>;
+    try {
+      response = await fetch(config.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 0, method, params }),
+        signal: AbortSignal.timeout(settings.timeoutMs),
+      });
+    } catch {
+      // The transport's own error would name the URL: keep nothing of it.
+      return fail(methodClass, 'provider', 'network error or timeout');
+    }
+    const { status } = response;
+    if (status < 200 || status >= 300) void response.body?.cancel().catch(() => {});
+    if (status === 429) {
+      const retryAfter = parseRetryAfter(response.headers.get('retry-after'), clock.now());
+      return fail(methodClass, 'rate', 'http 429', retryAfter);
+    }
+    if (status === 401 || status === 402 || status === 403) return fail(methodClass, 'fatal', `http ${status}`);
+    if (status === 413) return fail(methodClass, 'request', 'http 413');
+    if (status >= 500 || status === 408) return fail(methodClass, 'provider', `http ${status}`);
+    if (status < 200 || status >= 300) return fail(methodClass, 'provider', `http ${status}`);
+    let text: string | null;
+    try {
+      text = await readCapped(response.body, settings.maxResponseBytes);
+    } catch {
+      return fail(methodClass, 'provider', 'network error or timeout');
+    }
+    // A state call too big for the cap is the request's doing (too many members): the caller can split it.
+    if (text === null)
+      return fail(methodClass, methodClass === 'state' ? 'request' : 'provider', 'answer over the size cap');
+    let body: z.infer<typeof envelope>;
+    try {
+      body = envelope.parse(JSON.parse(text));
+    } catch {
+      return fail(methodClass, 'provider', 'malformed answer');
+    }
+    if (body.error) {
+      const kind = classifyRpcError(body.error.code, body.error.message);
+      return fail(methodClass, kind, `rpc error ${body.error.code}`);
+    }
+    if (!('result' in body)) return fail(methodClass, 'provider', 'malformed answer');
+    try {
+      validate?.(body.result);
+    } catch (error) {
+      // A refused answer counts against the endpoint and must not reset its fault count.
+      stats.invalid += 1;
+      log.warn({ chain, endpoint: id, methodClass }, 'answer refused');
+      throw new EndpointFault(
+        error instanceof ChainError ? error : new ChainError('invalid', `${id}: answer rejected`, { endpoint: id }),
+      );
+    }
+    return body.result;
   }
 
   return {
@@ -155,64 +257,26 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
     tier,
     serves: (methodClass) => config.classes === undefined || config.classes.includes(methodClass),
     async call(methodClass, method, params, validate) {
-      if (clock.now() < disabledUntil || !breakerOf(methodClass).allow())
+      const now = clock.now();
+      if (now < disabledUntil || now < (shedUntil.get(methodClass) ?? 0))
         throw new ChainError('open', `${id}: open`, { endpoint: id });
-      stats.calls += 1;
-      let response: Awaited<ReturnType<Fetch>>;
+      const attempt = async (): Promise<Attempt> => {
+        try {
+          return { result: await run(methodClass, method, params, validate) };
+        } catch (error) {
+          if (error instanceof Refusal) return { refused: error.error };
+          throw error;
+        }
+      };
+      let outcome: Attempt;
       try {
-        response = await fetch(config.url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 0, method, params }),
-          signal: AbortSignal.timeout(settings.timeoutMs),
-        });
-      } catch {
-        // The transport's own error would name the URL: keep nothing of it.
-        return fail(methodClass, 'provider', 'network error or timeout');
-      }
-      const { status } = response;
-      if (status < 200 || status >= 300) void response.body?.cancel().catch(() => {});
-      if (status === 429) {
-        const retryAfter = parseRetryAfter(response.headers.get('retry-after'), clock.now());
-        return fail(methodClass, 'rate', 'http 429', retryAfter);
-      }
-      if (status === 401 || status === 402 || status === 403) return fail(methodClass, 'fatal', `http ${status}`);
-      if (status === 413) return fail(methodClass, 'request', 'http 413');
-      if (status >= 500 || status === 408) return fail(methodClass, 'provider', `http ${status}`);
-      if (status < 200 || status >= 300) return fail(methodClass, 'provider', `http ${status}`);
-      let text: string | null;
-      try {
-        text = await readCapped(response.body, settings.maxResponseBytes);
-      } catch {
-        return fail(methodClass, 'provider', 'network error or timeout');
-      }
-      // A state call too big for the cap is the request's doing (too many members): the caller can split it.
-      if (text === null)
-        return fail(methodClass, methodClass === 'state' ? 'request' : 'provider', 'answer over the size cap');
-      let body: z.infer<typeof envelope>;
-      try {
-        body = envelope.parse(JSON.parse(text));
-      } catch {
-        return fail(methodClass, 'provider', 'malformed answer');
-      }
-      if (body.error) {
-        const kind = classifyRpcError(body.error.code, body.error.message);
-        return fail(methodClass, kind, `rpc error ${body.error.code}`);
-      }
-      if (!('result' in body)) return fail(methodClass, 'provider', 'malformed answer');
-      try {
-        validate?.(body.result);
+        outcome = await breakerOf(methodClass).execute(attempt);
       } catch (error) {
-        // A refused answer counts against the endpoint and must not reset its fault count.
-        stats.invalid += 1;
-        if (breakerOf(methodClass).failure()) log.warn({ chain, endpoint: id, methodClass }, 'breaker opened');
-        log.warn({ chain, endpoint: id, methodClass }, 'answer refused');
-        throw error instanceof ChainError
-          ? error
-          : new ChainError('invalid', `${id}: answer rejected`, { endpoint: id });
+        if (error instanceof BrokenCircuitError) throw new ChainError('open', `${id}: open`, { endpoint: id });
+        throw error instanceof EndpointFault ? error.error : error;
       }
-      breakerOf(methodClass).success();
-      return body.result;
+      if ('refused' in outcome) throw outcome.refused;
+      return outcome.result;
     },
     stats: () => ({ ...stats }),
   };
