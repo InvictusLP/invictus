@@ -43,8 +43,10 @@ describe('attention trim', () => {
     pools = rows.map((row) => row.pool_id);
     // The last pool has coverage already: its history is not asked for again.
     await sql`
-      INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis)
-      VALUES (${pools[2]}, '1h', '2027-01-01', '2027-01-02', 'provider')`.execute(stack.owner);
+      INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis, source)
+      VALUES (${pools[2]}, '1h', '2027-01-01', '2027-01-02', 'provider', 'provider'),
+             -- The indexer's own coverage of a pool is not its history.
+             (${pools[0]}, '1m', '2027-01-01', '2027-01-02', 'swap', 'indexer')`.execute(stack.owner);
   }, 120_000);
   afterAll(() => stack.close());
 

@@ -13,8 +13,9 @@ export type UncoveredPool = Readonly<{
   pool_ref: string;
 }>;
 
-// Read path: the worker's attention pass finds, among a page of attended pools, the ones with no candle coverage at all,
-// by the primary key of market.candle_coverage.
+// Read path: the worker's attention pass finds, among a page of attended pools, the ones whose history nothing has filled (no
+// coverage row of the history or provider source; the indexer's own rows cover only what it saw), by the primary key of
+// market.candle_coverage.
 export const readUncoveredPools = async (db: Kysely<DB>, poolIds: readonly string[]): Promise<UncoveredPool[]> => {
   if (poolIds.length === 0) return [];
   const { rows } = await sql<UncoveredPool>`
@@ -26,6 +27,9 @@ export const readUncoveredPools = async (db: Kysely<DB>, poolIds: readonly strin
     JOIN dex.protocols pr USING (protocol_id)
     JOIN dex.deployments d USING (deployment_id)
     WHERE p.pool_id = ANY(${poolIds}::bigint[])
-      AND NOT EXISTS (SELECT 1 FROM market.candle_coverage k WHERE k.pool_id = p.pool_id)`.execute(db);
+      AND NOT EXISTS (
+        SELECT 1 FROM market.candle_coverage k WHERE k.pool_id = p.pool_id AND k.source IN ('history', 'provider'))`.execute(
+    db,
+  );
   return rows;
 };
