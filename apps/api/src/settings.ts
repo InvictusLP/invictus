@@ -94,6 +94,12 @@ const marketSettingsSchema = z
     secondsMaxSwaps: z.int().min(1000).max(1_000_000),
     /** How many days of swaps are kept, so how far back second candles reach; at most the swaps' retention. */
     swapDays: z.int().min(1).max(30),
+    /** How many ticks one bin of a pool's depth spans; 100 ticks are about one percent of price. */
+    depthBinTicks: z.int().min(1).max(10_000).default(100),
+    /** Bins either side of the one the price is in; the answer holds twice this plus one. */
+    depthBinsEachSide: z.int().min(0).max(99).default(70),
+    /** Decimal places a depth price and USD value are written with, toward zero. */
+    depthPlaces: z.int().min(0).max(30).default(18),
   })
   .strict();
 
@@ -181,6 +187,9 @@ export const defaultSettings = {
     candlePlaces: 18,
     secondsMaxSwaps: 50_000,
     swapDays: 30,
+    depthBinTicks: 100,
+    depthBinsEachSide: 70,
+    depthPlaces: 18,
   },
   'api.attention': {
     heartbeatMs: 20_000,

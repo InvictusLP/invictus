@@ -21,6 +21,7 @@ import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
 import { LINKABLE, type Linkable, type SignInMethod, useAuth } from '@/providers/auth';
 import { AccountAvatar } from './account-avatar';
+import { SessionList } from './session-list';
 
 export type AccountView = 'profile' | 'security';
 
@@ -158,8 +159,7 @@ function UsernameField() {
 /**
  * The account of the signed-in user, in the look of the settings: Profile, who they are and the
  * ways they sign in; Security, those ways with one to remove or add. At least one way always stays, so the account can
- * be reached. Locking and revoking a session, and the signer permission, come with the session service and
- * the signer, both under a safety review.
+ * be reached. Sessions are listed and ended there too; the signer permission comes with the signer, under a safety review.
  */
 export function AccountDialog({
   view,
@@ -355,6 +355,11 @@ export function AccountContent({
             </section>
           ) : null}
 
+          <section aria-label="Where you are signed in" className="flex flex-col gap-3">
+            <Heading title="Where you are signed in" about="End a session you do not recognise." />
+            <SessionList />
+          </section>
+
           <section
             aria-label="Coming next"
             className="flex items-start gap-3 rounded-control bg-surface p-4 inset-ring inset-ring-line"
@@ -364,12 +369,10 @@ export function AccountContent({
             </span>
             <span className="flex flex-col gap-1">
               <span className="flex items-center gap-2 font-medium text-white">
-                Sessions and trading permission
+                Trading permission
                 <span className="rounded-pill bg-fill-3 px-1.5 py-0.5 text-caps text-fg-soft">Soon</span>
               </span>
-              <span className="text-fg-soft text-meta">
-                See where you are signed in, lock a session, and choose what Invictus may sign for you.
-              </span>
+              <span className="text-fg-soft text-meta">Choose what Invictus may sign for you.</span>
             </span>
           </section>
         </div>

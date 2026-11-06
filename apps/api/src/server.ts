@@ -79,9 +79,15 @@ export async function buildServer({
   });
   registerRequire(app, operations);
   const cache = createResponseCache(() => settings()['api.cache']);
+  const attention = createAttention({
+    port: livePort(services.redis),
+    env: invictusEnv.parse(env),
+    now: systemClock.now,
+    settings: () => settings()['api.attention'],
+  });
   for (const { operation, bound } of routes)
     if (!(STREAMED as readonly string[]).includes(operation.operationId))
-      bind(app, operation, bound, { services, log, settings, clock: systemClock }, cache);
+      bind(app, operation, bound, { services, log, settings, clock: systemClock, attention }, cache);
   const live = operations.get('streamLiveEvents');
   if (kind === 'public' && live)
     await registerLive(app, {
@@ -96,12 +102,7 @@ export async function buildServer({
         now: systemClock.now,
         resolve: (topic) => poolOfTopic(services.pool, topic, settings()['api.market'].candlePlaces),
         model: (poolId) => readUsdModel(services.pool, poolId),
-        attention: createAttention({
-          port: livePort(services.redis),
-          env: invictusEnv.parse(env),
-          now: systemClock.now,
-          settings: () => settings()['api.attention'],
-        }),
+        attention,
         log,
       }),
     });

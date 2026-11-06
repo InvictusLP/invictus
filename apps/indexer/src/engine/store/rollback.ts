@@ -1,5 +1,5 @@
 import type { CandleInterval } from '@invictus/contracts';
-import { bucketStart } from '@invictus/data';
+import { bucketStart, revisionOf } from '@invictus/data';
 import {
   addLiquidityAfterSwap,
   type CandleKey,
@@ -18,7 +18,6 @@ import {
 } from '@invictus/db';
 import type { Kysely } from 'kysely';
 import { candleRows } from '../candles/ingest.ts';
-import { revisionOf } from '../indexing/revision.ts';
 import { undoDepth } from './depth.ts';
 import { decimalsOf, type PoolDirectory } from './flush.ts';
 
