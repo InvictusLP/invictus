@@ -13,6 +13,8 @@ export type RepairSettings = Readonly<{
   swap_days: number;
   /** How many days the lower resolutions are kept (`candles_ltf`). */
   lower_days: number;
+  /** How far behind the chain's head the indexer's cursor may be for a repair to run. */
+  indexer_lag_blocks: number;
 }>;
 
 export type RepairReport = Readonly<{
@@ -51,8 +53,9 @@ const abs = (value: bigint): bigint => (value < 0n ? -value : value);
  * indexer would have written. It can run twice, and beside the indexer, which refolds a bucket from every stored swap.
  * USD values are not recomputed: those fields stay absent, as in the ingest. A range past the swaps still kept would
  * fold to partial candles, and one that reaches the current UTC day would race the indexer's own writes there, so
- * both fail without a retry. While the indexer has stored nothing of the chain at or after the range's end (it is
- * catching up through it), the job fails and is retried: it must not delete candles the indexer is about to write.
+ * both fail without a retry. While the chain's head is not past the range's end or the indexer's cursor is far behind
+ * that head (it is catching up through the range), the job fails and is retried: it must not delete candles the
+ * indexer is about to write.
  */
 export async function repairCandles(options: {
   db: Kysely<DB>;
@@ -74,18 +77,17 @@ export async function repairCandles(options: {
   const { pool_id: poolId, chain_no: chainNo, decimals0, decimals1 } = found;
   if (decimals0 === null || decimals1 === null) throw new Error('the decimals of the pool tokens are not known yet');
   // The indexer commits a swap and its candles in one transaction of its own. A repair may delete candles only where it
-  // has finished: once it has stored a swap of this chain at or after the end of the range, which comes in the chain's
-  // order. Until then the job is asked again later.
-  const latest = await db
-    .selectFrom('market.swaps')
-    .select('block_time')
-    .where('chain_no', '=', chainNo)
-    .orderBy('block_number', 'desc')
-    .orderBy('tx_index', 'desc')
-    .limit(1)
-    .executeTakeFirst();
-  if (!latest || latest.block_time.getTime() < to * 1000)
-    throw new Error('the indexer has not stored past the range yet');
+  // has finished: when the chain's head is past the end of the range and the indexer's cursor is within
+  // `indexer_lag_blocks` of that head (it is following, not catching up through the range). Until then the job is asked
+  // again later.
+  const { rows: progress } = await sql<{ lag: string; head_time: string }>`
+    SELECT (h.latest_block - c.cursor_block)::text AS lag, extract(epoch FROM h.latest_time)::bigint::text AS head_time
+    FROM network.heads h
+    JOIN network.checkpoints c ON c.chain_no = h.chain_no AND c.dataset = 'swaps' AND c.scope = ''
+    WHERE h.chain_no = ${chainNo} AND h.latest_time IS NOT NULL`.execute(db);
+  const head = progress[0];
+  if (!head || Number(head.head_time) < to || Number(head.lag) > settings.indexer_lag_blocks)
+    throw new Error('the indexer has not caught up past the range yet');
   const start = new Date(from * 1000);
   const end = new Date(to * 1000);
   const lowerFrom = Math.max(from, Math.ceil((now - settings.lower_days * DAY) / DAY) * DAY);

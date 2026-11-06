@@ -51,6 +51,14 @@ describe('the headers of a page', () => {
     }
   });
 
+  it('send violation reports to the API, and only when the API is named', () => {
+    const env = { NEXT_PUBLIC_API_ORIGIN: 'https://api.example.com' };
+    expect(cspOf([], env)).toContain('report-uri https://api.example.com/csp-report; report-to csp');
+    expect(headersOf([], env)['reporting-endpoints']).toBe('csp="https://api.example.com/csp-report"');
+    expect(cspOf([])).not.toContain('report-');
+    expect(headersOf([])).not.toHaveProperty('reporting-endpoints');
+  });
+
   it('carry the rest of the security headers', () => {
     const headers = headersOf([]);
     expect(headers['strict-transport-security']).toContain('max-age=63072000');

@@ -32,7 +32,7 @@ const RANGES = [
 ] as const;
 
 /** The columns of one pool row. */
-const CARD_COLUMNS = `
+export const CARD_COLUMNS = `
   c.pool_id::text AS pool_id, ch.caip2, pr.slug AS protocol, v.slug AS variant, d.slug AS deployment,
   p.pool_model, p.pool_ref, c.fee_ppb::text AS fee_ppb, c.spacing, v.family, c.has_hook, h.address AS hook,
   l.slug AS launchpad_slug, l.name AS launchpad_name, c.tags,
@@ -45,7 +45,7 @@ const CARD_COLUMNS = `
   bt.decimals AS base_decimals, qt.address AS quote_address, qt.symbol AS quote_symbol, qt.name AS quote_name,
   qt.logo_url AS quote_logo, qt.decimals AS quote_decimals`;
 
-const CARD_JOINS = `
+export const CARD_JOINS = `
   JOIN market.pools p ON p.pool_id = c.pool_id
   JOIN network.chains ch ON ch.chain_no = c.chain_no AND ch.enabled
   JOIN dex.deployments d ON d.deployment_id = p.deployment_id
@@ -56,7 +56,7 @@ const CARD_JOINS = `
   LEFT JOIN dex.hooks h ON h.hook_id = p.hook_id
   LEFT JOIN asset.launchpads l ON l.launchpad_id = c.launchpad_id`;
 
-const WINDOW_COLUMNS = `
+export const WINDOW_COLUMNS = `
   w.price_change_pct::text AS price_change_pct, w.volume_usd::text AS volume_usd,
   w.volume_prev_usd::text AS volume_prev_usd, w.fees_usd::text AS fees_usd, w.fees_prev_usd::text AS fees_prev_usd,
   w.tvl_usd::text AS window_tvl_usd, w.tvl_prev_usd::text AS tvl_prev_usd, w.fee_apr::text AS fee_apr,

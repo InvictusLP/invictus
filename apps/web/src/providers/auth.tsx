@@ -1,5 +1,4 @@
 'use client';
-import type { ToSign } from '@invictus/contracts';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
@@ -17,7 +16,7 @@ import {
 import { LoadingSpinner } from '@/components/ui/loading-spinner.tsx';
 import { privyAppId } from '@/lib/env';
 import { routes } from '@/lib/routes';
-import type { Account, AuthState, Signed } from './auth-types.ts';
+import type { AuthState } from './auth-types.ts';
 
 const VendorProvider = dynamic(() => import('./auth-vendor.tsx').then((module) => module.VendorAuth), { ssr: false });
 
@@ -25,24 +24,6 @@ export type { Account, AuthState, Linkable, SignInMethod } from './auth-types.ts
 export { LINKABLE } from './auth-types.ts';
 
 const AuthContext = createContext<AuthState>({ status: 'loading' });
-
-/** The demo account signs nothing: the mock API takes a sample for each step, and sends nothing anywhere. */
-const signDemo = async (item: ToSign): Promise<Signed> => ({ bytes: `demo-signed-${item.index}` });
-
-/** The demo account signs a challenge with a sample signature; the mock API takes it. */
-const signDemoChallenge = async (address: string) => `demo-signature-${address.slice(-6)}`;
-
-/** The demo account's wallets have no key: there is nothing to export. */
-const exportDemoKey = async () => {
-  throw new Error('The demo account has no key to export.');
-};
-
-/** The demo account's wallets are the mock API's: a made wallet is only an id the mock registers. */
-let demoWallets = 0;
-const createDemoWallet = async () => {
-  demoWallets += 1;
-  return { privyWalletId: `demo-wallet-${demoWallets}` };
-};
 
 /** The sign-in state, in any component under `AuthProvider`. */
 export const useAuth = () => useContext(AuthContext);
@@ -113,22 +94,21 @@ function PrivateCache({ children }: { children: ReactNode }) {
   return children;
 }
 
-/** The account of the demo session: the mock API's wallets stand behind it (`mocks/data/portfolio.ts`, Main). */
-const DEMO_ACCOUNT: Account = {
-  id: 'demo',
-  name: 'Trader',
-  handle: null,
-  picture: null,
-  address: '0x7a4e19c3b5d2f8a6e0c4b7d9f1a3e5c7b9d13f2c',
-  method: 'wallet',
-};
-const DEMO_KEY = 'invictus.demo-session';
+type DemoKit = typeof import('./demo.ts');
+/** The sample session's key in storage; empty in a build without the mock, where the bundler folds this to nothing. */
+const DEMO_KEY = process.env.NEXT_PUBLIC_MOCK_MODE !== 'false' ? 'invictus.demo-session' : '';
+/** The sample session's code, loaded only in a build with the mock: in any other it is not in the bundle at all. */
+const loadDemo = (): Promise<DemoKit> =>
+  process.env.NEXT_PUBLIC_MOCK_MODE !== 'false'
+    ? import('./demo.ts')
+    : Promise.reject(new Error('The sample session needs the mock.'));
 
 export function AuthProvider({ children, demoAvailable = false }: { children: ReactNode; demoAvailable?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const [checked, setChecked] = useState(false);
   const [demo, setDemo] = useState(false);
+  const [demoKit, setDemoKit] = useState<DemoKit | null>(null);
   const [vendorEnabled, setVendorEnabled] = useState(false);
   const [vendor, setVendor] = useState<AuthState>({ status: 'loading' });
   const [loginRequest, setLoginRequest] = useState(0);
@@ -144,6 +124,19 @@ export function AuthProvider({ children, demoAvailable = false }: { children: Re
     setChecked(true);
     if (entering) router.replace(routes.discover);
   }, [demoAvailable, pathname, router]);
+  useEffect(() => {
+    if (!demo) return;
+    loadDemo().then(setDemoKit, (error: unknown) => {
+      // A demo that cannot load must not come back on the next visit before the real sign-in.
+      try {
+        localStorage.removeItem(DEMO_KEY);
+      } catch {
+        /* Storage is optional. */
+      }
+      console.error('The demo session could not be loaded.', error);
+      setDemo(false);
+    });
+  }, [demo]);
   const signIn = useCallback(() => {
     setVendorEnabled(true);
     setLoginRequest((request) => request + 1);
@@ -168,23 +161,25 @@ export function AuthProvider({ children, demoAvailable = false }: { children: Re
   const value = useMemo<AuthState>(() => {
     if (!checked) return { status: 'loading' };
     if (demo)
-      return {
-        status: 'signed-in',
-        account: DEMO_ACCOUNT,
-        methods: [{ key: 'demo', label: 'Wallet', detail: '0x7a4e…3f2c' }],
-        link: () => {},
-        signOut: signOutDemo,
-        createWallet: createDemoWallet,
-        sign: signDemo,
-        signChallenge: signDemoChallenge,
-        exportKey: exportDemoKey,
-        demo: true,
-      };
+      return !demoKit
+        ? { status: 'loading' }
+        : {
+            status: 'signed-in',
+            account: demoKit.DEMO_ACCOUNT,
+            methods: [{ key: 'demo', label: 'Wallet', detail: '0x7a4e…3f2c' }],
+            link: () => {},
+            signOut: signOutDemo,
+            createWallet: demoKit.createDemoWallet,
+            sign: demoKit.signDemo,
+            signChallenge: demoKit.signDemoChallenge,
+            exportKey: demoKit.exportDemoKey,
+            demo: true,
+          };
     if (vendorEnabled && vendor.status === 'loading') return { status: 'loading' };
     if (vendorEnabled && vendor.status !== 'loading')
       return vendor.status === 'signed-out' ? { ...vendor, signIn } : vendor;
     return { status: 'signed-out', signIn };
-  }, [checked, demo, signOutDemo, vendorEnabled, vendor, signIn]);
+  }, [checked, demo, demoKit, signOutDemo, vendorEnabled, vendor, signIn]);
   return (
     <AuthContext.Provider value={value}>
       <PrivateCache>{children}</PrivateCache>

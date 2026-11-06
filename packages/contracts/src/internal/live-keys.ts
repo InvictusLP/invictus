@@ -17,6 +17,8 @@ export const watermarkKey = (env: InvictusEnv, chain: string) => `${env}:wm:${ch
 export const tokenPriceKey = (env: InvictusEnv, tokenId: string) => `${env}:token:${tokenId}:price`;
 export const dueKey = (env: InvictusEnv, chain: string) => `${env}:due:${chain}`;
 export const dueFailKey = (env: InvictusEnv, chain: string) => `${env}:due:fail:${chain}`;
+/** Set once the warm keys have been refilled from Postgres; a cache that lost its keys lost this too, which is how the worker knows. */
+export const warmMarkerKey = (env: InvictusEnv) => `${env}:warm:marker`;
 export const attentionKey = (env: InvictusEnv, level: AttentionLevel, chain: string) => `${env}:att:${level}:${chain}`;
 /** The latest swaps of a pool, a stream capped at its length: the snapshot of a new watcher and the memory of what was published. */
 export const swapStreamKey = (env: InvictusEnv, poolId: string) => `${env}:swaps:${poolId}`;
