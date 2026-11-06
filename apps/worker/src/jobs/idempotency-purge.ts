@@ -2,7 +2,7 @@ import type { DB } from '@invictus/db';
 import { type Kysely, sql } from 'kysely';
 import type { Handlers, Queues } from '../queues.ts';
 
-export type IdempotencyPurgeSettings = Readonly<{ tick_s: number; batch: number }>;
+type IdempotencyPurgeSettings = Readonly<{ tick_s: number; batch: number }>;
 
 /**
  * Deletes the keys that expired before `now`, about `batch` rows to a statement, oldest first, until none is left. A key
