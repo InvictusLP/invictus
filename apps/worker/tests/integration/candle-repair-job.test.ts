@@ -121,6 +121,9 @@ describe('candle repair job', () => {
     await sql`UPDATE network.checkpoints SET cursor_block = 1000`.execute(stack.owner);
     await sql`UPDATE network.heads SET latest_time = to_timestamp(${DAY0 + 100})`.execute(stack.owner);
     await expect(repair()).rejects.toThrow('has not caught up');
+    // Past the range, but not yet by the time the audit takes to settle it.
+    await sql`UPDATE network.heads SET latest_time = to_timestamp(${DAY0 + DAY + 100})`.execute(stack.owner);
+    await expect(repair()).rejects.toThrow('has not caught up');
     await sql`UPDATE network.heads SET latest_time = to_timestamp(${NOW})`.execute(stack.owner);
     expect(await repair()).toMatchObject({ swaps: 4 });
   });
