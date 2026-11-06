@@ -1,6 +1,6 @@
 import { tokenListSchema } from '@invictus/contracts';
-import { base58 } from '@invictus/core';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
+import { base58 } from '@invictus/protocols';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
