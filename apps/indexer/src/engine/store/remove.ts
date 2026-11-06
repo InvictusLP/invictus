@@ -1,3 +1,4 @@
+import { revisionOf } from '@invictus/data';
 import {
   addLiquidityAfterSwap,
   type DB,
@@ -12,7 +13,6 @@ import {
 import type { Kysely } from 'kysely';
 import type { StoredEvent } from '../audit/compare.ts';
 import { candleRows } from '../candles/ingest.ts';
-import { revisionOf } from '../indexing/revision.ts';
 import { decimalsOf, type PoolDirectory } from './flush.ts';
 import { staleCandles } from './rollback.ts';
 
