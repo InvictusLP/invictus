@@ -13,12 +13,16 @@ describe('deployments', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('has the Robinhood factory and pool manager that the ABIs were fetched from', () => {
+  it('has the Ethereum v2 factory, and the Robinhood v3 factory and v4 pool manager, that the ABIs were fetched from', () => {
     expect(deployments.map((deployment) => `${deployment.chain} ${deployment.variant} ${deployment.role}`)).toEqual([
+      'eip155:1 v2 factory',
       'eip155:4663 v3 factory',
       'eip155:4663 v4 poolManager',
     ]);
-    expect(deployments.find((deployment) => deployment.role === 'factory')?.address).toBe(
+    expect(deployments.find((deployment) => deployment.variant === 'v2')?.address).toBe(
+      sources['v2-factory.json'].address,
+    );
+    expect(deployments.find((deployment) => deployment.variant === 'v3')?.address).toBe(
       sources['v3-factory.json'].address,
     );
     expect(deployments.find((deployment) => deployment.role === 'poolManager')?.address).toBe(
@@ -29,14 +33,22 @@ describe('deployments', () => {
 
 describe('ABI sources', () => {
   it('records the source, URL, match and fetch date of every ABI file', () => {
-    expect(Object.keys(sources).sort()).toEqual(['v3-factory.json', 'v3-pool.json', 'v4-pool-manager.json']);
+    expect(Object.keys(sources).sort()).toEqual([
+      'v2-factory.json',
+      'v2-pair.json',
+      'v3-factory.json',
+      'v3-pool.json',
+      'v4-pool-manager.json',
+    ]);
     for (const source of Object.values(sources)) {
       expect(source).toMatchObject({
         source: 'Sourcify',
         match: 'match',
         fetchedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       });
-      expect(source.url).toBe(`https://sourcify.dev/server/v2/contract/4663/${source.address}`);
+      expect(source.url).toBe(
+        `https://sourcify.dev/server/v2/contract/${source.chain.split(':')[1]}/${source.address}`,
+      );
     }
   });
 });
