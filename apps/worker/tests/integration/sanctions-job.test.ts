@@ -8,7 +8,11 @@ const row = (id: number, remarks: string) =>
 const A = `0x${'a1'.repeat(20)}`;
 const B = `0x${'b2'.repeat(20)}`;
 const list = (...rows: string[]) => ({
-  fetch: async () => ({ status: 200, retryAfterS: undefined, body: new TextEncoder().encode(rows.join('\n')) }),
+  fetch: async () => ({
+    status: 200,
+    retryAfterS: undefined,
+    body: new TextEncoder().encode(`${rows.join('\r\n')}\r\n\x1a`),
+  }),
 });
 
 describe('sanctions job', () => {
@@ -43,12 +47,40 @@ describe('sanctions job', () => {
     expect((await stored()).map((r) => r.address)).toEqual(['b2'.repeat(20)]);
   });
 
+  it('replaces the list of the same day with a second one that omits an address', async () => {
+    const db = stack.as('worker');
+    const day = new Date('2027-02-01T08:00:00Z');
+    await refreshSanctions({
+      db,
+      fetchDeps: list(row(1, `Digital Currency Address - ETH ${A};`), row(2, `Digital Currency Address - ETH ${B};`)),
+      now: day,
+    });
+    await refreshSanctions({
+      db,
+      fetchDeps: list(row(2, `Digital Currency Address - ETH ${B};`)),
+      now: new Date('2027-02-01T20:00:00Z'),
+    });
+    expect((await stored()).map((r) => r.address)).toEqual(['b2'.repeat(20)]);
+  });
+
   it('keeps the stored list when the answer cannot be read', async () => {
     const db = stack.as('worker');
     const before = await stored();
     const failing = { fetch: async () => ({ status: 503, retryAfterS: undefined, body: new Uint8Array() }) };
     await expect(refreshSanctions({ db, fetchDeps: failing, now: new Date('2027-01-13T00:00:00Z') })).rejects.toThrow(
       'no sanctions list: status 503',
+    );
+    expect(await stored()).toEqual(before);
+    // A cut answer holding a valid address is no list either: nothing already stored is deleted.
+    const cut = {
+      fetch: async () => ({
+        status: 200,
+        retryAfterS: undefined,
+        body: new TextEncoder().encode(`${row(9, `Digital Currency Address - ETH ${A};`)}\r\n`),
+      }),
+    };
+    await expect(refreshSanctions({ db, fetchDeps: cut, now: new Date('2027-01-13T00:00:00Z') })).rejects.toThrow(
+      'incomplete',
     );
     expect(await stored()).toEqual(before);
   });

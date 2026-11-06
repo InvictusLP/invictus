@@ -6,7 +6,7 @@ import { csvRecords, ofacAddresses, SDN_URL, sanctionedAddresses } from './ofac.
 const SOL = base58(Uint8Array.from({ length: 32 }, (_, i) => i + 1));
 const row = (id: number, name: string, remarks: string) =>
   `${id},"${name}",-0- ,"CYBER2",-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,-0- ,"${remarks}"`;
-const CSV = [
+const CSV = `${[
   row(
     1,
     'ACME, INC.',
@@ -19,7 +19,7 @@ const CSV = [
     'Digital Currency Address - TRX TNiq9AXBp9EjUqhDhrwrfvAA8U3GUQZH81; Digital Currency Address - XBT 1BoatSLRHtKNngkdXEeobR76b53LETtpyT',
   ),
   row(4, 'NOBODY', 'No address here.'),
-].join('\r\n');
+].join('\r\n')}\r\n\x1a`;
 
 describe('csvRecords', () => {
   it('reads quoted commas, doubled quotes and line breaks inside a field', () => {
@@ -33,13 +33,22 @@ describe('csvRecords', () => {
 describe('sanctionedAddresses', () => {
   it('keeps the EVM and Solana addresses once each, and drops other chains', () => {
     const found = sanctionedAddresses(
-      CSV + '\r\n' + row(5, 'AGAIN', 'Digital Currency Address - ETH 0xabcdefabcdefabcdefabcdefabcdefabcdefabcd;'),
+      `${CSV.replace('\x1a', '')}${row(5, 'AGAIN', 'Digital Currency Address - ETH 0xabcdefabcdefabcdefabcdefabcdefabcdefabcd;')}\r\n\x1a`,
     );
     expect(found.map((a) => [a.vm, a.address.toString('hex'), a.entry])).toEqual([
       ['evm', 'abcdefabcdefabcdefabcdefabcdefabcdefabcd', 'SDN 5'],
       ['evm', '1'.repeat(40), 'SDN 1'],
       ['svm', Buffer.from(Array.from({ length: 32 }, (_, i) => i + 1)).toString('hex'), 'SDN 2'],
     ]);
+  });
+});
+
+describe('a text that is not the whole list', () => {
+  it('is refused: cut inside a field, cut at a record, with a record of the wrong width, or without the end mark', () => {
+    expect(() => sanctionedAddresses(CSV.slice(0, CSV.indexOf('SOLO') + 6))).toThrow();
+    expect(() => sanctionedAddresses(CSV.slice(0, CSV.indexOf('\r\n2,')))).toThrow('end-of-file');
+    expect(() => sanctionedAddresses(`1,"A",-0- \r\n\x1a`)).toThrow('fields');
+    expect(() => sanctionedAddresses(CSV.replace('\x1a', ''))).toThrow('end-of-file');
   });
 });
 
@@ -53,7 +62,10 @@ describe('ofacAddresses', () => {
 
   it('is unavailable, never an empty list, when the answer fails or holds no address', async () => {
     expect(await ofacAddresses(fakeDeps({ status: 500 }))).toEqual({ unavailable: 'status 500' });
-    expect(await ofacAddresses(fakeDeps({ body: row(4, 'NOBODY', 'none') }))).toEqual({
+    expect(await ofacAddresses(fakeDeps({ body: CSV.slice(0, CSV.length - 40) }))).toEqual({
+      unavailable: 'the list is malformed or incomplete',
+    });
+    expect(await ofacAddresses(fakeDeps({ body: `${row(4, 'NOBODY', 'none')}\r\n\x1a` }))).toEqual({
       unavailable: 'the list holds no address',
     });
   });
