@@ -41,10 +41,10 @@ export const settingSchemas = {
       .max(32),
   }),
   /**
-   * A repair rebuilds candles from the swaps the database keeps, no further back than `swap_days` days, and writes the
+   * A repair rebuilds candles from the swaps the database keeps, no further back than `swap_days` days (at least two, as the current day is never repaired), and writes the
    * lower resolutions only for the last `lower_days`, which the database keeps them for.
    */
-  'worker.candle_repair': z.strictObject({ swap_days: z.int().min(1).max(30), lower_days: z.int().min(1).max(30) }),
+  'worker.candle_repair': z.strictObject({ swap_days: z.int().min(2).max(30), lower_days: z.int().min(1).max(30) }),
   'worker.provider_refresh': z.strictObject({
     tick_ms: ms,
     /** Tokens one pass reads at most, and how many at once. */
