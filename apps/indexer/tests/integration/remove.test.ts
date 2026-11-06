@@ -59,6 +59,7 @@ describe('removeSwaps', () => {
       range: { from: BigInt(extra.event.block), to: BigInt(extra.event.block) },
       events,
       directory,
+      depthKeptFrom: 0n,
     };
     expect(await removeSwaps({ ...input, checkpoint: { revision: 1n, block: tip.block, hash: tip.hash } })).toEqual([
       '1',
@@ -80,6 +81,38 @@ describe('removeSwaps', () => {
     expect((await getCheckpoint(database.indexer, key))?.cursor_block).toBe('1000');
   });
 
+  it('leaves the liquidity unknown, not guessed, when the changes after the kept swap are past the log', async () => {
+    const revision = async () => BigInt((await getCheckpoint(database.indexer, key))?.revision ?? 0);
+    const extra = swapAt(POOLS[1] as string, 1_800_000_090, 40, 7n * Q96, 5n);
+    await flush({
+      db: database.indexer,
+      chainNo: CHAIN_NO,
+      expect: await revision(),
+      tip,
+      output: outputOf([extra]),
+      directory,
+      forkBound: 64,
+    });
+    const events = [{ blockHash: extra.event.blockHash, logIndex: extra.event.logIndex, txHash: extra.event.txHash }];
+    await removeSwaps({
+      db: database.indexer,
+      chainNo: CHAIN_NO,
+      range: { from: BigInt(extra.event.block), to: BigInt(extra.event.block) },
+      events,
+      directory,
+      // Every change of the log is newer than the kept swap: its liquidity cannot be rebuilt.
+      depthKeptFrom: 10n ** 12n,
+      checkpoint: { revision: await revision(), block: tip.block, hash: tip.hash },
+    });
+    const state = await database.owner
+      .selectFrom('market.pool_state')
+      .selectAll()
+      .where('pool_id', '=', '2')
+      .executeTakeFirst();
+    expect(state?.sqrt_price).toBe((2n * Q96).toString());
+    expect(state?.liquidity).toBeNull();
+  });
+
   it('fails when another writer moved the checkpoint', async () => {
     await expect(
       removeSwaps({
@@ -89,6 +122,7 @@ describe('removeSwaps', () => {
         range: { from: 0n, to: 1n },
         events: [],
         directory,
+        depthKeptFrom: 0n,
       }),
     ).rejects.toBeInstanceOf(CasError);
   });

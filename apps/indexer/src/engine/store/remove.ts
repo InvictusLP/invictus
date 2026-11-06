@@ -25,16 +25,21 @@ export type RemoveInput = Readonly<{
   range: Readonly<{ from: bigint; to: bigint }>;
   events: readonly StoredEvent[];
   directory: PoolDirectory;
+  /**
+   * The oldest block whose liquidity changes the log still holds. A pool rewound to a swap older than this cannot have
+   * the liquidity changes after that swap added back (they were pruned), so its liquidity is left unknown, not guessed.
+   */
+  depthKeptFrom: bigint;
 }>;
 
 /**
  * Deletes swaps the chain does not hold, in one transaction: the candles they fed are refolded from the swaps that
  * remain (the fold `flush` uses), and a pool whose newest swap was removed takes the state of its newest remaining
- * swap. Another swap of the pool already moved its state past a removed one, so that state is left. Doing it again
+ * swap (its liquidity unknown when the changes after that swap are past the log). Another swap of the pool already moved its state past a removed one, so that state is left. Doing it again
  * deletes nothing. Returns the pools it changed, for the caller to publish again.
  */
 export async function removeSwaps(input: RemoveInput): Promise<readonly string[]> {
-  const { db, chainNo, checkpoint, range, events, directory } = input;
+  const { db, chainNo, checkpoint, range, events, directory, depthKeptFrom } = input;
   const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
   return db.transaction().execute(async (trx) => {
     await moveCheckpoint(
@@ -84,7 +89,8 @@ export async function removeSwaps(input: RemoveInput): Promise<readonly string[]
               block_time: kept.block_time,
               sqrt_price: kept.sqrt_price,
               tick: kept.tick,
-              liquidity: kept.liquidity,
+              // Known only while the changes after the swap are still in the log to add back.
+              liquidity: BigInt(kept.block_number) >= depthKeptFrom ? kept.liquidity : null,
               revision: revisionOf(Number(kept.block_number), kept.event_index).toString(),
             },
       );
@@ -92,7 +98,7 @@ export async function removeSwaps(input: RemoveInput): Promise<readonly string[]
     await rewindPoolStates(trx, rewinds);
     await addLiquidityAfterSwap(
       trx,
-      rewinds.map((rewind) => rewind.pool_id),
+      rewinds.filter((rewind) => rewind.liquidity !== null).map((rewind) => rewind.pool_id),
     );
     return pools;
   });

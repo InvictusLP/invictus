@@ -402,6 +402,7 @@ export function createRunner(deps: RunnerDeps): Runner {
           range: { from: BigInt(from), to: BigInt(to) },
           events,
           directory,
+          depthKeptFrom: cp.block > BigInt(forkBound) ? cp.block - BigInt(forkBound) : 0n,
         });
         cp = { ...cp, revision: cp.revision + 1n };
         const changed = [...directory].filter(([, record]) => pools.includes(record.poolId));
