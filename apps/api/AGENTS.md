@@ -20,6 +20,10 @@ pnpm --filter @invictus/api test
 
 - One handler per `operationId`, bound through a typed, exhaustive map of the registry; auth, callers and idempotency
   come from the registry entry, never from the handler.
+- `GET /docs` (Swagger UI, `@fastify/swagger-ui`) and `GET /openapi.json` serve the checked-in
+  `packages/contracts/openapi.json` on the public listener, assets from this process, in a scope of their own whose CSP
+  (`http/docs.ts`) names no outside origin; `API_PUBLIC_ORIGIN`, when set, is the document's only `servers` entry. They
+  read no database or Redis (the rate limit apart).
 - Two listeners from one route table: the public one behind the edge proxy, and an internal one on the private
   network for service callers (the Telegram app). A service credential is accepted only on the internal listener.
 - Callers are `anon`, `session`, `service` or `key`. Row-level security is forced; another principal's id answers 404.
