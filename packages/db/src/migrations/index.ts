@@ -29,6 +29,7 @@ import riskRetry from './0027_risk_retry.ts';
 import riskRetryValidate from './0028_risk_retry_validate.ts';
 import poolChildrenCascade from './0029_pool_children_cascade.ts';
 import poolChildrenCascadeValidate from './0030_pool_children_cascade_validate.ts';
+import candleCoverageWriters from './0031_candle_coverage_writers.ts';
 import poolDaysRollback from './0031_pool_days_rollback.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
@@ -63,5 +64,6 @@ export const migrations: Record<string, Migration> = {
   '0028_risk_retry_validate': riskRetryValidate,
   '0029_pool_children_cascade': poolChildrenCascade,
   '0030_pool_children_cascade_validate': poolChildrenCascadeValidate,
+  '0031_candle_coverage_writers': candleCoverageWriters,
   '0031_pool_days_rollback': poolDaysRollback,
 };
