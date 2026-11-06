@@ -8,13 +8,14 @@ import { Tag } from '@/components/ui/tag';
 import { formatMoment, shortAddress } from '@/lib/format';
 import { unitsText } from '@/lib/units';
 import { useApprovals } from '../hooks/use-approvals';
-import { Usd } from './values';
+import { Usd, useHidden } from './values';
 
 const VIA = { direct: 'Allowance', permit2: 'Permit2', 'spl-delegate': 'SPL delegate' } as const;
 
 /** What may spend a wallet's tokens, the largest value at risk first; read only once the dialog is opened. */
 function ApprovalList({ walletId, open }: { walletId: string; open: boolean }) {
   const approvals = useApprovals(walletId, open);
+  const { mask } = useHidden();
   if (approvals.isPending) return <p className="p-6 text-fg-soft text-meta">Reading the approvals</p>;
   if (approvals.isError)
     return <p className="p-6 text-fg-soft text-meta">The approvals could not be read. Try again later.</p>;
@@ -39,7 +40,9 @@ function ApprovalList({ walletId, open }: { walletId: string; open: boolean }) {
               <span className="num">{shortAddress(item.spender.address)}</span>
             </span>
             <span className="num text-fg-dim text-meta">
-              {item.unlimited ? 'No limit' : `${unitsText(item.allowance, item.token.decimals)} ${item.token.symbol}`}
+              {item.unlimited
+                ? 'No limit'
+                : mask(`${unitsText(item.allowance, item.token.decimals)} ${item.token.symbol}`)}
               {item.expiresAt === null ? '' : ` · expires ${formatMoment(item.expiresAt)}`}
             </span>
           </span>

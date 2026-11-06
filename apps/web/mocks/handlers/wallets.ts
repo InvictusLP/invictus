@@ -76,7 +76,7 @@ const approvalsOf = (wallet: StoredWallet, now: number): Approval[] =>
         spender: {
           address:
             wallet.family === 'solana' ? `Spend${index}`.padEnd(44, 'x') : `0x${(index + 1).toString(16).repeat(40)}`,
-          label: spender?.label ?? null,
+          label: wallet.family === 'solana' ? null : (spender?.label ?? null),
         },
         via,
         allowance: index === 0 ? UINT256_MAX : unitsOf(holding.micro, decimals),
@@ -168,11 +168,15 @@ export function createWallets(scenario: Scenario) {
       if (!wallet) return error(404, 'not_found', 'There is no such wallet.');
       const parsed = approvalQuerySchema.safeParse(Object.fromEntries(query));
       if (!parsed.success) return error(400, 'bad_request', 'The approvals query is not valid.');
-      const { chain, limit } = parsed.data;
-      const items = approvalsOf(wallet, now)
-        .filter((approval) => chain === undefined || approval.chain === chain)
-        .slice(0, limit);
-      return { status: 200, body: approvalPageSchema.parse({ items, nextCursor: null, asOf: now }) };
+      const { chain, limit, cursor } = parsed.data;
+      // The cursor is the number of approvals already sent.
+      if (cursor !== undefined && !/^\d{1,4}$/.test(cursor))
+        return error(400, 'bad_request', 'The cursor is not valid.');
+      const from = cursor === undefined ? 0 : Number(cursor);
+      const all = approvalsOf(wallet, now).filter((approval) => chain === undefined || approval.chain === chain);
+      const items = all.slice(from, from + limit);
+      const nextCursor = from + limit < all.length ? String(from + limit) : null;
+      return { status: 200, body: approvalPageSchema.parse({ items, nextCursor, asOf: now }) };
     },
 
     create(body: unknown, key?: string): MockResponse {
