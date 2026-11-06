@@ -28,6 +28,8 @@ export {
   type UsdSides,
 } from './candles/fold.ts';
 export { acceptProviderBars, type ProviderBar, type Rejection } from './candles/provider-bars.ts';
+export { priceText, type SwapCandleRecord, swapCandleRecord } from './candles/record.ts';
+export { RevisionOverflow, revisionOf } from './candles/revision.ts';
 export { secondCandles } from './candles/seconds.ts';
 export { type UsdPrices, usdPrices } from './candles/usd-sides.ts';
 export { type TickBin, type TickBins, tickDepthBins } from './depth/bins.ts';

@@ -517,7 +517,24 @@ describe('swaps and candles of a pool', () => {
     expect(await ids()).toEqual(['10-1', '11-0', '12-1']);
     await settle();
     expect(messages.map((m) => (m as { writer: string }).writer)).toEqual(['swaps', 'reset', 'swaps']);
-    expect(await rollbackSwaps(port(), env, unique(), 5, bounds)).toBe(0);
+    const quiet = unique();
+    const quietMessages = await listen(quiet);
+    expect(await rollbackSwaps(port(), env, quiet, 5, bounds)).toBe(0);
+    await settle();
+    expect(quietMessages).toEqual([]);
+  });
+
+  it('publishes the swaps the stream already holds when asked to, which a watcher drops by their id', async () => {
+    const pool = unique();
+    const messages = await listen(pool);
+    await publishSwaps(port(), env, pool, [swap(30, 0), swap(31, 0)], bounds);
+    expect(await publishSwaps(port(), env, pool, [swap(30, 0), swap(31, 0), swap(32, 0)], bounds, true)).toBe(3);
+    await settle();
+    expect(messages.map((m) => (m as { swaps: { id: string }[] }).swaps.map((s) => s.id))).toEqual([
+      ['31-0', '30-0'],
+      ['32-0', '31-0', '30-0'],
+    ]);
+    expect(await redis.xlen(swapStreamKey(env, pool))).toBe(3);
   });
 
   it('raises a Redis error that is not a refused id, after publishing the swaps stored before it', async () => {

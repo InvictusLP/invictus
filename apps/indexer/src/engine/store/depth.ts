@@ -2,13 +2,13 @@ import {
   type DepthChange,
   EMPTY_TICK_DEPTH,
   foldTickDepth,
+  revisionOf,
   type TickDepth,
   tickPointsSchema,
   undoTickDepth,
 } from '@invictus/data';
 import { type DB, type DepthChangeRow, type PoolDepthRewind, type PoolDepthRow, readPoolDepths } from '@invictus/db';
 import type { Insertable, Kysely } from 'kysely';
-import { revisionOf } from '../indexing/revision.ts';
 
 const depthOf = (row: PoolDepthRow | undefined): TickDepth =>
   row === undefined

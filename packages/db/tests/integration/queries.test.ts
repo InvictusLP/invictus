@@ -130,6 +130,9 @@ describe('queries', () => {
     await sql`
       INSERT INTO market.pool_windows (pool_id, timeframe, chain_no, block_number, as_of)
         SELECT pool_id, '1h', 1, 1, now() FROM (${ids}) AS p`.execute(owner);
+    await sql`INSERT INTO market.pool_days (pool_id, day) SELECT pool_id, '2027-01-01' FROM (${ids}) AS p`.execute(
+      owner,
+    );
     await deletePoolsAbove(indexer, 1, 50n);
     const left = async (table: string) =>
       (
@@ -138,10 +141,22 @@ describe('queries', () => {
           owner,
         )
       ).rows.map((row) => row.pool_id);
-    for (const table of ['market.pools', 'market.pool_cards', 'market.pool_risks', 'market.pool_windows'])
+    for (const table of [
+      'market.pools',
+      'market.pool_cards',
+      'market.pool_risks',
+      'market.pool_windows',
+      'market.pool_days',
+    ])
       expect(await left(table), table).toEqual([kept]);
     // The pool kept is removed with its rows, so the tests after this one see the pools they expect.
-    for (const table of ['market.pool_cards', 'market.pool_risks', 'market.pool_windows', 'market.pools'])
+    for (const table of [
+      'market.pool_days',
+      'market.pool_cards',
+      'market.pool_risks',
+      'market.pool_windows',
+      'market.pools',
+    ])
       await sql`DELETE FROM ${sql.table(table)} WHERE pool_id = ${kept}`.execute(owner);
   });
 
