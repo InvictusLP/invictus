@@ -28,6 +28,7 @@ function netOf(changes: readonly BalanceChange[]): Map<Asset, bigint> {
  * The bounds a review confirms from a simulation: no more of an asset may leave than the simulation sent, and no less
  * of an asset may arrive than the simulation brought less the slippage, rounded in the wallet's disfavour (the minimum
  * is rounded up, so the bound is never looser than asked). `slippagePpb` is parts per billion, 0 to 1,000,000,000.
+ * Cost: one pass over the n changes to net them by asset, O(n) time, O(a) space for the a distinct assets.
  */
 export function boundsFrom(simulated: readonly BalanceChange[], slippagePpb: bigint): Bounds {
   if (slippagePpb < 0n || slippagePpb > PPB)
@@ -44,6 +45,8 @@ export function boundsFrom(simulated: readonly BalanceChange[], slippagePpb: big
  * Checks a simulation against the bounds the user confirmed. An asset leaves only if the bounds name it and then by no
  * more than `maxOut`; an asset the bounds expect to arrive must arrive at least `minIn`. An asset the bounds do not name
  * may arrive (airdrops, refunds) but never leave. Returns the first refusal, or nothing when every bound holds.
+ * Cost: for n changes and b bounds, one pass to net the changes and one over each of the net assets and of the bounds,
+ * O(n + b) time and O(n + b) space (two maps).
  */
 export function checkBounds(bounds: Bounds, changes: readonly BalanceChange[]): BoundsRefusal | undefined {
   const net = netOf(changes);

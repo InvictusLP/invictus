@@ -16,6 +16,24 @@ export type SimulationPort = Readonly<{
   simulate: (request: Readonly<{ chain: string; from: Hex; calls: readonly Call[] }>) => Promise<SimulationResult>;
 }>;
 
+const isResult = (value: unknown): value is SimulationResult => {
+  if (typeof value !== 'object' || value === null) return false;
+  const { reverted, changes, block, gasUsed } = value as Record<string, unknown>;
+  return (
+    typeof reverted === 'boolean' &&
+    typeof block === 'bigint' &&
+    typeof gasUsed === 'bigint' &&
+    Array.isArray(changes) &&
+    changes.every(
+      (change) =>
+        typeof change === 'object' &&
+        change !== null &&
+        typeof (change as { asset?: unknown }).asset === 'string' &&
+        typeof (change as { delta?: unknown }).delta === 'bigint',
+    )
+  );
+};
+
 export type Verified =
   | Readonly<{ ok: true; result: SimulationResult }>
   | Readonly<{ ok: false; reason: 'reverted' | 'unreadable' }>
@@ -24,7 +42,7 @@ export type Verified =
 /**
  * Simulates the exact calls that would be sent and holds the result to the bounds the user confirmed. A simulation that
  * reverts, that cannot be read (the port threw, or answered nothing), or whose balance changes leave the bounds is
- * refused: the confirmation bound the amounts of the review, and a different outcome needs a new confirmation.
+ * refused, as is an answer that is not a well-formed result: the confirmation bound the amounts of the review, and a different outcome needs a new confirmation.
  */
 export async function verifySimulation(
   port: SimulationPort,
@@ -36,6 +54,8 @@ export async function verifySimulation(
   } catch {
     return { ok: false, reason: 'unreadable' };
   }
+  // The port's type is checked at compile time only: an answer that is not a result is unreadable, and never read on.
+  if (!isResult(result)) return { ok: false, reason: 'unreadable' };
   if (result.reverted) return { ok: false, reason: 'reverted' };
   const refusal = checkBounds(request.bounds, result.changes);
   return refusal ? { ok: false, reason: 'out-of-bounds', refusal, result } : { ok: true, result };

@@ -22,7 +22,12 @@ describe('verifySimulation', () => {
   it('accepts a simulation that stays inside the confirmed bounds, and asks the port for the exact calls', async () => {
     const asked: unknown[] = [];
     const outcome = await verifySimulation(
-      { simulate: async (request) => (asked.push(request), result()) },
+      {
+        simulate: async (request) => {
+          asked.push(request);
+          return result();
+        },
+      },
       { chain: 'eip155:1', from: WALLET, calls, bounds },
     );
     expect(outcome.ok).toBe(true);
@@ -52,6 +57,28 @@ describe('verifySimulation', () => {
       { chain: 'eip155:1', from: WALLET, calls, bounds },
     );
     expect(less).toMatchObject({ ok: false, reason: 'out-of-bounds', refusal: { reason: 'inflow-under-bound' } });
+  });
+
+  it('treats an answer that is not a well-formed result as unreadable: nothing, a missing flag, a bad change', async () => {
+    const answers = [
+      null,
+      undefined,
+      'ok',
+      {},
+      { block: 1n, gasUsed: 1n, changes: [] },
+      result({ changes: [{ asset: TOKEN, delta: 5 as never }] }),
+      { ...result(), changes: 'none' },
+    ];
+    for (const answer of answers)
+      expect(
+        await verifySimulation(
+          { simulate: async () => answer as never },
+          { chain: 'eip155:1', from: WALLET, calls, bounds },
+        ),
+      ).toEqual({
+        ok: false,
+        reason: 'unreadable',
+      });
   });
 
   it('fails closed when the simulation cannot be read', async () => {

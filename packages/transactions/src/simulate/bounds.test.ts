@@ -7,6 +7,65 @@ const B = '0x00000000000000000000000000000000000000b2' as Asset;
 const amount = fc.bigInt({ min: 1n, max: 10n ** 30n });
 const slippage = fc.bigInt({ min: 0n, max: 1_000_000_000n });
 
+const ASSETS: Asset[] = ['native', A, B, '0x00000000000000000000000000000000000000c3'];
+const changesOf = fc.array(
+  fc.record({ asset: fc.constantFrom(...ASSETS), delta: fc.bigInt({ min: -(10n ** 24n), max: 10n ** 24n }) }),
+  {
+    maxLength: 12,
+  },
+);
+
+/** The oracle of the net: the sum of the deltas of one asset, by a filter over the whole list, no map. */
+const netOracle = (changes: readonly BalanceChange[], asset: Asset) =>
+  changes.filter((change) => change.asset === asset).reduce((sum, change) => sum + change.delta, 0n);
+
+describe('against independent oracles', () => {
+  it('boundsFrom: an asset that net left gets exactly that as its maximum, one that net arrived gets the rounded-up share', () => {
+    fc.assert(
+      fc.property(changesOf, slippage, (changes, slip) => {
+        const bounds = boundsFrom(changes, slip);
+        for (const asset of ASSETS) {
+          const net = netOracle(changes, asset);
+          const found = bounds.filter((bound) => bound.asset === asset);
+          if (net === 0n) expect(found).toEqual([]);
+          else if (net < 0n) expect(found).toEqual([{ asset, maxOut: -net, minIn: 0n }]);
+          else {
+            // ceil(net * (1 - slip)) by trial: the smallest m with m * 1e9 >= net * (1e9 - slip).
+            const target = net * (1_000_000_000n - slip);
+            const minIn = (found[0] as { minIn: bigint }).minIn;
+            expect(minIn * 1_000_000_000n >= target).toBe(true);
+            expect((minIn - 1n) * 1_000_000_000n < target || minIn === 0n).toBe(true);
+          }
+        }
+      }),
+    );
+  });
+
+  it('checkBounds: refuses exactly when some asset left more than named, left unnamed, or arrived under its minimum', () => {
+    const boundsOf = fc
+      .array(
+        fc.record({
+          asset: fc.constantFrom(...ASSETS),
+          maxOut: fc.bigInt({ min: 0n, max: 10n ** 24n }),
+          minIn: fc.bigInt({ min: 0n, max: 10n ** 24n }),
+        }),
+        { maxLength: 4 },
+      )
+      .map((list) => [...new Map(list.map((bound) => [bound.asset, bound])).values()]);
+    fc.assert(
+      fc.property(boundsOf, changesOf, (bounds, changes) => {
+        const bad = ASSETS.some((asset) => {
+          const net = netOracle(changes, asset);
+          const bound = bounds.find((candidate) => candidate.asset === asset);
+          if (net < 0n && (!bound || -net > bound.maxOut)) return true;
+          return bound !== undefined && bound.minIn > 0n && net < bound.minIn;
+        });
+        expect(checkBounds(bounds, changes) !== undefined).toBe(bad);
+      }),
+    );
+  });
+});
+
 describe('boundsFrom and checkBounds', () => {
   it('accept the simulation they were made from, for any amounts and slippage', () => {
     fc.assert(
