@@ -1,4 +1,4 @@
-import { fromBase58 } from '@invictus/core';
+import { base58 } from '@scure/base';
 import { parse } from 'csv-parse/sync';
 import { GuardedFetchError } from '../http/guarded-fetch.ts';
 import type { Deps } from './call.ts';
@@ -21,8 +21,13 @@ const EVM = /^0x[0-9a-fA-F]{40}$/;
  */
 const asAddress = (text: string): Pick<SanctionedAddress, 'vm' | 'address'> | undefined => {
   if (EVM.test(text)) return { vm: 'evm', address: Buffer.from(text.slice(2), 'hex') };
-  const bytes = fromBase58(text);
-  return bytes?.length === 32 ? { vm: 'svm', address: Buffer.from(bytes) } : undefined;
+  let bytes: Uint8Array;
+  try {
+    bytes = base58.decode(text);
+  } catch {
+    return undefined;
+  }
+  return bytes.length === 32 ? { vm: 'svm', address: Buffer.from(bytes) } : undefined;
 };
 
 /** The Ctrl-Z both files end with. */
