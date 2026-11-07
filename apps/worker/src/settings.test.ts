@@ -24,6 +24,8 @@ describe('worker settings', () => {
         lower_days: 1,
         indexer_lag_blocks: 0,
         settle_s: 0,
+        recheck_s: 1,
+        max_wait_s: 0,
       }).success,
     ).toBe(false);
     expect(
@@ -32,6 +34,8 @@ describe('worker settings', () => {
         lower_days: 1,
         indexer_lag_blocks: 0,
         settle_s: 0,
+        recheck_s: 1,
+        max_wait_s: 0,
       }).success,
     ).toBe(true);
   });
@@ -43,6 +47,8 @@ describe('worker settings', () => {
         lower_days: 8,
         indexer_lag_blocks: 0,
         settle_s: 0,
+        recheck_s: 1,
+        max_wait_s: 0,
       }).success,
     ).toBe(false);
   });

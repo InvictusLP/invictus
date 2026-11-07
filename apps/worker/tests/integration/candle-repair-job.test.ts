@@ -117,7 +117,7 @@ describe('candle repair job', () => {
   it('asks to be tried again while the indexer is far behind the head, or the head is not past the range', async () => {
     await sql`UPDATE network.checkpoints SET cursor_block = 1`.execute(stack.owner);
     await expect(repair()).rejects.toThrow('has not caught up');
-    await expect(repair()).rejects.not.toMatchObject({ name: 'UnrecoverableError' });
+    await expect(repair()).rejects.toMatchObject({ name: 'DeferJob', delayMs: 300_000 });
     await sql`UPDATE network.checkpoints SET cursor_block = 1000`.execute(stack.owner);
     await sql`UPDATE network.heads SET latest_time = to_timestamp(${DAY0 + 100})`.execute(stack.owner);
     await expect(repair()).rejects.toThrow('has not caught up');
@@ -126,6 +126,23 @@ describe('candle repair job', () => {
     await expect(repair()).rejects.toThrow('has not caught up');
     await sql`UPDATE network.heads SET latest_time = to_timestamp(${NOW})`.execute(stack.owner);
     expect(await repair()).toMatchObject({ swaps: 4 });
+  });
+
+  it('gives up waiting once the range is older than the settle time and the longest wait', async () => {
+    await sql`UPDATE network.checkpoints SET cursor_block = 1`.execute(stack.owner);
+    const { settle_s, max_wait_s } = settingDefaults['worker.candle_repair'];
+    const late = (now: number) =>
+      repairCandles({
+        db: stack.as('worker'),
+        pool,
+        from: DAY0,
+        to: DAY0 + DAY,
+        settings: { ...settingDefaults['worker.candle_repair'], swap_days: 30 },
+        now,
+      });
+    await expect(late(DAY0 + DAY + settle_s + max_wait_s)).rejects.toMatchObject({ name: 'DeferJob' });
+    await expect(late(DAY0 + DAY + settle_s + max_wait_s + 1)).rejects.toMatchObject({ name: 'UnrecoverableError' });
+    await sql`UPDATE network.checkpoints SET cursor_block = 1000`.execute(stack.owner);
   });
 
   it('refuses a range that reaches the current day, which the indexer is writing', async () => {
