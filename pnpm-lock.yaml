@@ -275,6 +275,9 @@ importers:
       canonicalize:
         specifier: 5.1.0
         version: 5.1.0
+      close-with-grace:
+        specifier: 2.5.0
+        version: 2.5.0
       fastify:
         specifier: 5.12.7
         version: 5.12.7
@@ -557,6 +560,9 @@ importers:
       bullmq:
         specifier: 6.5.1
         version: 6.5.1(ioredis@6.0.0(supports-color@8.1.1))(pg@8.23.1)
+      close-with-grace:
+        specifier: 2.5.0
+        version: 2.5.0
       ioredis:
         specifier: 6.0.0
         version: 6.0.0(supports-color@8.1.1)
@@ -5367,6 +5373,9 @@ packages:
   cliui@9.0.1:
     resolution: {integrity: sha512-k7ndgKhwoQveBL+/1tqGJYNz097I7WOvwbmmU2AR5+magtbjPWQTS1C5vzGkBC8Ym8UWRzfKUzUUqFLypY4Q+w==}
     engines: {node: '>=20'}
+
+  close-with-grace@2.5.0:
+    resolution: {integrity: sha512-MewUtZQU6N4YVHIne63zGtjIQzTINgr6lQp2Y0CutaCw2FsdYahW57dH1Wdz+aV5ipbBzEBZD5znwX2NooS+IA==}
 
   clsx@1.2.1:
     resolution: {integrity: sha512-EcR6r5a8bj6pu3ycsa/E/cKVGuTgZJZdsyUYHOksG/UHIiKfjxzRxYJpyVBwYaQeOvghal9fcc4PidlgzugAQg==}
@@ -13495,6 +13504,8 @@ snapshots:
       string-width: 7.2.0
       strip-ansi: 7.2.0
       wrap-ansi: 9.0.2
+
+  close-with-grace@2.5.0: {}
 
   clsx@1.2.1: {}
 

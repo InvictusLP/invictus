@@ -6,10 +6,13 @@ const runtimeSettingsSchema = z
   .object({
     /** How long shutdown waits for running requests before it exits. */
     drainTimeoutMs: z.int().min(1000).max(300_000),
+    /** The bound on the whole shutdown (drain, stores, telemetry): the process is killed with code 1 past it. */
+    stopTimeoutMs: z.int().min(1000).max(600_000),
     /** The largest request body read, in bytes; a larger one is refused with 413 before it is parsed. */
     maxBodyBytes: z.int().min(1024).max(1_048_576),
   })
-  .strict();
+  .strict()
+  .refine((runtime) => runtime.drainTimeoutMs < runtime.stopTimeoutMs, { message: 'drainTimeoutMs < stopTimeoutMs' });
 
 /** The `system.settings` value `api.shed`: when the process refuses new work. */
 const shedSettingsSchema = z
@@ -208,7 +211,7 @@ export type ApiSettings = { [K in keyof typeof settingsSchemas]: z.infer<(typeof
 
 /** The limits of `api.shed` and `api.gate` are accepted defaults pending measurement. */
 export const defaultSettings = {
-  'api.runtime': { drainTimeoutMs: 25_000, maxBodyBytes: 262_144 },
+  'api.runtime': { drainTimeoutMs: 25_000, stopTimeoutMs: 40_000, maxBodyBytes: 262_144 },
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
   'api.cors': { maxAgeSeconds: 600 },

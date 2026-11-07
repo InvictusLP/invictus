@@ -4,6 +4,7 @@ import { EnvError } from '@invictus/config';
 import { type DB, readEnabledChains } from '@invictus/db';
 import { createLogger, systemClock } from '@invictus/observability';
 import { guardedFetch, SECURITY_PROVIDERS } from '@invictus/providers';
+import closeWithGrace from 'close-with-grace';
 import { Redis } from 'ioredis';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
@@ -265,21 +266,15 @@ async function main(): Promise<void> {
   if (env.WORKER_ROLES.includes('outbox-dispatch')) await outbox.schedule();
   for (const schedule of scheduled) await schedule();
 
-  const stop = async () => {
+  closeWithGrace({ delay: settings.current()['worker.lease'].drain_ms, logger: log }, async ({ signal, err }) => {
+    if (err) onError(err, 'unhandled');
+    else log.info({ signal }, 'stopping');
     settings.stop();
     await queues.close();
     redis.disconnect();
     cache?.disconnect();
     await db.destroy();
-  };
-  for (const signal of ['SIGINT', 'SIGTERM'] as const)
-    process.once(
-      signal,
-      () =>
-        void stop()
-          .catch(onError)
-          .finally(() => process.exit(0)),
-    );
+  });
 }
 
 try {

@@ -1,5 +1,6 @@
 import { EnvError, loadSettings } from '@invictus/config';
 import { createLogger } from '@invictus/observability';
+import closeWithGrace from 'close-with-grace';
 import { signInChecks } from './auth/sign-in.ts';
 import { loadEnv } from './env.ts';
 import type { Lifecycle } from './http/health.ts';
@@ -57,9 +58,10 @@ try {
     listeners.map(({ port }, i) => servers[i]?.listen({ host: env.API_HOST, port }) ?? Promise.resolve()),
   );
 
-  let stopping: Promise<number> | undefined;
-  const stopOnce = (): Promise<number> => {
-    stopping ??= stop({
+  closeWithGrace({ delay: settings.current()['api.runtime'].stopTimeoutMs, logger: log }, async ({ signal, err }) => {
+    if (err) log.error({ err }, 'stopping after an unhandled error');
+    else log.info({ signal }, 'stopping');
+    const code = await stop({
       lifecycle,
       servers,
       drainTimeoutMs: settings.current()['api.runtime'].drainTimeoutMs,
@@ -68,13 +70,8 @@ try {
       flushTelemetry: shutdownTelemetry,
       log,
     });
-    return stopping;
-  };
-  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-    process.once(signal, () => {
-      stopOnce().then((code) => process.exit(code));
-    });
-  }
+    if (code !== 0) throw new Error('shutdown was not clean');
+  });
   log.info({ public: env.API_PUBLIC_PORT, internal: env.API_INTERNAL_PORT }, 'listening');
 } catch (error) {
   if (!(error instanceof EnvError)) throw error;

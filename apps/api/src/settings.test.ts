@@ -28,6 +28,14 @@ describe('api settings', () => {
     }
   });
 
+  it('refuses a drain bound that the whole-stop bound does not exceed', () => {
+    const runtime = defaultSettings['api.runtime'];
+    const parse = (drainTimeoutMs: number) =>
+      settingsSchemas['api.runtime'].safeParse({ ...runtime, drainTimeoutMs, stopTimeoutMs: 30_000 }).success;
+    expect(parse(29_999)).toBe(true);
+    expect(parse(30_000)).toBe(false);
+  });
+
   it('accepts costs equal to the smaller burst', () => {
     expect(
       settingsSchemas['api.gate'].safeParse({

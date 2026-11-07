@@ -36,6 +36,8 @@ pnpm --filter @invictus/api test
   path only. Security events are logged only through `logSecurityEvent`, whose fields cannot hold a secret.
 - Two listeners from one route table: the public one behind the edge proxy, and an internal one on the private
   network for service callers (the Telegram app). A service credential is accepted only on the internal listener.
+- A stop signal or an unhandled error runs one graceful stop (`close-with-grace`: readiness off, drain, stores,
+  telemetry), bounded by `api.runtime.stopTimeoutMs`; the process exits 1 when the stop is unclean or past the bound.
 - Callers are `anon`, `session`, `service` or `key`. Row-level security is forced; another principal's id answers 404.
 - Work for other processes is asked only through an outbox row written in the same transaction as its cause, or a
   bounded Redis mark. A GET writes no outbox row. The queue client is never imported (enforced by boundaries).
