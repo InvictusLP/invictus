@@ -2,6 +2,7 @@ import { type ContractOperation, type OperationId, operations } from '@invictus/
 import type { Bound, Erased } from './http/bind.ts';
 import { getMe } from './procedures/account/me.ts';
 import { deleteSession, endOtherSessions, listSessions, revokeSession } from './procedures/account/sessions.ts';
+import { getSettings, updateSettings } from './procedures/account/settings.ts';
 import { createSession } from './procedures/account/sign-in.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
 import { getNetworkStatus } from './procedures/market/network.ts';
@@ -40,6 +41,8 @@ export const built = {
   revokeSession,
   getMe,
   createSession,
+  getSettings,
+  updateSettings,
   renameWallet,
   removeWallet,
   listApprovals,
@@ -57,8 +60,6 @@ export const NOT_IMPLEMENTED = [
   'acceptConsent',
   'startStepUp',
   'finishStepUp',
-  'getSettings',
-  'updateSettings',
   'getProfile',
   'checkHandle',
   'claimUsername',
