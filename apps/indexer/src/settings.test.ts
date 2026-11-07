@@ -35,6 +35,6 @@ describe('indexer settings', () => {
     settings.stop();
     expect(settings.current()['indexer.audit'].queueCapacity).toBe(5);
     expect(settings.current()['indexer.follow']).toEqual(settingDefaults['indexer.follow']);
-    expect(invalid.sort()).toEqual(['indexer.engine', 'indexer.follow', 'indexer.runtime']);
+    expect(invalid.sort()).toEqual(['indexer.engine', 'indexer.follow', 'indexer.runtime', 'indexer.solana']);
   });
 });
