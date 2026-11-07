@@ -79,6 +79,17 @@ describe('session touch', () => {
     expect(test.exec).toHaveBeenCalledOnce();
   });
 
+  it('does not publish when the transaction fails to commit', async () => {
+    const test = setup();
+    vi.mocked(test.db).mockImplementationOnce(async (_principal, run) => {
+      await run({ query: test.query } as never);
+      throw new Error('commit failed');
+    });
+    await test.run();
+    expect(test.redis.multi).not.toHaveBeenCalled();
+    expect(test.redis.del).toHaveBeenCalledOnce();
+  });
+
   it('commits before publication and retries committed hashes even after the account is allowed again', async () => {
     const test = setup();
     test.exec.mockRejectedValueOnce(new Error('cache unavailable'));

@@ -215,9 +215,16 @@ describe('a refused account', () => {
     for (const session of [mine, other]) expect((await call('GET', '/v1/me/sessions', session)).statusCode).toBe(401);
   });
 
-  it('keeps committed revocations and retries cache failure on the next touch', async () => {
-    const mine = await open('did:privy:touch-cache-retry');
-    const other = await open('did:privy:touch-cache-retry', 'Safari');
+  it.each([false, true])('retries committed revocations after cache failure (old session: %s)', async (old) => {
+    const user = `did:privy:touch-cache-retry-${old}`;
+    const mine = await open(user);
+    const other = await open(user, 'Safari');
+    if (old) {
+      await owner.query(
+        "UPDATE users.sessions SET created_at = now() - interval '100 years' WHERE token_hash = decode($1, 'hex')",
+        [other.hash],
+      );
+    }
     await owner.query("UPDATE users.principals SET status = 'suspended' WHERE id = $1", [mine.principal]);
     const multi = redis.multi.bind(redis);
     redis.multi = (() => {
