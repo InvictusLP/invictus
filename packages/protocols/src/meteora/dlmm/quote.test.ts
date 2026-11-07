@@ -90,6 +90,75 @@ describe('quoteExactIn on a real pool', () => {
     });
   });
 
+  it.each([-1, 1, 3, 255, NaN])('refuses unsupported functionType %s', (functionType) => {
+    expect(
+      quoteExactIn({
+        pair: { ...pair, parameters: { ...pair.parameters, functionType } },
+        arrays: [array],
+        amountIn: 1_000n,
+        swapForY: false,
+        now,
+      }),
+    ).toEqual({ ok: false, reason: 'unsupported' });
+  });
+
+  it.each([-1, 2, 255, NaN])('refuses unsupported collectFeeMode %s', (collectFeeMode) => {
+    expect(
+      quoteExactIn({
+        pair: { ...pair, parameters: { ...pair.parameters, collectFeeMode } },
+        arrays: [array],
+        amountIn: 1_000n,
+        swapForY: false,
+        now,
+      }),
+    ).toEqual({ ok: false, reason: 'unsupported' });
+  });
+
+  it.each([-1, 4, 255, 1.5, NaN])('refuses unsupported pairType %s', (pairType) => {
+    expect(
+      quoteExactIn({ pair: { ...pair, pairType }, arrays: [array], amountIn: 1_000n, swapForY: false, now }),
+    ).toEqual({ ok: false, reason: 'unsupported' });
+  });
+
+  it('preserves fee placement for every supported mode and direction', () => {
+    const amountIn = 1_000_000n;
+    const active = binOf(pair.activeId);
+    const rate = rateAt(BigInt(Math.abs(pair.indexReference - pair.activeId)) * 10_000n);
+    for (const functionType of [0, 2]) {
+      for (const collectFeeMode of [0, 1]) {
+        for (const pairType of [0, 1, 2, 3]) {
+          for (const swapForY of [false, true]) {
+            const feeOnInput = collectFeeMode === 0 || !swapForY;
+            const grossOut = swapForY ? (active.price * amountIn) >> 64n : (amountIn << 64n) / active.price;
+            const fee = ceilDiv((feeOnInput ? amountIn : grossOut) * rate, FEE);
+            const amountOut = feeOnInput
+              ? swapForY
+                ? (active.price * (amountIn - fee)) >> 64n
+                : ((amountIn - fee) << 64n) / active.price
+              : grossOut - fee;
+            expect(
+              quoteExactIn({
+                pair: {
+                  ...pair,
+                  pairType,
+                  activationPoint: 0n,
+                  parameters: { ...pair.parameters, functionType, collectFeeMode },
+                },
+                arrays: [array],
+                amountIn,
+                swapForY,
+                now,
+              }),
+            ).toEqual({
+              ok: true,
+              quote: { amountOut, fee, protocolFee: (fee * BigInt(pair.parameters.protocolShare)) / 10_000n },
+            });
+          }
+        }
+      }
+    }
+  });
+
   it('stops where it would have to assume an unloaded array is empty', () => {
     // Every X in the loaded array above the active bin, and more: the next bin is in an array that was not loaded.
     expect(quoteExactIn({ pair, arrays: [array], amountIn: 10n ** 15n, swapForY: false, now })).toEqual({
@@ -117,14 +186,14 @@ describe('quoteExactIn on a real pool', () => {
       });
   });
 
-  it('refuses a resting order it does not model instead of skipping it', () => {
+  it.each([0, 2])('refuses a resting order for functionType %s', (functionType) => {
     const bins = array.bins.map((bin, i) =>
       i === pair.activeId - first ? { ...bin, openOrderAmount: 5n, limitOrderAskSide: false } : bin,
     );
     const withOrder = { ...array, bins };
     expect(
       quoteExactIn({
-        pair: { ...pair, parameters: { ...pair.parameters, functionType: 2 } },
+        pair: { ...pair, hasRewards: false, parameters: { ...pair.parameters, functionType } },
         arrays: [withOrder],
         amountIn: 1_000n,
         swapForY: true,

@@ -78,16 +78,22 @@ export function quoteExactIn(input: {
 }
 
 function walk({ pair, arrays, amountIn, swapForY, now }: Parameters<typeof quoteExactIn>[0]): SwapQuote {
+  const p = pair.parameters;
+  if (
+    (p.functionType !== 0 && p.functionType !== 2) ||
+    (p.collectFeeMode !== 0 && p.collectFeeMode !== 1) ||
+    (pair.pairType !== 0 && pair.pairType !== 1 && pair.pairType !== 2 && pair.pairType !== 3)
+  )
+    throw new Stop('unsupported');
   if (pair.status !== 0) throw new Stop('inactive');
   if (pair.pairType === 1 || pair.pairType === 2) {
     if ((pair.activationType === 0 ? now.slot : now.timestamp) < pair.activationPoint) throw new Stop('inactive');
   }
   if (pair.tokenXProgramFlag !== 0 || pair.tokenYProgramFlag !== 0) throw new Stop('unsupported');
   if (amountIn <= 0n || amountIn > U64) throw new Stop('overflow');
-  const p = pair.parameters;
   // The program's `is_support_limit_order`: a pool counts orders unless it runs liquidity mining.
   const supportsOrders = p.functionType === 2 || (p.functionType === 0 && !pair.hasRewards);
-  const feeOnInput = p.collectFeeMode === 0 || (p.collectFeeMode === 1 ? !swapForY : true);
+  const feeOnInput = p.collectFeeMode === 0 || !swapForY;
 
   // update_references
   let indexReference = pair.indexReference;
