@@ -4,6 +4,7 @@ import { acceptConsent } from './procedures/account/consents.ts';
 import { getMe } from './procedures/account/me.ts';
 import { checkHandle, claimUsername, getProfile } from './procedures/account/profile.ts';
 import { deleteSession, endOtherSessions, listSessions, revokeSession } from './procedures/account/sessions.ts';
+import { getSettings, updateSettings } from './procedures/account/settings.ts';
 import { createSession } from './procedures/account/sign-in.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
 import { getNetworkStatus } from './procedures/market/network.ts';
@@ -15,6 +16,7 @@ import { listTokens } from './procedures/market/tokens.ts';
 import { getPoolAnalytics } from './procedures/pools/analytics.ts';
 import { listPoolCandles } from './procedures/pools/candles.ts';
 import { getPoolDepth } from './procedures/pools/depth.ts';
+import { getPool } from './procedures/pools/detail.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { listWallets } from './procedures/wallets/list.ts';
@@ -28,6 +30,7 @@ export const built = {
   searchPools,
   getPoolFacets,
   getPoolStats,
+  getPool,
   getPoolDepth,
   getPoolAnalytics,
   listPoolCandles,
@@ -44,6 +47,8 @@ export const built = {
   getProfile,
   checkHandle,
   claimUsername,
+  getSettings,
+  updateSettings,
   renameWallet,
   removeWallet,
   listApprovals,
@@ -54,15 +59,12 @@ export const built = {
 
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
-  'getPool',
   'estimatePoolRange',
   'quoteZap',
   'quoteSwap',
   'syncIdentities',
   'startStepUp',
   'finishStepUp',
-  'getSettings',
-  'updateSettings',
   'createWallet',
   'listPositions',
   'getPositionReplay',
