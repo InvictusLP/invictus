@@ -100,22 +100,45 @@ describe('repriceTokens', () => {
 });
 
 describe('publishPrices', () => {
-  it('sends each price as exact decimal text under the block and reports only the ones pushed', async () => {
-    const sent: { key: string; args: readonly string[] }[] = [];
+  const recording = () => {
+    const trips: { key: string; args: readonly string[] }[][] = [];
     const port: LivePort = {
-      run: async (_script, keys, args) => {
-        sent.push({ key: keys[0] as string, args });
-        return keys[0]?.endsWith(':M:price') ? 1 : 0;
-      },
+      run: async () => 0,
       command: async () => 0,
+      pipeline: async (calls) => {
+        trips.push(
+          calls.map((call) => ({
+            key: 'keys' in call ? (call.keys[0] as string) : '',
+            args: 'args' in call ? call.args : [],
+          })),
+        );
+        return calls.map((call) => ('keys' in call && call.keys[0]?.endsWith(':M:price') ? 1 : 0));
+      },
     };
-    const prices = repriceTokens(new Set(['X', 'M']), input([pool('xm', 'X', 'M', '2'), pool('ms', 'M', 'S', '3')]));
-    expect(await publishPrices(port, 'local', prices, 123)).toEqual(['M']);
-    const m = sent.find(({ key }) => key.endsWith(':M:price'));
+    return { port, trips };
+  };
+  const prices = () =>
+    repriceTokens(new Set(['X', 'M']), input([pool('xm', 'X', 'M', '2'), pool('ms', 'M', 'S', '3')]));
+
+  it('sends each price as exact decimal text under the block and reports only the ones pushed', async () => {
+    const { port, trips } = recording();
+    expect(await publishPrices(port, 'local', prices(), 123, 10)).toEqual(['M']);
+    const m = trips.flat().find(({ key }) => key.endsWith(':M:price'));
     expect(JSON.parse(m?.args[1] as string)).toEqual({
       rev: 123,
       price: { status: 'exact', value: `3.${'0'.repeat(36)}`, observedAt: NOW },
     });
     expect(m?.args[2]).toBe('123');
+  });
+
+  it('makes one round trip per batch, not one per token', async () => {
+    const all = prices();
+    const whole = recording();
+    await publishPrices(whole.port, 'local', all, 1, 100);
+    expect(whole.trips).toHaveLength(1);
+    expect(whole.trips[0]).toHaveLength(all.size);
+    const split = recording();
+    await publishPrices(split.port, 'local', all, 1, 1);
+    expect(split.trips).toHaveLength(all.size);
   });
 });
