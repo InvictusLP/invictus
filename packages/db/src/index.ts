@@ -4,7 +4,29 @@ import { migrations } from './migrations/index.ts';
 
 /** A migrator over the static list of migrations, so nothing is read from disk at run time. */
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
-  new Migrator({ db, provider: { getMigrations: async () => migrations } });
+  new Migrator({
+    db,
+    // PostgreSQL requires concurrent index DDL outside a transaction. Other migrations keep their own transaction.
+    disableTransactions: true,
+    provider: {
+      getMigrations: async () =>
+        Object.fromEntries(
+          Object.entries(migrations).map(([name, migration]) => [
+            name,
+            name === '0035_live_consents'
+              ? migration
+              : {
+                  up: (connection: Kysely<unknown>) =>
+                    connection.transaction().execute((transaction) => migration.up(transaction)),
+                  down: (connection: Kysely<unknown>) =>
+                    connection.transaction().execute(async (transaction) => {
+                      await migration.down?.(transaction);
+                    }),
+                },
+          ]),
+        ),
+    },
+  });
 export { type ChainBatch, chainTx, type DepthBatch, type Folded } from './chain-tx.ts';
 export { type FiatRateRow, upsertFiatRates } from './queries/asset/fiat-rates.ts';
 export { upsertPrices } from './queries/asset/prices.ts';

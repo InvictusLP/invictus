@@ -12,8 +12,8 @@ FROM users.principals WHERE id = nullif(current_setting('app.principal_id', true
 const RESERVED = `SELECT 1 FROM users.reserved_handles WHERE name = lower($1) AND kind IN ($2, 'both')`;
 const COOLDOWN_SECONDS = HANDLE_COOLDOWN_DAYS * 86_400;
 
-const own = async (client: PrivateClient): Promise<Held> => {
-  const row = (await client.query<Held>(OWN)).rows[0];
+const own = async (client: PrivateClient, lock = false): Promise<Held> => {
+  const row = (await client.query<Held>(lock ? `${OWN} FOR UPDATE` : OWN)).rows[0];
   if (!row) throw new Error('the principal of a session has no row');
   return row;
 };
@@ -65,7 +65,7 @@ const UNIQUE_VIOLATION = '23505';
 export const claimUsername = handler('claimUsername', ({ clock }, { body }, call) =>
   call.db(call.principal(), async (client) => {
     const now = Math.floor(clock.now() / 1000);
-    const held = await own(client);
+    const held = await own(client, true);
     if (same('username', held, body.username)) return profile(held, now);
     if (changeableAt(held, now) !== null) {
       throw new AppError(

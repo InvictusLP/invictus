@@ -4,7 +4,7 @@ import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
@@ -72,6 +72,22 @@ describe('acceptConsent', () => {
       expect(account.requiredConsents.map((c) => c.kind)).toEqual(['risk']);
     }
     expect(await rows('SELECT 1 FROM users.consents WHERE principal_id = $1', a.principal)).toHaveLength(1);
+  });
+
+  it('records concurrent acceptances of the same text once', async () => {
+    const a = await openSession(reader, redis, 'did:privy:consent-race');
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () => call(a, 'POST', '/v1/me/consents', { kind: 'terms', version: '2' })),
+    );
+    expect(results.map((res) => res.statusCode)).toEqual(Array(8).fill(200));
+    expect(
+      await rows('SELECT 1 FROM users.consents WHERE principal_id = $1 AND withdrawn_at IS NULL', a.principal),
+    ).toHaveLength(1);
+    await expect(
+      owner.query("INSERT INTO users.consents (principal_id, kind, text_version) VALUES ($1, 'terms', '2')", [
+        a.principal,
+      ]),
+    ).rejects.toMatchObject({ code: '23505' });
   });
 
   it('accepts again a text whose earlier acceptance was withdrawn', async () => {
@@ -163,6 +179,36 @@ describe('username', () => {
       expect((await claim(b, bad)).statusCode).toBe(400);
     }
     expect(profileSchema.parse((await call(b, 'GET', '/v1/me/profile')).json()).username).toBeNull();
+  });
+
+  it('serializes simultaneous claims by the same principal through the cooldown check', async () => {
+    const a = await openSession(reader, redis, 'did:privy:same-principal-race');
+    const blocker = await owner.connect();
+    let pending: ReturnType<typeof claim>[] = [];
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT id FROM users.principals WHERE id = $1 FOR UPDATE', [a.principal]);
+      pending = [claim(a, 'race_first'), claim(a, 'race_second')];
+      // Both requests have reached the locked row before either can write.
+      await vi.waitFor(async () => {
+        const blocked = await rows(
+          `SELECT 1 FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'
+             AND query LIKE '%users.principals%'`,
+        );
+        expect(blocked).toHaveLength(2);
+      });
+    } finally {
+      await blocker.query('ROLLBACK');
+      blocker.release();
+    }
+    const results = await Promise.all(pending);
+    expect(results.map((res) => res.statusCode).sort()).toEqual([200, 409]);
+    expect(results.find((res) => res.statusCode === 409)?.json().code).toBe('change_cooldown');
+    const winner = results.find((res) => res.statusCode === 200);
+    expect(await rows('SELECT username FROM users.principals WHERE id = $1', a.principal)).toEqual([
+      { username: profileSchema.parse(winner?.json()).username },
+    ]);
   });
 
   it('lets one of two simultaneous claims of a name win', async () => {

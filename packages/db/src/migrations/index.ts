@@ -34,6 +34,7 @@ import poolDaysRollback from './0031_pool_days_rollback.ts';
 import idempotencyPurge from './0032_idempotency_purge.ts';
 import sanctionsDelist from './0033_sanctions_delist.ts';
 import handleTaken from './0034_handle_taken.ts';
+import liveConsents from './0035_live_consents.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -72,4 +73,5 @@ export const migrations: Record<string, Migration> = {
   '0032_idempotency_purge': idempotencyPurge,
   '0033_sanctions_delist': sanctionsDelist,
   '0034_handle_taken': handleTaken,
+  '0035_live_consents': liveConsents,
 };

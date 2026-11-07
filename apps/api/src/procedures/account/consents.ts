@@ -7,7 +7,7 @@ const ACCEPT = `
 INSERT INTO users.consents (principal_id, kind, text_version)
 SELECT p.id, $1, $2 FROM users.principals p
 WHERE p.id = nullif(current_setting('app.principal_id', true), '')::uuid
-  AND NOT EXISTS (SELECT 1 FROM users.consents c WHERE c.kind = $1 AND c.text_version = $2 AND c.withdrawn_at IS NULL)`;
+ON CONFLICT (principal_id, kind, text_version) WHERE withdrawn_at IS NULL DO NOTHING`;
 
 /**
  * Records the acceptance of one version of a consent text and answers the account. Only a text the app currently
