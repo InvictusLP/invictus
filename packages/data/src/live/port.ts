@@ -45,7 +45,9 @@ export const livePort = (redis: RedisConnection): LivePort => ({
       if ('script' in call) batch.eval(call.script, call.keys.length, ...call.keys, ...call.args);
       else batch.call(call.words[0] as string, ...call.words.slice(1));
     }
-    const answers = (await batch.exec()) ?? [];
+    const answers = await batch.exec();
+    if (answers === null) throw new Error('Pipeline returned no results');
+    if (answers.length !== calls.length) throw new Error('Pipeline result count does not match call count');
     for (const [error] of answers) if (error) throw error;
     return answers.map(([, answer]) => answer);
   },

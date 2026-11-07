@@ -4,7 +4,7 @@ import { livePort, type RedisConnection } from './port.ts';
 type Step = readonly [Error | null, unknown];
 
 /** An ioredis stand-in that counts how many times the connection is used, and what each use carried. */
-const fakeRedis = (answers: readonly Step[]) => {
+const fakeRedis = (answers: readonly Step[] | null) => {
   const trips: string[][] = [];
   const queued: string[] = [];
   const batch = {
@@ -33,6 +33,18 @@ describe('livePort pipeline', () => {
     ]);
     expect(answers).toEqual([1, 'v']);
     expect(trips).toEqual([['eval 1 k a b', 'call GET k']]);
+  });
+
+  it('rejects when the batch returns no results', async () => {
+    const { redis } = fakeRedis(null);
+    await expect(livePort(redis).pipeline([{ words: ['PING'] }])).rejects.toThrow('Pipeline returned no results');
+  });
+
+  it.each([0, 2])('rejects when one call receives %i answers', async (count) => {
+    const { redis } = fakeRedis(Array.from({ length: count }, (): Step => [null, 'PONG']));
+    await expect(livePort(redis).pipeline([{ words: ['PING'] }])).rejects.toThrow(
+      'Pipeline result count does not match call count',
+    );
   });
 
   it('makes no trip for no calls', async () => {
