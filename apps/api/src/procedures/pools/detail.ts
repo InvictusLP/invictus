@@ -26,7 +26,7 @@ SELECT ${CARD_COLUMNS}, ${WINDOW_COLUMNS},
        extract(epoch FROM lk.checked_at)::bigint AS locked_at,
        coalesce((
          SELECT jsonb_agg(jsonb_build_object('source', r.source, 'buy_tax_bps', r.buy_tax_bps,
-                 'sell_tax_bps', r.sell_tax_bps, 'findings', r.findings, 'at', extract(epoch FROM r.checked_at)::bigint))
+                 'sell_tax_bps', r.sell_tax_bps, 'findings', r.findings, 'at', extract(epoch FROM r.checked_at)::bigint) ORDER BY r.source)
          FROM asset.risks r WHERE r.token_id = c.base_token_id), '[]'::jsonb) AS risks
 FROM market.pool_cards c ${CARD_JOINS} ${WINDOW_JOIN}
 JOIN market.pairs pa ON pa.pair_id = p.pair_id

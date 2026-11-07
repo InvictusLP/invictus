@@ -11,7 +11,7 @@ SELECT ch.caip2, t.address, t.symbol, t.name, t.logo_url, t.decimals, t.standard
        p.price_usd::text AS price, p.state, p.reason, extract(epoch FROM p.observed_at)::bigint AS at,
        coalesce((
          SELECT jsonb_agg(jsonb_build_object('source', r.source, 'buy_tax_bps', r.buy_tax_bps,
-                 'sell_tax_bps', r.sell_tax_bps, 'findings', r.findings, 'at', extract(epoch FROM r.checked_at)::bigint))
+                 'sell_tax_bps', r.sell_tax_bps, 'findings', r.findings, 'at', extract(epoch FROM r.checked_at)::bigint) ORDER BY r.source)
          FROM asset.risks r WHERE r.token_id = t.token_id), '[]'::jsonb) AS risks
 FROM asset.tokens t
 JOIN network.chains ch ON ch.chain_no = t.chain_no AND ch.enabled

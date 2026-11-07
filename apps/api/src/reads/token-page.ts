@@ -96,11 +96,13 @@ function security(
   };
   return {
     value: {
-      checks: [...worst].map(([check, { risk, source }]) => ({
-        check: check as (typeof SECURITY_CHECKS)[number],
-        risk,
-        source,
-      })),
+      checks: [...worst]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([check, { risk, source }]) => ({
+          check: check as (typeof SECURITY_CHECKS)[number],
+          risk,
+          source,
+        })),
       buyTaxPercent: tax('buy_tax_bps'),
       sellTaxPercent: tax('sell_tax_bps'),
       holders: holder((findings) => findings.holders),
