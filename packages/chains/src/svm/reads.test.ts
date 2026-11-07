@@ -116,6 +116,33 @@ describe('getAccounts', () => {
       kind: 'unavailable',
     });
   });
+  it.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
+    'refuses invalid minSlot %s before any call',
+    async (minSlot) => {
+      const { transport, calls } = transportOf(() => result(null));
+      await expect(getAccounts(transport, 'live', [KEY_A], { commitment: 'confirmed', minSlot })).rejects.toMatchObject(
+        { kind: 'request' },
+      );
+      expect(calls).toHaveLength(0);
+    },
+  );
+  it.each([undefined, 0, Number.MAX_SAFE_INTEGER])('preserves request parameters for minSlot %s', async (minSlot) => {
+    const slot = minSlot ?? 100;
+    const { transport, calls } = transportOf(() => result({ context: { slot }, value: [null] }));
+    await expect(
+      getAccounts(transport, 'live', [KEY_A], {
+        commitment: 'confirmed',
+        ...(minSlot !== undefined && { minSlot }),
+      }),
+    ).resolves.toEqual({
+      slot,
+      accounts: [null],
+    });
+    expect(calls[0]?.params).toEqual([
+      [KEY_A],
+      { commitment: 'confirmed', encoding: 'base64', ...(minSlot !== undefined && { minContextSlot: minSlot }) },
+    ]);
+  });
   it('refuses a malformed key or too many keys before any call', async () => {
     const { transport, calls } = transportOf(() => result(null));
     await expect(getAccounts(transport, 'live', ['0xabc'], { commitment: 'confirmed' })).rejects.toMatchObject({

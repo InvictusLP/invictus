@@ -57,6 +57,8 @@ export async function getAccounts(
   if (keys.length === 0 || keys.length > MAX_ACCOUNTS)
     throw new ChainError('request', `accounts: ask for 1 to ${MAX_ACCOUNTS} keys`);
   if (keys.some((key) => !BASE58_KEY.test(key))) throw new ChainError('request', 'accounts: malformed key');
+  if (options.minSlot !== undefined && (!Number.isSafeInteger(options.minSlot) || options.minSlot < 0))
+    throw new ChainError('request', 'accounts: minSlot must be a non-negative safe integer');
   const parse = (answer: unknown) => {
     const parsed = answerSchema.safeParse(answer);
     if (!parsed.success) throw new ChainError('invalid', 'accounts: malformed answer');
