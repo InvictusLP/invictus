@@ -1,15 +1,23 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type HostileServer, startHostileServer } from '../../tests/fakes/hostile-server.ts';
-import { type FetchOptions, GuardedFetchError, guardedFetch } from './guarded-fetch.ts';
+import {
+  type FetchOptions,
+  GuardedFetchError,
+  guardedAgent,
+  guardedFetch,
+  guardedFetchWithDispatcher,
+  guardedLookup,
+} from './guarded-fetch.ts';
+import { isBlockedAddress } from './ip-ranges.ts';
 
-const PUBLIC = '93.184.216.34';
+const LOCAL = '127.0.0.1';
 const hosts: Record<string, string[]> = {
-  'good.test': [PUBLIC],
-  'other.test': [PUBLIC],
-  'loopback.test': ['127.0.0.1'],
+  'good.test': [LOCAL],
+  'other.test': [LOCAL],
+  'loopback.test': ['127.0.0.2'],
   'metadata.test': ['169.254.169.254'],
   'v6.test': ['::1'],
-  'mixed.test': [PUBLIC, '10.0.0.5'],
+  'mixed.test': [LOCAL, '10.0.0.5'],
   'empty.test': [],
 };
 
@@ -19,17 +27,29 @@ beforeAll(async () => {
 });
 afterAll(() => server.close());
 
-const get = (url: string, extra: Partial<FetchOptions> = {}) =>
-  guardedFetch(url, {
-    contentTypes: ['application/json'],
-    resolve: async (host) => {
-      const found = hosts[host];
-      if (!found) throw new Error('NXDOMAIN');
-      return found;
-    },
-    transport: server.transport,
-    ...extra,
-  });
+const resolveHost = async (host: string) => {
+  const found = hosts[host];
+  if (!found) throw new Error('NXDOMAIN');
+  return found;
+};
+
+/** The real lookup guard and real sockets; only the local server's address is let through, and its plain HTTP port stands in for 443. */
+const get = async (url: string, extra: Partial<FetchOptions> = {}) => {
+  const { timeoutMs = 10_000, maxBytes = 5 * 2 ** 20, resolve = resolveHost } = extra;
+  const dispatcher = guardedAgent(
+    resolve,
+    { timeoutMs, maxBytes },
+    (address) => address !== LOCAL && isBlockedAddress(address),
+  ).compose(
+    (dispatch) => (opts, handler) =>
+      dispatch({ ...opts, origin: `http://${new URL(String(opts.origin)).hostname}:${server.port}` }, handler),
+  );
+  try {
+    return await guardedFetchWithDispatcher(url, { contentTypes: ['application/json'], resolve, ...extra }, dispatcher);
+  } finally {
+    await dispatcher.destroy();
+  }
+};
 
 const refused = async (url: string, code: string, extra: Partial<FetchOptions> = {}) => {
   const error = await get(url, extra).catch((e: unknown) => e);
@@ -39,12 +59,11 @@ const refused = async (url: string, code: string, extra: Partial<FetchOptions> =
 };
 
 describe('guardedFetch address and scheme checks', () => {
-  it('reads a public host through the address it checked', async () => {
+  it('reads a host through the address it resolved to', async () => {
     const result = await get('https://good.test/json');
     expect(result.status).toBe(200);
     expect(result.lastModified).toBe('Fri, 06 Nov 2026 19:33:11 GMT');
     expect(new TextDecoder().decode(result.body)).toBe('{"ok":true}');
-    expect(server.pinned.at(-1)).toBe(PUBLIC);
   });
 
   it.each([
@@ -129,5 +148,54 @@ describe('guardedFetch limits', () => {
     const sent = (r: { body: Uint8Array }) => JSON.parse(new TextDecoder().decode(r.body)) as Record<string, string>;
     expect(sent(await get('https://good.test/echo', { headers }))['x-api-key']).toBe('k');
     expect(sent(await get('https://good.test/to-other', { headers }))['x-api-key']).toBeUndefined();
+  });
+});
+
+describe('guardedFetch DNS rebinding', () => {
+  it('resolves once per connection and dials that answer, however the next answer reads', async () => {
+    let calls = 0;
+    // The first answer is the local server; any later one is a private address that must never be dialled.
+    const resolve = async () => (++calls === 1 ? [LOCAL] : ['10.0.0.5']);
+    const result = await get('https://good.test/json', { resolve });
+    expect(result.status).toBe(200);
+    expect(calls).toBe(1);
+  });
+
+  it('checks each hop of a redirect with a lookup of its own', async () => {
+    const asked: string[] = [];
+    const resolve = async (host: string) => {
+      asked.push(host);
+      return resolveHost(host);
+    };
+    await get('https://good.test/to-other', { resolve });
+    expect(asked).toEqual(['good.test', 'other.test']);
+  });
+
+  it('ignores a supplied dispatcher and refuses a private address through its own agent', async () => {
+    const dispatcher = { request: vi.fn() };
+    const options = { contentTypes: ['application/json'], resolve: resolveHost, dispatcher };
+    const error = await guardedFetch('https://loopback.test/json', options).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(GuardedFetchError);
+    expect((error as GuardedFetchError).code).toBe('blocked-address');
+    expect(dispatcher.request).not.toHaveBeenCalled();
+  });
+});
+
+describe('guardedLookup', () => {
+  const lookup = guardedLookup(async () => ['93.184.216.34', '2606:2800:220:1::1'], isBlockedAddress);
+  const ask = (all: boolean) =>
+    new Promise<unknown[]>((done) => {
+      lookup('good.test', { all }, (...args) => done(args));
+    });
+
+  it('hands back every checked answer when asked for all, or the first one with its family', async () => {
+    expect(await ask(true)).toEqual([
+      null,
+      [
+        { address: '93.184.216.34', family: 4 },
+        { address: '2606:2800:220:1::1', family: 6 },
+      ],
+    ]);
+    expect(await ask(false)).toEqual([null, '93.184.216.34', 4]);
   });
 });
