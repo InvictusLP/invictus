@@ -28,6 +28,39 @@ describe('queues', () => {
     expect(handler).toHaveBeenCalledWith(samples[kind], expect.objectContaining({ attempt: 1 }));
   });
 
+  it('adds jobs of several kinds together under the ids `enqueue` gives, and a repeat adds nothing', async () => {
+    const queues = stack.queues({ prefix: `${stack.prefix}-many` });
+    const jobs = [
+      { kind: 'enrich', payload: samples.enrich },
+      { kind: 'wallet-backfill', payload: samples['wallet-backfill'] },
+    ] as const;
+    await queues.enqueueMany(jobs);
+    await queues.enqueueMany(jobs);
+    await queues.enqueue('enrich', samples.enrich);
+    const counts = await Promise.all(
+      jobs.map(async ({ kind }) => {
+        const q = new Queue(JOBS[kind].queue, { connection: stack.redis, prefix: `${stack.prefix}-many` });
+        const count = await q.getJobCountByTypes('waiting');
+        await q.close();
+        return count;
+      }),
+    );
+    expect(counts).toEqual([1, 1]);
+  });
+
+  it('adds none of the jobs when one payload does not parse', async () => {
+    const queues = stack.queues({ prefix: `${stack.prefix}-none` });
+    await expect(
+      queues.enqueueMany([
+        { kind: 'enrich', payload: samples.enrich },
+        { kind: 'refresh', payload: { chain: 'eip155:8453' } as never },
+      ]),
+    ).rejects.toThrow();
+    const q = new Queue(JOBS.enrich.queue, { connection: stack.redis, prefix: `${stack.prefix}-none` });
+    expect(await q.getJobCountByTypes('waiting')).toBe(0);
+    await q.close();
+  });
+
   it('refuses a payload that does not parse, before it reaches Redis', async () => {
     await expect(stack.queues().enqueue('refresh', { chain: 'eip155:8453' } as never)).rejects.toThrow();
   });
