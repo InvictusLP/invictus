@@ -38,6 +38,9 @@ pnpm --filter @invictus/protocols test
 - PancakeSwap v3 shares the tick family's math and its factory event with Uniswap v3, but its pool has its own ABI: `Swap`
   also carries the protocol fees set aside, and `slot0` holds `feeProtocol` as a `uint32`. Decode a pool with its own
   protocol's ABI, never another's.
+- Aerodrome v2 pools are Solidly pools: `product/solidly.ts` ports the pool's `getAmountOut` (fee in whole basis points
+  off the input, stable curve by Newton's method on 18-decimal scaled reserves), checked against real Base swaps to the
+  wei. The factory sets each pool's fee, so a quote needs the fee read for that pool.
 - A v3 `Swap` event carries the pool's balance change; the singleton pool manager's carries the swapper's. Read both
   through `swapFlow` and `singletonSwapFlow`.
 
