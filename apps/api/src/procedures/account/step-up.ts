@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { verifyStepUpSignature } from '@invictus/wallets';
+import type { PrivateClient } from '../../auth/db.ts';
 import { handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { walletKeyOf } from '../../reads/wallet.ts';
@@ -85,3 +86,22 @@ export const finishStepUp = handler(
     return { stepUpId: path.id, validUntil: Number(verified.verified) + WINDOW_SECONDS };
   },
 );
+
+const CONSUME = `
+UPDATE users.step_ups SET used_at = now()
+WHERE public_id = $1 AND action = $2 AND verified_at IS NOT NULL AND used_at IS NULL
+  AND verified_at > now() - $3 * interval '1 second'`;
+
+/**
+ * Spends a proof for `action` inside the caller's own transaction: it must be the caller's, answered, unused and within
+ * its 60 seconds. A proof for another action, an unanswered one, a used one and an old one all read the same: 403.
+ * The spend is part of the action's own transaction, so an action that fails leaves the proof for the retry.
+ */
+export async function requireStepUp(
+  client: PrivateClient,
+  stepUpId: string | undefined,
+  action: string,
+): Promise<void> {
+  const spent = stepUpId && (await client.query(CONSUME, [stepUpId, action, WINDOW_SECONDS])).rowCount === 1;
+  if (!spent) throw new AppError(403, 'step_up_required', 'A step-up is needed for this');
+}
