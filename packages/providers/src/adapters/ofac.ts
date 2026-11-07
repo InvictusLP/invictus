@@ -79,16 +79,22 @@ export function sanctionedAddresses(csv: string, comments: string): SanctionedAd
 }
 
 /** One of the files as text, or why it could not be read. */
-async function fetched(deps: Pick<Deps, 'fetch'>, url: string): Promise<{ text: string } | { unavailable: string }> {
+async function fetched(
+  deps: Pick<Deps, 'fetch'>,
+  url: string,
+): Promise<{ text: string; publication: string | undefined } | { unavailable: string }> {
   let result: Awaited<ReturnType<Deps['fetch']>>;
   try {
-    result = await deps.fetch(url, { contentTypes: ['text/csv', 'application/octet-stream'], maxBytes: MAX_BYTES });
+    result = await deps.fetch(url, {
+      contentTypes: ['text/csv', 'application/octet-stream', 'text/xml'],
+      maxBytes: MAX_BYTES,
+    });
   } catch (error) {
     if (error instanceof GuardedFetchError) return { unavailable: `refused: ${error.code}` };
     throw error;
   }
   return result.status === 200
-    ? { text: new TextDecoder().decode(result.body) }
+    ? { text: new TextDecoder().decode(result.body), publication: result.lastModified }
     : { unavailable: `status ${result.status}` };
 }
 
@@ -100,6 +106,15 @@ export const ofacAddresses = async (
   if ('unavailable' in list) return list;
   const comments = await fetched(deps, SDN_COMMENTS_URL);
   if ('unavailable' in comments) return comments;
+  // OFAC stamps all exports of a publication with the same Last-Modified time. A missing or
+  // mismatched stamp cannot establish a complete join; leave the stored list for a later job retry.
+  const publicationTime = Date.parse(list.publication ?? '');
+  if (
+    !Number.isFinite(publicationTime) ||
+    new Date(publicationTime).toUTCString() !== list.publication ||
+    list.publication !== comments.publication
+  )
+    return { unavailable: 'the files have missing or mismatched publication times' };
   let addresses: SanctionedAddress[];
   try {
     addresses = sanctionedAddresses(list.text, comments.text);
