@@ -45,7 +45,8 @@ beforeAll(async () => {
       (1, 'evm', 'erc20', decode(repeat('cc', 20), 'hex'), 18, 'SCAM', 'Scam Coin', 'unknown', NULL),
       (1, 'evm', 'erc20', decode(repeat('ee', 20), 'hex'), NULL, 'AAA', 'No decimals', 'trusted', NULL),
       (2, 'evm', 'erc20', decode(repeat('dd', 20), 'hex'), 18, 'OTHER', 'Other chain', 'trusted', NULL),
-      (3, 'svm', 'spl', decode(repeat('ab', 32), 'hex'), 6, 'SOLTOK', 'Sol token', 'trusted', NULL);
+      (3, 'svm', 'spl', decode(repeat('ab', 32), 'hex'), 6, 'SOLTOK', 'Sol token', 'trusted', NULL),
+      (1, 'evm', 'erc20', decode(repeat('ff', 20), 'hex'), 18, 'ODD', 'Odd figures', 'unknown', NULL);
     INSERT INTO asset.prices (token_id, price_usd, state, observed_at) VALUES
       (1, 3500.5, 'exact', now()), (2, 1, 'exact', now());
     INSERT INTO asset.risks (token_id, source, verdict, buy_tax_bps, sell_tax_bps, findings, checked_at) VALUES
@@ -54,7 +55,9 @@ beforeAll(async () => {
         now()),
       (3, 'honeypot', 'blocked', NULL, NULL, '{"checks":[{"check":"mintable","risk":"danger"}]}', now() - interval '30 days'),
       (4, 'goplus', 'unknown', NULL, NULL, '{"checks":[],"unavailable":"no answer"}', now()),
-      (4, 'mystery', 'ok', NULL, NULL, '{"checks":[{"check":"honeypot","risk":"none"}]}', now());
+      (4, 'mystery', 'ok', NULL, NULL, '{"checks":[{"check":"honeypot","risk":"none"}]}', now()),
+      (8, 'goplus', 'ok', NULL, NULL,
+        '{"checks":[{"check":"honeypot","risk":"none"}],"holders":3,"topHoldersPercent":"45.5%"}', now());
   `);
 });
 
@@ -126,7 +129,8 @@ describe('getToken', () => {
       links: null,
       launchpad: null,
     });
-    expect(body.security.status).toBe('exact');
+    // The honeypot reading is 30 days old, past the bound: the figure is as old as its oldest reading, so it is stale.
+    expect(body.security).toMatchObject({ status: 'stale' });
     expect(body.security.value.checks).toEqual([
       { check: 'honeypot', risk: 'none', source: 'goplus' },
       // Two checkers answered `mintable`: the worse risk stands, with the source that gave it.
@@ -151,6 +155,17 @@ describe('getToken', () => {
       tier: 'stable',
       priceUsd: { status: 'exact', value: '1' },
       security: { status: 'unavailable', reason: 'no security checker has answered yet' },
+    });
+  });
+
+  it("skips a holder percentage that is not a decimal and keeps its row's checks", async () => {
+    const odd = (await token(`0x${'ff'.repeat(20)}`)).json();
+    expect(tokenPageSchema.safeParse(odd).success).toBe(true);
+    expect(odd.security.status).toBe('exact');
+    expect(odd.security.value).toMatchObject({
+      checks: [{ check: 'honeypot', risk: 'none', source: 'goplus' }],
+      holders: { source: 'goplus', value: 3 },
+      topHoldersPercent: null,
     });
   });
 

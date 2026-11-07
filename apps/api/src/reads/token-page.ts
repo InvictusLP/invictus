@@ -1,4 +1,4 @@
-import { SECURITY_CHECKS, SECURITY_SOURCES, type TokenPage } from '@invictus/contracts';
+import { decimal, SECURITY_CHECKS, SECURITY_SOURCES, type TokenPage } from '@invictus/contracts';
 import { createRatio, formatRatio } from '@invictus/core';
 import { findingsSchema } from '@invictus/providers';
 import { addressText } from './address.ts';
@@ -61,7 +61,9 @@ const percentOf = (bps: number) => formatRatio(createRatio(BigInt(bps), 100n), 2
  * What the checkers' rows say together. A check no row answered is left out, never passed; two rows that answer one
  * check keep the worse risk. A tax comes from the first row that read it, with that row's source, and is `unavailable`
  * (`unread`) otherwise; so are the holder figures. A row whose source or findings are not known, or that says it has
- * no answer, is ignored.
+ * no answer, is ignored, and so is a holder percentage that is not a decimal (its row's checks still count). The rows
+ * arrive ordered by source, so which reading wins a tie never depends on the plan. The figure is as old as the oldest
+ * reading it rests on, so one old check makes the whole figure `stale`.
  */
 function security(rows: readonly RiskRow[], fresh: Freshness): Maybe<{ value: Security; at: number }> {
   const answered: { source: Source; row: RiskRow; findings: ReturnType<typeof findingsSchema.parse> }[] = [];
@@ -97,10 +99,14 @@ function security(rows: readonly RiskRow[], fresh: Freshness): Maybe<{ value: Se
       buyTaxPercent: tax('buy_tax_bps'),
       sellTaxPercent: tax('sell_tax_bps'),
       holders: holder((findings) => findings.holders),
-      topHoldersPercent: holder((findings) => findings.topHoldersPercent),
+      topHoldersPercent: holder((findings) =>
+        findings.topHoldersPercent !== undefined && decimal.safeParse(findings.topHoldersPercent).success
+          ? findings.topHoldersPercent
+          : undefined,
+      ),
       lockedLiquidityPercent: null,
     },
-    at: Math.max(...answered.map(({ row }) => Number(row.at))),
+    at: Math.min(...answered.map(({ row }) => Number(row.at))),
   };
 }
 
