@@ -2,7 +2,7 @@ import { chainIdOf } from '@invictus/core';
 import { type Ctx, handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { addressText } from '../../reads/address.ts';
-import { type Freshness, priceFigure } from '../../reads/figure.ts';
+import { type Freshness, missing, priceFigure } from '../../reads/figure.ts';
 import { offsetOf } from '../../reads/offset.ts';
 import { tokenRef } from '../../reads/token-page.ts';
 import { walletKeyOf } from '../../reads/wallet.ts';
@@ -17,7 +17,7 @@ const READ = `
 SELECT ch.caip2, t.address AS token_address, t.symbol, t.name, t.logo_url, t.decimals,
        a.spender, a.via, a.amount::text AS allowance, extract(epoch FROM a.expires_at)::bigint AS expires,
        extract(epoch FROM a.observed_at)::bigint AS since,  -- when the indexer last read it
-       LEAST(a.amount, coalesce(b.amount, 0))::text AS reachable,
+       (CASE WHEN b.amount IS NULL THEN NULL ELSE LEAST(a.amount, b.amount) END)::text AS reachable,
        p.price_usd::text AS price, p.state, p.reason, extract(epoch FROM p.observed_at)::bigint AS at
 FROM portfolio.approvals a
 JOIN asset.tokens t ON t.token_id = a.token_id
@@ -26,7 +26,7 @@ LEFT JOIN portfolio.balances b ON b.wallet_id = a.wallet_id AND b.token_id = a.t
 LEFT JOIN asset.prices p ON p.token_id = a.token_id
 WHERE a.wallet_id = $1 AND a.amount > 0 AND ($2::text IS NULL OR ch.caip2 = $2)
   AND (a.expires_at IS NULL OR a.expires_at > now())
-ORDER BY LEAST(a.amount, coalesce(b.amount, 0)) * p.price_usd / 10::numeric ^ t.decimals DESC NULLS LAST,
+ORDER BY (CASE WHEN b.amount IS NULL THEN NULL ELSE LEAST(a.amount, b.amount) END) * p.price_usd / 10::numeric ^ t.decimals DESC NULLS LAST,
          a.token_id, a.spender, a.via
 LIMIT $3 OFFSET $4`;
 
@@ -42,7 +42,7 @@ type Row = {
   allowance: string;
   expires: string | null;
   since: string;
-  reachable: string;
+  reachable: string | null;
   price: string | null;
   state: string | null;
   reason: string | null;
@@ -66,7 +66,10 @@ function approval(row: Row, fresh: Freshness): Output<'listApprovals'>['items'] 
       allowance: row.allowance,
       unlimited: unlimited(row.via, row.allowance),
       expiresAt: row.expires === null ? null : Number(row.expires),
-      valueAtRiskUsd: usdOf(worthOf(BigInt(row.reachable), token.decimals, priceFigure(row, fresh))),
+      valueAtRiskUsd:
+        row.reachable === null
+          ? missing('no balance yet')
+          : usdOf(worthOf(BigInt(row.reachable), token.decimals, priceFigure(row, fresh))),
       since: Number(row.since),
     },
   ];

@@ -193,6 +193,26 @@ describe('listApprovals', () => {
     expect(approvalPageSchema.parse(second.json()).items.map((item) => item.token.symbol)).toEqual(['OTH']);
   });
 
+  it('distinguishes a missing balance from a measured zero and caps risk at the allowance', async () => {
+    const a = await openSession(reader, redis, 'did:privy:approvals-nobalance');
+    const id = await wallet(a, 0x312);
+    await approve(id, a.principal, 1, 0x1, 'direct', '5000000');
+    const read = async () =>
+      approvalPageSchema.parse((await call('GET', `/v1/me/wallets/${ref(0x312)}/approvals`, a)).json());
+    expect((await read()).items[0]?.valueAtRiskUsd).toEqual({
+      status: 'unavailable',
+      reason: 'no balance yet',
+    });
+    await owner.query(
+      `INSERT INTO portfolio.balances (wallet_id, token_id, principal_id, amount, block_number, observed_at)
+       VALUES ($1, 1, $2, 0, 1, now())`,
+      [id, a.principal],
+    );
+    expect((await read()).items[0]?.valueAtRiskUsd).toMatchObject({ status: 'exact', value: '0.000000' });
+    await owner.query('UPDATE portfolio.balances SET amount = 10000000 WHERE wallet_id = $1', [id]);
+    expect((await read()).items[0]?.valueAtRiskUsd).toMatchObject({ status: 'exact', value: '5.000000' });
+  });
+
   it('values what is at risk as unavailable, never zero, when the token has no price', async () => {
     const a = await openSession(reader, redis, 'did:privy:approvals-noprice');
     const id = await wallet(a, 0x311);
