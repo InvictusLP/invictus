@@ -16,7 +16,8 @@ pnpm --filter @invictus/transactions test
 ## Rules here
 
 - A call tree is decoded to the end or refused whole: an unknown target, an unlisted function, calldata that does not
-  decode, or a tree past its depth or size limit refuses the transaction, and the refusal names where.
+  decode, a wrapper sent with native value, or a tree past its depth or size limit refuses the
+  transaction, and the refusal names where.
 
 - Every transaction is decoded in full (chain, assets, amounts, recipients, allowances), simulated from its exact
   bytes, and its balance changes checked; a payload that cannot be decoded is refused.

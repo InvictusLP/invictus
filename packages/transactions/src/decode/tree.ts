@@ -13,8 +13,9 @@ export const defaultLimits: DecodeLimits = { maxDepth: 4, maxCalls: 64 };
 /**
  * Decodes the calls of a transaction down to their leaves. Every call must target a contract of the registry and name a
  * function of its entry; a wrapper is replaced by the calls it makes, to the same rules, until every call is a leaf. A
- * call that cannot be decoded to the end, a tree past its limits, an unknown target or an unknown function refuses the
- * whole transaction: a payload that cannot be read in full is never accepted in part. O(n) in the calls of the tree.
+ * call that cannot be decoded to the end, a wrapper sent with native value, a tree past its limits, an unknown target
+ * or an unknown function refuses the whole transaction: a payload that cannot be read in full is never accepted in
+ * part. O(n) in the calls of the tree.
  */
 export function decodeCalls(
   registry: Registry,
@@ -40,6 +41,8 @@ export function decodeCalls(
       const entry = Object.hasOwn(contract.selectors, selector) ? contract.selectors[selector] : undefined;
       if (!entry) return refuse('unknown-selector', here);
       if (entry.kind === 'wrapper') {
+        // A leaf carries only its own value, so a wrapper's would go unseen: refuse it until a wrapper's value is decoded.
+        if (call.value !== 0n) return refuse('wrapper-value', here);
         if (depth + 1 > limits.maxDepth) return refuse('too-deep', here);
         let inner: readonly Call[];
         try {
