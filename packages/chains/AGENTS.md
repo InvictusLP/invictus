@@ -14,7 +14,9 @@ pnpm --filter @invictus/chains test
 
 - One transport plans, routes, breaks circuits and coalesces reads; only the most urgent calls are hedged.
 - Routing takes the configured priority list, uses the first healthy endpoint, fails over, and fails back after 60 s.
-  A breaker is kept per provider, chain and method class; a fatal answer disables an endpoint for 15 minutes.
+  A breaker (`cockatiel`'s, opened by consecutive faults, one trial call after `openMs`) is kept per provider, chain and
+  method class, and a channel's concurrency and queue are its bulkhead; a rate limit or a missing method shuts the class
+  for a while without a fault; a fatal answer disables an endpoint for 15 minutes.
 - Multicall plans respect each chain's size and gas caps, with `allowFailure`.
 - A broadcast sends the same bytes to every path, private where the chain has one.
 - Endpoints come from `registry/`: one optional URL per chain and tier in the environment fragment `chainsEnv`, parsed
