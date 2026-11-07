@@ -3,10 +3,12 @@
 `@invictus/transactions`: building, simulating, nonces, fees, private sending and idempotency of operations; the only
 place protocol SDKs run.
 
-Layout: `src/decode/` decodes the calls of a transaction down to their leaves against a registry of the contracts INVICTUS
-may call (`registry.ts`, `tree.ts`, `multicall.ts`); `src/simulate/` holds the bounds a review
-confirms (`bounds.ts`: out at most, in at least, nothing else out) and the check of a simulation against them
-(`verify.ts`, through a `SimulationPort` the caller supplies); `src/index.ts` is the public API.
+Layout: `src/decode/` decodes the calls of a transaction down to their leaves against a registry of the contracts
+INVICTUS may call (`registry.ts`, `tree.ts`, `multicall.ts`, `erc20.ts`, and `position-manager.ts`, the entry of a
+Uniswap v3 style position manager); `src/intent/` reads decoded leaves back as the acts they make (`position.ts`);
+`src/simulate/` holds the bounds a review confirms (`bounds.ts`: out at most, in at least, nothing else out) and the
+check of a simulation against them (`verify.ts`, through a `SimulationPort` the caller supplies); `src/index.ts` is the
+public API.
 
 ## Commands
 
@@ -24,6 +26,11 @@ pnpm --filter @invictus/transactions test
   decode, a wrapper sent with native value, or a tree past its depth or size limit refuses the
   transaction, and the refusal names where.
 
+- A position manager pays only the wallet: a `mint` or `collect` to any other address, the zero address included, is
+  refused, as is native value on a call that has no use for it. An approval is accepted only as the exact amount a
+  `create` or `add` right after it asks for, of a token of the position's pool, to that manager; one left over, looser
+  or for another token is refused. A call is read only by the role of the contract it is at: a token approves, a
+  manager makes position calls.
 - Every transaction is decoded in full (chain, assets, amounts, recipients, allowances), simulated from its exact
   bytes, and its balance changes checked; a payload that cannot be decoded is refused.
 - Amounts, minimums and slippage bounds come from a fresh simulation at the latest block right before sending, never

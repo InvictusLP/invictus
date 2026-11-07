@@ -2,8 +2,9 @@ import type { TokenList } from '@invictus/contracts';
 import { chainIdOf } from '@invictus/core';
 import { searchText } from '@invictus/data';
 import { type Ctx, handler } from '../../http/bind.ts';
-import { addressText, fromBase58 } from '../../reads/address.ts';
+import { fromBase58 } from '../../reads/address.ts';
 import { type Freshness, priceFigure } from '../../reads/figure.ts';
+import { tokenRef } from '../../reads/token-page.ts';
 
 const REGISTRY = `
 SELECT ch.caip2, t.address, t.symbol, t.name, t.logo_url, t.decimals, t.standard, g.class AS group_class,
@@ -34,8 +35,6 @@ type TokenRow = {
   at: string | null;
 };
 
-const LOGO = /^[0-9a-f]{64}$/;
-
 /** A `LIKE` pattern matching `text` anywhere, with its own `%` and `_` taken literally. */
 const containing = (text: string): string => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
@@ -43,15 +42,11 @@ const containing = (text: string): string => `%${text.replace(/[\\%_]/g, '\\$&')
 function tokenList(chain: TokenList['chain'], rows: readonly TokenRow[], fresh: Freshness): TokenList {
   const tokens = rows.flatMap((row) => {
     // The query already leaves out a token without these, before the limit; this narrows their types.
-    if (!row.symbol || !row.name || row.decimals === null) return [];
+    const token = tokenRef(row);
+    if (!token) return [];
     return [
       {
-        chain,
-        address: row.address ? addressText(row.caip2, row.address) : null,
-        symbol: row.symbol,
-        name: row.name,
-        logo: row.logo_url && LOGO.test(row.logo_url) ? row.logo_url : null,
-        decimals: row.decimals,
+        ...token,
         tier: row.standard === 'native' ? 'native' : row.group_class === 'stable' ? 'stable' : 'trusted',
         priceUsd: priceFigure(row, fresh),
       } as const,
