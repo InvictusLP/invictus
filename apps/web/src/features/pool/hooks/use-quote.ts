@@ -1,10 +1,9 @@
 import type { PoolPathIdentity } from '@invictus/contracts';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { useDebounce } from 'use-debounce';
 import type { z } from 'zod';
 import { ApiError, get, pollEvery, queryKeys } from '@/api';
-import { useAttention } from '@/hooks';
+import { useAttention, useDebounce } from '@/hooks';
 import { shownNumber } from '@/lib/measured';
 import { poolKeyOf, poolPath } from '../model/listed';
 import type { PoolLive } from '../model/live';
@@ -66,7 +65,7 @@ export function useQuote<T extends { expiresAt: number }>(
   const drifted = query !== null && asked !== null && now !== textOf(asked) && (drift?.(asked, query) ?? false);
   if (!drifted && now !== textOf(asked)) setAsked(query);
   const text = drifted ? textOf(asked) : now;
-  const [settled] = useDebounce(text, PAUSE_MS);
+  const settled = useDebounce(text, PAUSE_MS);
   const present = useAttention(IDLE_MS);
   const [paused, setPaused] = useState(false);
   useEffect(() => {

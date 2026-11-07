@@ -1,7 +1,7 @@
 'use client';
 
+import * as RadioGroup from '@radix-ui/react-radio-group';
 import { ChevronDown, Play } from 'lucide-react';
-import { RadioGroup } from 'radix-ui';
 import { createContext, type ReactNode, useContext, useId, useState } from 'react';
 import { Logo } from '@/components/identity/logo';
 import { CHAINS, explorerOf, explorersOf } from '@/components/identity/registry';
