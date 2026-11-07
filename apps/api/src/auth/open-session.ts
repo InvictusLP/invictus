@@ -31,7 +31,11 @@ const NEEDS_INVITE = new AppError(403, 'invite_required', 'An invitation is need
  * suspension (not lifted), one tied to a sanctioned address, one an access rule bans, and, while access is closed, one
  * with no allow rule or invitation.
  */
-export async function openSession(pool: pg.Pool, request: OpenRequest): Promise<OpenedSession> {
+export async function openSession(
+  pool: pg.Pool,
+  request: OpenRequest,
+  beforeRevoke?: () => Promise<void>,
+): Promise<OpenedSession> {
   const client = await pool.connect();
   let known: string | undefined;
   try {
@@ -93,6 +97,8 @@ export async function openSession(pool: pg.Pool, request: OpenRequest): Promise<
           )
         ).rowCount === 1);
     if (!admitted) throw NEEDS_INVITE;
+    // Admission has succeeded. Tombstone before revoking the row and committing; failure rolls back admission.
+    await beforeRevoke?.();
     if (request.previousHash) {
       // The cookie this request carried may belong to another account than the one signing in. `resume_session` finds
       // its owner and applies that principal under row-level security for the rest of this transaction, so the update

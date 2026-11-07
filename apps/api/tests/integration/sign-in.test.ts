@@ -155,6 +155,37 @@ describe('createSession', () => {
     ).toBe(1);
   });
 
+  it.each(['multi', 'hset'])('a Redis %s failure revokes nothing and opens no session', async (failure) => {
+    const first = cookieOf(await signIn({}));
+    const sessions = () => count('SELECT count(*) AS n FROM users.sessions WHERE revoked_at IS NULL');
+    const before = await sessions();
+    const multi = redis.multi.bind(redis);
+    redis.multi = (() => {
+      if (failure === 'multi') throw new Error('redis down');
+      const pipeline = multi();
+      pipeline.exec = (async () => [
+        [new Error('HSET failed'), null],
+        [null, 1],
+        [null, 0],
+      ]) as never;
+      return pipeline;
+    }) as never;
+    try {
+      expect((await signIn({}, { cookie: `${COOKIE}=${first}` })).statusCode).toBe(500);
+    } finally {
+      redis.multi = multi;
+    }
+    expect(await sessions()).toBe(before);
+    expect(await redis.hget(`local:session:${createHash('sha256').update(first).digest('hex')}`, 'revoked')).toBeNull();
+    expect(
+      await count(
+        'SELECT count(*) AS n FROM users.sessions WHERE token_hash = $1 AND revoked_at IS NULL',
+        createHash('sha256').update(first).digest(),
+      ),
+    ).toBe(1);
+    expect((await signIn({}, { cookie: `${COOKIE}=${first}` })).statusCode).toBe(201);
+  });
+
   it('ends in the database the session of another account that the request carried', async () => {
     const hashOf = (cookie: string) => createHash('sha256').update(cookie).digest();
     const bob = cookieOf(await signIn({}, {}, await sign({ sub: 'did:privy:carried-bob' })));
@@ -232,7 +263,12 @@ describe('who may sign in', () => {
       const id = await principalOf(user);
       await owner.query('UPDATE users.principals SET status = $2 WHERE id = $1', [id, status]);
       const before = await sessionsOf(id);
-      const res = await signIn({}, {}, await sign({ sub: user }));
+      const carried = cookieOf(await signIn({}, {}, await sign({ sub: `did:privy:carrier-${status}` })));
+      const res = await signIn({}, { cookie: `${COOKIE}=${carried}` }, await sign({ sub: user }));
+      expect(
+        await redis.hget(`local:session:${createHash('sha256').update(carried).digest('hex')}`, 'revoked'),
+      ).toBeNull();
+      expect((await app.inject({ url: '/v1/me', headers: { cookie: `${COOKIE}=${carried}` } })).statusCode).toBe(200);
       expect(res.statusCode).toBe(403);
       expect(res.json().code).toBe('account_unavailable');
       expect(res.headers['set-cookie']).toBeUndefined();
@@ -299,6 +335,23 @@ describe('who may sign in', () => {
   describe('while access is closed', () => {
     beforeEach(() => {
       open = false;
+    });
+
+    it('keeps the carried session usable when the new account needs an invitation', async () => {
+      open = true;
+      const carried = cookieOf(await signIn({}, {}, await sign({ sub: 'did:privy:invite-carrier' })));
+      open = false;
+      const res = await signIn(
+        {},
+        { cookie: `${COOKIE}=${carried}` },
+        await sign({ sub: 'did:privy:invite-rejected' }),
+      );
+      expect(res.statusCode).toBe(403);
+      expect(res.json().code).toBe('invite_required');
+      expect(
+        await redis.hget(`local:session:${createHash('sha256').update(carried).digest('hex')}`, 'revoked'),
+      ).toBeNull();
+      expect((await app.inject({ url: '/v1/me', headers: { cookie: `${COOKIE}=${carried}` } })).statusCode).toBe(200);
     });
 
     it('asks for an invitation and leaves no account behind', async () => {
