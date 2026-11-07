@@ -1,4 +1,6 @@
 import { loadSettings } from '@invictus/config';
+import { settingsSchema } from '@invictus/contracts';
+import { compareRatios, parseRatio } from '@invictus/core';
 import { describe, expect, it, vi } from 'vitest';
 import { defaultSettings, settingsSchemas } from './settings.ts';
 
@@ -11,6 +13,36 @@ describe('api settings', () => {
       expect(settingsSchemas[key].safeParse(defaultSettings[key]).success).toBe(true);
     },
   );
+
+  describe('api.preferences', () => {
+    const { defaults, bounds } = defaultSettings['api.preferences'];
+
+    it('bounds only settings that exist, and every default lies inside its own bounds', () => {
+      const fields = Object.keys(settingsSchema.shape);
+      for (const [field, bound] of Object.entries(bounds)) {
+        expect(fields).toContain(field);
+        const value = String((defaults as Record<string, unknown>)[field]);
+        if ('options' in bound) expect(bound.options).toContain(value);
+        else if (value !== 'auto') {
+          expect(compareRatios(parseRatio(value), parseRatio(bound.min))).toBeGreaterThanOrEqual(0);
+          expect(compareRatios(parseRatio(value), parseRatio(bound.max))).toBeLessThanOrEqual(0);
+        }
+      }
+    });
+
+    it('lists as options only what the contract accepts', () => {
+      for (const [field, bound] of Object.entries(bounds)) {
+        if (!('options' in bound)) continue;
+        const accepted = bound.options.filter(
+          (option) =>
+            settingsSchema.shape[field as keyof typeof settingsSchema.shape].safeParse(
+              field === 'deadlineSeconds' ? Number(option) : option,
+            ).success,
+        );
+        expect(accepted).toEqual(bound.options);
+      }
+    });
+  });
 
   it('accepts costs equal to the smaller burst', () => {
     expect(
@@ -67,6 +99,7 @@ describe('api settings', () => {
         { key: 'api.live', value: defaultSettings['api.live'] },
         { key: 'api.attention', value: defaultSettings['api.attention'] },
         { key: 'api.account', value: defaultSettings['api.account'] },
+        { key: 'api.preferences', value: defaultSettings['api.preferences'] },
         { key: 'api.gate', value },
       ],
       onInvalid,

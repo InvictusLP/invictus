@@ -1,4 +1,4 @@
-import { CONSENT_KINDS } from '@invictus/contracts';
+import { CONSENT_KINDS, settingsDocumentSchema, settingsSchema } from '@invictus/contracts';
 import { z } from 'zod';
 
 /** The `system.settings` value `api.runtime`; every field has a default below. */
@@ -179,11 +179,20 @@ const attentionSettingsSchema = z
     message: 'a heartbeat must repeat before the level it holds expires',
   });
 
+/**
+ * The `system.settings` value `api.preferences`: what an account's settings are before the user changes them, and the
+ * range or options each may take. A change outside a range is refused; a user's row holds only what they changed.
+ */
+const preferencesSettingsSchema = z
+  .object({ defaults: settingsSchema, bounds: settingsDocumentSchema.shape.bounds })
+  .strict();
+
 export const settingsSchemas = {
   'api.runtime': runtimeSettingsSchema,
   'api.shed': shedSettingsSchema,
   'api.gate': gateSettingsSchema,
   'api.account': accountSettingsSchema,
+  'api.preferences': preferencesSettingsSchema,
   'api.cache': cacheSettingsSchema,
   'api.log': logSettingsSchema,
   'api.csp': cspSettingsSchema,
@@ -235,6 +244,37 @@ export const defaultSettings = {
     slow: { hardBytes: 4_194_304, softBytes: 1_048_576, softMs: 5000 },
   },
   'api.account': { open: false, consents: [] },
+  'api.preferences': {
+    defaults: {
+      slippagePercent: 'auto',
+      swapSlippagePercent: 'auto',
+      maxSwapLossPercent: '0.5',
+      priceImpactPercent: '3',
+      deadlineSeconds: 60,
+      abortOnTickDrift: true,
+      priority: 'standard',
+      maxGasUsd: '5',
+      gasReserve: null,
+      autoWrapNative: true,
+      zapAutoBalance: true,
+      exitAsset: 'auto',
+      confirmTransactions: true,
+      displayCurrency: 'USD',
+      explorers: {},
+      alerts: { outOfRange: true, nearEdge: true, feesReady: false, transactions: true },
+      pairInversions: {},
+    },
+    bounds: {
+      slippagePercent: { min: '0.01', max: '50' },
+      swapSlippagePercent: { min: '0.01', max: '50' },
+      maxSwapLossPercent: { min: '0.01', max: '10' },
+      priceImpactPercent: { min: '0.01', max: '50' },
+      maxGasUsd: { min: '0.01', max: '1000' },
+      deadlineSeconds: { options: ['30', '60', '120', '300'] },
+      priority: { options: ['standard', 'fast', 'turbo'] },
+      exitAsset: { options: ['auto', 'native', 'stable'] },
+    },
+  },
   'api.cache': { maxBytes: 64_000_000, compressMinBytes: 1024 },
   'api.gate': {
     public: { perMinute: 120, burst: 30 },
