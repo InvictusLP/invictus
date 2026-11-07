@@ -1,6 +1,6 @@
 import { type Insertable, type Kysely, sql } from 'kysely';
 import type { Candles, DB } from '../../schema.ts';
-import { upsertCandles } from './candles.ts';
+import { lockPoolCandles, upsertCandles } from './candles.ts';
 
 /** The resolutions a pool stores candles for. */
 const RESOLUTIONS = ['1m', '5m', '15m', '30m', '1h', '1d'];
@@ -12,13 +12,15 @@ const RESOLUTIONS = ['1m', '5m', '15m', '30m', '1h', '1d'];
 // 2. stores the candles built from the pool's own swaps,
 // 3. records the range as history coverage for every resolution, joined with the history ranges it touches.
 // The table refuses overlap with the indexer's coverage, and row-level security keeps the worker to its own rows.
-// Writing the same range again stores the same rows.
+// Writing the same range again stores the same rows. The pool's candle lock is held first, so a repair of the same
+// pool either finished before or sees this coverage.
 export const writeHistory = async (
   db: Kysely<DB>,
   history: Readonly<{ poolId: string; from: Date; to: Date; candles: readonly Insertable<Candles>[] }>,
 ): Promise<void> => {
   const { poolId, from, to, candles } = history;
   await db.transaction().execute(async (trx) => {
+    await lockPoolCandles(trx, poolId);
     for (const table of ['market.candles_ltf', 'market.candles_htf'] as const)
       await trx
         .deleteFrom(table)
