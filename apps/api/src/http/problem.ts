@@ -3,7 +3,13 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { z } from 'zod';
 
 export type Problem = z.infer<typeof problemSchema>;
-type Extra = Partial<Pick<Problem, 'detail' | 'retryAfterSeconds' | 'errors'>> & { webPath?: string };
+type Extra = Partial<Pick<Problem, 'detail' | 'retryAfterSeconds' | 'errors'>> & {
+  webPath?: string;
+  /** What `wallet_busy` names: the operation that holds the wallet, the wallet and the chain. */
+  operationId?: string;
+  wallet?: string;
+  chain?: string;
+};
 
 /** What a handler or a hook throws to refuse; the error handler turns it into a problem. */
 export class AppError extends Error {

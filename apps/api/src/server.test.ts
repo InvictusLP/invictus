@@ -48,7 +48,10 @@ describe('probes', () => {
 
 describe('listeners', () => {
   it('answers an unbuilt operation with a 501 problem that is never cached', async () => {
-    const res = await get('public', '/v1/tokens/base/0x0000000000000000000000000000000000000001');
+    const res = await get(
+      'public',
+      '/v1/pools/base/uniswap/v3/main/0x0000000000000000000000000000000000000001/range-estimate',
+    );
     expect(res.statusCode).toBe(501);
     expect(res.headers['content-type']).toContain('application/problem+json');
     expect(res.headers['cache-control']).toBe('no-store');
@@ -61,7 +64,7 @@ describe('listeners', () => {
   });
 
   it('converts path templates to route parameters', async () => {
-    expect((await get('public', '/v1/tokens/ethereum/0xabc')).statusCode).toBe(501);
+    expect((await get('public', '/v1/pools/ethereum/uniswap/v3/main/0xabc/range-estimate')).statusCode).toBe(501);
   });
 });
 

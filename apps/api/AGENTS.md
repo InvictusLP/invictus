@@ -49,6 +49,9 @@ pnpm --filter @invictus/api test
   request, never signs or broadcasts, and never imports the signing entry of `wallets`.
 - A live socket is bounded by `api.live`: sockets per caller, frame size and rate, send buffer, life and ping. A frame
   over a bound is never read, and a peer that cannot keep up is closed, never buffered.
+- `getToken` answers only from the stored tables: a token's security is what the checkers stored (a check no checker
+  answered is left out, never passed; two answers to one check keep the worse), and what third parties declare about it
+  is null until it is stored with its source and time.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
