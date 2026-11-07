@@ -1,3 +1,4 @@
+import { lockPoolCandles, writeHistory } from '@invictus/db';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createCandleRepair, repairCandles } from '../../src/jobs/candle-repair/index.ts';
@@ -145,6 +146,23 @@ describe('candle repair job', () => {
     await sql`UPDATE network.checkpoints SET cursor_block = 1000`.execute(stack.owner);
   });
 
+  it('refuses a range that holds history or provider candles, which no stored swap backs, and leaves them', async () => {
+    const before = await candles();
+    for (const [source, basis] of [
+      ['history', 'swap'],
+      ['provider', 'provider'],
+    ] as const) {
+      await sql`INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis, source)
+        VALUES (1, '1h', to_timestamp(${DAY0 + 3600}), to_timestamp(${DAY0 + 7200}), ${basis}, ${source})`.execute(
+        stack.owner,
+      );
+      await expect(repair()).rejects.toMatchObject({ name: 'UnrecoverableError' });
+      expect(await candles()).toEqual(before);
+      await sql`DELETE FROM market.candle_coverage WHERE source = ${source}`.execute(stack.owner);
+    }
+    expect(await repair()).toMatchObject({ swaps: 4 });
+  });
+
   it('refuses a range that reaches the current day, which the indexer is writing', async () => {
     await expect(repair(DAY0 + DAY, DAY0 + 3 * DAY)).rejects.toMatchObject({ name: 'UnrecoverableError' });
   });
@@ -159,5 +177,35 @@ describe('candle repair job', () => {
     });
     await handler({ pool, from: DAY0, to: DAY0 + DAY }, { signal: new AbortController().signal, attempt: 1 });
     expect(onReport).toHaveBeenCalledWith({ swaps: 4, removed: 12, written: 12 });
+  });
+
+  it("takes the pool's candle lock, which a history write of the same pool also takes", async () => {
+    const worker = stack.as('worker');
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const holding = worker.transaction().execute(async (trx) => {
+      await lockPoolCandles(trx, '1');
+      await held;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const settled = vi.fn();
+    const day = DAY0 + 5 * DAY;
+    const running = [
+      repair().then(settled, settled),
+      writeHistory(worker, {
+        poolId: '1',
+        from: new Date(day * 1000),
+        to: new Date((day + DAY) * 1000),
+        candles: [],
+      }).then(settled, settled),
+    ];
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(settled).not.toHaveBeenCalled();
+    release();
+    await Promise.all([holding, ...running]);
+    expect(settled).toHaveBeenCalledTimes(2);
+    await sql`DELETE FROM market.candle_coverage WHERE source = 'history'`.execute(stack.owner);
   });
 });
