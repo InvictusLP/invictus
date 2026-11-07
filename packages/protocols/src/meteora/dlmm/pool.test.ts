@@ -26,6 +26,15 @@ describe('decodeLbPair', () => {
       protocolFeeX: BigInt(e.protocolFeeX as string),
       protocolFeeY: BigInt(e.protocolFeeY as string),
       volatilityAccumulator: e.volatilityAccumulator,
+      pairType: e.pairType,
+      activationType: e.activationType,
+      activationPoint: BigInt(e.activationPoint as string),
+      hasRewards: e.hasRewards,
+      tokenXProgramFlag: e.tokenXProgramFlag,
+      tokenYProgramFlag: e.tokenYProgramFlag,
+      volatilityReference: e.volatilityReference,
+      indexReference: e.indexReference,
+      lastUpdateTimestamp: BigInt(e.lastUpdateTimestamp as string),
     });
     expect(pair.parameters).toEqual({
       baseFactor: e.baseFactor,
@@ -38,6 +47,8 @@ describe('decodeLbPair', () => {
       maxBinId: e.maxBinId,
       protocolShare: e.protocolShare,
       baseFeePowerFactor: e.baseFeePowerFactor,
+      functionType: e.functionType,
+      collectFeeMode: e.collectFeeMode,
     });
   });
 
