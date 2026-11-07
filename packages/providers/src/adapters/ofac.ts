@@ -12,21 +12,27 @@ const MAX_BYTES = 32 * 2 ** 20;
 /** A digital-currency address on the list: the bytes as the database holds them, and the entry that names it. */
 export type SanctionedAddress = Readonly<{ vm: 'evm' | 'svm'; address: Buffer; entry: string }>;
 
-const ADDRESS = /Digital Currency Address - [A-Z0-9]* ([^\s;]+)/g;
+const ADDRESS = /Digital Currency Address - ([A-Z0-9]*) ([^\s;]*)/g;
 const EVM = /^0x[0-9a-fA-F]{40}$/;
 
 /**
  * An address as the database holds it: an EVM address is 20 bytes, a Solana account base58 text of 32 bytes. Other
- * chains' addresses (Bitcoin, Tron) are no wallet INVICTUS links, and text that is neither is dropped.
+ * chains' addresses (Bitcoin, Tron) are no wallet INVICTUS links. Recognizable malformed EVM or Solana candidates
+ * throw so a damaged supported address cannot silently disappear from the list.
  */
-const asAddress = (text: string): Pick<SanctionedAddress, 'vm' | 'address'> | undefined => {
+const asAddress = (text: string, chain: string): Pick<SanctionedAddress, 'vm' | 'address'> | undefined => {
   if (EVM.test(text)) return { vm: 'evm', address: Buffer.from(text.slice(2), 'hex') };
+  if (/^0x/i.test(text) || ['ETH', 'ETC', 'BSC', 'MATIC', 'AVAX'].includes(chain)) {
+    throw new SyntaxError('malformed EVM address');
+  }
   let bytes: Uint8Array;
   try {
     bytes = base58.decode(text);
   } catch {
+    if (chain === 'SOL') throw new SyntaxError('malformed Solana address');
     return undefined;
   }
+  if (chain === 'SOL' && bytes.length !== 32) throw new SyntaxError('malformed Solana address');
   return bytes.length === 32 ? { vm: 'svm', address: Buffer.from(bytes) } : undefined;
 };
 
@@ -64,7 +70,7 @@ export function sanctionedAddresses(csv: string, comments: string): SanctionedAd
     const remarks = `${record[11] ?? ''}${overflow.get(id) ?? ''}`;
     if (!remarks.includes('Digital Currency Address')) continue;
     for (const match of remarks.matchAll(ADDRESS)) {
-      const address = asAddress((match[1] as string).replace(/[.,]+$/, ''));
+      const address = asAddress((match[2] as string).replace(/[.,]+$/, ''), match[1] as string);
       if (address === undefined) continue;
       found.set(`${address.vm}:${address.address.toString('hex')}`, { ...address, entry: `SDN ${id}` });
     }

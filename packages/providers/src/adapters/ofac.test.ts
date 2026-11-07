@@ -54,6 +54,32 @@ describe('sanctionedAddresses', () => {
     ]);
   });
 
+  it.each([
+    ['ETH', '0x1234'],
+    ['USDT', '0xzzzz'],
+    ['SOL', 'not-base58!'],
+    ['SOL', '1234'],
+    ['ETH', ''],
+  ])('rejects the entire list for malformed %s candidates', async (chain, address) => {
+    const list = file(
+      row(1, 'VALID', `Digital Currency Address - SOL ${SOL};`),
+      row(2, 'INVALID', `Digital Currency Address - ${chain} ${address};`),
+    );
+    expect(() => sanctionedAddresses(list, NO_COMMENTS)).toThrow();
+    expect(await ofacAddresses(deps({ [SDN_URL]: { body: list }, [SDN_COMMENTS_URL]: { body: NO_COMMENTS } }))).toEqual(
+      { unavailable: 'the list is malformed or incomplete' },
+    );
+  });
+
+  it('skips unsupported-chain candidates that are not valid addresses', () => {
+    expect(
+      sanctionedAddresses(
+        file(row(1, 'OTHER', 'Digital Currency Address - XBT invalid!; Digital Currency Address - TRX malformed!;')),
+        NO_COMMENTS,
+      ),
+    ).toEqual([]);
+  });
+
   it('finds an address that the overflow splits across the two files', () => {
     const list = file(row(7, 'SPLIT', 'Digital Currency Address - ETH 0x33333333333333'));
     const comments = file('7,"33333333333333333333333333;"');
