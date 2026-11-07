@@ -8,7 +8,7 @@ import {
   type StatsWindow,
   type TokenSecurity,
 } from '@invictus/contracts';
-import { ToggleGroup } from 'radix-ui';
+import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import { useState } from 'react';
 import { Logo } from '@/components/identity/logo';
 import { Change } from '@/components/states/change';
