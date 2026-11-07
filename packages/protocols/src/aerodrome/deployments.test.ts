@@ -13,17 +13,24 @@ describe('deployments', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('has the Base v2 factory that the ABI was fetched from', () => {
+  it('has the Base v2 and Slipstream factories that the ABIs were fetched from', () => {
     expect(deployments.map((deployment) => `${deployment.chain} ${deployment.variant} ${deployment.role}`)).toEqual([
       'eip155:8453 v2 factory',
+      'eip155:8453 slipstream factory',
     ]);
     expect(deployments[0]?.address).toBe(sources['v2-factory.json'].address);
+    expect(deployments[1]?.address).toBe(sources['slipstream-factory.json'].address);
   });
 });
 
 describe('ABI sources', () => {
   it('records the source, URL, match and fetch date of every ABI file', () => {
-    expect(Object.keys(sources).sort()).toEqual(['v2-factory.json', 'v2-pool.json']);
+    expect(Object.keys(sources).sort()).toEqual([
+      'slipstream-factory.json',
+      'slipstream-pool.json',
+      'v2-factory.json',
+      'v2-pool.json',
+    ]);
     for (const entry of Object.values(sources)) {
       expect(entry.url).toContain(entry.address);
       expect(entry).toMatchObject({ source: 'Sourcify', match: 'match', fetchedOn: '2026-11-07' });
