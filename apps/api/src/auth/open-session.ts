@@ -47,7 +47,12 @@ export async function openSession(
     const row = opened.rows[0];
     if (!row) throw new Error('open_session returned no row');
     const principal = row.principal_id;
-    known = principal;
+    // open_session only inserts principals; an xmin from this transaction disappears on rollback.
+    const existing = await client.query(
+      'SELECT 1 FROM users.principals WHERE id = $1 AND xmin::text <> pg_current_xact_id()::text',
+      [principal],
+    );
+    if (existing.rowCount) known = principal;
     if (row.principal_status !== 'active') throw REFUSED;
     const held = await client.query(
       'SELECT 1 FROM compliance.suspensions WHERE principal_id = $1 AND decision IS DISTINCT FROM $2 LIMIT 1',
@@ -102,13 +107,23 @@ export async function openSession(
     if (request.previousHash) {
       // The cookie this request carried may belong to another account than the one signing in. `resume_session` finds
       // its owner and applies that principal under row-level security for the rest of this transaction, so the update
-      // reaches the row; it answers nothing for a session already ended or unknown. Nothing else runs after it.
-      const carried = await client.query('SELECT 1 FROM users.resume_session($1)', [request.previousHash]);
-      if (carried.rowCount) {
+      // reaches the row; it answers nothing for a session already ended or unknown. The audit actor remains the
+      // principal signing in.
+      const carried = await client.query<{ principal_id: string }>(
+        'SELECT principal_id FROM users.resume_session($1)',
+        [request.previousHash],
+      );
+      if (carried.rows[0]) {
         await client.query(
           'UPDATE users.sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL',
           [request.previousHash],
         );
+        await recordAudit(client, {
+          action: 'session_revoke',
+          principal,
+          subject: carried.rows[0].principal_id,
+          ip: request.ip,
+        });
       }
     }
     await recordAudit(client, { action: 'sign_in', principal, details: { method: 'privy' }, ip: request.ip });
@@ -117,13 +132,16 @@ export async function openSession(
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     // A refusal leaves no row, so its record is written on its own once the transaction is gone.
-    if (error === REFUSED || error === NEEDS_INVITE)
-      await recordAudit(pool, {
+    if (error === REFUSED || error === NEEDS_INVITE) {
+      await recordAudit(client, {
         action: 'sign_in_refused',
         principal: known,
         details: { reason: error === REFUSED ? 'account_unavailable' : 'invite_required' },
         ip: request.ip,
+      }).catch(() => {
+        // Auditing is best effort after rollback: the original refusal must remain the response.
       });
+    }
     throw error;
   } finally {
     client.release();

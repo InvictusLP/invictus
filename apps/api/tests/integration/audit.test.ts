@@ -1,9 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { recordAudit } from '../../src/audit.ts';
+import { openSession as admitSession } from '../../src/auth/open-session.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { serverBase, silentLog, webOrigin } from '../fakes/services.ts';
@@ -127,5 +129,51 @@ describe('the audit log', () => {
     });
     expect(missing.statusCode).toBe(404);
     expect((await owner.query('SELECT count(*)::int AS n FROM audit.log')).rows[0].n).toBe(before);
+  });
+});
+
+describe('sign-in audit identity', () => {
+  it.each([false, true])('retains only a principal that survives rollback (existing: %s)', async (existing) => {
+    const user = `did:privy:refusal-${existing}`;
+    const principal = existing ? (await openSession(reader, redis, user)).principal : null;
+    const before = (await owner.query('SELECT coalesce(max(id), 0) AS id FROM audit.log')).rows[0].id;
+    await expect(
+      admitSession(reader, {
+        privyUserId: user,
+        tokenHash: randomBytes(32),
+        device: 'test',
+        previousHash: undefined,
+        inviteCode: undefined,
+        open: false,
+        ip: '192.0.2.1',
+      }),
+    ).rejects.toMatchObject({ status: 403, code: 'invite_required' });
+    expect((await owner.query('SELECT actor_id, action FROM audit.log WHERE id > $1', [before])).rows).toEqual([
+      { actor_id: principal, action: 'sign_in_refused' },
+    ]);
+    expect((await owner.query('SELECT id FROM users.principals WHERE privy_user_id = $1', [user])).rowCount).toBe(
+      existing ? 1 : 0,
+    );
+  });
+
+  it('records the carried owner as subject and the signing-in principal as actor', async () => {
+    const carried = await openSession(reader, redis, 'did:privy:carried-audit');
+    const tokenHash = randomBytes(32);
+    const before = (await owner.query('SELECT coalesce(max(id), 0) AS id FROM audit.log')).rows[0].id;
+    const opened = await admitSession(reader, {
+      privyUserId: 'did:privy:new-audit',
+      tokenHash,
+      device: 'test',
+      previousHash: Buffer.from(carried.hash, 'hex'),
+      inviteCode: undefined,
+      open: true,
+      ip: '192.0.2.1',
+    });
+    expect(
+      (await owner.query('SELECT actor_id, action, subject FROM audit.log WHERE id > $1 ORDER BY id', [before])).rows,
+    ).toEqual([
+      { actor_id: opened.principal, action: 'session_revoke', subject: carried.principal },
+      { actor_id: opened.principal, action: 'sign_in', subject: null },
+    ]);
   });
 });
