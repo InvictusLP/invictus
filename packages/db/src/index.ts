@@ -23,6 +23,7 @@ export {
   rewindPoolDepths,
   upsertPoolDepths,
 } from './queries/market/pool-depth.ts';
+export { readUncoveredPools, type UncoveredPool } from './queries/market/pool-history-targets.ts';
 export {
   type PoolRiskRow,
   type PoolRiskTarget,
@@ -45,6 +46,7 @@ export {
 } from './queries/market/rollback.ts';
 export { insertSwaps, type SwapRow } from './queries/market/swaps.ts';
 export { readWarmPools, type WarmPool } from './queries/market/warm-pools.ts';
+export { readEnabledChains } from './queries/network/chains.ts';
 export {
   CasError,
   type CheckpointKey,
