@@ -43,6 +43,9 @@ pnpm --filter @invictus/protocols test
   hook's address. `parse.initialize` checks the id against the key with the manager that emitted the event, so a
   pool read from the wrong manager or with a forged key throws. A pool with a hook is read only when `reviewHook` is
   given that hook among the reviewed ones; the caller owns that list.
+- An Infinity Bin pool keeps its bin step in bits 16..31 of `parameters` (the tick spacing's place in a CL pool, which
+  takes bits 16..39), and its `Mint` and `Burn` carry one packed word per bin: the first amount (currency0) in the low 128
+  bits, the second above. Read it with `unpackAmounts`; the bin price math is not here yet.
 - A v3 `Swap` event carries the pool's balance change; the singleton pool manager's carries the swapper's. Read both
   through `swapFlow` and `singletonSwapFlow`.
 
