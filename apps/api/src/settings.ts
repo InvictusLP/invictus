@@ -84,6 +84,14 @@ const logSettingsSchema = z
   })
   .strict();
 
+/** The `system.settings` value `api.cors`: how the web origin's preflights are answered. */
+const corsSettingsSchema = z
+  .object({
+    /** How long a browser may keep the answer to a preflight. */
+    maxAgeSeconds: z.int().min(0).max(86_400),
+  })
+  .strict();
+
 /** The `system.settings` value `api.csp`: the endpoint that receives the browser's CSP violation reports. */
 const cspSettingsSchema = z
   .object({
@@ -188,6 +196,7 @@ export const settingsSchemas = {
   'api.account': accountSettingsSchema,
   'api.cache': cacheSettingsSchema,
   'api.log': logSettingsSchema,
+  'api.cors': corsSettingsSchema,
   'api.csp': cspSettingsSchema,
   'api.network': networkSettingsSchema,
   'api.market': marketSettingsSchema,
@@ -202,6 +211,7 @@ export const defaultSettings = {
   'api.runtime': { drainTimeoutMs: 25_000, maxBodyBytes: 262_144 },
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
+  'api.cors': { maxAgeSeconds: 600 },
   'api.csp': { maxPerMinute: 120, maxBytes: 8192 },
   'api.network': { staleAfterSeconds: 120 },
   'api.market': {

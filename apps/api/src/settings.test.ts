@@ -12,6 +12,22 @@ describe('api settings', () => {
     },
   );
 
+  it('defaults a missing CORS setting to 600 seconds', async () => {
+    const settings = await loadSettings({
+      schemas: settingsSchemas,
+      defaults: defaultSettings,
+      read: async () => [],
+      onInvalid: vi.fn(),
+      onError: vi.fn(),
+      refreshMs: 3_600_000,
+    });
+    try {
+      expect(settings.current()['api.cors'].maxAgeSeconds).toBe(600);
+    } finally {
+      settings.stop();
+    }
+  });
+
   it('accepts costs equal to the smaller burst', () => {
     expect(
       settingsSchemas['api.gate'].safeParse({
@@ -61,6 +77,7 @@ describe('api settings', () => {
         { key: 'api.shed', value: defaultSettings['api.shed'] },
         { key: 'api.cache', value: defaultSettings['api.cache'] },
         { key: 'api.log', value: defaultSettings['api.log'] },
+        { key: 'api.cors', value: defaultSettings['api.cors'] },
         { key: 'api.csp', value: defaultSettings['api.csp'] },
         { key: 'api.network', value: defaultSettings['api.network'] },
         { key: 'api.market', value: defaultSettings['api.market'] },
