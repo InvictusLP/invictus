@@ -33,7 +33,10 @@ describe('slipstream decoders', () => {
   it('give a swap whose amounts are the pool’s balance changes', () => {
     for (const { event, args } of slipstreamLogs) {
       if (event !== 'Swap') continue;
-      const flow = swapFlow(BigInt(args.amount0 ?? 0), BigInt(args.amount1 ?? 0));
+      if (args.amount0 == null || args.amount1 == null) {
+        throw new Error('Swap fixture must include amount0 and amount1');
+      }
+      const flow = swapFlow(BigInt(args.amount0), BigInt(args.amount1));
       expect(flow.amountIn).toBeGreaterThan(0n);
     }
   });
