@@ -1,5 +1,7 @@
 export type { RecordedAerodromeSwap, RecordedPoolCreated } from './aerodrome-logs.ts';
 export { aerodromeCreated, aerodromeSwaps } from './aerodrome-logs.ts';
+export type { RecordedSlipstreamLog } from './aerodrome-slipstream-logs.ts';
+export { slipstreamLogs } from './aerodrome-slipstream-logs.ts';
 export { exactSqrtPrice, oracleMulDiv, oracleTick } from './oracle.ts';
 export type { RecordedPancakeLog } from './pancake-logs.ts';
 export { pancakeLogs } from './pancake-logs.ts';
