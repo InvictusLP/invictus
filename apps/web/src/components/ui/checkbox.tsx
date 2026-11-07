@@ -1,7 +1,7 @@
 'use client';
 
+import * as Primitive from '@radix-ui/react-checkbox';
 import { Check } from 'lucide-react';
-import { Checkbox as Primitive } from 'radix-ui';
 import type { ComponentProps } from 'react';
 import { cn } from '@/lib/cn';
 
