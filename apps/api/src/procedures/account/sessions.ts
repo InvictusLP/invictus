@@ -1,6 +1,7 @@
 import { revokeCached } from '../../auth/sessions.ts';
 import { type Call, type Ctx, handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
+import { offsetOf } from '../../reads/offset.ts';
 
 type Row = { id: string; device: string; region: string | null; created: string; seen: string; current: boolean };
 
@@ -15,14 +16,11 @@ WHERE revoked_at IS NULL
 ORDER BY last_active_at DESC, id DESC
 LIMIT $4 OFFSET $5`;
 
-const OFFSET = /^\d{1,4}$/;
-
 /** The account's sessions that are still alive, newest first, the one of this request marked. */
 export const listSessions = handler(
   'listSessions',
   async ({ settings, clock }, { query }, call): Promise<Output<'listSessions'>> => {
-    const offset = query.cursor === undefined ? 0 : OFFSET.test(query.cursor) ? Number(query.cursor) : Number.NaN;
-    if (Number.isNaN(offset)) throw new AppError(400, 'invalid_cursor', 'Invalid cursor');
+    const offset = offsetOf(query.cursor);
     const { sessionIdleMs, sessionAbsoluteMs } = settings()['api.gate'];
     const rows = await call.db(
       call.principal(),
