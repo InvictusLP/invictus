@@ -1,3 +1,4 @@
+import { lockPoolCandles, writeHistory } from '@invictus/db';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createCandleRepair, repairCandles } from '../../src/jobs/candle-repair/index.ts';
@@ -176,5 +177,35 @@ describe('candle repair job', () => {
     });
     await handler({ pool, from: DAY0, to: DAY0 + DAY }, { signal: new AbortController().signal, attempt: 1 });
     expect(onReport).toHaveBeenCalledWith({ swaps: 4, removed: 12, written: 12 });
+  });
+
+  it("takes the pool's candle lock, which a history write of the same pool also takes", async () => {
+    const worker = stack.as('worker');
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const holding = worker.transaction().execute(async (trx) => {
+      await lockPoolCandles(trx, '1');
+      await held;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const settled = vi.fn();
+    const day = DAY0 + 5 * DAY;
+    const running = [
+      repair().then(settled, settled),
+      writeHistory(worker, {
+        poolId: '1',
+        from: new Date(day * 1000),
+        to: new Date((day + DAY) * 1000),
+        candles: [],
+      }).then(settled, settled),
+    ];
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(settled).not.toHaveBeenCalled();
+    release();
+    await Promise.all([holding, ...running]);
+    expect(settled).toHaveBeenCalledTimes(2);
+    await sql`DELETE FROM market.candle_coverage WHERE source = 'history'`.execute(stack.owner);
   });
 });

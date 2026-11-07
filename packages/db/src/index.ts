@@ -10,7 +10,7 @@ export { type FiatRateRow, upsertFiatRates } from './queries/asset/fiat-rates.ts
 export { upsertPrices } from './queries/asset/prices.ts';
 export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
-export { upsertCandles } from './queries/market/candles.ts';
+export { lockPoolCandles, upsertCandles } from './queries/market/candles.ts';
 export { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts';
 export { writeHistory } from './queries/market/history.ts';
 export {
