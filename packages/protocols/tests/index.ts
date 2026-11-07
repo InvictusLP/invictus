@@ -3,6 +3,7 @@ export { aerodromeCreated, aerodromeSwaps } from './aerodrome-logs.ts';
 export type { RecordedSlipstreamLog } from './aerodrome-slipstream-logs.ts';
 export { slipstreamLogs } from './aerodrome-slipstream-logs.ts';
 export { meteoraBinArray, meteoraLbPair } from './meteora-accounts.ts';
+export { meteoraSwaps } from './meteora-swaps.ts';
 export { exactSqrtPrice, oracleMulDiv, oracleTick } from './oracle.ts';
 export type { RecordedPancakeLog } from './pancake-logs.ts';
 export { pancakeInfinityBinLogs, pancakeInfinityClLogs, pancakeLogs } from './pancake-logs.ts';

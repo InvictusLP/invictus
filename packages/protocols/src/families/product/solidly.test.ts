@@ -4,6 +4,7 @@ import { solidlyAmountOut } from './solidly.ts';
 
 const pool = {
   stable: true,
+  tokenInIsToken0: true,
   reserveIn: 1_000_000n * 10n ** 6n,
   reserveOut: 1_000_000n * 10n ** 6n,
   decimalsIn: 6,
@@ -23,6 +24,7 @@ describe('solidlyAmountOut on real swaps', () => {
       : [before.args.reserve1, before.args.reserve0];
     const out = solidlyAmountOut(BigInt(in0 ? (swap.args.amount0In ?? 0) : (swap.args.amount1In ?? 0)), {
       stable,
+      tokenInIsToken0: in0,
       reserveIn: BigInt(reserveIn),
       reserveOut: BigInt(reserveOut),
       decimalsIn: in0 ? decimals0 : decimals1,
@@ -85,7 +87,19 @@ describe('solidlyAmountOut', () => {
         decimalsIn: 18,
         decimalsOut: 18,
       }),
-    ).toBe(1_076_139_458_063_995n);
+    ).toBe(1_076_139_458_063_994n);
+  });
+
+  it('continues past a zero Newton step when the adjacent reserve still satisfies the invariant', () => {
+    expect(
+      solidlyAmountOut(1n, {
+        ...pool,
+        reserveIn: 10_000_000_003_192_430_238n,
+        reserveOut: 10_000_000_003_805_390_720n,
+        decimalsIn: 18,
+        decimalsOut: 18,
+      }),
+    ).toBe(1n);
   });
 
   it('refuses an amount, reserve, fee or decimals that is not valid', () => {
