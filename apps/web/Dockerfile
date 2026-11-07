@@ -1,7 +1,7 @@
 # The web: the static export with the script that serves it as the edge must (one shell per dynamic route, each page
 # with its own headers). The NEXT_PUBLIC_ values are public and read at build time, so they are build arguments.
 # Built from the repository root: docker build -f apps/web/Dockerfile .
-ARG NODE_IMAGE=node:24.21.0-alpine@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1
+ARG NODE_IMAGE=node:24.22.2-alpine@sha256:a34ab6d7f6f4813f4d0c5469d74685604b962fbdbf5793a7bc7b4998ecb867c8
 FROM ${NODE_IMAGE} AS base
 RUN corepack enable
 WORKDIR /repo
