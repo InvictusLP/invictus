@@ -20,3 +20,13 @@ export {
   type PositionStep,
   positionIntent,
 } from './intent/position.ts';
+export {
+  type Asset,
+  type AssetBound,
+  type BalanceChange,
+  type Bounds,
+  type BoundsRefusal,
+  boundsFrom,
+  checkBounds,
+} from './simulate/bounds.ts';
+export { type SimulationPort, type SimulationResult, type Verified, verifySimulation } from './simulate/verify.ts';

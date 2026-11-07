@@ -1,4 +1,5 @@
 import type { AddressInfo } from 'node:net';
+import cookie from '@fastify/cookie';
 import { type ContractOperation, operations } from '@invictus/contracts';
 import { systemClock } from '@invictus/observability';
 import Fastify from 'fastify';
@@ -130,6 +131,7 @@ describe('live socket', () => {
 describe('live socket session check', () => {
   async function signedIn(hub: Partial<Record<'isRevoked' | 'watchRevocations', unknown>>) {
     const app = Fastify({ loggerInstance: silentLog });
+    await app.register(cookie);
     app.decorateRequest('caller', null as never);
     app.addHook('onRequest', async (request) => {
       request.caller = { kind: 'session', principal: 'p', touch: false };

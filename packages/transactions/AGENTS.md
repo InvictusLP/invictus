@@ -6,7 +6,9 @@ place protocol SDKs run.
 Layout: `src/decode/` decodes the calls of a transaction down to their leaves against a registry of the contracts
 INVICTUS may call (`registry.ts`, `tree.ts`, `multicall.ts`, `erc20.ts`, and `position-manager.ts`, the entry of a
 Uniswap v3 style position manager); `src/intent/` reads decoded leaves back as the acts they make (`position.ts`);
-`src/index.ts` is the public API.
+`src/simulate/` holds the bounds a review confirms (`bounds.ts`: out at most, in at least, nothing else out) and the
+check of a simulation against them (`verify.ts`, through a `SimulationPort` the caller supplies); `src/index.ts` is the
+public API.
 
 ## Commands
 
@@ -16,6 +18,9 @@ pnpm --filter @invictus/transactions test
 ```
 
 ## Rules here
+
+- A simulation that reverts, cannot be read, or leaves the confirmed bounds (more of an asset out, less in, or an asset
+  out that the bounds do not name) is refused. Slippage is parts per billion and rounds against the wallet.
 
 - A call tree is decoded to the end or refused whole: an unknown target, an unlisted function, calldata that does not
   decode, a wrapper sent with native value, or a tree past its depth or size limit refuses the
