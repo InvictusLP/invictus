@@ -26,7 +26,12 @@ export function fakeServices(alive = () => true): Services {
 /** The origin the writes of the tests come from. */
 export const webOrigin = 'https://app.invictus.test';
 
-export const settings = () => defaultSettings;
+/** The defaults, except that a busy test machine is not shed: the event-loop bound is as wide as the setting allows. */
+const testSettings = {
+  ...defaultSettings,
+  'api.shed': { ...defaultSettings['api.shed'], maxEventLoopDelayMs: 10_000 },
+};
+export const settings = () => testSettings;
 
 /** The options every server of the tests shares. */
 export const serverBase = { settings, webOrigin, serviceToken: 'x'.repeat(32), env: 'local' };
