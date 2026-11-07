@@ -203,6 +203,14 @@ describe('who may sign in', () => {
   const principalOf = async (user: string) =>
     (await rows('SELECT id FROM users.principals WHERE privy_user_id = $1', user))[0]?.id as string;
   const sessionsOf = (id: string) => count('SELECT count(*) AS n FROM users.sessions WHERE principal_id = $1', id);
+  // A watch list has no cap: n wallets whose address bytes are 1..n.
+  const watch = (id: string, n: number) =>
+    owner.query(
+      `INSERT INTO wallet.wallets (principal_id, vm, address, kind)
+       SELECT $1, 'evm', decode(lpad(to_hex(g), 40, '0'), 'hex'), 'watch' FROM generate_series(1, $2) g`,
+      [id, n],
+    );
+  const addressOf = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
 
   it.each(['suspended', 'closed', 'erased'])(
     'refuses a %s account with 403, no cookie and no new session',
@@ -255,6 +263,24 @@ describe('who may sign in', () => {
     expect(await sessionsOf(id)).toBe(before);
   });
 
+  it('screens every wallet of an account, past the first pages', async () => {
+    const user = 'did:privy:watcher';
+    await signIn({}, {}, await sign({ sub: user }));
+    const id = await principalOf(user);
+    await watch(id, 450);
+    expect((await signIn({}, {}, await sign({ sub: user }))).statusCode).toBe(201);
+    await owner.query(
+      "INSERT INTO compliance.sanctioned_addresses (vm, address, list_entry, refreshed_at) VALUES ('evm', $1, 'SDN', now())",
+      [`\\x${(450).toString(16).padStart(40, '0')}`],
+    );
+    const before = await sessionsOf(id);
+    expect((await signIn({}, {}, await sign({ sub: user }))).statusCode).toBe(403);
+    expect(await sessionsOf(id)).toBe(before);
+    await owner.query('DELETE FROM compliance.sanctioned_addresses WHERE address = $1', [
+      `\\x${(450).toString(16).padStart(40, '0')}`,
+    ]);
+  });
+
   describe('while access is closed', () => {
     beforeEach(() => {
       open = false;
@@ -281,6 +307,25 @@ describe('who may sign in', () => {
         [maintainer],
       );
       expect((await signIn({}, {}, await sign({ sub: 'did:privy:friend' }))).statusCode).toBe(403);
+    });
+
+    it('lets a ban on an address past the first page win over an allow rule', async () => {
+      const maintainer = (
+        await rows("INSERT INTO console.maintainers (name, tailnet_login) VALUES ('b', 'b@x') RETURNING id")
+      )[0]?.id;
+      const user = 'did:privy:late-ban';
+      await owner.query(
+        "INSERT INTO users.access_rules (effect, subject_kind, subject, created_by) VALUES ('allow', 'identity', $1, $2)",
+        [user, maintainer],
+      );
+      await signIn({}, {}, await sign({ sub: user }));
+      await watch(await principalOf(user), 450);
+      expect((await signIn({}, {}, await sign({ sub: user }))).statusCode).toBe(201);
+      await owner.query(
+        "INSERT INTO users.access_rules (effect, subject_kind, subject, created_by) VALUES ('ban', 'address', $1, $2)",
+        [addressOf(450), maintainer],
+      );
+      expect((await signIn({}, {}, await sign({ sub: user }))).statusCode).toBe(403);
     });
 
     it('admits an invitation once, and the same account again after it', async () => {

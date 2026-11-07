@@ -17,6 +17,8 @@ export type OpenRequest = {
 
 export type OpenedSession = { readonly principal: string };
 
+/** Wallets read per page while screening a sign-in. */
+const WALLET_PAGE = 200;
 const REFUSED = new AppError(403, 'account_unavailable', 'This account cannot sign in');
 const NEEDS_INVITE = new AppError(403, 'invite_required', 'An invitation is needed to sign in');
 
@@ -43,24 +45,36 @@ export async function openSession(pool: pg.Pool, request: OpenRequest): Promise<
       [principal, 'lifted'],
     );
     if (held.rowCount) throw REFUSED;
-    const wallets = await client.query<{ vm: 'evm' | 'svm'; address: Buffer; sanctioned: boolean }>(
-      `SELECT w.vm, w.address, s.address IS NOT NULL AS sanctioned FROM wallet.wallets w
-       LEFT JOIN compliance.sanctioned_addresses s ON s.vm = w.vm AND s.address = w.address
-       WHERE w.removed_at IS NULL LIMIT 50`,
-    );
-    if (wallets.rows.some((wallet) => wallet.sanctioned)) throw REFUSED;
-    const subjects = [
+    const effects = new Set<'allow' | 'ban'>();
+    let subjects: (readonly [string, string])[] = [
       ['principal', principal],
       ['identity', request.privyUserId],
-      ...wallets.rows.map((w) => ['address', addressText(w.vm === 'evm' ? 'eip155:1' : 'solana:mainnet', w.address)]),
-    ] as const;
-    const rules = await client.query<{ effect: 'allow' | 'ban' }>(
-      `SELECT DISTINCT effect FROM users.access_rules r
-       WHERE r.revoked_at IS NULL AND (r.subject_kind, r.subject) IN (SELECT * FROM unnest($1::text[], $2::text[]))`,
-      [subjects.map(([kind]) => kind), subjects.map(([, subject]) => subject)],
-    );
-    const effects = new Set(rules.rows.map((rule) => rule.effect));
-    if (effects.has('ban')) throw REFUSED;
+    ];
+    // Every active wallet is screened, one page at a time (keyset on id): a watch list has no cap.
+    for (let after: string | null = null; ; ) {
+      const page: pg.QueryResult<{ id: string; vm: 'evm' | 'svm'; address: Buffer; sanctioned: boolean }> =
+        await client.query(
+          `SELECT w.id, w.vm, w.address, s.address IS NOT NULL AS sanctioned FROM wallet.wallets w
+           LEFT JOIN compliance.sanctioned_addresses s ON s.vm = w.vm AND s.address = w.address
+           WHERE w.removed_at IS NULL AND ($1::uuid IS NULL OR w.id > $1) ORDER BY w.id LIMIT $2`,
+          [after, WALLET_PAGE],
+        );
+      if (page.rows.some((wallet) => wallet.sanctioned)) throw REFUSED;
+      for (const w of page.rows) {
+        subjects.push(['address', addressText(w.vm === 'evm' ? 'eip155:1' : 'solana:mainnet', w.address)]);
+      }
+      const rules = await client.query<{ effect: 'allow' | 'ban' }>(
+        `SELECT DISTINCT effect FROM users.access_rules r
+         WHERE r.revoked_at IS NULL AND (r.subject_kind, r.subject) IN (SELECT * FROM unnest($1::text[], $2::text[]))`,
+        [subjects.map(([kind]) => kind), subjects.map(([, subject]) => subject)],
+      );
+      for (const rule of rules.rows) effects.add(rule.effect);
+      if (effects.has('ban')) throw REFUSED;
+      const last = page.rows.at(-1);
+      if (!last || page.rows.length < WALLET_PAGE) break;
+      after = last.id;
+      subjects = [];
+    }
     const admitted =
       request.open ||
       effects.has('allow') ||
