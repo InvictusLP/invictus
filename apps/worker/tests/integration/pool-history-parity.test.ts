@@ -86,6 +86,8 @@ describe('pool history parity', () => {
              )}, (1, to_timestamp(${T + DAY + 10}), decode(repeat('bb', 32), 'hex'), decode(lpad('ff', 64, '0'), 'hex'), 0, 999, 0, 0, 1, 1, 1, ${Q96}, 0, 1, 1)`,
       )
       .execute(stack.owner);
+    // A repair refuses history coverage; the swaps are stored beside it only so the fold can be the oracle.
+    await sql`DELETE FROM market.candle_coverage WHERE source = 'history'`.execute(stack.owner);
     await repairCandles({
       db: stack.as('worker'),
       pool: {
