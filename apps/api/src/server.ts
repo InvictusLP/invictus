@@ -1,7 +1,10 @@
+import cookie from '@fastify/cookie';
 import { invictusEnv } from '@invictus/contracts/internal';
 import { systemClock } from '@invictus/observability';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
 import { privateDb } from './auth/db.ts';
+import { openSession } from './auth/open-session.ts';
+import type { SignInChecks } from './auth/sign-in.ts';
 import { registerTouch } from './auth/touch.ts';
 import { createResponseCache } from './cache/store.ts';
 import { registerAccessLog } from './http/access-log.ts';
@@ -39,6 +42,8 @@ export type ServerOptions = {
   readonly serviceToken: string;
   readonly env: string;
   readonly trustProxy?: string;
+  /** The sign-in checks; absent refuses every sign-in. */
+  readonly signIn?: SignInChecks;
 };
 
 /** One Fastify instance per listener, both built from the same route table. */
@@ -53,17 +58,20 @@ export async function buildServer({
   serviceToken,
   env,
   trustProxy,
+  signIn,
 }: ServerOptions): Promise<FastifyInstance> {
   const app = Fastify({
     loggerInstance: log,
     logController: new LogController({ disableRequestLogging: true }),
     trustProxy: trustProxy ?? false,
+    bodyLimit: settings()['api.runtime'].maxBodyBytes,
     genReqId: (request) => requestId(request.headers),
   });
   app.decorateRequest('input', null);
   app.decorateRequest('caller', null as never);
   app.decorateRequest('idempotency', null as never);
   app.decorateRequest('cacheResult', null as never);
+  if (kind === 'public') await app.register(cookie);
   registerProblems(app);
   registerHeaders(app, kind);
   registerContext(app);
@@ -100,7 +108,21 @@ export async function buildServer({
   });
   for (const { operation, bound } of routes)
     if (!(STREAMED as readonly string[]).includes(operation.operationId))
-      bind(app, operation, bound, { services, log, settings, clock: systemClock, attention, env }, cache);
+      bind(
+        app,
+        operation,
+        bound,
+        {
+          services,
+          log,
+          settings,
+          clock: systemClock,
+          attention,
+          env,
+          ...(signIn && { signIn: { checks: signIn, open: (request) => openSession(services.pool, request) } }),
+        },
+        cache,
+      );
   const live = operations.get('streamLiveEvents');
   if (kind === 'public' && live)
     await registerLive(app, {

@@ -95,7 +95,7 @@ export async function registerLive(app: FastifyInstance, options: LiveOptions): 
       const mine = open.get(key) ?? new Set<Connection>();
       if (mine.size >= settings().maxSocketsPerCaller) return socket.close(CLOSE.policy, 'too many sockets');
       open.set(key, mine);
-      const hash = request.caller.kind === 'session' ? sessionHashOf(request.headers.cookie) : undefined;
+      const hash = request.caller.kind === 'session' ? sessionHashOf(request) : undefined;
       const subscriptions = new Map<string, Subscription>();
       let closed = false;
       // One message at a time, so a subscribe and the resync after it cannot overtake each other.

@@ -60,8 +60,17 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   level, `batch` at a time, keeps the first `k` of each sort in a bounded heap (O(n log k)) and writes
   `{env}:discover:{chain}:all:{sort}` as `{ stamp, poolIds }` with an expiry of four passes. The lists are over the
   1d timeframe and in descending order; a pool without the sort's figure is not on its list.
-- The `idempotency-purge` job deletes expired `system.idempotency_keys` once a day, `batch` rows to a statement,
+- The `idempotency-purge` job deletes expired `system.idempotency_keys` once a day, about `batch` rows to a statement,
   oldest first; it never touches a key that has not expired. The worker's only privilege on that table is this delete.
+- The `sanctions` job copies the EVM and Solana digital-currency addresses of OFAC's SDN list (`sdn.csv` joined with
+  its overflow `sdn_comments.csv`, both read strictly by `csv-parse` and required whole) into
+  `compliance.sanctioned_addresses` once a day, each stamped with the time the list was read, and deletes the ones no
+  longer listed, in one transaction under an advisory lock. A copy older than what is stored is dropped. A list that
+  cannot be read, is cut or malformed, or holds no address fails the job and leaves the stored list as it was.
+- The `attention-trim` job, once per chain per tick (a minute by default), drops the expired members of every attention
+  level, then walks the members left in pages and enqueues one `pool-history` job per pool that has no history or
+  provider candle coverage (the indexer's own coverage does not count); the job id is the pool's, so a pool is not
+  queued twice. It holds no lease: two runs only repeat each other.
 - The `warm-up` job, every `tick_ms`, checks the marker `{env}:warm:marker` in the cache Redis. A cache that lost its
   keys lost the marker too (a first start has none): a missing marker means refill. The refill writes each pool's live
   fields from `market.pool_state` under its stored revision (a newer live write is never replaced), in pages, at most

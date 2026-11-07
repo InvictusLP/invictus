@@ -20,6 +20,9 @@ declare module 'fastify' {
 
 export const SESSION_COOKIE = '__Host-invictus_session';
 
+/** Never `Domain` (the `__Host-` prefix forbids it), always `Secure`; the value is an opaque token, so it is unsigned. */
+export const COOKIE = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' } as const;
+
 type GateReply = [state: string, retryAfterMs: number, principal: string, touch: number];
 type GateCommand = (session: string, touch: string, ...args: string[]) => Promise<GateReply>;
 
@@ -31,19 +34,16 @@ export const bucket = ({ perMinute, burst }: { perMinute: number; burst: number 
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
-const cookieOf = (header: string | undefined, name: string): string | undefined =>
-  header
-    ?.split(';')
-    .map((part) => part.trim().split('='))
-    .find(([key]) => key === name)?.[1];
+/** The session cookie's value, read by `@fastify/cookie` (public listener only; the internal one has no cookies). */
+const cookieOf = (request: FastifyRequest): string | undefined => request.cookies?.[SESSION_COOKIE];
 
 /** What one request spends: the operation's own cost, else the read or write default. */
 export const costOf = (operation: ContractOperation, gate: ApiSettings['api.gate']): number =>
   gate.costs[operation.operationId] ?? (operation.method === 'get' ? gate.readCost : gate.writeCost);
 
 /** The hash a session is stored under, from a request's cookie; undefined without one. */
-export const sessionHashOf = (cookieHeader: string | undefined): string | undefined => {
-  const cookie = cookieOf(cookieHeader, SESSION_COOKIE);
+export const sessionHashOf = (request: FastifyRequest): string | undefined => {
+  const cookie = cookieOf(request);
   return cookie ? sha256(cookie) : undefined;
 };
 
@@ -54,7 +54,7 @@ export function createGate(redis: Redis, env: string, settings: () => ApiSetting
   const run = (redis as unknown as { apiGate: GateCommand }).apiGate.bind(redis);
   return async (request, cost) => {
     const gate = settings();
-    const cookie = cookieOf(request.headers.cookie, SESSION_COOKIE);
+    const cookie = cookieOf(request);
     const session = cookie ? sha256(cookie) : 'none';
     const pub = bucket(gate.public);
     const priv = bucket(gate.private);
@@ -108,7 +108,7 @@ export type GateOptions = {
 export function registerGate(app: FastifyInstance, options: GateOptions): void {
   const { kind, redis, env, settings, serviceToken, operations } = options;
   const gate = createGate(redis, env, settings);
-  app.addHook('preHandler', async (request) => {
+  app.addHook('preHandler', async (request, reply) => {
     const operation = operations.get(request.routeOptions.config.operationId ?? '');
     if (!operation) return;
     const authorization = request.headers.authorization;
@@ -121,6 +121,13 @@ export function registerGate(app: FastifyInstance, options: GateOptions): void {
       return;
     }
     if (authorization !== undefined) throw new AppError(401, 'unauthenticated', 'Authentication required');
-    request.caller = await gate(request, costOf(operation, settings()));
+    try {
+      request.caller = await gate(request, costOf(operation, settings()));
+    } catch (error) {
+      // An ended session's cookie is HttpOnly, so the page cannot drop it; clearing it here lets the next sign-in,
+      // which this answer would otherwise block on every try, go through.
+      if (error instanceof AppError && error.code === 'session_ended') reply.clearCookie(SESSION_COOKIE, COOKIE);
+      throw error;
+    }
   });
 }

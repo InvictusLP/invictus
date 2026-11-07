@@ -115,6 +115,16 @@ export const sanctions = /* @__PURE__ */ defineJob({
   timeoutMs: 120_000,
   deadLetter: dead('sanctions'),
 });
+export const attentionTrim = /* @__PURE__ */ defineJob({
+  queue: 'attention-trim',
+  payload: z.strictObject({ chain: caip2, tick }),
+  jobId: ({ chain, tick }) => `${chain}:${tick}`,
+  attempts: 1,
+  backoff: noBackoff,
+  concurrency: 1,
+  timeoutMs: 30_000,
+  deadLetter: dead('attention-trim'),
+});
 export const discover = /* @__PURE__ */ defineJob({
   queue: 'discover',
   payload: z.strictObject({ chain: caip2, tick }),
@@ -165,6 +175,7 @@ export const JOBS = {
   'wallet-backfill': walletBackfill,
   'operation-status': operationStatus,
   'anti-entropy': antiEntropy,
+  'attention-trim': attentionTrim,
   discover,
   'warm-up': warmUp,
   fx,
