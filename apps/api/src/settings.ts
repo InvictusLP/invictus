@@ -84,6 +84,14 @@ const logSettingsSchema = z
   })
   .strict();
 
+/** The `system.settings` value `api.cors`: how the web origin's preflights are answered. */
+const corsSettingsSchema = z
+  .object({
+    /** How long a browser may keep the answer to a preflight. */
+    maxAgeSeconds: z.int().min(0).max(86_400),
+  })
+  .strict();
+
 /** The `system.settings` value `api.csp`: the endpoint that receives the browser's CSP violation reports. */
 const cspSettingsSchema = z
   .object({
@@ -107,6 +115,8 @@ const marketSettingsSchema = z
   .object({
     /** A card or window figure older than this many seconds is `stale`. */
     staleAfterSeconds: z.int().min(1).max(86_400),
+    /** A token's security read older than this many seconds is `stale`; the checkers re-read within a week. */
+    securityStaleAfterSeconds: z.int().min(1).max(31_536_000).default(1_209_600),
     /** A display-currency rate older than this many seconds is `stale`; the worker reads rates hourly. */
     ratesStaleAfterSeconds: z.int().min(1).max(604_800).default(7200),
     /** How many days `getPoolAnalytics` lists. */
@@ -188,6 +198,7 @@ export const settingsSchemas = {
   'api.account': accountSettingsSchema,
   'api.cache': cacheSettingsSchema,
   'api.log': logSettingsSchema,
+  'api.cors': corsSettingsSchema,
   'api.csp': cspSettingsSchema,
   'api.network': networkSettingsSchema,
   'api.market': marketSettingsSchema,
@@ -202,10 +213,12 @@ export const defaultSettings = {
   'api.runtime': { drainTimeoutMs: 25_000, maxBodyBytes: 262_144 },
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
+  'api.cors': { maxAgeSeconds: 600 },
   'api.csp': { maxPerMinute: 120, maxBytes: 8192 },
   'api.network': { staleAfterSeconds: 120 },
   'api.market': {
     staleAfterSeconds: 900,
+    securityStaleAfterSeconds: 1_209_600,
     ratesStaleAfterSeconds: 7200,
     analyticsDays: 30,
     candlePlaces: 18,

@@ -14,10 +14,21 @@ export type Stack = TestDatabase & {
   close: () => Promise<void>;
 };
 
+/**
+ * The test files of a run share one Redis server, and a live key is named by environment and chain alone, so two files
+ * running at once could read each other's pools. Each concurrent worker of the run gets a Redis database of its own
+ * (1 to 8; the e2e children use 0 and `warm-up.test.ts` uses 9), emptied when a stack opens, so a file also never sees
+ * what an earlier file of its worker left behind.
+ */
+const REDIS_DATABASES = 8;
+const redisUrl = (): string =>
+  `${inject('redisUrl').replace(/\/\d*$/, '')}/${1 + (Number(process.env.VITEST_POOL_ID ?? 1) % REDIS_DATABASES)}`;
+
 /** A database of its own (migrated, connected as the worker role) and a Redis key prefix of its own. */
 export async function openStack(): Promise<Stack> {
   const database = await createTestDatabase(inject('databaseUrl'));
-  const redis = new Redis(inject('redisUrl'));
+  const redis = new Redis(redisUrl());
+  await redis.flushdb();
   const prefix = `test-${randomUUID()}`;
   const errors: unknown[] = [];
   const made: Queues[] = [];
@@ -28,7 +39,7 @@ export async function openStack(): Promise<Stack> {
     errors,
     queues: (overrides) => {
       const queues = createQueues({
-        url: inject('redisUrl'),
+        url: redisUrl(),
         prefix,
         retention: () => settingDefaults['worker.queue_retention'],
         onError: (error) => errors.push(error),
