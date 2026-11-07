@@ -25,7 +25,7 @@ const config: NextConfig = {
       }
     : {}),
   experimental: {
-    optimizePackageImports: ['lucide-react', 'radix-ui'],
+    optimizePackageImports: ['lucide-react'],
   },
 };
 export default config;

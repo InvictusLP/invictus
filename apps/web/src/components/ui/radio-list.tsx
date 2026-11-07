@@ -1,6 +1,6 @@
 'use client';
 
-import { RadioGroup } from 'radix-ui';
+import * as RadioGroup from '@radix-ui/react-radio-group';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 

@@ -1,29 +1,34 @@
 import { type Address, isAddress } from 'viem';
 
-// The low 14 bits of a hook's address are the callbacks the pool manager will call on it.
-const HOOK_FLAGS = {
-  beforeInitialize: 13n,
-  afterInitialize: 12n,
-  beforeAddLiquidity: 11n,
-  afterAddLiquidity: 10n,
-  beforeRemoveLiquidity: 9n,
-  afterRemoveLiquidity: 8n,
-  beforeSwap: 7n,
-  afterSwap: 6n,
-  beforeDonate: 5n,
-  afterDonate: 4n,
-  beforeSwapReturnsDelta: 3n,
-  afterSwapReturnsDelta: 2n,
-  afterAddLiquidityReturnsDelta: 1n,
-  afterRemoveLiquidityReturnsDelta: 0n,
-} as const;
+/** The fourteen callbacks a hook can ask for, in the order of their bit in a Pancake bitmap (bit 0 first). */
+const HOOK_CALLBACKS = [
+  'beforeInitialize',
+  'afterInitialize',
+  'beforeAddLiquidity',
+  'afterAddLiquidity',
+  'beforeRemoveLiquidity',
+  'afterRemoveLiquidity',
+  'beforeSwap',
+  'afterSwap',
+  'beforeDonate',
+  'afterDonate',
+  'beforeSwapReturnsDelta',
+  'afterSwapReturnsDelta',
+  'afterAddLiquidityReturnsDelta',
+  'afterRemoveLiquidityReturnsDelta',
+] as const;
 
-export type HookPermissions = Readonly<Record<keyof typeof HOOK_FLAGS, boolean>>;
+export type HookPermissions = Readonly<Record<(typeof HOOK_CALLBACKS)[number], boolean>>;
 
+/** The flags of a bit field, where `bitOf` gives the bit of the callback at each position of `HOOK_CALLBACKS`. */
+export function permissionsFromBits(bits: bigint, bitOf: (position: number) => bigint): HookPermissions {
+  return Object.fromEntries(
+    HOOK_CALLBACKS.map((name, position) => [name, ((bits >> bitOf(position)) & 1n) === 1n]),
+  ) as HookPermissions;
+}
+
+/** Uniswap v4: the low 14 bits of a hook's address are the callbacks the pool manager will call, `beforeInitialize` on bit 13. */
 export function hookPermissions(hook: Address): HookPermissions {
   if (!isAddress(hook, { strict: false })) throw new TypeError('Invalid hook address');
-  const bits = BigInt(hook);
-  return Object.fromEntries(
-    Object.entries(HOOK_FLAGS).map(([name, bit]) => [name, ((bits >> bit) & 1n) === 1n]),
-  ) as HookPermissions;
+  return permissionsFromBits(BigInt(hook), (position) => BigInt(HOOK_CALLBACKS.length - 1 - position));
 }
