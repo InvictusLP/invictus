@@ -99,15 +99,14 @@ export function createQueues(options: QueueOptions): Queues {
       await deadLetter(kind, job, reason);
       throw new UnrecoverableError(reason);
     }
-    const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(new Error(`timed out after ${def.timeoutMs} ms`)), def.timeoutMs);
+    const signal = AbortSignal.timeout(def.timeoutMs);
     const expired = new Promise<never>((_, reject) =>
-      timeout.signal.addEventListener('abort', () => reject(timeout.signal.reason), { once: true }),
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
     );
     try {
       await Promise.race([
         (handler as (p: unknown, c: JobContext) => Promise<void>)(parsed.data, {
-          signal: timeout.signal,
+          signal,
           attempt: job.attemptsStarted,
         }),
         expired,
@@ -117,8 +116,6 @@ export function createQueues(options: QueueOptions): Queues {
       const final = error instanceof UnrecoverableError || job.attemptsStarted >= (job.opts.attempts ?? 1);
       if (final) await deadLetter(kind, job, describeFailure(error));
       throw error;
-    } finally {
-      clearTimeout(timer);
     }
   };
 
