@@ -183,3 +183,10 @@ describe('v3 creation event', () => {
     expect(() => v3.parse.poolCreated(args)).toThrow();
   });
 });
+
+describe('v3 topics', () => {
+  it('names the Swap event by its signature hash', () => {
+    // keccak256("Swap(address,address,int256,int256,uint160,uint128,int24)"), the topic every v3 pool logs a swap under.
+    expect(v3.topics.swap).toBe('0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67');
+  });
+});
