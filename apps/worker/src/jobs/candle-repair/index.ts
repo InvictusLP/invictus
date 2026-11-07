@@ -1,14 +1,11 @@
-import type { CandleInterval } from '@invictus/contracts';
-import { foldSwaps, revisionOf, swapCandleRecord } from '@invictus/data';
-import { type DB, upsertCandles } from '@invictus/db';
+import { revisionOf } from '@invictus/data';
+import { type DB, lockPoolCandles, upsertCandles } from '@invictus/db';
 import { sqrtPriceToPrice } from '@invictus/protocols';
 import { UnrecoverableError } from 'bullmq';
 import { type Kysely, sql } from 'kysely';
 import { DeferJob, type Handlers, type Payload } from '../../queues.ts';
+import { LOWER, swapCandleRows } from '../swap-candles.ts';
 
-/** The buckets stored for a pool, finest to coarsest. 1s to 30s and 4h are built when read. */
-const RESOLUTIONS = ['1m', '5m', '15m', '30m', '1h', '1d'] as const satisfies readonly CandleInterval[];
-const LOWER = new Set<string>(['1m', '5m', '15m', '30m']);
 const DAY = 86_400;
 
 export type RepairSettings = Readonly<{
@@ -60,7 +57,8 @@ const abs = (value: bigint): bigint => (value < 0n ? -value : value);
  * candle of the range goes and the fold of the range's swaps is written, in one transaction. Each resolution is folded
  * from the swaps directly, which equals the indexer's joins of finer candles, so a repaired range is the one the
  * indexer would have written. It can run twice, and beside the indexer, which refolds a bucket from every stored swap.
- * USD values are not recomputed: those fields stay absent, as in the ingest. A range past the swaps still kept would
+ * A range that holds history or provider candles is refused: they have no stored swaps to refold. USD values are not
+ * recomputed: those fields stay absent, as in the ingest. A range past the swaps still kept would
  * fold to partial candles, and one that reaches the current UTC day would race the indexer's own writes there, so
  * both fail without a retry. While the chain's head is not past the range's end or the indexer's cursor is far behind
  * that head (it is catching up through the range), the job is deferred without spending an attempt, up to `max_wait_s`
@@ -107,6 +105,15 @@ export async function repairCandles(options: {
   const lowerFrom = Math.max(from, Math.ceil((now - settings.lower_days * DAY) / DAY) * DAY);
 
   return db.transaction().execute(async (trx) => {
+    // Held before the coverage is read: a history fill of the same pool commits first or waits for this repair.
+    await lockPoolCandles(trx, poolId);
+    // History and provider candles have no stored swaps behind them: a refold would delete them and write nothing.
+    const { rows: foreign } = await sql`
+      SELECT 1 FROM market.candle_coverage
+      WHERE pool_id = ${poolId} AND source <> 'indexer' AND starts_at < ${end} AND ends_at > ${start} LIMIT 1`.execute(
+      trx,
+    );
+    if (foreign.length > 0) throw new UnrecoverableError('the range holds candles that no stored swap backs');
     const stored = await trx
       .selectFrom('market.swaps')
       .select(['block_time', 'block_number', 'event_index', 'amount0', 'amount1', 'sqrt_price'])
@@ -125,11 +132,7 @@ export async function repairCandles(options: {
         usd: null,
       };
     });
-    const rows = RESOLUTIONS.flatMap((resolution) =>
-      foldSwaps(swaps, resolution)
-        .filter(({ time }) => !LOWER.has(resolution) || time >= lowerFrom)
-        .map(({ time, candle }) => swapCandleRecord(poolId, resolution, new Date(time * 1000), candle)),
-    );
+    const rows = swapCandleRows(poolId, swaps, (resolution, time) => !LOWER.has(resolution) || time >= lowerFrom);
     const removedLower = await trx
       .deleteFrom('market.candles_ltf')
       .where('pool_id', '=', poolId)
