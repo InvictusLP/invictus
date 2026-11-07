@@ -43,6 +43,9 @@ pnpm --filter @invictus/protocols test
   wei. The factory sets each pool's fee, so a quote needs the fee read for that pool.
 - Aerodrome Slipstream shares the tick family's math, but its pool is named by tick spacing and `PoolCreated` has no fee:
   read the fee from the pool, where a fee module may change it.
+- Ramses v3 has its own pool ABI (`Mint` carries a position `index`, `PoolCreated` the fee as a topic and the tick
+  spacing in its data); its HyperEVM factory has the Robinhood factory's runtime code but for the metadata hash, so one
+  verified ABI serves both. A pool's fee can be adjusted: read it from the pool.
 - A v3 `Swap` event carries the pool's balance change; the singleton pool manager's carries the swapper's. Read both
   through `swapFlow` and `singletonSwapFlow`.
 
