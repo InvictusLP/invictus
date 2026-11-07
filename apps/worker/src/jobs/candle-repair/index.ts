@@ -1,5 +1,5 @@
 import { revisionOf } from '@invictus/data';
-import { type DB, upsertCandles } from '@invictus/db';
+import { type DB, lockPoolCandles, upsertCandles } from '@invictus/db';
 import { sqrtPriceToPrice } from '@invictus/protocols';
 import { UnrecoverableError } from 'bullmq';
 import { type Kysely, sql } from 'kysely';
@@ -105,6 +105,8 @@ export async function repairCandles(options: {
   const lowerFrom = Math.max(from, Math.ceil((now - settings.lower_days * DAY) / DAY) * DAY);
 
   return db.transaction().execute(async (trx) => {
+    // Held before the coverage is read: a history fill of the same pool commits first or waits for this repair.
+    await lockPoolCandles(trx, poolId);
     // History and provider candles have no stored swaps behind them: a refold would delete them and write nothing.
     const { rows: foreign } = await sql`
       SELECT 1 FROM market.candle_coverage
