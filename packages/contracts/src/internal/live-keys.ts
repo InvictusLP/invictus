@@ -17,6 +17,9 @@ export const watermarkKey = (env: InvictusEnv, chain: string) => `${env}:wm:${ch
 export const tokenPriceKey = (env: InvictusEnv, tokenId: string) => `${env}:token:${tokenId}:price`;
 export const dueKey = (env: InvictusEnv, chain: string) => `${env}:due:${chain}`;
 export const dueFailKey = (env: InvictusEnv, chain: string) => `${env}:due:fail:${chain}`;
+/** The first page of a Discover list, kept warm by the worker: JSON `{ stamp, poolIds }` in the sort's descending order. */
+export const discoverKey = (env: InvictusEnv, chain: string, tab: string, sort: string) =>
+  `${env}:discover:${chain}:${tab}:${sort}`;
 /** Set once the warm keys have been refilled from Postgres; a cache that lost its keys lost this too, which is how the worker knows. */
 export const warmMarkerKey = (env: InvictusEnv) => `${env}:warm:marker`;
 export const attentionKey = (env: InvictusEnv, level: AttentionLevel, chain: string) => `${env}:att:${level}:${chain}`;

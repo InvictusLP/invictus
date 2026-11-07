@@ -55,6 +55,11 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   asked again after a doubling delay (`retry`), `max_attempts` times, then recorded as `unknown`; a rate limit ends the
   pass and counts against no token. Spend is counted per provider and UTC day under `{env}:budget:{provider}:{day}`;
   security calls are not held back by the 90% stop of other calls, only by the daily allowance and the month cap.
+- The `discover` job, once per enabled chain (as `network.chains` lists them, with or without an RPC endpoint here) per
+  tick (15 s by default), makes one pass over the pools holding the hot or warm
+  level, `batch` at a time, keeps the first `k` of each sort in a bounded heap (O(n log k)) and writes
+  `{env}:discover:{chain}:all:{sort}` as `{ stamp, poolIds }` with an expiry of four passes. The lists are over the
+  1d timeframe and in descending order; a pool without the sort's figure is not on its list.
 - The `idempotency-purge` job deletes expired `system.idempotency_keys` once a day, about `batch` rows to a statement,
   oldest first; it never touches a key that has not expired. The worker's only privilege on that table is this delete.
 - The `sanctions` job copies the EVM and Solana digital-currency addresses of OFAC's SDN list (`sdn.csv` joined with
