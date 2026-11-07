@@ -1,3 +1,4 @@
+import { base58 } from '@scure/base';
 import { describe, expect, it } from 'vitest';
 import { createFakeFetch, createManualClock, result, rpcError } from '../../tests/index.ts';
 import { solana } from '../registry/solana.ts';
@@ -59,6 +60,42 @@ describe('getAccounts', () => {
       { commitment: 'confirmed', encoding: 'base64', minContextSlot: 90 },
     ]);
   });
+  it.each([KEY_A, KEY_B, 'z'.repeat(43)])('accepts a 32-byte owner %s', async (owner) => {
+    const { transport } = transportOf(() =>
+      result({ context: { slot: 100 }, value: [{ ...account(Buffer.alloc(1)), owner }] }),
+    );
+    const out = await getAccounts(transport, 'live', [KEY_A], { commitment: 'confirmed' });
+    expect(out.accounts[0]?.owner).toBe(owner);
+  });
+  it.each([
+    ['fewer than 32 bytes', base58.encode(new Uint8Array(31).fill(255))],
+    ['33 leading zero bytes', '1'.repeat(33)],
+    ['more than 32 bytes', 'z'.repeat(44)],
+    ['an invalid alphabet', '0'.repeat(32)],
+  ])('tries the next endpoint when the owner has %s', async (_name, owner) => {
+    const primary = 'https://rpc.example/primary';
+    const secondary = 'https://rpc.example/secondary';
+    const { fetch, calls } = createFakeFetch(({ url }) =>
+      result({
+        context: { slot: 100 },
+        value: [{ ...account(Buffer.alloc(1)), owner: url === primary ? owner : KEY_B }],
+      }),
+    );
+    const transport = createTransport({
+      spec: solana,
+      endpoints: [
+        { id: 'solana-primary', tier: 'primary', url: primary },
+        { id: 'solana-secondary', tier: 'secondary', url: secondary },
+      ],
+      settings: defaultTransportSettings,
+      clock: createManualClock(),
+      fetch,
+      log: { warn: () => {}, info: () => {} } as never,
+    });
+    const out = await getAccounts(transport, 'live', [KEY_A], { commitment: 'confirmed' });
+    expect(out.accounts[0]?.owner).toBe(KEY_B);
+    expect(calls.map((call) => call.url)).toEqual([primary, secondary]);
+  });
   it.each([
     ['a slot older than asked', { context: { slot: 80 }, value: [null, null] }],
     ['another number of keys', { context: { slot: 100 }, value: [null] }],
@@ -78,6 +115,33 @@ describe('getAccounts', () => {
     ).rejects.toMatchObject({
       kind: 'unavailable',
     });
+  });
+  it.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
+    'refuses invalid minSlot %s before any call',
+    async (minSlot) => {
+      const { transport, calls } = transportOf(() => result(null));
+      await expect(getAccounts(transport, 'live', [KEY_A], { commitment: 'confirmed', minSlot })).rejects.toMatchObject(
+        { kind: 'request' },
+      );
+      expect(calls).toHaveLength(0);
+    },
+  );
+  it.each([undefined, 0, Number.MAX_SAFE_INTEGER])('preserves request parameters for minSlot %s', async (minSlot) => {
+    const slot = minSlot ?? 100;
+    const { transport, calls } = transportOf(() => result({ context: { slot }, value: [null] }));
+    await expect(
+      getAccounts(transport, 'live', [KEY_A], {
+        commitment: 'confirmed',
+        ...(minSlot !== undefined && { minSlot }),
+      }),
+    ).resolves.toEqual({
+      slot,
+      accounts: [null],
+    });
+    expect(calls[0]?.params).toEqual([
+      [KEY_A],
+      { commitment: 'confirmed', encoding: 'base64', ...(minSlot !== undefined && { minContextSlot: minSlot }) },
+    ]);
   });
   it('refuses a malformed key or too many keys before any call', async () => {
     const { transport, calls } = transportOf(() => result(null));
