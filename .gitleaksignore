@@ -2,3 +2,6 @@
 8318bda5ba1ad276d51f63a5dc6b3b1c77df4fb8:packages/observability/test/logger.test.ts:generic-api-key:4
 8318bda5ba1ad276d51f63a5dc6b3b1c77df4fb8:packages/observability/test/logger.test.ts:generic-api-key:5
 8318bda5ba1ad276d51f63a5dc6b3b1c77df4fb8:packages/observability/test/logger.test.ts:generic-api-key:7
+# Public keys of a recorded mainnet account, not secrets.
+packages/protocols/tests/fixtures/meteora-dlmm-lbpair.json:generic-api-key:2
+packages/protocols/tests/fixtures/meteora-dlmm-lbpair.json:generic-api-key:22

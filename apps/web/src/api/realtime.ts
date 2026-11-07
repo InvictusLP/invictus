@@ -31,9 +31,13 @@ type Topic = Subscription & {
 
 /** How long a connection with no subscription stays open, so a second page in the same tab reuses it. */
 const IDLE_CLOSE_MS = 30_000;
-/** Reconnects after a drop: at most this many, waiting twice as long each time, from one second up to 16. */
+/**
+ * Reconnects after a drop: at most this many, waiting twice as long each time, from one second up to 16. Each wait is
+ * shortened by up to half at random, so tabs dropped together by one restart do not come back together.
+ */
 const RECONNECT_ATTEMPTS = 6;
-const reconnectDelay = (attempt: number) => Math.min(16_000, 1000 * 2 ** attempt);
+const reconnectDelay = (attempt: number, random: () => number) =>
+  Math.round(Math.min(16_000, 1000 * 2 ** attempt) * (1 - random() / 2));
 
 /**
  * A client that multiplexes topics over one transport. It is created once per tab (`liveClient`); tests create their
@@ -45,6 +49,7 @@ export function createLiveClient(
     set: (run, ms) => window.setTimeout(run, ms),
     clear: (id) => window.clearTimeout(id),
   },
+  random: () => number = Math.random,
 ) {
   const topics = new Map<string, Topic>();
   const statusListeners = new Set<(status: LiveStatus) => void>();
@@ -92,11 +97,14 @@ export function createLiveClient(
         transport = null;
         setStatus('disconnected');
         if (topics.size === 0 || attempts >= RECONNECT_ATTEMPTS) return;
-        retryTimer = timers.set(() => {
-          retryTimer = null;
-          attempts += 1;
-          open();
-        }, reconnectDelay(attempts));
+        retryTimer = timers.set(
+          () => {
+            retryTimer = null;
+            attempts += 1;
+            open();
+          },
+          reconnectDelay(attempts, random),
+        );
       },
     });
     transport = handle;

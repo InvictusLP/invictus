@@ -19,10 +19,12 @@ await new Promise<void>((resolve) => server.listen(socketPath, resolve));
 const request = (path: string) =>
   new Promise<void>((resolve) => get({ socketPath, path }, (res) => res.resume().on('end', resolve)));
 for (const path of ['/pools', '/livez']) await request(path);
-server.close();
+// The server's span ends when its response closes, which the client may see end first: closing waits for it.
+await new Promise((resolve) => server.close(resolve));
 rmSync(directory, { recursive: true, force: true });
 const { harness } = globalThis as unknown as {
   harness: {
+    flushSpans(): Promise<void>;
     spans: {
       getFinishedSpans(): {
         name: string;
@@ -33,6 +35,7 @@ const { harness } = globalThis as unknown as {
     };
   };
 };
+await harness.flushSpans();
 const spans = harness.spans
   .getFinishedSpans()
   .map((s) => ({ name: s.name, kind: s.kind, traceId: s.spanContext().traceId, path: s.attributes['url.path'] }));
