@@ -61,6 +61,17 @@ describe('api settings', () => {
       ).toBe(accepted);
     });
 
+    it.each(['unknownPreference', 'constructor', 'toString', 'hasOwnProperty'])(
+      'rejects bounds for the unrecognized preference %s without throwing',
+      (field) => {
+        for (const bound of [{ options: ['standard'] }, { min: '0', max: '10' }]) {
+          expect(
+            settingsSchemas['api.preferences'].safeParse({ defaults, bounds: { ...bounds, [field]: bound } }).success,
+          ).toBe(false);
+        }
+      },
+    );
+
     it('rejects an option the preference would refuse and a default outside its options', () => {
       const parse = (field: string, options: string[], value?: unknown) =>
         settingsSchemas['api.preferences'].safeParse({

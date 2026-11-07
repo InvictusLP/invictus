@@ -214,6 +214,7 @@ const preferencesSettingsSchema = z
   .refine(
     ({ defaults, bounds }) =>
       Object.entries(bounds).every(([field, bound]) => {
+        if (!Object.hasOwn(settingsSchema.shape, field)) return false;
         if (!('options' in bound)) return true;
         if (!Object.hasOwn(settingsSchema.shape, field)) return false;
         const key = field as keyof typeof defaults;
