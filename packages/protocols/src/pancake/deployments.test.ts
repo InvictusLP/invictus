@@ -19,6 +19,12 @@ describe('deployments', () => {
     for (const deployment of factories) expect(deployment.address).toBe(sources['v3-factory.json'].address);
   });
 
+  it('has the Infinity Bin pool manager on BSC, the one its ABI was fetched from', () => {
+    const managers = deployments.filter((deployment) => deployment.variant === 'infinity-bin');
+    expect(managers.map((deployment) => `${deployment.chain} ${deployment.role}`)).toEqual(['eip155:56 poolManager']);
+    expect(managers[0]?.address).toBe(sources['infinity-bin-pool-manager.json'].address);
+  });
+
   it('has the Infinity CL pool manager on BSC, the one its ABI was fetched from, and on Robinhood', () => {
     const managers = deployments.filter((deployment) => deployment.variant === 'infinity-cl');
     expect(managers.map((deployment) => `${deployment.chain} ${deployment.role}`)).toEqual([
@@ -31,7 +37,12 @@ describe('deployments', () => {
 
 describe('ABI sources', () => {
   it('records the source, URL, match and fetch date of every ABI file', () => {
-    expect(Object.keys(sources).sort()).toEqual(['infinity-cl-pool-manager.json', 'v3-factory.json', 'v3-pool.json']);
+    expect(Object.keys(sources).sort()).toEqual([
+      'infinity-bin-pool-manager.json',
+      'infinity-cl-pool-manager.json',
+      'v3-factory.json',
+      'v3-pool.json',
+    ]);
     for (const source of Object.values(sources)) {
       expect(source).toMatchObject({
         source: 'Sourcify',

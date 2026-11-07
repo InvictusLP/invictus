@@ -1,4 +1,6 @@
-import { type Address, encodeAbiParameters, type Hex, isAddress, keccak256 } from 'viem';
+import { type Address, encodeAbiParameters, getAddress, type Hex, isAddress, keccak256 } from 'viem';
+import { z } from 'zod';
+import type { Currency } from '../currency.ts';
 import { type HookPermissions, permissionsFromBits } from '../families/singleton/hook-flags.ts';
 
 /**
@@ -51,3 +53,52 @@ export function registeredCallbacks(parameters: Hex): HookPermissions {
 export function hasRegistration(parameters: Hex): boolean {
   return (BigInt(parameters) & 0xffffn) !== 0n;
 }
+
+/** The fields every Infinity `Initialize` event carries; the manager that emitted it is the log's address. */
+type InitializedKey = Readonly<{
+  id: string;
+  currency0: string;
+  currency1: string;
+  hooks: string;
+  fee: number;
+  parameters: string;
+}>;
+
+/**
+ * The key an `Initialize` event describes, as the manager emitting it would have hashed it. Throws when the currencies
+ * are not ascending, the fee is above `maxFee` and not the dynamic flag, or the id is not the hash of the key: a pool read
+ * from the wrong manager or with a forged key does not pass.
+ */
+export function keyOfInitialize(event: InitializedKey, manager: string, maxFee: number): PoolKey {
+  const key: PoolKey = {
+    currency0: getAddress(event.currency0),
+    currency1: getAddress(event.currency1),
+    hooks: getAddress(event.hooks),
+    poolManager: getAddress(manager),
+    fee: event.fee,
+    parameters: event.parameters as Hex,
+  };
+  if (BigInt(key.currency0) >= BigInt(key.currency1)) throw new RangeError('Pool currencies are not ascending');
+  if (key.fee !== DYNAMIC_FEE_FLAG && key.fee > maxFee) throw new RangeError('Fee above its maximum');
+  if (poolKeyId(key) !== event.id.toLowerCase()) throw new RangeError('Pool id is not the hash of its key');
+  return key;
+}
+
+const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
+const word = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
+
+/** The arguments every Infinity `Initialize` event shares, for a variant's own schema to extend. */
+export const initializeShape = {
+  id: word,
+  currency0: address,
+  currency1: address,
+  hooks: address,
+  fee: z.int().min(0).max(0xffffff),
+  parameters: word,
+} as const;
+
+/** Infinity writes the native asset as `address(0)`; this is the only place it is mapped. */
+export const currencyOf = (value: string): Currency => {
+  const lower = value.toLowerCase();
+  return /^0x0{40}$/.test(lower) ? { kind: 'native' } : { kind: 'address', value: lower };
+};
