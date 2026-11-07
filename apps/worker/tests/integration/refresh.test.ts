@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Member, MemberResult } from '@invictus/chains';
 import { dueFailKey, dueKey, poolKey } from '@invictus/contracts/internal';
-import { type LivePort, markDue } from '@invictus/data';
+import { type LivePort, livePort, markDue } from '@invictus/data';
 import type { PoolTarget } from '@invictus/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type RefreshDeps, refreshOnce } from '../../src/loops/refresh/run.ts';
@@ -37,10 +37,7 @@ describe('refreshOnce', () => {
   let live: LivePort;
   beforeAll(async () => {
     stack = await openStack();
-    live = {
-      run: (script, keys, args) => stack.redis.eval(script, keys.length, ...keys, ...args),
-      command: (words) => stack.redis.call(words[0] as string, ...(words.slice(1) as string[])),
-    };
+    live = livePort(stack.redis);
   }, 120_000);
   afterAll(() => stack.close());
 

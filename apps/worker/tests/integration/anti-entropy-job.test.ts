@@ -1,4 +1,4 @@
-import type { LivePort } from '@invictus/data';
+import { type LivePort, livePort } from '@invictus/data';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { holdLease } from '../../src/lease.ts';
 import { createAntiEntropy } from '../../src/loops/anti-entropy/job.ts';
@@ -14,10 +14,7 @@ describe('anti-entropy job', () => {
   let live: LivePort;
   beforeAll(async () => {
     stack = await openStack();
-    live = {
-      run: (script, keys, args) => stack.redis.eval(script, keys.length, ...keys, ...args),
-      command: (words) => stack.redis.call(words[0] as string, ...(words.slice(1) as string[])),
-    };
+    live = livePort(stack.redis);
   }, 120_000);
   afterAll(() => stack.close());
 

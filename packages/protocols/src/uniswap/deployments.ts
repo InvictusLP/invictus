@@ -1,7 +1,7 @@
 import { createChainId } from '@invictus/core';
 import type { Deployment as Contract } from '../deployment.ts';
 
-export type Deployment = Contract<'v2' | 'v3' | 'v4', 'factory' | 'poolManager'>;
+export type Deployment = Contract<'v2' | 'v3' | 'v4', 'factory' | 'poolManager' | 'positionManager'>;
 
 export const deployments: readonly Deployment[] = [
   {
@@ -16,6 +16,13 @@ export const deployments: readonly Deployment[] = [
     variant: 'v3',
     role: 'factory',
     address: '0x1f7d7550B1b028f7571E69A784071F0205FD2EfA',
+    source: 'Uniswap sdk-core 7.19.4',
+  },
+  {
+    chain: createChainId('eip155:4663'),
+    variant: 'v3',
+    role: 'positionManager',
+    address: '0x73991a25C818Bf1f1128dEAaB1492D45638DE0D3',
     source: 'Uniswap sdk-core 7.19.4',
   },
   {

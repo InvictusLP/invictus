@@ -11,6 +11,8 @@ export type SolidlyPool = Readonly<{
   /** The token's decimals count, as the pool reads them (`10 ** decimals` is its scale). */
   decimalsIn: number;
   decimalsOut: number;
+  /** Whether the input is the pool's token0; `_get_y` uses token0/token1 scales in its adjacent check. */
+  tokenInIsToken0: boolean;
   /** The fee the factory reports for the pool, in basis points of the input. */
   feeBps: bigint;
 }>;
@@ -31,16 +33,28 @@ const f = (x0: bigint, y: bigint): bigint => (((x0 * y) / E18) * ((x0 * x0) / E1
 const d = (x0: bigint, y: bigint): bigint => (3n * x0 * ((y * y) / E18)) / E18 + (((x0 * x0) / E18) * x0) / E18;
 
 /** The new reserve of the output token that keeps the stable invariant `xy` after the input reaches `x0`. */
-function getY(x0: bigint, xy: bigint, yStart: bigint): bigint {
+function getY(x0: bigint, xy: bigint, yStart: bigint, scale0: bigint, scale1: bigint): bigint {
   let y = yStart;
   for (let i = 0; i < MAX_ITERATIONS; i++) {
-    const previous = y;
     const k = f(x0, y);
-    if (k < xy) y += ((xy - k) * E18) / d(x0, y);
-    else y -= ((k - xy) * E18) / d(x0, y);
-    if ((y > previous ? y - previous : previous - y) < 1n) return y;
+    if (k < xy) {
+      let dy = ((xy - k) * E18) / d(x0, y);
+      if (dy === 0n) {
+        // The pool calls `_k` here, scaling these already-normalized values again in token order.
+        if (f((x0 * E18) / scale0, ((y + 1n) * E18) / scale1) > xy) return y + 1n;
+        dy = 1n;
+      }
+      y += dy;
+    } else {
+      let dy = ((k - xy) * E18) / d(x0, y);
+      if (dy === 0n) {
+        if (k === xy || f(x0, y - 1n) < xy) return y;
+        dy = 1n;
+      }
+      y -= dy;
+    }
   }
-  return y;
+  throw new RangeError('Stable curve did not converge');
 }
 
 /**
@@ -62,6 +76,7 @@ export function solidlyAmountOut(amountIn: bigint, pool: SolidlyPool): bigint {
   const x = (reserveIn * E18) / scaleIn;
   const y = (reserveOut * E18) / scaleOut;
   const xy = (((x * y) / E18) * ((x * x) / E18 + (y * y) / E18)) / E18;
-  const paid = y - getY(x + (net * E18) / scaleIn, xy, y);
+  const [scale0, scale1] = pool.tokenInIsToken0 ? [scaleIn, scaleOut] : [scaleOut, scaleIn];
+  const paid = y - getY(x + (net * E18) / scaleIn, xy, y, scale0, scale1);
   return (paid * scaleOut) / E18;
 }

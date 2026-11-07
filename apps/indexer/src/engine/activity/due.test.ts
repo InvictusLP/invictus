@@ -42,6 +42,7 @@ describe('markDeltaGroups', () => {
       return args.length / 2;
     },
     command: async () => 0,
+    pipeline: async (calls) => calls.map(() => 0),
   };
   const target = (family: DueTarget['family'], poolId: string): DueTarget => ({
     poolId,

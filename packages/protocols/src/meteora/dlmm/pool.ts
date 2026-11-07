@@ -14,6 +14,19 @@ export type LbPair = Readonly<{
   reserveX: string;
   reserveY: string;
   oracle: string;
+  /** 0 permissionless, 1 permission, 2 customizable permissionless, 3 permissionless v2. */
+  pairType: number;
+  /** 0 slot, 1 timestamp: what `activationPoint` is counted in. */
+  activationType: number;
+  activationPoint: bigint;
+  /** True when any of the pool's reward slots has a mint. */
+  hasRewards: boolean;
+  /** 0 is the classic token program; anything else carries transfer fees this package does not model. */
+  tokenXProgramFlag: number;
+  tokenYProgramFlag: number;
+  volatilityReference: number;
+  indexReference: number;
+  lastUpdateTimestamp: bigint;
   /** Protocol fees held in the pool, in base units. */
   protocolFeeX: bigint;
   protocolFeeY: bigint;
@@ -28,6 +41,10 @@ export type LbPair = Readonly<{
     maxBinId: number;
     protocolShare: number;
     baseFeePowerFactor: number;
+    /** 0 undetermined, 1 liquidity mining, 2 limit order. */
+    functionType: number;
+    /** 0 fee on the input token, 1 only on token Y. */
+    collectFeeMode: number;
   }>;
   volatilityAccumulator: number;
 }>;
@@ -72,6 +89,8 @@ export function decodeLbPair(account: Readonly<{ owner: string; data: Uint8Array
         maxBinId: i32(28),
         protocolShare: u16(32),
         baseFeePowerFactor: view.getUint8(34),
+        functionType: view.getUint8(35),
+        collectFeeMode: view.getUint8(36),
       },
       volatilityAccumulator: u32(40),
       activeId: i32(76),
@@ -84,6 +103,17 @@ export function decodeLbPair(account: Readonly<{ owner: string; data: Uint8Array
       protocolFeeX: view.getBigUint64(216, true),
       protocolFeeY: view.getBigUint64(224, true),
       oracle: key(552),
+      pairType: view.getUint8(75),
+      activationType: view.getUint8(86),
+      activationPoint: view.getBigUint64(816, true),
+      hasRewards: [0, 1].some((slot) =>
+        data.subarray(264 + slot * 144, 264 + slot * 144 + 32).some((byte) => byte !== 0),
+      ),
+      tokenXProgramFlag: view.getUint8(880),
+      tokenYProgramFlag: view.getUint8(881),
+      volatilityReference: u32(44),
+      indexReference: i32(48),
+      lastUpdateTimestamp: view.getBigInt64(56, true),
     },
   };
 }
