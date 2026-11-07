@@ -1,7 +1,7 @@
 import type { InvictusEnv } from '@invictus/contracts/internal';
-import { base58 } from '@invictus/core';
 import { attended, type LivePort, trim } from '@invictus/data';
 import { type DB, readUncoveredPools, type UncoveredPool } from '@invictus/db';
+import { base58 } from '@invictus/protocols';
 import type { Kysely } from 'kysely';
 import type { Handlers, Queues } from '../../queues.ts';
 
