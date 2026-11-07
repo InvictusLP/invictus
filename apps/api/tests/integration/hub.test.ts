@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { poolKey } from '@invictus/contracts/internal';
 import {
   type LivePort,
+  livePort,
   padRevision,
   publishCandle,
   publishPoolDelta,
@@ -61,19 +62,8 @@ const until = async (check: () => boolean | Promise<boolean>) => {
   throw new Error('condition not reached');
 };
 const publish = (pool: string, height: number, fields: Record<string, string> = { liquidity: '1' }) =>
-  publishPoolDelta(
-    {
-      run: async (script, keys, args) => redis.eval(script, keys.length, ...keys, ...args),
-      command: async (words) => redis.call(words[0] as string, ...words.slice(1)),
-    },
-    'local',
-    pool,
-    { writer: 'event', rev: rev(height), fields },
-  );
-const port: LivePort = {
-  run: async (script, keys, args) => redis.eval(script, keys.length, ...keys, ...args),
-  command: async (words) => redis.call(words[0] as string, ...words.slice(1)),
-};
+  publishPoolDelta(livePort(redis), 'local', pool, { writer: 'event', rev: rev(height), fields });
+let port: LivePort;
 const swap = (block: number, index: number, base: string, quote: string) => ({
   id: `${block}-${index}`,
   time: 1_800_000_000 + block,
@@ -89,6 +79,7 @@ const numsub = async (channel: string) => Number(((await redis.pubsub('NUMSUB', 
 
 beforeAll(() => {
   redis = new Redis(redisUrl());
+  port = livePort(redis);
 });
 afterAll(async () => {
   await Promise.all(hubs.map((hub) => hub.close()));
