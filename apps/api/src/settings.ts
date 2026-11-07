@@ -6,6 +6,8 @@ const runtimeSettingsSchema = z
   .object({
     /** How long shutdown waits for running requests before it exits. */
     drainTimeoutMs: z.int().min(1000).max(300_000),
+    /** The largest request body read, in bytes; a larger one is refused with 413 before it is parsed. */
+    maxBodyBytes: z.int().min(1024).max(1_048_576),
   })
   .strict();
 
@@ -79,6 +81,14 @@ const logSettingsSchema = z
   .object({
     /** A successful read is logged one time in this many; errors, throttled requests and writes always. */
     readSampleOneIn: z.int().min(1).max(10_000),
+  })
+  .strict();
+
+/** The `system.settings` value `api.cors`: how the web origin's preflights are answered. */
+const corsSettingsSchema = z
+  .object({
+    /** How long a browser may keep the answer to a preflight. */
+    maxAgeSeconds: z.int().min(0).max(86_400),
   })
   .strict();
 
@@ -195,6 +205,7 @@ export const settingsSchemas = {
   'api.preferences': preferencesSettingsSchema,
   'api.cache': cacheSettingsSchema,
   'api.log': logSettingsSchema,
+  'api.cors': corsSettingsSchema,
   'api.csp': cspSettingsSchema,
   'api.network': networkSettingsSchema,
   'api.market': marketSettingsSchema,
@@ -206,9 +217,10 @@ export type ApiSettings = { [K in keyof typeof settingsSchemas]: z.infer<(typeof
 
 /** The limits of `api.shed` and `api.gate` are accepted defaults pending measurement. */
 export const defaultSettings = {
-  'api.runtime': { drainTimeoutMs: 25_000 },
+  'api.runtime': { drainTimeoutMs: 25_000, maxBodyBytes: 262_144 },
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
+  'api.cors': { maxAgeSeconds: 600 },
   'api.csp': { maxPerMinute: 120, maxBytes: 8192 },
   'api.network': { staleAfterSeconds: 120 },
   'api.market': {
@@ -281,7 +293,7 @@ export const defaultSettings = {
     private: { perMinute: 300, burst: 60 },
     readCost: 1,
     writeCost: 2,
-    costs: { searchPools: 2, quoteSwap: 5, quoteZap: 5, submitOperation: 10, confirmOperation: 5 },
+    costs: { createSession: 10, searchPools: 2, quoteSwap: 5, quoteZap: 5, submitOperation: 10, confirmOperation: 5 },
     sessionIdleMs: 7 * 86_400_000,
     sessionAbsoluteMs: 30 * 86_400_000,
   },
