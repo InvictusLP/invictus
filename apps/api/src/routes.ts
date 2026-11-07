@@ -2,6 +2,7 @@ import { type ContractOperation, type OperationId, operations } from '@invictus/
 import type { Bound, Erased } from './http/bind.ts';
 import { getMe } from './procedures/account/me.ts';
 import { deleteSession, endOtherSessions, listSessions, revokeSession } from './procedures/account/sessions.ts';
+import { createSession } from './procedures/account/sign-in.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
 import { getNetworkStatus } from './procedures/market/network.ts';
 import { getPoolFacets, listPools } from './procedures/market/pools.ts';
@@ -33,6 +34,7 @@ export const built = {
   endOtherSessions,
   revokeSession,
   getMe,
+  createSession,
 } satisfies {
   [Id in OperationId]?: Bound<Id>;
 };
@@ -43,7 +45,6 @@ export const NOT_IMPLEMENTED = [
   'estimatePoolRange',
   'quoteZap',
   'quoteSwap',
-  'createSession',
   'syncIdentities',
   'acceptConsent',
   'startStepUp',

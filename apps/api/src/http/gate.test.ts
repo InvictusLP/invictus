@@ -1,3 +1,4 @@
+import cookie from '@fastify/cookie';
 import { describe, expect, it } from 'vitest';
 import { bareServer, operationOf, serve } from '../../tests/fakes/hooks.ts';
 import { serverBase } from '../../tests/fakes/services.ts';
@@ -7,6 +8,8 @@ const token = serverBase.serviceToken;
 
 async function server(kind: 'public' | 'internal', reply: unknown[] = ['anon', 0, '', 0]) {
   const app = bareServer();
+  // The public listener reads and writes the session cookie with `@fastify/cookie`; the internal one has none.
+  if (kind === 'public') await app.register(cookie);
   const redis = { defineCommand: () => undefined, apiGate: async () => reply };
   registerGate(app, {
     kind,
@@ -46,10 +49,11 @@ describe('gate', () => {
     expect(res.json()).toMatchObject({ code: 'rate_limited', retryAfterSeconds: 2 });
   });
 
-  it('answers a revoked or expired session with 401', async () => {
+  it('answers a revoked or expired session with 401 and drops its cookie', async () => {
     const res = await (await server('public', ['deny', 0, '', 0])).inject('/v1/network');
     expect(res.statusCode).toBe(401);
     expect(res.json().code).toBe('session_ended');
+    expect(res.headers['set-cookie']).toMatch(/^__Host-invictus_session=; Max-Age=0; /);
   });
 });
 
