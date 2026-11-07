@@ -30,6 +30,21 @@ describe('parseEnv', () => {
   });
 });
 
+describe('parseEnv with several issues for one variable', () => {
+  it('names the variable once', () => {
+    const source = { INVICTUS_ENV: 'local', TOKEN: 'abc' };
+    const strict = {
+      TOKEN: z
+        .string()
+        .min(10)
+        .regex(/^[0-9]+$/),
+    };
+    expect(() => parseEnv(source, strict)).toThrow(
+      expect.objectContaining({ variables: ['TOKEN'], message: 'Environment missing or invalid: TOKEN' }),
+    );
+  });
+});
+
 describe('parseEnv base', () => {
   it('lets no fragment loosen INVICTUS_ENV', () => {
     expect(() => parseEnv({}, { INVICTUS_ENV: z.string().default('local') })).toThrow(/INVICTUS_ENV/);
