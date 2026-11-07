@@ -7,7 +7,7 @@ import {
   type PricedPool,
   type PriceRules,
   priceText,
-  publishTokenPrice,
+  publishTokenPrices,
   tokenPrice,
 } from '@invictus/data';
 
@@ -123,16 +123,21 @@ export function repriceTokens(dirty: ReadonlySet<string>, input: PriceInput): Ma
 
 /**
  * Publishes the prices of the dirty tokens under the block the flush ended on, once the flush has committed. A price
- * that did not change is not pushed again. Returns the tokens whose price was pushed.
+ * that did not change is not pushed again. Sends `batch` prices per round trip. Returns the tokens whose price was
+ * pushed.
  */
 export async function publishPrices(
   port: LivePort,
   env: InvictusEnv,
   prices: ReadonlyMap<string, Measured<Ratio>>,
   block: number,
+  batch: number,
 ): Promise<string[]> {
-  const pushed: string[] = [];
-  for (const [token, price] of prices)
-    if (await publishTokenPrice(port, env, token, block, wire(price))) pushed.push(token);
-  return pushed;
+  return publishTokenPrices(
+    port,
+    env,
+    block,
+    new Map([...prices].map(([token, price]) => [token, wire(price)])),
+    batch,
+  );
 }

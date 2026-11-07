@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { sessionRevokedChannel } from '@invictus/contracts/internal';
-import { publishPoolDelta } from '@invictus/data';
+import { type LivePort, livePort, publishPoolDelta } from '@invictus/data';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { WebSocket } from 'ws';
@@ -15,6 +15,7 @@ let redis: Redis;
 const closers: (() => Promise<unknown>)[] = [];
 beforeAll(() => {
   redis = new Redis(inject('redisUrl'));
+  port = livePort(redis);
 });
 afterAll(async () => {
   for (const close of closers) await close();
@@ -68,11 +69,7 @@ const until = async (check: () => boolean | Promise<boolean>) => {
   for (let i = 0; i < 200 && !(await check()); i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
   if (!(await check())) throw new Error('condition not reached');
 };
-const port = {
-  run: async (script: string, keys: readonly string[], args: readonly string[]) =>
-    redis.eval(script, keys.length, ...keys, ...args),
-  command: async (words: readonly string[]) => redis.call(words[0] as string, ...words.slice(1)),
-};
+let port: LivePort;
 
 describe('live socket on a real Redis', () => {
   it('subscribes to a pool, gets its snapshot and then a delta', async () => {
