@@ -49,7 +49,7 @@ export { type LiveCall, type LivePort, type LuaScript, livePort, type RedisConne
 export { publishCandle, publishPoolDelta, publishSwaps, rollbackSwaps, type SwapStreamBounds } from './live/publish.ts';
 export { readPoolFields } from './live/read.ts';
 export { padRevision } from './live/revision.ts';
-export { publishTokenPrice } from './live/token-price.ts';
+export { publishTokenPrice, publishTokenPrices } from './live/token-price.ts';
 export { publishWatermark, readWatermark } from './live/watermark.ts';
 export {
   ANCHOR_TIERS,

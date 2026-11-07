@@ -27,6 +27,7 @@ import {
   publishPoolDelta,
   publishSwaps,
   publishTokenPrice,
+  publishTokenPrices,
   publishWatermark,
   readPoolFields,
   readWatermark,
@@ -586,5 +587,21 @@ describe('livePort pipeline on a real Redis', () => {
       port().pipeline([{ words: ['SET', key, 'c'] }, { script: "return redis.error_reply('no')", keys: [], args: [] }]),
     ).rejects.toThrow('no');
     expect(await redis.get(key)).toBe('c');
+  });
+});
+
+describe('publishTokenPrices on a real Redis', () => {
+  const price = (value: string) => ({ status: 'exact' as const, value, observedAt: 1 });
+  it('pushes what a lone call would, a repeat pushes nothing, and a batch of one token is the same call', async () => {
+    const prices = new Map([
+      ['batch-a', price('1')],
+      ['batch-b', price('2')],
+      ['batch-c', price('3')],
+    ]);
+    expect(await publishTokenPrices(port(), env, 7, prices, 2)).toEqual(['batch-a', 'batch-b', 'batch-c']);
+    expect(await publishTokenPrices(port(), env, 7, prices, 2)).toEqual([]);
+    expect(await publishTokenPrice(port(), env, 'batch-a', 8, price('1'))).toBe(false);
+    expect(await publishTokenPrice(port(), env, 'batch-a', 9, price('5'))).toBe(true);
+    await expect(publishTokenPrices(port(), env, 1, prices, 0)).rejects.toThrow(RangeError);
   });
 });

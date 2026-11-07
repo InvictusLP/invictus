@@ -11,6 +11,8 @@ export const engineSettingsSchema = z
   .object({
     /** Pools published at once after a flush. */
     publishConcurrency: z.int().min(1).max(64),
+    /** Live Redis calls sent in one round trip. */
+    pipelineBatch: z.int().min(1).max(1000),
     /** What a pool's swap stream keeps for a live topic: its length, and the seconds an idle one lives. */
     swapStreamLength: z.int().min(50).max(10_000),
     swapStreamTtlSeconds: z.int().min(60).max(604_800),
@@ -35,6 +37,7 @@ export const engineSettingsSchema = z
 
 const defaultEngineSettings = {
   publishConcurrency: 8,
+  pipelineBatch: 200,
   swapStreamLength: 200,
   swapStreamTtlSeconds: 86_400,
   directoryRefreshMs: 30_000,
