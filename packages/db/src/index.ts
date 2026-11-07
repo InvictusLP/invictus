@@ -12,6 +12,7 @@ export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './q
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
 export { lockPoolCandles, upsertCandles } from './queries/market/candles.ts';
 export { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts';
+export { type DiscoverFigures, readDiscoverFigures } from './queries/market/discover-figures.ts';
 export { writeHistory } from './queries/market/history.ts';
 export {
   type DepthChangeRow,

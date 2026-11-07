@@ -1,16 +1,8 @@
-import { createChainId, type EvmChainId } from '@invictus/core';
-import type { Address } from 'viem';
+import { createChainId } from '@invictus/core';
+import type { Deployment as Contract } from '../deployment.ts';
 
-export type Deployment = Readonly<{
-  chain: EvmChainId;
-  variant: 'v2' | 'v3' | 'v4';
-  role: 'factory' | 'poolManager';
-  address: Address;
-  /** Where the address was read; every address here also has verified source on Sourcify. */
-  source: string;
-}>;
+export type Deployment = Contract<'v2' | 'v3' | 'v4', 'factory' | 'poolManager'>;
 
-// A deployment changes only through review.
 export const deployments: readonly Deployment[] = [
   {
     chain: createChainId('eip155:1'),

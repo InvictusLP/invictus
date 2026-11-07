@@ -100,8 +100,6 @@ const pathOf = (value: string | undefined): string | undefined => {
 };
 
 export type CspOptions = {
-  /** The page origin the reports come from; the API's own origin differs, so the browser asks before it posts. */
-  readonly webOrigin: string;
   readonly log: Pick<FastifyBaseLogger, 'warn'>;
   readonly settings: () => ApiSettings['api.csp'];
   readonly now: () => number;
@@ -126,19 +124,8 @@ export function registerCspReports(app: FastifyInstance, options: CspOptions): v
         done(null, undefined);
       }
     });
-  // `application/reports+json` is not a CORS-safelisted type, so a report sent across origins is preceded by this
-  // preflight. Only the web origin is answered, and only for POST with that content type.
-  app.options(CSP_REPORT_PATH, async (request, reply) => {
-    if (request.headers.origin !== options.webOrigin) return reply.code(204).send();
-    return reply
-      .code(204)
-      .header('access-control-allow-origin', options.webOrigin)
-      .header('access-control-allow-methods', 'POST')
-      .header('access-control-allow-headers', 'content-type')
-      .header('access-control-max-age', '86400')
-      .header('vary', 'Origin')
-      .send();
-  });
+  // The preflight that `application/reports+json` triggers across origins, and the allow-origin header, are answered by
+  // `@fastify/cors` for the whole public listener (`http/browser.ts`).
   app.post(
     CSP_REPORT_PATH,
     {
@@ -151,8 +138,6 @@ export function registerCspReports(app: FastifyInstance, options: CspOptions): v
       },
     },
     async (request, reply) => {
-      if (request.headers.origin === options.webOrigin)
-        reply.header('access-control-allow-origin', options.webOrigin).header('vary', 'Origin');
       const { maxPerMinute } = options.settings();
       const now = options.now();
       if (now - windowStart >= 60_000) {
