@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { meteoraBinArray, meteoraLbPair } from '../../../tests/index.ts';
+import { meteoraBinArray, meteoraLbPair, meteoraSwaps } from '../../../tests/index.ts';
 import { dlmmProgram } from '../deployments.ts';
 import { type BinArray, decodeBinArray } from './bins.ts';
 import { decodeLbPair, type LbPair } from './pool.ts';
-import { quoteExactIn } from './quote.ts';
+import { binPrice } from './price.ts';
+import { quoteExactIn, swapInBin } from './quote.ts';
 
 // A real SOL-USDC pool and the bin array of its active bin, read in one getMultipleAccounts at one slot.
 const decoded = decodeLbPair({ owner: meteoraLbPair.owner, data: meteoraLbPair.data }, dlmmProgram.address);
@@ -132,6 +133,32 @@ describe('quoteExactIn on a real pool', () => {
     ).toEqual({
       ok: false,
       reason: 'unsupported',
+    });
+  });
+});
+
+describe('swapInBin against swaps the program executed', () => {
+  // Events of real transactions that stayed inside one bin: the program's own amount out, fee and protocol fee.
+  it.each(meteoraSwaps)('reproduces the swap in $signature', (event) => {
+    expect(event.startBinId).toBe(event.endBinId);
+    expect(event.feesOnInput).toBe(true);
+    const price = binPrice(event.startBinId, event.binStep);
+    if (price === undefined) throw new Error('no price');
+    const result = swapInBin({
+      rate: BigInt(event.feeRate),
+      // The pool's protocol share (10%), read from the events: floor(fee · 1000 / 10000) is their protocol fee.
+      protocolShare: 1000,
+      price,
+      reserve: (1n << 64n) - 1n,
+      amountIn: BigInt(event.amountIn),
+      swapForY: event.swapForY,
+      feeOnInput: true,
+    });
+    expect(result).toEqual({
+      amountIn: BigInt(event.amountIn),
+      amountOut: BigInt(event.amountOut),
+      fee: BigInt(event.mmFee) + BigInt(event.protocolFee),
+      protocolFee: BigInt(event.protocolFee),
     });
   });
 });

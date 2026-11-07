@@ -133,7 +133,15 @@ function walk({ pair, arrays, amountIn, swapForY, now }: Parameters<typeof quote
         volatilityReference + Math.abs(indexReference - activeId) * 10_000,
         p.maxVolatilityAccumulator,
       );
-      const step = swapAtBin({ pair, price, volatility, reserve, amountIn: left, swapForY, feeOnInput });
+      const step = swapInBin({
+        rate: totalFee(pair, volatility),
+        protocolShare: p.protocolShare,
+        price,
+        reserve,
+        amountIn: left,
+        swapForY,
+        feeOnInput,
+      });
       if (step.amountIn > 0n) {
         left -= step.amountIn;
         out = u64(out + step.amountOut);
@@ -150,16 +158,17 @@ function walk({ pair, arrays, amountIn, swapForY, now }: Parameters<typeof quote
 }
 
 /** `swap_exact_in_quote_at_bin` over a bin's own liquidity. */
-function swapAtBin(a: {
-  pair: LbPair;
+export function swapInBin(a: {
+  /** The pool's total fee rate for this bin, in parts per 10^9. */
+  rate: bigint;
+  protocolShare: number;
   price: bigint;
-  volatility: number;
   reserve: bigint;
   amountIn: bigint;
   swapForY: boolean;
   feeOnInput: boolean;
 }) {
-  const rate = totalFee(a.pair, a.volatility);
+  const { rate } = a;
   let trading = 0n;
   let excluded = a.amountIn;
   if (a.feeOnInput) {
@@ -186,6 +195,6 @@ function swapAtBin(a: {
     outAfterFee = fillOut - trading;
   }
   // split_fee with no limit orders: every fee is the pool's, the protocol takes its share.
-  const protocol = fillIn === 0n || trading === 0n ? 0n : protocolFee(trading, a.pair.parameters.protocolShare);
+  const protocol = fillIn === 0n || trading === 0n ? 0n : protocolFee(trading, a.protocolShare);
   return { amountIn: included, amountOut: outAfterFee, fee: trading, protocolFee: protocol };
 }

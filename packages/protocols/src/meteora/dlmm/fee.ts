@@ -5,14 +5,11 @@ const MAX_FEE_RATE = 100_000_000n;
 const BASIS_POINTS = 10_000n;
 
 /** The pool's base fee rate in parts per `FEE_PRECISION`. */
-export const baseFee = ({ parameters: p, binStep }: Pick<LbPair, 'parameters' | 'binStep'>): bigint =>
+const baseFee = ({ parameters: p, binStep }: Pick<LbPair, 'parameters' | 'binStep'>): bigint =>
   BigInt(p.baseFactor) * BigInt(binStep) * 10n * 10n ** BigInt(p.baseFeePowerFactor);
 
 /** The variable fee for a volatility accumulator, rounded up as the program does. */
-export function variableFee(
-  { parameters: p, binStep }: Pick<LbPair, 'parameters' | 'binStep'>,
-  volatility: number,
-): bigint {
+function variableFee({ parameters: p, binStep }: Pick<LbPair, 'parameters' | 'binStep'>, volatility: number): bigint {
   if (p.variableFeeControl === 0) return 0n;
   const square = (BigInt(volatility) * BigInt(binStep)) ** 2n;
   return (BigInt(p.variableFeeControl) * square + 99_999_999_999n) / 100_000_000_000n;
