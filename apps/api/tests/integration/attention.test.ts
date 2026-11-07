@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { attentionKey, dueKey, FIELD_GROUPS, searchBudgetKey, searchMarkKey } from '@invictus/contracts/internal';
+import { livePort } from '@invictus/data';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createAttention, type ShownPool } from '../../src/live/attention.ts';
-import { livePort } from '../../src/live/port.ts';
+
 import { defaultSettings } from '../../src/settings.ts';
 
 let redis: Redis;

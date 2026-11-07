@@ -20,12 +20,14 @@ import {
   failDue,
   heartbeat,
   holds,
+  livePort,
   markDue,
   padRevision,
   publishCandle,
   publishPoolDelta,
   publishSwaps,
   publishTokenPrice,
+  publishTokenPrices,
   publishWatermark,
   readPoolFields,
   readWatermark,
@@ -35,12 +37,11 @@ import {
 } from '../../src/index.ts';
 import { DUE_MARK } from '../../src/live/scripts/due-mark.ts';
 import { SET_IF_NEWER } from '../../src/live/scripts/set-if-newer.ts';
-import { redisPort } from './port.ts';
 
 const env = 'local';
 let redis: Redis;
 let subscriber: Redis;
-const port = () => redisPort(redis);
+const port = () => livePort(redis);
 // Each case works on a chain or pool of its own, so cases never see each other's keys.
 const unique = () => randomUUID();
 
@@ -571,5 +572,36 @@ describe('swaps and candles of a pool', () => {
     await settle();
     expect(messages.map((m) => (m as { candle: { quote: { close: string } } }).candle.quote.close)).toEqual(['3', '4']);
     expect(JSON.parse((await redis.hget(candleKey(env, pool, '1m'), 'json')) as string).quote.close).toBe('4');
+  });
+});
+
+describe('livePort pipeline on a real Redis', () => {
+  it('runs a script and a command in order in one round trip, and a failing call rejects while the others ran', async () => {
+    const key = `${env}:pipeline:probe`;
+    const answers = await port().pipeline([
+      { words: ['SET', key, 'a'] },
+      { script: "return redis.call('GET', KEYS[1]) .. ARGV[1]", keys: [key], args: ['b'] },
+    ]);
+    expect(answers).toEqual(['OK', 'ab']);
+    await expect(
+      port().pipeline([{ words: ['SET', key, 'c'] }, { script: "return redis.error_reply('no')", keys: [], args: [] }]),
+    ).rejects.toThrow('no');
+    expect(await redis.get(key)).toBe('c');
+  });
+});
+
+describe('publishTokenPrices on a real Redis', () => {
+  const price = (value: string) => ({ status: 'exact' as const, value, observedAt: 1 });
+  it('pushes what a lone call would, a repeat pushes nothing, and a batch of one token is the same call', async () => {
+    const prices = new Map([
+      ['batch-a', price('1')],
+      ['batch-b', price('2')],
+      ['batch-c', price('3')],
+    ]);
+    expect(await publishTokenPrices(port(), env, 7, prices, 2)).toEqual(['batch-a', 'batch-b', 'batch-c']);
+    expect(await publishTokenPrices(port(), env, 7, prices, 2)).toEqual([]);
+    expect(await publishTokenPrice(port(), env, 'batch-a', 8, price('1'))).toBe(false);
+    expect(await publishTokenPrice(port(), env, 'batch-a', 9, price('5'))).toBe(true);
+    await expect(publishTokenPrices(port(), env, 1, prices, 0)).rejects.toThrow(RangeError);
   });
 });

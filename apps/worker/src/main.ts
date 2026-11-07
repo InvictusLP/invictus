@@ -7,6 +7,7 @@ import {
   type Transport,
 } from '@invictus/chains';
 import { EnvError } from '@invictus/config';
+import { livePort } from '@invictus/data';
 import { type DB, readEnabledChains } from '@invictus/db';
 import { createLogger, systemClock } from '@invictus/observability';
 import { guardedFetch, SECURITY_PROVIDERS } from '@invictus/providers';
@@ -204,11 +205,7 @@ async function main(): Promise<void> {
         chainReads(transport, () => settings.current()['worker.refresh'].multicall),
       ]),
     );
-    const live = {
-      run: (script: string, keys: readonly string[], args: readonly string[]) =>
-        connection.eval(script, keys.length, ...keys, ...args),
-      command: (words: readonly string[]) => connection.call(words[0] as string, ...(words.slice(1) as string[])),
-    };
+    const live = livePort(connection);
     const refresh = createRefresh({
       db,
       live,
