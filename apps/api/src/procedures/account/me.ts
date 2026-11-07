@@ -1,7 +1,7 @@
 import type { PrivateClient } from '../../auth/db.ts';
 import type { Output } from '../../http/bind.ts';
 import { handler } from '../../http/bind.ts';
-import { addressText } from '../../reads/address.ts';
+import { accountWalletOf, type WalletRow } from '../../reads/wallet.ts';
 import type { ApiSettings } from '../../settings.ts';
 
 type Account = Output<'getMe'>;
@@ -23,8 +23,6 @@ const REQUIRED_GIVEN = `
 SELECT DISTINCT kind, text_version FROM users.consents
 WHERE withdrawn_at IS NULL AND (kind, text_version) IN (SELECT * FROM unnest($1::text[], $2::text[]))`;
 
-const short = (text: string) => (text.length > 12 ? `${text.slice(0, 6)}…${text.slice(-4)}` : text);
-
 /**
  * The signed-in account, read inside the caller's own transaction (so row-level security shows only their rows).
  * A consent still to accept is a required text, at its current version, that the account has no row for. `mfa` is not
@@ -41,13 +39,7 @@ export async function readAccount(
     subject: string;
     linked: string;
   }>(IDENTITIES);
-  const wallets = await client.query<{
-    vm: 'evm' | 'svm';
-    address: Buffer;
-    kind: string;
-    label: string | null;
-    privy_wallet_id: string | null;
-  }>(WALLETS);
+  const wallets = await client.query<WalletRow>(WALLETS);
   const accepted = await client.query<{ kind: 'terms' | 'risk'; text_version: string; given: string }>(CONSENTS);
   const me = principal.rows[0];
   if (!me) throw new Error('the principal of a session has no row');
@@ -65,19 +57,7 @@ export async function readAccount(
       label: row.provider === 'wallet' ? row.subject.slice(0, 80) : '',
       linkedAt: Number(row.linked),
     })),
-    wallets: wallets.rows.map((row) => {
-      const family = row.vm === 'evm' ? 'evm' : 'solana';
-      const address = addressText(family === 'evm' ? 'eip155:1' : 'solana:mainnet', row.address);
-      const linked = row.kind === 'linked';
-      return {
-        id: `${family}:${address}`,
-        family,
-        address,
-        kind: linked ? ('linked' as const) : ('embedded' as const),
-        name: row.label ?? short(address),
-        privyWalletId: linked ? null : row.privy_wallet_id,
-      };
-    }),
+    wallets: wallets.rows.map(accountWalletOf),
     consents: accepted.rows
       .filter((row) => row.kind === 'terms' || row.kind === 'risk')
       .map((row) => ({ kind: row.kind, version: row.text_version, acceptedAt: Number(row.given) })),
