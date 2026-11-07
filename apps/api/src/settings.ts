@@ -212,6 +212,18 @@ const preferencesSettingsSchema = z
     { message: 'Numeric bounds require a decimal-valued string preference' },
   )
   .refine(
+    ({ defaults, bounds }) =>
+      Object.entries(bounds).every(([field, bound]) => {
+        if (!('options' in bound)) return true;
+        const key = field as keyof typeof defaults;
+        const accepted = bound.options.every(
+          (option) => settingsSchema.shape[key].safeParse(key === 'deadlineSeconds' ? Number(option) : option).success,
+        );
+        return accepted && bound.options.includes(String(defaults[key]));
+      }),
+    { message: 'Every option must be a value the preference accepts, and the default must be one of them' },
+  )
+  .refine(
     ({ bounds }) =>
       Object.values(bounds).every((bound) => {
         if (!('min' in bound)) return true;

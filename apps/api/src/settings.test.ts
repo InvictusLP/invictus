@@ -61,6 +61,18 @@ describe('api settings', () => {
       ).toBe(accepted);
     });
 
+    it('rejects an option the preference would refuse and a default outside its options', () => {
+      const parse = (field: string, options: string[], value?: unknown) =>
+        settingsSchemas['api.preferences'].safeParse({
+          defaults: value === undefined ? defaults : { ...defaults, [field]: value },
+          bounds: { ...bounds, [field]: { options } },
+        }).success;
+      const deadline = String(defaults.deadlineSeconds);
+      expect(parse('deadlineSeconds', [deadline, '45'])).toBe(false);
+      expect(parse('deadlineSeconds', ['30'], 60)).toBe(false);
+      expect(parse('deadlineSeconds', [deadline])).toBe(true);
+    });
+
     it('preserves decimal bounds for auto and nullable defaults', () => {
       expect(
         settingsSchemas['api.preferences'].safeParse({ defaults: { ...defaults, maxGasUsd: null }, bounds }).success,
