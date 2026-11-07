@@ -1,0 +1,20 @@
+{
+  "v3-factory.json": {
+    "source": "Sourcify",
+    "url": "https://sourcify.dev/server/v2/contract/1/0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865",
+    "chain": "eip155:1",
+    "address": "0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865",
+    "match": "match",
+    "verifiedAt": "2024-11-09T10:40:37Z",
+    "fetchedOn": "2026-11-07"
+  },
+  "v3-pool.json": {
+    "source": "Sourcify",
+    "url": "https://sourcify.dev/server/v2/contract/1/0x1ac1A8FEaAEa1900C4166dEeed0C11cC10669D36",
+    "chain": "eip155:1",
+    "address": "0x1ac1A8FEaAEa1900C4166dEeed0C11cC10669D36",
+    "match": "match",
+    "verifiedAt": "2024-08-08T14:53:01Z",
+    "fetchedOn": "2026-11-07"
+  }
+}
