@@ -41,6 +41,8 @@ pnpm --filter @invictus/protocols test
 - Aerodrome v2 pools are Solidly pools: `product/solidly.ts` ports the pool's `getAmountOut` (fee in whole basis points
   off the input, stable curve by Newton's method on 18-decimal scaled reserves), checked against real Base swaps to the
   wei. The factory sets each pool's fee, so a quote needs the fee read for that pool.
+- Aerodrome Slipstream shares the tick family's math, but its pool is named by tick spacing and `PoolCreated` has no fee:
+  read the fee from the pool, where a fee module may change it.
 - PancakeSwap Infinity pools are keyed by six fields (`currency0`, `currency1`, `hooks`, `poolManager`, `fee`,
   `parameters`), not Uniswap v4's five, and a pool's hook callbacks are bits 0..15 of `parameters`, not bits of the
   hook's address. `parse.initialize` checks the id against the key with the manager that emitted the event, so a
