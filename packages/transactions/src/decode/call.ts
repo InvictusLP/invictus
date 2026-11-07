@@ -18,7 +18,13 @@ export type Leaf = Readonly<{
   path: readonly number[];
 }>;
 
-export type RefusalReason = 'unknown-target' | 'unknown-selector' | 'undecodable' | 'too-deep' | 'too-many-calls';
+export type RefusalReason =
+  | 'unknown-target'
+  | 'unknown-selector'
+  | 'undecodable'
+  | 'wrapper-value'
+  | 'too-deep'
+  | 'too-many-calls';
 
 /** Why a call tree was refused and where; nothing of the calldata is kept, so a refusal can be logged. */
 export type Refusal = Readonly<{ reason: RefusalReason; path: readonly number[] }>;

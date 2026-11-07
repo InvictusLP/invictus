@@ -122,6 +122,14 @@ describe('decodeCalls', () => {
     });
   });
 
+  it('refuses a wrapper sent with native value, whose value no leaf would carry', () => {
+    const funded: Call = { ...multicall([burn(1n)]), value: 1n };
+    expect(decodeCalls(registry, CHAIN, [burn(0n), funded])).toEqual({
+      ok: false,
+      refusal: { reason: 'wrapper-value', path: [1] },
+    });
+  });
+
   it('refuses a tree nested or wide past its limits, without reading the rest', () => {
     const deep = multicall([multicall([multicall([burn(1n)])])]);
     expect(decodeCalls(registry, CHAIN, [deep], { maxDepth: 2, maxCalls: 64 })).toMatchObject({
