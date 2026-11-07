@@ -30,6 +30,50 @@ describe('api settings', () => {
       }
     });
 
+    it.each(['priority', 'exitAsset', 'displayCurrency'] as const)(
+      'rejects numeric bounds for the string preference %s',
+      (field) => {
+        expect(
+          settingsSchemas['api.preferences'].safeParse({
+            defaults,
+            bounds: { ...bounds, [field]: { min: '0', max: '10' } },
+          }).success,
+        ).toBe(false);
+      },
+    );
+
+    it('preserves decimal bounds for auto and nullable defaults', () => {
+      expect(
+        settingsSchemas['api.preferences'].safeParse({ defaults: { ...defaults, maxGasUsd: null }, bounds }).success,
+      ).toBe(true);
+    });
+
+    it('reports invalid numeric bounds and falls back to the preference defaults', async () => {
+      const onInvalid = vi.fn();
+      const settings = await loadSettings({
+        schemas: { 'api.preferences': settingsSchemas['api.preferences'] },
+        defaults: { 'api.preferences': defaultSettings['api.preferences'] },
+        read: async () => [
+          {
+            key: 'api.preferences',
+            value: {
+              defaults: { ...defaults, priority: 'fast' },
+              bounds: { ...bounds, priority: { min: '0', max: '10' } },
+            },
+          },
+        ],
+        onInvalid,
+        onError: vi.fn(),
+        refreshMs: 3_600_000,
+      });
+      try {
+        expect(settings.current()['api.preferences']).toEqual(defaultSettings['api.preferences']);
+        expect(onInvalid).toHaveBeenCalledExactlyOnceWith('api.preferences');
+      } finally {
+        settings.stop();
+      }
+    });
+
     it('lists as options only what the contract accepts', () => {
       for (const [field, bound] of Object.entries(bounds)) {
         if (!('options' in bound)) continue;

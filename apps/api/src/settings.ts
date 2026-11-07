@@ -195,7 +195,19 @@ const attentionSettingsSchema = z
  */
 const preferencesSettingsSchema = z
   .object({ defaults: settingsSchema, bounds: settingsDocumentSchema.shape.bounds })
-  .strict();
+  .strict()
+  .refine(
+    ({ defaults, bounds }) =>
+      Object.entries(bounds).every(([field, bound]) => {
+        const key = field as keyof typeof defaults;
+        return (
+          !('min' in bound) ||
+          typeof defaults[key] !== 'string' ||
+          settingsSchema.shape[key].safeParse(bound.min).success
+        );
+      }),
+    { message: 'Numeric bounds require a decimal-valued string preference' },
+  );
 
 export const settingsSchemas = {
   'api.runtime': runtimeSettingsSchema,
