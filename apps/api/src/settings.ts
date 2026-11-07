@@ -215,6 +215,7 @@ const preferencesSettingsSchema = z
     ({ defaults, bounds }) =>
       Object.entries(bounds).every(([field, bound]) => {
         if (!('options' in bound)) return true;
+        if (!Object.hasOwn(settingsSchema.shape, field)) return false;
         const key = field as keyof typeof defaults;
         const accepted = bound.options.every(
           (option) => settingsSchema.shape[key].safeParse(key === 'deadlineSeconds' ? Number(option) : option).success,

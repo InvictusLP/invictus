@@ -73,6 +73,11 @@ describe('api settings', () => {
       expect(parse('deadlineSeconds', [deadline])).toBe(true);
     });
 
+    it.each(['foo', 'constructor'])('rejects options for the unknown setting %s without throwing', (field) => {
+      const unknown = JSON.parse(`{"defaults":${JSON.stringify(defaults)},"bounds":{"${field}":{"options":["a"]}}}`);
+      expect(settingsSchemas['api.preferences'].safeParse(unknown).success).toBe(false);
+    });
+
     it('preserves decimal bounds for auto and nullable defaults', () => {
       expect(
         settingsSchemas['api.preferences'].safeParse({ defaults: { ...defaults, maxGasUsd: null }, bounds }).success,
