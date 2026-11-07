@@ -55,8 +55,13 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   asked again after a doubling delay (`retry`), `max_attempts` times, then recorded as `unknown`; a rate limit ends the
   pass and counts against no token. Spend is counted per provider and UTC day under `{env}:budget:{provider}:{day}`;
   security calls are not held back by the 90% stop of other calls, only by the daily allowance and the month cap.
-- The `idempotency-purge` job deletes expired `system.idempotency_keys` once a day, `batch` rows to a statement,
+- The `idempotency-purge` job deletes expired `system.idempotency_keys` once a day, about `batch` rows to a statement,
   oldest first; it never touches a key that has not expired. The worker's only privilege on that table is this delete.
+- The `sanctions` job copies the EVM and Solana digital-currency addresses of OFAC's SDN list (`sdn.csv` joined with
+  its overflow `sdn_comments.csv`, both read strictly by `csv-parse` and required whole) into
+  `compliance.sanctioned_addresses` once a day, each stamped with the time the list was read, and deletes the ones no
+  longer listed, in one transaction under an advisory lock. A copy older than what is stored is dropped. A list that
+  cannot be read, is cut or malformed, or holds no address fails the job and leaves the stored list as it was.
 - The `warm-up` job, every `tick_ms`, checks the marker `{env}:warm:marker` in the cache Redis. A cache that lost its
   keys lost the marker too (a first start has none): a missing marker means refill. The refill writes each pool's live
   fields from `market.pool_state` under its stored revision (a newer live write is never replaced), in pages, at most
