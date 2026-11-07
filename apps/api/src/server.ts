@@ -9,12 +9,12 @@ import { registerTouch } from './auth/touch.ts';
 import { createResponseCache } from './cache/store.ts';
 import { registerAccessLog } from './http/access-log.ts';
 import { bind } from './http/bind.ts';
+import { registerBrowser } from './http/browser.ts';
 import { registerContext, requestId } from './http/context.ts';
 import { registerCspReports } from './http/csp-report.ts';
 import { registerCsrf } from './http/csrf.ts';
 import { registerDocs } from './http/docs.ts';
 import { createGate, registerGate } from './http/gate.ts';
-import { registerHeaders } from './http/headers.ts';
 import { type Lifecycle, registerHealth } from './http/health.ts';
 import { registerProblems } from './http/problem.ts';
 import { registerRequire } from './http/require.ts';
@@ -73,7 +73,7 @@ export async function buildServer({
   app.decorateRequest('cacheResult', null as never);
   if (kind === 'public') await app.register(cookie);
   registerProblems(app);
-  registerHeaders(app, kind);
+  await registerBrowser(app, { kind, webOrigin, corsMaxAgeSeconds: settings()['api.cors'].maxAgeSeconds });
   registerContext(app);
   registerAccessLog(app, () => settings()['api.log'].readSampleOneIn);
   await registerShed(app, services.pool, () => settings()['api.shed']);
@@ -85,7 +85,7 @@ export async function buildServer({
       gate: createGate(services.redis, env, () => settings()['api.gate']),
       cost: () => settings()['api.gate'].readCost,
     });
-    registerCspReports(app, { webOrigin, log, settings: () => settings()['api.csp'], now: systemClock.now });
+    registerCspReports(app, { log, settings: () => settings()['api.csp'], now: systemClock.now });
   }
   const routes = routesFor(kind);
   const operations = new Map(routes.map(({ operation }) => [operation.operationId, operation]));
