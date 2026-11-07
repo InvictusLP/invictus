@@ -10,11 +10,15 @@ import { getNetworkStatus } from './procedures/market/network.ts';
 import { getPoolFacets, listPools } from './procedures/market/pools.ts';
 import { getExchangeRates } from './procedures/market/rates.ts';
 import { searchPools } from './procedures/market/search.ts';
+import { getToken } from './procedures/market/token.ts';
 import { listTokens } from './procedures/market/tokens.ts';
 import { getPoolAnalytics } from './procedures/pools/analytics.ts';
 import { listPoolCandles } from './procedures/pools/candles.ts';
 import { getPoolDepth } from './procedures/pools/depth.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
+import { listApprovals } from './procedures/wallets/approvals.ts';
+import { listWallets } from './procedures/wallets/list.ts';
+import { removeWallet, renameWallet } from './procedures/wallets/manage.ts';
 
 /** The operations that have a handler. */
 export const built = {
@@ -28,6 +32,7 @@ export const built = {
   getPoolAnalytics,
   listPoolCandles,
   listTokens,
+  getToken,
   getExchangeRates,
   deleteSession,
   listSessions,
@@ -39,13 +44,16 @@ export const built = {
   getProfile,
   checkHandle,
   claimUsername,
+  renameWallet,
+  removeWallet,
+  listApprovals,
+  listWallets,
 } satisfies {
   [Id in OperationId]?: Bound<Id>;
 };
 
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
-  'getToken',
   'getPool',
   'estimatePoolRange',
   'quoteZap',
@@ -55,11 +63,7 @@ export const NOT_IMPLEMENTED = [
   'finishStepUp',
   'getSettings',
   'updateSettings',
-  'listWallets',
   'createWallet',
-  'renameWallet',
-  'removeWallet',
-  'listApprovals',
   'listPositions',
   'getPositionReplay',
   'getPortfolioSummary',

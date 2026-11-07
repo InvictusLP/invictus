@@ -1,7 +1,9 @@
 // The public API of the package and nothing more.
 
 export type { Call, Decoded, Hex, Leaf, Refusal, RefusalReason } from './decode/call.ts';
+export { type ApproveCall, erc20 } from './decode/erc20.ts';
 export { MULTICALL_SELECTOR, selfMulticall } from './decode/multicall.ts';
+export { type MintShape, type PositionCall, positionManager } from './decode/position-manager.ts';
 export {
   type ContractEntry,
   createRegistry,
@@ -11,6 +13,13 @@ export {
   type WrapperEntry,
 } from './decode/registry.ts';
 export { type DecodeLimits, decodeCalls, defaultLimits } from './decode/tree.ts';
+export {
+  type ContractRole,
+  type Intent,
+  type IntentRefusalReason,
+  type PositionStep,
+  positionIntent,
+} from './intent/position.ts';
 export {
   type Asset,
   type AssetBound,
