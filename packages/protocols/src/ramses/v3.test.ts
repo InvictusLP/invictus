@@ -33,7 +33,9 @@ describe('ramses v3 decoders', () => {
   it('give a swap whose amounts are the pool’s balance changes', () => {
     for (const { event, args } of ramsesLogs) {
       if (event !== 'Swap') continue;
-      expect(swapFlow(BigInt(args.amount0 ?? 0), BigInt(args.amount1 ?? 0)).amountIn).toBeGreaterThan(0n);
+      expect(args.amount0).toMatch(/^-?\d+$/);
+      expect(args.amount1).toMatch(/^-?\d+$/);
+      expect(swapFlow(BigInt(args.amount0 as string), BigInt(args.amount1 as string)).amountIn).toBeGreaterThan(0n);
     }
   });
 
