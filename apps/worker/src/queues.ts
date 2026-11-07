@@ -18,9 +18,17 @@ export class DeferJob extends Error {
 }
 export type Handlers = { [K in WorkerRole]?: (payload: Payload<K>, context: JobContext) => Promise<void> };
 
+/** A job to add: its kind and the payload that kind takes. */
+export type QueuedJob = { [K in WorkerRole]: Readonly<{ kind: K; payload: Payload<K> }> }[WorkerRole];
+
 export type Queues = Readonly<{
   /** Adds the job under its derived id: the same payload twice is one job while the first is retained. */
   enqueue: <K extends WorkerRole>(kind: K, payload: Payload<K>) => Promise<void>;
+  /**
+   * `enqueue` for many jobs, one round trip to each kind's queue, in the order given. Every payload is checked before
+   * any job is added. The caller bounds the batch.
+   */
+  enqueueMany: (jobs: readonly QueuedJob[]) => Promise<void>;
   /** Keeps one job of `kind` coming every `everyMs`; registering it again changes nothing, which is how a rebuilt queue gets it back. */
   schedule: <K extends WorkerRole>(kind: K, payload: Payload<K>, everyMs: number) => Promise<void>;
   /** Parks something that can never become a job (a poison outbox row) in the kind's dead-letter queue, under `id`. */
@@ -81,6 +89,17 @@ export function createQueues(options: QueueOptions): Queues {
     await queue(kind).add(kind, data, { ...jobOptions(kind), jobId: queueJobId(kind, def.jobId(data)) });
   };
 
+  const enqueueMany: Queues['enqueueMany'] = async (jobs) => {
+    const byKind = new Map<WorkerRole, { name: string; data: unknown; opts: object }[]>();
+    for (const { kind, payload } of jobs) {
+      const def = JOBS[kind] as JobDefinition<z.ZodType>;
+      const data = def.payload.parse(payload);
+      const opts = { ...jobOptions(kind), jobId: queueJobId(kind, def.jobId(data)) };
+      byKind.set(kind, [...(byKind.get(kind) ?? []), { name: kind, data, opts }]);
+    }
+    await Promise.all([...byKind].map(([kind, adds]) => queue(kind).addBulk(adds as Parameters<Queue['addBulk']>[0])));
+  };
+
   const schedule: Queues['schedule'] = async (kind, payload, everyMs) => {
     const def = JOBS[kind] as JobDefinition<z.ZodType>;
     // Schedulers were once named by the kind alone; one left in the queue would keep adding jobs beside the new one.
@@ -136,6 +155,7 @@ export function createQueues(options: QueueOptions): Queues {
 
   return {
     enqueue,
+    enqueueMany,
     schedule,
     park,
     start(roles, handlers) {
