@@ -26,6 +26,9 @@ export type TokenRow = {
   at: Maybe<string>;
 };
 
+/** What `market.pool_risks` says about a pool's locked liquidity, checked at `at` (Unix seconds). */
+export type LockedLiquidity = { source: Source; percent: string; at: number };
+
 /** One checker's row of `asset.risks`, with its check time in Unix seconds. */
 export type RiskRow = {
   source: string;
@@ -65,14 +68,18 @@ const percentOf = (bps: number) => formatRatio(createRatio(BigInt(bps), 100n), 2
  * arrive ordered by source, so which reading wins a tie never depends on the plan. The figure is as old as the oldest
  * reading it rests on, so one old check makes the whole figure `stale`.
  */
-function security(rows: readonly RiskRow[], fresh: Freshness): Maybe<{ value: Security; at: number }> {
+function security(
+  rows: readonly RiskRow[],
+  locked: Maybe<LockedLiquidity>,
+  fresh: Freshness,
+): Maybe<{ value: Security; at: number }> {
   const answered: { source: Source; row: RiskRow; findings: ReturnType<typeof findingsSchema.parse> }[] = [];
   for (const row of rows) {
     const parsed = findingsSchema.safeParse(row.findings);
     if (sources.includes(row.source) && parsed.success && parsed.data.unavailable === undefined)
       answered.push({ source: row.source as Source, row, findings: parsed.data });
   }
-  if (answered.length === 0) return null;
+  if (answered.length === 0 && locked === null) return null;
   const worst = new Map<string, { risk: keyof typeof SEVERITY; source: Source }>();
   for (const { source, findings } of answered)
     for (const { check, risk } of findings.checks) {
@@ -91,11 +98,13 @@ function security(rows: readonly RiskRow[], fresh: Freshness): Maybe<{ value: Se
   };
   return {
     value: {
-      checks: [...worst].map(([check, { risk, source }]) => ({
-        check: check as (typeof SECURITY_CHECKS)[number],
-        risk,
-        source,
-      })),
+      checks: [...worst]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([check, { risk, source }]) => ({
+          check: check as (typeof SECURITY_CHECKS)[number],
+          risk,
+          source,
+        })),
       buyTaxPercent: tax('buy_tax_bps'),
       sellTaxPercent: tax('sell_tax_bps'),
       holders: holder((findings) => findings.holders),
@@ -104,9 +113,9 @@ function security(rows: readonly RiskRow[], fresh: Freshness): Maybe<{ value: Se
           ? findings.topHoldersPercent
           : undefined,
       ),
-      lockedLiquidityPercent: null,
+      lockedLiquidityPercent: locked ? { source: locked.source, value: locked.percent } : null,
     },
-    at: Math.min(...answered.map(({ row }) => Number(row.at))),
+    at: Math.min(...answered.map(({ row }) => Number(row.at)), ...(locked ? [locked.at] : [])),
   };
 }
 
@@ -117,6 +126,16 @@ function noAnswer(rows: readonly RiskRow[]): string {
     if (parsed.success && parsed.data.unavailable !== undefined) return parsed.data.unavailable;
   }
   return 'no security checker has answered yet';
+}
+
+/** A token's security as the checkers stored it, with a pool's locked liquidity when it is a pool's; see `security`. */
+export function securityFigure(
+  rows: readonly RiskRow[],
+  locked: Maybe<LockedLiquidity>,
+  fresh: Freshness,
+): TokenPage['security'] {
+  const read = security(rows, locked, fresh);
+  return read ? figure(read.value, String(read.at), '', fresh) : missing(noAnswer(rows));
 }
 
 /**
@@ -132,8 +151,6 @@ export function tokenPage(
 ): TokenPage | undefined {
   const token = tokenRef(row);
   if (!token) return undefined;
-  const securityFresh = { now: fresh.now, staleAfter: securityStaleAfter };
-  const read = security(risks, securityFresh);
   return {
     token,
     tier:
@@ -144,7 +161,7 @@ export function tokenPage(
           : row.group_class === 'stable'
             ? 'stable'
             : 'trusted',
-    security: read ? figure(read.value, String(read.at), '', securityFresh) : missing(noAnswer(risks)),
+    security: securityFigure(risks, null, { now: fresh.now, staleAfter: securityStaleAfter }),
     priceUsd: priceFigure(row, fresh),
     description: null,
     links: null,
