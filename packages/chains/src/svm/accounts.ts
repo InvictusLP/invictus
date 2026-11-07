@@ -4,7 +4,7 @@ import type { CallRequest, Transport } from '../transport/index.ts';
 import type { Commitment } from './slot.ts';
 
 /** `getMultipleAccounts` takes at most 100 keys. */
-export const MAX_ACCOUNTS = 100;
+const MAX_ACCOUNTS = 100;
 const MAX_DATA_BYTES = 10 * 1024 * 1024;
 const BASE58_KEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
