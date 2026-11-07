@@ -103,7 +103,7 @@ describe('the CSP report endpoint', () => {
   });
 });
 
-describe('the CSP report endpoint across origins', () => {
+describe('the CSP report endpoint across origins (answered by the CORS plugin)', () => {
   it('answers the preflight of the web origin, and only that one, and marks a report from it', async () => {
     const app = await open();
     const ok = await app.inject({
@@ -113,7 +113,7 @@ describe('the CSP report endpoint across origins', () => {
     });
     expect(ok.statusCode).toBe(204);
     expect(ok.headers['access-control-allow-origin']).toBe(webOrigin);
-    expect(ok.headers['access-control-allow-headers']).toBe('content-type');
+    expect(ok.headers['access-control-allow-headers']).toBe('content-type, idempotency-key');
     const other = await app.inject({ method: 'OPTIONS', url: '/csp-report', headers: { origin: 'https://evil.test' } });
     expect(other.headers['access-control-allow-origin']).toBeUndefined();
     const report = await app.inject({

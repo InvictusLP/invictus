@@ -91,6 +91,9 @@ describe('cache keys', () => {
     expect(chooseEncoding('gzip, br, zstd')).toBe('zstd');
     expect(chooseEncoding('gzip, br')).toBe('br');
     expect(chooseEncoding('zstd;q=0, gzip')).toBe('gzip');
+    expect(chooseEncoding('gzip;q=0.5, br;q=0.9')).toBe('br');
+    // A wildcard accepts any: our first preference.
+    expect(chooseEncoding('*')).toBe('zstd');
     expect(chooseEncoding('identity')).toBeUndefined();
     expect(chooseEncoding(undefined)).toBeUndefined();
   });

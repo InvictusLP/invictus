@@ -5,7 +5,7 @@ import { type DB, readEnabledChains } from '@invictus/db';
 import { createLogger, systemClock } from '@invictus/observability';
 import { guardedFetch, SECURITY_PROVIDERS } from '@invictus/providers';
 import { Redis } from 'ioredis';
-import { Kysely, PostgresDialect } from 'kysely';
+import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
 import pkg from '../package.json' with { type: 'json' };
 import { createBudget } from './budget/guard.ts';
@@ -17,6 +17,7 @@ import { createIdempotencyPurge } from './jobs/idempotency-purge.ts';
 import { createSanctions } from './jobs/sanctions.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
 import { createAttentionTrim } from './loops/attention-trim/job.ts';
+import { createDiscover } from './loops/discover/job.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
 import { createWarmUp } from './loops/warm-up/job.ts';
@@ -104,12 +105,12 @@ async function main(): Promise<void> {
     scheduled.push(purge.schedule);
   }
   let cache: Redis | undefined;
-  const needsCache = ['refresh', 'anti-entropy', 'provider-refresh', 'attention-trim', 'warm-up'] as const;
+  const needsCache = ['refresh', 'anti-entropy', 'provider-refresh', 'attention-trim', 'discover', 'warm-up'] as const;
   if (needsCache.some((role) => env.WORKER_ROLES.includes(role))) {
     if (!env.CACHE_REDIS_URL)
       throw new EnvError(
         ['CACHE_REDIS_URL'],
-        'CACHE_REDIS_URL is required by the refresh, anti-entropy, provider-refresh, attention-trim and warm-up roles',
+        'CACHE_REDIS_URL is required by the refresh, anti-entropy, provider-refresh, attention-trim, discover and warm-up roles',
       );
     const connection = new Redis(env.CACHE_REDIS_URL);
     cache = connection;
@@ -194,6 +195,25 @@ async function main(): Promise<void> {
     });
     if (env.WORKER_ROLES.includes('refresh')) handlers.refresh = refresh.handler;
     if (env.WORKER_ROLES.includes('refresh')) scheduled.push(refresh.schedule);
+    // Discover lists are per enabled chain as the database holds them, whether or not this process has an RPC endpoint
+    // for the chain: the job reads no chain.
+    const discoverChains = env.WORKER_ROLES.includes('discover')
+      ? (
+          await sql<{ caip2: string }>`SELECT caip2 FROM network.chains WHERE enabled ORDER BY chain_no`.execute(db)
+        ).rows.map((row) => row.caip2)
+      : [];
+    const discover = createDiscover({
+      db,
+      live,
+      env: env.INVICTUS_ENV,
+      queues,
+      chains: discoverChains,
+      settings: () => settings.current()['worker.discover'],
+      now: systemClock.now,
+      onReport: (chain, report) => log.debug({ chain, ...report }, 'discover lists rebuilt'),
+    });
+    if (env.WORKER_ROLES.includes('discover')) handlers.discover = discover.handler;
+    if (env.WORKER_ROLES.includes('discover')) scheduled.push(discover.schedule);
     const warmUp = createWarmUp({
       db,
       live,
