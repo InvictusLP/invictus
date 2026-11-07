@@ -20,6 +20,9 @@ pnpm --filter @invictus/api test
 
 - One handler per `operationId`, bound through a typed, exhaustive map of the registry; auth, callers and idempotency
   come from the registry entry, never from the handler.
+- A write is refused before its handler runs when it is cross-site (`Origin` is not the web origin), not JSON, over
+  `api.runtime.maxBodyBytes`, or carries a key its schema does not name at any depth (`http/unknown-keys.ts`); every
+  write but a DELETE needs an `Idempotency-Key`. A problem carries no stack and no parser detail.
 - The public listener answers the web from its own origin (`api.lpinvictus.com`, apart from the web's): `@fastify/cors`
   allows exactly `WEB_ORIGIN`, with credentials, the contract's methods and headers and a preflight cache of
   `api.cors.maxAgeSeconds`; any other origin gets no CORS header. `@fastify/helmet` sets the security headers on both
