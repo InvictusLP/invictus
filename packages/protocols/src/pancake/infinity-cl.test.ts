@@ -107,7 +107,7 @@ describe('parse.initialize', () => {
   it('refuses currencies that are not ascending, a fee above 100% that is not the dynamic flag, and bad parameters', () => {
     const { currency0, currency1 } = decodeArgs(plain);
     expect(() => parse(plain, { currency0: currency1, currency1: currency0 })).toThrow('not ascending');
-    expect(() => parse(plain, { fee: 1_000_001 })).toThrow('Fee above 100%');
+    expect(() => parse(plain, { fee: 1_000_001 })).toThrow('Fee above its maximum');
     expect(() => parse(plain, { sqrtPriceX96: 0n })).toThrow();
     expect(() => parse(plain, { extra: 1 })).toThrow();
   });

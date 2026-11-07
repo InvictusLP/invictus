@@ -42,5 +42,9 @@ export async function revokeCached(
     pipeline.hset(key(env, hash), 'revoked', '1').pexpire(key(env, hash), tombstoneMs);
     pipeline.publish(sessionRevokedChannel(env as InvictusEnv), hash);
   }
-  await pipeline.exec();
+  const results = await pipeline.exec();
+  if (!results) throw new Error('Session revocation transaction aborted');
+  for (const [error] of results) {
+    if (error) throw error;
+  }
 }

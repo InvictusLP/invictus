@@ -17,6 +17,8 @@ pnpm --filter @invictus/chains test
   A breaker (`cockatiel`'s, opened by consecutive faults, one trial call after `openMs`) is kept per provider, chain and
   method class, and a channel's concurrency and queue are its bulkhead; a rate limit or a missing method shuts the class
   for a while without a fault; a fatal answer disables an endpoint for 15 minutes.
+- Solana is read through the same transport with `svm/`: `getSlot` at a commitment and `getMultipleAccounts` (at most
+  100 keys, base64, one slot, `minContextSlot`; a missing account is `null`, a balance past 2^53 is refused).
 - Multicall plans respect each chain's size and gas caps, with `allowFailure`.
 - A broadcast sends the same bytes to every path, private where the chain has one.
 - Endpoints come from `registry/`: one optional URL per chain and tier in the environment fragment `chainsEnv`, parsed
