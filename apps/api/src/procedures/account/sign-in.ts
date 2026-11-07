@@ -38,15 +38,20 @@ export const createSession = handler('createSession', async (ctx, { body }, call
   const cookie = randomBytes(32).toString('base64url');
   const hash = createHash('sha256').update(cookie).digest();
   const { sessionAbsoluteMs } = settings()['api.gate'];
-  const { principal } = await signIn.open({
-    privyUserId: claims.userId,
-    tokenHash: hash,
-    device: deviceOf(call.userAgent),
-    previousHash: call.session ? Buffer.from(call.session, 'hex') : undefined,
-    inviteCode: body.inviteCode,
-    open: settings()['api.account'].open,
-  });
-  if (call.session) await revokeCached(ctx.services.redis, ctx.env, [call.session], sessionAbsoluteMs);
+  const previousSession = call.session;
+  const { principal } = await signIn.open(
+    {
+      privyUserId: claims.userId,
+      tokenHash: hash,
+      device: deviceOf(call.userAgent),
+      previousHash: call.session ? Buffer.from(call.session, 'hex') : undefined,
+      inviteCode: body.inviteCode,
+      open: settings()['api.account'].open,
+    },
+    // After admission, tombstone before the database ends the carried session. A Redis failure rolls back; a commit
+    // failure after the tombstone leaves the session refused while its row is live.
+    previousSession ? () => revokeCached(ctx.services.redis, ctx.env, [previousSession], sessionAbsoluteMs) : undefined,
+  );
   await cacheSession(ctx.services.redis, ctx.env, {
     hash: hash.toString('hex'),
     principal,

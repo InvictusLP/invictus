@@ -1,12 +1,10 @@
-import { createServer, request, type Server } from 'node:http';
-import type { RequestOptions } from 'node:https';
+import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 /** A local plain-HTTP server that answers like a hostile third party: redirects, floods, slow and wrong bodies. */
 export type HostileServer = {
-  /** Stands in for `https.request`: every connection lands on the local server; `pinned` records the address asked for. */
-  transport: (options: RequestOptions) => ReturnType<typeof request>;
-  pinned: string[];
+  /** The port it listens on, at `127.0.0.1`. */
+  port: number;
   close: () => Promise<void>;
 };
 
@@ -47,20 +45,8 @@ export const startHostileServer = async (): Promise<HostileServer> => {
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
-  const pinned: string[] = [];
   return {
-    pinned,
-    transport: (options) => {
-      pinned.push(String(options.host));
-      return request({
-        host: '127.0.0.1',
-        port,
-        path: options.path,
-        method: options.method,
-        headers: options.headers,
-        signal: options.signal,
-      });
-    },
+    port,
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections();

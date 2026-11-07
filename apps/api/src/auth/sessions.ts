@@ -43,7 +43,7 @@ export async function revokeCached(
     pipeline.publish(sessionRevokedChannel(env as InvictusEnv), hash);
   }
   const results = await pipeline.exec();
-  if (!results) throw new Error('session revocation aborted');
+  if (!results) throw new Error('Session revocation transaction aborted');
   for (const [error] of results) {
     if (error) throw error;
   }

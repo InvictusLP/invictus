@@ -294,6 +294,16 @@ describe('writers', () => {
     });
   });
 
+  it('lets the api withdraw a consent but never rewrite what was accepted', async () => {
+    await inRolledBack(async (c, refused) => {
+      await c.query('SET LOCAL ROLE api');
+      expect(await refused('UPDATE users.consents SET text_version = $$v2$$')).toBe('42501');
+      expect(await refused('UPDATE users.consents SET kind = $$terms$$')).toBe('42501');
+      expect(await refused('UPDATE users.consents SET given_at = now()')).toBe('42501');
+      expect(await refused('UPDATE users.consents SET withdrawn_at = now()')).toBe('none');
+    });
+  });
+
   it('keeps the review columns of a hook the console only, and the discovery columns the indexer only', async () => {
     await inRolledBack(async (c, refused) => {
       await c.query(CHAIN);
