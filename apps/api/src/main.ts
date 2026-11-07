@@ -1,5 +1,6 @@
 import { EnvError, loadSettings } from '@invictus/config';
 import { createLogger } from '@invictus/observability';
+import { signInChecks } from './auth/sign-in.ts';
 import { loadEnv } from './env.ts';
 import type { Lifecycle } from './http/health.ts';
 import { buildServer } from './server.ts';
@@ -17,9 +18,11 @@ try {
     role: 'api',
     version: process.env.npm_package_version ?? '0',
     env: env.INVICTUS_ENV,
-    secrets: [env.SERVICE_TOKEN],
+    secrets: [env.SERVICE_TOKEN, ...(env.TURNSTILE_SECRET ? [env.TURNSTILE_SECRET] : [])],
   });
   const services = createServices(env, log);
+  const checks = signInChecks(env);
+  if (!checks) log.warn('sign-in is off: PRIVY_APP_ID, PRIVY_JWKS_URL or TURNSTILE_SECRET is not set');
   const settings = await loadSettings({
     schemas: settingsSchemas,
     defaults: defaultSettings,
@@ -42,7 +45,9 @@ try {
         lifecycle,
         settings: settings.current,
         webOrigin: env.WEB_ORIGIN,
+        ...(env.API_PUBLIC_ORIGIN ? { publicOrigin: env.API_PUBLIC_ORIGIN } : {}),
         serviceToken: env.SERVICE_TOKEN,
+        ...(checks && { signIn: checks }),
         env: env.INVICTUS_ENV,
         ...(env.API_TRUST_PROXY ? { trustProxy: env.API_TRUST_PROXY } : {}),
       }),

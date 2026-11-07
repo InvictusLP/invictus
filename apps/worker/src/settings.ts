@@ -63,6 +63,10 @@ export const settingSchemas = {
     recheck_s: z.int().min(1).max(3_600),
     max_wait_s: z.int().min(0).max(604_800),
   }),
+  /** Expired attention is dropped and new pools found each `tick_ms`, `batch` pools to a page. */
+  'worker.attention_trim': z.strictObject({ tick_ms: ms, batch: z.int().min(1).max(1_000) }),
+  /** The sanctions list is read each `tick_s` seconds. */
+  'worker.sanctions': z.strictObject({ tick_s: seconds }),
   /** Expired idempotency keys are deleted each `tick_s` seconds, `batch` rows to a statement. */
   'worker.idempotency_purge': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(100_000) }),
   'worker.provider_refresh': z.strictObject({
@@ -116,6 +120,8 @@ export const settingDefaults = {
     recheck_s: 300,
     max_wait_s: 86_400,
   },
+  'worker.attention_trim': { tick_ms: 60_000, batch: 500 },
+  'worker.sanctions': { tick_s: 86_400 },
   'worker.idempotency_purge': { tick_s: 86_400, batch: 10_000 },
   'worker.warm_up': { tick_ms: 10_000, batch: 500, concurrency: 8, max_pools: 50_000 },
   'worker.provider_refresh': {
