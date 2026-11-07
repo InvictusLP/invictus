@@ -4,12 +4,13 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest }
 import type { z } from 'zod';
 import type { Db } from '../auth/db.ts';
 import { privateDb } from '../auth/db.ts';
+import type { SignIn } from '../auth/sign-in.ts';
 import type { ResponseCache } from '../cache/store.ts';
 import type { Attention } from '../live/attention.ts';
 import type { Services } from '../services.ts';
 import type { ApiSettings } from '../settings.ts';
 import { type CachePolicy, serveCached } from './cache.ts';
-import { type CallerIdentity, SESSION_COOKIE, sessionHashOf } from './gate.ts';
+import { type CallerIdentity, COOKIE, SESSION_COOKIE, sessionHashOf } from './gate.ts';
 import { type Idempotency, readIdempotency } from './idempotency.ts';
 import { parseInput } from './input.ts';
 import { parseOutput } from './output.ts';
@@ -24,6 +25,8 @@ export type Shared = {
   readonly attention: Attention;
   /** The deployment's name, which prefixes every key the API keeps in Redis. */
   readonly env: string;
+  /** What sign-in needs; absent while the environment has no keys, which refuses every sign-in. */
+  readonly signIn?: SignIn;
 };
 
 /** What a handler reaches: the shared parts and who is calling. */
@@ -35,6 +38,7 @@ export type Call = {
   /** The hash the caller's session is stored under, from its cookie. */
   readonly session: string | undefined;
   readonly ip: string;
+  readonly userAgent: string | undefined;
   readonly db: Db;
   /** The signed-in principal; a caller without one is refused 401. */
   readonly principal: () => string;
@@ -91,21 +95,17 @@ const fastifyUrl = (path: string): string => path.replace(/\{(\w+)\}/g, ':$1');
 
 const callOf = (request: FastifyRequest, reply: FastifyReply, ctx: Ctx): Call => ({
   caller: request.caller,
-  session: sessionHashOf(request.headers.cookie),
+  session: sessionHashOf(request),
   ip: request.ip,
+  userAgent: request.headers['user-agent'],
   db: privateDb(ctx.services.pool),
   principal: () => {
     if (request.caller.kind !== 'session') throw new AppError(401, 'unauthenticated', 'Authentication required');
     return request.caller.principal;
   },
   cookie: {
-    set: (value, maxAgeSeconds) =>
-      void reply.header(
-        'set-cookie',
-        `${SESSION_COOKIE}=${value}; Max-Age=${maxAgeSeconds}; Path=/; Secure; HttpOnly; SameSite=Lax`,
-      ),
-    clear: () =>
-      void reply.header('set-cookie', `${SESSION_COOKIE}=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax`),
+    set: (value, maxAgeSeconds) => void reply.setCookie(SESSION_COOKIE, value, { ...COOKIE, maxAge: maxAgeSeconds }),
+    clear: () => void reply.clearCookie(SESSION_COOKIE, COOKIE),
   },
 });
 

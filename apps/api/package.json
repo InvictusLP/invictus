@@ -10,6 +10,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fastify/cookie": "11.1.5",
+    "@fastify/cors": "11.3.1",
+    "@fastify/helmet": "13.2.0",
     "@fastify/swagger": "9.9.2",
     "@fastify/swagger-ui": "6.1.2",
     "@fastify/under-pressure": "9.2.1",
@@ -20,9 +23,15 @@
     "@invictus/data": "workspace:*",
     "@invictus/observability": "workspace:*",
     "@invictus/protocols": "workspace:*",
+    "@invictus/providers": "workspace:*",
+    "@invictus/wallets": "workspace:*",
     "@opentelemetry/api": "1.10.0",
+    "canonicalize": "5.1.0",
     "fastify": "5.12.7",
     "ioredis": "6.0.0",
+    "fresh": "0.5.2",
+    "lru-cache": "11.5.3",
+    "negotiator": "1.1.0",
     "pg": "8.23.1",
     "zod": "4.6.7"
   },
@@ -30,10 +39,13 @@
     "@invictus/db": "workspace:*",
     "@invictus/typescript-config": "workspace:*",
     "@testcontainers/redis": "12.2.1",
+    "@types/fresh": "0.5.3",
+    "@types/negotiator": "0.6.5",
     "@types/node": "26.6.6",
     "@types/pg": "8.23.1",
     "@types/ws": "8.18.2",
     "fast-check": "4.10.2",
+    "jose": "6.2.13",
     "vitest": "5.0.5",
     "ws": "8.22.0"
   }
