@@ -72,6 +72,7 @@ jobs:
           GRAFANA_OTLP_ENDPOINT: http://127.0.0.1:9
           INVICTUS_ENV: staging
           WEB_ORIGIN: https://app.example.com
+          API_PUBLIC_ORIGIN: https://api.example.com
           INVICTUS_API_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
           INVICTUS_WORKER_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
           INVICTUS_WEB_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -139,6 +140,9 @@ jobs:
       # The web bakes in the site's origin. Without the repository variable it builds and scans with a stand-in origin
       # and is not pushed: an image naming a stand-in origin is never deployable.
       SITE_ORIGIN: ${{ vars.SITE_ORIGIN || 'https://app.example.com' }}
+      # And the API's origin, which the web calls and names in its CSP: the production origin unless the variable says
+      # otherwise.
+      API_ORIGIN: ${{ vars.API_ORIGIN || 'https://api.lpinvictus.com' }}
       PUBLISH: ${{ github.event_name == 'push' && (matrix.app != 'web' || vars.SITE_ORIGIN != '') }}
     steps:
       - name: Checkout
@@ -153,8 +157,10 @@ jobs:
           load: true
           provenance: false
           tags: ${{ env.IMAGE }}:${{ github.sha }}
-          # Read by the web only: its static export bakes in the origin of the site.
-          build-args: NEXT_PUBLIC_SITE_ORIGIN=${{ env.SITE_ORIGIN }}
+          # Read by the web only: its static export bakes in the origin of the site and of the API.
+          build-args: |
+            NEXT_PUBLIC_SITE_ORIGIN=${{ env.SITE_ORIGIN }}
+            NEXT_PUBLIC_API_ORIGIN=${{ env.API_ORIGIN }}
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,scope=${{ matrix.app }},mode=max
       # The scanner's image, not its action: the action installs a binary, and that download fails on the runner.
@@ -185,8 +191,10 @@ jobs:
           push: true
           provenance: false
           tags: ${{ env.IMAGE }}:${{ github.sha }}
-          # Read by the web only: its static export bakes in the origin of the site.
-          build-args: NEXT_PUBLIC_SITE_ORIGIN=${{ env.SITE_ORIGIN }}
+          # Read by the web only: its static export bakes in the origin of the site and of the API.
+          build-args: |
+            NEXT_PUBLIC_SITE_ORIGIN=${{ env.SITE_ORIGIN }}
+            NEXT_PUBLIC_API_ORIGIN=${{ env.API_ORIGIN }}
           cache-from: type=gha,scope=${{ matrix.app }}
       - name: Digest
         if: env.PUBLISH == 'true'
