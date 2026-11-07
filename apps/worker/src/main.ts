@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createTransport, defaultTransportSettings, endpointsFromEnv, evmChains } from '@invictus/chains';
 import { EnvError } from '@invictus/config';
-import type { DB } from '@invictus/db';
+import { type DB, readEnabledChains } from '@invictus/db';
 import { createLogger, systemClock } from '@invictus/observability';
 import { guardedFetch, SECURITY_PROVIDERS } from '@invictus/providers';
 import { Redis } from 'ioredis';
@@ -14,7 +14,9 @@ import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
 import { createFx } from './jobs/fx.ts';
 import { createIdempotencyPurge } from './jobs/idempotency-purge.ts';
+import { createSanctions } from './jobs/sanctions.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
+import { createAttentionTrim } from './loops/attention-trim/job.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
 import { createWarmUp } from './loops/warm-up/job.ts';
@@ -76,6 +78,18 @@ async function main(): Promise<void> {
     handlers.fx = fx.handler;
     scheduled.push(fx.schedule);
   }
+  if (env.WORKER_ROLES.includes('sanctions')) {
+    const sanctions = createSanctions({
+      db,
+      queues,
+      fetchDeps: { fetch: guardedFetch },
+      settings: () => settings.current()['worker.sanctions'],
+      now: systemClock.now,
+      onReport: (report) => log.info(report, 'sanctions list refreshed'),
+    });
+    handlers.sanctions = sanctions.handler;
+    scheduled.push(sanctions.schedule);
+  }
   if (env.WORKER_ROLES.includes('idempotency-purge')) {
     const purge = createIdempotencyPurge({
       db,
@@ -90,12 +104,12 @@ async function main(): Promise<void> {
     scheduled.push(purge.schedule);
   }
   let cache: Redis | undefined;
-  const needsCache = ['refresh', 'anti-entropy', 'provider-refresh', 'warm-up'] as const;
+  const needsCache = ['refresh', 'anti-entropy', 'provider-refresh', 'attention-trim', 'warm-up'] as const;
   if (needsCache.some((role) => env.WORKER_ROLES.includes(role))) {
     if (!env.CACHE_REDIS_URL)
       throw new EnvError(
         ['CACHE_REDIS_URL'],
-        'CACHE_REDIS_URL is required by the refresh, anti-entropy, provider-refresh and warm-up roles',
+        'CACHE_REDIS_URL is required by the refresh, anti-entropy, provider-refresh, attention-trim and warm-up roles',
       );
     const connection = new Redis(env.CACHE_REDIS_URL);
     cache = connection;
@@ -209,6 +223,20 @@ async function main(): Promise<void> {
     });
     if (env.WORKER_ROLES.includes('anti-entropy')) handlers['anti-entropy'] = antiEntropy.handler;
     if (env.WORKER_ROLES.includes('anti-entropy')) scheduled.push(antiEntropy.schedule);
+    const attentionTrim = createAttentionTrim({
+      db,
+      live,
+      env: env.INVICTUS_ENV,
+      queues,
+      chains: () => readEnabledChains(db),
+      settings: () => settings.current()['worker.attention_trim'],
+      now: systemClock.now,
+      onReport: (chain, report) => {
+        if (report.enqueued > 0) log.info({ chain, ...report }, 'pool history requested for attended pools');
+      },
+    });
+    if (env.WORKER_ROLES.includes('attention-trim')) handlers['attention-trim'] = attentionTrim.handler;
+    if (env.WORKER_ROLES.includes('attention-trim')) scheduled.push(attentionTrim.schedule);
   }
 
   const epoch = await ensureEpoch({ db, redis, prefix, rebuild: outbox.rebuild });

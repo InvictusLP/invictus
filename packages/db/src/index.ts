@@ -9,6 +9,7 @@ export { type ChainBatch, chainTx, type DepthBatch, type Folded } from './chain-
 export { type FiatRateRow, upsertFiatRates } from './queries/asset/fiat-rates.ts';
 export { upsertPrices } from './queries/asset/prices.ts';
 export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
+export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
 export { upsertCandles } from './queries/market/candles.ts';
 export { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts';
 export {
@@ -22,6 +23,7 @@ export {
   rewindPoolDepths,
   upsertPoolDepths,
 } from './queries/market/pool-depth.ts';
+export { readUncoveredPools, type UncoveredPool } from './queries/market/pool-history-targets.ts';
 export {
   type PoolRiskRow,
   type PoolRiskTarget,
@@ -44,6 +46,7 @@ export {
 } from './queries/market/rollback.ts';
 export { insertSwaps, type SwapRow } from './queries/market/swaps.ts';
 export { readWarmPools, type WarmPool } from './queries/market/warm-pools.ts';
+export { readEnabledChains } from './queries/network/chains.ts';
 export {
   CasError,
   type CheckpointKey,
