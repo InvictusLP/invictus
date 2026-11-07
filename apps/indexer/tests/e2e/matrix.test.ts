@@ -96,6 +96,7 @@ describe.each(['v3', 'v4'] as const)('Robinhood uniswap %s replay', (variant) =>
         return 1;
       },
       command: async () => 0,
+      pipeline: async (calls: readonly unknown[]) => calls.map(() => 0),
     };
     await publishWarm(port, 'local', directory, output.touched, 4);
     expect(sent.size).toBe(output.touched.size);

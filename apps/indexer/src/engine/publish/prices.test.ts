@@ -108,6 +108,7 @@ describe('publishPrices', () => {
         return keys[0]?.endsWith(':M:price') ? 1 : 0;
       },
       command: async () => 0,
+      pipeline: async (calls) => calls.map(() => 0),
     };
     const prices = repriceTokens(new Set(['X', 'M']), input([pool('xm', 'X', 'M', '2'), pool('ms', 'M', 'S', '3')]));
     expect(await publishPrices(port, 'local', prices, 123)).toEqual(['M']);

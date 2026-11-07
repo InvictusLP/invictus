@@ -8,6 +8,7 @@ import {
   multicall,
 } from '@invictus/chains';
 import { EnvError } from '@invictus/config';
+import { livePort } from '@invictus/data';
 import type { DB } from '@invictus/db';
 import type { createLogger } from '@invictus/observability';
 import { Redis } from 'ioredis';
@@ -78,11 +79,7 @@ export async function startIndexer(options: {
       onError: (error) => onError(error, 'settings'),
       refreshMs: SETTINGS_REFRESH_MS,
     });
-    const live = {
-      run: (script: string, keys: readonly string[], args: readonly string[]) =>
-        redis.eval(script, keys.length, ...keys, ...args),
-      command: (words: readonly string[]) => redis.call(words[0] as string, ...(words.slice(1) as string[])),
-    };
+    const live = livePort(redis);
     const urls = Object.fromEntries(
       Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
     );
