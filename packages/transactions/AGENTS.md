@@ -28,7 +28,9 @@ pnpm --filter @invictus/transactions test
 
 - A position manager pays only the wallet: a `mint` or `collect` to any other address, the zero address included, is
   refused, as is native value on a call that has no use for it. An approval is accepted only as the exact amount a
-  `create` or `add` right after it asks for, to that manager; one left over or looser is refused.
+  `create` or `add` right after it asks for, of a token of the position's pool, to that manager; one left over, looser
+  or for another token is refused. A call is read only by the role of the contract it is at: a token approves, a
+  manager makes position calls.
 - Every transaction is decoded in full (chain, assets, amounts, recipients, allowances), simulated from its exact
   bytes, and its balance changes checked; a payload that cannot be decoded is refused.
 - Amounts, minimums and slippage bounds come from a fresh simulation at the latest block right before sending, never

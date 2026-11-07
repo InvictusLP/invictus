@@ -22,6 +22,12 @@ export type PositionCall =
       amount0Min: bigint;
       amount1Min: bigint;
       recipient: Address;
+      deadline: bigint;
+      /** The pool's fee level: the fee in parts per million (Uniswap, Pancake) or the tick spacing (Ramses, Slipstream). */
+      fee: number | null;
+      tickSpacing: number | null;
+      /** The pool's starting price, Slipstream only. */
+      sqrtPriceX96: bigint | null;
     }>
   | Readonly<{
       name: 'increaseLiquidity';
@@ -30,8 +36,16 @@ export type PositionCall =
       amount1Desired: bigint;
       amount0Min: bigint;
       amount1Min: bigint;
+      deadline: bigint;
     }>
-  | Readonly<{ name: 'decreaseLiquidity'; tokenId: bigint; liquidity: bigint; amount0Min: bigint; amount1Min: bigint }>
+  | Readonly<{
+      name: 'decreaseLiquidity';
+      tokenId: bigint;
+      liquidity: bigint;
+      amount0Min: bigint;
+      amount1Min: bigint;
+      deadline: bigint;
+    }>
   | Readonly<{ name: 'collect'; tokenId: bigint; recipient: Address; amount0Max: bigint; amount1Max: bigint }>
   | Readonly<{ name: 'burn'; tokenId: bigint }>;
 
@@ -98,21 +112,33 @@ export function positionManager(chain: string, address: Hex, name: string, mint:
           amount0Min: call.amount0Min,
           amount1Min: call.amount1Min,
           recipient: call.recipient,
+          deadline: call.deadline,
+          fee: 'fee' in call ? call.fee : null,
+          tickSpacing: 'tickSpacing' in call ? call.tickSpacing : null,
+          sqrtPriceX96: 'sqrtPriceX96' in call ? call.sqrtPriceX96 : null,
         };
       }),
       [select('increaseLiquidity((uint256,uint256,uint256,uint256,uint256,uint256))')]: entry(
         'increaseLiquidity',
         (data) => {
-          const [{ tokenId, amount0Desired, amount1Desired, amount0Min, amount1Min }] = decodeAbiParameters(
+          const [{ tokenId, amount0Desired, amount1Desired, amount0Min, amount1Min, deadline }] = decodeAbiParameters(
             INCREASE,
             body(data),
           );
-          return { name: 'increaseLiquidity', tokenId, amount0Desired, amount1Desired, amount0Min, amount1Min };
+          return {
+            name: 'increaseLiquidity',
+            tokenId,
+            amount0Desired,
+            amount1Desired,
+            amount0Min,
+            amount1Min,
+            deadline,
+          };
         },
       ),
       [select('decreaseLiquidity((uint256,uint128,uint256,uint256,uint256))')]: entry('decreaseLiquidity', (data) => {
-        const [{ tokenId, liquidity, amount0Min, amount1Min }] = decodeAbiParameters(DECREASE, body(data));
-        return { name: 'decreaseLiquidity', tokenId, liquidity, amount0Min, amount1Min };
+        const [{ tokenId, liquidity, amount0Min, amount1Min, deadline }] = decodeAbiParameters(DECREASE, body(data));
+        return { name: 'decreaseLiquidity', tokenId, liquidity, amount0Min, amount1Min, deadline };
       }),
       [select('collect((uint256,address,uint128,uint128))')]: entry('collect', (data) => {
         const [{ tokenId, recipient, amount0Max, amount1Max }] = decodeAbiParameters(COLLECT, body(data));

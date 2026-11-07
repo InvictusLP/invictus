@@ -16,6 +16,12 @@ export type PositionStep = Readonly<{ manager: Hex }> &
         amount1Desired: bigint;
         amount0Min: bigint;
         amount1Min: bigint;
+        deadline: bigint;
+        /** The pool's fee level: the fee in parts per million, or the tick spacing, by the manager's family. */
+        fee: number | null;
+        tickSpacing: number | null;
+        /** The pool's starting price, Slipstream only. */
+        sqrtPriceX96: bigint | null;
       }>
     | Readonly<{
         kind: 'add';
@@ -24,15 +30,19 @@ export type PositionStep = Readonly<{ manager: Hex }> &
         amount1Desired: bigint;
         amount0Min: bigint;
         amount1Min: bigint;
+        deadline: bigint;
       }>
-    | Readonly<{ kind: 'collect'; tokenId: bigint }>
-    /** Takes liquidity out and collects everything owed to the position. */
+    | Readonly<{ kind: 'collect'; tokenId: bigint; amount0Max: bigint; amount1Max: bigint }>
+    /** Takes liquidity out and collects what is owed to the position, up to the bounds. */
     | Readonly<{
         kind: 'decrease' | 'close';
         tokenId: bigint;
         liquidity: bigint;
         amount0Min: bigint;
         amount1Min: bigint;
+        deadline: bigint;
+        amount0Max: bigint;
+        amount1Max: bigint;
       }>
   );
 
@@ -60,14 +70,16 @@ export type ContractRole = 'manager' | 'token';
  * `increaseLiquidity` adds, a lone `collect` collects, `decreaseLiquidity` then `collect` decreases, and those two then
  * `burn` close, each act on one position. Every payee must be the wallet (a `collect` to the zero address would leave
  * the fees in the manager). A `create` or `add` is preceded by exact approvals to its manager, one for each amount it
- * asks for (a `create` names the token of each; an `add` does not, so the amounts must match as a set), and no approval
+ * asks for (a `create` names the token of each; an `add` is in a position whose pool tokens the caller gives), and no approval
  * is left over. Anything else, a leaf of another contract included, refuses the whole transaction. `roleOf` says which
- * contracts produced which calls, so a leaf's arguments are read only when they are what the contract makes. O(n).
+ * contracts produced which calls, so a leaf's arguments are read only when they are what the contract makes. The steps keep every bound, level and deadline the calls carry. O(n).
  */
 export function positionIntent(
   leaves: readonly Leaf[],
   wallet: Address,
   roleOf: (chain: string, address: Hex) => ContractRole | undefined,
+  /** The two tokens of the pool a position is in, token0 first; undefined when they are not known. */
+  poolTokens: (chain: string, manager: Hex, tokenId: bigint) => readonly [Address, Address] | undefined,
 ): Intent {
   const refuse = (reason: IntentRefusalReason, leaf: Leaf | undefined): Intent => ({
     ok: false,
@@ -78,7 +90,10 @@ export function positionIntent(
     const role = roleOf(leaf.chain, leaf.to);
     if (!role) return refuse('unrecognised', leaf);
     if (leaf.value !== 0n) return refuse('native-value', leaf);
-    calls.push({ leaf, call: leaf.args as PositionCall | ApproveCall });
+    const call = leaf.args as PositionCall | ApproveCall;
+    // A token may only approve and a manager may only make position calls, whatever the registry decoded there.
+    if ((role === 'token') !== (call.name === 'approve')) return refuse('unrecognised', leaf);
+    calls.push({ leaf, call });
   }
 
   const steps: PositionStep[] = [];
@@ -137,14 +152,29 @@ export function positionIntent(
       steps.push({ manager, kind: 'create', ...rest });
       i += 1;
     } else if (call.name === 'increaseLiquidity') {
-      const unapproved = settle(manager, [{ amount: call.amount0Desired }, { amount: call.amount1Desired }], leaf);
+      const tokens = poolTokens(leaf.chain, manager, call.tokenId);
+      if (!tokens) return refuse('unrecognised', leaf);
+      const unapproved = settle(
+        manager,
+        [
+          { token: tokens[0], amount: call.amount0Desired },
+          { token: tokens[1], amount: call.amount1Desired },
+        ],
+        leaf,
+      );
       if (unapproved) return unapproved;
       const { name: _, ...rest } = call;
       steps.push({ manager, kind: 'add', ...rest });
       i += 1;
     } else if (call.name === 'collect') {
       if (!same(call.recipient, wallet)) return refuse('payee', leaf);
-      steps.push({ manager, kind: 'collect', tokenId: call.tokenId });
+      steps.push({
+        manager,
+        kind: 'collect',
+        tokenId: call.tokenId,
+        amount0Max: call.amount0Max,
+        amount1Max: call.amount1Max,
+      });
       i += 1;
     } else if (call.name === 'decreaseLiquidity') {
       const collect = next(1);
@@ -152,8 +182,19 @@ export function positionIntent(
       if (!same(collect.recipient, wallet)) return refuse('payee', calls[i + 1]?.leaf);
       const burn = next(2);
       const closes = burn?.name === 'burn' && burn.tokenId === call.tokenId;
-      const { liquidity, amount0Min, amount1Min, tokenId } = call;
-      steps.push({ manager, kind: closes ? 'close' : 'decrease', tokenId, liquidity, amount0Min, amount1Min });
+      const { liquidity, amount0Min, amount1Min, tokenId, deadline } = call;
+      const { amount0Max, amount1Max } = collect;
+      steps.push({
+        manager,
+        kind: closes ? 'close' : 'decrease',
+        tokenId,
+        liquidity,
+        amount0Min,
+        amount1Min,
+        deadline,
+        amount0Max,
+        amount1Max,
+      });
       i += closes ? 3 : 2;
     } else {
       return refuse('unrecognised', leaf);

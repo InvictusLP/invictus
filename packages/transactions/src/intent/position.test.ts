@@ -16,6 +16,7 @@ const OTHER = '0x00000000000000000000000000000000000000b2' as Hex;
 const ZERO = '0x0000000000000000000000000000000000000000' as Hex;
 const T0 = '0x00000000000000000000000000000000000000c0' as Hex;
 const T1 = '0x00000000000000000000000000000000000000c1' as Hex;
+const T2 = '0x00000000000000000000000000000000000000c2' as Hex;
 
 const abi = parseAbi([
   'struct Mint { address token0; address token1; uint24 fee; int24 tickLower; int24 tickUpper; uint256 amount0Desired; uint256 amount1Desired; uint256 amount0Min; uint256 amount1Min; address recipient; uint256 deadline; }',
@@ -93,28 +94,55 @@ const registry = createRegistry([
   positionManager(CHAIN, MANAGER, 'npm', 'fee'),
   erc20(CHAIN, T0, 'token0'),
   erc20(CHAIN, T1, 'token1'),
+  erc20(CHAIN, T2, 'token2'),
 ]);
 const roleOf = (chain: string, address: Hex) => {
   if (chain !== CHAIN) return undefined;
   if (address.toLowerCase() === MANAGER.toLowerCase()) return 'manager';
-  return [T0, T1].includes(address.toLowerCase() as Hex) ? 'token' : undefined;
+  return [T0, T1, T2].includes(address.toLowerCase() as Hex) ? 'token' : undefined;
 };
-const intent = (calls: readonly Call[]) => {
+// Every position of these tests is in the pool of T0 and T1.
+const poolTokens = (chain: string, manager: Hex): readonly [Hex, Hex] | undefined =>
+  chain === CHAIN && manager === MANAGER.toLowerCase() ? [T0, T1] : undefined;
+const intent = (calls: readonly Call[], roles = roleOf, tokens = poolTokens) => {
   const decoded = decodeCalls(registry, CHAIN, calls);
   if (!decoded.ok) throw new Error(`not decoded: ${decoded.refusal.reason}`);
-  return positionIntent(decoded.leaves, WALLET, roleOf);
+  return positionIntent(decoded.leaves, WALLET, roles, tokens);
 };
+const MAXED = { amount0Max: MAX, amount1Max: MAX } as const;
 const manager = MANAGER.toLowerCase() as Hex;
 
 describe('positionIntent', () => {
   it('reads a close from the multicall that makes it, and a decrease without the burn', () => {
     expect(intent([multicall([decrease(7n), collect(7n), burn(7n)])])).toEqual({
       ok: true,
-      steps: [{ manager, kind: 'close', tokenId: 7n, liquidity: 100n, amount0Min: 1n, amount1Min: 2n }],
+      steps: [
+        {
+          manager,
+          kind: 'close',
+          tokenId: 7n,
+          liquidity: 100n,
+          amount0Min: 1n,
+          amount1Min: 2n,
+          deadline: 1n,
+          ...MAXED,
+        },
+      ],
     });
     expect(intent([multicall([decrease(7n), collect(7n)])])).toEqual({
       ok: true,
-      steps: [{ manager, kind: 'decrease', tokenId: 7n, liquidity: 100n, amount0Min: 1n, amount1Min: 2n }],
+      steps: [
+        {
+          manager,
+          kind: 'decrease',
+          tokenId: 7n,
+          liquidity: 100n,
+          amount0Min: 1n,
+          amount1Min: 2n,
+          deadline: 1n,
+          ...MAXED,
+        },
+      ],
     });
   });
 
@@ -124,8 +152,8 @@ describe('positionIntent', () => {
         approve(T0, 5n),
         approve(T1, 6n),
         mint(WALLET),
-        approve(T1, 5n),
-        approve(T0, 6n),
+        approve(T0, 5n),
+        approve(T1, 6n),
         increase(3n),
         collect(3n),
       ]),
@@ -143,9 +171,22 @@ describe('positionIntent', () => {
           amount1Desired: 6n,
           amount0Min: 4n,
           amount1Min: 3n,
+          deadline: 1n,
+          fee: 500,
+          tickSpacing: null,
+          sqrtPriceX96: null,
         },
-        { manager, kind: 'add', tokenId: 3n, amount0Desired: 5n, amount1Desired: 6n, amount0Min: 4n, amount1Min: 3n },
-        { manager, kind: 'collect', tokenId: 3n },
+        {
+          manager,
+          kind: 'add',
+          tokenId: 3n,
+          amount0Desired: 5n,
+          amount1Desired: 6n,
+          amount0Min: 4n,
+          amount1Min: 3n,
+          deadline: 1n,
+        },
+        { manager, kind: 'collect', tokenId: 3n, ...MAXED },
       ],
     });
   });
@@ -185,6 +226,48 @@ describe('positionIntent', () => {
     refused([approve(T0, 5n), increase(1n)], [0]); // an add needs both amounts
   });
 
+  it("wants an add's approvals for the tokens of the position's pool, and refuses a position it cannot place", () => {
+    // The amounts are the add's, the token is not the pool's: the approval cannot be used by the add.
+    expect(intent([approve(T2, 5n), approve(T1, 6n), increase(1n)]).ok).toBe(false);
+    expect(intent([approve(T1, 5n), approve(T0, 6n), increase(1n)])).toMatchObject({
+      ok: false,
+      refusal: { reason: 'approval' },
+    });
+    expect(intent([approve(T0, 5n), approve(T1, 6n), increase(1n)], roleOf, () => undefined)).toEqual({
+      ok: false,
+      refusal: { reason: 'unrecognised', path: [2] },
+    });
+  });
+
+  it("refuses a call whose kind does not match its contract's role", () => {
+    // The registry decodes a collect at the manager; the caller says that address is a token.
+    expect(
+      intent([collect(1n)], (chain, address) => (address === MANAGER.toLowerCase() ? 'token' : roleOf(chain, address))),
+    ).toEqual({
+      ok: false,
+      refusal: { reason: 'unrecognised', path: [0] },
+    });
+    // An approve at a token the caller says is a manager.
+    expect(
+      intent([approve(T0, 5n)], (chain, address) => (address === T0 ? 'manager' : roleOf(chain, address))),
+    ).toEqual({
+      ok: false,
+      refusal: { reason: 'unrecognised', path: [0] },
+    });
+  });
+
+  it('keeps the collect bounds, so a bound below what is owed shows in the step', () => {
+    const small = encodeFunctionData({
+      abi,
+      functionName: 'collect',
+      args: [{ tokenId: 9n, recipient: WALLET, amount0Max: 1n, amount1Max: 2n }],
+    });
+    expect(intent([{ to: MANAGER, data: small, value: 0n }])).toEqual({
+      ok: true,
+      steps: [{ manager, kind: 'collect', tokenId: 9n, amount0Max: 1n, amount1Max: 2n }],
+    });
+  });
+
   it('needs no approval for a side that adds nothing', () => {
     const one = encodeFunctionData({
       abi,
@@ -201,7 +284,7 @@ describe('positionIntent', () => {
     });
     const decoded = decodeCalls(registry, CHAIN, [collect(1n)]);
     if (!decoded.ok) throw new Error('not decoded');
-    expect(positionIntent(decoded.leaves, WALLET, () => undefined)).toEqual({
+    expect(positionIntent(decoded.leaves, WALLET, () => undefined, poolTokens)).toEqual({
       ok: false,
       refusal: { reason: 'unrecognised', path: [0] },
     });
@@ -239,9 +322,19 @@ describe('positionIntent', () => {
               amount1Desired: 6n,
               amount0Min: 4n,
               amount1Min: 3n,
+              deadline: 1n,
             };
-          if (kind === 'collect') return { manager, kind, tokenId: id };
-          return { manager, kind, tokenId: id, liquidity: 100n, amount0Min: 1n, amount1Min: 2n };
+          if (kind === 'collect') return { manager, kind, tokenId: id, ...MAXED };
+          return {
+            manager,
+            kind,
+            tokenId: id,
+            liquidity: 100n,
+            amount0Min: 1n,
+            amount1Min: 2n,
+            deadline: 1n,
+            ...MAXED,
+          };
         });
         expect(intent(calls)).toEqual({ ok: true, steps: expected });
       }),
