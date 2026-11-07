@@ -20,6 +20,7 @@
     "@invictus/data": "workspace:*",
     "@invictus/observability": "workspace:*",
     "@invictus/protocols": "workspace:*",
+    "@invictus/providers": "workspace:*",
     "@opentelemetry/api": "1.10.0",
     "fastify": "5.12.7",
     "ioredis": "6.0.0",

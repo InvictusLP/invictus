@@ -1,4 +1,4 @@
-import { tokenListSchema } from '@invictus/contracts';
+import { tokenListSchema, tokenPageSchema } from '@invictus/contracts';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import { base58 } from '@invictus/protocols';
 import type { FastifyInstance } from 'fastify';
@@ -48,6 +48,13 @@ beforeAll(async () => {
       (3, 'svm', 'spl', decode(repeat('ab', 32), 'hex'), 6, 'SOLTOK', 'Sol token', 'trusted', NULL);
     INSERT INTO asset.prices (token_id, price_usd, state, observed_at) VALUES
       (1, 3500.5, 'exact', now()), (2, 1, 'exact', now());
+    INSERT INTO asset.risks (token_id, source, verdict, buy_tax_bps, sell_tax_bps, findings, checked_at) VALUES
+      (3, 'goplus', 'warn', 150, NULL,
+        '{"checks":[{"check":"honeypot","risk":"none"},{"check":"mintable","risk":"caution"}],"holders":120,"topHoldersPercent":"45.5"}',
+        now()),
+      (3, 'honeypot', 'blocked', NULL, NULL, '{"checks":[{"check":"mintable","risk":"danger"}]}', now() - interval '30 days'),
+      (4, 'goplus', 'unknown', NULL, NULL, '{"checks":[],"unavailable":"no answer"}', now()),
+      (4, 'mystery', 'ok', NULL, NULL, '{"checks":[{"check":"honeypot","risk":"none"}]}', now());
   `);
 });
 
@@ -100,5 +107,67 @@ describe('listTokens', () => {
     const body = (await app.inject(`/v1/tokens?chain=solana&q=${account}`)).json();
     expect(symbols(body)).toEqual(['SOLTOK']);
     expect(body.tokens[0].address).toBe(account);
+  });
+});
+
+const token = async (address: string, chain = 'base') => app.inject(`/v1/tokens/${chain}/${address}`);
+
+describe('getToken', () => {
+  it('answers a registry token with its price and what its checkers said, each check with its source', async () => {
+    const res = await token(`0x${'bb'.repeat(20)}`);
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(tokenPageSchema.safeParse(body).success).toBe(true);
+    expect(body).toMatchObject({
+      token: { chain: 'base', address: `0x${'bb'.repeat(20)}`, symbol: 'ZED', decimals: 18 },
+      tier: 'trusted',
+      priceUsd: { status: 'unavailable', reason: 'no price yet' },
+      description: null,
+      links: null,
+      launchpad: null,
+    });
+    expect(body.security.status).toBe('exact');
+    expect(body.security.value.checks).toEqual([
+      { check: 'honeypot', risk: 'none', source: 'goplus' },
+      // Two checkers answered `mintable`: the worse risk stands, with the source that gave it.
+      { check: 'mintable', risk: 'danger', source: 'honeypot' },
+    ]);
+    expect(body.security.value).toMatchObject({
+      buyTaxPercent: { source: 'goplus', value: { status: 'exact', value: '1.50' } },
+      sellTaxPercent: { source: null, value: { status: 'unavailable', reason: 'unread' } },
+      holders: { source: 'goplus', value: 120 },
+      topHoldersPercent: { source: 'goplus', value: '45.5' },
+      lockedLiquidityPercent: null,
+    });
+  });
+
+  it('says tier null off the registry, and security unavailable with a reason where nothing was read', async () => {
+    const scam = (await token(`0x${'cc'.repeat(20)}`)).json();
+    expect(scam.tier).toBeNull();
+    // A checker that has no answer, or whose source is not known, is not an answer: its reason is given.
+    expect(scam.security).toEqual({ status: 'unavailable', reason: 'no answer' });
+    const usdc = (await token(`0x${'aa'.repeat(20)}`)).json();
+    expect(usdc).toMatchObject({
+      tier: 'stable',
+      priceUsd: { status: 'exact', value: '1' },
+      security: { status: 'unavailable', reason: 'no security checker has answered yet' },
+    });
+  });
+
+  it('finds a Solana token by its account', async () => {
+    const account = base58(Buffer.from('ab'.repeat(32), 'hex'));
+    const res = await token(account, 'solana');
+    expect(tokenPageSchema.safeParse(res.json()).success).toBe(true);
+    expect(res.json().token.symbol).toBe('SOLTOK');
+  });
+
+  it.each([
+    ['an address no table holds', `0x${'99'.repeat(20)}`, 'base'],
+    ["the other chain's token", `0x${'dd'.repeat(20)}`, 'base'],
+    ['a token without decimals', `0x${'ee'.repeat(20)}`, 'base'],
+    ['text that is no address', 'not-an-address', 'base'],
+    ['an EVM address on Solana', `0x${'bb'.repeat(20)}`, 'solana'],
+  ])('is a 404 for %s', async (_, address, chain) => {
+    expect((await token(address, chain)).statusCode).toBe(404);
   });
 });

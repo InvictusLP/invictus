@@ -254,6 +254,9 @@ importers:
       '@invictus/protocols':
         specifier: workspace:*
         version: link:../../packages/protocols
+      '@invictus/providers':
+        specifier: workspace:*
+        version: link:../../packages/providers
       '@opentelemetry/api':
         specifier: 1.10.0
         version: 1.10.0
