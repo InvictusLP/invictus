@@ -7,6 +7,16 @@ import { toRecords } from '../records.ts';
 // merges with what is stored, so the result does not depend on the order the batches arrived in. The caller sends one
 // row per key (a statement cannot update one row twice), and a pool's candles have one writer at a time: the chain's
 // lease holder, in one transaction.
+
+/**
+ * Holds, to the end of the transaction, the right to remove and rewrite a pool's candles outside the indexer's: the
+ * worker's history fill and its repair take it before they look at coverage, so one cannot commit between the other's
+ * check and its delete. The key is derived from the pool id, in a namespace of its own.
+ */
+export const lockPoolCandles = async (trx: Kysely<DB>, poolId: string): Promise<void> => {
+  await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`market.candles:${poolId}`}, 0))`.execute(trx);
+};
+
 const LTF = new Set(['1m', '5m', '15m', '30m']);
 
 const replace = async (
