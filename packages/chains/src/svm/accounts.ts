@@ -1,3 +1,4 @@
+import { base58 } from '@scure/base';
 import { z } from 'zod';
 import { ChainError } from '../errors.ts';
 import type { CallRequest, Transport } from '../transport/index.ts';
@@ -21,7 +22,19 @@ const answerSchema = z.object({
   value: z.array(
     z
       .object({
-        owner: z.string().regex(BASE58_KEY),
+        owner: z
+          .string()
+          .min(32)
+          .max(44)
+          .pipe(
+            z.string().refine((owner) => {
+              try {
+                return base58.decode(owner).length === 32;
+              } catch {
+                return false;
+              }
+            }),
+          ),
         // A balance past 2^53 would already be rounded by JSON: it is refused, not stored inexact.
         lamports: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
         data: z.tuple([base64Bytes, z.literal('base64')]),
