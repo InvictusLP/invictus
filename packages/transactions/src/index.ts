@@ -1,0 +1,23 @@
+// The public API of the package and nothing more.
+
+export type { Call, Decoded, Hex, Leaf, Refusal, RefusalReason } from './decode/call.ts';
+export { MULTICALL_SELECTOR, selfMulticall } from './decode/multicall.ts';
+export {
+  type ContractEntry,
+  createRegistry,
+  type LeafEntry,
+  type Registry,
+  type SelectorEntry,
+  type WrapperEntry,
+} from './decode/registry.ts';
+export { type DecodeLimits, decodeCalls, defaultLimits } from './decode/tree.ts';
+export {
+  type Asset,
+  type AssetBound,
+  type BalanceChange,
+  type Bounds,
+  type BoundsRefusal,
+  boundsFrom,
+  checkBounds,
+} from './simulate/bounds.ts';
+export { type SimulationPort, type SimulationResult, type Verified, verifySimulation } from './simulate/verify.ts';
