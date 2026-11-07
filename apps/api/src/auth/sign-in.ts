@@ -14,7 +14,7 @@ export type SignInChecks = {
 /** The checks and the one transaction that opens a session. */
 export type SignIn = {
   readonly checks: SignInChecks;
-  readonly open: (request: OpenRequest) => Promise<OpenedSession>;
+  readonly open: (request: OpenRequest, beforeRevoke?: () => Promise<void>) => Promise<OpenedSession>;
 };
 
 /** The checks the environment configures, or none: without every key, sign-in is refused (fail closed). */
