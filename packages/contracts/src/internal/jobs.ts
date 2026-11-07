@@ -125,6 +125,16 @@ export const attentionTrim = /* @__PURE__ */ defineJob({
   timeoutMs: 30_000,
   deadLetter: dead('attention-trim'),
 });
+export const discover = /* @__PURE__ */ defineJob({
+  queue: 'discover',
+  payload: z.strictObject({ chain: caip2, tick }),
+  jobId: ({ chain, tick }) => `${chain}:${tick}`,
+  attempts: 1,
+  backoff: noBackoff,
+  concurrency: 1,
+  timeoutMs: 30_000,
+  deadLetter: dead('discover'),
+});
 export const idempotencyPurge = /* @__PURE__ */ defineJob({
   queue: 'idempotency-purge',
   payload: z.strictObject({ day: count }),
@@ -166,6 +176,7 @@ export const JOBS = {
   'operation-status': operationStatus,
   'anti-entropy': antiEntropy,
   'attention-trim': attentionTrim,
+  discover,
   'warm-up': warmUp,
   fx,
   sanctions,

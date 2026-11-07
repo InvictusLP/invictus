@@ -2,6 +2,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    // Each concurrent worker owns a Redis database (tests/fakes/stack.ts), so there are at most as many as it has.
+    maxWorkers: 8,
     projects: [
       { test: { name: 'unit', include: ['src/**/*.test.ts'] } },
       {
