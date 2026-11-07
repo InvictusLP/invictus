@@ -28,9 +28,32 @@ describe('SENTRY_DSN', () => {
     expect(loadEnv({ ...required, SENTRY_DSN: '' }).SENTRY_DSN).toBeUndefined();
   });
 
-  it('keeps an https DSN and rejects other schemes', () => {
-    const dsn = 'https://public@o1.ingest.example.invalid/1';
-    expect(loadEnv({ ...required, SENTRY_DSN: dsn }).SENTRY_DSN).toBe(dsn);
-    expect(() => loadEnv({ ...required, SENTRY_DSN: 'http://public@example.invalid/1' })).toThrow();
+  it.each([
+    'https://public@example.invalid',
+    'https://public@example.invalid/',
+    'https://public@example.invalid/project',
+    'https://public@example.invalid/123abc',
+    'https://public@example.invalid/123/',
+    'https://public@example.invalid/?projectId=123',
+    'https://example.invalid/123',
+    'http://public@example.invalid/123',
+    'invalid-secret-dsn',
+  ])('rejects malformed DSNs without exposing their value (%#)', (dsn) => {
+    try {
+      loadEnv({ ...required, SENTRY_DSN: dsn });
+      expect.fail('Expected invalid DSN to throw');
+    } catch (error) {
+      expect(error).toBeInstanceOf(Error);
+      expect(String(error)).toBe('EnvError: Environment missing or invalid: SENTRY_DSN');
+      expect(JSON.stringify(error)).not.toContain(dsn);
+    }
   });
+
+  it.each(['https://public@o1.ingest.example.invalid/1', 'https://public@example.invalid/sentry/12345678901234567890'])(
+    'keeps an https DSN with a project ID (%#)',
+    (dsn) => {
+      expect(loadEnv({ ...required, SENTRY_DSN: dsn }).SENTRY_DSN).toBe(dsn);
+      expect(() => loadEnv({ ...required, SENTRY_DSN: 'http://public@example.invalid/1' })).toThrow();
+    },
+  );
 });
