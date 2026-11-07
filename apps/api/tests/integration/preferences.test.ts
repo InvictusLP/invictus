@@ -92,7 +92,8 @@ describe('updateSettings', () => {
       data: { slippagePercent: '1', alerts, explorers: { base: 'basescan' } },
       revision: 1,
     });
-    expect(settingsDocumentSchema.parse((await get(a)).json())).toEqual(document);
+    // `asOf` is the clock's second at each read, so the two answers may straddle a second.
+    expect(settingsDocumentSchema.parse((await get(a)).json())).toEqual({ ...document, asOf: expect.any(Number) });
   });
 
   it('resets a field to its default with null, and the row forgets it', async () => {
