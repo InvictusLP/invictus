@@ -25,5 +25,14 @@
     "match": "match",
     "verifiedAt": "2026-05-20T16:23:11Z",
     "fetchedOn": "2026-11-07"
+  },
+  "infinity-bin-pool-manager.json": {
+    "source": "Sourcify",
+    "url": "https://sourcify.dev/server/v2/contract/56/0xC697d2898e0D09264376196696c51D7aBbbAA4a9",
+    "chain": "eip155:56",
+    "address": "0xC697d2898e0D09264376196696c51D7aBbbAA4a9",
+    "match": "match",
+    "verifiedAt": "2025-11-05T18:10:01Z",
+    "fetchedOn": "2026-11-07"
   }
 }
