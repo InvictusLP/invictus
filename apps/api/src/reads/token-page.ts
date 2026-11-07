@@ -79,7 +79,7 @@ function security(
     if (sources.includes(row.source) && parsed.success && parsed.data.unavailable === undefined)
       answered.push({ source: row.source as Source, row, findings: parsed.data });
   }
-  if (answered.length === 0) return null;
+  if (answered.length === 0 && locked === null) return null;
   const worst = new Map<string, { risk: keyof typeof SEVERITY; source: Source }>();
   for (const { source, findings } of answered)
     for (const { check, risk } of findings.checks) {

@@ -11,6 +11,27 @@ const row = (source: string, findings: unknown, buy = 100, sell: number | null =
 });
 
 describe('securityFigure', () => {
+  it.each([{ rows: [] }, { rows: [row('goplus', { checks: [], unavailable: 'not checked' })] }])(
+    'retains a pool’s locked liquidity when no token risk row answered ($rows)',
+    ({ rows }) => {
+      const locked = { source: 'goplus' as const, percent: '75', at: 990 };
+      const value = {
+        checks: [],
+        buyTaxPercent: { source: null, value: { status: 'unavailable', reason: 'unread' } },
+        sellTaxPercent: { source: null, value: { status: 'unavailable', reason: 'unread' } },
+        holders: null,
+        topHoldersPercent: null,
+        lockedLiquidityPercent: { source: 'goplus', value: '75' },
+      };
+      expect(securityFigure(rows, locked, fresh)).toEqual({ status: 'exact', value, observedAt: 990 });
+      expect(securityFigure(rows, { ...locked, at: 800 }, fresh)).toEqual({
+        status: 'stale',
+        value,
+        observedAt: 800,
+      });
+    },
+  );
+
   it('sorts checks by name while retaining the worse result and first tax and holder answers', () => {
     const rows = [
       row('goplus', {
