@@ -3,7 +3,7 @@ import type { Address } from 'viem';
 
 export type Deployment = Readonly<{
   chain: EvmChainId;
-  variant: 'v3' | 'v4';
+  variant: 'v2' | 'v3' | 'v4';
   role: 'factory' | 'poolManager';
   address: Address;
   /** Where the address was read; every address here also has verified source on Sourcify. */
@@ -12,6 +12,13 @@ export type Deployment = Readonly<{
 
 // A deployment changes only through review.
 export const deployments: readonly Deployment[] = [
+  {
+    chain: createChainId('eip155:1'),
+    variant: 'v2',
+    role: 'factory',
+    address: '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f',
+    source: 'Uniswap docs, Ethereum v2 factory',
+  },
   {
     chain: createChainId('eip155:4663'),
     variant: 'v3',

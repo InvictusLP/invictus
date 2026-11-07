@@ -17,6 +17,7 @@
   "dependencies": {
     "@invictus/core": "workspace:*",
     "@invictus/observability": "workspace:*",
+    "cockatiel": "4.0.0",
     "viem": "2.57.13",
     "zod": "4.6.7"
   },
