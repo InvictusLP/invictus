@@ -1,6 +1,6 @@
 'use client';
 
-import { HoverCard as Primitive } from 'radix-ui';
+import * as Primitive from '@radix-ui/react-hover-card';
 import { type ComponentProps, type ReactNode, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { FLOATING } from './panel';

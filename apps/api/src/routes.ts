@@ -1,6 +1,8 @@
 import { type ContractOperation, type OperationId, operations } from '@invictus/contracts';
 import type { Bound, Erased } from './http/bind.ts';
+import { acceptConsent } from './procedures/account/consents.ts';
 import { getMe } from './procedures/account/me.ts';
+import { checkHandle, claimUsername, getProfile } from './procedures/account/profile.ts';
 import { deleteSession, endOtherSessions, listSessions, revokeSession } from './procedures/account/sessions.ts';
 import { getSettings, updateSettings } from './procedures/account/settings.ts';
 import { createSession } from './procedures/account/sign-in.ts';
@@ -41,6 +43,10 @@ export const built = {
   revokeSession,
   getMe,
   createSession,
+  acceptConsent,
+  getProfile,
+  checkHandle,
+  claimUsername,
   getSettings,
   updateSettings,
   renameWallet,
@@ -57,12 +63,8 @@ export const NOT_IMPLEMENTED = [
   'quoteZap',
   'quoteSwap',
   'syncIdentities',
-  'acceptConsent',
   'startStepUp',
   'finishStepUp',
-  'getProfile',
-  'checkHandle',
-  'claimUsername',
   'createWallet',
   'listPositions',
   'getPositionReplay',
