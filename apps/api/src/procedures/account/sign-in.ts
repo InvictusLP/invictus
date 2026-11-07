@@ -38,6 +38,9 @@ export const createSession = handler('createSession', async (ctx, { body }, call
   const cookie = randomBytes(32).toString('base64url');
   const hash = createHash('sha256').update(cookie).digest();
   const { sessionAbsoluteMs } = settings()['api.gate'];
+  // The carried session is tombstoned before the database ends it, as `end` does: if the tombstone fails nothing is
+  // revoked and the request fails; if the commit fails after it, the session is refused while its row is live.
+  if (call.session) await revokeCached(ctx.services.redis, ctx.env, [call.session], sessionAbsoluteMs);
   const { principal } = await signIn.open({
     privyUserId: claims.userId,
     tokenHash: hash,
@@ -46,7 +49,6 @@ export const createSession = handler('createSession', async (ctx, { body }, call
     inviteCode: body.inviteCode,
     open: settings()['api.account'].open,
   });
-  if (call.session) await revokeCached(ctx.services.redis, ctx.env, [call.session], sessionAbsoluteMs);
   await cacheSession(ctx.services.redis, ctx.env, {
     hash: hash.toString('hex'),
     principal,

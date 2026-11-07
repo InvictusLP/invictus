@@ -143,6 +143,29 @@ describe('createSession', () => {
     ).toBe(1);
   });
 
+  it('tombstones the carried session first: a Redis failure revokes nothing and opens no session', async () => {
+    const first = cookieOf(await signIn({}));
+    const sessions = () => count('SELECT count(*) AS n FROM users.sessions WHERE revoked_at IS NULL');
+    const before = await sessions();
+    const multi = redis.multi.bind(redis);
+    redis.multi = (() => {
+      throw new Error('redis down');
+    }) as never;
+    try {
+      expect((await signIn({}, { cookie: `${COOKIE}=${first}` })).statusCode).toBe(500);
+    } finally {
+      redis.multi = multi;
+    }
+    expect(await sessions()).toBe(before);
+    expect(
+      await count(
+        'SELECT count(*) AS n FROM users.sessions WHERE token_hash = $1 AND revoked_at IS NULL',
+        createHash('sha256').update(first).digest(),
+      ),
+    ).toBe(1);
+    expect((await signIn({}, { cookie: `${COOKIE}=${first}` })).statusCode).toBe(201);
+  });
+
   it('ends in the database the session of another account that the request carried', async () => {
     const hashOf = (cookie: string) => createHash('sha256').update(cookie).digest();
     const bob = cookieOf(await signIn({}, {}, await sign({ sub: 'did:privy:carried-bob' })));
