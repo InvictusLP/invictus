@@ -119,7 +119,12 @@ export async function buildServer({
           clock: systemClock,
           attention,
           env,
-          ...(signIn && { signIn: { checks: signIn, open: (request) => openSession(services.pool, request) } }),
+          ...(signIn && {
+            signIn: {
+              checks: signIn,
+              open: (request, beforeRevoke) => openSession(services.pool, request, beforeRevoke),
+            },
+          }),
         },
         cache,
       );
