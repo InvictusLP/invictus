@@ -3,11 +3,12 @@
 `@invictus/protocols`: per-protocol ABIs and IDLs, deployments, strict decoders and pool math per family (product,
 tick, singleton, bin). Pure: no I/O.
 
-Layout: `src/families/<family>/` holds the shared math of a family (`tick`, `singleton`); `src/<protocol>/` holds one
-protocol (`abi/`, `deployments.ts`, one file per variant); `src/decode/` holds the strict decoders; `tests/` holds the
-naive exact oracles and `tests/fixtures/` the recorded logs the tests compare against. Unit tests sit beside their
-source; shared helpers are exported as `@invictus/protocols/tests` and imported only from tests. Imports: `core` and
-`chains` only, plus `viem` for keccak, ABI encoding and event decoding, and `zod` for the log shape.
+Layout: `src/families/<family>/` holds the shared math of a family (`tick`, `singleton`, `product`); `src/<protocol>/`
+holds one protocol (`abi/`, `deployments.ts`, one file per variant); `src/decode/` holds the strict decoders; `tests/`
+holds the naive exact oracles and `tests/fixtures/` the recorded logs the tests compare against. Unit tests sit beside
+their source; shared helpers are exported as `@invictus/protocols/tests` and imported only from tests. Imports: `core`
+and `chains` only, plus `viem` for keccak, ABI encoding and event decoding, `@scure/base` for base58 accounts and `zod`
+for the log shape.
 
 ## Commands
 
@@ -31,6 +32,9 @@ pnpm --filter @invictus/protocols test
   holds an amount or a price; a tick, a fee and a decimals count are the only integers it holds.
 - Pool math is a port of the protocol's own code (tick math, sqrt price math), never a re-derivation from formulas; a
   price leaves this package as an exact `Ratio`.
+- A v2 pair's `Sync` is the truth of its reserves; `product/swap.ts` has the pair contract's `getAmountOut` and
+  `getAmountIn` with the fee in parts per billion, checked against real swaps to the wei.
+- An ABI event with an unnamed parameter (v2's `PairCreated`) gets the key `unnamed<position>`; the checks are the same.
 - A v3 `Swap` event carries the pool's balance change; the singleton pool manager's carries the swapper's. Read both
   through `swapFlow` and `singletonSwapFlow`.
 
