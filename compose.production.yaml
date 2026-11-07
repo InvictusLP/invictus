@@ -67,10 +67,13 @@ services:
       INVICTUS_ENV: ${INVICTUS_ENV:?set the environment name in .env}
       WEB_ORIGIN: ${WEB_ORIGIN:?set the web origin in .env}
       API_PUBLIC_ORIGIN: ${API_PUBLIC_ORIGIN:?set the api origin in .env}
+      PRIVY_APP_ID: ${PRIVY_APP_ID:-}
+      PRIVY_JWKS_URL: ${PRIVY_JWKS_URL:-}
     secrets:
       - { source: api_database_url, target: database_url }
       - { source: api_redis_url, target: redis_url }
       - service_token
+      - turnstile_secret
     mem_limit: 1g
 
   worker:
@@ -109,6 +112,8 @@ secrets:
     file: .secrets/api_redis_url
   service_token:
     file: .secrets/service_token
+  turnstile_secret:
+    file: .secrets/turnstile_secret
   worker_database_url:
     file: .secrets/worker_database_url
   worker_queue_redis_url:
