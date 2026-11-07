@@ -76,6 +76,18 @@ describe('solidlyAmountOut', () => {
     expect(six - eighteen / 10n ** 12n).toBeLessThanOrEqual(1n);
   });
 
+  it('uses the pool invariant rounding order at 18-decimal precision', () => {
+    expect(
+      solidlyAmountOut(1_000_000_000_000_000n, {
+        ...pool,
+        reserveIn: 1_000_000_003_950_617_248n,
+        reserveOut: 2_000_000_031_604_938_272n,
+        decimalsIn: 18,
+        decimalsOut: 18,
+      }),
+    ).toBe(1_076_139_458_063_995n);
+  });
+
   it('refuses an amount, reserve, fee or decimals that is not valid', () => {
     expect(() => solidlyAmountOut(0n, pool)).toThrow(RangeError);
     expect(() => solidlyAmountOut(1n, { ...pool, reserveOut: 0n })).toThrow(RangeError);
