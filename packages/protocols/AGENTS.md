@@ -35,6 +35,9 @@ pnpm --filter @invictus/protocols test
 - A v2 pair's `Sync` is the truth of its reserves; `product/swap.ts` has the pair contract's `getAmountOut` and
   `getAmountIn` with the fee in parts per billion, checked against real swaps to the wei.
 - An ABI event with an unnamed parameter (v2's `PairCreated`) gets the key `unnamed<position>`; the checks are the same.
+- PancakeSwap v3 shares the tick family's math and its factory event with Uniswap v3, but its pool has its own ABI: `Swap`
+  also carries the protocol fees set aside, and `slot0` holds `feeProtocol` as a `uint32`. Decode a pool with its own
+  protocol's ABI, never another's.
 - A v3 `Swap` event carries the pool's balance change; the singleton pool manager's carries the swapper's. Read both
   through `swapFlow` and `singletonSwapFlow`.
 
