@@ -1,6 +1,13 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type HostileServer, startHostileServer } from '../../tests/fakes/hostile-server.ts';
-import { type FetchOptions, GuardedFetchError, guardedAgent, guardedFetch, guardedLookup } from './guarded-fetch.ts';
+import {
+  type FetchOptions,
+  GuardedFetchError,
+  guardedAgent,
+  guardedFetch,
+  guardedFetchWithDispatcher,
+  guardedLookup,
+} from './guarded-fetch.ts';
 import { isBlockedAddress } from './ip-ranges.ts';
 
 const LOCAL = '127.0.0.1';
@@ -38,7 +45,7 @@ const get = async (url: string, extra: Partial<FetchOptions> = {}) => {
       dispatch({ ...opts, origin: `http://${new URL(String(opts.origin)).hostname}:${server.port}` }, handler),
   );
   try {
-    return await guardedFetch(url, { contentTypes: ['application/json'], resolve, dispatcher, ...extra });
+    return await guardedFetchWithDispatcher(url, { contentTypes: ['application/json'], resolve, ...extra }, dispatcher);
   } finally {
     await dispatcher.destroy();
   }
@@ -164,13 +171,13 @@ describe('guardedFetch DNS rebinding', () => {
     expect(asked).toEqual(['good.test', 'other.test']);
   });
 
-  it('refuses a private address through the client it builds when none is given', async () => {
-    const error = await guardedFetch('https://loopback.test/json', {
-      contentTypes: ['application/json'],
-      resolve: resolveHost,
-    }).catch((e: unknown) => e);
+  it('ignores a supplied dispatcher and refuses a private address through its own agent', async () => {
+    const dispatcher = { request: vi.fn() };
+    const options = { contentTypes: ['application/json'], resolve: resolveHost, dispatcher };
+    const error = await guardedFetch('https://loopback.test/json', options).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(GuardedFetchError);
     expect((error as GuardedFetchError).code).toBe('blocked-address');
+    expect(dispatcher.request).not.toHaveBeenCalled();
   });
 });
 

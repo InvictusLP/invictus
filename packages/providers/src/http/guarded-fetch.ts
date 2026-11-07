@@ -38,8 +38,6 @@ export type FetchOptions = {
   body?: string;
   /** All addresses of a host. Replaced in tests only. */
   resolve?: (host: string) => Promise<readonly string[]>;
-  /** Sends the request. Replaced in tests only; the default connects through `guardedAgent`. */
-  dispatcher?: Dispatcher;
 };
 
 export type FetchResult = {
@@ -125,7 +123,22 @@ const retryAfterSeconds = (value: string | undefined): number | undefined => {
  * again, with limits on redirects, time, size and media type.
  */
 export const guardedFetch = async (input: string, options: FetchOptions): Promise<FetchResult> => {
-  const { contentTypes, maxBytes = 5 * 2 ** 20, timeoutMs = 10_000, maxRedirects = 3, resolve = resolveAll } = options;
+  const { maxBytes = 5 * 2 ** 20, timeoutMs = 10_000, resolve = resolveAll } = options;
+  const dispatcher = guardedAgent(resolve, { timeoutMs, maxBytes });
+  try {
+    return await guardedFetchWithDispatcher(input, options, dispatcher);
+  } finally {
+    await dispatcher.destroy();
+  }
+};
+
+/** Internal transport seam for tests; deliberately absent from the package exports. */
+export const guardedFetchWithDispatcher = async (
+  input: string,
+  options: FetchOptions,
+  dispatcher: Dispatcher,
+): Promise<FetchResult> => {
+  const { contentTypes, timeoutMs = 10_000, maxRedirects = 3 } = options;
   const signal = AbortSignal.timeout(timeoutMs);
   let method = options.method ?? 'GET';
   let headers = options.headers ?? {};
@@ -136,73 +149,68 @@ export const guardedFetch = async (input: string, options: FetchOptions): Promis
   } catch {
     throw new GuardedFetchError('scheme', 'invalid url');
   }
-  const dispatcher = options.dispatcher ?? guardedAgent(resolve, { timeoutMs, maxBytes });
-  try {
-    for (let hop = 0; ; hop++) {
-      const fail = (code: GuardedFetchCode): never => {
-        throw new GuardedFetchError(code, url.origin);
-      };
-      if (url.protocol !== 'https:') fail('scheme');
-      if (url.username || url.password || isIP(url.hostname.replace(/^\[|\]$/g, '')) !== 0) fail('host');
-      if ((url.port || DEFAULT_PORT) !== DEFAULT_PORT) fail('port');
+  for (let hop = 0; ; hop++) {
+    const fail = (code: GuardedFetchCode): never => {
+      throw new GuardedFetchError(code, url.origin);
+    };
+    if (url.protocol !== 'https:') fail('scheme');
+    if (url.username || url.password || isIP(url.hostname.replace(/^\[|\]$/g, '')) !== 0) fail('host');
+    if ((url.port || DEFAULT_PORT) !== DEFAULT_PORT) fail('port');
 
-      let response: Dispatcher.ResponseData;
-      try {
-        // Redirects are never followed by the client: each `Location` comes back here to be checked.
-        response = await dispatcher.request({
-          origin: url.origin,
-          path: `${url.pathname}${url.search}`,
-          method,
-          headers: { ...headers, 'accept-encoding': 'identity' },
-          body: body ?? null,
-          signal,
-        });
-      } catch (error) {
-        throw failure(error, signal, url.origin);
-      }
-
-      const status = response.statusCode;
-      if (REDIRECTS.has(status)) {
-        discard(response.body);
-        const location = first(response.headers.location);
-        if (hop >= maxRedirects || location === undefined) fail('redirect');
-        let next: URL;
-        try {
-          next = new URL(location as string, url);
-        } catch {
-          return fail('redirect');
-        }
-        if (next.origin !== url.origin) headers = { accept: headers.accept ?? '*/*' };
-        if (status === 303 || next.origin !== url.origin) {
-          method = 'GET';
-          body = undefined;
-        }
-        url = next;
-        continue;
-      }
-
-      const retryAfterS = retryAfterSeconds(first(response.headers['retry-after']));
-      if (status < 200 || status >= 300) {
-        discard(response.body);
-        return { status, retryAfterS, body: new Uint8Array() };
-      }
-      const type = (first(response.headers['content-type']) ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
-      if (!contentTypes.includes(type)) {
-        discard(response.body);
-        return fail('content-type');
-      }
-      try {
-        return {
-          status,
-          retryAfterS,
-          body: await response.body.bytes(),
-          lastModified: first(response.headers['last-modified']),
-        };
-      } catch (error) {
-        throw failure(error, signal, url.origin);
-      }
+    let response: Dispatcher.ResponseData;
+    try {
+      // Redirects are never followed by the client: each `Location` comes back here to be checked.
+      response = await dispatcher.request({
+        origin: url.origin,
+        path: `${url.pathname}${url.search}`,
+        method,
+        headers: { ...headers, 'accept-encoding': 'identity' },
+        body: body ?? null,
+        signal,
+      });
+    } catch (error) {
+      throw failure(error, signal, url.origin);
     }
-  } finally {
-    if (options.dispatcher === undefined) await dispatcher.destroy();
+
+    const status = response.statusCode;
+    if (REDIRECTS.has(status)) {
+      discard(response.body);
+      const location = first(response.headers.location);
+      if (hop >= maxRedirects || location === undefined) fail('redirect');
+      let next: URL;
+      try {
+        next = new URL(location as string, url);
+      } catch {
+        return fail('redirect');
+      }
+      if (next.origin !== url.origin) headers = { accept: headers.accept ?? '*/*' };
+      if (status === 303 || next.origin !== url.origin) {
+        method = 'GET';
+        body = undefined;
+      }
+      url = next;
+      continue;
+    }
+
+    const retryAfterS = retryAfterSeconds(first(response.headers['retry-after']));
+    if (status < 200 || status >= 300) {
+      discard(response.body);
+      return { status, retryAfterS, body: new Uint8Array() };
+    }
+    const type = (first(response.headers['content-type']) ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+    if (!contentTypes.includes(type)) {
+      discard(response.body);
+      return fail('content-type');
+    }
+    try {
+      return {
+        status,
+        retryAfterS,
+        body: await response.body.bytes(),
+        lastModified: first(response.headers['last-modified']),
+      };
+    } catch (error) {
+      throw failure(error, signal, url.origin);
+    }
   }
 };
