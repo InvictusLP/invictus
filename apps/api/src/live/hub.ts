@@ -7,12 +7,12 @@ import {
   topicChannel,
 } from '@invictus/contracts/internal';
 import { chainIdOf } from '@invictus/core';
+import { livePort } from '@invictus/data';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Redis } from 'ioredis';
 import type { ApiSettings } from '../settings.ts';
 import type { Attention } from './attention.ts';
 import type { Patch } from './patch.ts';
-import { livePort } from './port.ts';
 import { after, heightOf, parseJson, readSnapshot, type Snapshot } from './snapshot.ts';
 import { createStream, type Dirty, ingest, join, resnapshot, type Stream, tick, type Watcher } from './tick.ts';
 import { poolPriceUsd, readTokenPrice, type UsdInputs, type UsdModel } from './usd.ts';

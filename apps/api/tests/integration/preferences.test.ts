@@ -92,6 +92,7 @@ describe('updateSettings', () => {
       data: { slippagePercent: '1', alerts, explorers: { base: 'basescan' } },
       revision: 1,
     });
+    // `asOf` is the clock's second at each read, so the two answers may straddle a second.
     const before = Math.floor(Date.now() / 1000);
     const read = await get(a);
     const after = Math.floor(Date.now() / 1000);

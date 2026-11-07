@@ -21,6 +21,7 @@ import {
 } from '../families/tick/sqrt-price.ts';
 import factory from './abi/v3-factory.json' with { type: 'json' };
 import pool from './abi/v3-pool.json' with { type: 'json' };
+import positionManager from './abi/v3-position-manager.json' with { type: 'json' };
 
 const swapEvent = (pool as Abi).find((item): item is AbiEvent => item.type === 'event' && item.name === 'Swap');
 if (!swapEvent) throw new TypeError('The v3 pool ABI has no Swap event');
@@ -28,10 +29,15 @@ if (!swapEvent) throw new TypeError('The v3 pool ABI has no Swap event');
 export const v3 = {
   name: 'v3',
   family: 'tick',
-  abi: { factory: factory as Abi, pool: pool as Abi },
+  abi: { factory: factory as Abi, pool: pool as Abi, positionManager: positionManager as Abi },
   /** topic0 of the pool's events a reader asks logs by. */
   topics: { swap: toEventSelector(swapEvent) },
-  decode: { factory: createEvmDecoder(factory as Abi), pool: createEvmDecoder(pool as Abi) },
+  decode: {
+    factory: createEvmDecoder(factory as Abi),
+    pool: createEvmDecoder(pool as Abi),
+    /** Events of the position manager: `Transfer` of the position token, `IncreaseLiquidity`, `DecreaseLiquidity`, `Collect`. */
+    positionManager: createEvmDecoder(positionManager as Abi),
+  },
   /** The arguments of `PoolCreated`, checked once; anything else is a defect and throws. */
   parse: { poolCreated: parsePoolCreated },
 } as const;

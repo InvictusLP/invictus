@@ -55,6 +55,7 @@ function recorder() {
       return 1;
     },
     command: async () => 0,
+    pipeline: async (calls) => calls.map(() => 0),
   };
   return { port, calls, peak: () => peak };
 }
