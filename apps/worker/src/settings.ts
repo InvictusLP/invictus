@@ -32,6 +32,8 @@ export const settingSchemas = {
     }),
   }),
   'worker.anti_entropy': z.strictObject({ warm_ms: ms, cooling_ms: ms, batch: z.int().min(1).max(1_000) }),
+  /** Each chain's Discover first pages are rebuilt each `tick_ms`: the top `k` of the warm pools, read `batch` at a time. */
+  'worker.discover': z.strictObject({ tick_ms: ms, k: z.int().min(1).max(500), batch: z.int().min(1).max(1_000) }),
   /** The warm keys are checked each `tick_ms`; a lost cache is refilled in pages of `batch` pools, `concurrency` at once. */
   'worker.warm_up': z.strictObject({
     tick_ms: ms,
@@ -98,6 +100,7 @@ export const settingDefaults = {
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
   'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
   'worker.attention_trim': { tick_ms: 60_000, batch: 500 },
+  'worker.discover': { tick_ms: 15_000, k: 100, batch: 500 },
   'worker.sanctions': { tick_s: 86_400 },
   'worker.idempotency_purge': { tick_s: 86_400, batch: 10_000 },
   'worker.warm_up': { tick_ms: 10_000, batch: 500, concurrency: 8, max_pools: 50_000 },
