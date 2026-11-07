@@ -1,5 +1,5 @@
 import { Kysely, PostgresDialect } from 'kysely';
-import { NO_MIGRATIONS } from 'kysely/migration';
+import { Migrator, NO_MIGRATIONS } from 'kysely/migration';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createMigrator } from '../../src/index.ts';
@@ -465,6 +465,44 @@ describe('migrations', () => {
     expect(result.resumed.rows[0]?.principal_id).toBe(result.opened?.principal_id);
     expect(result.unknown.rowCount).toBe(0);
   });
+
+  it.each([['0034_idempotency_purge_identity'], ['0034_handle_taken', '0035_live_consents']])(
+    'upgrades the previously shipped history %j without renaming it',
+    async (...shipped) => {
+      expect((await migrator.migrateTo('0033_sanctions_delist')).error).toBeUndefined();
+      const legacy = new Migrator({
+        db,
+        disableTransactions: true,
+        provider: {
+          getMigrations: async () =>
+            Object.fromEntries(
+              Object.entries(migrations)
+                .filter(([name]) => name < '0034' || shipped.includes(name))
+                .map(([name, migration]) => [
+                  name,
+                  name === '0035_live_consents'
+                    ? migration
+                    : {
+                        up: (connection: Kysely<unknown>) =>
+                          connection.transaction().execute((transaction) => migration.up(transaction)),
+                      },
+                ]),
+            ),
+        },
+      });
+      expect((await legacy.migrateToLatest()).error).toBeUndefined();
+      const history = await pool.query('SELECT name, timestamp FROM kysely_migration ORDER BY name');
+      const upgraded = await migrator.migrateToLatest();
+      expect(upgraded.error).toBeUndefined();
+      expect(upgraded.results?.map((result) => result.migrationName)).toEqual(
+        Object.keys(migrations).filter((name) => name >= '0034' && !shipped.includes(name)),
+      );
+      const after = await pool.query('SELECT name, timestamp FROM kysely_migration ORDER BY name');
+      expect(after.rows.filter((row) => history.rows.some((old) => old.name === row.name))).toEqual(history.rows);
+      expect((await migrator.migrateToLatest()).results).toEqual([]);
+    },
+    SLOW,
+  );
 
   it(
     'migrates down to empty and up again',

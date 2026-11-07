@@ -6,6 +6,8 @@ import { migrations } from './migrations/index.ts';
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
   new Migrator({
     db,
+    // Merged branches shipped different 0034 migrations. Keep their recorded names and apply only missing ones.
+    allowUnorderedMigrations: true,
     // PostgreSQL requires concurrent index DDL outside a transaction. Other migrations keep their own transaction.
     disableTransactions: true,
     provider: {
