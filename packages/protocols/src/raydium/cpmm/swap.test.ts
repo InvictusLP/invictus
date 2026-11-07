@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { raydiumCpmm } from '../../../tests/index.ts';
+import { raydiumCpmm, raydiumCpmmSwaps } from '../../../tests/index.ts';
 import { raydiumPrograms } from '../deployments.ts';
 import { decodeCpmmConfig, decodeCpmmPool } from './pool.ts';
 import { quoteBaseInput } from './swap.ts';
@@ -105,5 +105,32 @@ describe('quoteBaseInput', () => {
     if (!held.ok || !clean.ok) throw new Error('quote failed');
     // Fees the pool holds are not reserves: with less token 0 in the curve, a token 0 input buys more of token 1.
     expect(held.quote.amountOut).toBeGreaterThan(clean.quote.amountOut);
+  });
+});
+
+describe('quoteBaseInput against swaps the program executed', () => {
+  // The event holds the reserves the program swapped against (the vaults without held fees), so held fees are zero.
+  it.each(raydiumCpmmSwaps.filter((swap) => swap.baseInput))('reproduces the swap in $signature', (swap) => {
+    expect(swap.inputTransferFee).toBe('0');
+    expect(swap.outputTransferFee).toBe('0');
+    const zeroForOne = swap.inputMint === realPool.token0Mint;
+    expect(zeroForOne || swap.inputMint === realPool.token1Mint).toBe(true);
+    const before = [BigInt(swap.inputVaultBefore), BigInt(swap.outputVaultBefore)] as const;
+    const result = quoteBaseInput({
+      pool: cleanPool,
+      config,
+      vault0: zeroForOne ? before[0] : before[1],
+      vault1: zeroForOne ? before[1] : before[0],
+      amountIn: BigInt(swap.inputAmount),
+      zeroForOne,
+      now,
+    });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.quote).toMatchObject({
+      amountIn: BigInt(swap.inputAmount),
+      amountOut: BigInt(swap.outputAmount),
+      tradeFee: BigInt(swap.tradeFee),
+      creatorFee: BigInt(swap.creatorFee),
+    });
   });
 });

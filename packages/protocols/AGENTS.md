@@ -51,6 +51,9 @@ pnpm --filter @invictus/protocols test
 - Solana accounts are decoded by owner, discriminator and exact length (`meteora/dlmm/pool.ts`), never read in part;
   `meteora/dlmm/price.ts` is a port of the program's `pow` (Q64.64, truncating) and fails where the program does. Fixtures
   of real accounts hold values read by hand from their bytes with the IDL's offsets.
+- `raydium/cpmm/swap.ts` ports the program's `swap_base_input` (trade and creator fee, on input or output by the pool's
+  mode) over the vault balances less the fees the pool holds. A mint on another token program than the classic one is
+  `unsupported` (transfer fees are not modelled); a quote that cannot be given is a reason, never a number.
 
 ## Lessons learned
 
