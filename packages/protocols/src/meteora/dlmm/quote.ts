@@ -30,8 +30,10 @@ export type QuoteResult = Readonly<{ ok: true; quote: SwapQuote }> | Readonly<{ 
 
 /** Thrown inside the walk and turned into a `QuoteResult`; nothing escapes. */
 class Stop extends Error {
-  constructor(readonly reason: QuoteFailure) {
+  readonly reason: QuoteFailure;
+  constructor(reason: QuoteFailure) {
     super(reason);
+    this.reason = reason;
   }
 }
 
