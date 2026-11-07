@@ -45,6 +45,7 @@ export const createSession = handler('createSession', async (ctx, { body }, call
     previousHash: call.session ? Buffer.from(call.session, 'hex') : undefined,
     inviteCode: body.inviteCode,
     open: settings()['api.account'].open,
+    ip: call.ip,
   });
   if (call.session) await revokeCached(ctx.services.redis, ctx.env, [call.session], sessionAbsoluteMs);
   await cacheSession(ctx.services.redis, ctx.env, {

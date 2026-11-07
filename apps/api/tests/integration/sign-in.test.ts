@@ -128,6 +128,18 @@ describe('createSession', () => {
     expect((await app.inject({ url: '/v1/me', headers: { cookie: `${COOKIE}=${cookie}` } })).statusCode).toBe(401);
   });
 
+  it('records the sign-in and its address in the audit log, in the same transaction as the session', async () => {
+    expect((await signIn({}, {}, await sign({ sub: 'did:privy:audited' }))).statusCode).toBe(201);
+    const principal = (await rows('SELECT id FROM users.principals WHERE privy_user_id = $1', 'did:privy:audited'))[0]
+      ?.id as string;
+    const log = await rows(
+      `SELECT l.action, l.details, host(i.ip) AS ip FROM audit.log l LEFT JOIN audit.ips i ON i.audit_id = l.id
+       WHERE l.actor_id = $1`,
+      principal,
+    );
+    expect(log).toEqual([{ action: 'sign_in', details: { method: 'privy' }, ip: expect.any(String) }]);
+  });
+
   it('opens a new session id each time and ends the one the request carried', async () => {
     const first = cookieOf(await signIn({}));
     const again = await signIn({}, { cookie: `${COOKIE}=${first}` });
@@ -234,6 +246,9 @@ describe('who may sign in', () => {
     const id = await principalOf(user);
     await owner.query("INSERT INTO compliance.suspensions (principal_id, reason) VALUES ($1, 'review')", [id]);
     expect((await signIn({}, {}, await sign({ sub: user }))).statusCode).toBe(403);
+    expect(await rows("SELECT details FROM audit.log WHERE actor_id = $1 AND action = 'sign_in_refused'", id)).toEqual([
+      { details: { reason: 'account_unavailable' } },
+    ]);
     const maintainer = (
       await rows("INSERT INTO console.maintainers (name, tailnet_login) VALUES ('m', 'm@x') RETURNING id")
     )[0]?.id;

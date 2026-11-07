@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
+import { recordAudit } from '../audit.ts';
 import { AppError } from '../http/problem.ts';
 import { addressText } from '../reads/address.ts';
 
@@ -13,6 +14,8 @@ export type OpenRequest = {
   readonly inviteCode: string | undefined;
   /** True once access is open to everyone. */
   readonly open: boolean;
+  /** The caller's address, kept 90 days beside the audit record. */
+  readonly ip: string;
 };
 
 export type OpenedSession = { readonly principal: string };
@@ -30,6 +33,7 @@ const NEEDS_INVITE = new AppError(403, 'invite_required', 'An invitation is need
  */
 export async function openSession(pool: pg.Pool, request: OpenRequest): Promise<OpenedSession> {
   const client = await pool.connect();
+  let known: string | undefined;
   try {
     await client.query('BEGIN');
     const opened = await client.query<{ principal_id: string; principal_status: string }>(
@@ -39,6 +43,7 @@ export async function openSession(pool: pg.Pool, request: OpenRequest): Promise<
     const row = opened.rows[0];
     if (!row) throw new Error('open_session returned no row');
     const principal = row.principal_id;
+    known = principal;
     if (row.principal_status !== 'active') throw REFUSED;
     const held = await client.query(
       'SELECT 1 FROM compliance.suspensions WHERE principal_id = $1 AND decision IS DISTINCT FROM $2 LIMIT 1',
@@ -100,10 +105,19 @@ export async function openSession(pool: pg.Pool, request: OpenRequest): Promise<
         );
       }
     }
+    await recordAudit(client, { action: 'sign_in', principal, details: { method: 'privy' }, ip: request.ip });
     await client.query('COMMIT');
     return { principal };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
+    // A refusal leaves no row, so its record is written on its own once the transaction is gone.
+    if (error === REFUSED || error === NEEDS_INVITE)
+      await recordAudit(pool, {
+        action: 'sign_in_refused',
+        principal: known,
+        details: { reason: error === REFUSED ? 'account_unavailable' : 'invite_required' },
+        ip: request.ip,
+      });
     throw error;
   } finally {
     client.release();
