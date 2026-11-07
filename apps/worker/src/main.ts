@@ -14,6 +14,7 @@ import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
 import { createFx } from './jobs/fx.ts';
 import { createIdempotencyPurge } from './jobs/idempotency-purge.ts';
+import { createSanctions } from './jobs/sanctions.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
@@ -75,6 +76,18 @@ async function main(): Promise<void> {
     });
     handlers.fx = fx.handler;
     scheduled.push(fx.schedule);
+  }
+  if (env.WORKER_ROLES.includes('sanctions')) {
+    const sanctions = createSanctions({
+      db,
+      queues,
+      fetchDeps: { fetch: guardedFetch },
+      settings: () => settings.current()['worker.sanctions'],
+      now: systemClock.now,
+      onReport: (report) => log.info(report, 'sanctions list refreshed'),
+    });
+    handlers.sanctions = sanctions.handler;
+    scheduled.push(sanctions.schedule);
   }
   if (env.WORKER_ROLES.includes('idempotency-purge')) {
     const purge = createIdempotencyPurge({
