@@ -1,4 +1,5 @@
 import { CONSENT_KINDS, settingsDocumentSchema, settingsSchema } from '@invictus/contracts';
+import { compareRatios, parseRatio } from '@invictus/core';
 import { z } from 'zod';
 
 /** The `system.settings` value `api.runtime`; every field has a default below. */
@@ -207,6 +208,18 @@ const preferencesSettingsSchema = z
         );
       }),
     { message: 'Numeric bounds require a decimal-valued string preference' },
+  )
+  .refine(
+    ({ bounds }) =>
+      Object.values(bounds).every((bound) => {
+        if (!('min' in bound)) return true;
+        try {
+          return compareRatios(parseRatio(bound.min), parseRatio(bound.max)) <= 0;
+        } catch {
+          return false;
+        }
+      }),
+    { message: 'Numeric bounds must be decimal strings with min no greater than max' },
   );
 
 export const settingsSchemas = {

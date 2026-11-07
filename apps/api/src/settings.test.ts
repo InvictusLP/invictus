@@ -42,37 +42,59 @@ describe('api settings', () => {
       },
     );
 
+    it.each([
+      ['2', '10', true],
+      ['1.00', '1', true],
+      ['-10', '-2', true],
+      ['10', '2', false],
+      ['-2', '-10', false],
+      ['1.000000000000000001', '1', false],
+      ['invalid', '10', false],
+      ['0', 'invalid', false],
+      ['0', '10\n', false],
+    ])('validates numeric range %s to %s', (min, max, accepted) => {
+      expect(
+        settingsSchemas['api.preferences'].safeParse({
+          defaults,
+          bounds: { ...bounds, maxGasUsd: { min, max } },
+        }).success,
+      ).toBe(accepted);
+    });
+
     it('preserves decimal bounds for auto and nullable defaults', () => {
       expect(
         settingsSchemas['api.preferences'].safeParse({ defaults: { ...defaults, maxGasUsd: null }, bounds }).success,
       ).toBe(true);
     });
 
-    it('reports invalid numeric bounds and falls back to the preference defaults', async () => {
-      const onInvalid = vi.fn();
-      const settings = await loadSettings({
-        schemas: { 'api.preferences': settingsSchemas['api.preferences'] },
-        defaults: { 'api.preferences': defaultSettings['api.preferences'] },
-        read: async () => [
-          {
-            key: 'api.preferences',
-            value: {
-              defaults: { ...defaults, priority: 'fast' },
-              bounds: { ...bounds, priority: { min: '0', max: '10' } },
+    it.each([{ priority: { min: '0', max: '10' } }, { maxGasUsd: { min: '10', max: '2' } }])(
+      'reports invalid numeric bounds %j and falls back to the preference defaults',
+      async (invalidBounds) => {
+        const onInvalid = vi.fn();
+        const settings = await loadSettings({
+          schemas: { 'api.preferences': settingsSchemas['api.preferences'] },
+          defaults: { 'api.preferences': defaultSettings['api.preferences'] },
+          read: async () => [
+            {
+              key: 'api.preferences',
+              value: {
+                defaults: { ...defaults, priority: 'fast' },
+                bounds: { ...bounds, ...invalidBounds },
+              },
             },
-          },
-        ],
-        onInvalid,
-        onError: vi.fn(),
-        refreshMs: 3_600_000,
-      });
-      try {
-        expect(settings.current()['api.preferences']).toEqual(defaultSettings['api.preferences']);
-        expect(onInvalid).toHaveBeenCalledExactlyOnceWith('api.preferences');
-      } finally {
-        settings.stop();
-      }
-    });
+          ],
+          onInvalid,
+          onError: vi.fn(),
+          refreshMs: 3_600_000,
+        });
+        try {
+          expect(settings.current()['api.preferences']).toEqual(defaultSettings['api.preferences']);
+          expect(onInvalid).toHaveBeenCalledExactlyOnceWith('api.preferences');
+        } finally {
+          settings.stop();
+        }
+      },
+    );
 
     it('lists as options only what the contract accepts', () => {
       for (const [field, bound] of Object.entries(bounds)) {
