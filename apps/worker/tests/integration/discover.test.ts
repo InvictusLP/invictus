@@ -6,7 +6,8 @@ import { createDiscover } from '../../src/loops/discover/job.ts';
 import type { Queues } from '../../src/queues.ts';
 import { openStack, type Stack } from '../fakes/stack.ts';
 
-const CHAIN = 'eip155:1';
+// A chain no other test uses: the test files share one Redis, and attention lists are keyed by env and chain alone.
+const CHAIN = 'eip155:42161';
 const NOW = 2_000_000;
 
 describe('discover', () => {
@@ -20,7 +21,7 @@ describe('discover', () => {
     };
     await sql`
       INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
-        VALUES (1, 'eip155:1', 'chain-one', 'evm', 'Chain One', 1, 1, 1000);
+        VALUES (1, 'eip155:42161', 'chain-one', 'evm', 'Chain One', 1, 1, 1000);
       INSERT INTO dex.protocols (slug, name) VALUES ('test', 'Test');
       INSERT INTO dex.variants (protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue)
         VALUES (1, 'test', 'evm', 'tick', 'contract', 'nft', 'fixed', 'claimable');
