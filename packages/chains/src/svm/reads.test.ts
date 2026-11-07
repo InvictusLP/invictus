@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { createFakeFetch, createManualClock, result, rpcError } from '../../tests/index.ts';
+import { solana } from '../registry/solana.ts';
+import { createTransport } from '../transport/index.ts';
+import { defaultTransportSettings } from '../transport/settings.ts';
+import { getAccounts } from './accounts.ts';
+import { readSlot } from './slot.ts';
+
+const KEY_A = '11111111111111111111111111111111';
+const KEY_B = 'So11111111111111111111111111111111111111112';
+const account = (data: Buffer) => ({
+  owner: KEY_A,
+  lamports: 2_039_280,
+  data: [data.toString('base64'), 'base64'],
+  executable: false,
+});
+
+function transportOf(answer: Parameters<typeof createFakeFetch>[0]) {
+  const { fetch, calls } = createFakeFetch(answer);
+  const transport = createTransport({
+    spec: solana,
+    endpoints: [{ id: 'solana-primary', tier: 'primary', url: 'https://rpc.example/primary' }],
+    settings: defaultTransportSettings,
+    clock: createManualClock(),
+    fetch,
+    log: { warn: () => {}, info: () => {} } as never,
+  });
+  return { transport, calls };
+}
+
+describe('readSlot', () => {
+  it('asks getSlot at the commitment and returns the number', async () => {
+    const { transport, calls } = transportOf(() => result(412_345_678));
+    await expect(readSlot(transport, 'live', 'confirmed')).resolves.toBe(412_345_678);
+    expect(calls[0]).toMatchObject({ method: 'getSlot', params: [{ commitment: 'confirmed' }] });
+  });
+  it.each([
+    ['text', 'x'],
+    ['a fraction', 1.5],
+    ['negative', -1],
+    ['null', null],
+  ])('refuses %s', async (_n, answer) => {
+    const { transport } = transportOf(() => result(answer));
+    await expect(readSlot(transport, 'live', 'finalized')).rejects.toMatchObject({ kind: 'unavailable' });
+  });
+});
+
+describe('getAccounts', () => {
+  it('returns bytes, base-unit lamports and null for a missing account, all at one slot', async () => {
+    const { transport, calls } = transportOf(() =>
+      result({ context: { slot: 100 }, value: [account(Buffer.from([1, 2, 3])), null] }),
+    );
+    const out = await getAccounts(transport, 'live', [KEY_A, KEY_B], { commitment: 'confirmed', minSlot: 90 });
+    expect(out.slot).toBe(100);
+    expect(out.accounts[0]).toEqual({ owner: KEY_A, lamports: 2_039_280n, data: new Uint8Array([1, 2, 3]) });
+    expect(out.accounts[1]).toBeNull();
+    expect(calls[0]?.params).toEqual([
+      [KEY_A, KEY_B],
+      { commitment: 'confirmed', encoding: 'base64', minContextSlot: 90 },
+    ]);
+  });
+  it.each([
+    ['a slot older than asked', { context: { slot: 80 }, value: [null, null] }],
+    ['another number of keys', { context: { slot: 100 }, value: [null] }],
+    [
+      'a balance past 2^53',
+      { context: { slot: 100 }, value: [{ ...account(Buffer.alloc(1)), lamports: 2 ** 60 }, null] },
+    ],
+    [
+      'another encoding',
+      { context: { slot: 100 }, value: [{ ...account(Buffer.alloc(1)), data: ['AA', 'base58'] }, null] },
+    ],
+    ['no context', { value: [null, null] }],
+  ])('refuses %s', async (_n, answer) => {
+    const { transport } = transportOf(() => result(answer));
+    await expect(
+      getAccounts(transport, 'live', [KEY_A, KEY_B], { commitment: 'confirmed', minSlot: 90 }),
+    ).rejects.toMatchObject({
+      kind: 'unavailable',
+    });
+  });
+  it('refuses a malformed key or too many keys before any call', async () => {
+    const { transport, calls } = transportOf(() => result(null));
+    await expect(getAccounts(transport, 'live', ['0xabc'], { commitment: 'confirmed' })).rejects.toMatchObject({
+      kind: 'request',
+    });
+    await expect(
+      getAccounts(transport, 'live', Array(101).fill(KEY_A), { commitment: 'confirmed' }),
+    ).rejects.toMatchObject({ kind: 'request' });
+    await expect(getAccounts(transport, 'live', [], { commitment: 'confirmed' })).rejects.toMatchObject({
+      kind: 'request',
+    });
+    expect(calls).toHaveLength(0);
+  });
+  it('does not retry a request fault on another endpoint', async () => {
+    const { transport } = transportOf(() => rpcError(-32602, 'bad params'));
+    await expect(getAccounts(transport, 'live', [KEY_A], { commitment: 'confirmed' })).rejects.toMatchObject({
+      kind: 'request',
+    });
+  });
+});

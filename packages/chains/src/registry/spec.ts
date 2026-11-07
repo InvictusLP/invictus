@@ -1,9 +1,9 @@
-import type { EvmChainId } from '@invictus/core';
+import type { ChainId } from '@invictus/core';
 import type { tiers } from '../transport/tiers.ts';
 
 /** What the transport needs to know of one chain; the indexer's own follow and finality rules live with it. */
 export type ChainSpec = {
-  readonly id: EvmChainId;
+  readonly id: ChainId;
   /** Upper-case name used in environment variables: `RPC_<SLUG>_<TIER>`. */
   readonly slug: string;
   readonly blockMs: number;
