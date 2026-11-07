@@ -168,6 +168,69 @@ describe('sessions', () => {
   });
 });
 
+describe('a refused account', () => {
+  const address = Buffer.alloc(20, 0x5a);
+  const stale = (session: Opened) =>
+    redis.hset(`local:session:${session.hash}`, 'seen_ms', String(Date.now() - 120_000));
+  const ended = async (session: Opened) =>
+    (
+      await owner.query(
+        "SELECT revoked_at IS NOT NULL AS ended FROM users.sessions WHERE token_hash = decode($1, 'hex')",
+        [session.hash],
+      )
+    ).rows[0].ended;
+  const wait = { timeout: 10_000 };
+
+  const cases: [string, (principal: string) => Promise<unknown>][] = [
+    ['is suspended', (p) => owner.query("UPDATE users.principals SET status = 'suspended' WHERE id = $1", [p])],
+    ['is closed', (p) => owner.query("UPDATE users.principals SET status = 'closed' WHERE id = $1", [p])],
+    [
+      'has an open suspension',
+      (p) => owner.query("INSERT INTO compliance.suspensions (principal_id, reason) VALUES ($1, 'review')", [p]),
+    ],
+    [
+      'holds a newly sanctioned wallet',
+      async (p) => {
+        await owner.query(
+          "INSERT INTO wallet.wallets (principal_id, vm, address, kind, origin) VALUES ($1, 'evm', $2, 'embedded', 'created')",
+          [p, address],
+        );
+        await owner.query(
+          "INSERT INTO compliance.sanctioned_addresses (vm, address, list_entry, refreshed_at) VALUES ('evm', $1, 'test', now()) ON CONFLICT DO NOTHING",
+          [address],
+        );
+      },
+    ],
+  ];
+
+  it.each(cases)('loses every session at its next touch when it %s', async (label, refuse) => {
+    const user = `did:privy:refused-${label.replaceAll(' ', '-')}`;
+    const mine = await open(user);
+    const other = await open(user, 'Safari');
+    await refuse(mine.principal);
+    await stale(mine);
+    expect((await call('GET', '/v1/me/sessions', mine)).statusCode).toBe(200);
+    await expect.poll(() => ended(other), wait).toBe(true);
+    expect(await ended(mine)).toBe(true);
+    for (const session of [mine, other]) expect((await call('GET', '/v1/me/sessions', session)).statusCode).toBe(401);
+  });
+
+  it('keeps the sessions of an account that is allowed one, and of a lifted suspension', async () => {
+    const mine = await open('did:privy:refused-lifted');
+    await owner.query(
+      `INSERT INTO compliance.suspensions (principal_id, reason, decision, decided_by, decided_at)
+       SELECT $1, 'review', 'lifted', m.id, now() FROM console.maintainers m LIMIT 1`,
+      [mine.principal],
+    );
+    await stale(mine);
+    expect((await call('GET', '/v1/me/sessions', mine)).statusCode).toBe(200);
+    await expect
+      .poll(async () => Number(await redis.hget(`local:session:${mine.hash}`, 'seen_ms')), wait)
+      .toBeGreaterThan(Date.now() - 60_000);
+    expect(await ended(mine)).toBe(false);
+  });
+});
+
 describe('a Redis failure while ending a session', () => {
   it('rolls the revocation back, so a retry ends it for real', async () => {
     const mine = await open('did:privy:redis-down');
