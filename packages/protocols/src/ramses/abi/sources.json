@@ -16,5 +16,23 @@
     "match": "match",
     "verifiedAt": "2026-09-02T09:02:52Z",
     "fetchedOn": "2026-11-07"
+  },
+  "dlmm-factory.json": {
+    "source": "Sourcify",
+    "url": "https://sourcify.dev/server/v2/contract/4663/0xdcD5F77697914E27f56FD263EF82923C8524AbAc",
+    "chain": "eip155:4663",
+    "address": "0xdcD5F77697914E27f56FD263EF82923C8524AbAc",
+    "match": "match",
+    "verifiedAt": "2026-07-21T18:59:44Z",
+    "fetchedOn": "2026-11-07"
+  },
+  "dlmm-pair.json": {
+    "source": "Sourcify",
+    "url": "https://sourcify.dev/server/v2/contract/4663/0xFeAA9e8A9fF97aA8BF792f219045C5c194DC67C1",
+    "chain": "eip155:4663",
+    "address": "0xFeAA9e8A9fF97aA8BF792f219045C5c194DC67C1",
+    "match": "match",
+    "verifiedAt": "2026-10-03T00:04:23Z",
+    "fetchedOn": "2026-11-07"
   }
 }
