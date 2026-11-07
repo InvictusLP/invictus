@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { MemberResult } from '@invictus/chains';
 import { poolKey, watermarkKey } from '@invictus/contracts/internal';
-import { heartbeat, type LivePort } from '@invictus/data';
+import { heartbeat, type LivePort, livePort } from '@invictus/data';
 import type { PoolTarget } from '@invictus/db';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type AntiEntropyDeps, antiEntropyOnce } from '../../src/loops/anti-entropy/run.ts';
@@ -29,10 +29,7 @@ describe('antiEntropyOnce', () => {
   let live: LivePort;
   beforeAll(async () => {
     stack = await openStack();
-    live = {
-      run: (script, keys, args) => stack.redis.eval(script, keys.length, ...keys, ...args),
-      command: (words) => stack.redis.call(words[0] as string, ...(words.slice(1) as string[])),
-    };
+    live = livePort(stack.redis);
   }, 120_000);
   afterAll(() => stack.close());
 
