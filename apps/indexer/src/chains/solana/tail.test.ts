@@ -70,6 +70,35 @@ describe('account tail', () => {
     expect(h.tail.state()).toBe('live');
   });
 
+  it.each([1, 3])('rejects a response of %i accounts for two keys without changing batch state', async (length) => {
+    let malformed = false;
+    const minSlots: (number | undefined)[] = [];
+    const tail = createAccountTail({
+      settings: () => ({ ...defaultSolanaSettings, degradedAfter: 2 }),
+      read: async (_, minSlot) => {
+        minSlots.push(minSlot);
+        return malformed
+          ? { slot: 20, accounts: Array.from({ length }, () => acct(2)) }
+          : { slot: 10, accounts: [acct(1), acct(1)] };
+      },
+    });
+    tail.watch(keys(2));
+    await tail.poll();
+    malformed = true;
+    const rejected = await tail.poll();
+    expect(rejected.failure).toBeInstanceOf(Error);
+    expect(rejected.changed).toEqual([]);
+    expect(rejected.slot).toBeUndefined();
+    expect(rejected.state).toBe('live');
+    expect((await tail.poll()).state).toBe('degraded');
+    malformed = false;
+    const recovered = await tail.poll();
+    expect(recovered.failure).toBeUndefined();
+    expect(recovered.changed).toEqual([]);
+    expect(recovered.state).toBe('live');
+    expect(minSlots).toEqual([undefined, 10, 10, 10]);
+  });
+
   it('a failed batch does not hide the changes of another', async () => {
     const world = new Map<string, SolanaAccount | null>([['k100', acct(9)]]);
     let n = 0;

@@ -64,6 +64,9 @@ export function createAccountTail(options: { read: TailRead; settings: () => Sol
         const batch = keys.slice(i, i + BATCH);
         try {
           const answer = await options.read(batch, slot);
+          if (answer.accounts.length !== batch.length) {
+            throw new Error(`Expected ${batch.length} accounts, received ${answer.accounts.length}`);
+          }
           polledSlot = Math.max(polledSlot ?? 0, answer.slot);
           batch.forEach((key, at) => {
             const account = answer.accounts[at] ?? null;
