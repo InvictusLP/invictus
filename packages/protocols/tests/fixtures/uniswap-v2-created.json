@@ -1,0 +1,46 @@
+[
+  {
+    "chain": "eip155:1",
+    "source": "Ethereum mainnet logs read from ethereum-rpc.publicnode.com on 2026-11-06",
+    "log": {
+      "address": "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+      "topics": [
+        "0x0d3648bd0f6ba80134a33ba9275ac585d9d315f0ad8355cddefde31afa28d0e9",
+        "0x000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+        "0x000000000000000000000000e6f40912ca30f6e8d8808a0bbf81e49ef3b1278b"
+      ],
+      "data": "0x0000000000000000000000000c5a7eaffffffb693473baec6f99b28c67b5da190000000000000000000000000000000000000000000000000000000000080ae9",
+      "blockNumber": 26351950,
+      "logIndex": 368,
+      "transactionHash": "0xc2db3229af7634bc5c0552a1eb86884e5a2b636e8365c0d9048214e182980327"
+    },
+    "args": {
+      "side0": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+      "side1": "0xe6f40912ca30f6e8d8808a0bbf81e49ef3b1278b",
+      "pair": "0x0c5a7eaffffffb693473baec6f99b28c67b5da19",
+      "index": "527081"
+    }
+  },
+  {
+    "chain": "eip155:1",
+    "source": "Ethereum mainnet logs read from ethereum-rpc.publicnode.com on 2026-11-06",
+    "log": {
+      "address": "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f",
+      "topics": [
+        "0x0d3648bd0f6ba80134a33ba9275ac585d9d315f0ad8355cddefde31afa28d0e9",
+        "0x000000000000000000000000baa81f015606f2e374186e244bf5859cf85d94b0",
+        "0x000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+      ],
+      "data": "0x000000000000000000000000c18919235cbceccbfed0ecf562aaf5dde69220ac0000000000000000000000000000000000000000000000000000000000080aea",
+      "blockNumber": 26351963,
+      "logIndex": 2194,
+      "transactionHash": "0xd310e9269c13858342842e9fb9797bfa6ba785134b40cc3dd9b851f194f957fc"
+    },
+    "args": {
+      "side0": "0xbaa81f015606f2e374186e244bf5859cf85d94b0",
+      "side1": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+      "pair": "0xc18919235cbceccbfed0ecf562aaf5dde69220ac",
+      "index": "527082"
+    }
+  }
+]

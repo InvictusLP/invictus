@@ -1,7 +1,10 @@
+import cookie from '@fastify/cookie';
 import { invictusEnv } from '@invictus/contracts/internal';
 import { systemClock } from '@invictus/observability';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
 import { privateDb } from './auth/db.ts';
+import { openSession } from './auth/open-session.ts';
+import type { SignInChecks } from './auth/sign-in.ts';
 import { registerTouch } from './auth/touch.ts';
 import { createResponseCache } from './cache/store.ts';
 import { registerAccessLog } from './http/access-log.ts';
@@ -9,7 +12,8 @@ import { bind } from './http/bind.ts';
 import { registerContext, requestId } from './http/context.ts';
 import { registerCspReports } from './http/csp-report.ts';
 import { registerCsrf } from './http/csrf.ts';
-import { registerGate } from './http/gate.ts';
+import { registerDocs } from './http/docs.ts';
+import { createGate, registerGate } from './http/gate.ts';
 import { registerHeaders } from './http/headers.ts';
 import { type Lifecycle, registerHealth } from './http/health.ts';
 import { registerProblems } from './http/problem.ts';
@@ -33,9 +37,13 @@ export type ServerOptions = {
   readonly settings: () => ApiSettings;
   /** The only origin that may write on the public listener. */
   readonly webOrigin: string;
+  /** The API's own public origin, for the `servers` of the served OpenAPI document. */
+  readonly publicOrigin?: string;
   readonly serviceToken: string;
   readonly env: string;
   readonly trustProxy?: string;
+  /** The sign-in checks; absent refuses every sign-in. */
+  readonly signIn?: SignInChecks;
 };
 
 /** One Fastify instance per listener, both built from the same route table. */
@@ -46,20 +54,24 @@ export async function buildServer({
   lifecycle,
   settings,
   webOrigin,
+  publicOrigin,
   serviceToken,
   env,
   trustProxy,
+  signIn,
 }: ServerOptions): Promise<FastifyInstance> {
   const app = Fastify({
     loggerInstance: log,
     logController: new LogController({ disableRequestLogging: true }),
     trustProxy: trustProxy ?? false,
+    bodyLimit: settings()['api.runtime'].maxBodyBytes,
     genReqId: (request) => requestId(request.headers),
   });
   app.decorateRequest('input', null);
   app.decorateRequest('caller', null as never);
   app.decorateRequest('idempotency', null as never);
   app.decorateRequest('cacheResult', null as never);
+  if (kind === 'public') await app.register(cookie);
   registerProblems(app);
   registerHeaders(app, kind);
   registerContext(app);
@@ -67,8 +79,14 @@ export async function buildServer({
   await registerShed(app, services.pool, () => settings()['api.shed']);
   if (kind === 'public') registerCsrf(app, webOrigin);
   registerHealth(app, lifecycle, services.ping);
-  if (kind === 'public')
+  if (kind === 'public') {
+    await registerDocs(app, {
+      publicOrigin,
+      gate: createGate(services.redis, env, () => settings()['api.gate']),
+      cost: () => settings()['api.gate'].readCost,
+    });
     registerCspReports(app, { webOrigin, log, settings: () => settings()['api.csp'], now: systemClock.now });
+  }
   const routes = routesFor(kind);
   const operations = new Map(routes.map(({ operation }) => [operation.operationId, operation]));
   registerGate(app, {
@@ -90,7 +108,21 @@ export async function buildServer({
   });
   for (const { operation, bound } of routes)
     if (!(STREAMED as readonly string[]).includes(operation.operationId))
-      bind(app, operation, bound, { services, log, settings, clock: systemClock, attention, env }, cache);
+      bind(
+        app,
+        operation,
+        bound,
+        {
+          services,
+          log,
+          settings,
+          clock: systemClock,
+          attention,
+          env,
+          ...(signIn && { signIn: { checks: signIn, open: (request) => openSession(services.pool, request) } }),
+        },
+        cache,
+      );
   const live = operations.get('streamLiveEvents');
   if (kind === 'public' && live)
     await registerLive(app, {

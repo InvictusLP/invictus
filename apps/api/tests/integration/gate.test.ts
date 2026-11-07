@@ -81,7 +81,7 @@ describe('gate', () => {
   const settings = () => serverBase.settings()['api.gate'];
   const gate = () => createGate(redis, `t${randomUUID()}`, settings);
   const request = (cookie?: string) =>
-    ({ headers: cookie ? { cookie: `__Host-invictus_session=${cookie}` } : {}, ip: '203.0.113.9' }) as never;
+    ({ headers: {}, cookies: cookie ? { '__Host-invictus_session': cookie } : {}, ip: '203.0.113.9' }) as never;
 
   it('costs one Redis round trip', async () => {
     const check = gate();
