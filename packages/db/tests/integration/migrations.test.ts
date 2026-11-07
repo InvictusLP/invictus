@@ -424,6 +424,28 @@ describe('migrations', () => {
     });
   });
 
+  it('tells whether a handle is held across accounts only through the definer function', async () => {
+    const result = await inTransaction(async (c) => {
+      await c.query(
+        "INSERT INTO users.principals (username, username_set_at, referral_code, code_set_at) VALUES ('held_name', now(), 'HeldCode', now())",
+      );
+      await c.query('SET LOCAL ROLE api');
+      await c.query("SELECT set_config('app.principal_id', '', true)");
+      const direct = await c.query('SELECT 1 FROM users.principals');
+      const ask = async (kind: string, value: string) =>
+        (await c.query<{ held: boolean | null }>('SELECT users.handle_taken($1, $2) AS held', [kind, value])).rows[0]
+          ?.held;
+      return {
+        direct: direct.rowCount,
+        name: await ask('username', 'HELD_name'),
+        code: await ask('code', 'heldcode'),
+        free: await ask('username', 'free_name'),
+        other: await ask('other', 'held_name'),
+      };
+    });
+    expect(result).toEqual({ direct: 0, name: true, code: true, free: false, other: null });
+  });
+
   it('opens and resumes a session only through the definer functions', async () => {
     const result = await inTransaction(async (c) => {
       await c.query('SET LOCAL ROLE api');
