@@ -77,7 +77,7 @@ describe('positionManager', () => {
           args: {
             name: 'mint',
             token0: getAddress(TOKEN0),
-            token1: TOKEN1,
+            token1: getAddress(TOKEN1),
             tickLower: -120,
             tickUpper: 180,
             amount0Desired: 10n ** 18n,
