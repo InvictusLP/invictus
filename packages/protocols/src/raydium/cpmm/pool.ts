@@ -1,3 +1,4 @@
+import type { AccountDecodeError } from '../../decode/account.ts';
 import { base58 } from '../../decode/base58.ts';
 
 /** `sha256("account:PoolState")[..8]` and `sha256("account:AmmConfig")[..8]`: Anchor's account discriminators. */
@@ -6,10 +7,6 @@ const AMM_CONFIG = Uint8Array.of(0xda, 0xf4, 0x21, 0x68, 0xcb, 0xcb, 0x2b, 0x6f)
 const POOL_STATE_SIZE = 637;
 const AMM_CONFIG_SIZE = 236;
 
-export type AccountDecodeError = Readonly<{
-  reason: 'wrong-owner' | 'unknown-account' | 'malformed-data';
-  message: string;
-}>;
 export type Decoded<T> = Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; error: AccountDecodeError }>;
 
 export type CpmmPool = Readonly<{

@@ -1,5 +1,5 @@
+import type { AccountDecodeError } from '../../decode/account.ts';
 import { base58 } from '../../decode/base58.ts';
-import type { AccountDecodeError } from './pool.ts';
 
 /** The first 8 bytes of a `BinArray` account, from the program's IDL. */
 const BIN_ARRAY = Uint8Array.of(92, 142, 92, 220, 5, 148, 70, 181);
