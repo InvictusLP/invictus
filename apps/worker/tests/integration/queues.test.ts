@@ -2,6 +2,7 @@ import { JOBS } from '@invictus/contracts/internal';
 import { Queue, UnrecoverableError } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { WorkerRole } from '../../src/env.ts';
+import { DeferJob } from '../../src/queues.ts';
 import { openStack, type Stack } from '../fakes/stack.ts';
 import { until } from '../fakes/wait.ts';
 import { samples } from '../fixtures/payloads.ts';
@@ -78,6 +79,22 @@ describe('queues', () => {
     const dead = new Queue(JOBS.enrich.deadLetter, { connection: stack.redis, prefix });
     const parked = await until(async () => (await dead.getJobs(['waiting']))[0]);
     expect(parked.data.reason).toBe('unsupported chain');
+    await dead.close();
+  });
+
+  it('runs a deferred job again after its delay, without spending an attempt', async () => {
+    const prefix = `${stack.prefix}-deferred`;
+    const queues = stack.queues({ prefix });
+    const attempts = JOBS.enrich.attempts;
+    const handler = vi.fn(async () => {
+      // More deferrals than the job has attempts.
+      if (handler.mock.calls.length <= attempts + 1) throw new DeferJob(20, 'not yet');
+    });
+    await queues.enqueue('enrich', samples.enrich);
+    queues.start(['enrich'], { enrich: handler });
+    await until(() => handler.mock.calls.length === attempts + 2);
+    const dead = new Queue(JOBS.enrich.deadLetter, { connection: stack.redis, prefix });
+    expect(await dead.getJobs(['waiting'])).toHaveLength(0);
     await dead.close();
   });
 
