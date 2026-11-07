@@ -1,4 +1,6 @@
 import { loadSettings } from '@invictus/config';
+import { settingsSchema } from '@invictus/contracts';
+import { compareRatios, parseRatio } from '@invictus/core';
 import { describe, expect, it, vi } from 'vitest';
 import { defaultSettings, settingsSchemas } from './settings.ts';
 
@@ -11,6 +13,130 @@ describe('api settings', () => {
       expect(settingsSchemas[key].safeParse(defaultSettings[key]).success).toBe(true);
     },
   );
+
+  describe('api.preferences', () => {
+    const { defaults, bounds } = defaultSettings['api.preferences'];
+
+    it('bounds only settings that exist, and every default lies inside its own bounds', () => {
+      const fields = Object.keys(settingsSchema.shape);
+      for (const [field, bound] of Object.entries(bounds)) {
+        expect(fields).toContain(field);
+        const value = String((defaults as Record<string, unknown>)[field]);
+        if ('options' in bound) expect(bound.options).toContain(value);
+        else if (value !== 'auto') {
+          expect(compareRatios(parseRatio(value), parseRatio(bound.min))).toBeGreaterThanOrEqual(0);
+          expect(compareRatios(parseRatio(value), parseRatio(bound.max))).toBeLessThanOrEqual(0);
+        }
+      }
+    });
+
+    it.each(['priority', 'exitAsset', 'displayCurrency'] as const)(
+      'rejects numeric bounds for the string preference %s',
+      (field) => {
+        expect(
+          settingsSchemas['api.preferences'].safeParse({
+            defaults,
+            bounds: { ...bounds, [field]: { min: '0', max: '10' } },
+          }).success,
+        ).toBe(false);
+      },
+    );
+
+    it.each([
+      ['2', '10', true],
+      ['1.00', '1', true],
+      ['-10', '-2', true],
+      ['10', '2', false],
+      ['-2', '-10', false],
+      ['1.000000000000000001', '1', false],
+      ['invalid', '10', false],
+      ['0', 'invalid', false],
+      ['0', '10\n', false],
+    ])('validates numeric range %s to %s', (min, max, accepted) => {
+      expect(
+        settingsSchemas['api.preferences'].safeParse({
+          defaults,
+          bounds: { ...bounds, maxGasUsd: { min, max } },
+        }).success,
+      ).toBe(accepted);
+    });
+
+    it.each(['unknownPreference', 'constructor', 'toString', 'hasOwnProperty'])(
+      'rejects bounds for the unrecognized preference %s without throwing',
+      (field) => {
+        for (const bound of [{ options: ['standard'] }, { min: '0', max: '10' }]) {
+          expect(
+            settingsSchemas['api.preferences'].safeParse({ defaults, bounds: { ...bounds, [field]: bound } }).success,
+          ).toBe(false);
+        }
+      },
+    );
+
+    it('rejects an option the preference would refuse and a default outside its options', () => {
+      const parse = (field: string, options: string[], value?: unknown) =>
+        settingsSchemas['api.preferences'].safeParse({
+          defaults: value === undefined ? defaults : { ...defaults, [field]: value },
+          bounds: { ...bounds, [field]: { options } },
+        }).success;
+      const deadline = String(defaults.deadlineSeconds);
+      expect(parse('deadlineSeconds', [deadline, '45'])).toBe(false);
+      expect(parse('deadlineSeconds', ['30'], 60)).toBe(false);
+      expect(parse('deadlineSeconds', [deadline])).toBe(true);
+    });
+
+    it.each(['foo', 'constructor'])('rejects options for the unknown setting %s without throwing', (field) => {
+      const unknown = JSON.parse(`{"defaults":${JSON.stringify(defaults)},"bounds":{"${field}":{"options":["a"]}}}`);
+      expect(settingsSchemas['api.preferences'].safeParse(unknown).success).toBe(false);
+    });
+
+    it('preserves decimal bounds for auto and nullable defaults', () => {
+      expect(
+        settingsSchemas['api.preferences'].safeParse({ defaults: { ...defaults, maxGasUsd: null }, bounds }).success,
+      ).toBe(true);
+    });
+
+    it.each([{ priority: { min: '0', max: '10' } }, { maxGasUsd: { min: '10', max: '2' } }])(
+      'reports invalid numeric bounds %j and falls back to the preference defaults',
+      async (invalidBounds) => {
+        const onInvalid = vi.fn();
+        const settings = await loadSettings({
+          schemas: { 'api.preferences': settingsSchemas['api.preferences'] },
+          defaults: { 'api.preferences': defaultSettings['api.preferences'] },
+          read: async () => [
+            {
+              key: 'api.preferences',
+              value: {
+                defaults: { ...defaults, priority: 'fast' },
+                bounds: { ...bounds, ...invalidBounds },
+              },
+            },
+          ],
+          onInvalid,
+          onError: vi.fn(),
+          refreshMs: 3_600_000,
+        });
+        try {
+          expect(settings.current()['api.preferences']).toEqual(defaultSettings['api.preferences']);
+          expect(onInvalid).toHaveBeenCalledExactlyOnceWith('api.preferences');
+        } finally {
+          settings.stop();
+        }
+      },
+    );
+
+    it('lists as options only what the contract accepts', () => {
+      for (const [field, bound] of Object.entries(bounds)) {
+        if (!('options' in bound)) continue;
+        const accepted = bound.options.filter(
+          (option) =>
+            settingsSchema.shape[field as keyof typeof settingsSchema.shape].safeParse(
+              field === 'deadlineSeconds' ? Number(option) : option,
+            ).success,
+        );
+        expect(accepted).toEqual(bound.options);
+      }
+    });
+  });
 
   it('defaults a missing CORS setting to 600 seconds', async () => {
     const settings = await loadSettings({
@@ -84,6 +210,7 @@ describe('api settings', () => {
         { key: 'api.live', value: defaultSettings['api.live'] },
         { key: 'api.attention', value: defaultSettings['api.attention'] },
         { key: 'api.account', value: defaultSettings['api.account'] },
+        { key: 'api.preferences', value: defaultSettings['api.preferences'] },
         { key: 'api.gate', value },
       ],
       onInvalid,

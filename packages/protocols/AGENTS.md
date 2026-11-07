@@ -43,6 +43,9 @@ pnpm --filter @invictus/protocols test
   wei. The factory sets each pool's fee, so a quote needs the fee read for that pool.
 - A v3 `Swap` event carries the pool's balance change; the singleton pool manager's carries the swapper's. Read both
   through `swapFlow` and `singletonSwapFlow`.
+- Solana accounts are decoded by owner, discriminator and exact length (`meteora/dlmm/pool.ts`), never read in part;
+  `meteora/dlmm/price.ts` is a port of the program's `pow` (Q64.64, truncating) and fails where the program does. Fixtures
+  of real accounts hold values read by hand from their bytes with the IDL's offsets.
 
 ## Lessons learned
 
