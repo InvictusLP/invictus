@@ -2,6 +2,7 @@ import { JOBS } from '@invictus/contracts/internal';
 import { Queue, UnrecoverableError } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { WorkerRole } from '../../src/env.ts';
+import { DeferJob } from '../../src/queues.ts';
 import { openStack, type Stack } from '../fakes/stack.ts';
 import { until } from '../fakes/wait.ts';
 import { samples } from '../fixtures/payloads.ts';
@@ -25,6 +26,39 @@ describe('queues', () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(handler).toHaveBeenCalledTimes(1);
     expect(handler).toHaveBeenCalledWith(samples[kind], expect.objectContaining({ attempt: 1 }));
+  });
+
+  it('adds jobs of several kinds together under the ids `enqueue` gives, and a repeat adds nothing', async () => {
+    const queues = stack.queues({ prefix: `${stack.prefix}-many` });
+    const jobs = [
+      { kind: 'enrich', payload: samples.enrich },
+      { kind: 'wallet-backfill', payload: samples['wallet-backfill'] },
+    ] as const;
+    await queues.enqueueMany(jobs);
+    await queues.enqueueMany(jobs);
+    await queues.enqueue('enrich', samples.enrich);
+    const counts = await Promise.all(
+      jobs.map(async ({ kind }) => {
+        const q = new Queue(JOBS[kind].queue, { connection: stack.redis, prefix: `${stack.prefix}-many` });
+        const count = await q.getJobCountByTypes('waiting');
+        await q.close();
+        return count;
+      }),
+    );
+    expect(counts).toEqual([1, 1]);
+  });
+
+  it('adds none of the jobs when one payload does not parse', async () => {
+    const queues = stack.queues({ prefix: `${stack.prefix}-none` });
+    await expect(
+      queues.enqueueMany([
+        { kind: 'enrich', payload: samples.enrich },
+        { kind: 'refresh', payload: { chain: 'eip155:8453' } as never },
+      ]),
+    ).rejects.toThrow();
+    const q = new Queue(JOBS.enrich.queue, { connection: stack.redis, prefix: `${stack.prefix}-none` });
+    expect(await q.getJobCountByTypes('waiting')).toBe(0);
+    await q.close();
   });
 
   it('refuses a payload that does not parse, before it reaches Redis', async () => {
@@ -78,6 +112,22 @@ describe('queues', () => {
     const dead = new Queue(JOBS.enrich.deadLetter, { connection: stack.redis, prefix });
     const parked = await until(async () => (await dead.getJobs(['waiting']))[0]);
     expect(parked.data.reason).toBe('unsupported chain');
+    await dead.close();
+  });
+
+  it('runs a deferred job again after its delay, without spending an attempt', async () => {
+    const prefix = `${stack.prefix}-deferred`;
+    const queues = stack.queues({ prefix });
+    const attempts = JOBS.enrich.attempts;
+    const handler = vi.fn(async () => {
+      // More deferrals than the job has attempts.
+      if (handler.mock.calls.length <= attempts + 1) throw new DeferJob(20, 'not yet');
+    });
+    await queues.enqueue('enrich', samples.enrich);
+    queues.start(['enrich'], { enrich: handler });
+    await until(() => handler.mock.calls.length === attempts + 2);
+    const dead = new Queue(JOBS.enrich.deadLetter, { connection: stack.redis, prefix });
+    expect(await dead.getJobs(['waiting'])).toHaveLength(0);
     await dead.close();
   });
 

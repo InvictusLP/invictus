@@ -50,6 +50,28 @@ export const settingSchemas = {
       .min(1)
       .max(32),
   }),
+  /**
+   * A repair rebuilds candles from the swaps the database keeps, no further back than `swap_days` days (at least two, as the current day is never repaired), and writes the
+   * lower resolutions only for the last `lower_days`, which the database keeps them for.
+   */
+  'worker.candle_repair': z.strictObject({
+    swap_days: z.int().min(2).max(30),
+    /** At most the days the database keeps the lower resolutions (`candles_ltf`'s retention). */
+    lower_days: z.int().min(1).max(7),
+    /** A repair waits while the indexer's cursor is further than this many blocks behind the chain's head. */
+    indexer_lag_blocks: z.int().min(0).max(1_000_000),
+    /** A repair waits until the chain's head is this many seconds past the end of its range, so the audit has settled it. */
+    settle_s: z.int().min(0).max(86_400),
+    recheck_s: z.int().min(1).max(3_600),
+    max_wait_s: z.int().min(0).max(604_800),
+  }),
+  /** The history of a pool before the indexer's coverage: days of its logs replayed, and the logs read in pieces. */
+  'worker.pool_history': z.strictObject({
+    replay_days: z.int().min(1).max(7),
+    provider_days: z.int().min(1).max(365),
+    blocks_per_read: z.int().min(1).max(100_000),
+    header_concurrency: z.int().min(1).max(32),
+  }),
   /** Expired attention is dropped and new pools found each `tick_ms`, `batch` pools to a page. */
   'worker.attention_trim': z.strictObject({ tick_ms: ms, batch: z.int().min(1).max(1_000) }),
   /** The sanctions list is read each `tick_s` seconds. */
@@ -99,6 +121,15 @@ export const settingDefaults = {
   },
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
   'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
+  'worker.candle_repair': {
+    swap_days: 30,
+    lower_days: 7,
+    indexer_lag_blocks: 200,
+    settle_s: 3600,
+    recheck_s: 300,
+    max_wait_s: 86_400,
+  },
+  'worker.pool_history': { replay_days: 7, provider_days: 30, blocks_per_read: 2_000, header_concurrency: 8 },
   'worker.attention_trim': { tick_ms: 60_000, batch: 500 },
   'worker.discover': { tick_ms: 15_000, k: 100, batch: 500 },
   'worker.sanctions': { tick_s: 86_400 },

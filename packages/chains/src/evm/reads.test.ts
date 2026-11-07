@@ -1,13 +1,14 @@
 import { decodeFunctionData, encodeAbiParameters, parseAbi } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { createFakeFetch, createManualClock, result, rpcError } from '../../tests/index.ts';
+import { ChainError } from '../errors.ts';
 import { ethereum } from '../registry/ethereum.ts';
 import { createTransport } from '../transport/index.ts';
 import { defaultTransportSettings } from '../transport/settings.ts';
 import { bloomBits, bloomHas } from './bloom.ts';
 import { readHead, readHeaderAt, readSafe } from './head.ts';
 import { createHeaderRing, type HeaderRing } from './headers.ts';
-import { getLogs, validateLogs } from './logs.ts';
+import { getLogs, getLogsWithHeaders, validateLogs } from './logs.ts';
 import { type Member, multicall } from './multicall.ts';
 
 const h = (c: string) => `0x${c.repeat(64)}`;
@@ -306,5 +307,119 @@ describe('the header ring', () => {
     expect([ring.get(2)?.number, ring.get(3), ring.get(4), ring.head()]).toEqual([2, undefined, undefined, 2]);
     ring.forgetFrom(0);
     expect(ring.head()).toBeUndefined();
+  });
+});
+
+describe('getLogsWithHeaders', () => {
+  const header = (number: number, hash: string, timestamp = number * 2) => ({
+    number,
+    hash,
+    parentHash: h('0'),
+    logsBloom: `0x${'0'.repeat(512)}`,
+    timestamp,
+  });
+
+  it('reads one header for each block that holds a log, with the logs checked against them', async () => {
+    const ring = createHeaderRing();
+    const { transport } = setup(() => result([log(12), log(12), log(15)]));
+    const reads: number[] = [];
+    const answer = await getLogsWithHeaders(
+      transport,
+      'backfill',
+      query,
+      ring,
+      async (block) => {
+        reads.push(block);
+        ring.add(header(block, h('1')));
+        return header(block, h('1'));
+      },
+      4,
+    );
+    expect(answer.logs).toHaveLength(3);
+    expect(reads.sort()).toEqual([12, 15]);
+    expect([...answer.headers.keys()].sort()).toEqual([12, 15]);
+    expect(answer.headers.get(15)?.timestamp).toBe(30);
+  });
+
+  it("refuses a log whose block hash is not its header's", async () => {
+    const { transport } = setup(() => result([log(12, h('3'))]));
+    await expect(
+      getLogsWithHeaders(transport, 'backfill', query, createHeaderRing(), async (block) => header(block, h('1')), 2),
+    ).rejects.toMatchObject({ kind: 'invalid' });
+  });
+
+  it("refuses a header that differs from the ring's own, and leaves the ring's header in place", async () => {
+    const ring = ringWith([12, h('1')]);
+    const { transport } = setup(() => result([log(12, h('3'))]));
+    await expect(
+      getLogsWithHeaders(
+        transport,
+        'backfill',
+        query,
+        ring,
+        async (block) => {
+          ring.add(header(block, h('3')));
+          return header(block, h('3'));
+        },
+        2,
+      ),
+    ).rejects.toMatchObject({ kind: 'invalid' });
+    expect(ring.get(12)?.hash).toBe(h('1'));
+  });
+
+  it('refuses a log of a block past the head the ring knows', async () => {
+    const ring = ringWith([11, h('9')]);
+    const { transport } = setup(() => result([log(12)]));
+    await expect(
+      getLogsWithHeaders(
+        transport,
+        'backfill',
+        query,
+        ring,
+        async (block) => {
+          // Reading the header moves the ring's head to the block, as the real reader does.
+          ring.add(header(block, h('1')));
+          return header(block, h('1'));
+        },
+        2,
+      ),
+    ).rejects.toMatchObject({ kind: 'invalid' });
+  });
+
+  it('stops reading headers once one read has failed', async () => {
+    const { transport } = setup(() => result([12, 13, 14, 15, 16, 17].map((block) => log(block))));
+    const reads: number[] = [];
+    await expect(
+      getLogsWithHeaders(
+        transport,
+        'backfill',
+        query,
+        createHeaderRing(),
+        async (block) => {
+          reads.push(block);
+          throw new ChainError('unavailable', 'node down');
+        },
+        1,
+      ),
+    ).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(reads).toEqual([12]);
+  });
+
+  it('reads no header for no logs', async () => {
+    const { transport } = setup(() => result([]));
+    const reads: number[] = [];
+    const answer = await getLogsWithHeaders(
+      transport,
+      'backfill',
+      query,
+      createHeaderRing(),
+      async (block) => {
+        reads.push(block);
+        return header(block, h('1'));
+      },
+      2,
+    );
+    expect(answer.logs).toEqual([]);
+    expect(reads).toEqual([]);
   });
 });

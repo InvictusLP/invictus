@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { createTransport, defaultTransportSettings, endpointsFromEnv, evmChains } from '@invictus/chains';
+import {
+  createTransport,
+  defaultTransportSettings,
+  endpointsFromEnv,
+  evmChains,
+  type Transport,
+} from '@invictus/chains';
 import { EnvError } from '@invictus/config';
 import { type DB, readEnabledChains } from '@invictus/db';
 import { createLogger, systemClock } from '@invictus/observability';
@@ -9,11 +15,14 @@ import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
 import pkg from '../package.json' with { type: 'json' };
 import { createBudget } from './budget/guard.ts';
+import { chainLogs } from './chain-logs.ts';
 import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
+import { createCandleRepair } from './jobs/candle-repair/index.ts';
 import { createFx } from './jobs/fx.ts';
 import { createIdempotencyPurge } from './jobs/idempotency-purge.ts';
+import { createPoolHistory } from './jobs/pool-history/index.ts';
 import { createSanctions } from './jobs/sanctions.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
 import { createAttentionTrim } from './loops/attention-trim/job.ts';
@@ -79,6 +88,47 @@ async function main(): Promise<void> {
     handlers.fx = fx.handler;
     scheduled.push(fx.schedule);
   }
+  // One transport per chain the process has an endpoint for; it opens no connection until a call is made.
+  const endpointUrls = Object.fromEntries(
+    Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
+  );
+  const transports = new Map<string, Transport>(
+    evmChains
+      .map((spec) => ({ spec, endpoints: endpointsFromEnv(spec, endpointUrls) }))
+      .filter(({ endpoints }) => endpoints.length > 0)
+      .map(
+        ({ spec, endpoints }) =>
+          [
+            spec.id,
+            createTransport({
+              spec,
+              endpoints,
+              settings: defaultTransportSettings,
+              clock: systemClock,
+              fetch,
+              log: { warn: (fields, message) => log.warn(fields, message) },
+            }),
+          ] as const,
+      ),
+  );
+  if (env.WORKER_ROLES.includes('pool-history'))
+    handlers['pool-history'] = createPoolHistory({
+      db,
+      chain: (chain) => {
+        const transport = transports.get(chain);
+        return transport && chainLogs(transport, () => settings.current()['worker.pool_history'].header_concurrency);
+      },
+      settings: () => settings.current()['worker.pool_history'],
+      now: () => Math.floor(systemClock.now() / 1000),
+      onReport: (report) => log.info(report, 'pool history filled'),
+    }).handler;
+  if (env.WORKER_ROLES.includes('candle-repair'))
+    handlers['candle-repair'] = createCandleRepair({
+      db,
+      settings: () => settings.current()['worker.candle_repair'],
+      now: () => Math.floor(systemClock.now() / 1000),
+      onReport: (report) => log.info(report, 'candles repaired'),
+    }).handler;
   if (env.WORKER_ROLES.includes('sanctions')) {
     const sanctions = createSanctions({
       db,
@@ -148,30 +198,11 @@ async function main(): Promise<void> {
       handlers['provider-refresh'] = providerRefresh.handler;
       scheduled.push(providerRefresh.schedule);
     }
-    const endpointUrls = Object.fromEntries(
-      Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
-    );
     const reads = new Map(
-      evmChains
-        .map((spec) => ({ spec, endpoints: endpointsFromEnv(spec, endpointUrls) }))
-        .filter(({ endpoints }) => endpoints.length > 0)
-        .map(
-          ({ spec, endpoints }) =>
-            [
-              spec.id,
-              chainReads(
-                createTransport({
-                  spec,
-                  endpoints,
-                  settings: defaultTransportSettings,
-                  clock: systemClock,
-                  fetch,
-                  log: { warn: (fields, message) => log.warn(fields, message) },
-                }),
-                () => settings.current()['worker.refresh'].multicall,
-              ),
-            ] as const,
-        ),
+      [...transports].map(([chain, transport]) => [
+        chain,
+        chainReads(transport, () => settings.current()['worker.refresh'].multicall),
+      ]),
     );
     const live = {
       run: (script: string, keys: readonly string[], args: readonly string[]) =>
