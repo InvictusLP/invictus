@@ -16,15 +16,22 @@ SELECT (
 
 const END_ALL = `
 UPDATE users.sessions SET revoked_at = now() WHERE principal_id = $1 AND revoked_at IS NULL
-RETURNING encode(token_hash, 'hex') AS hash`;
+`;
 
 /**
- * Ends every session of a refused account, or answers false for one that is not. The hashes are returned for the caller
- * to tombstone before it commits, as an ended session always is.
+ * Ends every session of a refused account. Includes previously ended sessions so a later touch can retry cache
+ * revocation after a committed update. The caller tombstones the hashes after committing.
  */
-export async function endRefusedSessions(client: PrivateClient, principal: string): Promise<string[] | undefined> {
+export async function endRefusedSessions(
+  client: PrivateClient,
+  principal: string,
+  lifetimeMs: number,
+): Promise<string[] | undefined> {
   const { rows } = await client.query<{ refused: boolean }>(REFUSED, [principal]);
-  if (!rows[0]?.refused) return undefined;
-  const ended = await client.query<{ hash: string }>(END_ALL, [principal]);
-  return ended.rows.map((row) => row.hash);
+  if (rows[0]?.refused) await client.query(END_ALL, [principal]);
+  const ended = await client.query<{ hash: string }>(
+    "SELECT encode(token_hash, 'hex') AS hash FROM users.sessions WHERE principal_id = $1 AND revoked_at IS NOT NULL AND created_at > now() - $2 * interval '1 millisecond'",
+    [principal, lifetimeMs],
+  );
+  return ended.rows.length > 0 ? ended.rows.map((row) => row.hash) : undefined;
 }

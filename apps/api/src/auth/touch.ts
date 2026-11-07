@@ -18,7 +18,7 @@ export type TouchOptions = {
  * The gate marks a session as touched at most once a minute. After the answer is sent, the touch is written to the
  * cache (so the idle limit counts from now) and to the row; a failure is logged, never shown to the caller. The same
  * transaction asks whether the account is still allowed a session (suspended, closed or sanctioned accounts are not)
- * and, if not, tombstones and ends all its sessions, so a refused account is cut off within a minute of its last use.
+ * and, if not, commits the ended sessions before tombstoning them, so a refused account is cut off within a minute of its last use.
  */
 export function registerTouch(app: FastifyInstance, { redis, env, db, now, tombstoneMs }: TouchOptions): void {
   app.addHook('onResponse', async (request) => {
@@ -28,15 +28,20 @@ export function registerTouch(app: FastifyInstance, { redis, env, db, now, tombs
     if (!hash) return;
     try {
       await markSeen(redis, env, hash, now());
-      await db(caller.principal, async (client) => {
+      const ended = await db(caller.principal, async (client) => {
         await client.query("UPDATE users.sessions SET last_active_at = now() WHERE token_hash = decode($1, 'hex')", [
           hash,
         ]);
-        const ended = await endRefusedSessions(client, caller.principal);
-        if (ended) await revokeCached(redis, env, ended, tombstoneMs());
+        return endRefusedSessions(client, caller.principal, tombstoneMs());
       });
+      if (ended) await revokeCached(redis, env, ended, tombstoneMs());
     } catch (error) {
       request.log.error({ err: error }, 'session touch failed');
+      try {
+        await redis.del(`${env}:touch:${hash}`);
+      } catch (resetError) {
+        request.log.error({ err: resetError }, 'session touch reset failed');
+      }
     }
   });
 }

@@ -215,6 +215,31 @@ describe('a refused account', () => {
     for (const session of [mine, other]) expect((await call('GET', '/v1/me/sessions', session)).statusCode).toBe(401);
   });
 
+  it('keeps committed revocations and retries cache failure on the next touch', async () => {
+    const mine = await open('did:privy:touch-cache-retry');
+    const other = await open('did:privy:touch-cache-retry', 'Safari');
+    await owner.query("UPDATE users.principals SET status = 'suspended' WHERE id = $1", [mine.principal]);
+    const multi = redis.multi.bind(redis);
+    redis.multi = (() => {
+      throw new Error('cache unavailable');
+    }) as never;
+    try {
+      expect((await call('GET', '/v1/me/sessions', mine)).statusCode).toBe(200);
+      await expect.poll(() => ended(mine), wait).toBe(true);
+      await expect.poll(() => redis.exists(`local:touch:${mine.hash}`), wait).toBe(0);
+      expect(await ended(other)).toBe(true);
+      expect(await redis.hexists(`local:session:${mine.hash}`, 'revoked')).toBe(0);
+    } finally {
+      redis.multi = multi;
+    }
+    // Restoring the account must not revive sessions already revoked in the committed transaction.
+    await owner.query("UPDATE users.principals SET status = 'active' WHERE id = $1", [mine.principal]);
+    expect((await call('GET', '/v1/me/sessions', mine)).statusCode).toBe(200);
+    await expect.poll(() => redis.hexists(`local:session:${other.hash}`, 'revoked'), wait).toBe(1);
+    expect((await call('GET', '/v1/me/sessions', mine)).statusCode).toBe(401);
+    expect((await call('GET', '/v1/me/sessions', other)).statusCode).toBe(401);
+  });
+
   it('keeps the sessions of an account that is allowed one, and of a lifted suspension', async () => {
     const mine = await open('did:privy:refused-lifted');
     await owner.query(
