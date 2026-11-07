@@ -26,6 +26,9 @@ export type TokenRow = {
   at: Maybe<string>;
 };
 
+/** What `market.pool_risks` says about a pool's locked liquidity, checked at `at` (Unix seconds). */
+export type LockedLiquidity = { source: Source; percent: string; at: number };
+
 /** One checker's row of `asset.risks`, with its check time in Unix seconds. */
 export type RiskRow = {
   source: string;
@@ -63,7 +66,11 @@ const percentOf = (bps: number) => formatRatio(createRatio(BigInt(bps), 100n), 2
  * (`unread`) otherwise; so are the holder figures. A row whose source or findings are not known, or that says it has
  * no answer, is ignored.
  */
-function security(rows: readonly RiskRow[], fresh: Freshness): Maybe<{ value: Security; at: number }> {
+function security(
+  rows: readonly RiskRow[],
+  locked: Maybe<LockedLiquidity>,
+  fresh: Freshness,
+): Maybe<{ value: Security; at: number }> {
   const answered: { source: Source; row: RiskRow; findings: ReturnType<typeof findingsSchema.parse> }[] = [];
   for (const row of rows) {
     const parsed = findingsSchema.safeParse(row.findings);
@@ -98,9 +105,9 @@ function security(rows: readonly RiskRow[], fresh: Freshness): Maybe<{ value: Se
       sellTaxPercent: tax('sell_tax_bps'),
       holders: holder((findings) => findings.holders),
       topHoldersPercent: holder((findings) => findings.topHoldersPercent),
-      lockedLiquidityPercent: null,
+      lockedLiquidityPercent: locked ? { source: locked.source, value: locked.percent } : null,
     },
-    at: Math.max(...answered.map(({ row }) => Number(row.at))),
+    at: Math.max(...answered.map(({ row }) => Number(row.at)), locked?.at ?? 0),
   };
 }
 
@@ -111,6 +118,16 @@ function noAnswer(rows: readonly RiskRow[]): string {
     if (parsed.success && parsed.data.unavailable !== undefined) return parsed.data.unavailable;
   }
   return 'no security checker has answered yet';
+}
+
+/** A token's security as the checkers stored it, with a pool's locked liquidity when it is a pool's; see `security`. */
+export function securityFigure(
+  rows: readonly RiskRow[],
+  locked: Maybe<LockedLiquidity>,
+  fresh: Freshness,
+): TokenPage['security'] {
+  const read = security(rows, locked, fresh);
+  return read ? figure(read.value, String(read.at), '', fresh) : missing(noAnswer(rows));
 }
 
 /**
@@ -126,8 +143,6 @@ export function tokenPage(
 ): TokenPage | undefined {
   const token = tokenRef(row);
   if (!token) return undefined;
-  const securityFresh = { now: fresh.now, staleAfter: securityStaleAfter };
-  const read = security(risks, securityFresh);
   return {
     token,
     tier:
@@ -138,7 +153,7 @@ export function tokenPage(
           : row.group_class === 'stable'
             ? 'stable'
             : 'trusted',
-    security: read ? figure(read.value, String(read.at), '', securityFresh) : missing(noAnswer(risks)),
+    security: securityFigure(risks, null, { now: fresh.now, staleAfter: securityStaleAfter }),
     priceUsd: priceFigure(row, fresh),
     description: null,
     links: null,
