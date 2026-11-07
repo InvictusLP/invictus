@@ -7,7 +7,7 @@ import { createFrameBatch, createLiveClient } from './realtime.ts';
 const TOPIC = 'pool/ethereum/uniswap/v4/main/0xabc';
 const subscription = { interval: CANDLE_INTERVALS[0], screen: 'workstation' } as const;
 
-const world = () => {
+const world = (random = 0) => {
   type Handlers = Parameters<LiveTransportFactory>[0];
   const connections: { handlers: Handlers; sent: LiveClientMessage[]; closed: boolean }[] = [];
   const connect: LiveTransportFactory = (handlers) => {
@@ -32,7 +32,7 @@ const world = () => {
       if (at >= 0) waiting.splice(at, 1);
     },
   };
-  const live = createLiveClient(connect, timers);
+  const live = createLiveClient(connect, timers, () => random);
   const seen = { snapshots: [] as number[], deltas: [] as number[] };
   const subscribe = () =>
     live.subscribe(TOPIC, subscription, {
@@ -90,6 +90,14 @@ describe('the live client after a drop', () => {
     const opened = w.connections.length;
     w.live.reconnect();
     expect(w.connections).toHaveLength(opened + 1);
+  });
+
+  it('shortens each wait by a random share of up to half', () => {
+    const w = world(0.5);
+    w.subscribe();
+    w.connections[0]?.handlers.onOpen();
+    w.connections[0]?.handlers.onClose();
+    expect(w.waiting.map((timer) => timer.ms)).toEqual([750]);
   });
 
   it('does not reconnect a client with nothing subscribed', () => {

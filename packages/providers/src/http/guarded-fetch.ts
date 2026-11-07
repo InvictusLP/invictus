@@ -44,6 +44,8 @@ export type FetchOptions = {
 };
 
 export type FetchResult = {
+  /** Origin metadata for consumers that require matching publication times. */
+  lastModified?: string | undefined;
   status: number;
   /** Seconds a 429 or 503 asked to wait, when it said so. */
   retryAfterS: number | undefined;
@@ -206,6 +208,6 @@ export const guardedFetch = async (input: string, options: FetchOptions): Promis
       return fail(signal.aborted ? 'timeout' : 'network');
     }
     if (read === 'too-large') return fail('too-large');
-    return { status, retryAfterS, body: read };
+    return { status, retryAfterS, body: read, lastModified: response.headers['last-modified'] };
   }
 };
