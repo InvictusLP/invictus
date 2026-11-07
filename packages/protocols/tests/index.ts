@@ -1,6 +1,6 @@
 export type { RecordedAerodromeSwap, RecordedPoolCreated } from './aerodrome-logs.ts';
 export { aerodromeCreated, aerodromeSwaps } from './aerodrome-logs.ts';
-export { meteoraBinArray, meteoraLbPair, meteoraLbPair } from './meteora-accounts.ts';
+export { meteoraBinArray, meteoraLbPair } from './meteora-accounts.ts';
 export { exactSqrtPrice, oracleMulDiv, oracleTick } from './oracle.ts';
 export type { RecordedPancakeLog } from './pancake-logs.ts';
 export { pancakeInfinityBinLogs, pancakeInfinityClLogs, pancakeLogs } from './pancake-logs.ts';
