@@ -68,6 +68,8 @@ export const settingSchemas = {
     blocks_per_read: z.int().min(1).max(100_000),
     header_concurrency: z.int().min(1).max(32),
   }),
+  /** Expired idempotency keys are deleted each `tick_s` seconds, `batch` rows to a statement. */
+  'worker.idempotency_purge': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(100_000) }),
   'worker.provider_refresh': z.strictObject({
     tick_ms: ms,
     /** Tokens one pass reads at most, and how many at once. */
@@ -113,6 +115,7 @@ export const settingDefaults = {
   'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
   'worker.candle_repair': { swap_days: 30, lower_days: 7, indexer_lag_blocks: 200, settle_s: 3600 },
   'worker.pool_history': { replay_days: 7, provider_days: 30, blocks_per_read: 2_000, header_concurrency: 8 },
+  'worker.idempotency_purge': { tick_s: 86_400, batch: 10_000 },
   'worker.warm_up': { tick_ms: 10_000, batch: 500, concurrency: 8, max_pools: 50_000 },
   'worker.provider_refresh': {
     tick_ms: 60_000,
