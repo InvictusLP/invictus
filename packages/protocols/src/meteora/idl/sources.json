@@ -1,0 +1,8 @@
+{
+  "url": "https://github.com/MeteoraAg/dlmm-sdk/blob/main/ts-client/src/dlmm/idl/idl.json",
+  "program": "LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo",
+  "version": "0.12.0",
+  "sha256": "045c0f4af044be046b6a14b350077e4242e8ac026b64a855803dab30fcdd8b35",
+  "fetchedOn": "2026-11-07",
+  "math": "https://github.com/MeteoraAg/dlmm-sdk/blob/main/commons/src/math/u64x64_math.rs"
+}
