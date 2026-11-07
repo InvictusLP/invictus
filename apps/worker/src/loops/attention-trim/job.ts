@@ -55,11 +55,12 @@ export function createAttentionTrim(options: AttentionTrimOptions) {
         const page = await attended(live, env, level, chain, now, offset, batch);
         const fresh = page.filter((pool) => !seen.has(pool));
         for (const pool of fresh) seen.add(pool);
-        for (const pool of await readUncoveredPools(db, fresh)) {
-          signal.throwIfAborted();
-          await queues.enqueue('pool-history', { pool: identityOf(pool) });
-          enqueued++;
-        }
+        const uncovered = await readUncoveredPools(db, fresh);
+        signal.throwIfAborted();
+        await queues.enqueueMany(
+          uncovered.map((pool) => ({ kind: 'pool-history', payload: { pool: identityOf(pool) } })),
+        );
+        enqueued += uncovered.length;
         if (page.length < batch) break;
       }
     options.onReport(chain, { attended: seen.size, enqueued });
