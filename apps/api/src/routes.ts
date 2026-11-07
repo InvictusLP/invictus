@@ -3,6 +3,7 @@ import type { Bound, Erased } from './http/bind.ts';
 import { getMe } from './procedures/account/me.ts';
 import { deleteSession, endOtherSessions, listSessions, revokeSession } from './procedures/account/sessions.ts';
 import { createSession } from './procedures/account/sign-in.ts';
+import { finishStepUp, startStepUp } from './procedures/account/step-up.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
 import { getNetworkStatus } from './procedures/market/network.ts';
 import { getPoolFacets, listPools } from './procedures/market/pools.ts';
@@ -41,6 +42,8 @@ export const built = {
   renameWallet,
   removeWallet,
   listApprovals,
+  startStepUp,
+  finishStepUp,
   listWallets,
 } satisfies {
   [Id in OperationId]?: Bound<Id>;
@@ -54,8 +57,6 @@ export const NOT_IMPLEMENTED = [
   'quoteSwap',
   'syncIdentities',
   'acceptConsent',
-  'startStepUp',
-  'finishStepUp',
   'getSettings',
   'updateSettings',
   'getProfile',
