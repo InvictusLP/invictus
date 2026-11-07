@@ -54,16 +54,16 @@ describe('outbox dispatcher', () => {
     expect(await undispatched()).toBe(0);
   });
 
-  it('marks nothing when the queue fails part way, and the retry finishes the batch', async () => {
+  it('marks nothing when the queue fails, and the retry finishes the batch', async () => {
     await clear();
     await feed(events.token(10), events.token(11), events.token(12));
     const real = stack.queues({ prefix: `${stack.prefix}-partial` });
     let calls = 0;
     const flaky: Queues = {
       ...real,
-      enqueue: async (kind, payload) => {
-        if (++calls === 2) throw new Error('redis down');
-        return real.enqueue(kind, payload);
+      enqueueMany: async (jobs) => {
+        if (++calls === 1) throw new Error('redis down');
+        return real.enqueueMany(jobs);
       },
     };
     const worker = stack.as('worker');
@@ -82,7 +82,7 @@ describe('outbox dispatcher', () => {
     await clear();
     await feed(events.token(20), events.token(21));
     const real = stack.queues({ prefix: `${stack.prefix}-hung` });
-    const hung: Queues = { ...real, enqueue: () => new Promise(() => {}) };
+    const hung: Queues = { ...real, enqueueMany: () => new Promise(() => {}) };
     const worker = stack.as('worker');
     const stop = new AbortController();
     const running = createOutbox(worker, hung, settings).handler({}, { signal: stop.signal, attempt: 1 });
@@ -113,6 +113,20 @@ describe('outbox dispatcher', () => {
     const wallets = new Queue(JOBS['wallet-backfill'].queue, { connection: stack.redis, prefix });
     expect(await wallets.getJobCountByTypes('waiting')).toBe(1);
     await wallets.close();
+  });
+
+  it('adds a batch of rows in one call to the queues, not one per row', async () => {
+    await clear();
+    const real = stack.queues({ prefix: `${stack.prefix}-bulk` });
+    const enqueueMany = vi.fn(real.enqueueMany);
+    await feed(events.pool(30), events.token(31), events.wallet(32), events.pool(33));
+    await createOutbox(stack.as('worker'), { ...real, enqueueMany }, settings).handler(
+      {},
+      { signal: new AbortController().signal, attempt: 1 },
+    );
+    expect(enqueueMany).toHaveBeenCalledOnce();
+    expect(enqueueMany.mock.calls[0]?.[0]).toHaveLength(4);
+    expect(await undispatched()).toBe(0);
   });
 
   it('lets two dispatchers share a backlog without taking a row twice', async () => {
