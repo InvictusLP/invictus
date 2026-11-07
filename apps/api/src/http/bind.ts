@@ -124,7 +124,9 @@ export function bind(
     url: fastifyUrl(operation.path),
     config: { operationId: operation.operationId },
     preHandler: async (request) => {
-      if (!bound) return;
+      // A write is held to its input rules before the answer to a missing handler, so a request that breaks them is
+      // refused the same way whether or not its handler exists yet.
+      if (!bound && operation.method === 'get') return;
       request.input = parseInput(operation, request);
       if (operation.idempotent) request.idempotency = readIdempotency(request);
     },

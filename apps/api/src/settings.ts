@@ -6,6 +6,8 @@ const runtimeSettingsSchema = z
   .object({
     /** How long shutdown waits for running requests before it exits. */
     drainTimeoutMs: z.int().min(1000).max(300_000),
+    /** The largest request body read, in bytes; a larger one is refused with 413 before it is parsed. */
+    maxBodyBytes: z.int().min(1024).max(1_048_576),
   })
   .strict();
 
@@ -197,7 +199,7 @@ export type ApiSettings = { [K in keyof typeof settingsSchemas]: z.infer<(typeof
 
 /** The limits of `api.shed` and `api.gate` are accepted defaults pending measurement. */
 export const defaultSettings = {
-  'api.runtime': { drainTimeoutMs: 25_000 },
+  'api.runtime': { drainTimeoutMs: 25_000, maxBodyBytes: 262_144 },
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
   'api.csp': { maxPerMinute: 120, maxBytes: 8192 },
