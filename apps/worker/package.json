@@ -10,6 +10,7 @@
     "test:e2e": "vitest run --project e2e"
   },
   "dependencies": {
+    "@date-fns/utc": "2.1.1",
     "@invictus/chains": "workspace:*",
     "@invictus/config": "workspace:*",
     "@invictus/contracts": "workspace:*",
@@ -20,6 +21,7 @@
     "@invictus/providers": "workspace:*",
     "@invictus/protocols": "workspace:*",
     "bullmq": "6.5.1",
+    "date-fns": "4.4.0",
     "ioredis": "6.0.0",
     "kysely": "0.29.7",
     "pg": "8.23.1",
