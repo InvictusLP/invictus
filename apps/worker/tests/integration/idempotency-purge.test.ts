@@ -31,4 +31,22 @@ describe('idempotency purge', () => {
     expect(await purgeIdempotencyKeys(stack.as('worker'), now, 10)).toBe(0);
     expect(await left()).toBe(5);
   });
+  it('bounds each DELETE even for a large equal-expiry group', async () => {
+    await sql`CREATE TABLE public.purge_counts (n bigint);
+      CREATE FUNCTION public.count_purge() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN INSERT INTO public.purge_counts SELECT count(*) FROM deleted; RETURN NULL; END $$;
+      CREATE TRIGGER count_purge AFTER DELETE ON system.idempotency_keys
+      REFERENCING OLD TABLE AS deleted FOR EACH STATEMENT EXECUTE FUNCTION public.count_purge();
+      GRANT INSERT ON public.purge_counts TO worker`.execute(stack.owner);
+    const principal = await sql<{ id: string }>`INSERT INTO users.principals DEFAULT VALUES RETURNING id`.execute(
+      stack.owner,
+    );
+    await sql`INSERT INTO system.idempotency_keys
+      (principal_id, key, route, request_hash, resource, response_status, expires_at)
+      SELECT ${principal.rows[0]?.id}::uuid, 'equal-key-' || n, 'POST /x', decode(repeat('ab', 32), 'hex'),
+        'operations/' || n, 201, '2026-01-01'::timestamptz FROM generate_series(1, 1003) n`.execute(stack.owner);
+    expect(await purgeIdempotencyKeys(stack.as('worker'), new Date('2026-01-02'), 100)).toBe(1003);
+    const counts = await sql<{ n: string }>`SELECT n FROM public.purge_counts ORDER BY n`.execute(stack.owner);
+    expect(counts.rows.map(({ n }) => Number(n))).toEqual([3, ...Array(10).fill(100)]);
+  });
 });

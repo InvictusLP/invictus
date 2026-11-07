@@ -43,6 +43,8 @@ export type FetchOptions = {
 };
 
 export type FetchResult = {
+  /** Origin metadata for consumers that require matching publication times. */
+  lastModified?: string | undefined;
   status: number;
   /** Seconds a 429 or 503 asked to wait, when it said so. */
   retryAfterS: number | undefined;
@@ -190,7 +192,12 @@ export const guardedFetch = async (input: string, options: FetchOptions): Promis
         return fail('content-type');
       }
       try {
-        return { status, retryAfterS, body: await response.body.bytes() };
+        return {
+          status,
+          retryAfterS,
+          body: await response.body.bytes(),
+          lastModified: first(response.headers['last-modified']),
+        };
       } catch (error) {
         throw failure(error, signal, url.origin);
       }

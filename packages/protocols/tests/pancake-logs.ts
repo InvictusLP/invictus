@@ -1,8 +1,9 @@
+import infinityCl from './fixtures/pancake-infinity-cl-logs.json' with { type: 'json' };
 import logs from './fixtures/pancake-v3-logs.json' with { type: 'json' };
 
 export type RecordedPancakeLog = Readonly<{
   chain: string;
-  variant: 'v3';
+  variant: 'v3' | 'infinity-cl';
   event: string;
   source: string;
   log: Readonly<{
@@ -19,3 +20,6 @@ export type RecordedPancakeLog = Readonly<{
 
 /** Real PancakeSwap logs with the arguments read by hand from their words, on the three chains of the v3 factory. */
 export const pancakeLogs = logs as readonly RecordedPancakeLog[];
+
+/** Real PancakeSwap Infinity CL pool manager logs with the arguments read by hand from their words. */
+export const pancakeInfinityClLogs = infinityCl as readonly RecordedPancakeLog[];

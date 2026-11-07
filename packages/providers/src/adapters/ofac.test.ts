@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Deps } from './call.ts';
 import { ofacAddresses, SDN_COMMENTS_URL, SDN_URL, sanctionedAddresses } from './ofac.ts';
 
+const PUBLICATION = 'Fri, 06 Nov 2026 19:33:11 GMT';
 const END = String.fromCharCode(26);
 const SOL = base58.encode(Uint8Array.from({ length: 32 }, (_, i) => i + 1));
 /** A record of `sdn.csv`: twelve fields, the remarks last; a quote inside a quoted field is doubled. */
@@ -27,7 +28,9 @@ const LIST = file(
 const COMMENTS = file('4,"Digital Currency Address - ETH 0x2222222222222222222222222222222222222222;"');
 const NO_COMMENTS = file();
 
-const deps = (answers: Record<string, { status?: number; body: string }>): Deps & { urls: string[] } => {
+const deps = (
+  answers: Record<string, { status?: number; body: string; publication?: string | null }>,
+): Deps & { urls: string[] } => {
   const urls: string[] = [];
   return {
     urls,
@@ -35,7 +38,12 @@ const deps = (answers: Record<string, { status?: number; body: string }>): Deps 
     fetch: async (url) => {
       urls.push(url);
       const answer = answers[url] ?? { status: 404, body: '' };
-      return { status: answer.status ?? 200, retryAfterS: undefined, body: new TextEncoder().encode(answer.body) };
+      return {
+        status: answer.status ?? 200,
+        retryAfterS: undefined,
+        lastModified: answer.publication === null ? undefined : (answer.publication ?? PUBLICATION),
+        body: new TextEncoder().encode(answer.body),
+      };
     },
   };
 };
@@ -52,6 +60,32 @@ describe('sanctionedAddresses', () => {
       ['svm', Buffer.from(Array.from({ length: 32 }, (_, i) => i + 1)).toString('hex'), 'SDN 2'],
       ['evm', '2'.repeat(40), 'SDN 4'],
     ]);
+  });
+
+  it.each([
+    ['ETH', '0x1234'],
+    ['USDT', '0xzzzz'],
+    ['SOL', 'not-base58!'],
+    ['SOL', '1234'],
+    ['ETH', ''],
+  ])('rejects the entire list for malformed %s candidates', async (chain, address) => {
+    const list = file(
+      row(1, 'VALID', `Digital Currency Address - SOL ${SOL};`),
+      row(2, 'INVALID', `Digital Currency Address - ${chain} ${address};`),
+    );
+    expect(() => sanctionedAddresses(list, NO_COMMENTS)).toThrow();
+    expect(await ofacAddresses(deps({ [SDN_URL]: { body: list }, [SDN_COMMENTS_URL]: { body: NO_COMMENTS } }))).toEqual(
+      { unavailable: 'the list is malformed or incomplete' },
+    );
+  });
+
+  it('skips unsupported-chain candidates that are not valid addresses', () => {
+    expect(
+      sanctionedAddresses(
+        file(row(1, 'OTHER', 'Digital Currency Address - XBT invalid!; Digital Currency Address - TRX malformed!;')),
+        NO_COMMENTS,
+      ),
+    ).toEqual([]);
   });
 
   it('finds an address that the overflow splits across the two files', () => {
@@ -77,6 +111,32 @@ describe('sanctionedAddresses', () => {
 });
 
 describe('ofacAddresses', () => {
+  it.each([null, '', 'invalid', 'Thu, 05 Nov 2026 19:33:11 GMT'])(
+    'rejects a missing, invalid or different publication stamp (%s)',
+    async (publication) => {
+      expect(
+        await ofacAddresses(
+          deps({
+            [SDN_URL]: { body: LIST },
+            [SDN_COMMENTS_URL]: { body: COMMENTS, publication },
+          }),
+        ),
+      ).toEqual({ unavailable: 'the files have missing or mismatched publication times' });
+    },
+  );
+  it.each([null, 'invalid'])(
+    'rejects an unproven publication even when both stamps match (%s)',
+    async (publication) => {
+      expect(
+        await ofacAddresses(
+          deps({
+            [SDN_URL]: { body: LIST, publication },
+            [SDN_COMMENTS_URL]: { body: COMMENTS, publication },
+          }),
+        ),
+      ).toEqual({ unavailable: 'the files have missing or mismatched publication times' });
+    },
+  );
   it('asks for both files once and returns the addresses of their join', async () => {
     const asked = deps({ [SDN_URL]: { body: LIST }, [SDN_COMMENTS_URL]: { body: COMMENTS } });
     const answer = await ofacAddresses(asked);

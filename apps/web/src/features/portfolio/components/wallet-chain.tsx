@@ -1,6 +1,6 @@
 'use client';
 
-import { ToggleGroup } from 'radix-ui';
+import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import { Logo } from '@/components/identity/logo';
 import type { ChainId } from '@/features/shell/hooks/use-chain-scope';
 import { useWalletChain } from '../hooks/use-wallet-chain';

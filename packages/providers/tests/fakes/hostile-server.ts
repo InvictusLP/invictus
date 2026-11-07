@@ -19,7 +19,7 @@ export const startHostileServer = async (): Promise<HostileServer> => {
     };
     if (path === '/json') {
       const { type, body } = ok('application/json; charset=utf-8', '{"ok":true}');
-      send(200, { 'content-type': type }, body as string);
+      send(200, { 'content-type': type, 'last-modified': 'Fri, 06 Nov 2026 19:33:11 GMT' }, body as string);
     } else if (path === '/html') send(200, { 'content-type': 'text/html' }, '<html>challenge</html>');
     else if (path === '/big') send(200, { 'content-type': 'application/json' }, 'x'.repeat(2_000));
     else if (path === '/chunked-big') {
