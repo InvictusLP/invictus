@@ -17,6 +17,42 @@ describe('worker settings', () => {
     expect(settingSchemas['worker.lease'].safeParse(lease).success).toBe(false);
   });
 
+  it('worker.candle_repair keeps at least two days of swaps: a repair never reaches the current day', () => {
+    expect(
+      settingSchemas['worker.candle_repair'].safeParse({
+        swap_days: 1,
+        lower_days: 1,
+        indexer_lag_blocks: 0,
+        settle_s: 0,
+        recheck_s: 1,
+        max_wait_s: 0,
+      }).success,
+    ).toBe(false);
+    expect(
+      settingSchemas['worker.candle_repair'].safeParse({
+        swap_days: 2,
+        lower_days: 1,
+        indexer_lag_blocks: 0,
+        settle_s: 0,
+        recheck_s: 1,
+        max_wait_s: 0,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('worker.candle_repair keeps the lower resolutions within what the database retains', () => {
+    expect(
+      settingSchemas['worker.candle_repair'].safeParse({
+        swap_days: 2,
+        lower_days: 8,
+        indexer_lag_blocks: 0,
+        settle_s: 0,
+        recheck_s: 1,
+        max_wait_s: 0,
+      }).success,
+    ).toBe(false);
+  });
+
   it('uses the default for a missing or invalid row and reports its key', async () => {
     const reported: string[] = [];
     const settings = await loadWorkerSettings({
