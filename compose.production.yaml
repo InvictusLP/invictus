@@ -74,6 +74,7 @@ services:
       - { source: api_redis_url, target: redis_url }
       - service_token
       - turnstile_secret
+      - sentry_dsn
     mem_limit: 1g
 
   worker:
@@ -114,6 +115,8 @@ secrets:
     file: .secrets/service_token
   turnstile_secret:
     file: .secrets/turnstile_secret
+  sentry_dsn:
+    file: .secrets/sentry_dsn
   worker_database_url:
     file: .secrets/worker_database_url
   worker_queue_redis_url:

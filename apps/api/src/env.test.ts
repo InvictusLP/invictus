@@ -19,3 +19,18 @@ describe('WEB_ORIGIN', () => {
     expect(() => loadEnv({ ...base, WEB_ORIGIN: 'ftp://app.example.com' })).toThrow();
   });
 });
+
+describe('SENTRY_DSN', () => {
+  const required = { ...base, WEB_ORIGIN: 'https://app.example.com' };
+
+  it('is optional, and an empty value counts as unset', () => {
+    expect(loadEnv(required).SENTRY_DSN).toBeUndefined();
+    expect(loadEnv({ ...required, SENTRY_DSN: '' }).SENTRY_DSN).toBeUndefined();
+  });
+
+  it('keeps an https DSN and rejects other schemes', () => {
+    const dsn = 'https://public@o1.ingest.example.invalid/1';
+    expect(loadEnv({ ...required, SENTRY_DSN: dsn }).SENTRY_DSN).toBe(dsn);
+    expect(() => loadEnv({ ...required, SENTRY_DSN: 'http://public@example.invalid/1' })).toThrow();
+  });
+});
