@@ -15,6 +15,7 @@ const eth = (id: number, address: string) => row(id, `Digital Currency Address -
 const lists = (rows: string[], comments = file()) => ({
   fetch: async (url: string) => ({
     status: 200,
+    lastModified: 'Fri, 06 Nov 2026 19:33:11 GMT',
     retryAfterS: undefined,
     body: new TextEncoder().encode(url.endsWith('sdn_comments.csv') ? comments : file(...rows)),
   }),
@@ -73,6 +74,23 @@ describe('sanctions job', () => {
     expect((await stored()).map((r) => r.list_entry)).toEqual(['SDN 1', 'SDN 2']);
   });
 
+  it('keeps the stored list when requests straddle a publication update', async () => {
+    await clear();
+    await refresh(lists([eth(1, A)]), '2027-05-01T00:00:00Z');
+    const before = await stored();
+    const source = lists([eth(2, B)]);
+    const mismatched = {
+      fetch: async (url: string) => ({
+        ...(await source.fetch(url)),
+        lastModified: url.endsWith('sdn_comments.csv')
+          ? 'Sat, 07 Nov 2026 19:33:11 GMT'
+          : 'Fri, 06 Nov 2026 19:33:11 GMT',
+      }),
+    };
+    await expect(refresh(mismatched, '2027-05-02T00:00:00Z')).rejects.toThrow('publication');
+    expect(await stored()).toEqual(before);
+  });
+
   it('keeps the stored list when an answer cannot be read, is cut, or has a misplaced quote', async () => {
     await clear();
     await refresh(lists([eth(1, A)]), '2027-05-01T00:00:00Z');
@@ -80,7 +98,12 @@ describe('sanctions job', () => {
     const failing = { fetch: async () => ({ status: 503, retryAfterS: undefined, body: new Uint8Array() }) };
     await expect(refresh(failing as never, '2027-05-02T00:00:00Z')).rejects.toThrow('no sanctions list: status 503');
     const cut = {
-      fetch: async () => ({ status: 200, retryAfterS: undefined, body: new TextEncoder().encode(`${eth(9, A)}\r\n`) }),
+      fetch: async () => ({
+        status: 200,
+        lastModified: 'Fri, 06 Nov 2026 19:33:11 GMT',
+        retryAfterS: undefined,
+        body: new TextEncoder().encode(`${eth(9, A)}\r\n`),
+      }),
     };
     await expect(refresh(cut as never, '2027-05-02T00:00:00Z')).rejects.toThrow('incomplete');
     const glued = lists([eth(9, A).replace(/;"$/, ';"junk')]);
