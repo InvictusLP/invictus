@@ -1,7 +1,6 @@
 // Exact numbers and identifiers. Imports nothing from the workspace. This file is the package's public API
 // and nothing more.
 
-export { base58 } from './chain/address.ts';
 export { type ChainId, createChainId, type EvmChainId, type SolanaChainId } from './chain/identity.ts';
 export { CHAIN_SLUGS, type ChainSlug, chainIdOf, slugOf } from './chain/slug.ts';
 export {

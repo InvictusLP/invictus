@@ -12,7 +12,8 @@ import { bind } from './http/bind.ts';
 import { registerContext, requestId } from './http/context.ts';
 import { registerCspReports } from './http/csp-report.ts';
 import { registerCsrf } from './http/csrf.ts';
-import { registerGate } from './http/gate.ts';
+import { registerDocs } from './http/docs.ts';
+import { createGate, registerGate } from './http/gate.ts';
 import { registerHeaders } from './http/headers.ts';
 import { type Lifecycle, registerHealth } from './http/health.ts';
 import { registerProblems } from './http/problem.ts';
@@ -36,6 +37,8 @@ export type ServerOptions = {
   readonly settings: () => ApiSettings;
   /** The only origin that may write on the public listener. */
   readonly webOrigin: string;
+  /** The API's own public origin, for the `servers` of the served OpenAPI document. */
+  readonly publicOrigin?: string;
   readonly serviceToken: string;
   readonly env: string;
   readonly trustProxy?: string;
@@ -51,6 +54,7 @@ export async function buildServer({
   lifecycle,
   settings,
   webOrigin,
+  publicOrigin,
   serviceToken,
   env,
   trustProxy,
@@ -74,8 +78,14 @@ export async function buildServer({
   await registerShed(app, services.pool, () => settings()['api.shed']);
   if (kind === 'public') registerCsrf(app, webOrigin);
   registerHealth(app, lifecycle, services.ping);
-  if (kind === 'public')
+  if (kind === 'public') {
+    await registerDocs(app, {
+      publicOrigin,
+      gate: createGate(services.redis, env, () => settings()['api.gate']),
+      cost: () => settings()['api.gate'].readCost,
+    });
     registerCspReports(app, { webOrigin, log, settings: () => settings()['api.csp'], now: systemClock.now });
+  }
   const routes = routesFor(kind);
   const operations = new Map(routes.map(({ operation }) => [operation.operationId, operation]));
   registerGate(app, {

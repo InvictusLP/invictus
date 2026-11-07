@@ -1,4 +1,4 @@
-import { base58 } from '@invictus/core';
+import { base58 } from '@invictus/protocols';
 import { describe, expect, it } from 'vitest';
 import { addressText, fromBase58 } from './address.ts';
 

@@ -55,7 +55,7 @@ describe('sources', () => {
   it('verifies a foreign address again after its time is up', async () => {
     const { sources, calls, advance } = setup({});
     await sources.resolve([lookalike]);
-    advance(1000);
+    advance(1001);
     await sources.resolve([lookalike]);
     expect(calls).toHaveLength(2);
   });

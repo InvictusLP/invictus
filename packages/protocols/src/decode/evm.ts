@@ -35,6 +35,10 @@ const failure = (reason: DecodeErrorReason, message: string): DecodeResult => ({
   error: { reason, message },
 });
 
+/** A type the log holds only as a hash. */
+const isDynamic = (input: AbiParameter): boolean =>
+  input.type === 'string' || input.type === 'bytes' || input.type.endsWith(']') || input.type.startsWith('tuple');
+
 const isUnindexed = (input: AbiParameter): boolean => !('indexed' in input && input.indexed);
 
 /**
@@ -46,9 +50,14 @@ export function createEvmDecoder(abi: Abi): (log: { topics: readonly string[]; d
   const events = new Map<string, AbiEvent>();
   for (const item of abi) {
     if (item.type !== 'event') continue;
-    if (item.anonymous || item.inputs.some((input) => !input.name))
-      throw new TypeError(`Unsupported event ${item.name}`);
-    events.set(toEventSelector(item), item);
+    if (item.anonymous) throw new TypeError(`Unsupported event ${item.name}`);
+    // The selector is the types' alone. A parameter an ABI leaves unnamed (Uniswap v2's `PairCreated` has one) is named
+    // by its position, so every argument has a key; the strict checks below are the same for it.
+    const named = {
+      ...item,
+      inputs: item.inputs.map((input, i) => (input.name ? input : { ...input, name: `unnamed${i}` })),
+    };
+    events.set(toEventSelector(item), named);
   }
 
   return (log) => {
@@ -71,11 +80,19 @@ export function createEvmDecoder(abi: Abi): (log: { topics: readonly string[]; d
         unindexed.map((input) => args[input.name as string]),
       );
       if (canonical !== data.toLowerCase()) return failure('malformed-data', `Data of ${event.name} is not canonical`);
+      // An indexed string, bytes, array or tuple is in the log as the hash of its value, and that hash is what viem hands
+      // back; encoding it again would hash it twice. Its topic is left open (null) and is the one that was decoded.
       const indexed = Object.fromEntries(
-        event.inputs.filter((input) => !isUnindexed(input)).map((input) => [input.name, args[input.name as string]]),
+        event.inputs
+          .filter((input) => !isUnindexed(input))
+          .map((input) => [input.name, isDynamic(input) ? null : args[input.name as string]]),
       );
       const canonicalTopics = encodeEventTopics({ abi: [event], eventName: event.name, args: indexed });
-      if (canonicalTopics.join() !== topics.join().toLowerCase())
+      const given = topics.map((topic) => topic.toLowerCase());
+      if (
+        canonicalTopics.length !== given.length ||
+        canonicalTopics.some((topic, i) => topic !== null && topic !== given[i])
+      )
         return failure('malformed-data', `Topics of ${event.name} are not canonical`);
       return { ok: true, eventName: event.name, args };
     } catch {
