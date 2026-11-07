@@ -1,6 +1,6 @@
 import { ChainError } from '../errors.ts';
 import type { CallRequest, Transport } from '../transport/index.ts';
-import type { HeaderRing } from './headers.ts';
+import type { Header, HeaderRing } from './headers.ts';
 import { parseQuantity } from './quantity.ts';
 
 const HASH = /^0x[0-9a-f]{64}$/i;
@@ -32,17 +32,13 @@ export type RawLog = {
 
 const invalid = (why: string) => new ChainError('invalid', `logs: ${why}`);
 
-/**
- * Throws `ChainError('invalid')` unless every log is well formed, was asked for, lies inside the range, is not past
- * the head and carries the hash of that block's header in the ring.
- */
-export function validateLogs(logs: unknown, query: LogsQuery, ring: HeaderRing): asserts logs is RawLog[] {
+/** Throws `ChainError('invalid')` unless every log is well formed, was asked for and lies inside the range. */
+function validateShape(logs: unknown, query: LogsQuery): asserts logs is RawLog[] {
   if (!Array.isArray(logs)) throw invalid('not an array');
   if (logs.length > MAX_LOGS) throw invalid('too many in one answer');
   const asked = new Set(query.topics.map((t) => t.toLowerCase()));
   const addresses =
     query.address && query.address.length > 0 ? new Set(query.address.map((a) => a.toLowerCase())) : undefined;
-  const head = ring.head();
   for (const log of logs as RawLog[]) {
     if (typeof log !== 'object' || log === null) throw invalid('entry is not an object');
     if (
@@ -66,6 +62,18 @@ export function validateLogs(logs: unknown, query: LogsQuery, ring: HeaderRing):
     if (block < query.fromBlock || block > query.toBlock) throw invalid('outside the requested range');
     if (query.blockHash !== undefined && log.blockHash.toLowerCase() !== query.blockHash.toLowerCase())
       throw invalid('block hash was not asked for');
+  }
+}
+
+/**
+ * Throws `ChainError('invalid')` unless every log is well formed, was asked for, lies inside the range, is not past
+ * the head and carries the hash of that block's header in the ring.
+ */
+export function validateLogs(logs: unknown, query: LogsQuery, ring: HeaderRing): asserts logs is RawLog[] {
+  validateShape(logs, query);
+  const head = ring.head();
+  for (const log of logs) {
+    const block = parseQuantity(log.blockNumber, 'log block');
     if (head !== undefined && block > head) throw invalid('past the head');
     // A block whose header is not known cannot be checked, so its logs are not trusted.
     const header = ring.get(block);
@@ -98,4 +106,71 @@ export async function getLogs(
     validate: (answer) => validateLogs(answer, query, ring),
   });
   return result as RawLog[];
+}
+
+/**
+ * The logs of a long range with the header of every block that holds one, for a reader that needs the block times and
+ * cannot hold a header for each block of the range (a backfill of days). The answer is checked for form first; then
+ * the header of each distinct block is read (`concurrency` at a time, kept in the ring) and a log whose block hash is
+ * not its header's is refused, as is a header that differs from the ring's own for that block (the ring keeps its
+ * header) and a block past the head the ring knew when the call began (callers read the head first). The ring must hold at least as many headers as the answer has blocks. O(logs + blocks) reads of headers.
+ */
+export async function getLogsWithHeaders(
+  transport: Transport,
+  channel: CallRequest['channel'],
+  query: LogsQuery,
+  ring: HeaderRing,
+  readHeader: (block: number) => Promise<Header>,
+  concurrency: number,
+): Promise<{ logs: RawLog[]; headers: ReadonlyMap<number, Header> }> {
+  const filter = {
+    fromBlock: hex(query.fromBlock),
+    toBlock: hex(query.toBlock),
+    ...(query.address && { address: query.address }),
+    topics: [query.topics],
+  };
+  const logs = (await transport.call({
+    channel,
+    methodClass: 'logs',
+    method: 'eth_getLogs',
+    params: [filter],
+    validate: (answer) => validateShape(answer, query),
+  })) as RawLog[];
+  // The head the caller's ring knew before the headers were read: reading them moves the ring's head to the highest log
+  // block, so a head taken after would never refuse a block past it.
+  const head = ring.head();
+  const blocks = [...new Set(logs.map((log) => parseQuantity(log.blockNumber, 'log block')))];
+  const headers = new Map<number, Header>();
+  let next = 0;
+  // After one worker fails the others read no further header: the answer is refused, and each read costs the budget.
+  let failed = false;
+  await Promise.all(
+    Array.from({ length: Math.max(1, Math.min(concurrency, blocks.length)) }, async () => {
+      while (!failed && next < blocks.length) {
+        const block = blocks[next++] as number;
+        // A header the ring already held is the canonical one: a fresh read that disagrees is another fork's, and the
+        // reader that stored it in the ring must not leave it there.
+        const known = ring.get(block);
+        try {
+          const header = await readHeader(block);
+          if (known && known.hash.toLowerCase() !== header.hash.toLowerCase()) {
+            ring.add(known);
+            throw invalid('header differs from the one the ring holds');
+          }
+          headers.set(block, header);
+        } catch (error) {
+          failed = true;
+          throw error;
+        }
+      }
+    }),
+  );
+  for (const log of logs) {
+    const block = parseQuantity(log.blockNumber, 'log block');
+    const header = headers.get(block);
+    if (!header || header.hash.toLowerCase() !== log.blockHash.toLowerCase())
+      throw invalid('block hash differs from the header');
+    if (head !== undefined && block > head) throw invalid('past the head');
+  }
+  return { logs, headers };
 }
