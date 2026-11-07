@@ -70,6 +70,7 @@ const WRITERS: Record<string, Role[]> = {
   'market.candle_coverage': ['indexer', 'worker'],
   'market.pool_days': ['indexer', 'worker'], // the indexer only deletes a rolled-back pool's days
   'market.position_days': ['worker'],
+  'compliance.sanctioned_addresses': ['worker'],
   'system.indexer_lease': ['indexer', 'worker'], // each takes the leases of its own kinds
 };
 
@@ -124,7 +125,7 @@ describe('writers', () => {
     const { rows } = await pool.query<{ name: string }>(
       `SELECT n.nspname || '.' || c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE c.relkind IN ('r', 'p') AND (n.nspname IN ('network', 'dex', 'asset', 'market')
-         OR n.nspname || '.' || c.relname = 'system.indexer_lease') ORDER BY 1`,
+         OR n.nspname || '.' || c.relname IN ('system.indexer_lease', 'compliance.sanctioned_addresses')) ORDER BY 1`,
     );
     expect(rows.map((r) => r.name)).toEqual(Object.keys(WRITERS).sort());
   });
@@ -142,6 +143,20 @@ describe('writers', () => {
     }
     const expected = Object.fromEntries(Object.entries(WRITERS).map(([t, roles]) => [t, [...roles].sort()]));
     expect(actual).toEqual(expected);
+  });
+
+  it('grants sanctions DELETE separately from INSERT and UPDATE to only the worker', async () => {
+    const { rows } = await pool.query<{ role: Role; insert: boolean; update: boolean; delete: boolean }>(
+      `
+      SELECT r AS role, has_table_privilege(r, 'compliance.sanctioned_addresses', 'INSERT') AS insert,
+        has_table_privilege(r, 'compliance.sanctioned_addresses', 'UPDATE') AS update,
+        has_table_privilege(r, 'compliance.sanctioned_addresses', 'DELETE') AS delete
+      FROM unnest($1::text[]) AS r`,
+      [ROLES],
+    );
+    expect(rows).toEqual(
+      ROLES.map((role) => ({ role, insert: role === 'worker', update: role === 'worker', delete: role === 'worker' })),
+    );
   });
 
   it('refuses the indexer asset.metadata and asset.risks, and the worker market.swaps', async () => {
