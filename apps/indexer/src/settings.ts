@@ -2,6 +2,7 @@ import { loadSettings, type SettingsRow } from '@invictus/config';
 import type { DB } from '@invictus/db';
 import { type Kysely, sql } from 'kysely';
 import { z } from 'zod';
+import { defaultSolanaSettings, solanaSettingsSchema } from './chains/solana/settings.ts';
 import { auditSettingsSchema, defaultAuditSettings } from './engine/audit/settings.ts';
 import { defaultFollowSettings, followSettingsSchema } from './engine/follow/settings.ts';
 import { defaultRuntimeSettings, runtimeSettingsSchema } from './engine/runtime/settings.ts';
@@ -56,6 +57,7 @@ export const settingSchemas = {
   'indexer.follow': followSettingsSchema,
   'indexer.audit': auditSettingsSchema,
   'indexer.engine': engineSettingsSchema,
+  'indexer.solana': solanaSettingsSchema,
 } as const;
 
 export const settingDefaults = {
@@ -63,6 +65,7 @@ export const settingDefaults = {
   'indexer.follow': defaultFollowSettings,
   'indexer.audit': defaultAuditSettings,
   'indexer.engine': defaultEngineSettings,
+  'indexer.solana': defaultSolanaSettings,
 } as const;
 
 /** `system.settings` is not in the generated types, so its rows are read as text. */
