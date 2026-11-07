@@ -1,5 +1,4 @@
-import type { LivePort } from '@invictus/data';
-import { publishPoolDelta } from '@invictus/data';
+import { type LivePort, livePort, publishPoolDelta } from '@invictus/data';
 import { Redis } from 'ioredis';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
@@ -16,10 +15,7 @@ describe('warm-up', () => {
   beforeAll(async () => {
     stack = await openStack();
     cache = new Redis(inject('redisUrl'), { db: 9 });
-    live = {
-      run: (script, keys, args) => cache.eval(script, keys.length, ...keys, ...args),
-      command: (words) => cache.call(words[0] as string, ...(words.slice(1) as string[])),
-    };
+    live = livePort(cache);
     await sql`
       INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
         VALUES (1, 'eip155:1', 'chain-one', 'evm', 'Chain One', 1, 1, 1000);
@@ -130,7 +126,7 @@ describe('warm-up', () => {
     let flushed = false;
     // Flush the cache right after the first move of the marker, as a restart of Redis would.
     const flushing: LivePort = {
-      command: live.command,
+      ...live,
       run: async (script, keys, args) => {
         const result = await live.run(script, keys, args);
         if (!flushed && script.includes("redis.call('GET'") && String(args[1]).startsWith('refilling:')) {

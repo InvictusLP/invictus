@@ -1,5 +1,5 @@
 import { poolKey } from '@invictus/contracts/internal';
-import { padRevision } from '@invictus/data';
+import { livePort, padRevision } from '@invictus/data';
 import { startCheckpoint } from '@invictus/db';
 import { Redis } from 'ioredis';
 import { sql } from 'kysely';
@@ -38,11 +38,7 @@ describe('Postgres and Redis parity', () => {
     await database.close();
   });
 
-  const port = () => ({
-    run: (script: string, keys: readonly string[], args: readonly string[]) =>
-      redis.eval(script, keys.length, ...keys, ...args),
-    command: (words: readonly string[]) => redis.call(words[0] as string, ...(words.slice(1) as string[])),
-  });
+  const port = () => livePort(redis);
 
   it('I5: Redis holds the revision Postgres holds after publish, and publishing again changes nothing (I3)', async () => {
     const output = outputOf([

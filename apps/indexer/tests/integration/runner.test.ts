@@ -2,7 +2,7 @@ import { createHeaderRing, type Header } from '@invictus/chains';
 import type { InvictusEnv } from '@invictus/contracts/internal';
 import { swapStreamKey, topicChannel } from '@invictus/contracts/internal';
 import { createChainId } from '@invictus/core';
-import type { LivePort } from '@invictus/data';
+import { type LivePort, livePort } from '@invictus/data';
 import { getCheckpoint, moveCheckpoint, startCheckpoint } from '@invictus/db';
 import { uniswap } from '@invictus/protocols';
 import { uniswapLogs } from '@invictus/protocols/tests';
@@ -206,6 +206,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
           return 1;
         },
         command: async () => 0,
+        pipeline: async (calls) => calls.map(() => 0),
       },
       env: liveOf?.env ?? 'local',
       settings: {
@@ -311,15 +312,13 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
         return 1;
       },
       command: async () => 0,
+      pipeline: async (calls) => calls.map(() => 0),
     };
     const broken = start(database, chain, 'a', false, true, { port: refusing, env: 'staging' });
     await expect(broken.done).rejects.toThrow('redis refused the swaps');
 
     const redis = new Redis(inject('redisUrl'));
-    const real: LivePort = {
-      run: async (script, keys, args) => redis.eval(script, keys.length, ...keys, ...args),
-      command: async (words) => redis.call(words[0] as string, ...words.slice(1)),
-    };
+    const real: LivePort = livePort(redis);
     // Subscribe to the pool's topic before the restart, so what the recovery announces is seen.
     const announced: string[] = [];
     const subscriber = new Redis(inject('redisUrl'));

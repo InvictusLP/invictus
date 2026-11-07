@@ -5,3 +5,4 @@
 # Public keys of a recorded mainnet account, not secrets.
 packages/protocols/tests/fixtures/meteora-dlmm-lbpair.json:generic-api-key:2
 packages/protocols/tests/fixtures/meteora-dlmm-lbpair.json:generic-api-key:22
+packages/protocols/tests/fixtures/meteora-dlmm-binarray.json:generic-api-key:2
