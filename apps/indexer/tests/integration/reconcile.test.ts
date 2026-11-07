@@ -1,5 +1,5 @@
 import { candleKey, poolKey, swapStreamKey, topicChannel } from '@invictus/contracts/internal';
-import { padRevision, publishCandle, publishPoolDelta, publishSwaps } from '@invictus/data';
+import { livePort, padRevision, publishCandle, publishPoolDelta, publishSwaps } from '@invictus/data';
 import { startCheckpoint } from '@invictus/db';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -19,11 +19,7 @@ describe('reconcileLive against Postgres and Redis', () => {
   let database: TestDatabase;
   let redis: Redis;
   let subscriber: Redis;
-  const port = () => ({
-    run: async (script: string, keys: readonly string[], args: readonly string[]) =>
-      redis.eval(script, keys.length, ...keys, ...args),
-    command: async (words: readonly string[]) => redis.call(words[0] as string, ...words.slice(1)),
-  });
+  const port = () => livePort(redis);
   const ids = async () => (await redis.xrange(swapStreamKey(env, '1'), '-', '+')).map(([id]) => id);
 
   beforeAll(async () => {

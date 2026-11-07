@@ -1,6 +1,5 @@
 import { JOBS } from '@invictus/contracts/internal';
-import type { LivePort } from '@invictus/data';
-import { heartbeat } from '@invictus/data';
+import { heartbeat, type LivePort, livePort } from '@invictus/data';
 import { readEnabledChains } from '@invictus/db';
 import { Queue } from 'bullmq';
 import { sql } from 'kysely';
@@ -18,10 +17,7 @@ describe('attention trim', () => {
   let pools: string[];
   beforeAll(async () => {
     stack = await openStack();
-    live = {
-      run: (script, keys, args) => stack.redis.eval(script, keys.length, ...keys, ...args),
-      command: (words) => stack.redis.call(words[0] as string, ...(words.slice(1) as string[])),
-    };
+    live = livePort(stack.redis);
     await sql`
       INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
         VALUES (1, 'eip155:1', 'chain-one', 'evm', 'Chain One', 1, 1, 1000);
