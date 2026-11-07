@@ -18,8 +18,8 @@
     "@invictus/data": "workspace:*",
     "@invictus/db": "workspace:*",
     "@invictus/observability": "workspace:*",
-    "@invictus/providers": "workspace:*",
     "@invictus/protocols": "workspace:*",
+    "@invictus/providers": "workspace:*",
     "bullmq": "6.5.1",
     "date-fns": "4.4.0",
     "ioredis": "6.0.0",
@@ -28,11 +28,11 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "fast-check": "4.10.2",
     "@invictus/typescript-config": "workspace:*",
     "@testcontainers/redis": "12.2.1",
     "@types/node": "26.6.6",
     "@types/pg": "8.23.1",
+    "fast-check": "4.10.2",
     "vitest": "5.0.5"
   }
 }
