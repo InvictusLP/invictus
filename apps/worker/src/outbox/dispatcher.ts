@@ -1,18 +1,18 @@
 import { type OutboxEvent, outboxEvent } from '@invictus/contracts/internal';
 import { claimOutbox, type DB, listDispatched, markDispatched, type OutboxRow } from '@invictus/db';
 import type { Kysely } from 'kysely';
-import { describeFailure, type Handlers, type Queues } from '../queues.ts';
+import { describeFailure, type Handlers, type QueuedJob, type Queues } from '../queues.ts';
 
 type OutboxSettings = () => Readonly<{ batch: number; poll_ms: number; rebuild_window_s: number }>;
 
 /** The job each event starts. A new event type adds its case; the compiler lists the ones left out. */
-const enqueueEvent = (queues: Queues, event: OutboxEvent): Promise<void> => {
+const jobOf = (event: OutboxEvent): QueuedJob => {
   switch (event.type) {
     case 'pool.discovered':
     case 'token.discovered':
-      return queues.enqueue('enrich', { event });
+      return { kind: 'enrich', payload: { event } };
     case 'wallet.added':
-      return queues.enqueue('wallet-backfill', { wallet: event.wallet });
+      return { kind: 'wallet-backfill', payload: { wallet: event.wallet } };
   }
 };
 
@@ -32,14 +32,18 @@ const until = <T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> =>
 
 export function createOutbox(db: Kysely<DB>, queues: Queues, settings: OutboxSettings) {
   /**
-   * Turns a row into its job. A row that is not an event of a version this worker knows is parked in the dispatcher's
-   * dead-letter queue under its row id and goes no further: it would fail the same way on every retry, and the rows
-   * behind it must not wait.
+   * Turns the rows into their jobs, added together. A row that is not an event of a version this worker knows is parked
+   * in the dispatcher's dead-letter queue under its row id and goes no further: it would fail the same way on every
+   * retry, and the rows behind it must not wait.
    */
-  async function route(row: OutboxRow): Promise<void> {
-    const event = outboxEvent.safeParse(row.payload);
-    if (event.success) return enqueueEvent(queues, event.data);
-    await queues.park('outbox-dispatch', `outbox.${row.id}`, describeFailure(event.error), row.payload);
+  async function route(rows: readonly OutboxRow[]): Promise<void> {
+    const jobs: QueuedJob[] = [];
+    for (const row of rows) {
+      const event = outboxEvent.safeParse(row.payload);
+      if (event.success) jobs.push(jobOf(event.data));
+      else await queues.park('outbox-dispatch', `outbox.${row.id}`, describeFailure(event.error), row.payload);
+    }
+    await queues.enqueueMany(jobs);
   }
 
   /**
@@ -50,7 +54,7 @@ export function createOutbox(db: Kysely<DB>, queues: Queues, settings: OutboxSet
   const dispatchBatch = (signal: AbortSignal): Promise<number> =>
     db.transaction().execute(async (trx) => {
       const rows = await claimOutbox(trx, settings().batch);
-      for (const row of rows) await until(() => route(row), signal);
+      await until(() => route(rows), signal);
       await markDispatched(
         trx,
         rows.map((row) => row.id),
@@ -79,7 +83,7 @@ export function createOutbox(db: Kysely<DB>, queues: Queues, settings: OutboxSet
       for (;;) {
         const { batch, rebuild_window_s } = settings();
         const rows = await listDispatched(db, rebuild_window_s, after, batch);
-        for (const row of rows) await route(row);
+        await route(rows);
         const last = rows.at(-1);
         if (!last || rows.length < batch) return;
         after = last.id;

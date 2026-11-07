@@ -50,6 +50,9 @@ pnpm --filter @invictus/api test
 - `getToken` answers only from the stored tables: a token's security is what the checkers stored (a check no checker
   answered is left out, never passed; two answers to one check keep the worse), and what third parties declare about it
   is null until it is stored with its source and time.
+- `getPool` answers from the stored tables: an action is offered only when `execution.action_flags` turns it on for the
+  pool's deployment, a price comes from the stored state of a tick or reserve pool and is otherwise `unavailable`, and
+  viewing a pool asks for its figures again only through the bounded Redis mark (no outbox row).
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
