@@ -1,7 +1,6 @@
 import { lookup } from 'node:dns/promises';
-import type { ClientRequest, IncomingMessage } from 'node:http';
-import { type RequestOptions, request } from 'node:https';
-import { isIP } from 'node:net';
+import { isIP, type LookupFunction } from 'node:net';
+import { Agent, type Dispatcher, errors } from 'undici';
 import { isBlockedAddress } from './ip-ranges.ts';
 
 export type GuardedFetchCode =
@@ -39,8 +38,8 @@ export type FetchOptions = {
   body?: string;
   /** All addresses of a host. Replaced in tests only. */
   resolve?: (host: string) => Promise<readonly string[]>;
-  /** Opens the connection. Replaced in tests only. */
-  transport?: (options: RequestOptions) => ClientRequest;
+  /** Sends the request. Replaced in tests only; the default connects through `guardedAgent`. */
+  dispatcher?: Dispatcher;
 };
 
 export type FetchResult = {
@@ -57,56 +56,61 @@ const DEFAULT_PORT = '443';
 const resolveAll = async (host: string): Promise<readonly string[]> =>
   (await lookup(host, { all: true, verbatim: true })).map(({ address }) => address);
 
-/** One connection to the checked address; the host name stays in `Host` and the TLS name, so the certificate holds. */
-const send = (
-  url: URL,
-  address: string,
-  method: string,
-  headers: Readonly<Record<string, string>>,
-  body: string | undefined,
-  transport: NonNullable<FetchOptions['transport']>,
-  signal: AbortSignal,
-): Promise<IncomingMessage> =>
-  new Promise((resolve, reject) => {
-    const req = transport({
-      host: address,
-      servername: url.hostname,
-      port: 443,
-      path: `${url.pathname}${url.search}`,
-      method,
-      headers: { ...headers, host: url.host, 'accept-encoding': 'identity' },
-      signal,
-    });
-    req.once('response', resolve);
-    req.once('error', reject);
-    req.end(body);
+/**
+ * The name lookup of every connection: the one place a host name becomes an address, so the address that is checked is
+ * the address that is dialled (no second lookup an attacker's DNS could answer differently). One blocked address among
+ * the answers refuses the host.
+ */
+export const guardedLookup =
+  (resolve: NonNullable<FetchOptions['resolve']>, isBlocked: (address: string) => boolean): LookupFunction =>
+  (hostname, options, callback) => {
+    const origin = `https://${hostname}`;
+    resolve(hostname).then(
+      (addresses) => {
+        if (addresses.length === 0) return callback(new GuardedFetchError('dns', origin), '', 0);
+        if (addresses.some(isBlocked)) return callback(new GuardedFetchError('blocked-address', origin), '', 0);
+        const answers = addresses.map((address) => ({ address, family: isIP(address) }));
+        if (options.all) return callback(null, answers);
+        const [first] = answers;
+        return callback(null, first?.address ?? '', first?.family ?? 0);
+      },
+      () => callback(new GuardedFetchError('dns', origin), '', 0),
+    );
+  };
+
+/** The client of one guarded fetch: its connections are made only to addresses `guardedLookup` passed. */
+export const guardedAgent = (
+  resolve: NonNullable<FetchOptions['resolve']>,
+  limits: { timeoutMs: number; maxBytes: number },
+  isBlocked: (address: string) => boolean = isBlockedAddress,
+): Agent =>
+  new Agent({
+    connect: { lookup: guardedLookup(resolve, isBlocked), timeout: limits.timeoutMs },
+    headersTimeout: limits.timeoutMs,
+    bodyTimeout: limits.timeoutMs,
+    maxResponseSize: limits.maxBytes,
   });
 
-/** Reads a body up to `maxBytes`, then stops the stream. A stream that ends early rejects. */
-const readBody = (response: IncomingMessage, maxBytes: number): Promise<Uint8Array | 'too-large'> =>
-  new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    let done = false;
-    response.on('data', (chunk: Buffer) => {
-      size += chunk.length;
-      if (size > maxBytes) {
-        done = true;
-        response.destroy();
-        resolve('too-large');
-      } else {
-        chunks.push(chunk);
-      }
-    });
-    response.once('end', () => {
-      done = true;
-      resolve(Buffer.concat(chunks));
-    });
-    response.once('error', reject);
-    response.once('close', () => {
-      if (!done) reject(new Error('closed before the end'));
-    });
-  });
+const TIMEOUTS = new Set(['UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT']);
+
+/** What a failed send or read means: a refusal the lookup raised, a size cut, a deadline, or the network. */
+const failure = (error: unknown, signal: AbortSignal, origin: string): GuardedFetchError => {
+  for (let e = error; e instanceof Error; e = e.cause) {
+    if (e instanceof GuardedFetchError) return e;
+    if (e instanceof errors.ResponseExceededMaxSizeError) return new GuardedFetchError('too-large', origin);
+    if (signal.aborted || TIMEOUTS.has((e as { code?: string }).code ?? '')) {
+      return new GuardedFetchError('timeout', origin);
+    }
+  }
+  return new GuardedFetchError('network', origin);
+};
+
+/** Stops reading a body that is not wanted; the abort the client raises for it has no one to tell. */
+const discard = (body: Dispatcher.ResponseData['body']): void => {
+  body.on('error', () => undefined).destroy();
+};
+
+const first = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? value[0] : value);
 
 const retryAfterSeconds = (value: string | undefined): number | undefined => {
   if (value === undefined || !/^\d+$/.test(value.trim())) return undefined;
@@ -115,18 +119,11 @@ const retryAfterSeconds = (value: string | undefined): number | undefined => {
 
 /**
  * The only way INVICTUS reads a URL it does not control: `https` on port 443, a host name (never an IP), every resolved
- * address outside the blocked ranges, the connection pinned to the checked address, each redirect checked again, with
- * limits on redirects, time, size and media type.
+ * address outside the blocked ranges, the connection made to the address that was checked, each redirect checked
+ * again, with limits on redirects, time, size and media type.
  */
 export const guardedFetch = async (input: string, options: FetchOptions): Promise<FetchResult> => {
-  const {
-    contentTypes,
-    maxBytes = 5 * 2 ** 20,
-    timeoutMs = 10_000,
-    maxRedirects = 3,
-    resolve = resolveAll,
-    transport = request,
-  } = options;
+  const { contentTypes, maxBytes = 5 * 2 ** 20, timeoutMs = 10_000, maxRedirects = 3, resolve = resolveAll } = options;
   const signal = AbortSignal.timeout(timeoutMs);
   let method = options.method ?? 'GET';
   let headers = options.headers ?? {};
@@ -137,75 +134,68 @@ export const guardedFetch = async (input: string, options: FetchOptions): Promis
   } catch {
     throw new GuardedFetchError('scheme', 'invalid url');
   }
+  const dispatcher = options.dispatcher ?? guardedAgent(resolve, { timeoutMs, maxBytes });
+  try {
+    for (let hop = 0; ; hop++) {
+      const fail = (code: GuardedFetchCode): never => {
+        throw new GuardedFetchError(code, url.origin);
+      };
+      if (url.protocol !== 'https:') fail('scheme');
+      if (url.username || url.password || isIP(url.hostname.replace(/^\[|\]$/g, '')) !== 0) fail('host');
+      if ((url.port || DEFAULT_PORT) !== DEFAULT_PORT) fail('port');
 
-  for (let hop = 0; ; hop++) {
-    const fail = (code: GuardedFetchCode): never => {
-      throw new GuardedFetchError(code, url.origin);
-    };
-    if (url.protocol !== 'https:') fail('scheme');
-    if (url.username || url.password || isIP(url.hostname.replace(/^\[|\]$/g, '')) !== 0) fail('host');
-    if ((url.port || DEFAULT_PORT) !== DEFAULT_PORT) fail('port');
-
-    const addresses = await Promise.race([
-      resolve(url.hostname).catch(() => fail('dns')),
-      new Promise<never>((_, reject) => {
-        const expire = () => reject(new GuardedFetchError('timeout', url.origin));
-        if (signal.aborted) expire();
-        else signal.addEventListener('abort', expire, { once: true });
-      }),
-    ]);
-    const [address] = addresses;
-    if (address === undefined) fail('dns');
-    if (addresses.some(isBlockedAddress)) fail('blocked-address');
-
-    let response: IncomingMessage;
-    try {
-      response = await send(url, address as string, method, headers, body, transport, signal);
-    } catch {
-      return fail(signal.aborted ? 'timeout' : 'network');
-    }
-
-    const status = response.statusCode ?? 0;
-    if (REDIRECTS.has(status)) {
-      response.resume();
-      const location = response.headers.location;
-      if (hop >= maxRedirects || location === undefined) fail('redirect');
-      let next: URL;
+      let response: Dispatcher.ResponseData;
       try {
-        next = new URL(location as string, url);
-      } catch {
-        return fail('redirect');
+        // Redirects are never followed by the client: each `Location` comes back here to be checked.
+        response = await dispatcher.request({
+          origin: url.origin,
+          path: `${url.pathname}${url.search}`,
+          method,
+          headers: { ...headers, 'accept-encoding': 'identity' },
+          body: body ?? null,
+          signal,
+        });
+      } catch (error) {
+        throw failure(error, signal, url.origin);
       }
-      if (next.origin !== url.origin) headers = { accept: headers.accept ?? '*/*' };
-      if (status === 303 || next.origin !== url.origin) {
-        method = 'GET';
-        body = undefined;
-      }
-      url = next;
-      continue;
-    }
 
-    const retryAfterS = retryAfterSeconds(response.headers['retry-after']);
-    if (status < 200 || status >= 300) {
-      response.resume();
-      return { status, retryAfterS, body: new Uint8Array() };
+      const status = response.statusCode;
+      if (REDIRECTS.has(status)) {
+        discard(response.body);
+        const location = first(response.headers.location);
+        if (hop >= maxRedirects || location === undefined) fail('redirect');
+        let next: URL;
+        try {
+          next = new URL(location as string, url);
+        } catch {
+          return fail('redirect');
+        }
+        if (next.origin !== url.origin) headers = { accept: headers.accept ?? '*/*' };
+        if (status === 303 || next.origin !== url.origin) {
+          method = 'GET';
+          body = undefined;
+        }
+        url = next;
+        continue;
+      }
+
+      const retryAfterS = retryAfterSeconds(first(response.headers['retry-after']));
+      if (status < 200 || status >= 300) {
+        discard(response.body);
+        return { status, retryAfterS, body: new Uint8Array() };
+      }
+      const type = (first(response.headers['content-type']) ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+      if (!contentTypes.includes(type)) {
+        discard(response.body);
+        return fail('content-type');
+      }
+      try {
+        return { status, retryAfterS, body: await response.body.bytes() };
+      } catch (error) {
+        throw failure(error, signal, url.origin);
+      }
     }
-    const type = (response.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
-    if (!contentTypes.includes(type)) {
-      response.destroy();
-      return fail('content-type');
-    }
-    if (Number(response.headers['content-length']) > maxBytes) {
-      response.destroy();
-      return fail('too-large');
-    }
-    let read: Uint8Array | 'too-large';
-    try {
-      read = await readBody(response, maxBytes);
-    } catch {
-      return fail(signal.aborted ? 'timeout' : 'network');
-    }
-    if (read === 'too-large') return fail('too-large');
-    return { status, retryAfterS, body: read };
+  } finally {
+    if (options.dispatcher === undefined) await dispatcher.destroy();
   }
 };
