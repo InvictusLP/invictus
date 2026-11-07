@@ -38,8 +38,19 @@ pnpm --filter @invictus/protocols test
 - PancakeSwap v3 shares the tick family's math and its factory event with Uniswap v3, but its pool has its own ABI: `Swap`
   also carries the protocol fees set aside, and `slot0` holds `feeProtocol` as a `uint32`. Decode a pool with its own
   protocol's ABI, never another's.
+- PancakeSwap Infinity pools are keyed by six fields (`currency0`, `currency1`, `hooks`, `poolManager`, `fee`,
+  `parameters`), not Uniswap v4's five, and a pool's hook callbacks are bits 0..15 of `parameters`, not bits of the
+  hook's address. `parse.initialize` checks the id against the key with the manager that emitted the event, so a
+  pool read from the wrong manager or with a forged key throws. A pool with a hook is read only when `reviewHook` is
+  given that hook among the reviewed ones; the caller owns that list.
+- An Infinity Bin pool keeps its bin step in bits 16..31 of `parameters` (the tick spacing's place in a CL pool, which
+  takes bits 16..39), and its `Mint` and `Burn` carry one packed word per bin: the first amount (currency0) in the low 128
+  bits, the second above. Read it with `unpackAmounts`; the bin price math is not here yet.
 - A v3 `Swap` event carries the pool's balance change; the singleton pool manager's carries the swapper's. Read both
   through `swapFlow` and `singletonSwapFlow`.
+- Solana accounts are decoded by owner, discriminator and exact length (`meteora/dlmm/pool.ts`), never read in part;
+  `meteora/dlmm/price.ts` is a port of the program's `pow` (Q64.64, truncating) and fails where the program does. Fixtures
+  of real accounts hold values read by hand from their bytes with the IDL's offsets.
 
 ## Lessons learned
 
