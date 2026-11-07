@@ -14,18 +14,35 @@ describe('deployments', () => {
   });
 
   it('has the v3 factory on Ethereum, BSC and Base, the one its ABI was fetched from', () => {
-    expect(deployments.map((deployment) => `${deployment.chain} ${deployment.variant} ${deployment.role}`)).toEqual([
-      'eip155:1 v3 factory',
-      'eip155:56 v3 factory',
-      'eip155:8453 v3 factory',
+    const factories = deployments.filter((deployment) => deployment.variant === 'v3');
+    expect(factories.map((deployment) => deployment.chain)).toEqual(['eip155:1', 'eip155:56', 'eip155:8453']);
+    for (const deployment of factories) expect(deployment.address).toBe(sources['v3-factory.json'].address);
+  });
+
+  it('has the Infinity Bin pool manager on BSC, the one its ABI was fetched from', () => {
+    const managers = deployments.filter((deployment) => deployment.variant === 'infinity-bin');
+    expect(managers.map((deployment) => `${deployment.chain} ${deployment.role}`)).toEqual(['eip155:56 poolManager']);
+    expect(managers[0]?.address).toBe(sources['infinity-bin-pool-manager.json'].address);
+  });
+
+  it('has the Infinity CL pool manager on BSC, the one its ABI was fetched from, and on Robinhood', () => {
+    const managers = deployments.filter((deployment) => deployment.variant === 'infinity-cl');
+    expect(managers.map((deployment) => `${deployment.chain} ${deployment.role}`)).toEqual([
+      'eip155:56 poolManager',
+      'eip155:4663 poolManager',
     ]);
-    for (const deployment of deployments) expect(deployment.address).toBe(sources['v3-factory.json'].address);
+    expect(managers[0]?.address).toBe(sources['infinity-cl-pool-manager.json'].address);
   });
 });
 
 describe('ABI sources', () => {
   it('records the source, URL, match and fetch date of every ABI file', () => {
-    expect(Object.keys(sources).sort()).toEqual(['v3-factory.json', 'v3-pool.json']);
+    expect(Object.keys(sources).sort()).toEqual([
+      'infinity-bin-pool-manager.json',
+      'infinity-cl-pool-manager.json',
+      'v3-factory.json',
+      'v3-pool.json',
+    ]);
     for (const source of Object.values(sources)) {
       expect(source).toMatchObject({
         source: 'Sourcify',

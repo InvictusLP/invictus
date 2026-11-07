@@ -13,10 +13,11 @@ describe('deployments', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('has the Ethereum v2 factory, and the Robinhood v3 factory and v4 pool manager, that the ABIs were fetched from', () => {
+  it('has the Ethereum v2 factory, and the Robinhood v3 factory and position manager and v4 pool manager, that the ABIs were fetched from', () => {
     expect(deployments.map((deployment) => `${deployment.chain} ${deployment.variant} ${deployment.role}`)).toEqual([
       'eip155:1 v2 factory',
       'eip155:4663 v3 factory',
+      'eip155:4663 v3 positionManager',
       'eip155:4663 v4 poolManager',
     ]);
     expect(deployments.find((deployment) => deployment.variant === 'v2')?.address).toBe(
@@ -24,6 +25,9 @@ describe('deployments', () => {
     );
     expect(deployments.find((deployment) => deployment.variant === 'v3')?.address).toBe(
       sources['v3-factory.json'].address,
+    );
+    expect(deployments.find((deployment) => deployment.role === 'positionManager')?.address).toBe(
+      sources['v3-position-manager.json'].address,
     );
     expect(deployments.find((deployment) => deployment.role === 'poolManager')?.address).toBe(
       sources['v4-pool-manager.json'].address,
@@ -38,6 +42,7 @@ describe('ABI sources', () => {
       'v2-pair.json',
       'v3-factory.json',
       'v3-pool.json',
+      'v3-position-manager.json',
       'v4-pool-manager.json',
     ]);
     for (const source of Object.values(sources)) {

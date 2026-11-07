@@ -1,5 +1,6 @@
 import cookie from '@fastify/cookie';
 import { invictusEnv } from '@invictus/contracts/internal';
+import { livePort } from '@invictus/data';
 import { systemClock } from '@invictus/observability';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
 import { privateDb } from './auth/db.ts';
@@ -22,7 +23,7 @@ import { registerRequire } from './http/require.ts';
 import { registerShed } from './http/shed.ts';
 import { createAttention } from './live/attention.ts';
 import { createHub } from './live/hub.ts';
-import { livePort } from './live/port.ts';
+
 import { poolOfTopic } from './live/topic.ts';
 import { readUsdModel } from './live/usd.ts';
 import { registerLive } from './procedures/live/socket.ts';

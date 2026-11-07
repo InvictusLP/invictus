@@ -1,0 +1,188 @@
+[
+  {
+    "chain": "eip155:4663",
+    "variant": "v3",
+    "event": "Collect",
+    "source": "hand-read from the log words",
+    "log": {
+      "address": "0x73991a25c818bf1f1128deaab1492d45638de0d3",
+      "topics": [
+        "0x40d0efd1a53d60ecbf40971b9daf7dc90178c3aadc7aab1765632738fa8b8f01",
+        "0x00000000000000000000000000000000000000000000000000000000000369ec"
+      ],
+      "data": "0x000000000000000000000000736d76699c26d0d966744cae304c000d471f7f350000000000000000000000000000000000000000000000000003dfc94ede58bc0000000000000000000000000000000000000000000000000000000000000000",
+      "blockNumber": 108074411,
+      "logIndex": 6,
+      "transactionHash": "0x961384d6c573473d023feccfcc860c7e835744047034a8a3081fe86b08ba4e5b"
+    },
+    "args": {
+      "tokenId": "223724",
+      "recipient": "0x736d76699c26d0d966744cae304c000d471f7f35",
+      "amount0": "1090480634747068",
+      "amount1": "0"
+    }
+  },
+  {
+    "chain": "eip155:4663",
+    "variant": "v3",
+    "event": "IncreaseLiquidity",
+    "source": "hand-read from the log words",
+    "log": {
+      "address": "0x73991a25c818bf1f1128deaab1492d45638de0d3",
+      "topics": [
+        "0x3067048beee31b25b2f1681f88dac838c8bba36af25bfb2b7cf7473a5847e35f",
+        "0x000000000000000000000000000000000000000000000000000000000017bec8"
+      ],
+      "data": "0x00000000000000000000000000000000000000000000076e04db5f70450000000000000000000000000000000000000000000000000000000f76679d3ba1e86d000000000000000000000000000000000000000000000212af347476bd19a8ac",
+      "blockNumber": 108074454,
+      "logIndex": 44,
+      "transactionHash": "0x645d39ee50b4300b7748dc8fa25692879fc386473e83e0a3212658b734767082"
+    },
+    "args": {
+      "tokenId": "1556168",
+      "liquidity": "35086057206527417122816",
+      "amount0": "1114191882828769389",
+      "amount1": "9789399202774816237740"
+    }
+  },
+  {
+    "chain": "eip155:4663",
+    "variant": "v3",
+    "event": "DecreaseLiquidity",
+    "source": "hand-read from the log words",
+    "log": {
+      "address": "0x73991a25c818bf1f1128deaab1492d45638de0d3",
+      "topics": [
+        "0x26f6a048ee9138f2c0ce266f322cb99228e8d619ae2bff30c67f8dcf9d2377b4",
+        "0x000000000000000000000000000000000000000000000000000000000017bec7"
+      ],
+      "data": "0x000000000000000000000000000000000000000000000d649d2d9f9b118a9dc900000000000000000000000000000000000000000000000014392de7e8f3c6db0000000000000000000000000000000000000000025e4e1a784dc5670747969f",
+      "blockNumber": 108074642,
+      "logIndex": 2,
+      "transactionHash": "0x2fe4fae5d78b49623b6783c5419e58d228d21245a0c1e5309fcad66f7b535ff8"
+    },
+    "args": {
+      "tokenId": "1556167",
+      "liquidity": "63246764568802612649417",
+      "amount0": "1457246428500051675",
+      "amount1": "732977879556276932699461279"
+    }
+  },
+  {
+    "chain": "eip155:4663",
+    "variant": "v3",
+    "event": "Collect",
+    "source": "hand-read from the log words",
+    "log": {
+      "address": "0x73991a25c818bf1f1128deaab1492d45638de0d3",
+      "topics": [
+        "0x40d0efd1a53d60ecbf40971b9daf7dc90178c3aadc7aab1765632738fa8b8f01",
+        "0x000000000000000000000000000000000000000000000000000000000017bec7"
+      ],
+      "data": "0x00000000000000000000000073991a25c818bf1f1128deaab1492d45638de0d300000000000000000000000000000000000000000000000014399168590b3f050000000000000000000000000000000000000000025e4e1a953f7ddcc5400f41",
+      "blockNumber": 108074642,
+      "logIndex": 6,
+      "transactionHash": "0x2fe4fae5d78b49623b6783c5419e58d228d21245a0c1e5309fcad66f7b535ff8"
+    },
+    "args": {
+      "tokenId": "1556167",
+      "recipient": "0x73991a25c818bf1f1128deaab1492d45638de0d3",
+      "amount0": "1457355831787601669",
+      "amount1": "732977881641927850986573633"
+    }
+  },
+  {
+    "chain": "eip155:4663",
+    "variant": "v3",
+    "event": "DecreaseLiquidity",
+    "source": "hand-read from the log words",
+    "log": {
+      "address": "0x73991a25c818bf1f1128deaab1492d45638de0d3",
+      "topics": [
+        "0x26f6a048ee9138f2c0ce266f322cb99228e8d619ae2bff30c67f8dcf9d2377b4",
+        "0x000000000000000000000000000000000000000000000000000000000017bec8"
+      ],
+      "data": "0x00000000000000000000000000000000000000000000076e04db5f70450000000000000000000000000000000000000000000000000000000f01644c53fd8e0c0000000000000000000000000000000000000000000002264fa67cb4a23015c2",
+      "blockNumber": 108074646,
+      "logIndex": 25,
+      "transactionHash": "0xd3c0f71dbedd278e8d6627ad5ebb9608efbaf620c7d1378d1070f1e20bca2d37"
+    },
+    "args": {
+      "tokenId": "1556168",
+      "liquidity": "35086057206527417122816",
+      "amount0": "1081255664535047692",
+      "amount1": "10151448652430640682434"
+    }
+  },
+  {
+    "chain": "eip155:4663",
+    "variant": "v3",
+    "event": "IncreaseLiquidity",
+    "source": "hand-read from the log words",
+    "log": {
+      "address": "0x73991a25c818bf1f1128deaab1492d45638de0d3",
+      "topics": [
+        "0x3067048beee31b25b2f1681f88dac838c8bba36af25bfb2b7cf7473a5847e35f",
+        "0x0000000000000000000000000000000000000000000000000000000000108789"
+      ],
+      "data": "0x000000000000000000000000000000000000000000000000a55aae43a88cd36500000000000000000000000000000000000000000000000000478218c01e1b7800000000000000000000000000000000000000000000017e5cafae5da42efe44",
+      "blockNumber": 108074695,
+      "logIndex": 24,
+      "transactionHash": "0xeea2763b82696454107a832b08eace2dbdf85f1d2825170b323aabdfbc5120d4"
+    },
+    "args": {
+      "tokenId": "1083273",
+      "liquidity": "11915027369775911781",
+      "amount0": "20127766160481144",
+      "amount1": "7053334984646672186948"
+    }
+  },
+  {
+    "chain": "eip155:4663",
+    "variant": "v3",
+    "event": "Transfer",
+    "source": "hand-read from the log words",
+    "log": {
+      "address": "0x73991a25c818bf1f1128deaab1492d45638de0d3",
+      "topics": [
+        "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+        "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "0x000000000000000000000000c216bfa5da000965e820845c32e6fd88db275743",
+        "0x000000000000000000000000000000000000000000000000000000000017bec8"
+      ],
+      "data": "0x",
+      "blockNumber": 108074454,
+      "logIndex": 43,
+      "transactionHash": "0x645d39ee50b4300b7748dc8fa25692879fc386473e83e0a3212658b734767082"
+    },
+    "args": {
+      "from": "0x0000000000000000000000000000000000000000",
+      "to": "0xc216bfa5da000965e820845c32e6fd88db275743",
+      "tokenId": "1556168"
+    }
+  },
+  {
+    "chain": "eip155:4663",
+    "variant": "v3",
+    "event": "Transfer",
+    "source": "hand-read from the log words",
+    "log": {
+      "address": "0x73991a25c818bf1f1128deaab1492d45638de0d3",
+      "topics": [
+        "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+        "0x0000000000000000000000004e71775900faabc5448653f9216fb9826f84f77d",
+        "0x0000000000000000000000008053e6e8b6cab476d13060806141be5bc71bfc42",
+        "0x000000000000000000000000000000000000000000000000000000000017b31f"
+      ],
+      "data": "0x",
+      "blockNumber": 108075213,
+      "logIndex": 15,
+      "transactionHash": "0x3df691871b4828b379eba0433d0aee5fddfb26c2b33c84e7df12cbe43e8a5eb1"
+    },
+    "args": {
+      "from": "0x4e71775900faabc5448653f9216fb9826f84f77d",
+      "to": "0x8053e6e8b6cab476d13060806141be5bc71bfc42",
+      "tokenId": "1553183"
+    }
+  }
+]

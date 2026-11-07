@@ -39,6 +39,7 @@ function recorder(written: (key: string) => number) {
       return written(keys[0] as string);
     },
     command: async () => 0,
+    pipeline: async (calls) => calls.map(() => 0),
   };
   return { port, sent, peak: () => peak };
 }

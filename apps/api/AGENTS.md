@@ -39,6 +39,10 @@ pnpm --filter @invictus/api test
 - A step-up is a 60-second challenge bound to one action, answered with an embedded wallet's signature, and spent once
   inside the transaction of the action it allows (`requireStepUp`). Registering a wallet asks the wallet vendor's
   directory whether the wallet is the session's user's; with no directory configured it answers 503 (fail closed).
+- `API_TRUST_PROXY` is the edge proxy's exact address (comma separated addresses, never a range, name, `true` or `*`; the
+  api refuses to start otherwise) and production requires it; the proxy replaces any incoming `X-Forwarded-For` with the
+  client's address. Unset, or a proxy that forwards the caller's own header, gives every anonymous caller one rate-limit
+  bucket or lets a caller pick its bucket.
 - Callers are `anon`, `session`, `service` or `key`. Row-level security is forced; another principal's id answers 404.
 - Work for other processes is asked only through an outbox row written in the same transaction as its cause, or a
   bounded Redis mark. A GET writes no outbox row. The queue client is never imported (enforced by boundaries).
