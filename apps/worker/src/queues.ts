@@ -1,5 +1,5 @@
 import { JOBS, type JobDefinition } from '@invictus/contracts/internal';
-import { type Job, Queue, UnrecoverableError, Worker } from 'bullmq';
+import { DelayedError, type Job, Queue, UnrecoverableError, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import type { z } from 'zod';
 import type { WorkerRole } from './env.ts';
@@ -7,6 +7,15 @@ import type { QueueRetention } from './settings.ts';
 
 export type Payload<K extends WorkerRole> = z.infer<(typeof JOBS)[K]['payload']>;
 type JobContext = Readonly<{ signal: AbortSignal; attempt: number }>;
+/** A handler throws it when the job must wait for something outside it: the job runs again after `delayMs`, and no attempt is spent. */
+export class DeferJob extends Error {
+  readonly delayMs: number;
+  constructor(delayMs: number, reason: string) {
+    super(reason);
+    this.name = 'DeferJob';
+    this.delayMs = delayMs;
+  }
+}
 export type Handlers = { [K in WorkerRole]?: (payload: Payload<K>, context: JobContext) => Promise<void> };
 
 export type Queues = Readonly<{
@@ -90,37 +99,43 @@ export function createQueues(options: QueueOptions): Queues {
   };
   const deadLetter = (kind: WorkerRole, job: Job, reason: string) => park(kind, job.id as string, reason, job.data);
 
-  const processor = (kind: WorkerRole, handler: NonNullable<Handlers[WorkerRole]>) => async (job: Job) => {
-    const def = JOBS[kind] as JobDefinition<z.ZodType>;
-    const parsed = def.payload.safeParse(job.data);
-    if (!parsed.success) {
-      // A payload that fails its strict schema, an unknown version included, never succeeds on a retry.
-      const reason = describeFailure(parsed.error);
-      await deadLetter(kind, job, reason);
-      throw new UnrecoverableError(reason);
-    }
-    const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(new Error(`timed out after ${def.timeoutMs} ms`)), def.timeoutMs);
-    const expired = new Promise<never>((_, reject) =>
-      timeout.signal.addEventListener('abort', () => reject(timeout.signal.reason), { once: true }),
-    );
-    try {
-      await Promise.race([
-        (handler as (p: unknown, c: JobContext) => Promise<void>)(parsed.data, {
-          signal: timeout.signal,
-          attempt: job.attemptsStarted,
-        }),
-        expired,
-      ]);
-    } catch (error) {
-      // A handler's UnrecoverableError ends the job at once, with attempts left.
-      const final = error instanceof UnrecoverableError || job.attemptsStarted >= (job.opts.attempts ?? 1);
-      if (final) await deadLetter(kind, job, describeFailure(error));
-      throw error;
-    } finally {
-      clearTimeout(timer);
-    }
-  };
+  const processor =
+    (kind: WorkerRole, handler: NonNullable<Handlers[WorkerRole]>) => async (job: Job, token?: string) => {
+      const def = JOBS[kind] as JobDefinition<z.ZodType>;
+      const parsed = def.payload.safeParse(job.data);
+      if (!parsed.success) {
+        // A payload that fails its strict schema, an unknown version included, never succeeds on a retry.
+        const reason = describeFailure(parsed.error);
+        await deadLetter(kind, job, reason);
+        throw new UnrecoverableError(reason);
+      }
+      const timeout = new AbortController();
+      const timer = setTimeout(() => timeout.abort(new Error(`timed out after ${def.timeoutMs} ms`)), def.timeoutMs);
+      const expired = new Promise<never>((_, reject) =>
+        timeout.signal.addEventListener('abort', () => reject(timeout.signal.reason), { once: true }),
+      );
+      try {
+        await Promise.race([
+          (handler as (p: unknown, c: JobContext) => Promise<void>)(parsed.data, {
+            signal: timeout.signal,
+            attempt: job.attemptsStarted,
+          }),
+          expired,
+        ]);
+      } catch (error) {
+        if (error instanceof DeferJob) {
+          await job.moveToDelayed(Date.now() + error.delayMs, token);
+          throw new DelayedError(error.message);
+        }
+        // A handler's UnrecoverableError ends the job at once, with attempts left. Only failed runs spend attempts: a
+        // deferred run started but did not fail.
+        const final = error instanceof UnrecoverableError || job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+        if (final) await deadLetter(kind, job, describeFailure(error));
+        throw error;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
 
   return {
     enqueue,
