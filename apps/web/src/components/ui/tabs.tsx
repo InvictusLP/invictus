@@ -1,6 +1,6 @@
 'use client';
 
-import { Tabs as TabsPrimitive } from 'radix-ui';
+import * as TabsPrimitive from '@radix-ui/react-tabs';
 import { type ComponentProps, createContext, type RefObject, useContext, useLayoutEffect, useRef } from 'react';
 import { cn } from '@/lib/cn';
 

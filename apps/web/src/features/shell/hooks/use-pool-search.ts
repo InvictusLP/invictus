@@ -1,7 +1,7 @@
 import { SEARCH_QUERY_LENGTH, searchResultSchema } from '@invictus/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useDebounce } from 'use-debounce';
 import { ApiError, get, queryKeys } from '@/api';
+import { useDebounce } from '@/hooks';
 
 /** How long typing has to pause before a search is sent. */
 const PAUSE_MS = 220;
@@ -16,7 +16,7 @@ const SHOWN = 10;
  */
 export function usePoolSearch(text: string, enabled: boolean) {
   const typed = text.trim().slice(0, SEARCH_QUERY_LENGTH);
-  const [settled] = useDebounce(typed, PAUSE_MS);
+  const settled = useDebounce(typed, PAUSE_MS);
   const tooShort = settled.length === 1;
   const query = useQuery({
     queryKey: queryKeys.search(settled),

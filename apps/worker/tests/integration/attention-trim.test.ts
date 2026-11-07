@@ -1,6 +1,5 @@
 import { JOBS } from '@invictus/contracts/internal';
-import type { LivePort } from '@invictus/data';
-import { heartbeat } from '@invictus/data';
+import { heartbeat, type LivePort, livePort } from '@invictus/data';
 import { readEnabledChains } from '@invictus/db';
 import { Queue } from 'bullmq';
 import { sql } from 'kysely';
@@ -18,10 +17,7 @@ describe('attention trim', () => {
   let pools: string[];
   beforeAll(async () => {
     stack = await openStack();
-    live = {
-      run: (script, keys, args) => stack.redis.eval(script, keys.length, ...keys, ...args),
-      command: (words) => stack.redis.call(words[0] as string, ...(words.slice(1) as string[])),
-    };
+    live = livePort(stack.redis);
     await sql`
       INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
         VALUES (1, 'eip155:1', 'chain-one', 'evm', 'Chain One', 1, 1, 1000);
@@ -85,6 +81,24 @@ describe('attention trim', () => {
     expect(onReport).toHaveBeenLastCalledWith(CHAIN, { attended: 3, enqueued: 2 });
   });
 
+  it('adds the jobs of a page in one call to the queue, not one per pool', async () => {
+    const real = stack.queues();
+    const enqueueMany = vi.fn(real.enqueueMany);
+    const job = createAttentionTrim({
+      db: stack.as('worker'),
+      live,
+      env: 'local',
+      queues: { ...real, enqueueMany },
+      chains: async () => [CHAIN],
+      settings: () => ({ tick_ms: 60_000, batch: 10 }),
+      now: () => NOW,
+      onReport: vi.fn(),
+    });
+    await job.handler({ chain: CHAIN, tick: 0 }, { signal: new AbortController().signal, attempt: 1 });
+    // Three attended pools, one of them covered: two jobs, from one page of each of the three levels.
+    expect(enqueueMany.mock.calls.map(([jobs]) => jobs.length).sort()).toEqual([0, 1, 1]);
+  });
+
   it('schedules a trim for each enabled chain of the database, whether or not it has an RPC endpoint', async () => {
     await sql`UPDATE network.chains SET enabled = true WHERE chain_no = 1`.execute(stack.owner);
     const schedule = vi.fn();
@@ -109,7 +123,7 @@ describe('attention trim', () => {
       db: stack.as('worker'),
       live,
       env: 'local',
-      queues: { enqueue: vi.fn() } as unknown as Queues,
+      queues: { enqueueMany: vi.fn() } as unknown as Queues,
       chains: async () => [CHAIN],
       settings: () => ({ tick_ms: 60_000, batch: 1 }),
       now: () => NOW,

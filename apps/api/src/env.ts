@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { parseEnv } from '@invictus/config';
 import { z } from 'zod';
 
@@ -23,8 +24,18 @@ const apiEnv = {
     .optional(),
   /** The Telegram app's bearer credential, accepted on the internal listener only. */
   SERVICE_TOKEN: z.string().min(32),
-  /** Addresses of the edge proxy whose forwarded client address is trusted; absent trusts none. */
-  API_TRUST_PROXY: z.string().min(1).optional(),
+  /**
+   * The edge proxy's exact addresses, comma separated, whose forwarded client address is trusted; absent trusts none.
+   * A range, a name, `true` or `*` is refused: trusting more than the proxy lets a caller choose its own address.
+   */
+  API_TRUST_PROXY: optional(
+    z
+      .string()
+      .max(200)
+      .refine((value) => value.split(',').every((address) => isIP(address.trim()) !== 0), {
+        message: 'must be exact IP addresses, comma separated',
+      }),
+  ),
   /** The wallet vendor's app id, which a sign-in token must name as its audience. Sign-in is refused while unset. */
   PRIVY_APP_ID: optional(z.string().min(1).max(128)),
   /** Where the vendor publishes the keys its tokens are signed with. */
