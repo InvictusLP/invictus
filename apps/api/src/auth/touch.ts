@@ -19,7 +19,7 @@ export function registerTouch(app: FastifyInstance, { redis, env, db, now }: Tou
   app.addHook('onResponse', async (request) => {
     const { caller } = request;
     if (caller?.kind !== 'session' || !caller.touch) return;
-    const hash = sessionHashOf(request.headers.cookie);
+    const hash = sessionHashOf(request);
     if (!hash) return;
     try {
       await markSeen(redis, env, hash, now());

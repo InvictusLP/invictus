@@ -1,5 +1,6 @@
 # Production, on the server only. The deploy writes, from the GitHub environment:
-#   .env       COMPOSE_FILE=compose.yaml:compose.production.yaml, COMPOSE_PROFILES=apps, INVICTUS_ENV, WEB_ORIGIN and
+#   .env       COMPOSE_FILE=compose.yaml:compose.production.yaml, COMPOSE_PROFILES=apps, INVICTUS_ENV, WEB_ORIGIN,
+#              API_PUBLIC_ORIGIN (the api's own origin, https://api.lpinvictus.com, apart from the web's) and
 #              INVICTUS_<APP>_DIGEST (sha256:… as CI printed it) for each app, mode 600
 #   .secrets/  one file per secret below, the directory mode 700 (read-only containers take secrets only as files)
 # A missing secret file stops `up`; none appears in a command line, an environment variable or `docker inspect`.
@@ -65,10 +66,14 @@ services:
     environment:
       INVICTUS_ENV: ${INVICTUS_ENV:?set the environment name in .env}
       WEB_ORIGIN: ${WEB_ORIGIN:?set the web origin in .env}
+      API_PUBLIC_ORIGIN: ${API_PUBLIC_ORIGIN:?set the api origin in .env}
+      PRIVY_APP_ID: ${PRIVY_APP_ID:-}
+      PRIVY_JWKS_URL: ${PRIVY_JWKS_URL:-}
     secrets:
       - { source: api_database_url, target: database_url }
       - { source: api_redis_url, target: redis_url }
       - service_token
+      - turnstile_secret
     mem_limit: 1g
 
   worker:
@@ -107,6 +112,8 @@ secrets:
     file: .secrets/api_redis_url
   service_token:
     file: .secrets/service_token
+  turnstile_secret:
+    file: .secrets/turnstile_secret
   worker_database_url:
     file: .secrets/worker_database_url
   worker_queue_redis_url:

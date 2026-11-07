@@ -11,3 +11,13 @@ export {
   type WrapperEntry,
 } from './decode/registry.ts';
 export { type DecodeLimits, decodeCalls, defaultLimits } from './decode/tree.ts';
+export {
+  type Asset,
+  type AssetBound,
+  type BalanceChange,
+  type Bounds,
+  type BoundsRefusal,
+  boundsFrom,
+  checkBounds,
+} from './simulate/bounds.ts';
+export { type SimulationPort, type SimulationResult, type Verified, verifySimulation } from './simulate/verify.ts';

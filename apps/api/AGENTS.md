@@ -23,6 +23,10 @@ pnpm --filter @invictus/api test
 - A write is refused before its handler runs when it is cross-site (`Origin` is not the web origin), not JSON, over
   `api.runtime.maxBodyBytes`, or carries a key its schema does not name at any depth (`http/unknown-keys.ts`); every
   write but a DELETE needs an `Idempotency-Key`. A problem carries no stack and no parser detail.
+- The public listener answers the web from its own origin (`api.lpinvictus.com`, apart from the web's): `@fastify/cors`
+  allows exactly `WEB_ORIGIN`, with credentials, the contract's methods and headers and a preflight cache of
+  `api.cors.maxAgeSeconds`; any other origin gets no CORS header. `@fastify/helmet` sets the security headers on both
+  listeners (HSTS on the public one only; no CSP on JSON). The session cookie stays host-only (`__Host-`).
 - `GET /docs` (Swagger UI, `@fastify/swagger-ui`) and `GET /openapi.json` serve the checked-in
   `packages/contracts/openapi.json` on the public listener, assets from this process, in a scope of their own whose CSP
   (`http/docs.ts`) names no outside origin; `API_PUBLIC_ORIGIN`, when set, is the document's only `servers` entry. They
