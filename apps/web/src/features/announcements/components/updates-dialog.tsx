@@ -1,8 +1,8 @@
 'use client';
 
 import type { AnnouncementUpdate } from '@invictus/contracts';
+import * as Primitive from '@radix-ui/react-dialog';
 import Image from 'next/image';
-import { Dialog as Primitive } from 'radix-ui';
 import { useEffect, useState } from 'react';
 import { Wordmark } from '@/components/identity/wordmark';
 import { Button } from '@/components/ui/button';

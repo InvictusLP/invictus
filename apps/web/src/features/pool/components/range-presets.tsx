@@ -1,7 +1,7 @@
 'use client';
 
+import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import { RotateCcw, SlidersHorizontal } from 'lucide-react';
-import { ToggleGroup } from 'radix-ui';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverHeader, PopoverTrigger } from '@/components/ui/popover';

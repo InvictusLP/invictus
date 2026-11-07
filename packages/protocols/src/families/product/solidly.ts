@@ -24,9 +24,8 @@ const scale = (decimals: number): bigint => {
   return 10n ** BigInt(decimals);
 };
 
-/** `x·y³ + x³·y` at 18 decimals, each product rounded down as the pool's `_f` does. */
-const f = (x0: bigint, y: bigint): bigint =>
-  (x0 * ((((y * y) / E18) * y) / E18)) / E18 + (((((x0 * x0) / E18) * x0) / E18) * y) / E18;
+/** `xy(x² + y²)` at 18 decimals, each product rounded down as the pool's `_f` does. */
+const f = (x0: bigint, y: bigint): bigint => (((x0 * y) / E18) * ((x0 * x0) / E18 + (y * y) / E18)) / E18;
 
 /** The derivative of `f` in `y`, as `_d` rounds it. */
 const d = (x0: bigint, y: bigint): bigint => (3n * x0 * ((y * y) / E18)) / E18 + (((x0 * x0) / E18) * x0) / E18;

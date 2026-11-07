@@ -2,10 +2,10 @@ export type { RecordedAerodromeSwap, RecordedPoolCreated } from './aerodrome-log
 export { aerodromeCreated, aerodromeSwaps } from './aerodrome-logs.ts';
 export type { RecordedSlipstreamLog } from './aerodrome-slipstream-logs.ts';
 export { slipstreamLogs } from './aerodrome-slipstream-logs.ts';
-export { meteoraLbPair } from './meteora-accounts.ts';
+export { meteoraBinArray, meteoraLbPair } from './meteora-accounts.ts';
 export { exactSqrtPrice, oracleMulDiv, oracleTick } from './oracle.ts';
 export type { RecordedPancakeLog } from './pancake-logs.ts';
-export { pancakeLogs } from './pancake-logs.ts';
+export { pancakeInfinityBinLogs, pancakeInfinityClLogs, pancakeLogs, pancakeLogs } from './pancake-logs.ts';
 export type { RecordedDlmmLog } from './ramses-dlmm-logs.ts';
 export { dlmmLogs } from './ramses-dlmm-logs.ts';
 export type { RecordedRamsesLog } from './ramses-logs.ts';
