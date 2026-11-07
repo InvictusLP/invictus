@@ -83,7 +83,12 @@ describe('sessions', () => {
       .json()
       .sessions.find((s: { current: boolean }) => !s.current).id;
     const subscriber = redis.duplicate();
-    const heard = new Promise<string>((resolve) => subscriber.on('message', (_c, text) => resolve(text)));
+    // The channel is the environment's, shared by every file of the run: wait for this session's hash, not the first.
+    const heard = new Promise<string>((resolve) =>
+      subscriber.on('message', (_c, text) => {
+        if (text === other.hash) resolve(text);
+      }),
+    );
     await subscriber.subscribe('local:session:revoked');
     expect((await call('DELETE', `/v1/me/sessions/${id}`, mine)).statusCode).toBe(204);
     expect(await heard).toBe(other.hash);
