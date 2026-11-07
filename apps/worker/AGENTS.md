@@ -66,7 +66,8 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
 - Candles are written only outside the indexer's coverage, except by the `candle-repair` job: for whole days of one
   pool it removes the stored candles and writes the fold of the stored swaps (within the days they are kept, and
   before the current day, which the indexer is writing), in one transaction, so a second run writes the same rows.
-  Swaps are never written. While the indexer has not settled the range the job throws `DeferJob`: the queue runs it
+  Swaps are never written. A range that holds history or provider candles is refused: no stored swap backs them.
+  While the indexer has not settled the range the job throws `DeferJob`: the queue runs it
   again after `recheck_s` without spending an attempt, until `max_wait_s` past the settle time, then parks it.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 
