@@ -8,6 +8,7 @@ import { getNetworkStatus } from './procedures/market/network.ts';
 import { getPoolFacets, listPools } from './procedures/market/pools.ts';
 import { getExchangeRates } from './procedures/market/rates.ts';
 import { searchPools } from './procedures/market/search.ts';
+import { getToken } from './procedures/market/token.ts';
 import { listTokens } from './procedures/market/tokens.ts';
 import { getPoolAnalytics } from './procedures/pools/analytics.ts';
 import { listPoolCandles } from './procedures/pools/candles.ts';
@@ -26,6 +27,7 @@ export const built = {
   getPoolAnalytics,
   listPoolCandles,
   listTokens,
+  getToken,
   getExchangeRates,
   deleteSession,
   listSessions,
@@ -39,7 +41,6 @@ export const built = {
 
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
-  'getToken',
   'getPool',
   'estimatePoolRange',
   'quoteZap',

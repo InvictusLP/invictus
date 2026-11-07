@@ -18,12 +18,14 @@ let app: FastifyInstance;
 
 const POOL_ADDRESS = `0x${'0'.repeat(39)}1`;
 const TOKEN_ADDRESS = `0x${'11'.repeat(20)}`;
+const SEARCH_REDIS_DB = 15;
 
 beforeAll(async () => {
   database = await createTestDatabase(inject('databaseUrl'));
   owner = database.pool({ max: 2 });
   reader = database.pool({ max: 4, options: '-c role=api' });
-  redis = new Redis(inject('redisUrl'));
+  // The one Redis serves every file of the run: this file flushes what it counts, so it keeps to a database of its own.
+  redis = new Redis(inject('redisUrl'), { db: SEARCH_REDIS_DB });
   app = await buildServer({
     ...serverBase,
     settings: () => ({
