@@ -70,6 +70,8 @@ export const settingSchemas = {
     blocks_per_read: z.int().min(1).max(100_000),
     header_concurrency: z.int().min(1).max(32),
   }),
+  /** The sanctions list is read each `tick_s` seconds. */
+  'worker.sanctions': z.strictObject({ tick_s: seconds }),
   /** Expired idempotency keys are deleted each `tick_s` seconds, `batch` rows to a statement. */
   'worker.idempotency_purge': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(100_000) }),
   'worker.provider_refresh': z.strictObject({
@@ -124,6 +126,7 @@ export const settingDefaults = {
     max_wait_s: 86_400,
   },
   'worker.pool_history': { replay_days: 7, provider_days: 30, blocks_per_read: 2_000, header_concurrency: 8 },
+  'worker.sanctions': { tick_s: 86_400 },
   'worker.idempotency_purge': { tick_s: 86_400, batch: 10_000 },
   'worker.warm_up': { tick_ms: 10_000, batch: 500, concurrency: 8, max_pools: 50_000 },
   'worker.provider_refresh': {
