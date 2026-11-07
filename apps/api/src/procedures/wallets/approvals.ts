@@ -1,4 +1,4 @@
-import { chainIdOf, createRatio, formatRatio, multiplyRatios, parseRatio } from '@invictus/core';
+import { chainIdOf } from '@invictus/core';
 import { type Ctx, handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { addressText } from '../../reads/address.ts';
@@ -6,6 +6,7 @@ import { type Freshness, priceFigure } from '../../reads/figure.ts';
 import { offsetOf } from '../../reads/offset.ts';
 import { tokenRef } from '../../reads/token-page.ts';
 import { walletKeyOf } from '../../reads/wallet.ts';
+import { usdOf, worthOf } from '../../reads/worth.ts';
 
 const LOCK = `
 SELECT id FROM wallet.wallets WHERE vm = $1 AND address = $2 AND removed_at IS NULL AND kind <> 'watch'`;
@@ -52,19 +53,6 @@ type Row = {
 const CEILING = { direct: 2n ** 256n, permit2: 2n ** 160n, 'spl-delegate': 2n ** 64n } as const;
 const unlimited = (via: Row['via'], allowance: string) => BigInt(allowance) >= CEILING[via] / 2n;
 
-const PLACES = 6;
-
-function valueAtRisk(row: Row & { decimals: number }, fresh: Freshness) {
-  const price = priceFigure(row, fresh);
-  if (price.status !== 'exact' && price.status !== 'stale') return price;
-  const tokens = createRatio(BigInt(row.reachable), 10n ** BigInt(row.decimals));
-  return {
-    status: price.status,
-    value: formatRatio(multiplyRatios(tokens, parseRatio(price.value)), PLACES, 'toward-zero'),
-    observedAt: price.observedAt,
-  };
-}
-
 /** One approval as the wire names it, or none when the token lacks what the wire needs to name it. */
 function approval(row: Row, fresh: Freshness): Output<'listApprovals'>['items'] {
   const token = tokenRef({ ...row, address: row.token_address });
@@ -78,7 +66,7 @@ function approval(row: Row, fresh: Freshness): Output<'listApprovals'>['items'] 
       allowance: row.allowance,
       unlimited: unlimited(row.via, row.allowance),
       expiresAt: row.expires === null ? null : Number(row.expires),
-      valueAtRiskUsd: valueAtRisk({ ...row, decimals: token.decimals }, fresh),
+      valueAtRiskUsd: usdOf(worthOf(BigInt(row.reachable), token.decimals, priceFigure(row, fresh))),
       since: Number(row.since),
     },
   ];

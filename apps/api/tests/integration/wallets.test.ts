@@ -1,4 +1,4 @@
-import { accountWalletSchema, approvalPageSchema } from '@invictus/contracts';
+import { accountWalletSchema, approvalPageSchema, walletListSchema } from '@invictus/contracts';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
@@ -61,8 +61,11 @@ beforeAll(async () => {
     INSERT INTO asset.tokens (chain_no, vm, standard, address, decimals, symbol, name, trust_tier) VALUES
       (1, 'evm', 'erc20', decode(repeat('aa', 20), 'hex'), 6, 'USDC', 'USD Coin', 'trusted'),
       (1, 'evm', 'erc20', decode(repeat('bb', 20), 'hex'), 18, 'ZED', 'Zed', 'trusted'),
-      (2, 'evm', 'erc20', decode(repeat('cc', 20), 'hex'), 18, 'OTH', 'Other', 'trusted');
-    INSERT INTO asset.prices (token_id, price_usd, state, observed_at) VALUES (1, 1, 'exact', now()), (3, 2, 'exact', now());
+      (2, 'evm', 'erc20', decode(repeat('cc', 20), 'hex'), 18, 'OTH', 'Other', 'trusted'),
+      (1, 'evm', 'erc20', decode(repeat('dd', 20), 'hex'), 18, 'OLD', 'Old price', 'trusted'),
+      (1, 'evm', 'erc20', decode(repeat('ee', 20), 'hex'), 18, 'JUNK', 'Not in the registry', 'unknown');
+    INSERT INTO asset.prices (token_id, price_usd, state, observed_at) VALUES
+      (1, 1, 'exact', now()), (3, 2, 'exact', now()), (4, 4, 'exact', now() - interval '30 days'), (5, 9, 'exact', now());
   `);
 });
 
@@ -205,5 +208,89 @@ describe('listApprovals', () => {
     await approve(id, b.principal, 1, 0x1, 'direct', '5');
     expect((await call('GET', `/v1/me/wallets/${ref(0x321)}/approvals`, a)).statusCode).toBe(404);
     expect((await call('GET', `/v1/me/wallets/${ref(0x321)}/approvals?cursor=abc`, b)).statusCode).toBe(400);
+  });
+});
+
+describe('listWallets', () => {
+  const hold = (walletId: string, principal: string, token: number, amount: string) =>
+    owner.query(
+      `INSERT INTO portfolio.balances (wallet_id, token_id, principal_id, amount, block_number, observed_at)
+       VALUES ($1, $2, $3, $4, 1, now())`,
+      [walletId, token, principal, amount],
+    );
+
+  it('lists each wallet with what it holds, valued at the stored prices, the largest first', async () => {
+    const a = await openSession(reader, redis, 'did:privy:list');
+    const main = await wallet(a, 0x401, 'embedded', 'Main');
+    await wallet(a, 0x402, 'linked');
+    await wallet(a, 0x403, 'watch');
+    await hold(main, a.principal, 1, '5000000'); // 5 USDC at 1
+    await hold(main, a.principal, 3, '1000000000000000000'); // 1 OTH at 2
+    await hold(main, a.principal, 5, '1'); // not in the registry
+    const op = await owner.query<{ id: string }>(
+      `INSERT INTO execution.operations (principal_id, wallet_id, kind, chain_no, status, summary, request)
+       VALUES ($1, $2, 'swap', 1, 'pending', 'Swap', '{}') RETURNING id`,
+      [a.principal, main],
+    );
+    await owner.query(
+      `INSERT INTO execution.reservations (principal_id, operation_id, wallet_id, token_id, amount, released_at)
+       VALUES ($1, $2, $3, 1, 1000000, NULL), ($1, $2, $3, 1, 2000000, now())`,
+      [a.principal, op.rows[0]?.id, main],
+    );
+    const res = await call('GET', '/v1/me/wallets', a);
+    expect(res.statusCode).toBe(200);
+    const list = walletListSchema.parse(res.json());
+    expect(list.totalUsd).toMatchObject({ status: 'exact', value: '7.000000' });
+    expect(list.wallets.map((w) => [w.name, w.kind, w.valueUsd.status])).toEqual([
+      ['Main', 'embedded', 'exact'],
+      ['0x0000…0402', 'linked', 'exact'],
+    ]);
+    const [first, second] = list.wallets;
+    expect(first?.percent).toBe('100.00');
+    expect(
+      first?.holdings.map((h) => [h.token.symbol, h.amount, h.reserved, h.available, h.inTransit, h.percent]),
+    ).toEqual([
+      ['USDC', '5000000', '1000000', '4000000', '0', '71.42'],
+      ['OTH', '1000000000000000000', '0', '1000000000000000000', '0', '28.57'],
+    ]);
+    expect(second).toMatchObject({ valueUsd: { status: 'exact', value: '0.000000' }, percent: '0.00', holdings: [] });
+  });
+
+  it('leaves a wallet, and the total, unvalued rather than partly added when a holding has no price', async () => {
+    const a = await openSession(reader, redis, 'did:privy:list-noprice');
+    const id = await wallet(a, 0x411);
+    await hold(id, a.principal, 1, '5000000');
+    await hold(id, a.principal, 2, '1000000000000000000'); // ZED has no price
+    const list = walletListSchema.parse((await call('GET', '/v1/me/wallets', a)).json());
+    expect(list.totalUsd.status).toBe('unavailable');
+    expect(list.wallets[0]).toMatchObject({ valueUsd: { status: 'unavailable' }, percent: null });
+    expect(list.wallets[0]?.holdings.map((h) => [h.token.symbol, h.valueUsd.status, h.percent])).toEqual([
+      ['USDC', 'exact', null],
+      ['ZED', 'unavailable', null],
+    ]);
+  });
+
+  it('calls a value stale when its price is older than the bound', async () => {
+    const a = await openSession(reader, redis, 'did:privy:list-stale');
+    const id = await wallet(a, 0x421);
+    await hold(id, a.principal, 1, '5000000');
+    await hold(id, a.principal, 4, '1000000000000000000');
+    const list = walletListSchema.parse((await call('GET', '/v1/me/wallets', a)).json());
+    expect(list.wallets[0]?.holdings.map((h) => [h.token.symbol, h.valueUsd.status])).toEqual([
+      ['USDC', 'exact'],
+      ['OLD', 'stale'],
+    ]);
+    expect(list.totalUsd).toMatchObject({ status: 'stale', value: '9.000000' });
+  });
+
+  it('shows one account nothing of another’s wallets or balances, and is 401 without a session', async () => {
+    const a = await openSession(reader, redis, 'did:privy:list-a');
+    const b = await openSession(reader, redis, 'did:privy:list-b');
+    const id = await wallet(b, 0x431);
+    await hold(id, b.principal, 1, '5000000');
+    const list = walletListSchema.parse((await call('GET', '/v1/me/wallets', a)).json());
+    expect(list.wallets).toEqual([]);
+    expect(list.totalUsd).toMatchObject({ status: 'exact', value: '0.000000' });
+    expect((await app.inject('/v1/me/wallets')).statusCode).toBe(401);
   });
 });

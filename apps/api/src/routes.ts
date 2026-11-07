@@ -15,6 +15,7 @@ import { listPoolCandles } from './procedures/pools/candles.ts';
 import { getPoolDepth } from './procedures/pools/depth.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
+import { listWallets } from './procedures/wallets/list.ts';
 import { removeWallet, renameWallet } from './procedures/wallets/manage.ts';
 
 /** The operations that have a handler. */
@@ -40,6 +41,7 @@ export const built = {
   renameWallet,
   removeWallet,
   listApprovals,
+  listWallets,
 } satisfies {
   [Id in OperationId]?: Bound<Id>;
 };
@@ -59,7 +61,6 @@ export const NOT_IMPLEMENTED = [
   'getProfile',
   'checkHandle',
   'claimUsername',
-  'listWallets',
   'createWallet',
   'listPositions',
   'getPositionReplay',
