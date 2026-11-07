@@ -1,5 +1,5 @@
 import { discoverKey } from '@invictus/contracts/internal';
-import { heartbeat, type LivePort } from '@invictus/data';
+import { heartbeat, type LivePort, livePort } from '@invictus/data';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDiscover } from '../../src/loops/discover/job.ts';
@@ -15,10 +15,7 @@ describe('discover', () => {
   let live: LivePort;
   beforeAll(async () => {
     stack = await openStack();
-    live = {
-      run: (script, keys, args) => stack.redis.eval(script, keys.length, ...keys, ...args),
-      command: (words) => stack.redis.call(words[0] as string, ...(words.slice(1) as string[])),
-    };
+    live = livePort(stack.redis);
     await sql`
       INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
         VALUES (1, 'eip155:42161', 'chain-one', 'evm', 'Chain One', 1, 1, 1000);

@@ -43,5 +43,14 @@
     "match": "match",
     "verifiedAt": "2024-08-08T13:25:35Z",
     "fetchedOn": "2026-11-06"
+  },
+  "v3-position-manager.json": {
+    "source": "Sourcify",
+    "url": "https://sourcify.dev/server/v2/contract/4663/0x73991a25C818Bf1f1128dEAaB1492D45638DE0D3",
+    "chain": "eip155:4663",
+    "address": "0x73991a25C818Bf1f1128dEAaB1492D45638DE0D3",
+    "match": "match",
+    "verifiedAt": "2026-09-01T15:44:49Z",
+    "fetchedOn": "2026-11-07"
   }
 }
