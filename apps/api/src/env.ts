@@ -1,6 +1,10 @@
 import { parseEnv } from '@invictus/config';
 import { z } from 'zod';
 
+/** A variable an environment may leave empty, which then counts as unset. */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
 const port = z.coerce.number().int().min(1).max(65_535);
 
 /** This app's variables. This file alone reads the environment. */
@@ -21,6 +25,12 @@ const apiEnv = {
   SERVICE_TOKEN: z.string().min(32),
   /** Addresses of the edge proxy whose forwarded client address is trusted; absent trusts none. */
   API_TRUST_PROXY: z.string().min(1).optional(),
+  /** The wallet vendor's app id, which a sign-in token must name as its audience. Sign-in is refused while unset. */
+  PRIVY_APP_ID: optional(z.string().min(1).max(128)),
+  /** Where the vendor publishes the keys its tokens are signed with. */
+  PRIVY_JWKS_URL: optional(z.url({ protocol: /^https$/ })),
+  /** The secret that checks a sign-in form's challenge answer. Sign-in is refused while unset. */
+  TURNSTILE_SECRET: optional(z.string().min(1).max(256)),
   DATABASE_URL: z.url(),
   /** The cache Redis. */
   REDIS_URL: z.url(),

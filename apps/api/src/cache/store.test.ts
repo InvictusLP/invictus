@@ -61,6 +61,15 @@ describe('response cache', () => {
     expect(builds).toBe(2);
   });
 
+  it('counts the bytes of an encoding in its size once compressed, below the bound', async () => {
+    const cache = createResponseCache(() => ({ ...limits, maxBytes: 10_000 }));
+    const build = async () => Buffer.alloc(100, 1);
+    await cache.body('key', undefined, build);
+    expect(cache.size()).toBe(100);
+    const body = await cache.body('key', 'gzip', build);
+    expect(cache.size()).toBe(100 + body.bytes.length);
+  });
+
   it('retries a failed build', async () => {
     const cache = createResponseCache(() => ({ ...limits, maxBytes: 10 }));
     let tries = 0;
