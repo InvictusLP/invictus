@@ -42,6 +42,7 @@ describe('guardedFetch address and scheme checks', () => {
   it('reads a public host through the address it checked', async () => {
     const result = await get('https://good.test/json');
     expect(result.status).toBe(200);
+    expect(result.lastModified).toBe('Fri, 06 Nov 2026 19:33:11 GMT');
     expect(new TextDecoder().decode(result.body)).toBe('{"ok":true}');
     expect(server.pinned.at(-1)).toBe(PUBLIC);
   });
