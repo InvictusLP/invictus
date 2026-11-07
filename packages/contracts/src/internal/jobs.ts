@@ -65,6 +65,26 @@ export const poolHistory = /* @__PURE__ */ defineJob({
   timeoutMs: 300_000,
   deadLetter: dead('pool-history'),
 });
+const DAY_SECONDS = 86_400;
+/** The days a repair replaces, as Unix seconds of two UTC midnights: every bucket of every resolution is whole inside it. */
+export const candleRepair = /* @__PURE__ */ defineJob({
+  queue: 'candle-repair',
+  payload: z
+    .strictObject({
+      pool: strictPoolIdentity,
+      from: count.meta({ description: 'The first second of the first day replaced, a UTC midnight.' }),
+      to: count.meta({ description: 'The end of the last day replaced, exclusive, a UTC midnight.' }),
+    })
+    .refine((range) => range.from % DAY_SECONDS === 0 && range.to % DAY_SECONDS === 0 && range.from < range.to, {
+      message: 'a repair covers whole days',
+    }),
+  jobId: ({ pool, from, to }) => [...poolKeyParts(pool), from, to].join(':'),
+  attempts: 3,
+  backoff: exponential,
+  concurrency: 2,
+  timeoutMs: 300_000,
+  deadLetter: dead('candle-repair'),
+});
 export const walletBackfill = /* @__PURE__ */ defineJob({
   queue: 'wallet-backfill',
   payload: z.strictObject({ wallet: walletRef }),
@@ -172,6 +192,7 @@ export const JOBS = {
   'provider-refresh': providerRefresh,
   enrich,
   'pool-history': poolHistory,
+  'candle-repair': candleRepair,
   'wallet-backfill': walletBackfill,
   'operation-status': operationStatus,
   'anti-entropy': antiEntropy,
