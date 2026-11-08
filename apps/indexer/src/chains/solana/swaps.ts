@@ -82,6 +82,9 @@ const none = { feePpb: null, sender: null, sqrtPrice: null, tick: null, liquidit
 
 /** Reads the events of one variant, each as a swap of `pool` or `undefined` when it is another pool's or event. */
 function read(pool: SolanaPool, tx: SolanaTransaction): readonly (Mapped | Refusal)[] {
+  if ((pool.variant === 'cpmm' || pool.variant === 'clmm') && tx.logs.includes('Log truncated')) {
+    return [{ ok: false, reason: 'transaction logs are truncated' }];
+  }
   const address = program(pool.variant);
   const events =
     pool.variant === 'dlmm' || pool.variant === 'damm' ? innerEvents(tx, address) : loggedEvents(tx, address);

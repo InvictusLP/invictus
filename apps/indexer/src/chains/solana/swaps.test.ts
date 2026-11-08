@@ -1,4 +1,5 @@
 import type { SolanaTransaction } from '@invictus/chains';
+import { raydium } from '@invictus/protocols';
 import {
   meteoraDammSwaps,
   meteoraSwaps,
@@ -115,6 +116,32 @@ describe('extractSwaps on recorded transactions', () => {
         liquidity: e.after.liquidity,
       }),
     ]);
+  });
+
+  describe.each(['cpmm', 'clmm'] as const)('%s truncated logs', (variant) => {
+    const address = raydium.raydiumPrograms.find((candidate) => candidate.variant === variant)?.address;
+    const recorded = transactions.find((row) => row.variant === variant);
+    if (!address || !recorded) throw new Error('no recorded Raydium transaction');
+    const { signature, tx } = recorded;
+    const pool: SolanaPool = {
+      key: variant === 'cpmm' ? raydiumCpmm.key : raydiumClmmSwaps.pool,
+      variant,
+      token0: SOL,
+    };
+
+    it.each(['before event', 'before invoke', 'after event'] as const)('refuses truncation %s', (where) => {
+      const invoke = tx.logs.findIndex((line) => line.startsWith(`Program ${address} invoke [`));
+      const event = tx.logs.findIndex((line, i) => i > invoke && line.startsWith('Program data: '));
+      expect(invoke).toBeGreaterThanOrEqual(0);
+      expect(event).toBeGreaterThan(invoke);
+      const end = where === 'before invoke' ? invoke : where === 'before event' ? event : event + 1;
+      const truncated = { ...tx, logs: [...tx.logs.slice(0, end), 'Log truncated'] };
+      expect(extractSwaps(pool, signature, truncated)).toEqual({
+        swaps: [],
+        refused: [{ signature, ordinal: 0, reason: 'transaction logs are truncated' }],
+      });
+      expect(extractSwaps(pool, signature, { ...truncated, failed: true })).toEqual({ swaps: [], refused: [] });
+    });
   });
 
   it('gives the same rows however often and wherever a transaction is read', () => {
