@@ -75,6 +75,10 @@ pnpm --filter @invictus/api test
   `PRIVY_APP_SECRET`, the guarded fetch): the token must be the session's own user's, a google or external-wallet login
   the vendor lists is linked, one it dropped is unlinked, each with an audit record. Telegram links are the bot's and are
   never touched. Without the secret the operation is 503.
+- Alert rules (`procedures/alerts/`): each kind names what it is about and the condition fields it needs, exactly
+  (`kinds.ts`); a rule of another subject or condition is 400. An account keeps at most `api.alerts.maxRules` live rules
+  (the account row is locked while counting). A change carries the revision it was made on; another is 409. A delete
+  marks the rule (`deleted_at`) and switches it off, since its notifications keep a foreign key to it.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned

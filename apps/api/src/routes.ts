@@ -8,6 +8,7 @@ import { deleteSession, endOtherSessions, listSessions, revokeSession } from './
 import { getSettings, updateSettings } from './procedures/account/settings.ts';
 import { createSession } from './procedures/account/sign-in.ts';
 import { finishStepUp, startStepUp } from './procedures/account/step-up.ts';
+import { createAlertRule, deleteAlertRule, listAlertRules, updateAlertRule } from './procedures/alerts/rules.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
 import { getNetworkStatus } from './procedures/market/network.ts';
 import { getPoolFacets, listPools } from './procedures/market/pools.ts';
@@ -52,6 +53,10 @@ export const built = {
   createSession,
   acceptConsent,
   syncIdentities,
+  listAlertRules,
+  createAlertRule,
+  updateAlertRule,
+  deleteAlertRule,
   getProfile,
   checkHandle,
   claimUsername,
@@ -90,10 +95,6 @@ export const NOT_IMPLEMENTED = [
   'confirmOperation',
   'submitTransaction',
   'replaceTransaction',
-  'listAlertRules',
-  'createAlertRule',
-  'updateAlertRule',
-  'deleteAlertRule',
   'listInbox',
   'markInboxRead',
   'listDeliveries',
