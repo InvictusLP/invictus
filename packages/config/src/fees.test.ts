@@ -41,7 +41,7 @@ describe('parseFeeAddresses', () => {
   });
 
   it('refuses a payout wallet equal to the fee address', () => {
-    expect(failed({ FEE_ADDRESS_SOLANA: SOLANA, PAYOUT_ADDRESS_SOLANA: SOLANA }).toSorted()).toEqual([
+    expect(failed({ FEE_ADDRESS_SOLANA: SOLANA, PAYOUT_ADDRESS_SOLANA: SOLANA }).slice().sort()).toEqual([
       'FEE_ADDRESS_SOLANA',
       'PAYOUT_ADDRESS_SOLANA',
     ]);
