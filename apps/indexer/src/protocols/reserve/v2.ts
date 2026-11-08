@@ -67,6 +67,7 @@ const onSync: Handler = ({ event, context }) => {
   const pool = context.pools.get(event.pool);
   pool.reserve0 = args.reserve0;
   pool.reserve1 = args.reserve1;
+  context.events.reserves(args);
 };
 
 const onSwap: Handler = ({ event, context }) => {
