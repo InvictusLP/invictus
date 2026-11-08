@@ -6,7 +6,8 @@ import { createMigrator, writeProviderCandles } from '../../src/index.ts';
 import type { DB } from '../../src/schema.ts';
 import { poolTracker } from '../index.ts';
 
-// A third party's bars have a table of their own, written by the worker only and never over the pool's own coverage.
+// A third party's bars sit in the higher-timeframe candle table with their volume and trade count missing, written
+// by the worker only and never over the pool's own coverage.
 const url = inject('databaseUrl');
 
 const POOL = `
@@ -71,10 +72,9 @@ describe('provider candles', () => {
   const day = (n: number) => new Date(Date.UTC(2026, 0, n));
   const bar = (bucket: Date, close = '2') => ({ bucket, open: '1', high: '9', low: '1', close });
   const stored = async () =>
-    (await pool.query('SELECT bucket, close::text FROM market.provider_candles ORDER BY bucket')).rows.map((r) => [
-      (r.bucket as Date).getUTCDate(),
-      r.close,
-    ]);
+    (
+      await pool.query("SELECT bucket, close::text FROM market.candles_htf WHERE basis = 'provider' ORDER BY bucket")
+    ).rows.map((r) => [(r.bucket as Date).getUTCDate(), r.close]);
   const coverage = async (basis: string) =>
     (
       await pool.query(
@@ -112,17 +112,33 @@ describe('provider candles', () => {
     await expect(write(8, 10, [bar(day(8))])).resolves.toBeUndefined();
   });
 
-  it('refuses a bar that is not a price, and a resolution the provider table does not hold', async () => {
-    const insert = (resolution: string, low: string, high: string) =>
-      `INSERT INTO market.provider_candles (pool_id, resolution, bucket, open, high, low, close)
-       VALUES (1, '${resolution}', '2026-02-01', 1, ${high}, ${low}, 1)`;
-    expect(await code(insert('1d', '1', '1'))).toBeNull();
-    expect(await code(insert('1d', '2', '3'))).toBe('23514'); // low above open
-    expect(await code(insert('1d', '-1', '1'))).toBe('23514');
-    expect(await code(insert('5m', '1', '1'))).toBe('23514');
+  it('stores a provider bar without volume or trades, and refuses that on any other row', async () => {
+    const insert = (basis: string, volume: string, trades: string) =>
+      `INSERT INTO market.candles_htf (pool_id, resolution, bucket, basis, coverage, open, high, low, close, volume0,
+         volume1, usd_coverage, trades)
+       VALUES (1, '1d', '2026-02-01', '${basis}', 'partial', 1, 1, 1, 1, ${volume}, ${volume}, 'none', ${trades})`;
+    expect(await code(insert('provider', 'NULL', 'NULL'))).toBeNull();
+    expect(await code(insert('swap', 'NULL', '1'))).toBe('23514');
+    expect(await code(insert('swap', '1', 'NULL'))).toBe('23514');
+    expect(await code(insert('swap', '1', '1'))).toBeNull();
   });
 
-  it('is written by the worker alone and read by the api', async () => {
+  it('stores a written bar with its figures missing, not zero', async () => {
+    const { rows } = await pool.query(
+      `SELECT volume0, volume1, trades, volume_usd, usd_coverage, coverage FROM market.candles_htf
+       WHERE basis = 'provider' LIMIT 1`,
+    );
+    expect(rows[0]).toEqual({
+      volume0: null,
+      volume1: null,
+      trades: null,
+      volume_usd: null,
+      usd_coverage: 'none',
+      coverage: 'partial',
+    });
+  });
+
+  it('is written by the worker and the indexer only, and read by the api', async () => {
     const as = async (role: string, statement: string) => {
       const c = await pool.connect();
       try {
@@ -137,11 +153,12 @@ describe('provider candles', () => {
         c.release();
       }
     };
-    const insert = `INSERT INTO market.provider_candles VALUES (1, '1h', '2026-03-01', 1, 1, 1, 1)`;
+    const insert = `INSERT INTO market.candles_htf (pool_id, resolution, bucket, basis, coverage, open, high, low, close,
+      usd_coverage) VALUES (1, '1h', '2026-03-01', 'provider', 'partial', 1, 1, 1, 1, 'none')`;
     expect(await as('worker', insert)).toBeNull();
-    for (const role of ['api', 'indexer', 'console', 'readonly']) {
+    for (const role of ['api', 'console', 'readonly']) {
       expect(await as(role, insert), role).toBe('42501');
     }
-    expect(await as('api', 'SELECT 1 FROM market.provider_candles')).toBeNull();
+    expect(await as('api', 'SELECT 1 FROM market.candles_htf')).toBeNull();
   });
 });
