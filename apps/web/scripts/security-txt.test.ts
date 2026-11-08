@@ -31,12 +31,22 @@ describe('security.txt', () => {
     expect(text).toContain('Contact: mailto:a@example.org\nContact: https://example.org/report\n');
   });
 
+  it('accepts valid percent escapes in contacts', () => {
+    const contact = 'mailto:security%2Bteam@example.org, https://example.org/%2f?value=%AB#%25';
+    expect(securityTxt({ ...valid, contact }, now)).toContain('Contact: https://example.org/%2f?value=%AB#%25\n');
+  });
+
   it.each([
     ['no contact', { contact: undefined }],
     ['an empty contact', { contact: '' }],
     ['a bare address', { contact: 'security@example.org' }],
     ['an http contact', { contact: 'http://example.org' }],
     ['a malformed https contact', { contact: 'https://%' }],
+    ['an incomplete percent escape in an https path', { contact: 'https://example.org/%' }],
+    ['a short percent escape in an https query', { contact: 'https://example.org/?q=%2' }],
+    ['a non-hex percent escape in an https fragment', { contact: 'https://example.org/#%2G' }],
+    ['a malformed escape in a mailto contact', { contact: 'mailto:security%GG@example.org' }],
+    ['a malformed escape in a later contact', { contact: 'mailto:a@example.org, https://example.org/%GG' }],
     ['no expiry', { expires: undefined }],
     ['an expiry that is not UTC', { expires: '2027-06-30' }],
     ['an expiry that is not a day', { expires: '2027-02-31T00:00:00Z' }],
@@ -60,7 +70,7 @@ it('rejects an invalid HTTPS contact before writing security.txt', async () => {
       env: {
         ...process.env,
         RELEASE_BUILD: 'true',
-        SECURITY_CONTACT: 'https://%',
+        SECURITY_CONTACT: 'https://example.org/%2G',
         SECURITY_EXPIRES: new Date(Date.now() + 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
         NEXT_PUBLIC_SITE_ORIGIN: valid.siteOrigin,
       },

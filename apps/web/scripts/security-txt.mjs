@@ -16,6 +16,7 @@ export function securityTxt({ contact, expires, siteOrigin }, now = new Date()) 
   if (
     contacts.length === 0 ||
     !contacts.every((entry) => {
+      if (/%(?![0-9a-fA-F]{2})/.test(entry)) return false;
       if (/^(mailto:[^\s@]+@[^\s@]+|tel:\+[\d-]+)$/.test(entry)) return true;
       if (!/^https:\/\/[^\s]+$/.test(entry)) return false;
       try {
