@@ -1,0 +1,12 @@
+{
+  "data": {
+    "getDetailedPairStats": {
+      "stats_day1": {
+        "start": 1794020400,
+        "end": 1794106801,
+        "statsNonCurrency": { "buyers": { "currentValue": 3607 }, "sellers": { "currentValue": 5472 } }
+      }
+    },
+    "usageData": { "total": { "computeUnits": "10000000" } }
+  }
+}

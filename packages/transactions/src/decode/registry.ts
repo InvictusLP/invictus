@@ -6,7 +6,12 @@ export type LeafEntry = Readonly<{ kind: 'leaf'; name: string; decode: (data: He
 export type WrapperEntry = Readonly<{
   kind: 'wrapper';
   name: string;
-  unwrap: (data: Hex, call: Call) => readonly Call[];
+  /** Check child count and charge every materialized byte before allocating children, including aliases. */
+  unwrap: (
+    data: Hex,
+    call: Call,
+    budget: { checkCalls: (count: number) => void; chargeBytes: (bytes: number) => void },
+  ) => readonly Call[];
 }>;
 export type SelectorEntry = LeafEntry | WrapperEntry;
 
