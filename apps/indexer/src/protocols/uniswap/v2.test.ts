@@ -59,7 +59,11 @@ describe('uniswap v2 handlers', () => {
       const events = [before, after, swap].map((part, order) => eventOf(part.log, false, order));
       dispatch(events, (entry) => ({ pool: pair.toLowerCase(), handler: v2Variant.handlers[entry.key] }), batch);
       const [out] = batch.output().swaps;
-      const at = (name: string) => BigInt(swap.args[name] ?? '0');
+      const at = (name: string) => {
+        const amount = swap.args[name];
+        if (amount === undefined) throw new Error(`recorded swap lacks ${name}`);
+        return BigInt(amount);
+      };
       expect([String(out?.amount0), String(out?.amount1)]).toEqual([
         String(at('amount0In') - at('amount0Out')),
         String(at('amount1In') - at('amount1Out')),
