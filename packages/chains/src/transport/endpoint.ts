@@ -235,6 +235,9 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
       return fail(methodClass, 'provider', 'malformed answer');
     }
     if (body.error) {
+      // A minimum-context lag is specific to this read: try another node without faulting the logs breaker.
+      if (method === 'getSignaturesForAddress' && body.error.code === -32016)
+        return fail(methodClass, 'unavailable', 'minimum context slot not reached');
       const kind = classifyRpcError(body.error.code, body.error.message);
       return fail(methodClass, kind, `rpc error ${body.error.code}`);
     }
