@@ -78,10 +78,7 @@ describe('getPool on the solana slug', () => {
     expect(detail.pool.identity.poolKey.value).toBe(POOL);
     expect(detail.pool.identity.chain).toBe('solana');
     expect(detail.poolPrice).toMatchObject({ status: 'exact' });
-    // Tick -24220 at 9 and 6 decimals: about 88.8 USDC per SOL.
-    const price = Number((detail.poolPrice as { value: string }).value);
-    expect(price).toBeGreaterThan(80);
-    expect(price).toBeLessThan(100);
+    expect((detail.poolPrice as { value: string }).value).toBe('88.757095246020412549');
   });
 
   it('answers 404 for a base58 key that is not a 32-byte account, and for an unregistered one', async () => {
