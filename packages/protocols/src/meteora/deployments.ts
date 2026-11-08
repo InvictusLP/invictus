@@ -7,3 +7,10 @@ export const dlmmProgram = {
   address: 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo',
   source: 'Meteora docs; IDL recorded in idl/sources.json',
 } as const;
+
+export const dammV2Program = {
+  chain: createChainId('solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp'),
+  variant: 'damm-v2',
+  address: 'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
+  source: 'Meteora docs',
+} as const;
