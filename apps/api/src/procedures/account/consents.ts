@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { recordAudit } from '../../audit.ts';
 import { handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
@@ -27,7 +28,8 @@ export const acceptConsent = handler('acceptConsent', ({ settings, clock }, { bo
         action: 'consent_accept',
         principal: call.principal(),
         subject: body.kind,
-        details: { version: body.version },
+        // Versions are arbitrary text; retain their identity without recording that text.
+        details: { versionHash: createHash('sha256').update(body.version).digest('hex') },
         ip: call.ip,
       });
     return readAccount(client, required, Math.floor(clock.now() / 1000));
