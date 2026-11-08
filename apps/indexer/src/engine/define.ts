@@ -32,7 +32,8 @@ export type PoolInfo = Readonly<{
   token1: Currency;
   /** `null` is a fee set per swap by a hook. */
   feePpb: bigint | null;
-  tickSpacing: number;
+  /** A tick pool's spacing; `null` for a constant-product pool, which has none. */
+  tickSpacing: number | null;
   /** The hook contract of a pool that has one. */
   hook?: string;
   extra?: Readonly<Record<string, unknown>>;
