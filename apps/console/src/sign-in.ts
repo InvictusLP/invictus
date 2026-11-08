@@ -9,7 +9,7 @@ import {
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { createOneShot } from './one-shot.ts';
-import { SESSION_COOKIE, sha256 } from './server.ts';
+import { SESSION_COOKIE, sha256 } from './session.ts';
 import type { AccessSettings } from './settings.ts';
 
 /** What sign-in needs from the database; `main.ts` binds it to `@invictus/db`. */

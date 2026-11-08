@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { authenticator, ORIGIN } from '../tests/fixtures/authenticator.ts';
-import { buildServer, SESSION_COOKIE, sha256 } from './server.ts';
+import { buildServer } from './server.ts';
+import { SESSION_COOKIE, sha256 } from './session.ts';
 import { defaultAccess } from './settings.ts';
 import { registerStepUp } from './step-up.ts';
 

@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import type { ConsoleMaintainer } from '@invictus/db';
 import { logSecurityEvent } from '@invictus/observability';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, type FastifyReply } from 'fastify';
+import { SESSION_COOKIE, sha256 } from './session.ts';
 import { type AccessSettings, allowed } from './settings.ts';
 import type { StepUpGate } from './step-up.ts';
 
@@ -35,12 +35,9 @@ declare module 'fastify' {
   }
 }
 
-export const SESSION_COOKIE = '__Host-console_session';
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const PROBES = new Set(['/livez', '/readyz']);
 const WINDOW_MS = 60_000;
-
-export const sha256 = (text: string) => createHash('sha256').update(text).digest();
 
 const problem = (reply: FastifyReply, status: 401 | 403 | 429 | 503, title: string) =>
   reply.code(status).type('application/problem+json').send({ type: 'about:blank', title, status });
