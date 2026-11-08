@@ -40,6 +40,8 @@ calls no other third party and serves no client.
   (`binPrice(activeBinId, binStep)`, the contract's 128.128 power), it registers with a bin step and no tick spacing, and
   the pool state and swap row store `active_bin_id`. Its reserves, liquidity and distribution are unknown (`null`, never
   zero) until the bin events are indexed, so the activity liquidity rule does not apply to it.
+  Ramses DLMM (`protocols/ramses/dlmm.ts`) follows `LBPairCreated` and the pair's `Swap`, which is emitted once for
+  each bin a swap walks; it follows only pairs whose creation it saw.
 - A tick-spacing pool's liquidity distribution is `market.pool_depth`, the indexer's alone. Mint, Burn and
   ModifyLiquidity handlers emit liquidity changes; the flush stores each in `market.pool_depth_changes` (keyed by pool,
   block and log index) and folds only the changes that were new into the pool's points (`store/depth.ts`), so a replay
