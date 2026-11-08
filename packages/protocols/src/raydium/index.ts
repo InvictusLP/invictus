@@ -36,4 +36,5 @@ export {
   type CpmmQuoteResult,
   quoteBaseInput,
 } from './cpmm/swap.ts';
+export { type CpmmSwap, decodeCpmmSwap } from './cpmm/swap-event.ts';
 export { raydiumPrograms } from './deployments.ts';
