@@ -25,12 +25,18 @@ function parseFeeHistory(answer: unknown, blocks: number): GasFees {
   if (baseFeePerGas.length !== blocks + 1 || reward.length !== blocks)
     throw new ChainError('invalid', 'feeHistory: answers another number of blocks');
   const baseFee = wei(baseFeePerGas[blocks], 'feeHistory base fee');
+  const rewards = reward.map((row: unknown) => {
+    if (!Array.isArray(row) || row.length !== FEE_PERCENTILES.length)
+      throw new ChainError('invalid', 'feeHistory: a reward row is malformed');
+    const values = FEE_PERCENTILES.map((_, i) => wei(row[i], 'feeHistory reward'));
+    for (let i = 1; i < values.length; i++) {
+      if ((values[i] as bigint) < (values[i - 1] as bigint))
+        throw new ChainError('invalid', 'feeHistory: reward percentiles are not nondecreasing');
+    }
+    return values;
+  });
   const priorityFees = FEE_PERCENTILES.map((_, i) => {
-    const column = reward.map((row: unknown) => {
-      if (!Array.isArray(row) || row.length !== FEE_PERCENTILES.length)
-        throw new ChainError('invalid', 'feeHistory: a reward row is malformed');
-      return wei(row[i], 'feeHistory reward');
-    });
+    const column = rewards.map((row) => row[i] as bigint);
     column.sort((a: bigint, b: bigint) => (a < b ? -1 : a > b ? 1 : 0));
     return column[Math.floor(column.length / 2)] as bigint; // the median block, so one outlier block does not set the fee
   });

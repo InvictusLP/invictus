@@ -30,13 +30,28 @@ describe('readGasFees', () => {
   it('takes the next block’s base fee and the median across blocks of each percentile', async () => {
     const rewards = [
       [1n, 5n, 9n],
-      [100n, 2n, 3n], // an outlier block for the lowest percentile
+      [100n, 100n, 100n], // an outlier block for every percentile
       [2n, 6n, 8n],
     ];
     const { transport, calls } = setup(() => result(history(rewards, [10n, 11n, 12n, 13n])));
-    expect(await readGasFees(transport, 'live', 3)).toEqual({ baseFee: 13n, priorityFees: [2n, 5n, 8n] });
+    expect(await readGasFees(transport, 'live', 3)).toEqual({ baseFee: 13n, priorityFees: [2n, 6n, 9n] });
     expect(calls[0]?.method).toBe('eth_feeHistory');
     expect(calls[0]?.params).toEqual(['0x3', 'latest', [25, 50, 75]]);
+  });
+
+  it('accepts zero, equal rewards and numerically increasing hex quantities', async () => {
+    const { transport } = setup(() =>
+      result(
+        history(
+          [
+            [0n, 0n, 0n],
+            [15n, 16n, 16n],
+          ],
+          [1n, 2n, 3n],
+        ),
+      ),
+    );
+    expect(await readGasFees(transport, 'live', 2)).toEqual({ baseFee: 3n, priorityFees: [15n, 16n, 16n] });
   });
 
   it('keeps a fee beyond a safe integer exact', async () => {
@@ -46,6 +61,8 @@ describe('readGasFees', () => {
   });
 
   it.each([
+    ['a decreasing first percentile pair', history([[2n, 1n, 3n]], [1n, 2n]), 1],
+    ['a decreasing last percentile pair', history([[1n, 3n, 2n]], [1n, 2n]), 1],
     ['another number of blocks', history([[1n, 2n, 3n]], [1n, 2n]), 2],
     ['a reward row of the wrong width', { ...history([[1n, 2n, 3n]], [1n, 2n]), reward: [['0x1']] }, 1],
     ['a fee that is not a quantity', { ...history([[1n, 2n, 3n]], [1n, 2n]), baseFeePerGas: ['0x1', 'x'] }, 1],
