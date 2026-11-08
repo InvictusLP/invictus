@@ -82,6 +82,17 @@ describe('deploy.sh', () => {
     assert.equal(file('up.log'), 'up\n');
   });
 
+  it('drops a stale rollback point when the deploy replaces no digest', () => {
+    writeFileSync(join(dir, '.env'), 'INVICTUS_ENV=staging\n');
+    writeFileSync(join(dir, '.deploy-previous'), `${line('API', '0')}\n`);
+    writeFileSync(join(dir, '.deploy-previous.new'), `${line('API', '0')}\n`);
+    const result = run(digests([line('API', '2')]));
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(file('.deploy-previous'), undefined);
+    assert.equal(file('.deploy-previous.new'), undefined);
+    assert.notEqual(run('--rollback').status, 0);
+  });
+
   it('writes nothing on a dry run', () => {
     const before = file('.env');
     const result = run('--dry-run', digests([line('API', '2')]));

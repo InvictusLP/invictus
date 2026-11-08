@@ -74,13 +74,28 @@ printf '%s\n' "$new" | while IFS='=' read -r name digest; do
 done
 if [ "$dry" = true ]; then echo "dry run: nothing changed"; exit 0; fi
 
-# Keep what is replaced, then write the new digests into .env in one move.
+# Keep what is replaced, then write the new digests into .env in one move. The rollback point names the digests this
+# deploy replaces, or is removed when there were none; the old one is saved first and restored if the .env move fails.
 tmp=$(mktemp "$env_file.XXXXXX")
-trap 'rm -f "$tmp"' EXIT
-[ -z "$old" ] || printf '%s\n' "$old" > "$previous.new"
+saved=
+trap 'rm -f "$tmp" "$previous.new"' EXIT
 { grep -Ev "^($(printf '%s\n' "$new" | sed 's/=.*//' | paste -sd'|'))=" "$env_file" || true; printf '%s\n' "$new"; } > "$tmp"
-[ ! -f "$previous.new" ] || mv "$previous.new" "$previous"
-mv "$tmp" "$env_file"
+if [ -f "$previous" ]; then
+  saved=$(mktemp "$previous.XXXXXX") && cp -p "$previous" "$saved" || { echo "cannot save the rollback point" >&2; exit 1; }
+fi
+rm -f "$previous.new"
+if [ -n "$old" ]; then
+  printf '%s\n' "$old" > "$previous.new" && mv "$previous.new" "$previous" || { echo "cannot write the rollback point" >&2; exit 1; }
+else
+  rm -f "$previous"
+fi
+mv "$tmp" "$env_file" || {
+  if [ -n "$saved" ]; then mv "$saved" "$previous" || { echo "rollback point not restored; kept at $saved" >&2; exit 1; }
+  else rm -f "$previous"; fi
+  echo "cannot write $env_file: rollback point restored" >&2
+  exit 1
+}
+[ -z "$saved" ] || rm -f "$saved"
 if [ -n "${DEPLOY_UP:-}" ]; then up="$DEPLOY_UP"; else up="$here/production-up.sh"; fi
 sh "$up" || {
   echo "start failed: run $0 --rollback to return to the digests before this deploy" >&2

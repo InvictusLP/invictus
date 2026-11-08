@@ -131,7 +131,7 @@ pnpm run check:lint-rules        # the security lint plugins still catch their f
 pnpm run check:neutral           # no ADR, spec or other-repository citations in tracked files
 pnpm run check:names             # no file named after its folder
 pnpm run check:fetch             # server code reaches the network only through the guarded fetch
-pnpm run check:deploy            # the deploy script refuses an unsigned digest and rolls back
+pnpm run check:deploy            # deploy refuses a digest a stubbed verifier rejects, and rolls back
 pnpm run check:compose           # the Compose files keep their network, init and limit rules
 ```
 
