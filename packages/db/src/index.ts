@@ -46,6 +46,12 @@ export { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts'
 export { type DiscoverFigures, readDiscoverFigures } from './queries/market/discover-figures.ts';
 export { writeHistory } from './queries/market/history.ts';
 export {
+  clearInvalidations,
+  type Invalidation,
+  readInvalidations,
+  recordInvalidations,
+} from './queries/market/invalidations.ts';
+export {
   type DepthChangeRow,
   deleteDepthChangesAbove,
   insertDepthChanges,

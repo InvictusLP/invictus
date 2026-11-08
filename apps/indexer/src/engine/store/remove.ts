@@ -7,6 +7,7 @@ import {
   latestSwaps,
   moveCheckpoint,
   type PoolRewind,
+  recordInvalidations,
   rewindPoolStates,
   upsertCandles,
 } from '@invictus/db';
@@ -101,6 +102,12 @@ export async function removeSwaps(input: RemoveInput): Promise<readonly string[]
             },
       );
     }
+    // A deletion can reach swaps outside the live window: the pool's whole stream is rebuilt, committed with the deletion.
+    await recordInvalidations(
+      trx,
+      chainNo,
+      pools.map((poolId) => ({ poolId, block: null })),
+    );
     await rewindPoolStates(trx, rewinds);
     await addLiquidityAfterSwap(
       trx,
