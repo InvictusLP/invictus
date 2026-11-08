@@ -38,12 +38,14 @@ export type PoolRiskRow = Readonly<{
 }>;
 
 // Write path: one row per pool, replaced by a newer check only; a retry or a replay writes the same row. A check whose
-// findings say `transient` (the read failed and will be asked again) keeps the figure measured before.
+// findings say `transient` keeps the figure and its observation time. checked_at tracks attempts for scheduling
+// and revision ordering. Legacy transient rows have no recoverable observation time.
 export const upsertPoolRisks = async (db: Kysely<DB>, rows: readonly PoolRiskRow[]): Promise<void> => {
   if (rows.length === 0) return;
   await sql`
-    INSERT INTO market.pool_risks (pool_id, source, locked_liquidity_pct, findings, checked_at)
-    SELECT pool_id::bigint, source, locked_liquidity_pct, findings, checked_at
+    INSERT INTO market.pool_risks (pool_id, source, locked_liquidity_pct, findings, checked_at, observed_at)
+    SELECT pool_id::bigint, source, locked_liquidity_pct, findings, checked_at,
+      CASE WHEN findings @> '{"transient": true}' THEN NULL ELSE checked_at END
     FROM jsonb_to_recordset(${JSON.stringify(
       rows.map((r) => ({
         pool_id: r.poolId,
@@ -56,6 +58,11 @@ export const upsertPoolRisks = async (db: Kysely<DB>, rows: readonly PoolRiskRow
     ON CONFLICT (pool_id) DO UPDATE SET source = excluded.source,
       locked_liquidity_pct = CASE WHEN excluded.findings @> '{"transient": true}'
         THEN market.pool_risks.locked_liquidity_pct ELSE excluded.locked_liquidity_pct END, findings = excluded.findings,
+      observed_at = CASE WHEN excluded.findings @> '{"transient": true}'
+        THEN coalesce(market.pool_risks.observed_at,
+          CASE WHEN NOT (market.pool_risks.findings @> '{"transient": true}')
+            THEN market.pool_risks.checked_at END)
+        ELSE excluded.observed_at END,
       checked_at = excluded.checked_at
     WHERE market.pool_risks.checked_at <= excluded.checked_at`.execute(db);
 };
