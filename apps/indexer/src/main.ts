@@ -64,6 +64,8 @@ function describeSolana(
       return ['warn', { pool: event.pool, count: event.count, reason: event.reason }, 'swaps refused'];
     case 'gap':
       return ['warn', { pool: event.pool }, 'swaps outran the pages read, a history read repairs them'];
+    case 'unresolved':
+      return ['warn', { pool: event.pool, attempts: event.attempts }, 'finalized swap reads exhausted'];
     case 'failed':
       return ['warn', { err: event.error }, 'read failed, retried on the next poll'];
   }
@@ -76,14 +78,15 @@ try {
   const solana = named?.includes(solanaChain.id) ?? false;
   const evm = named?.filter((id) => id !== solanaChain.id);
   const registry = selectChains(buildRegistry(config), evm);
+  const chainIds = [...registry.chains.map((chain) => chain.id), ...(solana ? [solanaChain.id] : [])];
   const log = createLogger({
     service: 'indexer',
-    role: registry.chains.map((chain) => chain.id).join(','),
+    role: chainIds.join(','),
     version: pkg.version,
     env: env.INVICTUS_ENV,
     secrets: Object.values(env).filter((value): value is string => typeof value === 'string'),
   });
-  log.info({ chains: registry.chains.length, pairs: registry.pairs.length }, 'indexer starting');
+  log.info({ chains: chainIds.length, pairs: registry.pairs.length }, 'indexer starting');
   const running = await startIndexer({
     env,
     registry,
