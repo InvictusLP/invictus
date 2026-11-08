@@ -50,7 +50,12 @@ export function boundsFrom(simulated: readonly BalanceChange[], slippagePpb: big
  */
 export function checkBounds(bounds: Bounds, changes: readonly BalanceChange[]): BoundsRefusal | undefined {
   const net = netOf(changes);
-  const named = new Map(bounds.map((bound) => [bound.asset, bound]));
+  const named = new Map<Asset, AssetBound>();
+  // Every confirmed cap holds, including when callers supply several bounds for one asset.
+  for (const bound of bounds) {
+    const previous = named.get(bound.asset);
+    if (!previous || bound.maxOut < previous.maxOut) named.set(bound.asset, bound);
+  }
   for (const [asset, delta] of net) {
     if (delta >= 0n) continue;
     const bound = named.get(asset);
