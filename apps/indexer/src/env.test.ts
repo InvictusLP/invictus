@@ -7,6 +7,13 @@ describe('loadEnv', () => {
     expect(loadEnv({ INVICTUS_ENV: 'local' }).INDEXER_CHAINS).toBeUndefined();
   });
 
+  it('parses the dedicated audit URL and rejects invalid URLs', () => {
+    expect(loadEnv({ INVICTUS_ENV: 'local', AUDIT_RPC_ETHEREUM: 'https://audit.example/key' })).toMatchObject({
+      AUDIT_RPC_ETHEREUM: 'https://audit.example/key',
+    });
+    expect(() => loadEnv({ INVICTUS_ENV: 'local', AUDIT_RPC_ETHEREUM: 'file:///tmp/rpc' })).toThrow(EnvError);
+  });
+
   it('parses the chain selection into ids', () => {
     expect(loadEnv({ INVICTUS_ENV: 'local', INDEXER_CHAINS: 'eip155:4663, eip155:8453' }).INDEXER_CHAINS).toEqual([
       'eip155:4663',

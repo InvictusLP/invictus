@@ -14,6 +14,7 @@ import type { createLogger } from '@invictus/observability';
 import { Redis } from 'ioredis';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
+import { independentTransport } from './audit.ts';
 import { auditReads } from './engine/follow/evm/audit-reads.ts';
 import { chainReads } from './engine/follow/evm/reads.ts';
 import { type Engine, start } from './engine/index.ts';
@@ -105,6 +106,14 @@ export async function startIndexer(options: {
         fetch,
         log: { warn: (fields, message) => log.warn(fields, message) },
       });
+      const auditTransport = independentTransport({
+        spec,
+        endpoints,
+        url: urls[`AUDIT_RPC_${spec.slug}`],
+        clock: { now: wallClock.now },
+        fetch,
+        log: { warn: (fields, message) => log.warn(fields, message) },
+      });
       const ring = createHeaderRing(engine.ringSize);
       const pairs = registry.pairsOf(module.id);
       const snapshot = createSnapshot();
@@ -138,7 +147,7 @@ export async function startIndexer(options: {
           rejected: { size: rejected.size, capacity: engine.rejectedCap },
           live,
           env: env.INVICTUS_ENV,
-          audit: auditReads(transport, topicsOf(pairs, 'Swap'), () => current()['indexer.audit']),
+          audit: auditReads(auditTransport, topicsOf(pairs, 'Swap'), () => current()['indexer.audit']),
           settings: {
             runtime: () => current()['indexer.runtime'],
             follow: () => current()['indexer.follow'],

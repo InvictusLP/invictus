@@ -29,6 +29,7 @@ describe('the indexer process, from the environment to the database', () => {
       DATABASE_URL: database.url,
       CACHE_REDIS_URL: inject('redisUrl'),
       RPC_ROBINHOOD_PRIMARY: node.url,
+      AUDIT_RPC_ROBINHOOD: node.url.replace('127.0.0.1', 'localhost'),
     });
     const log = createLogger({ service: 'indexer', role: 'test', version: '0', env: 'local', level: 'silent' });
     const events: RunnerEvent[] = [];

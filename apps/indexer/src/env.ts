@@ -1,4 +1,4 @@
-import { chainsEnv } from '@invictus/chains';
+import { chainsEnv, evmChains } from '@invictus/chains';
 import { parseEnv } from '@invictus/config';
 import { createChainId } from '@invictus/core';
 import { z } from 'zod';
@@ -16,6 +16,16 @@ const chainId = z.string().refine((text) => {
 /** This app's variables, composed with the fragments of the packages it uses. This file alone reads the environment. */
 const indexerEnv = {
   ...chainsEnv,
+  // One dedicated operator per chain; never part of the live transport fallback list.
+  ...Object.fromEntries(
+    evmChains.map((spec) => [
+      `AUDIT_RPC_${spec.slug}`,
+      z
+        .url({ protocol: /^https?$/ })
+        .max(2048)
+        .optional(),
+    ]),
+  ),
   /** The Postgres the indexer writes; the range check reads it. */
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
   /** The cache Redis, where live pool fields are kept. */

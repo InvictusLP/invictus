@@ -76,7 +76,19 @@ calls no other third party and serves no client.
 pnpm --filter @invictus/indexer check-types
 pnpm --filter @invictus/indexer test
 
-# Run the indexer (DATABASE_URL, CACHE_REDIS_URL and the RPC_<CHAIN>_<TIER> endpoints from the environment).
+```
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:085eb898b6457a54adde470ad235cafc4a543ba2a9b529651651e14a31243561 -->
+
+Run the indexer with `DATABASE_URL`, `CACHE_REDIS_URL`, `RPC_<CHAIN>_<TIER>` and `AUDIT_RPC_<CHAIN>`.
+`AUDIT_RPC_<CHAIN>` must belong to another operator than every live endpoint, including fallbacks.
+Startup fails when it is absent or shares a hostname with a live endpoint; audit failures never use live fallbacks.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+```sh
 pnpm --filter @invictus/indexer start
 
 # Soak: run it against the configured chains for N hours and print head lag, batch time and the peak size of every
