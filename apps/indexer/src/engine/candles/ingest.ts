@@ -26,7 +26,7 @@ const LENGTH: Record<'1m' | (typeof FROM_MINUTES)[number] | '1d', number> = {
 };
 
 /** What prices a pool's swaps: the decimals of its tokens and, for a bin pool, its step (`null` for the others). */
-export type Decimals = Readonly<{ decimals0: number; decimals1: number; binStep: number | null }>;
+export type Decimals = Readonly<{ decimals0: number; decimals1: number; binStep?: number | null }>;
 type Key = string;
 const keyOf = (pool: string, time: number): Key => `${pool}/${time}`;
 
@@ -71,7 +71,7 @@ function priceOf(swap: SwapRow, { decimals0, decimals1, binStep }: Decimals) {
     if (reserve0 === 0n || reserve1 === 0n) return null;
     return reservePrice(reserve0, reserve1, decimals0, decimals1);
   }
-  if (swap.active_bin_id !== null && binStep !== null)
+  if (swap.active_bin_id !== null && binStep != null)
     return binPrice(swap.active_bin_id, binStep, decimals0, decimals1);
   throw new Error(`swap of pool ${swap.pool_id} at block ${swap.block_number} has no price`);
 }

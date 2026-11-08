@@ -108,6 +108,7 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
           liquidity: null,
           reserve0: sync.reserve0,
           reserve1: sync.reserve1,
+          active_bin_id: null,
           revision: revisionOf(Number(sync.block_number), sync.event_index).toString(),
         };
       }
