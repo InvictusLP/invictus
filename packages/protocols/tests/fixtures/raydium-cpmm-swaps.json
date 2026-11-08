@@ -1,0 +1,18 @@
+[
+  {
+    "signature": "5caH3tNS9EkKSL3DnoC5wWKjqYuZmwhgYWMsxkzxxrtk2ZgK61xUoTopnigdYoCjNNpVbbzACFUDc5zQLuQNPMMF",
+    "slot": 466555342,
+    "inputVaultBefore": "175042549503913",
+    "outputVaultBefore": "604650213815",
+    "inputAmount": "64050370989",
+    "outputAmount": "218957518",
+    "inputTransferFee": "0",
+    "outputTransferFee": "0",
+    "baseInput": true,
+    "inputMint": "CzwzQw6eGr9RjF3ZLmEPxcxspSk6csRg9Gpvsnycz5eD",
+    "outputMint": "So11111111111111111111111111111111111111112",
+    "tradeFee": "19215112",
+    "creatorFee": "2144692",
+    "creatorFeeOnInput": false
+  }
+]
