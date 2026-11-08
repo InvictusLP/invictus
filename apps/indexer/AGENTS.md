@@ -42,6 +42,8 @@ calls no other third party and serves no client.
   zero) until the bin events are indexed, so the activity liquidity rule does not apply to it.
   Infinity Bin (`protocols/pancake/infinity-bin.ts`) is the first bin variant: it follows `Initialize` and `Swap` of
   the pool manager and reads no pool with a hook.
+  Ramses DLMM (`protocols/ramses/dlmm.ts`) follows `LBPairCreated` and the pair's `Swap`, which is emitted once for
+  each bin a swap walks; it follows only pairs whose creation it saw.
 - A tick-spacing pool's liquidity distribution is `market.pool_depth`, the indexer's alone. Mint, Burn and
   ModifyLiquidity handlers emit liquidity changes; the flush stores each in `market.pool_depth_changes` (keyed by pool,
   block and log index) and folds only the changes that were new into the pool's points (`store/depth.ts`), so a replay

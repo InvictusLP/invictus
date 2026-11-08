@@ -40,7 +40,7 @@ const eventOf = (log: Raw, factory: boolean, order: number): IndexedEvent => {
 };
 
 describe('aerodrome v2 handlers', () => {
-  it('register a created pool, stable or volatile, with no tick spacing and an unknown fee', () => {
+  it('register only volatile pools, with no tick spacing and an unknown fee', () => {
     for (const recorded of aerodromeCreated) {
       const batch = createBatchContext(chain, new Map());
       dispatch(
@@ -49,7 +49,7 @@ describe('aerodrome v2 handlers', () => {
         batch,
       );
       expect(batch.output().registered.map((entry) => [entry.pool, entry.info.tickSpacing, entry.info.feePpb])).toEqual(
-        [[recorded.args.pool.toLowerCase(), null, null]],
+        recorded.args.stable === '1' ? [] : [[recorded.args.pool.toLowerCase(), null, null]],
       );
     }
   });
@@ -95,6 +95,7 @@ const read: ChainRead = async (members) =>
     const result = (functionName: string, value: unknown) =>
       ({ ok: true, data: encodeFunctionResult({ abi, functionName, result: value } as never) as Hex }) as const;
     if (call.functionName === 'isPool') return result('isPool', listed.has((call.args as [string])[0].toLowerCase()));
+    if (call.functionName === 'stable') return result('stable', false);
     const claim = claims[member.target];
     return claim === undefined ? ({ ok: false } as const) : result('factory', claim);
   });
@@ -108,6 +109,18 @@ describe('aerodrome v2 verification', () => {
       'foreign',
       'foreign',
     ]);
+  });
+
+  it('refuses stable pools even when listed by the factory', async () => {
+    const stableRead: ChainRead = async (members) => {
+      const results = await read(members);
+      return results.map((result, i) =>
+        decodeFunctionData({ abi, data: members[i]?.callData ?? '0x' }).functionName === 'stable'
+          ? { ok: true, data: encodeFunctionResult({ abi, functionName: 'stable', result: true } as never) }
+          : result,
+      );
+    };
+    expect(await verify([OURS], stableRead, [FACTORY])).toEqual(['foreign']);
   });
 
   it('asks the chain twice at most, whatever the number of addresses', async () => {
