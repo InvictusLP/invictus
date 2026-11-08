@@ -19,6 +19,8 @@ pnpm --filter @invictus/chains test
   for a while without a fault; a fatal answer disables an endpoint for 15 minutes.
 - Solana is read through the same transport with `svm/`: `getSlot` at a commitment and `getMultipleAccounts` (at most
   100 keys, base64, one slot, `minContextSlot`; a missing account is `null`, a balance past 2^53 is refused).
+- A logs query may filter topic1 to topic3 (`indexed`): each one `null` (any) or an OR list of 1 to 32 values, checked
+  before the call, and an answer with a log outside the filter is refused like one outside the range.
 - Multicall plans respect each chain's size and gas caps, with `allowFailure`.
 - A broadcast sends the same bytes to every path, private where the chain has one.
 - Endpoints come from `registry/`: one optional URL per chain and tier in the environment fragment `chainsEnv`, parsed

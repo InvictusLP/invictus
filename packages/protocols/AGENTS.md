@@ -58,12 +58,24 @@ pnpm --filter @invictus/protocols test
   bits, the second above. Read it with `unpackAmounts`; the bin price math is not here yet.
 - A v3 `Swap` event carries the pool's balance change; the singleton pool manager's carries the swapper's. Read both
   through `swapFlow` and `singletonSwapFlow`.
+- Metric (`metric/omm.ts`) is an oracle-priced pool, so the tick and product math here do not apply: a price provider
+  gives the price. Its factory is one address, registered where Metric is live (Ethereum, BSC, Robinhood); Base and
+  HyperEVM have the same code but Metric is not live there. Only the factory's `PoolCreated` and the ABIs are decoded
+  so far; the pool's packed `Swap` and bin events come with their layout read from the verified source.
 - Solana accounts are decoded by owner, discriminator and exact length (`meteora/dlmm/pool.ts`), never read in part;
   `meteora/dlmm/price.ts` is a port of the program's `pow` (Q64.64, truncating) and fails where the program does.
   Fixtures of real accounts hold values read by hand from their bytes with the IDL's offsets.
 - `meteora/dlmm/quote.ts` ports the client's `quote_exact_in` for the pool's own liquidity (per-bin volatility fee,
   fee on input or output, rounding as the program). It stops, never assumes: an unloaded bin array, a resting limit
   order on the path, a pool with token transfer fees or a disabled pool is a failure with a reason, not a number.
+- `meteora/damm/pool.ts` decodes a DAMM v2 `Pool` (1,112 bytes) by owner, discriminator and length. The base fee is
+  read as its scheduler fields; a volatility fee or a compounding pool is flagged, so a quote can refuse what it does
+  not model.
+- `raydium/cpmm/swap.ts` ports the program's `swap_base_input` (trade and creator fee, on input or output by the pool's
+  mode) over the vault balances less the fees the pool holds. A mint on another token program than the classic one is
+  `unsupported` (transfer fees are not modelled); a quote that cannot be given is a reason, never a number.
+- `raydium/clmm/tick-math.ts` ports the program's `get_sqrt_price_at_tick` and `get_tick_at_sqrt_price` (Q64.64, the
+  program's own multipliers, truncating); it is not the Q96 tick family's math and shares none of its constants.
 
 ## Lessons learned
 
