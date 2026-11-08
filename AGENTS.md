@@ -42,8 +42,8 @@ infra/     runtime configuration the Compose files mount (observability: Collect
 tooling/   repository checks: scripts/ (the check:* commands, CI helpers), biome/ (lint plugins and their fixture)
 ```
 
-`compose.yaml` and its local override `compose.override.yaml` stay at the root, where `docker compose` finds them
-without flags; the production overlay is `infra/compose/production.yaml`.
+The Compose files live in `infra/compose/`: `base.yaml` (what every environment runs), `local.yaml` and
+`production.yaml`. `pnpm stack <command>` runs Compose with the local pair.
 
 - `pnpm run boundaries` (`.dependency-cruiser.cjs`) holds the import graph; it is the authority, this map is a guide.
   The web imports only `contracts`, `core` and `ui`; `core` imports nothing; a package never imports an app.
@@ -88,15 +88,16 @@ roles own nothing and get only the grants their writes need.
 
 ## Environments
 
-`compose.yaml` runs Postgres with TimescaleDB, the queue Redis (`noeviction`, AOF) and the cache Redis (bounded, LRU).
+`infra/compose/base.yaml` runs Postgres with TimescaleDB, the queue Redis (`noeviction`, AOF) and the cache Redis
+(bounded, LRU).
 
-- **Local:** `docker compose up -d --wait`; Postgres on `127.0.0.1:5442`, Redis on `6389` (queue) and `6390` (cache),
+- **Local:** `pnpm stack up -d --wait`; Postgres on `127.0.0.1:5442`, Redis on `6389` (queue) and `6390` (cache),
   no passwords.
-- **Production:** `COMPOSE_FILE=compose.yaml:infra/compose/production.yaml`; secrets as files in `.secrets/`; no port is
-  published but the edge proxy's.
+- **Production:** `tooling/scripts/production-up.sh` (the base plus `production.yaml`); secrets as files in
+  `.secrets/`; no port is published but the edge proxy's.
 - **Images:** one per app that has code (`apps/<app>/Dockerfile`, built from the repository root). CI builds, scans
   and, on `main`, pushes each to GHCR and prints its digest; production runs it by that digest
-  (`INVICTUS_<APP>_DIGEST`). The apps sit behind the `apps` profile: `docker compose --profile apps up -d --wait`.
+  (`INVICTUS_<APP>_DIGEST`). The apps sit behind the `apps` profile: `pnpm stack --profile apps up -d --wait`.
   An image holds no secret: production mounts each as a file, which the entrypoint turns into its variable.
 - `INVICTUS_ENV` (`local`, `staging`, `production`) names the environment and prefixes every Redis key; `NODE_ENV`
   never tells environments apart. Environments share no database, Redis, key or wallet-vendor app.

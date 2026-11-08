@@ -20,12 +20,13 @@ the message, type checks and boundaries before a push. gitleaks runs from `PATH`
 pinned Docker image. CI runs on `main` after each merge (what changed, and those apps' images), weekly on everything,
 and on a branch on demand; it repeats every check, plus `pnpm audit` and the license allowlist.
 
-Environments share `compose.yaml` and add one file each; they never share a database, Redis or key:
+The Compose files live in `infra/compose/`. Environments share `base.yaml` and add one file each; they never share a
+database, Redis or key:
 
-- **Local:** `docker compose up -d --wait` also reads `compose.override.yaml`. Postgres listens on `127.0.0.1:5442`,
+- **Local:** `pnpm stack up -d --wait` runs `base.yaml` with `local.yaml`. Postgres listens on `127.0.0.1:5442`,
   the queue Redis on `6389` and the cache Redis on `6390`, without passwords.
-- **Production:** the server's `.env` sets `COMPOSE_FILE=compose.yaml:infra/compose/production.yaml`, and the deploy
-  writes one file per secret to `.secrets/`. Nothing publishes a port but the edge proxy.
+- **Production:** `tooling/scripts/production-up.sh` runs `base.yaml` with `production.yaml` and the server's `.env`,
+  and the deploy writes one file per secret to `.secrets/`. Nothing publishes a port but the edge proxy.
 
 Workspaces:
 

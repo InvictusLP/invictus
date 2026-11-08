@@ -1,5 +1,5 @@
 # Production, on the server only. The deploy writes, from the GitHub environment:
-#   .env       COMPOSE_FILE=compose.yaml:infra/compose/production.yaml, COMPOSE_PROFILES=apps, INVICTUS_ENV, WEB_ORIGIN,
+#   .env       (at the repository root, passed by tooling/scripts/production-up.sh) INVICTUS_ENV, WEB_ORIGIN,
 #              API_PUBLIC_ORIGIN (the api's own origin, https://api.lpinvictus.com, apart from the web's),
 #              API_TRUST_PROXY (the edge proxy's exact address on the compose network; the proxy replaces any incoming
 #              X-Forwarded-For with the client's address, so the api's rate limit sees each caller) and
@@ -107,26 +107,26 @@ networks:
 
 secrets:
   postgres:
-    file: .secrets/postgres
+    file: ../../.secrets/postgres
   queue:
-    file: .secrets/queue
+    file: ../../.secrets/queue
   cache:
-    file: .secrets/cache
+    file: ../../.secrets/cache
   grafana_otlp:
-    file: .secrets/grafana_otlp
+    file: ../../.secrets/grafana_otlp
   api_database_url:
-    file: .secrets/api_database_url
+    file: ../../.secrets/api_database_url
   api_redis_url:
-    file: .secrets/api_redis_url
+    file: ../../.secrets/api_redis_url
   service_token:
-    file: .secrets/service_token
+    file: ../../.secrets/service_token
   turnstile_secret:
-    file: .secrets/turnstile_secret
+    file: ../../.secrets/turnstile_secret
   # File-backed secrets preserve host permissions. production-up.sh creates this file mode 644 when absent
   # inside the mode-700 .secrets directory: readable by the container node user, protected from other host users.
   sentry_dsn:
-    file: .secrets/sentry_dsn
+    file: ../../.secrets/sentry_dsn
   worker_database_url:
-    file: .secrets/worker_database_url
+    file: ../../.secrets/worker_database_url
   worker_queue_redis_url:
-    file: .secrets/worker_queue_redis_url
+    file: ../../.secrets/worker_queue_redis_url
