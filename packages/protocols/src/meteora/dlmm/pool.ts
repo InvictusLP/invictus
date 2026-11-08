@@ -1,3 +1,4 @@
+import type { AccountDecodeError } from '../../decode/account.ts';
 import { base58 } from '../../decode/base58.ts';
 
 /** The first 8 bytes of a `LbPair` account (Anchor: sha256("account:LbPair")[..8]), from the program's IDL. */
@@ -49,10 +50,6 @@ export type LbPair = Readonly<{
   volatilityAccumulator: number;
 }>;
 
-export type AccountDecodeError = Readonly<{
-  reason: 'wrong-owner' | 'unknown-account' | 'malformed-data';
-  message: string;
-}>;
 export type LbPairResult = Readonly<{ ok: true; pair: LbPair }> | Readonly<{ ok: false; error: AccountDecodeError }>;
 
 const fail = (reason: AccountDecodeError['reason'], message: string): LbPairResult => ({
