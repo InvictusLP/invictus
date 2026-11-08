@@ -1,19 +1,13 @@
 import type { PoolTopicPayload } from '@invictus/contracts/internal';
 import type { LivePort } from '@invictus/data';
 import { describe, expect, it } from 'vitest';
+import { emptyDraft } from '../define.ts';
 import type { BatchOutput } from '../indexing/context.ts';
 import type { PoolDirectory } from '../store/flush.ts';
 import { publishWarm } from './warm.ts';
 
 type Touched = BatchOutput['touched'] extends ReadonlyMap<string, infer T> ? T : never;
-const draft = (over: Partial<Touched['draft']> = {}): Touched['draft'] => ({
-  sqrtPrice: null,
-  tick: null,
-  liquidity: null,
-  feePpb: null,
-  extra: {},
-  ...over,
-});
+const draft = (over: Partial<Touched['draft']> = {}): Touched['draft'] => ({ ...emptyDraft(), ...over });
 const at = (revision: bigint, over: Partial<Touched['draft']>): Touched => ({
   draft: draft(over),
   revision,

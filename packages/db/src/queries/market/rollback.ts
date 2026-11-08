@@ -70,20 +70,23 @@ export type PoolRewind = {
   sqrt_price: string | null;
   tick: number | null;
   liquidity: string | null;
+  reserve0: string | null;
+  reserve1: string | null;
   revision: string;
 };
 
 /**
- * Sets the price, tick, liquidity and revision of existing pool states, whatever revision they hold. The fee and the
+ * Sets the price, tick, liquidity, reserves and revision of existing pool states, whatever revision they hold. The fee and the
  * protocol facts are what the creation event announced, not something a swap changes, so they stay.
  */
 export const rewindPoolStates = async (db: Kysely<DB>, rows: readonly PoolRewind[]): Promise<void> => {
   if (rows.length === 0) return;
   await sql`
     UPDATE market.pool_state p SET block_number = v.block_number, block_time = coalesce(v.block_time, p.block_time),
-      sqrt_price = v.sqrt_price, tick = v.tick, liquidity = v.liquidity, revision = v.revision
+      sqrt_price = v.sqrt_price, tick = v.tick, liquidity = v.liquidity, reserve0 = v.reserve0,
+      reserve1 = v.reserve1, revision = v.revision
     FROM jsonb_to_recordset(${toRecords(rows)}::jsonb) AS v(pool_id bigint, block_number bigint,
-      block_time timestamptz, sqrt_price numeric, tick integer, liquidity numeric, revision bigint)
+      block_time timestamptz, sqrt_price numeric, tick integer, liquidity numeric, reserve0 numeric, reserve1 numeric, revision bigint)
     WHERE p.pool_id = v.pool_id`.execute(db);
 };
 

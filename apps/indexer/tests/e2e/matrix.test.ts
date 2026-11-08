@@ -2,6 +2,7 @@ import { createChainId } from '@invictus/core';
 import { type RecordedLog, uniswapLogs } from '@invictus/protocols/tests';
 import { describe, expect, it } from 'vitest';
 import config from '../../config.ts';
+import { emptyDraft } from '../../src/engine/define.ts';
 import { indexBatch, pairKey, seedSnapshot } from '../../src/engine/indexing/batch.ts';
 import { createBatchContext } from '../../src/engine/indexing/context.ts';
 import { publishWarm } from '../../src/engine/publish/warm.ts';
@@ -31,7 +32,7 @@ async function replay(variant: 'v3' | 'v4') {
       variant === 'v3'
         ? entry.log.address.toLowerCase()
         : `${entry.log.address.toLowerCase()}:${String(entry.args.id).toLowerCase()}`,
-      { sqrtPrice: null, tick: null, liquidity: null, feePpb: null, extra: {} },
+      emptyDraft(),
     ]),
   );
   const batch = createBatchContext(chain, loaded);

@@ -114,11 +114,14 @@ const quoteSettingsSchema = z
   .strict()
   .refine(
     ({ autoSlippagePercent }) =>
-      Object.values(autoSlippagePercent).every(
-        (value) =>
-          compareRatios(parseRatio(value), parseRatio('0.01')) >= 0 &&
-          compareRatios(parseRatio(value), parseRatio('50')) <= 0,
-      ),
+      Object.values(autoSlippagePercent).every((value) => {
+        try {
+          const ratio = parseRatio(value);
+          return compareRatios(ratio, parseRatio('0.01')) >= 0 && compareRatios(ratio, parseRatio('50')) <= 0;
+        } catch {
+          return false;
+        }
+      }),
     { message: 'Auto slippage must lie between 0.01 and 50 percent, as a user’s own setting does' },
   );
 
