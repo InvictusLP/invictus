@@ -103,7 +103,8 @@ roles own nothing and get only the grants their writes need.
   signature, and `--rollback` returns to the digests it replaced; CI also attaches each image's SBOM. The steps are in
   `infra/runbooks/` (deploy, scale, rotate a secret).
 - **Backups:** `tooling/scripts/backup.sh` (run daily by `infra/backup/invictus-backup.timer`) dumps Postgres, checks the
-  archive, writes its checksum and copies both off the host through rclone, to an encrypted remote in production;
+  archive, writes its checksum and copies both, encrypted, to an S3-compatible bucket (`BACKUP_S3_ENDPOINT`,
+  `BACKUP_S3_BUCKET`, credentials as secret files) with 7 daily and 4 weekly copies;
   `tooling/scripts/restore-drill.sh` rehearses the restore into a throwaway Postgres. See
   `infra/runbooks/backup-and-restore.md`.
 - **Images:** one per app that has code (`apps/<app>/Dockerfile`, built from the repository root). CI builds, scans
