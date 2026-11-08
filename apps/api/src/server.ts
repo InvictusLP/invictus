@@ -99,7 +99,13 @@ export async function buildServer({
     operations,
   });
   registerRequire(app, operations);
-  registerTouch(app, { redis: services.redis, env, db: privateDb(services.pool), now: systemClock.now });
+  registerTouch(app, {
+    redis: services.redis,
+    env,
+    db: privateDb(services.pool),
+    now: systemClock.now,
+    tombstoneMs: () => settings()['api.gate'].sessionAbsoluteMs,
+  });
   const cache = createResponseCache(() => settings()['api.cache']);
   const attention = createAttention({
     port: livePort(services.redis),
