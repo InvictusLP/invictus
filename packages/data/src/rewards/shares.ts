@@ -9,13 +9,15 @@ export type ReferralTree = ReadonlyMap<string, string>;
 /** What each referrer earns, per token, in base units. */
 export type Shares = ReadonlyMap<string, ReadonlyMap<string, bigint>>;
 
-/** The referrers above `payer`, nearest first, at most `limit`; a cycle (a payer reaching itself again) throws. */
+/** The referrers above `payer`, nearest first, at most `limit`; any cycle in the full chain throws. */
 function referrersOf(payer: string, tree: ReferralTree, limit: number): string[] {
   const above: string[] = [];
+  const visited = new Set([payer]);
   let at = tree.get(payer);
-  while (at !== undefined && above.length < limit) {
-    if (at === payer || above.includes(at)) throw new RangeError('A referral tree has no cycle and no self-referral');
-    above.push(at);
+  while (at !== undefined) {
+    if (visited.has(at)) throw new RangeError('A referral tree has no cycle and no self-referral');
+    visited.add(at);
+    if (above.length < limit) above.push(at);
     at = tree.get(at);
   }
   return above;
@@ -27,7 +29,7 @@ function referrersOf(payer: string, tree: ReferralTree, limit: number): string[]
  * most 1,000,000,000, so the payouts of one fee never exceed it. An empty `ratesBillionths` pays nothing: rewards are
  * off until rates are set. Events are keyed by `id`: an event repeated with the same content counts once, and one
  * repeated with different content throws, so a replay or a redelivery gives equal shares, whatever the order.
- * O(events × levels).
+ * O(events × chain depth) time, O(chain depth) traversal space; payouts are bounded by the number of rates.
  */
 export function referralShares(
   events: readonly FeeEvent[],

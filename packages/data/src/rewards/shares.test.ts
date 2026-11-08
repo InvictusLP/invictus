@@ -46,6 +46,35 @@ describe('referralShares', () => {
     expect(() => referralShares([], chain, [-1n])).toThrow(RangeError);
   });
 
+  it('checks the full chain for cycles while paying only the configured levels', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 30 }),
+        fc.integer({ min: 0, max: 5 }),
+        fc.nat(),
+        (depth, limit, cycleIndex) => {
+          const accounts = Array.from({ length: depth + 1 }, (_, i) => String(i));
+          const tree = new Map(Array.from({ length: depth }, (_, i) => [String(i), String(i + 1)]));
+          const rates = Array<bigint>(limit).fill(100_000_000n);
+          const events = [fee('1', '0', 1_000n)];
+          const expected = accounts.slice(1, limit + 1).map((account) => [account, [['t', 100n]]]);
+          expect(plain(referralShares(events, tree, rates))).toEqual(expected.sort());
+
+          // A naive oracle follows the chain until an account repeats, independent of payout depth.
+          tree.set(String(depth), String(cycleIndex % accounts.length));
+          const visited = ['0'];
+          let at = tree.get('0');
+          while (at !== undefined && !visited.includes(at)) {
+            visited.push(at);
+            at = tree.get(at);
+          }
+          expect(at).toBeDefined();
+          expect(() => referralShares(events, tree, rates)).toThrow(RangeError);
+        },
+      ),
+    );
+  });
+
   it('gives equal shares however the events are ordered or repeated, and never pays out more than the fees', () => {
     const accounts = ['a', 'b', 'c', 'd'];
     // An account's referrer is an earlier one in the list, so the tree has no cycle.
