@@ -41,6 +41,7 @@ const make = async (
     ping: async () => true,
     log: quiet,
     signIn: () => undefined,
+    stepUp: () => ({ require: () => async () => undefined }),
     ...overrides,
   });
   open.push(app);

@@ -5,6 +5,7 @@ import type { ConsoleMaintainer } from '@invictus/db';
 import { logSecurityEvent } from '@invictus/observability';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, type FastifyReply } from 'fastify';
 import { type AccessSettings, allowed } from './settings.ts';
+import type { StepUpGate } from './step-up.ts';
 
 export type ServerDeps = {
   readonly origin: string;
@@ -20,6 +21,10 @@ export type ServerDeps = {
   readonly log: FastifyBaseLogger;
   /** Registers the sign-in routes, which need no session. */
   readonly signIn: (app: FastifyInstance) => void;
+  /** Registers the step-up routes, and gives the gate every change route runs first. */
+  readonly stepUp: (app: FastifyInstance) => StepUpGate;
+  /** The modules' routes, each change behind `gate.require(action)`. */
+  readonly modules?: (app: FastifyInstance, gate: StepUpGate) => void;
   /** The edge proxy's exact addresses, whose forwarded client address is trusted; none by default. */
   readonly trustProxy?: readonly string[];
 };
@@ -111,6 +116,8 @@ export async function buildServer(deps: ServerDeps) {
   });
 
   deps.signIn(app);
+  const gate = deps.stepUp(app);
+  deps.modules?.(app, gate);
   app.get('/livez', async () => ({ status: 'ok' }));
   app.get('/readyz', async (_request, reply) => {
     const ready = await deps.ping();

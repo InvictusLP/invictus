@@ -8,7 +8,7 @@ import {
 } from '@simplewebauthn/server';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { createChallenges } from './challenges.ts';
+import { createOneShot } from './one-shot.ts';
 import { SESSION_COOKIE, sha256 } from './server.ts';
 import type { AccessSettings } from './settings.ts';
 
@@ -62,7 +62,15 @@ const refuse = (reply: FastifyReply, status: 400 | 403, title: string) =>
 export function registerSignIn(app: FastifyInstance, deps: SignInDeps): void {
   const { origin, store, now } = deps;
   const rpID = new URL(origin).hostname;
-  const challenges = createChallenges(now);
+  const held = createOneShot<{ challenge: string; kind: 'enrol' | 'sign-in'; maintainerId: string | null }>(now);
+  const challenges = {
+    put: (challenge: string, kind: 'enrol' | 'sign-in', maintainerId: string | null) =>
+      held.put({ challenge, kind, maintainerId }),
+    take: (id: string, kind: 'enrol' | 'sign-in') => {
+      const entry = held.take(id);
+      return entry?.kind === kind ? entry : undefined;
+    },
+  };
 
   const start = async (request: FastifyRequest, reply: FastifyReply, maintainerId: string, method: string) => {
     const token = randomBytes(32).toString('base64url');
