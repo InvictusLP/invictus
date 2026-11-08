@@ -6,6 +6,7 @@ export {
   type ClmmQuoteResult,
   quoteExactInput,
 } from './clmm/swap.ts';
+export { type ClmmSwap, decodeClmmSwap } from './clmm/swap-event.ts';
 export {
   decodeTickArray,
   type InitializedTick,
