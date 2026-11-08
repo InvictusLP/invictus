@@ -41,30 +41,40 @@ export function AccountSettings() {
   useEffect(() => {
     if (account === null) return;
     const key = queryKeys.settings(account);
-    return onPreferencesChange((change, after) => {
+    let active = true;
+    const unsubscribe = onPreferencesChange((change, after) => {
       const changes = change === null ? null : changesOf(change, after);
       if (change !== null && !changes) return;
       sending.current += 1;
       chain.current = chain.current.then(async () => {
         try {
+          if (!active) return;
           const current = await client.fetchQuery(settingsQuery(account));
+          if (!active) return;
           const { revision } = current;
           const values = changes ?? Object.fromEntries(Object.keys(current.settings).map((name) => [name, null]));
           const document = await patch('/v1/me/settings', { revision, changes: values }, settingsDocumentSchema, {
             idempotencyKey: `settings-${crypto.randomUUID()}`,
           });
+          if (!active) return;
           client.setQueryData(key, document);
         } catch (cause) {
+          if (!active) return;
           const reason = cause instanceof ApiError ? (cause.reason ?? cause.message) : undefined;
           notices.actionFailed('The setting was not saved', reason ?? 'Try again.');
           await client.invalidateQueries({ queryKey: key });
         } finally {
           sending.current -= 1;
           const latest = client.getQueryData<SettingsDocument>(key);
-          if (sending.current === 0 && latest) applyPreferences(preferencesOf(latest.settings));
+          if (active && sending.current === 0 && latest) applyPreferences(preferencesOf(latest.settings));
         }
       });
     });
+    return () => {
+      active = false;
+      unsubscribe();
+      void client.cancelQueries({ queryKey: key, exact: true });
+    };
   }, [account, client]);
 
   return null;
