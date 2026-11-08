@@ -36,6 +36,14 @@ calls no other third party and serves no client.
 - A constant-product pool (`reserve` family) is a swap that carries the reserves it left: its price is
   `reserve1 / reserve0`, its liquidity for the activity rules is `⌊√(reserve0 · reserve1)⌋`, and it registers with no tick
   spacing (`grid_mismatch` refuses a tick pool without one and a reserve pool with one).
+- A bin pool (`bin` family) is a swap that carries the bin it left active: its price is the bin's
+  (`binPrice(activeBinId, binStep)`, the contract's 128.128 power), it registers with a bin step and no tick spacing, and
+  the pool state and swap row store `active_bin_id`. Its reserves, liquidity and distribution are unknown (`null`, never
+  zero) until the bin events are indexed, so the activity liquidity rule does not apply to it.
+  Infinity Bin (`protocols/pancake/infinity-bin.ts`) is the first bin variant: it follows `Initialize` and `Swap` of
+  the pool manager and reads no pool with a hook.
+  Ramses DLMM (`protocols/ramses/dlmm.ts`) follows `LBPairCreated` and the pair's `Swap`, which is emitted once for
+  each bin a swap walks; it follows only pairs whose creation it saw.
 - A tick-spacing pool's liquidity distribution is `market.pool_depth`, the indexer's alone. Mint, Burn and
   ModifyLiquidity handlers emit liquidity changes; the flush stores each in `market.pool_depth_changes` (keyed by pool,
   block and log index) and folds only the changes that were new into the pool's points (`store/depth.ts`), so a replay
@@ -65,6 +73,10 @@ calls no other third party and serves no client.
   to an idempotent `apply` and reports `degraded` and `live`; a failed read is reported and retried, a failed `apply`
   ends the run for the supervisor to restart (a restarted tail reports every account again, so a replay writes the same
   rows).
+- `src/chains/solana/state.ts` turns a pool account into its `market.pool_state` row: block number and revision are the
+  slot, block time is when it was read. A tick pool keeps `sqrt_price` as Q96 (Q64.64 shifted left 32 bits, exact), a
+  bin pool its `active_bin_id` with the step in `extra`, a constant-product pool its vaults less the fees it holds. What
+  a protocol has no figure for stays null, and a pool whose accounts cannot be decoded gives a reason, never a row.
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands

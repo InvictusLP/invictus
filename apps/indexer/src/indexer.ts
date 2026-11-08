@@ -129,6 +129,7 @@ export async function startIndexer(options: {
           pairs,
           db,
           lease: databaseLease(db, { kind: 'indexer', scope: spec.slug.toLowerCase(), holder }),
+          read: (members) => multicall(transport, 'live', members, current()['indexer.engine'].multicall),
           reads: chainReads(transport, ring),
           ring,
           ringSize: engine.ringSize,

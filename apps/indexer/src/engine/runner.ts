@@ -10,7 +10,7 @@ import { openOwed } from './audit/owed.ts';
 import { type AuditRange, createAuditQueue } from './audit/queue.ts';
 import { auditRange, type RangeAudit } from './audit/range.ts';
 import type { AuditSettings } from './audit/settings.ts';
-import { type ChainModule, emptyDraft, type PoolDraft } from './define.ts';
+import { type ChainModule, type ChainRead, emptyDraft, type PoolDraft } from './define.ts';
 import { type ChainReads, createRangeFollower } from './follow/range.ts';
 import type { FollowSettings } from './follow/settings.ts';
 import { indexBatch } from './indexing/batch.ts';
@@ -77,6 +77,7 @@ export type RunnerDeps = Readonly<{
   db: Kysely<DB>;
   lease: LeasePort;
   reads: ChainReads;
+  read?: ChainRead;
   ring: HeaderRing;
   /** The ring size; a range must fit in it. */
   ringSize: number;
@@ -120,7 +121,10 @@ function scoped(output: Scoped['output'], directory: PoolDirectory): Scoped {
   const swaps = output.swaps.filter((swap) => directory.has(swap.pool));
   const touched = new Map([...output.touched].filter(([pool]) => directory.has(pool)));
   const liquidity = output.liquidity.filter((change) => directory.has(change.pool));
-  return { output: { ...output, swaps, liquidity, touched }, skipped: output.swaps.length - swaps.length };
+  return {
+    output: { ...output, swaps, liquidity, touched },
+    skipped: (output.skippedSwaps ?? 0) + output.swaps.length - swaps.length,
+  };
 }
 
 /**
@@ -455,7 +459,15 @@ export function createRunner(deps: RunnerDeps): Runner {
         for (const block of blocks) if (ring.get(block) === undefined) await reads.header(block);
         const copies = new Map([...memory].map(([pool, draft]) => [pool, { ...draft, extra: { ...draft.extra } }]));
         const context = batchContext(copies, logs);
-        await indexBatch({ pairs, snapshot, sources, batch: context, logs, timeMsOf });
+        await indexBatch({
+          ...(deps.read && { read: deps.read }),
+          pairs,
+          snapshot,
+          sources,
+          batch: context,
+          logs,
+          timeMsOf,
+        });
         await register(context.output().registered);
         const { output } = scoped(context.output(), directory);
         await flush({
@@ -498,7 +510,15 @@ export function createRunner(deps: RunnerDeps): Runner {
 
         const started = clock.now();
         const context = batchContext(memory, batch.logs);
-        const quarantined = await indexBatch({ pairs, snapshot, sources, batch: context, logs: batch.logs, timeMsOf });
+        const quarantined = await indexBatch({
+          ...(deps.read && { read: deps.read }),
+          pairs,
+          snapshot,
+          sources,
+          batch: context,
+          logs: batch.logs,
+          timeMsOf,
+        });
 
         const refused = await register(context.output().registered);
         const settled = scoped(context.output(), directory);

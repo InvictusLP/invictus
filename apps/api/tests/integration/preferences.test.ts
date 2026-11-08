@@ -79,6 +79,19 @@ describe('getSettings', () => {
 });
 
 describe('updateSettings', () => {
+  it('persists no gas limit separately from a reset to the default', async () => {
+    const a = await openSession(reader, redis, 'did:privy:settings-no-gas-limit');
+    const res = await patch(a, 0, { maxGasUsd: 'off' });
+    expect(res.statusCode).toBe(200);
+    expect(settingsDocumentSchema.parse(res.json()).settings.maxGasUsd).toBeNull();
+    expect((await stored(a.principal)).data).toEqual({ maxGasUsd: null });
+    const read = settingsDocumentSchema.parse((await get(a)).json());
+    expect(read.settings.maxGasUsd).toBeNull();
+    expect((await patch(a, read.revision, { maxGasUsd: null })).statusCode).toBe(200);
+    expect((await stored(a.principal)).data).toEqual({});
+    expect(settingsDocumentSchema.parse((await get(a)).json()).settings.maxGasUsd).toBe(defaults.maxGasUsd);
+  });
+
   it('changes some settings, stores only those, and lifts the revision by one', async () => {
     const a = await openSession(reader, redis, 'did:privy:settings-change');
     const alerts = { ...defaults.alerts, feesReady: true };

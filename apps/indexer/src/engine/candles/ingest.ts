@@ -10,7 +10,7 @@ import {
   type TimedCandle,
 } from '@invictus/data';
 import type { DB, SwapRow } from '@invictus/db';
-import { reservePrice, sqrtPriceToPrice } from '@invictus/protocols';
+import { binPrice, reservePrice, sqrtPriceToPrice } from '@invictus/protocols';
 import type { Insertable, Transaction } from 'kysely';
 
 type Candles = DB['market.candles_ltf'];
@@ -25,7 +25,8 @@ const LENGTH: Record<'1m' | (typeof FROM_MINUTES)[number] | '1d', number> = {
   '1d': 86_400,
 };
 
-export type Decimals = Readonly<{ decimals0: number; decimals1: number }>;
+/** What prices a pool's swaps: the decimals of its tokens and, for a bin pool, its step (`null` for the others). */
+export type Decimals = Readonly<{ decimals0: number; decimals1: number; binStep?: number | null }>;
 type Key = string;
 const keyOf = (pool: string, time: number): Key => `${pool}/${time}`;
 
@@ -58,8 +59,11 @@ const joined = (candles: readonly TimedCandle[]): Candle =>
     undefined,
   ) as Candle;
 
-/** A swap's price, or null for zero reserves; a swap with neither a root price nor reserves is a defect. */
-function priceOf(swap: SwapRow, decimals0: number, decimals1: number) {
+/**
+ * A swap's price, from the root price of a tick pool, the reserves of a constant-product pool or the active bin of a
+ * bin pool; null for zero reserves. A swap with none of them is a defect.
+ */
+function priceOf(swap: SwapRow, { decimals0, decimals1, binStep }: Decimals) {
   if (swap.sqrt_price !== null) return sqrtPriceToPrice(BigInt(swap.sqrt_price), decimals0, decimals1);
   if (swap.reserve0 !== null && swap.reserve1 !== null) {
     const reserve0 = BigInt(swap.reserve0);
@@ -67,6 +71,8 @@ function priceOf(swap: SwapRow, decimals0: number, decimals1: number) {
     if (reserve0 === 0n || reserve1 === 0n) return null;
     return reservePrice(reserve0, reserve1, decimals0, decimals1);
   }
+  if (swap.active_bin_id !== null && binStep != null)
+    return binPrice(swap.active_bin_id, binStep, decimals0, decimals1);
   throw new Error(`swap of pool ${swap.pool_id} at block ${swap.block_number} has no price`);
 }
 
@@ -101,8 +107,8 @@ export async function candleRows(
     .execute();
   const byPool = new Map<string, NonNullable<ReturnType<typeof swapOf>>[]>();
   const swapOf = (swap: SwapRow) => {
-    const { decimals0, decimals1 } = decimalsOf(String(swap.pool_id)) as Decimals;
-    const price = priceOf(swap, decimals0, decimals1);
+    const scale = decimalsOf(String(swap.pool_id)) as Decimals;
+    const price = priceOf(swap, scale);
     if (price === null) return null;
     return {
       revision: revisionOf(Number(swap.block_number), swap.event_index),
