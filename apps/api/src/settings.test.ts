@@ -2,6 +2,7 @@ import { loadSettings } from '@invictus/config';
 import { settingsSchema } from '@invictus/contracts';
 import { compareRatios, parseRatio } from '@invictus/core';
 import { describe, expect, it, vi } from 'vitest';
+import receipts from '../tests/fixtures/swap-receipts.json' with { type: 'json' };
 import { defaultSettings, settingsSchemas } from './settings.ts';
 
 const gate = defaultSettings['api.gate'];
@@ -24,12 +25,39 @@ describe('api settings', () => {
       expect(values).toEqual([...values].sort((a, b) => a - b));
     });
 
+    it('defaults each swap gas figure to the median gasUsed of its recorded single-swap receipts', () => {
+      const median = (values: number[]) => {
+        const sorted = [...values].sort((a, b) => a - b);
+        return sorted[Math.floor(sorted.length / 2)] as number; // an odd count in every recording
+      };
+      for (const target of receipts.targets) {
+        expect(target.receipts.length % 2, target.variant).toBe(1);
+        const key = `${target.chain}/${target.protocol}/${target.variant}`;
+        expect((defaultSettings['api.quote'].swapGasUnits as Record<string, number>)[key], key).toBe(
+          median(target.receipts.map((r) => r.gasUsed)),
+        );
+      }
+      expect(Object.keys(defaultSettings['api.quote'].swapGasUnits)).toHaveLength(receipts.targets.length);
+    });
+
+    it('refuses a gas figure under a transfer’s or a key that is not chain/protocol/variant', () => {
+      const base = defaultSettings['api.quote'];
+      expect(schema.safeParse({ ...base, swapGasUnits: { 'base/uniswap/v3': 20_999 } }).success).toBe(false);
+      expect(schema.safeParse({ ...base, swapGasUnits: { 'base/uniswap': 100_000 } }).success).toBe(false);
+    });
+
     it('refuses a category left out and a figure outside the bounds of a user’s own setting', () => {
       const { fresh: _, ...missing } = slippage;
-      expect(schema.safeParse({ autoSlippagePercent: missing }).success).toBe(false);
-      expect(schema.safeParse({ autoSlippagePercent: { ...slippage, mid: '0' } }).success).toBe(false);
-      expect(schema.safeParse({ autoSlippagePercent: { ...slippage, mid: '51' } }).success).toBe(false);
-      expect(schema.safeParse({ autoSlippagePercent: { ...slippage, mid: '1.5' } }).success).toBe(true);
+      expect(schema.safeParse({ ...defaultSettings['api.quote'], autoSlippagePercent: missing }).success).toBe(false);
+      expect(
+        schema.safeParse({ ...defaultSettings['api.quote'], autoSlippagePercent: { ...slippage, mid: '0' } }).success,
+      ).toBe(false);
+      expect(
+        schema.safeParse({ ...defaultSettings['api.quote'], autoSlippagePercent: { ...slippage, mid: '51' } }).success,
+      ).toBe(false);
+      expect(
+        schema.safeParse({ ...defaultSettings['api.quote'], autoSlippagePercent: { ...slippage, mid: '1.5' } }).success,
+      ).toBe(true);
     });
   });
 
