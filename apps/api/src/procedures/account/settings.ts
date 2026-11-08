@@ -43,7 +43,14 @@ export const getSettings = handler('getSettings', ({ settings, clock }, _input, 
 const outOfRange = (bounds: Preferences['bounds'], changes: Record<string, unknown>): string[] =>
   Object.entries(changes).flatMap(([field, value]) => {
     const bound = bounds[field];
-    if (typeof value !== 'string' || value === 'auto' || !bound || !('min' in bound)) return [];
+    if (
+      typeof value !== 'string' ||
+      value === 'auto' ||
+      (field === 'maxGasUsd' && value === 'off') ||
+      !bound ||
+      !('min' in bound)
+    )
+      return [];
     const ratio = parseRatio(value);
     return compareRatios(ratio, parseRatio(bound.min)) < 0 || compareRatios(ratio, parseRatio(bound.max)) > 0
       ? [field]
@@ -71,7 +78,7 @@ export const updateSettings = handler('updateSettings', ({ settings, clock }, { 
     const data = { ...current?.data };
     for (const [field, value] of Object.entries(changes)) {
       if (value === null) delete data[field];
-      else if (value !== undefined) data[field] = value;
+      else if (value !== undefined) data[field] = field === 'maxGasUsd' && value === 'off' ? null : value;
     }
     effective(preferences.defaults, data); // the whole result must still be a valid set
     const written = current

@@ -1,6 +1,6 @@
 {
   "extends": ["//"],
   "tasks": {
-    "test": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/compose.yaml"] }
+    "test": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/infra/compose/base.yaml"] }
   }
 }

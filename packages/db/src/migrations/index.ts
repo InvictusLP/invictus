@@ -43,6 +43,7 @@ import signerRoleValidate from './0039_signer_role_validate.ts';
 import operationsRecoverIndex from './0040_operations_recover_index.ts';
 import providerBarFigures from './0041_provider_bar_figures.ts';
 import slippageSeedReplaced from './0042_slippage_seed_replaced.ts';
+import poolReserves from './0043_pool_reserves.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -90,4 +91,5 @@ export const migrations: Record<string, Migration> = {
   '0040_operations_recover_index': operationsRecoverIndex,
   '0041_provider_bar_figures': providerBarFigures,
   '0042_slippage_seed_replaced': slippageSeedReplaced,
+  '0043_pool_reserves': poolReserves,
 };

@@ -1,0 +1,44 @@
+# Staging, on its own server, after production.yaml: the same services, secrets, networks and hardening with smaller
+# limits. Run `base.yaml`, `production.yaml` and this file in that order, with the staging .env and .secrets of that
+# server; staging shares no database, Redis, key or wallet-vendor app with production. The limits are sized by the
+# decision that a staging server is a quarter of production's (2 vCPU / 8 GB), not by a measurement.
+services:
+  postgres:
+    environment:
+      TS_TUNE_MEMORY: 4GB
+      TS_TUNE_NUM_CPUS: "2"
+    mem_limit: 5g
+    cpus: 2
+    pids_limit: 512
+    shm_size: 1g
+  # A Redis keeps its maxmemory under its mem_limit, as in production, so a full queue refuses writes before the
+  # container is killed.
+  queue:
+    command: [--appendonly, "yes", --appendfsync, everysec, --maxmemory-policy, noeviction, --maxmemory, 192mb]
+    mem_limit: 256m
+    cpus: 0.5
+  cache:
+    command: [--maxmemory, 384mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
+    mem_limit: 512m
+    cpus: 0.5
+  collector:
+    mem_limit: 256m
+    cpus: 0.5
+  api:
+    mem_limit: 512m
+    cpus: 1
+  worker-queue:
+    mem_limit: 256m
+    cpus: 0.5
+  worker-loops:
+    mem_limit: 512m
+    cpus: 1
+  worker-history:
+    mem_limit: 512m
+    cpus: 1
+  indexer:
+    mem_limit: 512m
+    cpus: 1
+  web:
+    mem_limit: 128m
+    cpus: 0.25

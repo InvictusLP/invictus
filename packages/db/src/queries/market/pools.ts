@@ -18,7 +18,10 @@ export type NewPool = Readonly<{
   token1: Buffer | null;
   /** `null` is a fee set per swap. */
   feePpb: string | null;
-  tickSpacing: number;
+  /** `null` for a pool of the reserve or bin family. */
+  tickSpacing: number | null;
+  /** The bin family's step in basis points; `null` for the others. */
+  binStep: number | null;
   hook: Readonly<{ address: Buffer; permissions: number; returnsDelta: boolean }> | null;
   block: string;
   time: Date;
@@ -28,7 +31,8 @@ export type NewPool = Readonly<{
  * Registers `pools` of one chain in one transaction. A pool already registered is left as it is. Returns the number of
  * new rows and the positions (in `pools`) of the pools it could not pair: two tokens that resolve to one member (the
  * native asset and its wrapper) cannot form a pair, which needs two distinct members, so such a pool stays unregistered.
- * `tickSpacing` is the tick family's; a family of another grid registers through its own variant.
+ * `tickSpacing` is the tick family's and `binStep` the bin family's; the reserve family has neither, and a family of
+ * another grid registers through its own variant.
  */
 export const registerPools = async (
   db: Kysely<DB>,
@@ -119,6 +123,7 @@ export const registerPools = async (
         fee_kind: pool.feePpb === null ? 'dynamic' : 'fixed',
         fee_ppb: pool.feePpb,
         tick_spacing: pool.tickSpacing,
+        bin_step: pool.binStep,
         hook_id: pool.hook === null ? null : hookOf.get(`${pool.deploymentId}/${pool.hook.address.toString('hex')}`),
         created_block: pool.block,
         created_on_chain_at: pool.time,
@@ -126,9 +131,9 @@ export const registerPools = async (
     });
     const inserted = await sql`
       INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
-        token1_id, fee_kind, fee_ppb, tick_spacing, hook_id, created_block, created_on_chain_at)
+        token1_id, fee_kind, fee_ppb, tick_spacing, bin_step, hook_id, created_block, created_on_chain_at)
       SELECT chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id, token1_id, fee_kind,
-        fee_ppb, tick_spacing, hook_id, created_block, created_on_chain_at
+        fee_ppb, tick_spacing, bin_step, hook_id, created_block, created_on_chain_at
       FROM jsonb_populate_recordset(NULL::market.pools, ${toRecords(rows)}::jsonb)
       ON CONFLICT (deployment_id, pool_ref) DO NOTHING
       RETURNING pool_id`.execute(trx);
@@ -141,6 +146,7 @@ export const deletePoolsAbove = async (db: Kysely<DB>, chainNo: number, block: b
   const created = sql`(SELECT pool_id FROM market.pools WHERE chain_no = ${chainNo} AND created_block > ${block.toString()}::bigint)`;
   // The days are the worker's and cannot cascade (a hypertable with columnstore): the pool's go before the pool.
   await sql`DELETE FROM market.pool_days WHERE pool_id IN ${created}`.execute(db);
+  await sql`DELETE FROM market.pool_reserves WHERE pool_id IN ${created}`.execute(db);
   await sql`DELETE FROM market.pool_depth_changes WHERE pool_id IN ${created}`.execute(db);
   await sql`DELETE FROM market.pool_depth WHERE pool_id IN ${created}`.execute(db);
   await sql`

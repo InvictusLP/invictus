@@ -1,5 +1,12 @@
 import type { ChainId } from '@invictus/core';
-import type { Context, LiquidityFields, PoolDraft, PoolInfo, SwapFields } from '../define.ts';
+import {
+  type Context,
+  emptyDraft,
+  type LiquidityFields,
+  type PoolDraft,
+  type PoolInfo,
+  type SwapFields,
+} from '../define.ts';
 import type { IndexedEvent } from './decode.ts';
 
 /** A swap with where and when it happened. */
@@ -15,7 +22,10 @@ export type RegisteredPool = Readonly<{ pool: string; info: PoolInfo; event: Ind
 type TouchedPool = Readonly<{ draft: PoolDraft; revision: bigint; block: number; timeMs: number }>;
 
 export type BatchOutput = Readonly<{
+  reserves?: readonly Readonly<{ pool: string; event: IndexedEvent; reserve0: bigint; reserve1: bigint }>[];
   swaps: readonly SwapEvent[];
+  /** Swaps the handlers could not emit because pool metadata was unavailable. */
+  skippedSwaps?: number;
   liquidity: readonly LiquidityEvent[];
   registered: readonly RegisteredPool[];
   /** Every pool the batch touched: its draft after the batch and the last event that touched it. */
@@ -29,8 +39,6 @@ export type BatchContext = Readonly<{
   output(): BatchOutput;
 }>;
 
-const empty = (): PoolDraft => ({ sqrtPrice: null, tick: null, liquidity: null, feePpb: null, extra: {} });
-
 /**
  * The buffers of one batch. `loaded` holds the draft of every pool the batch may touch, read before it ran, so no
  * handler waits. A pool created in the batch is registered with an empty draft.
@@ -38,7 +46,9 @@ const empty = (): PoolDraft => ({ sqrtPrice: null, tick: null, liquidity: null, 
 export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, PoolDraft>): BatchContext {
   const drafts = new Map(loaded);
   const touched = new Map<string, TouchedPool>();
+  const reserves: NonNullable<BatchOutput['reserves']>[number][] = [];
   const swaps: SwapEvent[] = [];
+  let skippedSwaps = 0;
   const liquidity: LiquidityEvent[] = [];
   const registered: RegisteredPool[] = [];
   const added = new Set<string>();
@@ -68,7 +78,12 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
         // creation is replayed: its creation comes before every other event of the pool, so it starts empty either way.
         if (added.has(pool)) throw new Error(`pool ${pool} is registered twice`);
         added.add(pool);
-        const draft = { ...empty(), feePpb: info.feePpb, extra: { ...info.extra } };
+        const draft = {
+          ...emptyDraft(),
+          binStep: info.binStep ?? null,
+          feePpb: info.feePpb,
+          extra: { ...info.extra },
+        };
         drafts.set(pool, draft);
         touch(pool, draft);
         registered.push({ pool, info, event: entered().event });
@@ -76,6 +91,14 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
       },
     },
     events: {
+      reserves(fields) {
+        const { event, pool } = entered();
+        reserves.push({ ...fields, pool, event });
+      },
+      skipSwap() {
+        entered();
+        skippedSwaps++;
+      },
       swap(fields) {
         const { event, pool } = entered();
         swaps.push({ ...fields, pool, event });
@@ -93,6 +116,6 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
     enter: (event, pool) => {
       current = { event, pool };
     },
-    output: () => ({ swaps, liquidity, registered, touched }),
+    output: () => ({ reserves, swaps, skippedSwaps, liquidity, registered, touched }),
   };
 }

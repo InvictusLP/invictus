@@ -5,6 +5,7 @@ export {
   type DammQuoteResult,
   quoteExactIn as quoteDammExactIn,
 } from './damm/swap.ts';
+export { type DammSwap, decodeDammSwap } from './damm/swap-event.ts';
 export { dammV2Program, dlmmProgram } from './deployments.ts';
 export { BINS_PER_ARRAY, type Bin, type BinArray, type BinArrayResult, decodeBinArray } from './dlmm/bins.ts';
 export {
@@ -16,3 +17,4 @@ export {
 export { decodeLbPair, type LbPair, type LbPairResult } from './dlmm/pool.ts';
 export { binPrice, binPriceToPrice } from './dlmm/price.ts';
 export { type QuoteFailure, type QuoteResult, quoteExactIn, type SwapQuote } from './dlmm/quote.ts';
+export { type DlmmSwap, decodeDlmmSwap } from './dlmm/swap-event.ts';
