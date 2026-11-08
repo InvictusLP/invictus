@@ -7,6 +7,7 @@ import { privateDb } from './auth/db.ts';
 import { openSession } from './auth/open-session.ts';
 import type { SignInChecks } from './auth/sign-in.ts';
 import { registerTouch } from './auth/touch.ts';
+import type { WalletDirectory } from './auth/wallet-directory.ts';
 import { createResponseCache } from './cache/store.ts';
 import { registerAccessLog } from './http/access-log.ts';
 import { bind } from './http/bind.ts';
@@ -45,6 +46,8 @@ export type ServerOptions = {
   readonly trustProxy?: string;
   /** The sign-in checks; absent refuses every sign-in. */
   readonly signIn?: SignInChecks;
+  /** The vendor's wallets of a user; absent refuses registering a wallet. */
+  readonly walletDirectory?: WalletDirectory;
 };
 
 /** One Fastify instance per listener, both built from the same route table. */
@@ -60,6 +63,7 @@ export async function buildServer({
   env,
   trustProxy,
   signIn,
+  walletDirectory,
 }: ServerOptions): Promise<FastifyInstance> {
   const app = Fastify({
     loggerInstance: log,
@@ -132,6 +136,7 @@ export async function buildServer({
               open: (request, beforeRevoke) => openSession(services.pool, request, beforeRevoke),
             },
           }),
+          ...(walletDirectory && { walletDirectory }),
         },
         cache,
       );

@@ -8,7 +8,7 @@ import { defaultTransportSettings } from '../transport/settings.ts';
 import { bloomBits, bloomHas } from './bloom.ts';
 import { readHead, readHeaderAt, readSafe } from './head.ts';
 import { createHeaderRing, type HeaderRing } from './headers.ts';
-import { getLogs, getLogsWithHeaders, validateLogs } from './logs.ts';
+import { getLogs, getLogsWithHeaders, MAX_TOPIC_VALUES, validateLogs } from './logs.ts';
 import { type Member, multicall } from './multicall.ts';
 
 const h = (c: string) => `0x${c.repeat(64)}`;
@@ -74,6 +74,45 @@ function setup(answer: Parameters<typeof createFakeFetch>[0]) {
   });
   return { transport, calls };
 }
+
+describe('indexed topic filters', () => {
+  const wallet = h('c');
+  const other = h('d');
+  const owned = (topic1: string) => ({ ...log(12), topics: [TOPIC, topic1] });
+  const filtered = { ...query, indexed: [[wallet, other], null, [wallet]] };
+
+  it('accepts a log whose topics are among the values asked for', () => {
+    const ring = ringWith([12, h('1')], [20, h('9')]);
+    const answer = { ...log(12), topics: [TOPIC, other, h('e'), wallet] };
+    expect(() => validateLogs([answer], filtered, ring)).not.toThrow();
+  });
+
+  it.each([
+    ['a topic that was not asked for', { ...log(12), topics: [TOPIC, h('f'), h('e'), wallet] }],
+    ['a log that lacks a filtered topic', owned(wallet)],
+  ])('refuses %s', (_name, answer) => {
+    expect(() => validateLogs([answer], filtered, ringWith([12, h('1')], [20, h('9')]))).toThrowError(
+      expect.objectContaining({ kind: 'invalid' }),
+    );
+  });
+
+  it('sends the filter as topics with OR lists and no trailing nulls', async () => {
+    const { transport, calls } = setup(() => result([]));
+    await getLogs(transport, 'live', { ...query, indexed: [null, [wallet], null] }, ringWith([20, h('9')]));
+    expect(calls[0]?.params).toEqual([{ fromBlock: '0xa', toBlock: '0x14', topics: [[TOPIC], null, [wallet]] }]);
+  });
+
+  it('refuses a filter out of bounds before any call', async () => {
+    const { transport, calls } = setup(() => result([]));
+    const ring = ringWith([20, h('9')]);
+    const many = Array.from({ length: 33 }, (_, i) => `0x${i.toString(16).padStart(64, '0')}`);
+    for (const indexed of [[many], [[]], [[wallet], [wallet], [wallet], [wallet]], [['0x12']]]) {
+      await expect(getLogs(transport, 'live', { ...query, indexed }, ring)).rejects.toThrow(RangeError);
+    }
+    expect(calls).toEqual([]);
+    expect(MAX_TOPIC_VALUES).toBe(32);
+  });
+});
 
 describe('getLogs and readHead', () => {
   it('refuses a foreign block hash, counts it and takes the next endpoint', async () => {
