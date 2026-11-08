@@ -8,17 +8,19 @@ const { pairs } = buildRegistry(config);
 const V3_SWAP = '0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67';
 // PancakeSwap v3's Swap also carries the protocol fees set aside, so its signature and topic0 differ.
 const PANCAKE_V3_SWAP = '0x19b47279256b2a23a1665c810c8d55a1758940ee09377d4f8d26497a3577dc83';
+// PancakeSwap Infinity's Swap adds the protocol fee: Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24,uint16).
+const INFINITY_SWAP = '0x04206ad2b7c0f463bff3dd4f33c5735b0f2957a351e4f79763a4fa9e775dd237';
 const V4_SWAP = '0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f';
 
 describe('topicsOf', () => {
   it('names the Swap event of each variant by its topic0', () => {
-    expect(topicsOf(pairs, 'Swap').sort()).toEqual([V3_SWAP, V4_SWAP, PANCAKE_V3_SWAP].sort());
+    expect(topicsOf(pairs, 'Swap').sort()).toEqual([V3_SWAP, V4_SWAP, PANCAKE_V3_SWAP, INFINITY_SWAP].sort());
   });
 
   it('lists every handled event once', () => {
     const all = topicsOf(pairs);
     expect(new Set(all).size).toBe(all.length);
-    expect(all).toEqual(expect.arrayContaining([V3_SWAP, V4_SWAP, PANCAKE_V3_SWAP]));
+    expect(all).toEqual(expect.arrayContaining([V3_SWAP, V4_SWAP, PANCAKE_V3_SWAP, INFINITY_SWAP]));
     expect(all.length).toBeGreaterThan(2);
   });
 
