@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { raydiumCpmm, raydiumCpmmSwaps } from '../../../tests/index.ts';
 import { raydiumPrograms } from '../deployments.ts';
-import { decodeCpmmConfig, decodeCpmmPool } from './pool.ts';
+import { decodeCpmmConfig, decodeCpmmPool, tokenAccountAmount } from './pool.ts';
 import { quoteBaseInput } from './swap.ts';
 
 const program = raydiumPrograms[0].address;
@@ -96,9 +96,24 @@ describe('quoteBaseInput', () => {
     });
   });
 
+  it('refuses either vault when account validation fails', () => {
+    const vault0 = tokenAccountAmount(raydiumCpmm.vault0, realPool.token0Program);
+    const vault1 = tokenAccountAmount(raydiumCpmm.vault1, realPool.token1Program);
+    const invalid = tokenAccountAmount({ ...raydiumCpmm.vault0, owner: 'x' }, realPool.token0Program);
+    const base = { pool: realPool, config, amountIn: 1_000_000n, zeroForOne: true, now };
+    expect(quoteBaseInput({ ...base, vault0: invalid, vault1 })).toEqual({
+      ok: false,
+      reason: 'insufficient-vault',
+    });
+    expect(quoteBaseInput({ ...base, vault0, vault1: invalid })).toEqual({
+      ok: false,
+      reason: 'insufficient-vault',
+    });
+  });
+
   it('takes the fees the pool holds out of the reserves', () => {
-    const vault0 = BigInt(raydiumCpmm.expected.vault0Amount);
-    const vault1 = BigInt(raydiumCpmm.expected.vault1Amount);
+    const vault0 = tokenAccountAmount(raydiumCpmm.vault0, realPool.token0Program);
+    const vault1 = tokenAccountAmount(raydiumCpmm.vault1, realPool.token1Program);
     const amountIn = 1_000_000_000n;
     const held = quoteBaseInput({ pool: realPool, config, vault0, vault1, amountIn, zeroForOne: true, now });
     const clean = quoteBaseInput({ pool: cleanPool, config, vault0, vault1, amountIn, zeroForOne: true, now });

@@ -33,9 +33,25 @@ describe('decodeCpmmPool and decodeCpmmConfig', () => {
   });
 
   it('names the vaults the pool points at and reads their balances', () => {
-    expect(tokenAccountAmount(raydiumCpmm.vault0.data)).toBe(BigInt(e.vault0Amount));
-    expect(tokenAccountAmount(raydiumCpmm.vault1.data)).toBe(BigInt(e.vault1Amount));
-    expect(tokenAccountAmount(new Uint8Array(200))).toBeUndefined();
+    expect(tokenAccountAmount(raydiumCpmm.vault0, e.pool.token0Program)).toBe(BigInt(e.vault0Amount));
+    expect(tokenAccountAmount(raydiumCpmm.vault1, e.pool.token1Program)).toBe(BigInt(e.vault1Amount));
+  });
+
+  it('refuses a vault with another owner, a non-classic length or a state other than initialized', () => {
+    const vault = raydiumCpmm.vault0;
+    const tokenProgram = e.pool.token0Program;
+    for (const owner of ['x', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'])
+      expect(tokenAccountAmount({ ...vault, owner }, tokenProgram)).toBeUndefined();
+    for (const length of [0, 72, 108, 164, 166, 200]) {
+      const data = new Uint8Array(length);
+      data.set(vault.data.subarray(0, length));
+      expect(tokenAccountAmount({ ...vault, data }, tokenProgram)).toBeUndefined();
+    }
+    for (const state of [0, 2, 3, 255]) {
+      const data = new Uint8Array(vault.data);
+      data[108] = state;
+      expect(tokenAccountAmount({ ...vault, data }, tokenProgram)).toBeUndefined();
+    }
   });
 
   it('refuse another owner, another account type and any other length', () => {

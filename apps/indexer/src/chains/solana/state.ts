@@ -57,8 +57,8 @@ export function poolState(read: PoolRead): StateResult {
     const decoded = raydium.decodeCpmmPool(pool, program('cpmm'));
     if (!decoded.ok) return { ok: false, reason: 'undecodable' };
     const [vault0, vault1] = read.vaults ?? [null, null];
-    const amount0 = vault0 === null ? undefined : raydium.tokenAccountAmount(vault0.data);
-    const amount1 = vault1 === null ? undefined : raydium.tokenAccountAmount(vault1.data);
+    const amount0 = vault0 === null ? undefined : raydium.tokenAccountAmount(vault0, decoded.value.token0Program);
+    const amount1 = vault1 === null ? undefined : raydium.tokenAccountAmount(vault1, decoded.value.token1Program);
     if (amount0 === undefined || amount1 === undefined) return { ok: false, reason: 'vaults-missing' };
     const p = decoded.value;
     const held0 = p.protocolFees0 + p.fundFees0 + p.creatorFees0;
