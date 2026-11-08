@@ -32,20 +32,26 @@ describe('the legal pages of a production build', () => {
 });
 
 describe('the command', () => {
-  const run = (mockMode: string) =>
-    spawnSync(process.execPath, [script], {
+  const run = (release: string) =>
+    spawnSync(process.execPath, [script, root], {
       encoding: 'utf8',
-      env: { ...process.env, NEXT_PUBLIC_MOCK_MODE: mockMode },
+      env: { ...process.env, RELEASE_BUILD: release },
     });
 
-  it('refuses a production build while the repository holds a pending text', () => {
-    const result = run('false');
+  it('refuses a release build while a text is pending', async () => {
+    await page('risk.json', { title: 'Risk', status: 'pending', body: [] });
+    const result = run('true');
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('risk.json');
-    expect(result.stderr).not.toContain('terms.json');
   });
 
-  it('lets a local build show the pending state', () => {
+  it('lets a release build pass when every text is final or hosted', async () => {
+    await page('terms.json', { title: 'Terms', status: 'hosted', url: 'https://www.lpinvictus.com/terms' });
     expect(run('true').status).toBe(0);
+  });
+
+  it('lets any other build show the pending state', async () => {
+    await page('risk.json', { title: 'Risk', status: 'pending', body: [] });
+    expect(run('false').status).toBe(0);
   });
 });

@@ -33,6 +33,8 @@ describe('security.txt', () => {
     ['an http contact', { contact: 'http://example.org' }],
     ['no expiry', { expires: undefined }],
     ['an expiry that is not UTC', { expires: '2027-06-30' }],
+    ['an expiry that is not a day', { expires: '2027-02-31T00:00:00Z' }],
+    ['an expiry with fractions', { expires: '2027-06-30T00:00:00.5Z' }],
     ['an expiry in the past', { expires: '2026-01-01T00:00:00Z' }],
     ['an expiry over a year away', { expires: '2028-01-01T00:00:00Z' }],
     ['no site origin', { siteOrigin: undefined }],

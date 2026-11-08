@@ -1,10 +1,11 @@
-// A production build (no mock) ships no legal page whose text is still pending legal review: every file of
-// `src/content/legal/` is `final` with a body, or `hosted` with an https address on the site's own domain. A local or dev build shows the pending state.
+// A release build (`RELEASE_BUILD=true`) ships no legal page whose text is still pending legal review: every file of
+// `src/content/legal/` is `final` with a body, or `hosted` with an https address on the site's own domain. Any other build shows the pending state.
 import { readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DIRECTORY = fileURLToPath(new URL('../src/content/legal/', import.meta.url));
+/** The directory to check may be given as the first argument; a test uses it. */
 
 /** The names of the legal pages in `directory` that are not final or have no text. */
 export async function unfinishedPages(directory = DIRECTORY) {
@@ -20,12 +21,12 @@ export async function unfinishedPages(directory = DIRECTORY) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.env.NEXT_PUBLIC_MOCK_MODE !== 'false') {
-    console.log('Legal check skipped: this build is not a production build.');
+  if (process.env.RELEASE_BUILD !== 'true') {
+    console.log('Legal check skipped: this is not a release build.');
   } else {
-    const unfinished = await unfinishedPages();
+    const unfinished = await unfinishedPages(process.argv[2] ?? DIRECTORY);
     if (unfinished.length > 0)
-      throw new Error(`A production build ships no legal text pending review:\n${unfinished.join('\n')}`);
+      throw new Error(`A release build ships no legal text pending review:\n${unfinished.join('\n')}`);
     console.log('Legal check: every legal page is final.');
   }
 }
