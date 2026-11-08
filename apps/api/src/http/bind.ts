@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import type { Db } from '../auth/db.ts';
 import { privateDb } from '../auth/db.ts';
 import type { SignIn } from '../auth/sign-in.ts';
+import type { WalletDirectory } from '../auth/wallet-directory.ts';
 import type { ResponseCache } from '../cache/store.ts';
 import type { Attention } from '../live/attention.ts';
 import type { Services } from '../services.ts';
@@ -27,6 +28,8 @@ export type Shared = {
   readonly env: string;
   /** What sign-in needs; absent while the environment has no keys, which refuses every sign-in. */
   readonly signIn?: SignIn;
+  /** What a wallet is registered against; absent while the vendor's server side is not configured, which refuses it. */
+  readonly walletDirectory?: WalletDirectory;
 };
 
 /** What a handler reaches: the shared parts and who is calling. */
