@@ -32,6 +32,7 @@ describe('decodeClmmPool', () => {
       openTime: BigInt(e.openTime),
       tickArrayBitmap: e.tickArrayBitmap.map(BigInt),
       hasRewards: e.rewardMints.some((mint) => mint !== '11111111111111111111111111111111'),
+      hasDynamicFee: false,
     });
   });
 

@@ -13,23 +13,23 @@ declare module 'vitest' {
   }
 }
 
-const COMPOSE = new URL('../../../../compose.yaml', import.meta.url);
+const COMPOSE = new URL('../../../../infra/compose/base.yaml', import.meta.url);
 const ROLES = fileURLToPath(new URL('../../../../packages/db/bootstrap/roles.sql', import.meta.url));
 const SHARED_MEMORY = 256 * 1024 * 1024;
 
-// The image is the one the `postgres` service of compose.yaml runs, read from that file so the tests and the local
-// stack never drift.
+// The image is the one the `postgres` service of infra/compose/base.yaml runs, read from that file so the tests and the
+// local stack never drift.
 function composeImage(): string {
   const service = /^ {2}postgres:\n((?: {4}.*\n|\n)+)/m.exec(readFileSync(COMPOSE, 'utf8'));
   const image = service?.[1]?.match(/^ {4}image:\s*(\S+)\s*$/m)?.[1];
-  if (!image) throw new Error('compose.yaml: the postgres service has no image');
+  if (!image) throw new Error('infra/compose/base.yaml: the postgres service has no image');
   return image;
 }
 
-// The Redis image is the one the Redis services of compose.yaml run.
+// The Redis image is the one the Redis services of infra/compose/base.yaml run.
 function redisImage(): string {
   const image = /^\s+image:\s*(redis:\S+)\s*$/m.exec(readFileSync(COMPOSE, 'utf8'))?.[1];
-  if (!image) throw new Error('compose.yaml: no Redis image');
+  if (!image) throw new Error('infra/compose/base.yaml: no Redis image');
   return image;
 }
 

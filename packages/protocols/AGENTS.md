@@ -23,9 +23,22 @@ pnpm --filter @invictus/protocols test
   ABI or IDL records its source and fetch date.
 - Decoding is strict by topic and ABI: a log that is unknown to the ABI, malformed, or not the canonical encoding of
   what it decodes to returns a `DecodeError` with its reason, never a guess and never a partial object.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6b3f76f9e1dd91b593d9a981373e0d94d8a984bf366272f65b5075150793a757 -->
+
 - An ABI is copied from a verified source (Sourcify first, then Etherscan v2) and never written by hand; its
   `abi/sources.json` entry records the source URL, match, verification date and fetch date. Nothing is fetched at
-  runtime.
+  runtime. Exception: Etherscan v2's [getsourcecode response](https://docs.etherscan.io/api-reference/endpoint/getsourcecode)
+  has no verification date field. If the explorer also provides no verification date, record `verifiedAt: null`
+  with `verificationDateUnavailableReason` and preserve `fetchedOn`; never substitute the fetch or creation date.
+  Record an unsuccessful Sourcify lookup with its URL, check date and returned match status. For Ramses
+  `v2-pair.json` on HyperEVM, the 2026-11-08 lookup returned HTTP 404 with null match, creationMatch and runtimeMatch;
+  [HyperEVMScan](https://hyperevmscan.io/address/0x4378d5838193fdc3ed256f6c9d37dcde2c3a60cd#code)
+  displayed no verification date.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
 - Recorded logs in `tests/fixtures` carry the arguments they must decode to, from a stored row or read by hand from the
   words of the log, never from the decoder under test.
 - Math is exact `bigint` with the protocol's own rounding, property-tested against a `bigint` oracle. `number` never
@@ -72,6 +85,15 @@ pnpm --filter @invictus/protocols test
 - `meteora/dlmm/quote.ts` ports the client's `quote_exact_in` for the pool's own liquidity (per-bin volatility fee,
   fee on input or output, rounding as the program). It stops, never assumes: an unloaded bin array, a resting limit
   order on the path, a pool with token transfer fees or a disabled pool is a failure with a reason, not a number.
+- `meteora/damm/pool.ts` decodes a DAMM v2 `Pool` (1,112 bytes) by owner, discriminator and length. The base fee is
+  read as its scheduler fields; a volatility fee or a compounding pool is flagged, so a quote can refuse what it does
+  not model.
+- `meteora/damm/swap.ts` quotes an exact-in swap of a concentrated-liquidity pool (fee on the output, or on the input
+  when the pool collects in token B and B is paid in). A scheduled or dynamic fee, a compounding pool or a Token-2022
+  mint is `unsupported`. The vaults pay the referral fee on top of the trader's amount when the swap names a referral
+  account.
+- `meteora/dlmm/capabilities.ts` holds what a DLMM position can hold (`hardMaxBins`, 1,400); `checkBinRange` stops a
+  range past it.
 - `raydium/cpmm/swap.ts` ports the program's `swap_base_input` (trade and creator fee, on input or output by the pool's
   mode) over the vault balances less the fees the pool holds. A mint on another token program than the classic one is
   `unsupported` (transfer fees are not modelled); a quote that cannot be given is a reason, never a number.
