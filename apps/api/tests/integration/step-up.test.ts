@@ -7,6 +7,7 @@ import { Redis } from 'ioredis';
 import type pg from 'pg';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { requireStepUp } from '../../src/procedures/account/step-up.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
@@ -115,6 +116,55 @@ describe('startStepUp', () => {
       expect(res.statusCode, String(operationId)).toBe(403);
     }
     expect((await post('/v1/me/step-up', a, { action: 'send' })).statusCode).toBe(400);
+  });
+});
+
+describe('requireStepUp', () => {
+  it('spends a send’s proof only on its own operation and the review it was started for', async () => {
+    const signer = wallet();
+    const a = await openSession(reader, redis, 'did:privy:spend-send');
+    await embedded(a, bytes(signer), 'evm');
+    const walletId = (
+      await owner.query<{ id: string }>('SELECT id FROM wallet.wallets WHERE principal_id = $1', [a.principal])
+    ).rows[0]?.id;
+    const operation = async (hash: Buffer) =>
+      (
+        await owner.query<{ id: string; public_id: string }>(
+          `INSERT INTO execution.operations (principal_id, wallet_id, kind, status, summary, request, review, review_hash)
+           VALUES ($1, $2, 'send', 'review', 'Send', '{}', '{}', $3) RETURNING id, public_id`,
+          [a.principal, walletId, hash],
+        )
+      ).rows[0] as { id: string; public_id: string };
+    const [first, other] = [await operation(Buffer.alloc(32, 1)), await operation(Buffer.alloc(32, 2))];
+    const proof = async (target: { public_id: string }) => {
+      const challenge = await start(a, { action: 'send', operationId: target.public_id });
+      const signature = await signer.signMessage({ message: challenge.challenge });
+      const res = await post(`/v1/me/step-up/${challenge.challengeId}`, a, { address: signer.address, signature });
+      expect(res.statusCode).toBe(200);
+      return challenge.challengeId;
+    };
+    const spend = async (id: string, review?: { operationId: string; reviewHash: Buffer }) => {
+      const client = await reader.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.principal_id', $1, true)", [a.principal]);
+        await requireStepUp(client as never, id, 'send', review);
+        await client.query('COMMIT');
+        return 'spent';
+      } catch (error) {
+        await client.query('ROLLBACK');
+        return (error as { code?: string }).code ?? 'refused';
+      } finally {
+        client.release();
+      }
+    };
+    const hash = (n: number) => Buffer.alloc(32, n);
+    const id = await proof(first);
+    expect(await spend(id, { operationId: other.id, reviewHash: hash(2) })).toBe('step_up_required'); // A for B
+    expect(await spend(id, { operationId: first.id, reviewHash: hash(9) })).toBe('step_up_required'); // review changed
+    expect(await spend(id)).toBe('step_up_required'); // a send without its operation
+    expect(await spend(id, { operationId: first.id, reviewHash: hash(1) })).toBe('spent');
+    expect(await spend(id, { operationId: first.id, reviewHash: hash(1) })).toBe('step_up_required'); // once
   });
 });
 

@@ -87,21 +87,39 @@ export const finishStepUp = handler(
   },
 );
 
+// A send's proof is bound to its operation and to the review it was started for; any other proof is bound to neither.
 const CONSUME = `
 UPDATE users.step_ups SET used_at = now()
 WHERE public_id = $1 AND action = $2 AND verified_at IS NOT NULL AND used_at IS NULL
-  AND verified_at > now() - $3 * interval '1 second'`;
+  AND verified_at > now() - $3 * interval '1 second'
+  AND operation_id IS NOT DISTINCT FROM $4::uuid AND ($4::uuid IS NULL OR digest = $5::bytea)`;
+
+/** The operation a send is spent on, and the review hash it has now: a review that changed voids the proof. */
+export type SpendReview = Readonly<{ operationId: string; reviewHash: Buffer }>;
 
 /**
  * Spends a proof for `action` inside the caller's own transaction: it must be the caller's, answered, unused and within
- * its 60 seconds. A proof for another action, an unanswered one, a used one and an old one all read the same: 403.
- * The spend is part of the action's own transaction, so an action that fails leaves the proof for the retry.
+ * its 60 seconds. A send also names its operation and that operation's current review hash, and the proof must have
+ * been started for exactly those. A proof for another action or operation, one for a review that has changed, an
+ * unanswered one, a used one and an old one all read the same: 403. The spend is part of the action's own transaction,
+ * so an action that fails leaves the proof for the retry.
  */
 export async function requireStepUp(
   client: PrivateClient,
   stepUpId: string | undefined,
   action: string,
+  review?: SpendReview,
 ): Promise<void> {
-  const spent = stepUpId && (await client.query(CONSUME, [stepUpId, action, WINDOW_SECONDS])).rowCount === 1;
+  const spent =
+    stepUpId &&
+    (
+      await client.query(CONSUME, [
+        stepUpId,
+        action,
+        WINDOW_SECONDS,
+        review?.operationId ?? null,
+        review?.reviewHash ?? null,
+      ])
+    ).rowCount === 1;
   if (!spent) throw new AppError(403, 'step_up_required', 'A step-up is needed for this');
 }
