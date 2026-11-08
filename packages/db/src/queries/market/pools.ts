@@ -143,6 +143,7 @@ export const deletePoolsAbove = async (db: Kysely<DB>, chainNo: number, block: b
   const created = sql`(SELECT pool_id FROM market.pools WHERE chain_no = ${chainNo} AND created_block > ${block.toString()}::bigint)`;
   // The days are the worker's and cannot cascade (a hypertable with columnstore): the pool's go before the pool.
   await sql`DELETE FROM market.pool_days WHERE pool_id IN ${created}`.execute(db);
+  await sql`DELETE FROM market.pool_reserves WHERE pool_id IN ${created}`.execute(db);
   await sql`DELETE FROM market.pool_depth_changes WHERE pool_id IN ${created}`.execute(db);
   await sql`DELETE FROM market.pool_depth WHERE pool_id IN ${created}`.execute(db);
   await sql`
