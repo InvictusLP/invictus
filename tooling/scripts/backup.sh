@@ -3,7 +3,7 @@
 # With no argument: one backup of the database, taken from the running Postgres container and copied off the host, encrypted,
 # to an S3-compatible bucket. Fails (non-zero) at the first step that does not hold, so a scheduler sees it:
 #   1. pg_dump (custom format, one snapshot) to $BACKUP_DIR/invictus-<UTC stamp>.dump, mode 600;
-#   2. pg_restore --list reads the archive back, so a truncated dump fails here, not at restore time;
+#   2. pg_restore --file=/dev/null reads the full archive back, so a truncated dump fails here, not at restore time;
 #   3. a sha256 file beside it;
 #   4. both are copied with rclone to daily/ in the bucket, and on a Sunday (UTC) also to weekly/, through an rclone
 #      `crypt` remote (file contents and names encrypted before they leave the host); rclone compares size and hash;
@@ -21,6 +21,15 @@ root=$here/../..
 rclone_image=rclone/rclone@sha256:2687085f718d3c628f7fdfb77c52a1d344332aed543110bb88088f2c70d43eb5
 container=${BACKUP_POSTGRES_CONTAINER:-invictus-app-postgres-1}
 endpoint=${BACKUP_S3_ENDPOINT:?set BACKUP_S3_ENDPOINT: the S3-compatible endpoint}
+case "$endpoint" in
+  https://?*) ;;
+  *) echo 'BACKUP_S3_ENDPOINT must use HTTPS' >&2; exit 1 ;;
+esac
+# Reject whitespace (including config-injecting newlines) and empty authorities.
+case "$endpoint" in
+  *[[:space:]]* | https:///* | https://\?* | https://\#*)
+    echo 'invalid BACKUP_S3_ENDPOINT' >&2; exit 1 ;;
+esac
 bucket=${BACKUP_S3_BUCKET:?set BACKUP_S3_BUCKET: the bucket the backups go to}
 secrets=${BACKUP_SECRETS_DIR:-$root/.secrets}
 dir=${BACKUP_DIR:-$root/.backups}
@@ -33,7 +42,7 @@ mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
 work=$(mktemp -d)
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
-name=invictus-$stamp.dump
+name=invictus-$stamp-${work##*/}.dump
 # A step that fails leaves no half-written dump and no secret behind.
 trap 'rm -rf "$work" "$dir/$name.partial"' EXIT
 
@@ -58,8 +67,10 @@ chmod 600 "$work/rclone.conf"
 
 case "${1:-backup}" in
   list)
-    rclone lsf enc:daily 2> /dev/null | sed 's|^|daily/|' || true
-    rclone lsf enc:weekly 2> /dev/null | sed 's|^|weekly/|' || true
+    rclone lsf enc:daily > "$work/daily"
+    sed 's|^|daily/|' "$work/daily"
+    rclone lsf enc:weekly > "$work/weekly"
+    sed 's|^|weekly/|' "$work/weekly"
     exit 0
     ;;
   fetch)
@@ -80,7 +91,7 @@ esac
 
 docker exec "$container" sh -c 'PGPASSWORD=$(cat /run/secrets/postgres 2>/dev/null) exec pg_dump -h 127.0.0.1 -U postgres -Fc invictus' \
   > "$dir/$name.partial"
-docker exec -i "$container" pg_restore --list < "$dir/$name.partial" > /dev/null
+docker exec -i "$container" pg_restore --file=/dev/null < "$dir/$name.partial" > /dev/null
 mv "$dir/$name.partial" "$dir/$name"
 (cd "$dir" && sha256sum "$name" > "$name.sha256" && sha256sum -c "$name.sha256" > /dev/null)
 

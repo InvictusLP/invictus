@@ -1,7 +1,12 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1168da45ea160e0aefcb3464ee2b4e0a64fc4c5bc5f5322aebd5a15bc2768b90 -->
+
 # Back up and restore the database
 
 `tooling/scripts/backup.sh` takes a custom-format `pg_dump` of the running Postgres (one snapshot), reads the archive back
-with `pg_restore --list`, writes its sha256 and copies both, encrypted, to an S3-compatible bucket with rclone (an
+with `pg_restore --file=/dev/null`, writes its sha256 and copies both, encrypted, to an S3-compatible bucket with
+rclone (an
 `rclone crypt` remote over the bucket: contents and names are ciphertext, and rclone compares size and hash after the copy).
 Every run goes to `daily/`, a Sunday run also to `weekly/`; `daily/` keeps 7 days and `weekly/` 28 days (7 daily and 4
 weekly), the host's spool 7 days. The dump is run as the superuser inside the container, with the password read from its
@@ -39,8 +44,16 @@ A real restore, into a new environment, is the same three steps in its own Postg
    `sh tooling/scripts/backup.sh fetch daily/<file> <dir>` downloads a dump and its `.sha256` decrypted and verifies
    the checksum, and stops if it does not match.
 2. Start only Postgres on an empty volume (`production-up.sh postgres`): the init runs `roles.sql`.
-3. In the container: `SELECT timescaledb_pre_restore()`, `pg_restore -d invictus --exit-on-error -Fc < <dump>`, then
-   `SELECT timescaledb_post_restore()`, as the drill does, reading the password as `backup.sh` does.
+3. Set `container` to the new Postgres container name and `dump` to the host path fetched in step 1, then run
+   these commands on the host. Each reads the password inside the container, as `backup.sh` does; `docker exec -i`
+   streams the host dump into `pg_restore`:
+
+   ```sh
+   docker exec "$container" sh -c 'PGPASSWORD=$(cat /run/secrets/postgres) exec psql -h 127.0.0.1 -U postgres -d invictus -v ON_ERROR_STOP=1 -qc "SELECT timescaledb_pre_restore()"'
+   docker exec -i "$container" sh -c 'PGPASSWORD=$(cat /run/secrets/postgres) exec pg_restore -h 127.0.0.1 -U postgres -d invictus --exit-on-error -Fc' < "$dump"
+   docker exec "$container" sh -c 'PGPASSWORD=$(cat /run/secrets/postgres) exec psql -h 127.0.0.1 -U postgres -d invictus -v ON_ERROR_STOP=1 -qc "SELECT timescaledb_post_restore()"'
+   ```
+
 4. Give each app role `LOGIN` and its password from the secret store (`ALTER ROLE`): roles are not in the dump. Then
    start the apps.
 
@@ -52,3 +65,5 @@ calls are what make that restore work, and the drill shows it does.
 Up to one backup interval of writes: the dump is one consistent snapshot, and nothing archives the log between dumps. The
 targets for v1.0.0 are a data loss of at most 24 h (the daily interval) and a restore within 2 h; the drill measures the
 second.
+
+<!-- /coderabbit-ai-generated:v1 -->

@@ -12,3 +12,14 @@ Type=oneshot
 EnvironmentFile=/etc/invictus/backup.env
 WorkingDirectory=/opt/invictus-app
 ExecStart=/bin/sh tooling/scripts/backup.sh
+# Allow up to two hours for the database dump, validation and remote copies.
+TimeoutStartSec=2h
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# Docker bind mounts must see the host temporary config directory: do not enable PrivateTmp.

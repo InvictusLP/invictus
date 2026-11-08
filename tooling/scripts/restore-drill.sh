@@ -22,14 +22,32 @@ fingerprint='SELECT format($f$SELECT %L, count(*), md5(coalesce(string_agg(md5(x
   FROM pg_tables WHERE schemaname NOT IN ($q$pg_catalog$q$, $q$information_schema$q$) AND schemaname NOT LIKE $q$%timescaledb%$q$
   ORDER BY schemaname, tablename \gexec'
 
+# Each startup phase has at most 120 probes, each with a one-second connection timeout.
+wait_for_postgres() {
+  attempts=0
+  while [ "$attempts" -lt 120 ]; do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$container")" != true ]; then
+      echo "Postgres container $container is not running" >&2
+      return 1
+    fi
+    if docker exec "$container" pg_isready -t 1 -h 127.0.0.1 -U postgres -d invictus > /dev/null 2>&1; then
+      return 0
+    fi
+    attempts=$((attempts + 1))
+    sleep 1
+  done
+  echo "Postgres readiness timed out after 120 attempts: $container" >&2
+  return 1
+}
+
 container=drill-$$
 trap 'docker rm -f "$container" > /dev/null 2>&1 || true' EXIT
 docker run -d --name "$container" -e POSTGRES_DB=invictus -e POSTGRES_HOST_AUTH_METHOD=trust -e TIMESCALEDB_TELEMETRY=off \
   -v "$root/packages/db/bootstrap/roles.sql:/docker-entrypoint-initdb.d/100_roles.sql:ro" "$image" > /dev/null
-until docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d invictus > /dev/null 2>&1; do sleep 1; done
+wait_for_postgres
 # The entrypoint restarts Postgres once after its init scripts: wait for the second start.
 sleep 3
-until docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d invictus > /dev/null 2>&1; do sleep 1; done
+wait_for_postgres
 
 started=$(date +%s)
 docker exec "$container" psql -h 127.0.0.1 -U postgres -d invictus -v ON_ERROR_STOP=1 -qc 'SELECT timescaledb_pre_restore()' > /dev/null
