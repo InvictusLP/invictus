@@ -2,6 +2,7 @@
 
 import { accountSchema } from '@invictus/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { ApiError, get, post, queryKeys } from '@/api';
 import { ErrorState } from '@/components/states/error-state';
@@ -9,6 +10,7 @@ import { StateScreen } from '@/components/states/state-screen';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { notices } from '@/components/ui/toast';
+import { legalRoutes } from '@/lib/routes';
 import { useAccountId, useAuth } from '@/providers/auth';
 
 const NAMES = { terms: 'Terms of use', risk: 'Risk disclosure' } as const;
@@ -23,6 +25,7 @@ const REAL = process.env.NEXT_PUBLIC_MOCK_MODE === 'false';
  */
 export function ConsentGate({ children }: { children: ReactNode }) {
   const account = useAccountId();
+  const pathname = usePathname();
   const auth = useAuth();
   const client = useQueryClient();
   const key = queryKeys.me(account ?? '');
@@ -34,6 +37,7 @@ export function ConsentGate({ children }: { children: ReactNode }) {
   });
   const accept = useMutation({
     mutationFn: (text: { kind: 'terms' | 'risk'; version: string }) =>
+      // Only the kind and the version: the API refuses a body with another field, such as the text's address.
       post('/v1/me/consents', { kind: text.kind, version: text.version }, accountSchema, {
         idempotencyKey: `consent-${text.kind}-${text.version}`,
       }),
@@ -44,7 +48,9 @@ export function ConsentGate({ children }: { children: ReactNode }) {
         cause instanceof ApiError ? (cause.reason ?? cause.message) : 'Try again.',
       ),
   });
-  if (!REAL || account === null) return children;
+  // The legal texts stay readable: the gate sends an account to them before it can accept.
+  const legal = legalRoutes.some((route) => pathname === route || pathname === `${route}/`);
+  if (!REAL || account === null || legal) return children;
   if (me.isError)
     return <ErrorState title="Your account could not be loaded" error={me.error} onRetry={() => void me.refetch()} />;
   if (!me.data)

@@ -5,20 +5,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => {
   process.env.NEXT_PUBLIC_MOCK_MODE = 'false';
   return {
+    mutation: undefined as undefined | { mutationFn: (text: unknown) => Promise<unknown> },
+    post: vi.fn(async () => ({})),
     query: {} as Record<string, unknown>,
     account: 'acct-1' as string | null,
-    mutation: undefined as unknown,
-    post: vi.fn(),
+    path: '/',
   };
 });
 vi.mock('@tanstack/react-query', () => ({
   useQuery: () => state.query,
-  useMutation: (options: unknown) => {
+  useMutation: (options: never) => {
     state.mutation = options;
     return { isPending: false, mutate: vi.fn() };
   },
   useQueryClient: () => ({}),
 }));
+vi.mock('next/navigation', () => ({ usePathname: () => state.path }));
 vi.mock('@/api', async (original) => ({ ...(await original<object>()), post: state.post }));
 vi.mock('@/providers/auth', () => ({
   useAccountId: () => state.account,
@@ -35,6 +37,7 @@ const required = [
 beforeEach(() => {
   state.account = 'acct-1';
   state.query = {};
+  state.path = '/';
 });
 
 describe('ConsentGate', () => {
@@ -53,6 +56,15 @@ describe('ConsentGate', () => {
     expect(html).toContain('Sign out');
   });
 
+  it('sends the API only the kind and the version of an accepted text', async () => {
+    state.query = { data: { requiredConsents: required } };
+    show();
+    await state.mutation?.mutationFn(required[0]);
+    expect(state.post).toHaveBeenCalledWith('/v1/me/consents', { kind: 'terms', version: '2' }, accountSchema, {
+      idempotencyKey: 'consent-terms-2',
+    });
+  });
+
   it('fails closed while the account is being read', () => {
     expect(show()).not.toContain('APP');
   });
@@ -62,17 +74,14 @@ describe('ConsentGate', () => {
     expect(show()).not.toContain('APP');
   });
 
+  it.each(['/terms', '/privacy/', '/risk'])('keeps the legal text %s readable while a text is required', (path) => {
+    state.path = path;
+    state.query = { data: { requiredConsents: required } };
+    expect(show()).toContain('APP');
+  });
+
   it('shows the app to a visitor with no account', () => {
     state.account = null;
     expect(show()).toContain('APP');
-  });
-});
-
-it('submits only the consent identity with account validation and the existing key', async () => {
-  show();
-  const mutation = state.mutation as { mutationFn: (text: (typeof required)[number]) => Promise<unknown> };
-  await mutation.mutationFn(required[0]);
-  expect(state.post).toHaveBeenCalledWith('/v1/me/consents', { kind: 'terms', version: '2' }, accountSchema, {
-    idempotencyKey: 'consent-terms-2',
   });
 });
