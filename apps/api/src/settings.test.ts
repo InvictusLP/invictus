@@ -20,8 +20,24 @@ describe('api settings', () => {
 
     it('has an auto slippage for every token category, never lower for a riskier one', () => {
       expect(Object.keys(slippage)).toEqual(['pegged', 'high', 'mid', 'low', 'micro', 'fresh']);
-      const values = Object.values(slippage).map((v) => Number(v));
-      expect(values).toEqual([...values].sort((a, b) => a - b));
+      const values = Object.values(slippage).map((value) => parseRatio(value));
+      for (const [index, value] of values.entries()) {
+        const next = values[index + 1];
+        if (next) expect(compareRatios(value, next)).toBeLessThanOrEqual(0);
+      }
+    });
+
+    it.each(['invalid', '1\n', '1'.repeat(1025)])('rejects unparseable slippage without throwing', (mid) => {
+      expect(schema.safeParse({ autoSlippagePercent: { ...slippage, mid } }).success).toBe(false);
+    });
+
+    it.each([
+      ['0.01', true],
+      ['50', true],
+      ['0.009999999999999999', false],
+      ['50.000000000000000001', false],
+    ])('validates slippage %s against the inclusive bounds', (mid, accepted) => {
+      expect(schema.safeParse({ autoSlippagePercent: { ...slippage, mid } }).success).toBe(accepted);
     });
 
     it('refuses a category left out and a figure outside the bounds of a user’s own setting', () => {
