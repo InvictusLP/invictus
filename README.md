@@ -27,6 +27,7 @@ database, Redis or key:
   the queue Redis on `6389` and the cache Redis on `6390`, without passwords.
 - **Production:** `tooling/scripts/production-up.sh` runs `base.yaml` with `production.yaml` and the server's `.env`,
   and the deploy writes one file per secret to `.secrets/`. Nothing publishes a port but the edge proxy.
+- **Staging:** `staging.yaml` goes after `production.yaml` on the staging server, with smaller limits.
 
 Workspaces:
 
