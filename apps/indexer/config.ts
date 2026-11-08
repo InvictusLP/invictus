@@ -8,6 +8,7 @@ import { robinhood } from './src/chains/robinhood/index.ts';
 import { defineConfig } from './src/engine/define.ts';
 import { aerodrome } from './src/protocols/aerodrome/index.ts';
 import { pancake } from './src/protocols/pancake/index.ts';
+import { ramses } from './src/protocols/ramses/index.ts';
 import { uniswap } from './src/protocols/uniswap/index.ts';
 
 // Chains and protocols join this list with their modules under `src/chains/` and `src/protocols/`.
@@ -22,7 +23,7 @@ const chains = {
 
 export default defineConfig({
   chains: [ethereum, bsc, base, robinhood, arc, hyperevm],
-  protocols: [uniswap, pancake, aerodrome],
+  protocols: [uniswap, pancake, aerodrome, ramses],
   enabled: [
     { chain: chains.ethereum, protocol: 'uniswap', variant: 'v3' },
     { chain: chains.ethereum, protocol: 'uniswap', variant: 'v4' },
@@ -39,5 +40,11 @@ export default defineConfig({
     { chain: chains.bsc, protocol: 'pancake', variant: 'v3' },
     { chain: chains.base, protocol: 'pancake', variant: 'v3' },
     { chain: chains.base, protocol: 'aerodrome', variant: 'slipstream' },
+    { chain: chains.bsc, protocol: 'pancake', variant: 'infinity-cl' },
+    { chain: chains.base, protocol: 'pancake', variant: 'infinity-cl' },
+    { chain: chains.robinhood, protocol: 'pancake', variant: 'infinity-cl' },
+    { chain: chains.arc, protocol: 'pancake', variant: 'infinity-cl' },
+    { chain: chains.robinhood, protocol: 'ramses', variant: 'v3' },
+    { chain: chains.hyperevm, protocol: 'ramses', variant: 'v3' },
   ],
 });
