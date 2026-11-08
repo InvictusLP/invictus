@@ -3,13 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => {
   process.env.NEXT_PUBLIC_MOCK_MODE = 'false';
-  return { query: {} as Record<string, unknown>, account: 'acct-1' as string | null };
+  return { query: {} as Record<string, unknown>, account: 'acct-1' as string | null, path: '/' };
 });
 vi.mock('@tanstack/react-query', () => ({
   useQuery: () => state.query,
   useMutation: () => ({ isPending: false, mutate: vi.fn() }),
   useQueryClient: () => ({}),
 }));
+vi.mock('next/navigation', () => ({ usePathname: () => state.path }));
 vi.mock('@/providers/auth', () => ({
   useAccountId: () => state.account,
   useAuth: () => ({ status: 'signed-in', signOut: vi.fn() }),
@@ -25,6 +26,7 @@ const required = [
 beforeEach(() => {
   state.account = 'acct-1';
   state.query = {};
+  state.path = '/';
 });
 
 describe('ConsentGate', () => {
@@ -50,6 +52,12 @@ describe('ConsentGate', () => {
   it('fails closed when the account cannot be read', () => {
     state.query = { isError: true, error: new Error('down'), refetch: vi.fn() };
     expect(show()).not.toContain('APP');
+  });
+
+  it.each(['/terms', '/privacy/', '/risk'])('keeps the legal text %s readable while a text is required', (path) => {
+    state.path = path;
+    state.query = { data: { requiredConsents: required } };
+    expect(show()).toContain('APP');
   });
 
   it('shows the app to a visitor with no account', () => {
