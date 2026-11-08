@@ -7,6 +7,7 @@ import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
 import { identityOf, type StoredEvent } from './audit/compare.ts';
 import { repairTimes } from './audit/headers.ts';
+import { openOwed } from './audit/owed.ts';
 import { type AuditRange, createAuditQueue } from './audit/queue.ts';
 import { auditRange, type RangeAudit } from './audit/range.ts';
 import type { AuditSettings } from './audit/settings.ts';
@@ -192,6 +193,11 @@ export function createRunner(deps: RunnerDeps): Runner {
       });
       const queue = createAuditQueue(settings.audit().queueCapacity);
       queue.push({ from: Math.max(1, Number(cp.block) - forkBound), to: Number(cp.block), mode: 'recheck' });
+      // What a run left owed (a swap held inside the reorg window, or a range the other operator could not be read for)
+      // is read again from its first block, however far the chain has moved since.
+      const owed = await openOwed(db, chainNo);
+      if (owed.block !== null && owed.block <= Number(cp.block))
+        queue.restore({ from: Math.max(1, owed.block), to: Number(cp.block), mode: 'recheck' });
       let directory: PoolDirectory = new Map();
       let directoryAt = clock.now();
       /** Pools whose candles are owed: their swaps were stored while a token's decimals were unknown. */
@@ -307,6 +313,7 @@ export function createRunner(deps: RunnerDeps): Runner {
       };
 
       let auditRetryAt = 0;
+      let preferRecheck = false;
       /**
        * Ranges that held a swap the other operator lacks but that was still inside the reorg window, each with the
        * block the chain must reach before it can be removed. They go back to the re-check then, not before, so a range
@@ -330,6 +337,13 @@ export function createRunner(deps: RunnerDeps): Runner {
       };
       const auditStep = async () => {
         if (deps.audit === undefined) return;
+        await auditOnce();
+        // Saved after a step that ended, never from a failed one: a range a failed step had taken is then still owed.
+        const oldest = Math.min(...held.map((entry) => entry.range.from), queue.oldest() ?? Infinity);
+        await owed.save(Number.isFinite(oldest) ? oldest : null);
+      };
+      const auditOnce = async () => {
+        if (deps.audit === undefined) return;
         if (clock.now() < auditRetryAt) return;
         for (let i = held.length - 1; i >= 0; i--) {
           const entry = held[i] as (typeof held)[number];
@@ -338,9 +352,13 @@ export function createRunner(deps: RunnerDeps): Runner {
           held.splice(i, 1);
         }
         const { span, receiptConcurrency, retryMs } = settings.audit();
-        const due = queue.take({ auditorHead: ring.head() ?? 0, lag: module.audit.lag, span });
-        const range = due ?? queue.takeRecheck(span);
+        // Alternate while both queues have work, so sustained catch-up cannot starve restored ranges.
+        const takeWaiting = () => queue.take({ auditorHead: ring.head() ?? 0, lag: module.audit.lag, span });
+        const range = preferRecheck
+          ? (queue.takeRecheck(span) ?? takeWaiting())
+          : (takeWaiting() ?? queue.takeRecheck(span));
         if (range === null) return;
+        preferRecheck = !preferRecheck;
         const to = Math.min(range.to, Number(cp.block));
         if (range.from > to) return;
         const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
@@ -525,6 +543,13 @@ export function createRunner(deps: RunnerDeps): Runner {
           await refreshDirectory();
         }
         const tip = { block: BigInt(batch.tip.number), hash: hex(batch.tip.hash) };
+        if (deps.audit !== undefined) {
+          // Persist before advancing the follow checkpoint: even a failed repair/removal must leave the whole
+          // waiting suffix discoverable after restart, including this batch if its commit or publication fails.
+          await owed.save(
+            Math.min(batch.range.from, queue.oldest() ?? Infinity, ...held.map((entry) => entry.range.from)),
+          );
+        }
         const flushed = await flush({
           db,
           chainNo,
