@@ -67,6 +67,12 @@ pnpm --filter @invictus/protocols test
 - `meteora/damm/pool.ts` decodes a DAMM v2 `Pool` (1,112 bytes) by owner, discriminator and length. The base fee is
   read as its scheduler fields; a volatility fee or a compounding pool is flagged, so a quote can refuse what it does
   not model.
+- `meteora/damm/swap.ts` quotes an exact-in swap of a concentrated-liquidity pool (fee on the output, or on the input
+  when the pool collects in token B and B is paid in). A scheduled or dynamic fee, a compounding pool or a Token-2022
+  mint is `unsupported`. The vaults pay the referral fee on top of the trader's amount when the swap names a referral
+  account.
+- `meteora/dlmm/capabilities.ts` holds what a DLMM position can hold (`hardMaxBins`, 1,400); `checkBinRange` stops a
+  range past it.
 - `raydium/cpmm/swap.ts` ports the program's `swap_base_input` (trade and creator fee, on input or output by the pool's
   mode) over the vault balances less the fees the pool holds. A mint on another token program than the classic one is
   `unsupported` (transfer fees are not modelled); a quote that cannot be given is a reason, never a number.
