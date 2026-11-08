@@ -1,5 +1,5 @@
+import type { AccountDecodeError } from '../../decode/account.ts';
 import { base58 } from '../../decode/base58.ts';
-import type { AccountDecodeError } from '../dlmm/pool.ts';
 
 /** `sha256("account:Pool")[..8]` of the program (Anchor's account discriminator). */
 const POOL = Uint8Array.of(0xf1, 0x9a, 0x6d, 0x04, 0x11, 0xb1, 0x6d, 0xbc);
