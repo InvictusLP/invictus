@@ -100,6 +100,10 @@ calls no other third party and serves no client.
   Q96; a missing square-root price stays null. Bin-swap candle pricing is derived from the active bin ID and the pool's
   bin step. A swap with no price, and a swap of an unregistered pool, are refused before any write: one unpriced
   row would stop the candles of its minute.
+- `src/chains/solana/apply.ts` is what the account tail's `apply` does: a changed pool account gives its latest state
+  (one statement) and a read of that pool's new swaps from the cursor held in its checkpoint, so calls grow with
+  activity and not with the pools followed. It follows Raydium CLMM and Meteora DLMM and DAMM v2 pools; a
+  constant-product pool needs its vaults followed too and is left out until they are.
 
 <!-- /coderabbit-ai-generated:v1 -->
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
