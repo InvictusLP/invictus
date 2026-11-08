@@ -74,6 +74,44 @@ describe('getSignatures', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it.each([false, true])('does not fault on context lag, with a fallback: %s', async (fallback) => {
+    let lagging = true;
+    const { fetch, calls } = createFakeFetch((call) =>
+      lagging && call.url.endsWith('/primary')
+        ? rpcError(-32016, 'Minimum context slot has not been reached')
+        : result([]),
+    );
+    const transport = createTransport({
+      spec: solana,
+      endpoints: [
+        { id: 'primary', tier: 'primary', url: 'https://rpc.example/primary' },
+        ...(fallback ? [{ id: 'secondary', tier: 'secondary' as const, url: 'https://rpc.example/secondary' }] : []),
+      ],
+      settings: defaultTransportSettings,
+      clock: createManualClock(),
+      fetch,
+      log: { warn: () => {} },
+    });
+    const options = { commitment: 'finalized' as const, limit: 10, minContextSlot: 100 };
+    for (let i = 0; i <= defaultTransportSettings.failureThreshold; i += 1) {
+      const read = getSignatures(transport, 'live', POOL, options);
+      if (fallback) await expect(read).resolves.toEqual([]);
+      else await expect(read).rejects.toMatchObject({ kind: 'unavailable' });
+    }
+    expect(transport.stats().primary).toMatchObject({
+      calls: defaultTransportSettings.failureThreshold + 1,
+      faults: 0,
+    });
+    expect(calls.map((call) => call.url)).toEqual(
+      Array.from({ length: defaultTransportSettings.failureThreshold + 1 }, () =>
+        fallback ? ['https://rpc.example/primary', 'https://rpc.example/secondary'] : ['https://rpc.example/primary'],
+      ).flat(),
+    );
+    lagging = false;
+    await expect(getSignatures(transport, 'live', POOL, options)).resolves.toEqual([]);
+    expect(calls.at(-1)?.url).toBe('https://rpc.example/primary');
+  });
+
   it.each([-1, 1.5, Number.MAX_SAFE_INTEGER + 1])('refuses invalid minimum context slot %s', async (minContextSlot) => {
     const { transport, calls } = transportOf(() => result([]));
     await expect(
