@@ -1,0 +1,13 @@
+{
+  "errors": [
+    {
+      "message": "No pair found for id: 0x0000000000000000000000000000000000000001:8453",
+      "extensions": {
+        "code": "NOT_FOUND",
+        "serviceName": "tokens"
+      },
+      "path": ["pairMetadata"]
+    }
+  ],
+  "data": null
+}
