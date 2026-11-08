@@ -140,13 +140,16 @@ export async function candleRows(
       .selectAll()
       .where('pool_id', 'in', pools)
       .where('resolution', '=', from)
+      .where('basis', '=', 'swap') // a provider's bar has no volume to join
       .where('bucket', '>=', new Date(low * 1000))
       .where('bucket', '<', new Date(high * 1000))
       .execute();
     const finer = new Map<Key, Candle>();
     for (const row of held) {
+      const { volume0, volume1, trades } = row;
+      if (volume0 === null || volume1 === null || trades === null) continue; // a provider bar, filtered above
       const time = row.bucket.getTime() / 1000;
-      finer.set(keyOf(String(row.pool_id), time), candleOfRow(row, time));
+      finer.set(keyOf(String(row.pool_id), time), candleOfRow({ ...row, volume0, volume1, trades }, time));
     }
     // Stored candles carry no revisions, only their time; this batch's are put on the same footing before they meet.
     for (const [key, candle] of changed) {
