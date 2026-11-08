@@ -1,6 +1,6 @@
 import type { LivePort } from '@invictus/data';
 import { describe, expect, it } from 'vitest';
-import { reserveSwapAt, swapAt } from '../../../tests/integration/fixtures.ts';
+import { binSwapAt, reserveSwapAt, swapAt } from '../../../tests/integration/fixtures.ts';
 import { ActivityBook, type DueTarget, markDeltaGroups, rulesOf } from './due.ts';
 import { defaultActivitySettings as settings } from './settings.ts';
 
@@ -32,6 +32,25 @@ describe('activity book', () => {
       expect(book.classOf(POOL, (t0 + 4) * 1000)).not.toBe('busy');
       book.observe([at(3, 1_400_000n, 1_400_000n)]);
       expect(book.classOf(POOL, (t0 + 6) * 1000)).toBe('busy');
+    });
+  });
+
+  describe('on a bin pool', () => {
+    const t0 = 1_800_000_000;
+    const at = (n: number, activeBinId: number) => binSwapAt(POOL, t0 + n * 2, n, activeBinId, 100, 10n);
+
+    it('turns busy when the active bin moves the price past the threshold and has no liquidity rule', () => {
+      const book = new ActivityBook(rulesOf(settings));
+      book.observe([at(1, 8_388_608)]);
+      // One bin of a 1% step is a price move of 1%, past the 0.5% threshold.
+      book.observe([at(2, 8_388_609)]);
+      expect(book.classOf(POOL, (t0 + 4) * 1000)).toBe('busy');
+    });
+
+    it('stays calm while the bin does not move', () => {
+      const book = new ActivityBook(rulesOf(settings));
+      book.observe([at(1, 8_388_608), at(2, 8_388_608)]);
+      expect(book.classOf(POOL, (t0 + 4) * 1000)).not.toBe('busy');
     });
   });
 

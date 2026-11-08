@@ -7,6 +7,7 @@ import {
   settingsDocumentSchema,
   settingsSchema,
 } from '@invictus/contracts';
+import { compareRatios, parseRatio } from '@invictus/core';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 
 const DEFAULTS: Settings = {
@@ -34,6 +35,9 @@ const BOUNDS: SettingsDocument['bounds'] = {
   swapSlippagePercent: { min: '0.01', max: '50' },
   maxSwapLossPercent: { min: '0.01', max: '10' },
   priceImpactPercent: { min: '0.01', max: '50' },
+  maxGasUsd: { min: '0.01', max: '1000' },
+  priority: { options: ['standard', 'fast', 'turbo'] },
+  exitAsset: { options: ['auto', 'native', 'stable'] },
   deadlineSeconds: { options: ['30', '60', '120', '300'] },
 };
 
@@ -57,11 +61,25 @@ export function createSettings(scenario: Scenario) {
     change(body: unknown, now: number): MockResponse {
       const request = settingsChangeSchema.safeParse(body);
       if (!request.success) return error(400, 'bad_request', 'The change is not a valid settings change.');
+      for (const [field, value] of Object.entries(request.data.changes)) {
+        const bound = BOUNDS[field];
+        if (
+          typeof value !== 'string' ||
+          value === 'auto' ||
+          (field === 'maxGasUsd' && value === 'off') ||
+          !bound ||
+          !('min' in bound)
+        )
+          continue;
+        const ratio = parseRatio(value);
+        if (compareRatios(ratio, parseRatio(bound.min)) < 0 || compareRatios(ratio, parseRatio(bound.max)) > 0)
+          return error(400, 'out_of_bounds', 'A setting is outside its range.');
+      }
       if (request.data.revision !== revision) return error(409, 'stale_revision', 'The settings changed meanwhile.');
       const next: Record<string, unknown> = { ...changed };
       for (const [key, value] of Object.entries(request.data.changes)) {
         if (value === null || value === undefined) delete next[key];
-        else next[key] = value;
+        else next[key] = key === 'maxGasUsd' && value === 'off' ? null : value;
       }
       const checked = settingsSchema.safeParse({ ...DEFAULTS, ...next });
       if (!checked.success) return error(400, 'bad_request', 'A setting is out of its bounds.');
