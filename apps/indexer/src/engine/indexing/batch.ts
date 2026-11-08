@@ -1,5 +1,6 @@
 import type { RawLog } from '@invictus/chains';
 import { revisionOf } from '@invictus/data';
+import type { ChainRead } from '../define.ts';
 import type { Registry } from '../registry.ts';
 import { childAddress } from '../sources/factory.ts';
 import type { Snapshot } from '../sources/snapshot.ts';
@@ -28,6 +29,7 @@ export type IndexInput = Readonly<{
   pairs: readonly Pair[];
   snapshot: Snapshot;
   sources: Sources;
+  read?: ChainRead;
   batch: BatchContext;
   logs: readonly RawLog[];
   /** The block time of a block of the batch, in milliseconds. */
@@ -48,6 +50,39 @@ export async function indexBatch(input: IndexInput): Promise<readonly Quarantine
   const revision = (log: RawLog) => revisionOf(Number(BigInt(log.blockNumber)), Number(BigInt(log.logIndex)));
   const logs = [...input.logs].sort((a, b) => (revision(a) < revision(b) ? -1 : revision(a) > revision(b) ? 1 : 0));
 
+  // Read curve flags in one batch per source, before any child enters the snapshot.
+  const excluded = new Set<string>();
+  for (const pair of pairs) {
+    for (const source of Object.values(pair.variant.sources)) {
+      const ref = source.address;
+      if (!source.acceptCreated || !ref) continue;
+      const announcements: IndexedEvent[] = [];
+      for (const log of logs) {
+        const entry = snapshot.get(log.address.toLowerCase());
+        if (entry?.pair !== pairKey(pair) || entry.source !== ref.source) continue;
+        const decoded = (decoders.get(entry.pair) as Decoder)(
+          log,
+          entry.source,
+          timeMsOf(Number(BigInt(log.blockNumber))),
+        );
+        if (!isQuarantined(decoded) && decoded.key === `${ref.source}:${ref.event}`) announcements.push(decoded);
+      }
+      if (announcements.length === 0) continue;
+      const accepted = await source.acceptCreated(
+        announcements.map((event) => event.args),
+        input.read ??
+          (async () => {
+            throw new Error('creation filter requires chain reads');
+          }),
+      );
+      if (accepted.length !== announcements.length)
+        throw new Error('creation filter answered a different number of pools');
+      announcements.forEach((event, i) => {
+        if (accepted[i] !== true) excluded.add(`${event.blockHash}:${event.logIndex}`);
+      });
+    }
+  }
+
   const events: IndexedEvent[] = [];
   const quarantined: Quarantined[] = [];
 
@@ -60,6 +95,7 @@ export async function indexBatch(input: IndexInput): Promise<readonly Quarantine
       quarantined.push(result);
       return;
     }
+    if (excluded.has(`${result.blockHash}:${result.logIndex}`)) return;
     const children: { address: string; source: string }[] = [];
     for (const [name, source] of Object.entries(pair.variant.sources)) {
       const ref = source.address;

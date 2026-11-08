@@ -58,13 +58,30 @@ describe('flush', () => {
     expect(await count('system.outbox')).toBe(2);
   });
 
+  it('keeps registered reserve events and skips reserve events outside the directory', async () => {
+    const swap = swapAt(POOLS[0] as string, 1_800_000_100, 3, Q96, 5n);
+    const reserve = { pool: POOLS[0] as string, event: swap.event, reserve0: 10n, reserve1: 20n };
+    await flush({
+      db: database.indexer,
+      chainNo: CHAIN_NO,
+      expect: 1n,
+      tip,
+      output: { ...outputOf([]), reserves: [reserve, { ...reserve, pool: POOLS[1] as string }] },
+      directory,
+      forkBound: 64,
+    });
+    expect(
+      await database.owner.selectFrom('market.pool_reserves').select(['pool_id', 'reserve0', 'reserve1']).execute(),
+    ).toEqual([{ pool_id: '1', reserve0: '10', reserve1: '20' }]);
+  });
+
   it('rejects a batch with a pool that has no row, before the checkpoint moves', async () => {
     const output = outputOf([swapAt(POOLS[1] as string, 1_800_000_100, 3, Q96, 5n)]);
     await expect(
       flush({
         db: database.indexer,
         chainNo: CHAIN_NO,
-        expect: 1n,
+        expect: 2n,
         tip: { ...tip, block: 101n },
         output,
         directory,
