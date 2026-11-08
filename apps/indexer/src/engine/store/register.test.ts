@@ -47,6 +47,17 @@ describe('registering created pools', () => {
     });
   });
 
+  it('refuses a pool whose grid does not match its family: a reserve pool has no tick spacing and a tick pool has one', async () => {
+    const reserve = new Map([[EMITTER, { ...deployment, family: 'reserve' }]]);
+    expect(await run(reserve, created('x/v1'))).toMatchObject({
+      registered: 0,
+      refused: [{ reason: 'grid_mismatch' }],
+    });
+    const ticks = new Map([[EMITTER, { ...deployment, family: 'tick' }]]);
+    const spaceless = { ...created('x/v1'), info: { ...created('x/v1').info, tickSpacing: null } };
+    expect(await run(ticks, spaceless)).toMatchObject({ registered: 0, refused: [{ reason: 'grid_mismatch' }] });
+  });
+
   it('refuses an event whose pair names another variant than the emitter belongs to', async () => {
     const ticks = new Map([[EMITTER, { ...deployment, family: 'tick' }]]);
     expect(await run(ticks, created('x/v2'))).toMatchObject({
