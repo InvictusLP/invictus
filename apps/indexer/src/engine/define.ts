@@ -104,6 +104,8 @@ export interface Context {
   readonly events: {
     reserves(fields: { reserve0: bigint; reserve1: bigint }): void;
     swap(fields: SwapFields): void;
+    /** Counts a swap whose pool metadata is unavailable, without emitting a row. */
+    skipSwap(): void;
     /** A change of the pool's liquidity; a zero delta is not a change and is dropped. */
     liquidity(fields: LiquidityFields): void;
   };
