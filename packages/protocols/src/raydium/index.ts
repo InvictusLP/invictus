@@ -6,6 +6,7 @@ export {
   type ClmmQuoteResult,
   quoteExactInput,
 } from './clmm/swap.ts';
+export { type ClmmSwap, decodeClmmSwap } from './clmm/swap-event.ts';
 export {
   decodeTickArray,
   type InitializedTick,
@@ -36,4 +37,5 @@ export {
   type CpmmQuoteResult,
   quoteBaseInput,
 } from './cpmm/swap.ts';
+export { type CpmmSwap, decodeCpmmSwap } from './cpmm/swap-event.ts';
 export { raydiumPrograms } from './deployments.ts';

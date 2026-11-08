@@ -61,12 +61,14 @@ The full list, including the `check:*` scripts, is in [AGENTS.md](AGENTS.md#comm
 
 ## Environments
 
-The Compose files live in `infra/compose/`. Environments share `base.yaml` and add one file each; they never share a
+The Compose files live in `infra/compose/`. Environments share `base.yaml`; they never share a
 database, Redis or key:
 
-- **Local:** `pnpm stack <command>` runs `base.yaml` with `local.yaml`: loopback ports, no passwords.
-- **Production:** `tooling/scripts/production-up.sh` runs `base.yaml` with `production.yaml` and the server's `.env`;
-  the deploy writes one file per secret to `.secrets/`. Nothing publishes a port but the edge proxy.
+- **Local:** `pnpm stack up -d --wait` runs `base.yaml` with `local.yaml`. Postgres listens on `127.0.0.1:5442`,
+  the queue Redis on `6389` and the cache Redis on `6390`, without passwords.
+- **Production:** `tooling/scripts/production-up.sh` runs `base.yaml` with `production.yaml` and the server's `.env`,
+  and the deploy writes one file per secret to `.secrets/`. Nothing publishes a port but the edge proxy.
+- **Staging:** `base.yaml`, `production.yaml`, then `staging.yaml` run on the staging server, with smaller limits.
 
 Images are built per app from `apps/<app>/Dockerfile`, published to the GitHub Container Registry on every push to
 `main`, and run by digest.

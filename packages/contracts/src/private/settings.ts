@@ -92,7 +92,12 @@ function resettable<T extends z.ZodRawShape>(shape: T): Resettable<T> {
 
 /** Any subset of the settings; `null` resets a field to its default (the row stores only what the user changed). */
 export const settingsPatchSchema = /* @__PURE__ */ z
-  .strictObject(resettable(settingsShape))
+  .strictObject({
+    ...resettable(settingsShape),
+    maxGasUsd: decimal.or(z.literal('off')).nullable().optional().meta({
+      description: 'The network fee limit in US dollars; off for no limit, null to reset to the default.',
+    }),
+  })
   .refine((patch) => Object.keys(patch).length > 0, 'nothing to change');
 
 /** Optimistic locking: a stale `revision` is refused with 409 `stale_revision`. */

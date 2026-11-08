@@ -5,14 +5,22 @@ import { candleRows, type Decimals } from '../candles/ingest.ts';
 import type { BatchOutput } from '../indexing/context.ts';
 import { foldDepth } from './depth.ts';
 
-/** A pool as the store knows it: its row in `market.pools` and the decimals of its two tokens, `null` until known. */
-type PoolRecord = Readonly<{ poolId: string; decimals0: number | null; decimals1: number | null }>;
+/**
+ * A pool as the store knows it: its row in `market.pools`, the decimals of its two tokens, `null` until known, and a
+ * bin pool's step.
+ */
+type PoolRecord = Readonly<{
+  poolId: string;
+  decimals0: number | null;
+  decimals1: number | null;
+  binStep?: number | null;
+}>;
 
-/** The decimals of a pool's two tokens, or nothing while either is unknown: its candles cannot be priced. */
+/** What prices a pool's swaps: its tokens' decimals, or nothing while either is unknown (its candles wait). */
 export const decimalsOf = (record: PoolRecord | undefined): Decimals | undefined =>
   record === undefined || record.decimals0 === null || record.decimals1 === null
     ? undefined
-    : { decimals0: record.decimals0, decimals1: record.decimals1 };
+    : { decimals0: record.decimals0, decimals1: record.decimals1, binStep: record.binStep ?? null };
 
 /** The pools that have a row, by the pool key the handlers use. */
 export type PoolDirectory = ReadonlyMap<string, PoolRecord>;
@@ -74,6 +82,7 @@ export async function flush(input: FlushInput): Promise<Flushed> {
       sqrt_price: swap.sqrtPrice?.toString() ?? null,
       tick: swap.tick ?? null,
       liquidity: swap.liquidity?.toString() ?? null,
+      active_bin_id: swap.activeBinId ?? null,
       reserve0: swap.reserve0?.toString() ?? null,
       reserve1: swap.reserve1?.toString() ?? null,
       fee_ppb: swap.feePpb === null ? null : swap.feePpb.toString(),
@@ -118,6 +127,7 @@ export async function flush(input: FlushInput): Promise<Flushed> {
       sqrt_price: draft.sqrtPrice?.toString() ?? null,
       tick: draft.tick,
       liquidity: draft.liquidity?.toString() ?? null,
+      active_bin_id: draft.activeBinId,
       reserve0: draft.reserve0?.toString() ?? null,
       reserve1: draft.reserve1?.toString() ?? null,
       fee_ppb: draft.feePpb?.toString() ?? null,
