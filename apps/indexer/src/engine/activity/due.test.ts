@@ -1,6 +1,6 @@
 import type { LivePort } from '@invictus/data';
 import { describe, expect, it } from 'vitest';
-import { swapAt } from '../../../tests/integration/fixtures.ts';
+import { reserveSwapAt, swapAt } from '../../../tests/integration/fixtures.ts';
 import { ActivityBook, type DueTarget, markDeltaGroups, rulesOf } from './due.ts';
 import { defaultActivitySettings as settings } from './settings.ts';
 
@@ -12,6 +12,29 @@ const swap = (timeSec: number, n: number, sqrtPrice: bigint, liquidity = 1_000_0
 });
 
 describe('activity book', () => {
+  describe('on a constant-product pool', () => {
+    const t0 = 1_800_000_000;
+    const at = (n: number, reserve0: bigint, reserve1: bigint) =>
+      reserveSwapAt(POOL, t0 + n * 2, n, [reserve0, reserve1], 10n);
+
+    it('turns busy when the reserves move the price past the threshold', () => {
+      const book = new ActivityBook(rulesOf(settings));
+      book.observe([at(1, 1_000_000n, 1_000_000n)]);
+      // Same liquidity, price +1%: the reserve ratio moved past the 0.5% threshold.
+      book.observe([at(2, 995_037n, 1_004_975n)]);
+      expect(book.classOf(POOL, (t0 + 4) * 1000)).toBe('busy');
+    });
+
+    it('turns busy when √(reserve0 · reserve1) changes past the liquidity threshold at the same price', () => {
+      const book = new ActivityBook(rulesOf(settings));
+      book.observe([at(1, 1_000_000n, 1_000_000n)]);
+      book.observe([at(2, 1_050_000n, 1_050_000n)]);
+      expect(book.classOf(POOL, (t0 + 4) * 1000)).not.toBe('busy');
+      book.observe([at(3, 1_400_000n, 1_400_000n)]);
+      expect(book.classOf(POOL, (t0 + 6) * 1000)).toBe('busy');
+    });
+  });
+
   it('calls a pool slow until a swap moves the price by the threshold, busy for the window, then back', () => {
     const book = new ActivityBook(rulesOf(settings));
     const t0 = 1_800_000_000;

@@ -23,9 +23,22 @@ pnpm --filter @invictus/protocols test
   ABI or IDL records its source and fetch date.
 - Decoding is strict by topic and ABI: a log that is unknown to the ABI, malformed, or not the canonical encoding of
   what it decodes to returns a `DecodeError` with its reason, never a guess and never a partial object.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6b3f76f9e1dd91b593d9a981373e0d94d8a984bf366272f65b5075150793a757 -->
+
 - An ABI is copied from a verified source (Sourcify first, then Etherscan v2) and never written by hand; its
   `abi/sources.json` entry records the source URL, match, verification date and fetch date. Nothing is fetched at
-  runtime.
+  runtime. Exception: Etherscan v2's [getsourcecode response](https://docs.etherscan.io/api-reference/endpoint/getsourcecode)
+  has no verification date field. If the explorer also provides no verification date, record `verifiedAt: null`
+  with `verificationDateUnavailableReason` and preserve `fetchedOn`; never substitute the fetch or creation date.
+  Record an unsuccessful Sourcify lookup with its URL, check date and returned match status. For Ramses
+  `v2-pair.json` on HyperEVM, the 2026-11-08 lookup returned HTTP 404 with null match, creationMatch and runtimeMatch;
+  [HyperEVMScan](https://hyperevmscan.io/address/0x4378d5838193fdc3ed256f6c9d37dcde2c3a60cd#code)
+  displayed no verification date.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
 - Recorded logs in `tests/fixtures` carry the arguments they must decode to, from a stored row or read by hand from the
   words of the log, never from the decoder under test.
 - Math is exact `bigint` with the protocol's own rounding, property-tested against a `bigint` oracle. `number` never
@@ -46,6 +59,10 @@ pnpm --filter @invictus/protocols test
 - Ramses v3 has its own pool ABI (`Mint` carries a position `index`, `PoolCreated` the fee as a topic and the tick
   spacing in its data); its HyperEVM factory has the Robinhood factory's runtime code but for the metadata hash, so one
   verified ABI serves both. A pool's fee can be adjusted: read it from the pool.
+- Ramses v2 pairs are Solidly pairs with their own math (`product/ramses.ts`): the fee is `fee()` in parts per million,
+  `_get_y` stops once a step moves by one, and `getAmountOut` pays one unit under the curve (a swap that takes the curve's
+  last unit is one above the quote). Its factory is verified nowhere; it emits Uniswap v2's `PairCreated` (same topic),
+  so it is read through that ABI, and real logs of it decode to their words. Quote only with the pair's own `fee()`.
 - Ramses DLMM is a Liquidity Book pool: amounts travel as packed words, token X in the low 128 bits (`unpackAmounts`).
   The bin math is not ported yet; the variant decodes events only.
 - PancakeSwap Infinity pools are keyed by six fields (`currency0`, `currency1`, `hooks`, `poolManager`, `fee`,
@@ -76,6 +93,12 @@ pnpm --filter @invictus/protocols test
 - `meteora/damm/pool.ts` decodes a DAMM v2 `Pool` (1,112 bytes) by owner, discriminator and length. The base fee is
   read as its scheduler fields; a volatility fee or a compounding pool is flagged, so a quote can refuse what it does
   not model.
+- `meteora/damm/swap.ts` quotes an exact-in swap of a concentrated-liquidity pool (fee on the output, or on the input
+  when the pool collects in token B and B is paid in). A scheduled or dynamic fee, a compounding pool or a Token-2022
+  mint is `unsupported`. The vaults pay the referral fee on top of the trader's amount when the swap names a referral
+  account.
+- `meteora/dlmm/capabilities.ts` holds what a DLMM position can hold (`hardMaxBins`, 1,400); `checkBinRange` stops a
+  range past it.
 - `raydium/cpmm/swap.ts` ports the program's `swap_base_input` (trade and creator fee, on input or output by the pool's
   mode) over the vault balances less the fees the pool holds. A mint on another token program than the classic one is
   `unsupported` (transfer fees are not modelled); a quote that cannot be given is a reason, never a number.

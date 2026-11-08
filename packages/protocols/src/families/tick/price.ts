@@ -8,7 +8,8 @@ function validateDecimals(decimals0: number, decimals1: number): void {
     if (!Number.isInteger(decimals) || decimals < 0 || decimals > 77) throw new RangeError('Invalid token decimals');
 }
 
-function integerSquareRoot(value: bigint): bigint {
+/** The greatest integer whose square is not above `value`. */
+export function integerSquareRoot(value: bigint): bigint {
   if (value < 2n) return value;
   let x = 1n << BigInt((value.toString(2).length + 1) >> 1);
   for (let next = (x + value / x) >> 1n; next < x; next = (x + value / x) >> 1n) x = next;

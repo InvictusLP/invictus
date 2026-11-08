@@ -33,6 +33,9 @@ calls no other third party and serves no client.
   skipped, never stored. A pool whose tokens have no known decimals keeps its swaps without candles; the runner folds
   its candles from those swaps (`store/refold.ts`) when the directory shows the decimals, which only the worker's
   metadata read sets.
+- A constant-product pool (`reserve` family) is a swap that carries the reserves it left: its price is
+  `reserve1 / reserve0`, its liquidity for the activity rules is `⌊√(reserve0 · reserve1)⌋`, and it registers with no tick
+  spacing (`grid_mismatch` refuses a tick pool without one and a reserve pool with one).
 - A tick-spacing pool's liquidity distribution is `market.pool_depth`, the indexer's alone. Mint, Burn and
   ModifyLiquidity handlers emit liquidity changes; the flush stores each in `market.pool_depth_changes` (keyed by pool,
   block and log index) and folds only the changes that were new into the pool's points (`store/depth.ts`), so a replay
@@ -72,7 +75,7 @@ pnpm --filter @invictus/indexer start
 
 # Soak: run it against the configured chains for N hours and print head lag, batch time and the peak size of every
 # bounded structure (exit 1 when one passed its capacity or a chain ended halted). Local stack only.
-docker compose up -d --wait && DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus pnpm --filter @invictus/db migrate
+pnpm stack up -d --wait && DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus pnpm --filter @invictus/db migrate
 INVICTUS_ENV=local DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus CACHE_REDIS_URL=redis://127.0.0.1:6390 \
   RPC_ROBINHOOD_PRIMARY=… pnpm --filter @invictus/indexer soak -- --hours 24
 # Without a reachable node, `node tests/fakes/node.ts --port 18545` serves a synthetic chain to point the endpoint at.
