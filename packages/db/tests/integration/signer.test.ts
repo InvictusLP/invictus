@@ -40,7 +40,26 @@ describe('signer role', () => {
     const db = new Kysely<unknown>({
       dialect: new PostgresDialect({ pool: pools.open({ connectionString: testUrl.href, max: 1 }) }),
     });
-    expect((await createMigrator(db).migrateToLatest()).error).toBeUndefined();
+    const migrator = createMigrator(db);
+    expect((await migrator.migrateTo('0038_signer_role')).error).toBeUndefined();
+    const constraints = () =>
+      pool.query<{ conname: string; convalidated: boolean }>(
+        `SELECT conname, convalidated FROM pg_constraint
+         WHERE conrelid = 'execution.operations'::regclass
+           AND conname IN ('operations_signer_check', 'operations_review_version_check', 'operations_recover_of_fkey')
+         ORDER BY conname`,
+      );
+    const pending = (await constraints()).rows;
+    expect(pending).toEqual([
+      { conname: 'operations_recover_of_fkey', convalidated: false },
+      { conname: 'operations_review_version_check', convalidated: false },
+      { conname: 'operations_signer_check', convalidated: false },
+    ]);
+    // A second connection can write after 0038 returns: its table lock has been released.
+    await pool.query(`SET lock_timeout = '1s'`);
+    await pool.query('UPDATE execution.operations SET review_version = review_version');
+    expect((await migrator.migrateToLatest()).error).toBeUndefined();
+    expect((await constraints()).rows).toEqual(pending.map((row) => ({ ...row, convalidated: true })));
   }, 60_000);
 
   afterAll(async () => {

@@ -11,10 +11,12 @@ async function up(db: Kysely<unknown>): Promise<void> {
     db,
     `
 ALTER TABLE execution.operations
-  ADD COLUMN signer text CHECK (signer IN ('embedded', 'linked')),      -- who signs, as the review states it
-  ADD COLUMN review_version integer NOT NULL DEFAULT 1 CHECK (review_version >= 1),
+  ADD COLUMN signer text,                                               -- who signs, as the review states it
+  ADD COLUMN review_version integer NOT NULL DEFAULT 1,
   ADD COLUMN expires_at timestamptz,                                    -- the review is rebuilt past it
   ADD COLUMN recover_of uuid,                                           -- the operation this one recovers
+  ADD CONSTRAINT operations_signer_check CHECK (signer IN ('embedded', 'linked')) NOT VALID,
+  ADD CONSTRAINT operations_review_version_check CHECK (review_version >= 1) NOT VALID,
   ADD CONSTRAINT operations_recover_of_fkey FOREIGN KEY (recover_of, principal_id)
     REFERENCES execution.operations (id, principal_id) NOT VALID;
 ALTER TABLE users.identities ADD COLUMN last_used_at timestamptz;
