@@ -70,6 +70,13 @@ calls no other third party and serves no client.
   to an idempotent `apply` and reports `degraded` and `live`; a failed read is reported and retried, a failed `apply`
   ends the run for the supervisor to restart (a restarted tail reports every account again, so a replay writes the same
   rows).
+- Solana swaps come through a `SwapSource` (`src/chains/solana/source.ts`): the polling one reads a pool's new
+  signatures after a cursor (`swapPage` per read, at most `swapPages` reads; more new than that sets `gap`, which a
+  history read repairs), then each successful transaction oldest first at finalized commitment, and one block read per
+  slot that held a swap for the hash and time the row is keyed by. A transaction the node lacks ends the poll before it,
+  so the cursor never passes an unread swap. `swaps.ts` turns the transaction into swaps with the protocol decoders:
+  the same transaction gives the same rows live, in backfill and in replay; an event it cannot store (a token transfer
+  fee, a mint that is not the pool's) is reported as refused. The place of a swap inside its slot is not read.
 - `src/chains/solana/state.ts` turns a pool account into its `market.pool_state` row: block number and revision are
   the slot, block time is when it was read. A tick or price-range pool (Raydium CLMM, Meteora DAMM v2) keeps
   `sqrt_price` as Q96 (Q64.64 shifted left 32 bits, exact), a bin pool its `active_bin_id` with the step in `extra`, a
