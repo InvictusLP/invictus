@@ -1,6 +1,4 @@
-import { UTCDate } from '@date-fns/utc';
 import type { BudgetState, SecurityProvider } from '@invictus/providers';
-import { addDays, differenceInCalendarDays, format, getDaysInMonth, startOfMonth } from 'date-fns';
 
 /** Spend counters in the cache Redis, one per provider and UTC day. */
 export type Counters = Readonly<{
@@ -11,7 +9,9 @@ export type Counters = Readonly<{
 
 export type Limits = Readonly<{ month_cap: number; reserve: number; stop_share: number }>;
 
-const dayOf = (ms: number): string => format(new UTCDate(ms), 'yyyy-MM-dd');
+const DAY_MS = 86_400_000;
+
+const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 /** Reads and records what each provider has spent this month, against the limits in the settings. */
 export const createBudget = (options: {
@@ -25,11 +25,11 @@ export const createBudget = (options: {
     /** The month so far: one read of the month's day counters. */
     state: async (provider: SecurityProvider): Promise<BudgetState> => {
       const now = options.now();
-      const date = new UTCDate(now);
-      const monthStart = startOfMonth(date);
-      const today = differenceInCalendarDays(date, monthStart);
+      const date = new Date(now);
+      const monthStart = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
+      const today = date.getUTCDate() - 1;
       const spent = await options.counters.read(
-        Array.from({ length: today + 1 }, (_, day) => key(provider, addDays(monthStart, day).getTime())),
+        Array.from({ length: today + 1 }, (_, day) => key(provider, monthStart + day * DAY_MS)),
       );
       const limits = options.limits(provider);
       return {
@@ -38,7 +38,7 @@ export const createBudget = (options: {
         stopShare: limits.stop_share,
         usedBeforeToday: spent.slice(0, today).reduce((sum, n) => sum + n, 0),
         usedToday: spent[today] ?? 0,
-        daysLeft: getDaysInMonth(date) - today,
+        daysLeft: new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate() - today,
       };
     },
     record: (provider: SecurityProvider, cost: number): Promise<void> =>
