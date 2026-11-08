@@ -97,6 +97,27 @@ describe('swapQuote', () => {
     expect(BigInt(answer.minimum)).toBeLessThan(BigInt(answer.receives.units));
   });
 
+  it('measures impact in the seller price orientation in both directions', () => {
+    // At price 1 with liquidity 1e18, 0.1 tokens less the 0.3% fee moves the
+    // seller's price to 1 / 1.0997² in either direction.
+    for (const sell of ['base', 'quote'] as const) {
+      expect(quote({}, { sell, amount: '100000000000000000' }).priceImpactPercent).toEqual({
+        status: 'exact',
+        value: '17.3102',
+        observedAt: NOW - 2,
+      });
+    }
+  });
+
+  it('classifies empty liquidity as a data error and a tiny input as a request error', () => {
+    expect(() => quote({ points: [], liquidity: '0' })).toThrow(
+      expect.objectContaining({ kind: 'data', message: expect.stringContaining('liquidity') }),
+    );
+    expect(() => quote({}, { amount: '1' })).toThrow(
+      expect.objectContaining({ kind: 'request', message: expect.stringContaining('too small') }),
+    );
+  });
+
   it('refuses what it cannot vouch for', () => {
     const request = (q: Partial<SwapQuoteQuery>) => () => quote({}, q);
     expect(request({ pay: 'native' })).toThrow(NoQuote);

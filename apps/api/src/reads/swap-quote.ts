@@ -139,9 +139,9 @@ export function swapQuote(
     if (error instanceof RangeError) throw new NoQuote('data', 'The stored pool state cannot be swapped against');
     throw error;
   }
-  if (result.amountOut <= 0n) throw new NoQuote('request', 'The amount is too small to receive anything');
   if (result.amountIn < amountIn)
     throw new NoQuote('data', "The amount is more than the pool's stored liquidity can take");
+  if (result.amountOut <= 0n) throw new NoQuote('request', 'The amount is too small to receive anything');
 
   const price = (side: Side): Measured<Ratio> => {
     const stored = priceFigure(
@@ -181,11 +181,11 @@ export function swapQuote(
 
   const [baseUnits, quoteUnits] = sold === 'base' ? [amountIn, out] : [out, amountIn];
   const executed = createRatio(quoteUnits * 10n ** BigInt(baseDecimals), baseUnits * 10n ** BigInt(quoteDecimals));
-  // Price impact: how far the pool's own price moved, the fee apart.
+  // Price impact: how far the seller's price moved, the fee apart.
   const moved = createRatio(result.sqrtPrice * result.sqrtPrice, before * before);
   const shift = createRatio(
     moved.numerator >= moved.denominator ? moved.numerator - moved.denominator : moved.denominator - moved.numerator,
-    moved.denominator,
+    zeroForOne ? moved.denominator : moved.numerator,
   );
   const impact = multiplyRatios(shift, PERCENT);
 
