@@ -14,3 +14,7 @@ packages/protocols/tests/fixtures/meteora-damm-pools.json:generic-api-key:5
 packages/protocols/tests/fixtures/meteora-damm-pools.json:generic-api-key:57
 packages/protocols/tests/fixtures/meteora-damm-pools.json:generic-api-key:58
 packages/protocols/tests/fixtures/meteora-damm-pools.json:generic-api-key:59
+# Public keys of a recorded Raydium account, not secrets.
+packages/protocols/tests/fixtures/raydium-cpmm-accounts.json:generic-api-key:28
+packages/protocols/tests/fixtures/raydium-cpmm-accounts.json:generic-api-key:29
+packages/protocols/tests/fixtures/raydium-cpmm-accounts.json:generic-api-key:31
