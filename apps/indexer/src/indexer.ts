@@ -136,10 +136,23 @@ export async function startIndexer(options: {
           lease: {
             ...lease,
             acquire: async (ttlMs) => {
-              started.delete(module.id);
-              const acquired = await lease.acquire(ttlMs);
-              if (!acquired) started.add(module.id);
-              return acquired;
+              const waiting = new AbortController();
+              // Keep confirmed standby through ordinary retries, but stop trusting a stalled acquisition.
+              const expired = wallClock.sleep(current()['indexer.runtime'].leaseStopMs, waiting.signal).then(() => {
+                if (!waiting.signal.aborted) started.delete(module.id);
+              });
+              try {
+                const acquired = await lease.acquire(ttlMs);
+                if (acquired) started.delete(module.id);
+                else started.add(module.id);
+                return acquired;
+              } catch (error) {
+                started.delete(module.id);
+                throw error;
+              } finally {
+                waiting.abort();
+                await expired;
+              }
             },
           },
           reads: chainReads(transport, ring),

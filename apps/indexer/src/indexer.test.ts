@@ -1,10 +1,11 @@
 import { createChainId } from '@invictus/core';
 import { createLogger } from '@invictus/observability';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import config from '../config.ts';
 import type { EngineOptions } from './engine/index.ts';
 import { buildRegistry, selectChains } from './engine/registry.ts';
 import type { RunnerDeps } from './engine/runner.ts';
+import { wallClock } from './engine/runtime/clock.ts';
 import { loadEnv } from './env.ts';
 import { startIndexer } from './indexer.ts';
 
@@ -68,6 +69,11 @@ beforeEach(() => {
   fake.ping.mockResolvedValue('PONG');
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
 async function setup(chains = ['eip155:4663']) {
   return startIndexer({
     env: loadEnv({
@@ -129,6 +135,71 @@ describe('indexer readiness', () => {
     required(fake.runs[1]).resolve();
     await retry;
     expect(await running.ready()).toBe(false);
+    await running.stop();
+  });
+
+  it('keeps confirmed standby during pending retries and clears it on rejection', async () => {
+    const running = await setup();
+    const lease = required(fake.deps[0]).lease;
+    fake.acquire.mockResolvedValueOnce(false);
+    await lease.acquire(15_000);
+    let finish: (acquired: boolean) => void = () => {};
+    fake.acquire.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const retry = lease.acquire(15_000);
+    expect(await running.ready()).toBe(true);
+    finish(false);
+    await expect(retry).resolves.toBe(false);
+    expect(await running.ready()).toBe(true);
+    const error = new Error('standby retry failed');
+    fake.acquire.mockRejectedValueOnce(error);
+    await expect(lease.acquire(15_000)).rejects.toBe(error);
+    expect(await running.ready()).toBe(false);
+    await running.stop();
+  });
+
+  it('expires standby readiness when an acquisition stalls and cancels settled waits', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(wallClock, 'sleep').mockImplementation(
+      (ms, signal) =>
+        new Promise((resolve) => {
+          const timer = setTimeout(resolve, ms);
+          signal.addEventListener(
+            'abort',
+            () => {
+              clearTimeout(timer);
+              resolve();
+            },
+            { once: true },
+          );
+        }),
+    );
+    const running = await setup();
+    const lease = required(fake.deps[0]).lease;
+    const stopMs = required(fake.deps[0]).settings.runtime().leaseStopMs;
+    fake.acquire.mockResolvedValueOnce(false);
+    await lease.acquire(15_000);
+    await vi.advanceTimersByTimeAsync(stopMs);
+    expect(await running.ready()).toBe(true);
+    let finish: (acquired: boolean) => void = () => {};
+    fake.acquire.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const retry = lease.acquire(15_000);
+    await vi.advanceTimersByTimeAsync(stopMs - 1);
+    expect(await running.ready()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await running.ready()).toBe(false);
+    finish(false);
+    await retry;
+    expect(await running.ready()).toBe(true);
     await running.stop();
   });
 
