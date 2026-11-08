@@ -25,11 +25,17 @@ services:
       WEB_ORIGIN: http://localhost:3000
       SERVICE_TOKEN: local-only-service-token-not-a-secret
     ports: ["127.0.0.1:8080:8080"]
-  worker:
-    environment:
+  worker-queue:
+    environment: &worker-local
       INVICTUS_ENV: local
       DATABASE_URL: postgres://postgres@postgres:5432/invictus
       QUEUE_REDIS_URL: redis://queue:6379
+  worker-loops:
+    environment:
+      <<: *worker-local
+      CACHE_REDIS_URL: redis://cache:6379
+  worker-history:
+    environment: *worker-local
   indexer:
     environment:
       INVICTUS_ENV: local
