@@ -1,6 +1,6 @@
 import type { ChainId } from '@invictus/core';
-import type { Abi } from 'viem';
-import { defineVariant, factory, type Handler } from '../../engine/define.ts';
+import { type Abi, decodeFunctionResult, encodeFunctionData, type Hex } from 'viem';
+import { type ChainRead, defineVariant, factory, type Handler } from '../../engine/define.ts';
 
 /** What the shared constant-product variant needs of a protocol: its ABIs, its creation event and its factories. */
 export type ReserveV2Protocol = Readonly<{
@@ -16,11 +16,58 @@ export type ReserveV2Protocol = Readonly<{
   deployments: readonly Readonly<{ chain: ChainId; variant: string; role: string; address: string }>[];
 }>;
 
+const call = (target: string, abi: Abi, functionName: string, args: unknown[] = []) => ({
+  target: target as Hex,
+  callData: encodeFunctionData({ abi, functionName, args } as never),
+});
+const read = (abi: Abi, functionName: string, data: Hex): unknown =>
+  decodeFunctionResult({ abi, functionName, data } as never);
+
+/**
+ * A pool is ours when it names one of our factories and that factory lists it (`isPool`). A lookalike can claim any
+ * `factory()` but cannot make the factory list it. A call that reverts or does not decode is not a pool. Two rounds of
+ * calls however many addresses.
+ */
+const verifier =
+  (pool: Abi, factoryAbi: Abi) =>
+  async (addresses: readonly string[], chain: ChainRead, factories: readonly string[]) => {
+    const first = await chain(addresses.map((address) => call(address, pool, 'factory')));
+    const owners = addresses.map((_, i) => {
+      const answer = first[i];
+      if (answer === undefined || !answer.ok) return undefined;
+      try {
+        const owner = (read(pool, 'factory', answer.data) as string).toLowerCase();
+        return factories.includes(owner) ? owner : undefined;
+      } catch {
+        return undefined;
+      }
+    });
+    const listing = addresses.flatMap((address, i) => {
+      const owner = owners[i];
+      return owner === undefined ? [] : [call(owner, factoryAbi, 'isPool', [address])];
+    });
+    const second = listing.length === 0 ? [] : await chain(listing);
+    let next = 0;
+    return owners.map((owner): 'ours' | 'foreign' => {
+      if (owner === undefined) return 'foreign';
+      const answer = second[next++];
+      if (answer === undefined || !answer.ok) return 'foreign';
+      try {
+        return read(factoryAbi, 'isPool', answer.data) === true ? 'ours' : 'foreign';
+      } catch {
+        return 'foreign';
+      }
+    });
+  };
+
+const hasIsPool = (abi: Abi): boolean => abi.some((item) => item.type === 'function' && item.name === 'isPool');
+
 const onSync: Handler = ({ event, context }) => {
   const args = event.args as { reserve0: bigint; reserve1: bigint };
   const pool = context.pools.get(event.pool);
   pool.reserve0 = args.reserve0;
   pool.reserve1 = args.reserve1;
+  context.events.reserves(args);
 };
 
 const onSwap: Handler = ({ event, context }) => {
@@ -50,9 +97,9 @@ const onSwap: Handler = ({ event, context }) => {
  * `Sync` of its own transaction, so a swap is priced by the reserves it left. The fee is the pool's own (it can differ
  * per pool and change), so a pool registers with an unknown fee.
  *
- * A pool is followed only when its factory announced it: an emitter nobody announced is not asked about, because the
- * factory functions that would prove a lookalike false are not in a sourced ABI for every protocol, and failing closed
- * costs only the pools created before the indexer's first block.
+ * A factory whose sourced ABI has `isPool` verifies the pools it did not announce (created before the indexer's first
+ * block); one without it follows only the pools it announced, because the function that would prove a lookalike false
+ * is not in a sourced ABI, and failing closed costs only the older pools.
  */
 export const reserveV2Variant = ({ variant, abi, created, deployments }: ReserveV2Protocol) => {
   const onCreated: Handler = ({ event, context }) => {
@@ -73,6 +120,7 @@ export const reserveV2Variant = ({ variant, abi, created, deployments }: Reserve
         role: 'pool',
         abi: abi.pool,
         address: factory({ source: 'Factory', event: created.event, parameter: created.parameter }),
+        ...(hasIsPool(abi.factory) && { verify: verifier(abi.pool, abi.factory) }),
       },
     },
     deployments: deployments
