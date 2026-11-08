@@ -110,6 +110,19 @@ services:
     cpus: 2
     pids_limit: 512
 
+  # Supply RPC endpoints for every configured chain through a deployment overlay, for example:
+  #   INVICTUS_COMPOSE_OVERLAY=infra/compose/rpc.yaml sh tooling/scripts/production-up.sh
+  # The overlay adds file-backed secrets to this service, with targets named RPC_<CHAIN>_<TIER> (uppercase),
+  # which secrets-env.sh exports at startup. Mount only the configured endpoints; absent tiers stay absent.
+  # Example overlay (resource paths resolve from infra/compose, as in this file):
+  # services:
+  #   indexer:
+  #     secrets:
+  #       - { source: rpc_ethereum_primary, target: RPC_ETHEREUM_PRIMARY }
+  # secrets:
+  #   rpc_ethereum_primary:
+  #     file: ../../.secrets/RPC_ETHEREUM_PRIMARY
+  # Compose merges these mounts with the database and cache secrets below.
   indexer:
     <<: *production
     image: ghcr.io/frzxw/invictus-app-indexer@${INVICTUS_INDEXER_DIGEST:?set the indexer image digest in .env}

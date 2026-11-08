@@ -40,17 +40,17 @@ function resolve(...files) {
   return JSON.parse(result.stdout);
 }
 
-// The stores each service reads or writes, from the variables its app's env.ts requires. A store without a service
-// here is not in the table on purpose: the script fails on a service it does not list.
+// Required networks: store access follows each app's env.ts; api and indexer also need default egress.
+// A service absent from this table fails the check.
 const stores = {
   postgres: ['db'],
   queue: ['queue'],
   cache: ['cache'],
-  api: ['db', 'cache'],
+  api: ['db', 'cache', 'default'],
   worker: ['db', 'queue'],
-  indexer: ['db', 'cache'],
+  indexer: ['db', 'cache', 'default'],
   // The web and the collector reach no store; each keeps the default network, which production leaves open to the
-  // outside (the collector sends to Grafana).
+  // outside (the collector sends to Grafana). API and indexer also use this existing egress path.
   web: ['default'],
   collector: ['default'],
 };
