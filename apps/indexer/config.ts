@@ -45,6 +45,7 @@ export default defineConfig({
     { chain: chains.robinhood, protocol: 'pancake', variant: 'infinity-cl' },
     { chain: chains.arc, protocol: 'pancake', variant: 'infinity-cl' },
     { chain: chains.robinhood, protocol: 'ramses', variant: 'v3' },
+    { chain: chains.hyperevm, protocol: 'ramses', variant: 'v2' },
     { chain: chains.hyperevm, protocol: 'ramses', variant: 'v3' },
   ],
 });
