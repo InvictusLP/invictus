@@ -9,6 +9,7 @@
 // an outage poll completed, no poll failed and no read went back in slots, 1 otherwise, 2 on a usage error.
 import { createTransport, defaultTransportSettings, type Fetch, getAccounts, solanaChain } from '@invictus/chains';
 import { systemClock } from '@invictus/observability';
+import { guardedFetch } from '@invictus/providers';
 import { defaultSolanaSettings } from '../src/chains/solana/settings.ts';
 import { createAccountTail } from '../src/chains/solana/tail.ts';
 
@@ -43,7 +44,27 @@ async function main(): Promise<number> {
     return t >= outageAt && t < outageAt + outageFor;
   };
   // The transport's own network dependency, as the indexer hands it over; only the primary's outage is injected here.
-  const network: Fetch = fetch;
+  const network: Fetch = async (url, init) => {
+    const result = await guardedFetch(url, {
+      method: init.method,
+      headers: init.headers,
+      body: init.body,
+      contentTypes: ['application/json'],
+      maxRedirects: 0,
+      timeoutMs: defaultTransportSettings.timeoutMs,
+      maxBytes: defaultTransportSettings.maxResponseBytes,
+    });
+    return {
+      status: result.status,
+      headers: new Headers(result.retryAfterS === undefined ? {} : { 'retry-after': String(result.retryAfterS) }),
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(result.body);
+          controller.close();
+        },
+      }),
+    };
+  };
   const failingPrimary: Fetch = (url, init) =>
     url === PRIMARY && outage() ? Promise.reject(new TypeError('connection refused (injected)')) : network(url, init);
   const transport = createTransport({

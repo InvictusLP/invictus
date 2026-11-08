@@ -21,6 +21,7 @@
     "@invictus/db": "workspace:*",
     "@invictus/observability": "workspace:*",
     "@invictus/protocols": "workspace:*",
+    "@invictus/providers": "workspace:*",
     "ioredis": "6.0.0",
     "kysely": "0.29.7",
     "lru-cache": "11.5.3",
