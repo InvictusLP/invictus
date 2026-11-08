@@ -29,8 +29,10 @@ export const tailscaleWhois =
           let size = 0;
           response.on('data', (chunk: Buffer) => {
             size += chunk.length;
-            if (size > MAX_BYTES) call.destroy(new Error('whois answer too large'));
-            else chunks.push(chunk);
+            if (size > MAX_BYTES) {
+              reject(new Error('whois answer too large'));
+              call.destroy();
+            } else chunks.push(chunk);
           });
           response.on('error', reject);
           response.on('end', () => {
