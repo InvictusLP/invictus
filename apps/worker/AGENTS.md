@@ -19,6 +19,9 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
 
 ## Rules here
 
+- Compose runs the worker as three services by role group (`worker-queue`, `worker-loops`, `worker-history`), each
+  with its own `WORKER_ROLES`; a role is in exactly one group (`pnpm run check:compose`). Only the loops group reads the
+  cache Redis. A role without a handler in `main.ts` is in its group but in no service until the handler lands.
 - `WORKER_ROLES` picks which job kinds and loops a process runs; the `signer` role runs only the job that advances
   operations and is the only process holding the signing credential and its own database role.
 - Every job kind is declared once in `@invictus/contracts/internal` (queue, payload, `jobId`, attempts, backoff,

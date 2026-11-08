@@ -55,7 +55,7 @@ export function changesOf(change: Partial<Preferences>, after: Preferences) {
   if (change.deadlineSeconds !== undefined) out.deadlineSeconds = Number(change.deadlineSeconds);
   if (change.abortOnTickDrift !== undefined) out.abortOnTickDrift = change.abortOnTickDrift;
   if (change.priority !== undefined) out.priority = SPEED_OF[change.priority];
-  if (change.maxGasUsd !== undefined) out.maxGasUsd = change.maxGasUsd === 'off' ? null : change.maxGasUsd;
+  if (change.maxGasUsd !== undefined) out.maxGasUsd = change.maxGasUsd;
   if (change.autoWrapNative !== undefined) out.autoWrapNative = change.autoWrapNative;
   if (change.zapAutoBalance !== undefined) out.zapAutoBalance = change.zapAutoBalance;
   if (change.exitAsset !== undefined) out.exitAsset = change.exitAsset;
