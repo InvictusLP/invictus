@@ -5,6 +5,8 @@ export { slipstreamLogs } from './aerodrome-slipstream-logs.ts';
 export { meteoraBinArray, meteoraLbPair } from './meteora-accounts.ts';
 export { meteoraDammPools } from './meteora-damm.ts';
 export { meteoraSwaps } from './meteora-swaps.ts';
+export type { RecordedMetricLog } from './metric-logs.ts';
+export { metricPoolCreated } from './metric-logs.ts';
 export { exactSqrtPrice, oracleMulDiv, oracleTick } from './oracle.ts';
 export type { RecordedPancakeLog } from './pancake-logs.ts';
 export { pancakeInfinityBinLogs, pancakeInfinityClLogs, pancakeLogs } from './pancake-logs.ts';

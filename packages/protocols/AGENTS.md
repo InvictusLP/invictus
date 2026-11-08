@@ -58,6 +58,10 @@ pnpm --filter @invictus/protocols test
   bits, the second above. Read it with `unpackAmounts`; the bin price math is not here yet.
 - A v3 `Swap` event carries the pool's balance change; the singleton pool manager's carries the swapper's. Read both
   through `swapFlow` and `singletonSwapFlow`.
+- Metric (`metric/omm.ts`) is an oracle-priced pool, so the tick and product math here do not apply: a price provider
+  gives the price. Its factory is one address, registered where Metric is live (Ethereum, BSC, Robinhood); Base and
+  HyperEVM have the same code but Metric is not live there. Only the factory's `PoolCreated` and the ABIs are decoded
+  so far; the pool's packed `Swap` and bin events come with their layout read from the verified source.
 - Solana accounts are decoded by owner, discriminator and exact length (`meteora/dlmm/pool.ts`), never read in part;
   `meteora/dlmm/price.ts` is a port of the program's `pow` (Q64.64, truncating) and fails where the program does.
   Fixtures of real accounts hold values read by hand from their bytes with the IDL's offsets.
