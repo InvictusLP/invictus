@@ -1,10 +1,16 @@
-import { isIP } from 'node:net';
 import { parseEnv } from '@invictus/config';
 import { z } from 'zod';
 
 /** A variable an environment may leave empty, which then counts as unset. */
 const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
+/** One exact IPv4 or IPv6 address: no range, name or wildcard. */
+const ipAddress = z.union([
+  z.ipv4(),
+  // Fastify's IP parser accepts an alphanumeric zone identifier on IPv6 addresses.
+  z.string().refine((value) => z.ipv6().safeParse(value.replace(/%[0-9a-z]+$/i, '')).success),
+]);
 
 const port = z.coerce.number().int().min(1).max(65_535);
 
@@ -32,7 +38,7 @@ const apiEnv = {
     z
       .string()
       .max(200)
-      .refine((value) => value.split(',').every((address) => isIP(address.trim()) !== 0), {
+      .refine((value) => value.split(',').every((address) => ipAddress.safeParse(address.trim()).success), {
         message: 'must be exact IP addresses, comma separated',
       }),
   ),
