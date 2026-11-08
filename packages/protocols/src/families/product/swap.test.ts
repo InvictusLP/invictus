@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { uniswapV2Swaps } from '../../../tests/uniswap-v2-logs.ts';
-import { amountIn, amountOut, reservePrice } from './swap.ts';
+import { amountIn, amountOut, reserveLiquidity, reservePrice } from './swap.ts';
 
 const V2_FEE = 3_000_000n;
 
@@ -75,5 +75,22 @@ describe('reservePrice', () => {
     expect([price.numerator, price.denominator]).toEqual([2_000n, 1n]);
     expect(() => reservePrice(0n, 1n, 18, 6)).toThrow(RangeError);
     expect(() => reservePrice(1n, 1n, -1, 6)).toThrow(RangeError);
+  });
+});
+
+describe('reserveLiquidity', () => {
+  it('is the greatest integer whose square does not exceed the product of the reserves', () => {
+    fc.assert(
+      fc.property(fc.bigInt({ min: 1n, max: 2n ** 112n }), fc.bigInt({ min: 1n, max: 2n ** 112n }), (a, b) => {
+        const liquidity = reserveLiquidity(a, b);
+        expect(liquidity * liquidity).toBeLessThanOrEqual(a * b);
+        expect((liquidity + 1n) * (liquidity + 1n)).toBeGreaterThan(a * b);
+      }),
+    );
+  });
+
+  it('refuses an empty reserve', () => {
+    expect(() => reserveLiquidity(0n, 5n)).toThrow(RangeError);
+    expect(() => reserveLiquidity(5n, 0n)).toThrow(RangeError);
   });
 });

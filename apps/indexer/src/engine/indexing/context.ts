@@ -1,5 +1,12 @@
 import type { ChainId } from '@invictus/core';
-import type { Context, LiquidityFields, PoolDraft, PoolInfo, SwapFields } from '../define.ts';
+import {
+  type Context,
+  emptyDraft,
+  type LiquidityFields,
+  type PoolDraft,
+  type PoolInfo,
+  type SwapFields,
+} from '../define.ts';
 import type { IndexedEvent } from './decode.ts';
 
 /** A swap with where and when it happened. */
@@ -28,8 +35,6 @@ export type BatchContext = Readonly<{
   enter(event: IndexedEvent, pool: string): void;
   output(): BatchOutput;
 }>;
-
-const empty = (): PoolDraft => ({ sqrtPrice: null, tick: null, liquidity: null, feePpb: null, extra: {} });
 
 /**
  * The buffers of one batch. `loaded` holds the draft of every pool the batch may touch, read before it ran, so no
@@ -68,7 +73,7 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
         // creation is replayed: its creation comes before every other event of the pool, so it starts empty either way.
         if (added.has(pool)) throw new Error(`pool ${pool} is registered twice`);
         added.add(pool);
-        const draft = { ...empty(), feePpb: info.feePpb, extra: { ...info.extra } };
+        const draft = { ...emptyDraft(), feePpb: info.feePpb, extra: { ...info.extra } };
         drafts.set(pool, draft);
         touch(pool, draft);
         registered.push({ pool, info, event: entered().event });

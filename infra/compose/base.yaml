@@ -5,7 +5,8 @@
 # Third-party images are pinned by digest here only; CI's db job runs the same Postgres digest. Our own are built from
 # apps/<app>/Dockerfile and run by digest in production. Each service has a profile of its own name and all sit in
 # `apps`, so a plain `up` still starts only the stores: `pnpm stack --profile apps up -d --wait` starts every service,
-# `pnpm stack --profile indexer up -d --wait` one service and the stores it needs.
+# `pnpm stack up -d --wait indexer collector` starts the indexer, its stores and telemetry without queue.
+# Explicit service targets start their required dependencies and preserve their health waits.
 # The fixed project name gives every worktree the same containers and volumes.
 name: invictus-app
 
@@ -16,7 +17,8 @@ x-hardened: &hardened
   tmpfs: [/tmp]
 
 # A Node app runs as PID 1 under its entrypoint (`exec`), which would neither reap children nor forward signals as an
-# init does; `init` adds one. Each service joins only the store networks it uses; `pnpm run check:compose` holds this.
+# init does; `init` adds one. Each service joins only the store networks it uses; api, indexer and the worker also use the
+# deployment-configured default network for outbound egress. `pnpm run check:compose` holds this.
 x-app: &app
   <<: *hardened
   init: true
@@ -99,7 +101,7 @@ services:
     <<: *app
     profiles: [apps, api]
     build: { context: ../.., dockerfile: apps/api/Dockerfile }
-    networks: [db, cache]
+    networks: [db, cache, default]
     depends_on:
       postgres: { condition: service_healthy }
       cache: { condition: service_healthy }
@@ -114,7 +116,7 @@ services:
   worker-queue:
     <<: *worker
     profiles: [apps, worker, worker-queue]
-    networks: [db, queue]
+    networks: [db, queue, default]
     environment:
       WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge
 
@@ -122,7 +124,7 @@ services:
   worker-loops:
     <<: *worker
     profiles: [apps, worker, worker-loops]
-    networks: [db, queue, cache]
+    networks: [db, queue, cache, default]
     depends_on:
       postgres: { condition: service_healthy }
       queue: { condition: service_healthy }
@@ -134,7 +136,7 @@ services:
   worker-history:
     <<: *worker
     profiles: [apps, worker, worker-history]
-    networks: [db, queue]
+    networks: [db, queue, default]
     environment:
       WORKER_ROLES: pool-history,candle-repair
 
@@ -143,7 +145,7 @@ services:
     <<: *app
     profiles: [apps, indexer]
     build: { context: ../.., dockerfile: apps/indexer/Dockerfile }
-    networks: [db, cache]
+    networks: [db, cache, default]
     depends_on:
       postgres: { condition: service_healthy }
       cache: { condition: service_healthy }
