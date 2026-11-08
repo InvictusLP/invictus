@@ -103,6 +103,22 @@ describe('createAuditQueue', () => {
     expect(queue.oldestRecheck()).toBeUndefined();
   });
 
+  it('tracks the oldest waiting block through lag, partial reads and overflow', () => {
+    const queue = createAuditQueue(2);
+    expect(queue.oldestWaiting()).toBeUndefined();
+    queue.push(range(1, 100));
+    expect(queue.take({ auditorHead: 100, lag: 3, span: 20 })).toBeNull();
+    expect(queue.oldestWaiting()).toBe(1);
+    expect(queue.take({ ...due, span: 20 })).toEqual(range(1, 20));
+    expect(queue.oldestWaiting()).toBe(21);
+    queue.push(range(101, 110));
+    queue.push(range(111, 120));
+    expect(queue.oldestRecheck()).toBe(21);
+    expect(queue.oldestWaiting()).toBe(101);
+    queue.take(due);
+    expect(queue.oldestWaiting()).toBeUndefined();
+  });
+
   it('rejects a capacity that is not a positive integer', () => {
     expect(() => createAuditQueue(0)).toThrow(RangeError);
   });
