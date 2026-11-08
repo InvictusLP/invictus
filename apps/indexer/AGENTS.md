@@ -59,6 +59,10 @@ calls no other third party and serves no client.
   to an idempotent `apply` and reports `degraded` and `live`; a failed read is reported and retried, a failed `apply`
   ends the run for the supervisor to restart (a restarted tail reports every account again, so a replay writes the same
   rows).
+- `src/chains/solana/state.ts` turns a pool account into its `market.pool_state` row: block number and revision are the
+  slot, block time is when it was read. A tick pool keeps `sqrt_price` as Q96 (Q64.64 shifted left 32 bits, exact), a
+  bin pool its `active_bin_id` with the step in `extra`, a constant-product pool its vaults less the fees it holds. What
+  a protocol has no figure for stays null, and a pool whose accounts cannot be decoded gives a reason, never a row.
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands

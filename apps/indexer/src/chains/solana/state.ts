@@ -1,0 +1,70 @@
+import type { SolanaAccount } from '@invictus/chains';
+import type { DB } from '@invictus/db';
+import { meteora, raydium } from '@invictus/protocols';
+import type { Insertable } from 'kysely';
+
+type Row = Insertable<DB['market.pool_state']>;
+
+type StateFailure = 'unknown-program' | 'undecodable' | 'vaults-missing' | 'vaults-inconsistent';
+
+export type StateResult = Readonly<{ ok: true; row: Row }> | Readonly<{ ok: false; reason: StateFailure }>;
+
+/** What `poolState` reads: the pool account, and for a constant-product pool its two vaults' accounts. */
+export type PoolRead = Readonly<{
+  poolId: bigint;
+  /** The slot the accounts were read at: it is the row's block number and its revision. */
+  slot: number;
+  /** When they were read: `getMultipleAccounts` does not return the slot's time. */
+  observedAt: Date;
+  pool: SolanaAccount;
+  vaults?: readonly [SolanaAccount | null, SolanaAccount | null];
+}>;
+
+const program = (variant: 'cpmm' | 'clmm') =>
+  (raydium.raydiumPrograms.find((entry) => entry.variant === variant) as { address: string }).address;
+
+/** A concentrated pool keeps Q96 square-root prices like the other tick pools: Q64.64 shifted left 32 bits, exact. */
+const Q64_TO_Q96 = 32n;
+
+/**
+ * The latest state of one Solana pool as a `market.pool_state` row, or why it cannot be one. The columns a protocol has
+ * no figure for stay null, and what has no column goes in `extra`; nothing is filled with a placeholder.
+ */
+export function poolState(read: PoolRead): StateResult {
+  const { pool, slot } = read;
+  const base = {
+    pool_id: read.poolId,
+    block_number: BigInt(slot),
+    block_time: read.observedAt,
+    revision: BigInt(slot),
+  } as const;
+  if (pool.owner === meteora.dlmmProgram.address) {
+    const decoded = meteora.decodeLbPair(pool, meteora.dlmmProgram.address);
+    if (!decoded.ok) return { ok: false, reason: 'undecodable' };
+    const { activeId, binStep } = decoded.pair;
+    return { ok: true, row: { ...base, active_bin_id: activeId, extra: { binStep } } };
+  }
+  if (pool.owner === program('clmm')) {
+    const decoded = raydium.decodeClmmPool(pool, program('clmm'));
+    if (!decoded.ok) return { ok: false, reason: 'undecodable' };
+    const { sqrtPriceX64, tickCurrent, liquidity } = decoded.pool;
+    return {
+      ok: true,
+      row: { ...base, sqrt_price: sqrtPriceX64 << Q64_TO_Q96, tick: tickCurrent, liquidity },
+    };
+  }
+  if (pool.owner === program('cpmm')) {
+    const decoded = raydium.decodeCpmmPool(pool, program('cpmm'));
+    if (!decoded.ok) return { ok: false, reason: 'undecodable' };
+    const [vault0, vault1] = read.vaults ?? [null, null];
+    const amount0 = vault0 === null ? undefined : raydium.tokenAccountAmount(vault0.data);
+    const amount1 = vault1 === null ? undefined : raydium.tokenAccountAmount(vault1.data);
+    if (amount0 === undefined || amount1 === undefined) return { ok: false, reason: 'vaults-missing' };
+    const p = decoded.value;
+    const held0 = p.protocolFees0 + p.fundFees0 + p.creatorFees0;
+    const held1 = p.protocolFees1 + p.fundFees1 + p.creatorFees1;
+    if (amount0 < held0 || amount1 < held1) return { ok: false, reason: 'vaults-inconsistent' };
+    return { ok: true, row: { ...base, reserve0: amount0 - held0, reserve1: amount1 - held1 } };
+  }
+  return { ok: false, reason: 'unknown-program' };
+}
