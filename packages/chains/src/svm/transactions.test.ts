@@ -135,6 +135,58 @@ describe('getTransaction', () => {
     expect(failed?.failed).toBe(true);
   });
 
+  it('accepts long log lines within the runtime byte budget', async () => {
+    const logs = [`Program log: ${'x'.repeat(9000)}`];
+    const { transport } = transportOf(() => result(answer({ logMessages: logs })));
+    expect((await getTransaction(transport, 'live', sig(1), 'finalized'))?.logs).toEqual(logs);
+  });
+
+  it.each(['x'.repeat(10_001), 'é'.repeat(5001)])('refuses a line over the byte budget', async (line) => {
+    const { transport } = transportOf(() => result(answer({ logMessages: [line] })));
+    await expect(getTransaction(transport, 'live', sig(1), 'finalized')).rejects.toMatchObject({ kind: 'unavailable' });
+  });
+
+  it.each(['logs', 'inner'] as const)('fails over when required %s are null or omitted', async (required) => {
+    for (const missing of [null, undefined]) {
+      const field = required === 'logs' ? 'logMessages' : 'innerInstructions';
+      const incomplete = answer({ [field]: missing });
+      if (missing === undefined) Reflect.deleteProperty(incomplete.meta, field);
+      const { transport, calls } = transportOf(
+        (call) => result(call.url.endsWith('/primary') ? incomplete : answer()),
+        true,
+      );
+      expect(await getTransaction(transport, 'live', sig(1), 'finalized', required)).not.toBeNull();
+      expect(calls).toHaveLength(2);
+    }
+  });
+
+  it.each(['logs', 'inner'] as const)('allows missing unused data and recorded empty %s', async (required) => {
+    const meta =
+      required === 'logs' ? { logMessages: [], innerInstructions: null } : { logMessages: null, innerInstructions: [] };
+    const { transport, calls } = transportOf(() => result(answer(meta)));
+    const tx = await getTransaction(transport, 'live', sig(1), 'finalized', required);
+    expect(tx?.logs).toEqual(meta.logMessages);
+    expect(tx?.inner).toEqual(meta.innerInstructions);
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([null, undefined])('preserves absent metadata for failed transactions (%s)', async (missing) => {
+    const { transport } = transportOf(() =>
+      result(
+        answer({
+          err: { InstructionError: [0, 'x'] },
+          logMessages: missing,
+          innerInstructions: missing,
+        }),
+      ),
+    );
+    expect(await getTransaction(transport, 'live', sig(1), 'finalized')).toMatchObject({
+      failed: true,
+      logs: null,
+      inner: null,
+    });
+  });
+
   it('refuses a program index past the keys, data that is not base58 and a malformed signature', async () => {
     const past = answer({ innerInstructions: [{ instructions: [{ programIdIndex: 9, data: '' }] }] });
     await expect(
