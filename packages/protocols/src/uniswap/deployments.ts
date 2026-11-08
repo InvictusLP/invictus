@@ -95,4 +95,11 @@ export const deployments: readonly Deployment[] = [
     address: '0xf0db7b58379503491d857dB50AC9ece64c653918',
     source: 'Uniswap sdk-core 7.19.4',
   },
+  {
+    chain: createChainId('eip155:999'),
+    variant: 'v4',
+    role: 'poolManager',
+    address: '0x12D4Fd9C5DeDd00ab8a0bCe2CF0167bbf94b6B1F',
+    source: 'Uniswap docs, HyperEVM v4 pool manager',
+  },
 ];

@@ -24,6 +24,11 @@ pnpm --filter @invictus/providers test
 - Each metered provider has a daily share and a month cap; past 90% of the month only security calls go on.
 - Every catalogue field has an owner or a stated reason on every chain, checked by a test.
 - Answers are parsed by strict schemas and become `Observed` values or `Unavailable` with a reason.
+- Codex (`adapters/codex.ts`) is one GraphQL POST whose key travels only in the `Authorization` header; its cost is the
+  `usageData` the query asks for. Its bars are priced in the pool's own orientation, never inferred from a price: the
+  answer names the pool's two tokens, matched to the registry's token0 and token1 (asked again for the other token
+  when the order is reversed, refused when the addresses are not the pool's). A bar with a null price is listed as
+  unpriced, never written as zero.
 - Images are decoded with a pixel cap off the main thread and re-encoded. Keys never reach a log or an error.
 
 ## Lessons learned
