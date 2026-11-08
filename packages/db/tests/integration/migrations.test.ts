@@ -504,6 +504,18 @@ describe('migrations', () => {
     SLOW,
   );
 
+  it('orders every pool by TVL from an index, not a sort', async () => {
+    const plan = await inTransaction(async (c) => {
+      await c.query('SET LOCAL enable_seqscan = off');
+      const { rows } = await c.query<{ 'QUERY PLAN': string }>(
+        'EXPLAIN SELECT pool_id FROM market.pool_cards ORDER BY tvl_usd DESC NULLS LAST, pool_id LIMIT 20',
+      );
+      return rows.map((row) => row['QUERY PLAN']).join('\n');
+    });
+    expect(plan).toContain('pool_cards_tvl_order_idx');
+    expect(plan).not.toContain('Sort');
+  });
+
   it(
     'migrates down to empty and up again',
     async () => {
