@@ -20,8 +20,15 @@ The rules that bind every change are in [AGENTS.md](AGENTS.md); this page is the
 - About 400 changed lines; a larger change goes up as stacked pull requests.
 - Follow the template: what changed, the Security impact, how it was tested with each command's result, and
   `Closes #N` on the pull request that finishes an issue (`Part of #N` otherwise).
-- A change that moves money, signs or authenticates opens as a draft with its plan and threat model, and waits for a
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f84a8417cc5338c1a571262bae3b5ccd7b1623c2eff9601ff0559b39a9ad550d -->
+
+- Every pull request opens as a draft and is marked ready once its Done-when checks pass locally.
+- A change that moves money, signs or authenticates also includes its plan and threat model, and waits for a
   maintainer's approval before it is marked ready.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Run before marking ready:
 
   ```sh
