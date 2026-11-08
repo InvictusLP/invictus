@@ -3,7 +3,8 @@
 `@invictus/wallets`: the wallet vendor's server side. The root entry verifies tokens and step-ups and lists wallets
 for the api; the `./signer` entry holds the authorization credential and its signing calls.
 
-The root entry verifies vendor access tokens today; step-ups and wallet lists follow.
+The root entry verifies vendor access tokens and the signature of a step-up (EIP-191 for EVM, Ed25519 for Solana, a
+key's own signature only); wallet lists follow.
 
 ## Commands
 
