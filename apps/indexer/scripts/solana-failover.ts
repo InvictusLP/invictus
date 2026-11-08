@@ -42,8 +42,10 @@ async function main(): Promise<number> {
     const t = (Date.now() - start) / 1000;
     return t >= outageAt && t < outageAt + outageFor;
   };
+  // The transport's own network dependency, as the indexer hands it over; only the primary's outage is injected here.
+  const network: Fetch = fetch;
   const failingPrimary: Fetch = (url, init) =>
-    url === PRIMARY && outage() ? Promise.reject(new TypeError('connection refused (injected)')) : fetch(url, init);
+    url === PRIMARY && outage() ? Promise.reject(new TypeError('connection refused (injected)')) : network(url, init);
   const transport = createTransport({
     spec: solanaChain,
     endpoints: [
