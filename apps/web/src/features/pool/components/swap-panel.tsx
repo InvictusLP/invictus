@@ -341,7 +341,7 @@ export function SwapPanel({
                   ) : sendable && !failure ? (
                     <Skeleton className="h-7 w-32" />
                   ) : (
-                    <span className="num font-semibold text-fg-faint text-title">0.0</span>
+                    <span className="num font-semibold text-fg-faint text-title">—</span>
                   )}
                 </span>
                 <TokenBadge
@@ -351,7 +351,7 @@ export function SwapPanel({
                 />
               </div>
               <FieldFoot>
-                <span className="num">{shown ? usdText(shown.receives.valueUsd) : '$0.00'}</span>
+                <span className="num">{shown ? usdText(shown.receives.valueUsd) : '—'}</span>
               </FieldFoot>
             </div>
           </div>

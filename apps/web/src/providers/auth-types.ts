@@ -1,7 +1,7 @@
 import type { ToSign } from '@invictus/contracts';
 
 export type Account = {
-  /** The vendor's id of the user. */
+  /** The account's id: the API's against the real API, the vendor's user id in the sample session. */
   id: string;
   /** The name to show: a display name, then a handle, then an email, then a short wallet address. */
   name: string;
