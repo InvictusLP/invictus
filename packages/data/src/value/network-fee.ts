@@ -19,11 +19,14 @@ export type NetworkFeeInput = Readonly<{
  * price. A price that is not `exact` or `stale` makes it `unavailable`; it is as old as the fee or the price,
  * whichever is older. Exact: no float, no rounding. O(1).
  */
-export const networkFeeUsd = (input: NetworkFeeInput): Measured<Ratio> =>
-  usdFigure([
+export const networkFeeUsd = (input: NetworkFeeInput): Measured<Ratio> => {
+  if (input.gasUnits < 0n) throw new RangeError('Negative gas units');
+  if (input.feePerGas < 0n) throw new RangeError('Negative fee per gas');
+  return usdFigure([
     {
       amount: createAmount(input.gasUnits * input.feePerGas, input.nativeDecimals),
       amountObservedAt: input.feeObservedAt,
       price: input.nativePrice,
     },
   ]);
+};
