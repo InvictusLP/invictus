@@ -27,6 +27,7 @@ import { exchangeRates } from './handlers/rates.ts';
 import { claimPage, createClaims, leaderboardPage, referredPage, rewards } from './handlers/rewards.ts';
 import { searchPools } from './handlers/search.ts';
 import { createSessions } from './handlers/sessions.ts';
+import { createSettings } from './handlers/settings.ts';
 import { finishStepUp, startStepUp } from './handlers/step-up.ts';
 import { tokenList, tokenLookup } from './handlers/tokens.ts';
 import { createWallets } from './handlers/wallets.ts';
@@ -43,6 +44,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
   const handles = createHandles(scenario);
   const wallets = createWallets(scenario);
   const sessions = createSessions(scenario, Math.floor(epoch));
+  const settings = createSettings(scenario);
   const claims = createClaims(scenario);
   const manifest = () => ({
     seed: MOCK_SEED,
@@ -73,6 +75,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
     if (url.pathname === '/v1/me/step-up' && method === 'POST') return startStepUp(init.body, Math.floor(at));
     const stepUp = /^\/v1\/me\/step-up\/([\w-]{1,64})$/.exec(url.pathname);
     if (stepUp?.[1] && method === 'POST') return finishStepUp(stepUp[1], init.body, Math.floor(at));
+    if (url.pathname === '/v1/me/settings' && method === 'PATCH') return settings.change(init.body, seconds);
     if (url.pathname === '/v1/me/sessions' && method === 'DELETE') return sessions.endOthers();
     const session = /^\/v1\/me\/sessions\/([\w-]{8,64})$/.exec(url.pathname);
     if (session?.[1] && method === 'DELETE') return sessions.revoke(session[1]);
@@ -122,6 +125,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       '/v1/me/positions': () => positionList(positions(), scenario, seconds),
       '/v1/me/wallets': () => wallets.list(seconds),
       '/v1/me/sessions': () => sessions.list(seconds),
+      '/v1/me/settings': () => settings.read(seconds),
       '/v1/me/rewards': () => rewards(scenario, seconds, handles.code(seconds), claims.claimed()),
       '/v1/me/profile': () => handles.profile(seconds),
       '/v1/me/handles/check': () => handles.check(url.searchParams),

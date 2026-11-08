@@ -1961,6 +1961,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Not available yet: the figures it needs are not stored; the problem says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -19995,7 +20005,7 @@
                 ]
               },
               "maxGasUsd": {
-                "description": "The most one transaction may cost in network fees, in US dollars; null for no limit.",
+                "description": "The network fee limit in US dollars; off for no limit, null to reset to the default.",
                 "anyOf": [
                   {
                     "anyOf": [
@@ -20003,10 +20013,10 @@
                         "$ref": "#/components/schemas/Decimal"
                       },
                       {
-                        "type": "null"
+                        "type": "string",
+                        "const": "off"
                       }
-                    ],
-                    "description": "The most one transaction may cost in network fees, in US dollars; null for no limit."
+                    ]
                   },
                   {
                     "type": "null"

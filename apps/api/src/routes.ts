@@ -18,6 +18,7 @@ import { getPoolAnalytics } from './procedures/pools/analytics.ts';
 import { listPoolCandles } from './procedures/pools/candles.ts';
 import { getPoolDepth } from './procedures/pools/depth.ts';
 import { getPool } from './procedures/pools/detail.ts';
+import { estimatePoolRange } from './procedures/pools/range-estimate.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
 import { quoteSwap } from './procedures/pools/swap-quote.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
@@ -36,6 +37,7 @@ export const built = {
   getPool,
   getPoolDepth,
   quoteSwap,
+  estimatePoolRange,
   getPoolAnalytics,
   listPoolCandles,
   listTokens,
@@ -66,7 +68,6 @@ export const built = {
 
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
-  'estimatePoolRange',
   'quoteZap',
   'syncIdentities',
   'listPositions',
