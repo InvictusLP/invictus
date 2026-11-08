@@ -25,6 +25,8 @@ import { createFx } from './jobs/fx.ts';
 import { createIdempotencyPurge } from './jobs/idempotency-purge.ts';
 import { createPoolHistory } from './jobs/pool-history/index.ts';
 import { createSanctions } from './jobs/sanctions.ts';
+import { createWalletBackfill } from './jobs/wallet-backfill/index.ts';
+import { managerSources } from './jobs/wallet-backfill/sources.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
 import { createAttentionTrim } from './loops/attention-trim/job.ts';
 import { createDiscover } from './loops/discover/job.ts';
@@ -112,6 +114,12 @@ async function main(): Promise<void> {
           ] as const,
       ),
   );
+  if (env.WORKER_ROLES.includes('wallet-backfill'))
+    handlers['wallet-backfill'] = createWalletBackfill({
+      db,
+      sources: () => managerSources({ db, transports, settings: () => settings.current()['worker.wallet_backfill'] }),
+      onReport: (report) => log.info(report, 'wallet history filled'),
+    }).handler;
   if (env.WORKER_ROLES.includes('candle-repair'))
     handlers['candle-repair'] = createCandleRepair({
       db,

@@ -97,6 +97,12 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   coverage, only when Codex priced at least one bar of each; a window it does not know is left and asked again by a
   later run. Every call is metered in `worker.provider_budget` (Codex's monthly cap is 0 until the owner sets it from the
   plan, which keeps these reads off), and without `CODEX_API_KEY` the days are left and reported.
+- The `wallet-backfill` job (from `wallet.added`, job id the wallet) reads each enabled chain's Uniswap v3 position
+  manager: the transfers to and from the wallet name its position tokens, then their liquidity events and transfers give
+  its holdings and ledger moves (`holdings.ts`, `ledger.ts`). Reads are paged by `worker.wallet_backfill`. A holding
+  whose position is not stored is counted and left out, and a move has no USD value (`unavailable`, the holding
+  `partial`) until a price at its block can be vouched for. Each chain is written in one transaction keyed so a repeat
+  writes the same rows (`writeBackfill`); a wallet with no history writes nothing.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 
 ## Lessons learned

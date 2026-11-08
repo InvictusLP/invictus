@@ -42,23 +42,21 @@ describe('against independent oracles', () => {
   });
 
   it('checkBounds: refuses exactly when some asset left more than named, left unnamed, or arrived under its minimum', () => {
-    const boundsOf = fc
-      .array(
-        fc.record({
-          asset: fc.constantFrom(...ASSETS),
-          maxOut: fc.bigInt({ min: 0n, max: 10n ** 24n }),
-          minIn: fc.bigInt({ min: 0n, max: 10n ** 24n }),
-        }),
-        { maxLength: 4 },
-      )
-      .map((list) => [...new Map(list.map((bound) => [bound.asset, bound])).values()]);
+    const boundsOf = fc.array(
+      fc.record({
+        asset: fc.constantFrom(...ASSETS),
+        maxOut: fc.bigInt({ min: 0n, max: 10n ** 24n }),
+        minIn: fc.bigInt({ min: 0n, max: 10n ** 24n }),
+      }),
+      { maxLength: 4 },
+    );
     fc.assert(
       fc.property(boundsOf, changesOf, (bounds, changes) => {
         const bad = ASSETS.some((asset) => {
           const net = netOracle(changes, asset);
-          const bound = bounds.find((candidate) => candidate.asset === asset);
-          if (net < 0n && (!bound || -net > bound.maxOut)) return true;
-          return bound !== undefined && bound.minIn > 0n && net < bound.minIn;
+          const named = bounds.filter((candidate) => candidate.asset === asset);
+          if (net < 0n && (named.length === 0 || named.some((bound) => -net > bound.maxOut))) return true;
+          return named.some((bound) => bound.minIn > 0n && net < bound.minIn);
         });
         expect(checkBounds(bounds, changes) !== undefined).toBe(bad);
       }),
@@ -67,6 +65,38 @@ describe('against independent oracles', () => {
 });
 
 describe('boundsFrom and checkBounds', () => {
+  it.each([A, 'native'] as const)('enforces every duplicate cap for %s in either order', (asset) => {
+    const strict = { asset, maxOut: 10n, minIn: 0n };
+    const loose = { asset, maxOut: 100n, minIn: 0n };
+    for (const bounds of [
+      [strict, loose],
+      [loose, strict],
+    ]) {
+      expect(checkBounds(bounds, [{ asset, delta: -11n }])).toEqual({
+        reason: 'outflow-over-bound',
+        asset,
+        out: 11n,
+        maxOut: 10n,
+      });
+      expect(checkBounds(bounds, [{ asset, delta: -10n }])).toBeUndefined();
+    }
+  });
+
+  it('enforces every duplicate minimum in either order', () => {
+    const strict = { asset: A, maxOut: 0n, minIn: 100n };
+    const loose = { asset: A, maxOut: 0n, minIn: 10n };
+    for (const bounds of [
+      [strict, loose],
+      [loose, strict],
+    ]) {
+      expect(checkBounds(bounds, [{ asset: A, delta: 99n }])).toMatchObject({
+        reason: 'inflow-under-bound',
+        minIn: 100n,
+      });
+      expect(checkBounds(bounds, [{ asset: A, delta: 100n }])).toBeUndefined();
+    }
+  });
+
   it('accept the simulation they were made from, for any amounts and slippage', () => {
     fc.assert(
       fc.property(amount, amount, slippage, (out, into, slip) => {

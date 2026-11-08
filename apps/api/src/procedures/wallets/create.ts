@@ -8,6 +8,8 @@ const PRINCIPAL =
 const OWN = `
 SELECT vm, address, kind, label, privy_wallet_id FROM wallet.wallets
 WHERE privy_wallet_id = $1 AND removed_at IS NULL`;
+const PROVENANCE = `
+SELECT origin FROM wallet.wallets WHERE privy_wallet_id = $1 FOR UPDATE`;
 // A wallet that was removed comes back under its key; one that is live is left as it is, and answers as made.
 const INSERT = `
 INSERT INTO wallet.wallets (principal_id, vm, address, kind, origin, privy_wallet_id, label)
@@ -45,15 +47,18 @@ export const createWallet = handler(
     const key = vendor && walletKeyOf(`${vendor.family}:${vendor.address}`);
     if (!vendor || !key) throw new AppError(403, 'wallet_not_owned', 'This wallet is not the account’s at Privy');
     const made = await call.db(call.principal(), async (client) => {
-      if (body.origin === 'imported') await requireStepUp(client, body.stepUpId, 'import-wallet');
+      const previous = (await client.query<{ origin: string | null }>(PROVENANCE, [body.privyWalletId])).rows[0];
+      // Ownership alone proves no provenance. Unknown wallets take the import path, and an import stays imported.
+      const origin = previous?.origin === 'imported' || vendor.origin !== 'created' ? 'imported' : 'created';
+      if (origin === 'imported') await requireStepUp(client, body.stepUpId, 'import-wallet');
       try {
         const inserted = (
           await client.query<WalletRow>(INSERT, [
             call.principal(),
             key.vm,
             key.address,
-            body.origin === 'imported' ? 'imported' : 'embedded',
-            body.origin,
+            origin === 'imported' ? 'imported' : 'embedded',
+            origin,
             body.privyWalletId,
             body.name,
           ])
