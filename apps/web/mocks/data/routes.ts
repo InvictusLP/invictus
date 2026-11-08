@@ -8,6 +8,7 @@ import type { PoolDefinition } from './pools.ts';
 import { toBaseUnits } from './units.ts';
 
 const OWN_FEE: Record<SwapSource, string> = {
+  pool: '0',
   jupiter: '0',
   kyberswap: '0',
   uniswap: '0',

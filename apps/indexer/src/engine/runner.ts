@@ -9,7 +9,7 @@ import { identityOf, type StoredEvent } from './audit/compare.ts';
 import { type AuditRange, createAuditQueue } from './audit/queue.ts';
 import { auditRange, type RangeAudit } from './audit/range.ts';
 import type { AuditSettings } from './audit/settings.ts';
-import type { ChainModule, PoolDraft } from './define.ts';
+import { type ChainModule, emptyDraft, type PoolDraft } from './define.ts';
 import { type ChainReads, createRangeFollower } from './follow/range.ts';
 import type { FollowSettings } from './follow/settings.ts';
 import { indexBatch } from './indexing/batch.ts';
@@ -103,7 +103,6 @@ export type RunnerDeps = Readonly<{
 }>;
 
 const hex = (hash: string): Buffer => Buffer.from(hash.slice(2), 'hex');
-const emptyDraft = (): PoolDraft => ({ sqrtPrice: null, tick: null, liquidity: null, feePpb: null, extra: {} });
 
 /**
  * The keys a log's pool may have: the emitter (a contract pool), or the emitter with the id in the first indexed topic
