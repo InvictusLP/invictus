@@ -4,13 +4,17 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import {
   addPasskey,
   advanceSignCount,
+  changeSetting,
   endSession,
   findPasskey,
   listPasskeyIds,
+  listSettings,
   openConsoleSession,
   readMaintainer,
   requireRole,
   seedFirstMaintainer,
+  settingAt,
+  settingHistory,
   touchSession,
 } from '../../src/index.ts';
 import { createTestDatabase, type TestDatabase } from '../index.ts';
@@ -149,5 +153,73 @@ describe('console roles at the data layer', () => {
     const credentialId = Buffer.from(randomUUID());
     await addPasskey(db, { maintainerId: id, credentialId, publicKey: Buffer.from('k'), signCount: 0n });
     expect(await listPasskeyIds(db, id)).toEqual([credentialId]);
+  });
+});
+
+describe('console settings', () => {
+  const actorOf = async (role = 'admin') => ({
+    actorId: (
+      await sql<{ id: string }>`
+      INSERT INTO console.maintainers (name, login, role) VALUES ('S', ${`${randomUUID()}@example.org`}, ${role}) RETURNING id`.execute(
+        db,
+      )
+    ).rows[0]?.id as string,
+    ip: '203.0.113.9',
+  });
+
+  it('writes a setting never written as revision 1, then moves it on only from its current revision', async () => {
+    const actor = await actorOf();
+    expect(
+      await changeSetting(db, actor, { key: 'console.access', value: { a: 1 }, expected: 0n, reason: 'first' }),
+    ).toBe(1n);
+    expect(
+      await changeSetting(db, actor, { key: 'console.access', value: { a: 2 }, expected: 1n, reason: 'second' }),
+    ).toBe(2n);
+    await expect(
+      changeSetting(db, actor, { key: 'console.access', value: { a: 3 }, expected: 1n, reason: 'late' }),
+    ).rejects.toMatchObject({ code: 'stale' });
+    await expect(
+      changeSetting(db, actor, { key: 'console.access', value: { a: 3 }, expected: 0n, reason: 'again' }),
+    ).rejects.toMatchObject({ code: 'stale' });
+    await expect(
+      changeSetting(db, actor, { key: 'never.written', value: {}, expected: 4n, reason: 'x' }),
+    ).rejects.toMatchObject({ code: 'stale' });
+    expect((await listSettings(db)).find((row) => row.key === 'console.access')).toMatchObject({
+      value: { a: 2 },
+      revision: 2n,
+    });
+  });
+
+  it('keeps every value in the history and restores one as a rollback', async () => {
+    const actor = await actorOf();
+    await changeSetting(db, actor, { key: 'rolled.back', value: { v: 'one' }, expected: 0n, reason: 'one' });
+    await changeSetting(db, actor, { key: 'rolled.back', value: { v: 'two' }, expected: 1n, reason: 'two' });
+    expect(await settingAt(db, 'rolled.back', 1n)).toEqual({ value: { v: 'one' } });
+    expect(await settingAt(db, 'rolled.back', 9n)).toBeNull();
+    await changeSetting(db, actor, {
+      key: 'rolled.back',
+      value: { v: 'one' },
+      expected: 2n,
+      reason: 'undo',
+      rollbackOf: 1n,
+    });
+    const history = await settingHistory(db, 'rolled.back', 10);
+    expect(history.map((entry) => [entry.revision, entry.reason, entry.rollbackOf])).toEqual([
+      [3n, 'undo', 1n],
+      [2n, 'two', null],
+      [1n, 'one', null],
+    ]);
+    const { rows } = await sql<{
+      action: string;
+    }>`SELECT action FROM audit.log WHERE subject = 'rolled.back' ORDER BY id`.execute(db);
+    expect(rows.map((row) => row.action)).toEqual(['setting_change', 'setting_change', 'setting_rollback']);
+  });
+
+  it('refuses a non-admin, and the history cannot be edited', async () => {
+    await expect(
+      changeSetting(db, await actorOf('operator'), { key: 'x.y', value: {}, expected: 0n, reason: 'no' }),
+    ).rejects.toThrow(/role admin is required/);
+    await expect(sql`UPDATE system.settings_history SET reason = 'edited'`.execute(db)).rejects.toThrow();
+    await expect(sql`DELETE FROM system.settings_history`.execute(db)).rejects.toThrow();
   });
 });

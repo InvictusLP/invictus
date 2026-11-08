@@ -39,3 +39,11 @@ export function allowed(list: readonly string[], address: string): boolean {
   const family = isIP(plain) === 6 ? 'ipv6' : 'ipv4';
   return isIP(plain) !== 0 && block.check(plain, family);
 }
+
+/**
+ * The settings the console may change: each with its schema and the default a process uses while no row exists. A
+ * setting whose schema is not here is listed and never changed: the console does not guess what a process accepts.
+ */
+export const registry: Readonly<Record<string, { schema: z.ZodType; fallback: unknown }>> = {
+  'console.access': { schema: accessSchema, fallback: defaultAccess },
+};

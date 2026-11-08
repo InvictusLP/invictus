@@ -25,7 +25,7 @@ const TABLES: Record<string, number> = {
   alert: 3,
   reward: 12,
   compliance: 3,
-  system: 9,
+  system: 10,
   content: 3,
   audit: 3,
 };
@@ -50,6 +50,7 @@ const APPEND_ONLY = [
   'reward.entries',
   'system.check_mismatches',
   'system.checks',
+  'system.settings_history',
 ];
 // Small reference tables, written by migrations or maintainers and never deleted from: a foreign key to one needs no
 // index. Every other foreign key has an index led by its first column.
@@ -107,6 +108,7 @@ INSERT INTO compliance.screenings (vm, address, purpose, matched)
 INSERT INTO reward.entries (principal_id, kind, amount) VALUES ('${ALICE}', 'points_trading', 1);
 INSERT INTO system.checks (deployment_id, name, at_block, checked, mismatches) VALUES (1, 'pool_state', 1, 1, 1);
 INSERT INTO system.check_mismatches (check_id, subject, field) SELECT id, 'pool:1', 'tick' FROM system.checks;
+INSERT INTO system.settings_history (key, revision, value, changed_by, reason) VALUES ('api.runtime', 1, '{}', '${ALICE}', 'test');
 INSERT INTO audit.log (actor_kind, action, prev_hash, hash)
   VALUES ('system', 'test', decode(repeat('00', 32), 'hex'), decode(repeat('01', 32), 'hex'));
 `;
