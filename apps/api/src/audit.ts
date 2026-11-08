@@ -1,7 +1,7 @@
 import type pg from 'pg';
 
 /** What the api records. A new action is added here, with the details it may carry. */
-const AUDIT_ACTIONS = ['sign_in', 'sign_in_refused', 'session_revoke', 'wallet_remove'] as const;
+const AUDIT_ACTIONS = ['sign_in', 'sign_in_refused', 'session_revoke', 'wallet_remove', 'consent_accept'] as const;
 type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 /** A detail is a short code or a count: no free text, so no secret or personal text can be put in a record. */
