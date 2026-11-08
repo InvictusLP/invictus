@@ -1,4 +1,4 @@
-# Local development, read automatically by `docker compose`. Loopback only and without passwords, so tests
+# Local development, run with base.yaml through `pnpm stack <command>`. Loopback only and without passwords, so tests
 # and tools connect directly:
 #   DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus
 #   QUEUE_REDIS_URL=redis://127.0.0.1:6389   CACHE_REDIS_URL=redis://127.0.0.1:6390
@@ -38,4 +38,4 @@ services:
 
 secrets:
   grafana_otlp:
-    file: infra/observability/grafana.local
+    file: ../observability/grafana.local
