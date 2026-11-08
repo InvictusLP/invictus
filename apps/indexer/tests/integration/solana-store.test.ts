@@ -1,4 +1,4 @@
-import { CasError, startCheckpoint } from '@invictus/db';
+import { CasError, getCheckpoint, startCheckpoint } from '@invictus/db';
 import { base58 } from '@invictus/protocols';
 import { sql } from 'kysely';
 import { afterAll, describe, expect, inject, it } from 'vitest';
@@ -6,7 +6,7 @@ import { type StoredSwap, writeSolanaSwaps } from '../../src/chains/solana/store
 import type { PoolDirectory } from '../../src/engine/store/flush.ts';
 import { CHAIN_NO, createTestDatabase, type TestDatabase } from './database.ts';
 
-const key = { chainNo: CHAIN_NO, dataset: 'swaps' };
+const key = { chainNo: CHAIN_NO, dataset: 'swaps', scope: 'pool' };
 const directory: PoolDirectory = new Map([['pool', { poolId: '1', decimals0: 9, decimals1: 6 }]]);
 const signature = (n: number) => base58(new Uint8Array(64).fill(n));
 const blockHash = new Uint8Array(32).fill(9);
@@ -44,8 +44,9 @@ describe('storing Solana swaps', () => {
     writeSolanaSwaps({
       db: database.indexer,
       chainNo: CHAIN_NO,
+      pool: 'pool',
       expect,
-      tip: { slot: 1_002, hash: blockHash },
+      cursor: signature(9),
       swaps,
       directory,
     });
@@ -62,6 +63,12 @@ describe('storing Solana swaps', () => {
     expect(rows).toEqual([
       { n: 1, sig: 64, ordinal: 0, sqrt: (1n << 96n).toString(), sender: '05'.repeat(32) },
       { n: 2, sig: 64, ordinal: 0, sqrt: (1n << 96n).toString(), sender: null },
+    ]);
+    const checkpoint = await getCheckpoint(database.indexer, key);
+    expect([checkpoint?.cursor_block, checkpoint?.revision, checkpoint?.cursor_hash?.length]).toEqual([
+      '1002',
+      '1',
+      64,
     ]);
     const candles = await sql<{ trades: number }>`SELECT trades FROM market.candles_ltf`.execute(database.owner);
     expect(candles.rows.length).toBeGreaterThan(0);

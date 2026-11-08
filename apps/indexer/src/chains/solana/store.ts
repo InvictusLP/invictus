@@ -18,10 +18,12 @@ export type StoredSwap = SolanaSwap & Readonly<{ blockHash: Uint8Array; timeMs: 
 export type WriteSwapsInput = Readonly<{
   db: Kysely<DB>;
   chainNo: number;
+  /** The pool's address: its checkpoint is scoped by it, and every swap is of this pool. */
+  pool: string;
   /** The checkpoint revision the writer holds; another writer that moved it makes the write fail. */
   expect: bigint;
-  /** The highest slot read and its block hash. */
-  tip: Readonly<{ slot: number; hash: Uint8Array }>;
+  /** The newest signature fully handled: the checkpoint holds it, and the next poll asks for what comes after it. */
+  cursor: string;
   swaps: readonly StoredSwap[];
   directory: PoolDirectory;
 }>;
@@ -33,14 +35,15 @@ const bytes = (text: string, length: number): Buffer => {
 };
 
 /**
- * Stores swaps of Solana pools in one transaction with the checkpoint: a swap is keyed by its signature and ordinal, so
+ * Stores one pool's swaps in one transaction with the pool's checkpoint (its cursor signature): a swap is keyed by its signature and ordinal, so
  * a replay inserts nothing, and only the swaps that were new are folded into candles. A figure the event did not carry
  * stays null. A swap that names no price (a constant-product swap: its event states the reserves it ran against, not
  * those it left) is refused, since one unpriced row stops the candles of its minute: nothing is priced by a guess. A swap
  * of a pool with no row is refused too. Both refuse before anything is written, so the checkpoint never passes them.
  */
 export async function writeSolanaSwaps(input: WriteSwapsInput): Promise<number> {
-  const { db, chainNo, expect, tip, swaps, directory } = input;
+  const { db, chainNo, pool, expect, cursor, swaps, directory } = input;
+  if (swaps.length === 0) throw new Error('no swaps to write');
   const unregistered = new Set<string>();
   const unpriced: string[] = [];
   const rows: Insertable<DB['market.swaps']>[] = [];
@@ -80,7 +83,15 @@ export async function writeSolanaSwaps(input: WriteSwapsInput): Promise<number> 
 
   const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
   const batch: ChainBatch = {
-    checkpoint: { chainNo, dataset: 'swaps', expect, block: BigInt(tip.slot), hash: Buffer.from(tip.hash) },
+    // The block is the newest slot written; the hash is the cursor signature (64 bytes).
+    checkpoint: {
+      chainNo,
+      dataset: 'swaps',
+      scope: pool,
+      expect,
+      block: BigInt(Math.max(...swaps.map((swap) => swap.slot))),
+      hash: bytes(cursor, 64),
+    },
     swaps: rows,
     poolStates: [],
     fold: async (inserted, trx) => ({

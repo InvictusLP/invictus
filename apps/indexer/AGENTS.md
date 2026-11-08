@@ -81,10 +81,11 @@ calls no other third party and serves no client.
   so the cursor never passes an unread swap. `swaps.ts` turns the transaction into swaps with the protocol decoders:
   the same transaction gives the same rows live, in backfill and in replay; an event it cannot store (a token transfer
   fee, a mint that is not the pool's) is reported as refused. The place of a swap inside its slot is not read.
-- `src/chains/solana/store.ts` stores swaps with the checkpoint in one transaction (`chainTx`): the signature and the
-  ordinal key a row, a replay inserts nothing, the sender and fee the event did not state stay null, and a tick or bin
-  swap keeps its square-root price as Q96. A swap with no price, and a swap of an unregistered pool, are refused before
-  any write: one unpriced row would stop the candles of its minute.
+- `src/chains/solana/store.ts` stores swaps with the checkpoint in one transaction (`chainTx`) with the pool's
+  checkpoint (scope the pool account, hash the cursor signature): the signature and the ordinal key a row, a replay
+  inserts nothing, the sender and fee the event did not state stay null, and a tick or bin swap keeps its square-root
+  price as Q96. A swap with no price, and a swap of an unregistered pool, are refused before any write: one unpriced
+  row would stop the candles of its minute.
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands
