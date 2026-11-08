@@ -103,6 +103,7 @@ services:
       - { source: api_redis_url, target: redis_url }
       - service_token
       - turnstile_secret
+      - privy_app_secret
       - sentry_dsn
     mem_limit: 1g
     cpus: 2
@@ -191,6 +192,8 @@ secrets:
     file: ../../.secrets/service_token
   turnstile_secret:
     file: ../../.secrets/turnstile_secret
+  privy_app_secret:
+    file: ../../.secrets/privy_app_secret
   # File-backed secrets preserve host permissions. production-up.sh creates this file mode 644 when absent
   # inside the mode-700 .secrets directory: readable by the container node user, protected from other host users.
   sentry_dsn:

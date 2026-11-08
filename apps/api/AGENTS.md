@@ -67,10 +67,14 @@ pnpm --filter @invictus/api test
   of the liquidity stored beside it. A window past `api.market.swapDays`, with no swap before it, over the bound of
   swaps one read holds, or with a swap lacking its stored tick or liquidity, is `unavailable` with the reason, never
   interpolated; a pool with no tick grid answers 503 and a range its prices cannot hold 400.
-- Sensitive actions (sign-in allowed and refused, session revoke, wallet remove) append to `audit.log` through
-  `recordAudit` (`audit.append`, the only write path: it chains each row to the one before and records the address in
-  `audit.ips`), on the client of the transaction the action runs in; a record holds ids, codes and counts only, never a
-  secret. A refused sign-in is recorded after its transaction rolls back.
+- Sensitive actions (sign-in allowed and refused, session revoke, wallet remove, identity link and unlink) append to
+  `audit.log` through `recordAudit` (`audit.append`, the only write path: it chains each row to the one before and
+  records the address in `audit.ips`), on the client of the transaction the action runs in; a record holds ids, codes
+  and counts only, never a secret. A refused sign-in is recorded after its transaction rolls back.
+- `syncIdentities` re-reads the linked logins from the vendor's REST API (`auth/identity-directory.ts`, the app secret in
+  `PRIVY_APP_SECRET`, the guarded fetch): the token must be the session's own user's, a google or external-wallet login
+  the vendor lists is linked, one it dropped is unlinked, each with an audit record. Telegram links are the bot's and are
+  never touched. Without the secret the operation is 503.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
