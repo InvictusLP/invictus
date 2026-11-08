@@ -206,7 +206,12 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
           return 1;
         },
         command: async () => 0,
-        pipeline: async (calls) => calls.map(() => 0),
+        pipeline: async (calls) =>
+          calls.map((call) => {
+            if (!('script' in call)) return 0;
+            scripts.push({ script: call.script, args: call.args });
+            return 1;
+          }),
       },
       env: liveOf?.env ?? 'local',
       settings: {
@@ -402,6 +407,68 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       'the held swap to be removed after it left the reorg window',
     );
     await second.stop();
+  }, 120_000);
+
+  it('retries a committed audit cache repair after Redis fails, even outside the startup window', async () => {
+    const database = await fresh();
+    const chain = fakeChain();
+    chain.mine(12);
+    const first = start(database, chain, 'cache-first');
+    await waitFor(atHead(database, chain), 'the head');
+    await first.stop();
+    const block = START + 6;
+    await sql`INSERT INTO market.swaps
+      SELECT (jsonb_populate_record(NULL::market.swaps, to_jsonb(s) || jsonb_build_object(
+        'block_hash', ${`\\x${hashOf(block, 1).slice(2)}`}::text, 'event_index', s.event_index + 1))).*
+      FROM market.swaps s WHERE block_number = ${String(block)}::bigint`.execute(database.owner);
+    const redis = new Redis(inject('redisUrl'));
+    const subscriber = new Redis(inject('redisUrl'));
+    const port = livePort(redis);
+    const stream = swapStreamKey('staging', '1');
+    await redis.del(stream);
+    await redis.xadd(
+      stream,
+      `${block}-1`,
+      'json',
+      JSON.stringify({
+        id: `${block}-1`,
+        time: chain.header(block).timestamp,
+        amount0: '1',
+        amount1: '-1',
+        txHash: hashOf(block, 0),
+        sender: null,
+      }),
+    );
+    const resets: string[] = [];
+    subscriber.on('message', (_channel, message) => {
+      if ((JSON.parse(message) as { writer: string }).writer === 'reset') resets.push(message);
+    });
+    await subscriber.subscribe(topicChannel('staging', 'pool/1'));
+    const broken = start(database, chain, 'cache-broken', true, true, {
+      env: 'staging',
+      port: {
+        ...port,
+        pipeline: async (calls) => {
+          if (calls.some((call) => 'words' in call && call.words[0] === 'PUBLISH'))
+            throw new Error('reset unavailable');
+          return port.pipeline(calls);
+        },
+      },
+    });
+    chain.mine(1); // The queued range must be behind the auditor's lag before it can be checked.
+    await expect(broken.done).rejects.toThrow('reset unavailable');
+    expect((await sql`SELECT * FROM market.pool_invalidations`.execute(database.owner)).rows).toHaveLength(1);
+    expect(await stored(database)).toEqual(canonical(chain));
+    const recovered = start(database, chain, 'cache-recovered', false, true, { port, env: 'staging' });
+    await waitFor(async () => resets.length > 0, 'the retried reset');
+    await recovered.stop();
+    const expected = await database.owner.selectFrom('market.swaps').select(['block_number', 'event_index']).execute();
+    expect((await redis.xrange(stream, '-', '+')).map(([id]) => id).sort()).toEqual(
+      expected.map((row) => `${row.block_number}-${row.event_index}`).sort(),
+    );
+    expect((await sql`SELECT * FROM market.pool_invalidations`.execute(database.owner)).rows).toHaveLength(0);
+    subscriber.disconnect();
+    redis.disconnect();
   }, 120_000);
 
   describe('with the pool created on the chain', () => {
