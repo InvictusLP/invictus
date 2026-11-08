@@ -13,6 +13,7 @@ export {
   type WrapperEntry,
 } from './decode/registry.ts';
 export { type DecodeLimits, decodeCalls, defaultLimits } from './decode/tree.ts';
+export { chargeRate, type RateOverride } from './fee/rate.ts';
 export { type FeeSplit, feeOf } from './fee/split.ts';
 export {
   type ContractRole,
