@@ -53,16 +53,24 @@ describe('livePort pipeline', () => {
     expect(trips).toEqual([]);
   });
 
-  it('rejects with the first failure, after the whole batch was sent', async () => {
+  it('retains every answer and the first failure, after the whole batch was sent', async () => {
     const boom = new Error('boom');
     const { redis, trips } = fakeRedis([
       [null, 1],
       [boom, undefined],
       [new Error('later'), undefined],
     ]);
-    await expect(livePort(redis).pipeline([{ words: ['PING'] }, { words: ['BAD'] }, { words: ['BAD2'] }])).rejects.toBe(
-      boom,
-    );
+    await expect(
+      livePort(redis).pipeline([{ words: ['PING'] }, { words: ['BAD'] }, { words: ['BAD2'] }]),
+    ).rejects.toMatchObject({
+      name: 'PipelineError',
+      cause: boom,
+      answers: [
+        [null, 1],
+        [boom, undefined],
+        [expect.any(Error), undefined],
+      ],
+    });
     expect(trips).toHaveLength(1);
     expect(trips[0]).toHaveLength(3);
   });

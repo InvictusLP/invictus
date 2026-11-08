@@ -43,6 +43,11 @@ pnpm --filter @invictus/protocols test
   wei. The factory sets each pool's fee, so a quote needs the fee read for that pool.
 - Aerodrome Slipstream shares the tick family's math, but its pool is named by tick spacing and `PoolCreated` has no fee:
   read the fee from the pool, where a fee module may change it.
+- Ramses v3 has its own pool ABI (`Mint` carries a position `index`, `PoolCreated` the fee as a topic and the tick
+  spacing in its data); its HyperEVM factory has the Robinhood factory's runtime code but for the metadata hash, so one
+  verified ABI serves both. A pool's fee can be adjusted: read it from the pool.
+- Ramses DLMM is a Liquidity Book pool: amounts travel as packed words, token X in the low 128 bits (`unpackAmounts`).
+  The bin math is not ported yet; the variant decodes events only.
 - PancakeSwap Infinity pools are keyed by six fields (`currency0`, `currency1`, `hooks`, `poolManager`, `fee`,
   `parameters`), not Uniswap v4's five, and a pool's hook callbacks are bits 0..15 of `parameters`, not bits of the
   hook's address. `parse.initialize` checks the id against the key with the manager that emitted the event, so a
