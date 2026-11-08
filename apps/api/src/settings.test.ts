@@ -40,6 +40,34 @@ describe('api settings', () => {
       expect(Object.keys(defaultSettings['api.quote'].swapGasUnits)).toHaveLength(receipts.targets.length);
     });
 
+    it('preserves custom slippage from a stored row that predates swapGasUnits', async () => {
+      const autoSlippagePercent = { pegged: '0.2', high: '0.6', mid: '1.5', low: '3', micro: '6', fresh: '7' };
+      const onInvalid = vi.fn();
+      const onError = vi.fn();
+      const settings = await loadSettings({
+        schemas: { 'api.quote': schema },
+        defaults: { 'api.quote': defaultSettings['api.quote'] },
+        read: async () => [{ key: 'api.quote', value: { autoSlippagePercent } }],
+        onInvalid,
+        onError,
+        refreshMs: 3_600_000,
+      });
+      try {
+        expect(settings.current()['api.quote']).toEqual({
+          autoSlippagePercent,
+          swapGasUnits: defaultSettings['api.quote'].swapGasUnits,
+        });
+        expect(onInvalid).not.toHaveBeenCalled();
+        expect(onError).not.toHaveBeenCalled();
+      } finally {
+        settings.stop();
+      }
+    });
+
+    it('preserves an explicitly empty swap gas record', () => {
+      expect(schema.parse({ ...defaultSettings['api.quote'], swapGasUnits: {} }).swapGasUnits).toEqual({});
+    });
+
     it('refuses a gas figure under a transfer’s or a key that is not chain/protocol/variant', () => {
       const base = defaultSettings['api.quote'];
       expect(schema.safeParse({ ...base, swapGasUnits: { 'base/uniswap/v3': 20_999 } }).success).toBe(false);
