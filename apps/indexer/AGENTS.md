@@ -55,6 +55,10 @@ calls no other third party and serves no client.
 - Solana is not log-driven: `src/chains/solana/tail.ts` follows a capped, hottest-first set of accounts in batches of
   100 (⌈n/100⌉ reads per poll), reports the accounts whose bytes changed and, after consecutive failed polls, runs
   degraded on a smaller set until a read succeeds (`indexer.solana` setting).
+- `src/chains/solana/runner.ts` is one Solana chain under its lease: it follows the watched accounts, hands each change
+  to an idempotent `apply` and reports `degraded` and `live`; a failed read is reported and retried, a failed `apply`
+  ends the run for the supervisor to restart (a restarted tail reports every account again, so a replay writes the same
+  rows).
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands
