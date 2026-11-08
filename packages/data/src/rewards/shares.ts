@@ -29,7 +29,8 @@ function referrersOf(payer: string, tree: ReferralTree, limit: number): string[]
  * most 1,000,000,000, so the payouts of one fee never exceed it. An empty `ratesBillionths` pays nothing: rewards are
  * off until rates are set. Events are keyed by `id`: an event repeated with the same content counts once, and one
  * repeated with different content throws, so a replay or a redelivery gives equal shares, whatever the order.
- * O(events × chain depth) time, O(chain depth) traversal space; payouts are bounded by the number of rates.
+ * O(ratesBillionths.length + events.length × (1 + max chain depth)) time, O(chain depth) traversal space;
+ * payouts are bounded by the number of rates.
  */
 export function referralShares(
   events: readonly FeeEvent[],
