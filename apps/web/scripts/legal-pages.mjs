@@ -13,7 +13,10 @@ export async function unfinishedPages(directory = DIRECTORY) {
   const unfinished = [];
   for (const name of names) {
     const page = JSON.parse(await readFile(join(directory, name), 'utf8'));
-    const final = page.status === 'final' && Array.isArray(page.body) && page.body.length > 0;
+    const final =
+      page.status === 'final' &&
+      Array.isArray(page.body) &&
+      page.body.some((paragraph) => typeof paragraph === 'string' && paragraph.trim().length > 0);
     const hosted = page.status === 'hosted' && /^https:\/\/(www\.)?lpinvictus\.com\/[a-z-]+$/.test(page.url ?? '');
     if (!final && !hosted) unfinished.push(name);
   }

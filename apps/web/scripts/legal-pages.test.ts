@@ -25,6 +25,19 @@ describe('the legal pages of a production build', () => {
     expect(await unfinishedPages(root)).toEqual(['b.json', 'c.json', 'd.json']);
   });
 
+  it.each([{ body: [''] }, { body: [' \t\n '] }, { body: [null, 42, {}] }, { body: 'Text.' }, { body: null }])(
+    'rejects a final page without a nonblank string paragraph: %j',
+    async ({ body }) => {
+      await page('terms.json', { status: 'final', body });
+      expect(await unfinishedPages(root)).toEqual(['terms.json']);
+    },
+  );
+
+  it('accepts a final page with at least one nonblank string paragraph', async () => {
+    await page('terms.json', { status: 'final', body: [null, '', ' Text. '] });
+    expect(await unfinishedPages(root)).toEqual([]);
+  });
+
   it('is empty when every page is final', async () => {
     await page('a.json', { title: 'A', status: 'final', body: ['Text.'] });
     expect(await unfinishedPages(root)).toEqual([]);

@@ -15,7 +15,16 @@ export function securityTxt({ contact, expires, siteOrigin }, now = new Date()) 
   const contacts = (contact ?? '').split(',').map((entry) => entry.trim());
   if (
     contacts.length === 0 ||
-    !contacts.every((entry) => /^(mailto:[^\s@]+@[^\s@]+|https:\/\/[^\s]+|tel:\+[\d-]+)$/.test(entry))
+    !contacts.every((entry) => {
+      if (/^(mailto:[^\s@]+@[^\s@]+|tel:\+[\d-]+)$/.test(entry)) return true;
+      if (!/^https:\/\/[^\s]+$/.test(entry)) return false;
+      try {
+        const url = new URL(entry);
+        return url.protocol === 'https:' && url.hostname.length > 0;
+      } catch {
+        return false;
+      }
+    })
   )
     throw new Error('SECURITY_CONTACT must be mailto:, https: or tel: URIs, comma separated');
   const at = new Date(expires ?? '');
