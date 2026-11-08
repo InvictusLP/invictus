@@ -11,6 +11,9 @@
 # They are omitted from Compose inline environment configuration; secrets-env.sh exports them into the API process
 # environment. File contents are absent from the container configuration shown by `docker inspect`.
 # Nothing here publishes a port: only Caddy will.
+# Each limit set here is a ceiling of the 8 vCPU / 32 GB server, not a measured need: the sums of `cpus` and
+# `mem_limit` exceed it on purpose, since services peak at different times. Memory is the hard cap; `pids_limit` bounds
+# a runaway fork or thread leak. Staging overrides them in staging.yaml.
 x-production: &production
   restart: unless-stopped
   logging:
@@ -42,6 +45,8 @@ services:
       TS_TUNE_NUM_CPUS: "6"
     secrets: [postgres]
     mem_limit: 18g
+    cpus: 6
+    pids_limit: 1024
     shm_size: 4g
 
   queue:
@@ -50,18 +55,24 @@ services:
     command: [--appendonly, "yes", --appendfsync, everysec, --maxmemory-policy, noeviction, --maxmemory, 768mb]
     secrets: [{ source: queue, target: redis }]
     mem_limit: 1g
+    cpus: 1
+    pids_limit: 256
 
   cache:
     <<: [*production, *redis-auth]
     command: [--maxmemory, 1536mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
     secrets: [{ source: cache, target: redis }]
     mem_limit: 2g
+    cpus: 1
+    pids_limit: 256
 
   collector:
     <<: *production
     environment:
       GRAFANA_OTLP_ENDPOINT: ${GRAFANA_OTLP_ENDPOINT:?set the Grafana OTLP endpoint in .env}
     mem_limit: 512m
+    cpus: 1
+    pids_limit: 256
 
   # Our own images run by digest, as built from the Dockerfiles of the base file. An app takes each secret as a file
   # (the image's entrypoint turns /run/secrets/database_url into DATABASE_URL), holding the whole URL or token.
@@ -83,6 +94,8 @@ services:
       - turnstile_secret
       - sentry_dsn
     mem_limit: 1g
+    cpus: 2
+    pids_limit: 512
 
   worker:
     <<: *production
@@ -94,15 +107,50 @@ services:
       - { source: worker_database_url, target: database_url }
       - { source: worker_queue_redis_url, target: queue_redis_url }
     mem_limit: 1g
+    cpus: 2
+    pids_limit: 512
+
+  # Supply RPC endpoints for every configured chain through a deployment overlay, for example:
+  #   INVICTUS_COMPOSE_OVERLAY=infra/compose/rpc.yaml sh tooling/scripts/production-up.sh
+  # The overlay adds file-backed secrets to this service, with targets named RPC_<CHAIN>_<TIER> (uppercase),
+  # which secrets-env.sh exports at startup. Mount only the configured endpoints; absent tiers stay absent.
+  # Example overlay (resource paths resolve from infra/compose, as in this file):
+  # services:
+  #   indexer:
+  #     secrets:
+  #       - { source: rpc_ethereum_primary, target: RPC_ETHEREUM_PRIMARY }
+  # secrets:
+  #   rpc_ethereum_primary:
+  #     file: ../../.secrets/RPC_ETHEREUM_PRIMARY
+  # Compose merges these mounts with the database and cache secrets below.
+  indexer:
+    <<: *production
+    image: ghcr.io/frzxw/invictus-app-indexer@${INVICTUS_INDEXER_DIGEST:?set the indexer image digest in .env}
+    build: !reset null
+    environment:
+      INVICTUS_ENV: ${INVICTUS_ENV:?set the environment name in .env}
+    secrets:
+      - { source: indexer_database_url, target: database_url }
+      - { source: indexer_cache_redis_url, target: cache_redis_url }
+    mem_limit: 1g
+    cpus: 2
+    pids_limit: 512
 
   web:
     <<: *production
     image: ghcr.io/frzxw/invictus-app-web@${INVICTUS_WEB_DIGEST:?set the web image digest in .env}
     build: !reset null
     mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 128
 
+# No store is reachable from outside the host: each store network is internal.
 networks:
-  data:
+  db:
+    internal: true
+  queue:
+    internal: true
+  cache:
     internal: true
 
 secrets:
@@ -130,3 +178,7 @@ secrets:
     file: ../../.secrets/worker_database_url
   worker_queue_redis_url:
     file: ../../.secrets/worker_queue_redis_url
+  indexer_database_url:
+    file: ../../.secrets/indexer_database_url
+  indexer_cache_redis_url:
+    file: ../../.secrets/indexer_cache_redis_url
