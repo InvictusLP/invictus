@@ -24,8 +24,8 @@ Environments share `compose.yaml` and add one file each; they never share a data
 
 - **Local:** `docker compose up -d --wait` also reads `compose.override.yaml`. Postgres listens on `127.0.0.1:5442`,
   the queue Redis on `6389` and the cache Redis on `6390`, without passwords.
-- **Production:** the server's `.env` sets `COMPOSE_FILE=compose.yaml:compose.production.yaml`, and the deploy writes
-  one file per secret to `.secrets/`. Nothing publishes a port but the edge proxy.
+- **Production:** the server's `.env` sets `COMPOSE_FILE=compose.yaml:infra/compose/production.yaml`, and the deploy
+  writes one file per secret to `.secrets/`. Nothing publishes a port but the edge proxy.
 
 Workspaces:
 

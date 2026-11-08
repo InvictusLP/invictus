@@ -42,8 +42,8 @@ infra/     runtime configuration the Compose files mount (observability: Collect
 tooling/   repository checks: scripts/ (the check:* commands, CI helpers), biome/ (lint plugins and their fixture)
 ```
 
-Compose files stay at the root, where `docker compose` finds them: `compose.yaml`, its local override and the
-production file.
+`compose.yaml` and its local override `compose.override.yaml` stay at the root, where `docker compose` finds them
+without flags; the production overlay is `infra/compose/production.yaml`.
 
 - `pnpm run boundaries` (`.dependency-cruiser.cjs`) holds the import graph; it is the authority, this map is a guide.
   The web imports only `contracts`, `core` and `ui`; `core` imports nothing; a package never imports an app.
@@ -92,7 +92,7 @@ roles own nothing and get only the grants their writes need.
 
 - **Local:** `docker compose up -d --wait`; Postgres on `127.0.0.1:5442`, Redis on `6389` (queue) and `6390` (cache),
   no passwords.
-- **Production:** `COMPOSE_FILE=compose.yaml:compose.production.yaml`; secrets as files in `.secrets/`; no port is
+- **Production:** `COMPOSE_FILE=compose.yaml:infra/compose/production.yaml`; secrets as files in `.secrets/`; no port is
   published but the edge proxy's.
 - **Images:** one per app that has code (`apps/<app>/Dockerfile`, built from the repository root). CI builds, scans
   and, on `main`, pushes each to GHCR and prints its digest; production runs it by that digest

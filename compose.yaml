@@ -1,6 +1,7 @@
 # What every environment runs, hardened. Each environment adds one file:
 #   local       `docker compose up -d --wait` also reads compose.override.yaml: loopback ports, no passwords.
-#   production  the server's .env sets COMPOSE_FILE=compose.yaml:compose.production.yaml: secrets, limits, no ports.
+#   production  the server's .env sets COMPOSE_FILE=compose.yaml:infra/compose/production.yaml: secrets, limits,
+#               no ports.
 # Third-party images are pinned by digest here only; CI's db job runs the same Postgres digest. Our own are built from
 # apps/<app>/Dockerfile and run by digest in production. Their services sit behind the `apps` profile, so a plain `up`
 # still starts only the stores: `docker compose --profile apps up -d --wait`.

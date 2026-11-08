@@ -79,7 +79,7 @@ jobs:
           INVICTUS_WEB_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
         run: |
           docker compose config -q
-          COMPOSE_FILE=compose.yaml:compose.production.yaml docker compose config -q
+          COMPOSE_FILE=compose.yaml:infra/compose/production.yaml docker compose config -q
       - name: Ignored advisories within their review dates
         if: steps.changes.outputs.deps == 'true'
         run: pnpm run check:audit-ignores
