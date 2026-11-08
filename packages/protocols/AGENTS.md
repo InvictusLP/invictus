@@ -46,6 +46,10 @@ pnpm --filter @invictus/protocols test
 - Ramses v3 has its own pool ABI (`Mint` carries a position `index`, `PoolCreated` the fee as a topic and the tick
   spacing in its data); its HyperEVM factory has the Robinhood factory's runtime code but for the metadata hash, so one
   verified ABI serves both. A pool's fee can be adjusted: read it from the pool.
+- Ramses v2 pairs are Solidly pairs with their own math (`product/ramses.ts`): the fee is `fee()` in parts per million,
+  `_get_y` stops once a step moves by one, and `getAmountOut` pays one unit under the curve (a swap that takes the curve's
+  last unit is one above the quote). Its factory is verified nowhere; it emits Uniswap v2's `PairCreated` (same topic),
+  so it is read through that ABI, and real logs of it decode to their words. Quote only with the pair's own `fee()`.
 - Ramses DLMM is a Liquidity Book pool: amounts travel as packed words, token X in the low 128 bits (`unpackAmounts`).
   The bin math is not ported yet; the variant decodes events only.
 - PancakeSwap Infinity pools are keyed by six fields (`currency0`, `currency1`, `hooks`, `poolManager`, `fee`,
