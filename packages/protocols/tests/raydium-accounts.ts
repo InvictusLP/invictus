@@ -6,7 +6,15 @@ const [pool, config, vault0, vault1] = cpmm.accounts.map((a) => ({ owner: a.owne
 if (!pool || !config || !vault0 || !vault1) throw new Error('raydium-cpmm-accounts.json is incomplete');
 
 /** A real Raydium CPMM pool, its config and its two vaults, read in one `getMultipleAccounts` at one slot. */
-export const raydiumCpmm = { slot: cpmm.slot, pool, config, vault0, vault1, expected: cpmm.expected } as const;
+export const raydiumCpmm = {
+  key: cpmm.pool,
+  slot: cpmm.slot,
+  pool,
+  config,
+  vault0,
+  vault1,
+  expected: cpmm.expected,
+} as const;
 
 /** A real Raydium CLMM pool (SOL-USDC) as `getMultipleAccounts` returned it; `expected` was read from its bytes by hand. */
 export const raydiumClmmPool = {
