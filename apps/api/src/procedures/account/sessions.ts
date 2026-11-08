@@ -1,3 +1,4 @@
+import { recordAudit } from '../../audit.ts';
 import { revokeCached } from '../../auth/sessions.ts';
 import { type Call, type Ctx, handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
@@ -57,6 +58,13 @@ async function end(ctx: Ctx, call: Call, where: string, values: readonly unknown
       [...values, call.session ?? ''],
     );
     const hashes = rows.map((row) => row.hash);
+    if (rows.length > 0)
+      await recordAudit(client, {
+        action: 'session_revoke',
+        principal: call.principal(),
+        details: { count: rows.length },
+        ip: call.ip,
+      });
     await revokeCached(ctx.services.redis, ctx.env, hashes, ctx.settings()['api.gate'].sessionAbsoluteMs);
     return rows;
   });
