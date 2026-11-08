@@ -5,7 +5,11 @@
 #              X-Forwarded-For with the client's address, so the api's rate limit sees each caller) and
 #              INVICTUS_<APP>_DIGEST (sha256:… as CI printed it) for each app, mode 600
 #   .secrets/  one file per secret below, the directory mode 700 (read-only containers take secrets only as files)
-# A missing secret file stops `up`; none appears in a command line, an environment variable or `docker inspect`.
+# Start with `sh tooling/scripts/production-up.sh`: where its user can write `.secrets` it creates an empty sentry_dsn
+# file if Sentry is unconfigured; a directory it cannot write is the deployment's own, which then provides that file.
+# Other missing secret files stop `up`. Secrets come from the environment, using files in production.
+# They are omitted from Compose inline environment configuration; secrets-env.sh exports them into the API process
+# environment. File contents are absent from the container configuration shown by `docker inspect`.
 # Nothing here publishes a port: only Caddy will.
 x-production: &production
   restart: unless-stopped
@@ -77,6 +81,7 @@ services:
       - { source: api_redis_url, target: redis_url }
       - service_token
       - turnstile_secret
+      - sentry_dsn
     mem_limit: 1g
 
   worker:
@@ -117,6 +122,10 @@ secrets:
     file: .secrets/service_token
   turnstile_secret:
     file: .secrets/turnstile_secret
+  # File-backed secrets preserve host permissions. production-up.sh creates this file mode 644 when absent
+  # inside the mode-700 .secrets directory: readable by the container node user, protected from other host users.
+  sentry_dsn:
+    file: .secrets/sentry_dsn
   worker_database_url:
     file: .secrets/worker_database_url
   worker_queue_redis_url:

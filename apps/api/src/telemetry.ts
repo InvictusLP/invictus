@@ -8,5 +8,11 @@ const telemetry = startTelemetry({
   role: 'api',
   version: process.env.npm_package_version ?? '0',
   env: env.INVICTUS_ENV,
+  secrets: [
+    env.SERVICE_TOKEN,
+    ...(env.TURNSTILE_SECRET ? [env.TURNSTILE_SECRET] : []),
+    ...(env.SENTRY_DSN ? [env.SENTRY_DSN] : []),
+  ],
+  ...(env.SENTRY_DSN ? { sentryDsn: env.SENTRY_DSN } : {}),
 });
 export const shutdownTelemetry = () => telemetry.shutdown();
