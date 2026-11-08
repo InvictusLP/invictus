@@ -23,6 +23,7 @@ export {
   candleOf,
   foldSwaps,
   mergeCandles,
+  type NullableCandle,
   type Ohlc,
   type UsdCoverage,
   type UsdSides,

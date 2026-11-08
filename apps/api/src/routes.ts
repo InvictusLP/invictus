@@ -6,6 +6,7 @@ import { checkHandle, claimUsername, getProfile } from './procedures/account/pro
 import { deleteSession, endOtherSessions, listSessions, revokeSession } from './procedures/account/sessions.ts';
 import { getSettings, updateSettings } from './procedures/account/settings.ts';
 import { createSession } from './procedures/account/sign-in.ts';
+import { finishStepUp, startStepUp } from './procedures/account/step-up.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
 import { getNetworkStatus } from './procedures/market/network.ts';
 import { getPoolFacets, listPools } from './procedures/market/pools.ts';
@@ -19,6 +20,7 @@ import { getPoolDepth } from './procedures/pools/depth.ts';
 import { getPool } from './procedures/pools/detail.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
+import { createWallet } from './procedures/wallets/create.ts';
 import { listWallets } from './procedures/wallets/list.ts';
 import { removeWallet, renameWallet } from './procedures/wallets/manage.ts';
 
@@ -52,7 +54,10 @@ export const built = {
   renameWallet,
   removeWallet,
   listApprovals,
+  startStepUp,
+  finishStepUp,
   listWallets,
+  createWallet,
 } satisfies {
   [Id in OperationId]?: Bound<Id>;
 };
@@ -63,9 +68,6 @@ export const NOT_IMPLEMENTED = [
   'quoteZap',
   'quoteSwap',
   'syncIdentities',
-  'startStepUp',
-  'finishStepUp',
-  'createWallet',
   'listPositions',
   'getPositionReplay',
   'getPortfolioSummary',
