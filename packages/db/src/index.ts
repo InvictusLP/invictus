@@ -2,6 +2,9 @@ import type { Kysely } from 'kysely';
 import { Migrator } from 'kysely/migration';
 import { migrations } from './migrations/index.ts';
 
+/** Migrations that build an index CONCURRENTLY and so run outside a transaction. */
+const OUTSIDE_TRANSACTION: ReadonlySet<string> = new Set(['0035_live_consents', '0044_pool_cards_tvl_order']);
+
 /** A migrator over the static list of migrations, so nothing is read from disk at run time. */
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
   new Migrator({
@@ -15,7 +18,7 @@ export const createMigrator = (db: Kysely<unknown>): Migrator =>
         Object.fromEntries(
           Object.entries(migrations).map(([name, migration]) => [
             name,
-            name === '0035_live_consents'
+            OUTSIDE_TRANSACTION.has(name)
               ? migration
               : {
                   up: (connection: Kysely<unknown>) =>
