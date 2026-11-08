@@ -61,7 +61,7 @@ export function createSettings(scenario: Scenario) {
       const next: Record<string, unknown> = { ...changed };
       for (const [key, value] of Object.entries(request.data.changes)) {
         if (value === null || value === undefined) delete next[key];
-        else next[key] = value;
+        else next[key] = key === 'maxGasUsd' && value === 'off' ? null : value;
       }
       const checked = settingsSchema.safeParse({ ...DEFAULTS, ...next });
       if (!checked.success) return error(400, 'bad_request', 'A setting is out of its bounds.');

@@ -44,7 +44,7 @@ describe('account settings as preferences', () => {
   it('turns a change of preferences into a change the contract accepts', () => {
     const change = { priority: 'priority', maxGasUsd: 'off', deadlineSeconds: '60', currency: 'idr' } as const;
     const changes = changesOf(change, { ...DEFAULT_PREFERENCES, ...change });
-    expect(changes).toEqual({ priority: 'fast', maxGasUsd: null, deadlineSeconds: 60, displayCurrency: 'IDR' });
+    expect(changes).toEqual({ priority: 'fast', maxGasUsd: 'off', deadlineSeconds: 60, displayCurrency: 'IDR' });
     expect(settingsPatchSchema.safeParse(changes).success).toBe(true);
   });
 
