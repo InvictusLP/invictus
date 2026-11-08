@@ -10,7 +10,7 @@ import {
   type TimedCandle,
 } from '@invictus/data';
 import type { DB, SwapRow } from '@invictus/db';
-import { sqrtPriceToPrice } from '@invictus/protocols';
+import { binPrice, reservePrice, sqrtPriceToPrice } from '@invictus/protocols';
 import type { Insertable, Transaction } from 'kysely';
 
 type Candles = DB['market.candles_ltf'];
@@ -25,7 +25,8 @@ const LENGTH: Record<'1m' | (typeof FROM_MINUTES)[number] | '1d', number> = {
   '1d': 86_400,
 };
 
-export type Decimals = Readonly<{ decimals0: number; decimals1: number }>;
+/** What prices a pool's swaps: the decimals of its tokens and, for a bin pool, its step (`null` for the others). */
+export type Decimals = Readonly<{ decimals0: number; decimals1: number; binStep?: number | null }>;
 type Key = string;
 const keyOf = (pool: string, time: number): Key => `${pool}/${time}`;
 
@@ -59,6 +60,23 @@ const joined = (candles: readonly TimedCandle[]): Candle =>
   ) as Candle;
 
 /**
+ * A swap's price, from the root price of a tick pool, the reserves of a constant-product pool or the active bin of a
+ * bin pool; null for zero reserves. A swap with none of them is a defect.
+ */
+function priceOf(swap: SwapRow, { decimals0, decimals1, binStep }: Decimals) {
+  if (swap.sqrt_price !== null) return sqrtPriceToPrice(BigInt(swap.sqrt_price), decimals0, decimals1);
+  if (swap.reserve0 !== null && swap.reserve1 !== null) {
+    const reserve0 = BigInt(swap.reserve0);
+    const reserve1 = BigInt(swap.reserve1);
+    if (reserve0 === 0n || reserve1 === 0n) return null;
+    return reservePrice(reserve0, reserve1, decimals0, decimals1);
+  }
+  if (swap.active_bin_id !== null && binStep != null)
+    return binPrice(swap.active_bin_id, binStep, decimals0, decimals1);
+  throw new Error(`swap of pool ${swap.pool_id} at block ${swap.block_number} has no price`);
+}
+
+/**
  * The candle rows a batch changes, from the swaps it newly inserted. A minute is folded from every swap stored in it
  * (the batch's and earlier ones), so it equals a direct fold of the pool's swaps whatever order batches arrived in.
  * 5m, 15m, 30m and 1h are joined from the pool's 1m candles, and 1d from its 1h candles, with this batch's candles in
@@ -87,14 +105,15 @@ export async function candleRows(
     .where('block_time', '>=', new Date(first * 1000))
     .where('block_time', '<', new Date((last + MINUTE) * 1000))
     .execute();
-  const byPool = new Map<string, ReturnType<typeof swapOf>[]>();
+  const byPool = new Map<string, NonNullable<ReturnType<typeof swapOf>>[]>();
   const swapOf = (swap: SwapRow) => {
-    const { decimals0, decimals1 } = decimalsOf(String(swap.pool_id)) as Decimals;
+    const scale = decimalsOf(String(swap.pool_id)) as Decimals;
+    const price = priceOf(swap, scale);
+    if (price === null) return null;
     return {
       revision: revisionOf(Number(swap.block_number), swap.event_index),
       time: seconds(swap),
-      // A swap without a price (a pool that never reported one) cannot open a candle; the store rejects it earlier.
-      price: sqrtPriceToPrice(BigInt(swap.sqrt_price as string), decimals0, decimals1),
+      price,
       amount0: abs(BigInt(swap.amount0)),
       amount1: abs(BigInt(swap.amount1)),
       usd: null,
@@ -103,7 +122,9 @@ export async function candleRows(
   for (const swap of stored) {
     if (!affected.has(keyOf(String(swap.pool_id), bucketStart(seconds(swap), '1m')))) continue;
     const list = byPool.get(String(swap.pool_id)) ?? [];
-    list.push(swapOf(swap));
+    const priced = swapOf(swap);
+    if (priced === null) continue;
+    list.push(priced);
     byPool.set(String(swap.pool_id), list);
   }
   const minutes = new Map<Key, Candle>();

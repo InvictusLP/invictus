@@ -72,6 +72,7 @@ export {
 export { type Weighted, weightedMedian } from './price/median.ts';
 export { reconcile } from './price/provider.ts';
 export { type Anchor, type PricedPool, type PriceRules, tokenPrice } from './price/token.ts';
+export { type RangeReplay, type RangeReplayInput, type ReplaySwap, replayRange } from './range/replay.ts';
 export { type CreationEvent, type Registration, registerPool } from './registry/pool.ts';
 export {
   type AssetRef,
@@ -85,6 +86,7 @@ export {
   type TrustTier,
   trustOf,
 } from './registry/token.ts';
+export { type FeeEvent, type ReferralTree, referralShares, type Shares } from './rewards/shares.ts';
 export { type TextFlag, textFlags } from './text/flags.ts';
 export { capLength } from './text/length.ts';
 export { searchText } from './text/search.ts';

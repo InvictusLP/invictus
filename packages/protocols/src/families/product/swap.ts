@@ -1,4 +1,5 @@
 import { createRatio, type Ratio } from '@invictus/core';
+import { integerSquareRoot } from '../tick/price.ts';
 
 const PPB = 1_000_000_000n;
 
@@ -40,4 +41,14 @@ export function reservePrice(reserve0: bigint, reserve1: bigint, decimals0: numb
   for (const decimals of [decimals0, decimals1])
     if (!Number.isInteger(decimals) || decimals < 0 || decimals > 77) throw new RangeError('Invalid token decimals');
   return createRatio(reserve1 * 10n ** BigInt(decimals0), reserve0 * 10n ** BigInt(decimals1));
+}
+
+/**
+ * The liquidity of a constant-product pool: `⌊√(reserve0 · reserve1)⌋`, the quantity a v2 pair mints its LP shares
+ * against. Exact `bigint`.
+ */
+export function reserveLiquidity(reserve0: bigint, reserve1: bigint): bigint {
+  positive(reserve0, 'The reserve of token0');
+  positive(reserve1, 'The reserve of token1');
+  return integerSquareRoot(reserve0 * reserve1);
 }

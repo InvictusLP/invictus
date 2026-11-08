@@ -15,7 +15,10 @@ type StateRow = {
   time_ms: string;
   sqrt_price: string | null;
   tick: number | null;
+  active_bin_id: number | null;
   liquidity: string | null;
+  reserve0: string | null;
+  reserve1: string | null;
   fee_ppb: string | null;
 };
 type SwapRow = {
@@ -73,7 +76,9 @@ export async function reconcileLive(input: {
     await sql<StateRow>`
       SELECT pool_id::text AS pool_id, revision::text AS revision, block_number::text AS block,
         (extract(epoch FROM block_time) * 1000)::bigint::text AS time_ms, sqrt_price::text AS sqrt_price, tick,
-        liquidity::text AS liquidity, fee_ppb::text AS fee_ppb
+        active_bin_id,
+        liquidity::text AS liquidity, reserve0::text AS reserve0, reserve1::text AS reserve1,
+        fee_ppb::text AS fee_ppb
       FROM market.pool_state
       WHERE pool_id = ANY(${ids}::bigint[]) AND block_number > ${from}::bigint`.execute(db)
   ).rows;
@@ -100,6 +105,10 @@ export async function reconcileLive(input: {
           sqrtPrice: bigintOf(row.sqrt_price),
           tick: row.tick,
           liquidity: bigintOf(row.liquidity),
+          reserve0: bigintOf(row.reserve0),
+          reserve1: bigintOf(row.reserve1),
+          activeBinId: row.active_bin_id,
+          binStep: null,
           feePpb: bigintOf(row.fee_ppb),
           extra: {},
         },

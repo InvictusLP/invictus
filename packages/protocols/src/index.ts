@@ -3,10 +3,13 @@
 export * as aerodrome from './aerodrome/index.ts';
 export type { Currency } from './currency.ts';
 export { base58, fromBase58 } from './decode/base58.ts';
+export type { EventDecodeError, EventDecodeResult } from './decode/event.ts';
 export { createEvmDecoder, type DecodeError, type DecodeErrorReason, type DecodeResult } from './decode/evm.ts';
 export { unpackAmounts } from './families/bin/amounts.ts';
+export { binPrice, binPriceX128 } from './families/bin/price.ts';
+export { type RamsesPair, ramsesAmountOut } from './families/product/ramses.ts';
 export { type SolidlyPool, solidlyAmountOut } from './families/product/solidly.ts';
-export { amountIn, amountOut, reservePrice } from './families/product/swap.ts';
+export { amountIn, amountOut, reserveLiquidity, reservePrice } from './families/product/swap.ts';
 export { singletonSwapFlow } from './families/singleton/deltas.ts';
 export { type HookPermissions, hookPermissions } from './families/singleton/hook-flags.ts';
 export { type PoolKey, poolKeyToId } from './families/singleton/pool-key.ts';
