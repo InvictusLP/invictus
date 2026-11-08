@@ -243,14 +243,28 @@ describe('queries', () => {
     await upsertPoolRisks(worker, [
       { ...row('1', null, '2026-01-03T00:00:00Z'), findings: { unavailable: 'status 500', transient: true } },
     ]);
-    expect(
+    const storedLock = async () =>
       (
-        await sql<{
-          p: string;
-        }>`SELECT locked_liquidity_pct::text AS p FROM market.pool_risks WHERE pool_id = 1`.execute(owner)
-      ).rows[0]?.p,
-    ).toBe('12.5');
+        await sql<{ p: string; observed_at: Date; checked_at: Date }>`
+        SELECT locked_liquidity_pct::text AS p, observed_at, checked_at
+        FROM market.pool_risks WHERE pool_id = 1`.execute(owner)
+      ).rows[0];
+    expect(await storedLock()).toEqual({
+      p: '12.5',
+      observed_at: new Date('2026-01-02T00:00:00Z'),
+      checked_at: new Date('2026-01-03T00:00:00Z'),
+    });
+    // Repeated failures preserve observation time; an older success cannot overwrite the latest attempt.
+    await upsertPoolRisks(worker, [{ ...row('1', null, '2026-01-03T12:00:00Z'), findings: { transient: true } }]);
+    await upsertPoolRisks(worker, [row('1', '99', '2026-01-03T06:00:00Z')]);
+    expect(await storedLock()).toEqual({
+      p: '12.5',
+      observed_at: new Date('2026-01-02T00:00:00Z'),
+      checked_at: new Date('2026-01-03T12:00:00Z'),
+    });
+    expect((await ask('2026-01-03T06:00:00Z')).map((t) => t.pool_id)).toEqual(['3', '4']);
     await upsertPoolRisks(worker, [row('1', '12.5', '2026-01-04T00:00:00Z')]);
+    expect((await storedLock())?.observed_at).toEqual(new Date('2026-01-04T00:00:00Z'));
     const { rows: stored } = await sql<{ pool_id: string; locked_liquidity_pct: string | null }>`
       SELECT pool_id::text, locked_liquidity_pct::text FROM market.pool_risks ORDER BY pool_id`.execute(owner);
     expect(stored).toEqual([
