@@ -10,7 +10,7 @@ import {
   type TimedCandle,
 } from '@invictus/data';
 import type { DB, SwapRow } from '@invictus/db';
-import { sqrtPriceToPrice } from '@invictus/protocols';
+import { reservePrice, sqrtPriceToPrice } from '@invictus/protocols';
 import type { Insertable, Transaction } from 'kysely';
 
 type Candles = DB['market.candles_ltf'];
@@ -58,6 +58,14 @@ const joined = (candles: readonly TimedCandle[]): Candle =>
     undefined,
   ) as Candle;
 
+/** A swap's price, from the root price of a tick pool or the reserves of a constant-product pool; a swap with neither is a defect. */
+function priceOf(swap: SwapRow, decimals0: number, decimals1: number) {
+  if (swap.sqrt_price !== null) return sqrtPriceToPrice(BigInt(swap.sqrt_price), decimals0, decimals1);
+  if (swap.reserve0 !== null && swap.reserve1 !== null)
+    return reservePrice(BigInt(swap.reserve0), BigInt(swap.reserve1), decimals0, decimals1);
+  throw new Error(`swap of pool ${swap.pool_id} at block ${swap.block_number} has no price`);
+}
+
 /**
  * The candle rows a batch changes, from the swaps it newly inserted. A minute is folded from every swap stored in it
  * (the batch's and earlier ones), so it equals a direct fold of the pool's swaps whatever order batches arrived in.
@@ -93,8 +101,7 @@ export async function candleRows(
     return {
       revision: revisionOf(Number(swap.block_number), swap.event_index),
       time: seconds(swap),
-      // A swap without a price (a pool that never reported one) cannot open a candle; the store rejects it earlier.
-      price: sqrtPriceToPrice(BigInt(swap.sqrt_price as string), decimals0, decimals1),
+      price: priceOf(swap, decimals0, decimals1),
       amount0: abs(BigInt(swap.amount0)),
       amount1: abs(BigInt(swap.amount1)),
       usd: null,

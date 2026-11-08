@@ -7,10 +7,24 @@ export type PoolDraft = {
   sqrtPrice: bigint | null;
   tick: number | null;
   liquidity: bigint | null;
+  /** What a constant-product pool holds, from its `Sync`. */
+  reserve0: bigint | null;
+  reserve1: bigint | null;
   feePpb: bigint | null;
   /** Protocol facts that are not columns (a v4 pool's hook), stored with the pool's state. */
   extra: Record<string, unknown>;
 };
+
+/** A pool nothing is known about yet: every figure is unknown, not zero. */
+export const emptyDraft = (): PoolDraft => ({
+  sqrtPrice: null,
+  tick: null,
+  liquidity: null,
+  reserve0: null,
+  reserve1: null,
+  feePpb: null,
+  extra: {},
+});
 
 /** What a creation event announces about a pool. */
 export type PoolInfo = Readonly<{
@@ -28,15 +42,18 @@ export type PoolInfo = Readonly<{
  * A swap as a handler reads it, from the pool's point of view: `amount0` and `amount1` are the pool's balance changes,
  * positive for the token it received. The engine adds where and when the swap happened.
  */
-export type SwapFields = Readonly<{
-  amount0: bigint;
-  amount1: bigint;
-  sqrtPrice: bigint;
-  tick: number;
-  liquidity: bigint;
-  feePpb: bigint | null;
-  sender: string;
-}>;
+export type SwapFields = Readonly<
+  {
+    amount0: bigint;
+    amount1: bigint;
+    feePpb: bigint | null;
+    sender: string;
+  } & (
+    | { sqrtPrice: bigint; tick: number; liquidity: bigint; reserve0?: never; reserve1?: never }
+    // A constant-product pool's swap carries the reserves it left, which are its price.
+    | { reserve0: bigint; reserve1: bigint; sqrtPrice?: never; tick?: never; liquidity?: never }
+  )
+>;
 
 /** Liquidity added (positive) or removed (negative) on the ticks `[tickLower, tickUpper)` of a tick-spacing pool. */
 export type LiquidityFields = Readonly<{ tickLower: number; tickUpper: number; liquidityDelta: bigint }>;
