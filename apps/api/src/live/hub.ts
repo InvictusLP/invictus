@@ -90,7 +90,8 @@ export function createHub(options: HubOptions) {
   const { redis, env, settings, now, resolve, model, attention, log } = options;
   const port = livePort(redis);
   const topics = new Map<string, Topic>();
-  const byChannel = new Map<string, Topic>();
+  /** Every caller spelling of a resolved pool shares ownership of its channel. */
+  const byChannel = new Map<string, Set<Topic>>();
   /** The topics each quote token's price channel feeds: one Redis subscription per token, however many pools. */
   const byToken = new Map<string, Set<Topic>>();
   const dirty: Dirty = new Set();
@@ -227,28 +228,30 @@ export function createHub(options: HubOptions) {
         }
         return;
       }
-      const topic = byChannel.get(channel);
-      if (!topic) return;
+      const destinations = byChannel.get(channel);
+      if (!destinations) return;
       const payload = poolTopicMessage.safeParse(parseJson(text));
       if (!payload.success) return log.warn({ channel }, 'live delta refused');
-      const { profile } = topic;
-      if (!profile) return;
-      if (payload.data.writer === 'reset') {
-        reset(topic).catch((error: unknown) => log.error({ err: error }, 'live reset failed'));
-        return;
-      }
-      if (
-        payload.data.writer === 'event' &&
-        'sqrtPrice' in payload.data.fields &&
-        BigInt(payload.data.rev) > topic.usd.eventRev
-      ) {
-        topic.usd.eventRev = BigInt(payload.data.rev);
-        topic.usd.inputs.sqrtPrice = payload.data.fields.sqrtPrice;
-        pushUsd(topic);
-      }
-      for (const [interval, held] of topic.live) {
-        const patch = patchOf(held, interval, profile, payload.data);
-        if (patch) ingest(held.stream, dirty, patch);
+      for (const topic of destinations) {
+        const { profile } = topic;
+        if (!profile) continue;
+        if (payload.data.writer === 'reset') {
+          reset(topic).catch((error: unknown) => log.error({ err: error }, 'live reset failed'));
+          continue;
+        }
+        if (
+          payload.data.writer === 'event' &&
+          'sqrtPrice' in payload.data.fields &&
+          BigInt(payload.data.rev) > topic.usd.eventRev
+        ) {
+          topic.usd.eventRev = BigInt(payload.data.rev);
+          topic.usd.inputs.sqrtPrice = payload.data.fields.sqrtPrice;
+          pushUsd(topic);
+        }
+        for (const [interval, held] of topic.live) {
+          const patch = patchOf(held, interval, profile, payload.data);
+          if (patch) ingest(held.stream, dirty, patch);
+        }
       }
     });
 
@@ -299,7 +302,7 @@ export function createHub(options: HubOptions) {
       if (profile === undefined) throw new Error('not_found');
       topic.profile = profile;
       topic.channel = topicChannel(env, `pool/${profile.poolId}`);
-      byChannel.set(topic.channel, topic);
+      byChannel.set(topic.channel, (byChannel.get(topic.channel) ?? new Set()).add(topic));
       topic.usd.model = await model(profile.poolId);
       if (topic.usd.model) {
         topic.usd.channel = topicChannel(env, `token/${topic.usd.model.quoteToken}`);
@@ -310,8 +313,7 @@ export function createHub(options: HubOptions) {
     ready.catch(() => {
       topic.failed = true;
       topics.delete(name);
-      byChannel.delete(topic.channel);
-      forget(topic);
+      unsubscribe(topic);
     });
     topic.ready = ready;
     topics.set(name, topic);
@@ -352,9 +354,25 @@ export function createHub(options: HubOptions) {
     return channel;
   }
 
+  /** Only the last topic of a resolved pool or token may release its Redis channel. */
+  function unsubscribe(topic: Topic) {
+    const feed = byChannel.get(topic.channel);
+    feed?.delete(topic);
+    const channels: string[] = [];
+    if (feed?.size === 0) {
+      byChannel.delete(topic.channel);
+      channels.push(topic.channel);
+    }
+    const idleToken = forget(topic);
+    if (idleToken) channels.push(idleToken);
+    if (channels.length > 0 && live)
+      live.subscriber
+        .unsubscribe(...channels)
+        .catch((error: unknown) => log.error({ err: error }, 'unsubscribe failed'));
+  }
+
   function drop(topic: Topic) {
     topics.delete(topic.name);
-    byChannel.delete(topic.channel);
     for (const held of topic.live.values()) dirty.delete(held.stream);
   }
 
@@ -413,10 +431,7 @@ export function createHub(options: HubOptions) {
       const { topic, idle } = releases.shift() as (typeof releases)[number];
       if (topic.watchers > 0 || topic.idle !== idle) continue;
       drop(topic);
-      const idleToken = forget(topic);
-      started()
-        .subscriber.unsubscribe(topic.channel, ...(idleToken ? [idleToken] : []))
-        .catch((error: unknown) => log.error({ err: error }, 'unsubscribe failed'));
+      unsubscribe(topic);
     }
   }
 
