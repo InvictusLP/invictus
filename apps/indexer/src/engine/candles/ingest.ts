@@ -58,11 +58,15 @@ const joined = (candles: readonly TimedCandle[]): Candle =>
     undefined,
   ) as Candle;
 
-/** A swap's price, from the root price of a tick pool or the reserves of a constant-product pool; a swap with neither is a defect. */
+/** A swap's price, or null for zero reserves; a swap with neither a root price nor reserves is a defect. */
 function priceOf(swap: SwapRow, decimals0: number, decimals1: number) {
   if (swap.sqrt_price !== null) return sqrtPriceToPrice(BigInt(swap.sqrt_price), decimals0, decimals1);
-  if (swap.reserve0 !== null && swap.reserve1 !== null)
-    return reservePrice(BigInt(swap.reserve0), BigInt(swap.reserve1), decimals0, decimals1);
+  if (swap.reserve0 !== null && swap.reserve1 !== null) {
+    const reserve0 = BigInt(swap.reserve0);
+    const reserve1 = BigInt(swap.reserve1);
+    if (reserve0 === 0n || reserve1 === 0n) return null;
+    return reservePrice(reserve0, reserve1, decimals0, decimals1);
+  }
   throw new Error(`swap of pool ${swap.pool_id} at block ${swap.block_number} has no price`);
 }
 
@@ -95,13 +99,15 @@ export async function candleRows(
     .where('block_time', '>=', new Date(first * 1000))
     .where('block_time', '<', new Date((last + MINUTE) * 1000))
     .execute();
-  const byPool = new Map<string, ReturnType<typeof swapOf>[]>();
+  const byPool = new Map<string, NonNullable<ReturnType<typeof swapOf>>[]>();
   const swapOf = (swap: SwapRow) => {
     const { decimals0, decimals1 } = decimalsOf(String(swap.pool_id)) as Decimals;
+    const price = priceOf(swap, decimals0, decimals1);
+    if (price === null) return null;
     return {
       revision: revisionOf(Number(swap.block_number), swap.event_index),
       time: seconds(swap),
-      price: priceOf(swap, decimals0, decimals1),
+      price,
       amount0: abs(BigInt(swap.amount0)),
       amount1: abs(BigInt(swap.amount1)),
       usd: null,
@@ -110,7 +116,9 @@ export async function candleRows(
   for (const swap of stored) {
     if (!affected.has(keyOf(String(swap.pool_id), bucketStart(seconds(swap), '1m')))) continue;
     const list = byPool.get(String(swap.pool_id)) ?? [];
-    list.push(swapOf(swap));
+    const priced = swapOf(swap);
+    if (priced === null) continue;
+    list.push(priced);
     byPool.set(String(swap.pool_id), list);
   }
   const minutes = new Map<Key, Candle>();
@@ -147,13 +155,16 @@ export async function candleRows(
       .selectAll()
       .where('pool_id', 'in', pools)
       .where('resolution', '=', from)
+      .where('basis', '=', 'swap') // a provider's bar has no volume to join
       .where('bucket', '>=', new Date(low * 1000))
       .where('bucket', '<', new Date(high * 1000))
       .execute();
     const finer = new Map<Key, Candle>();
     for (const row of held) {
+      const { volume0, volume1, trades } = row;
+      if (volume0 === null || volume1 === null || trades === null) continue; // a provider bar, filtered above
       const time = row.bucket.getTime() / 1000;
-      finer.set(keyOf(String(row.pool_id), time), candleOfRow(row, time));
+      finer.set(keyOf(String(row.pool_id), time), candleOfRow({ ...row, volume0, volume1, trades }, time));
     }
     // Stored candles carry no revisions, only their time; this batch's are put on the same footing before they meet.
     for (const [key, candle] of changed) {

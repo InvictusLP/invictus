@@ -2,6 +2,7 @@ import { loadSettings } from '@invictus/config';
 import { settingsSchema } from '@invictus/contracts';
 import { compareRatios, parseRatio } from '@invictus/core';
 import { describe, expect, it, vi } from 'vitest';
+import receipts from '../tests/fixtures/swap-receipts.json' with { type: 'json' };
 import { defaultSettings, settingsSchemas } from './settings.ts';
 
 const gate = defaultSettings['api.gate'];
@@ -13,6 +14,116 @@ describe('api settings', () => {
       expect(settingsSchemas[key].safeParse(defaultSettings[key]).success).toBe(true);
     },
   );
+
+  describe('api.quote', () => {
+    const schema = settingsSchemas['api.quote'];
+    const slippage = defaultSettings['api.quote'].autoSlippagePercent;
+
+    it('has an auto slippage for every token category, never lower for a riskier one', () => {
+      expect(Object.keys(slippage)).toEqual(['pegged', 'high', 'mid', 'low', 'micro', 'fresh']);
+      const values = Object.values(slippage).map((value) => parseRatio(value));
+      for (const [index, value] of values.entries()) {
+        const next = values[index + 1];
+        if (next) expect(compareRatios(value, next)).toBeLessThanOrEqual(0);
+      }
+    });
+
+    it.each(['invalid', '1\n', '1'.repeat(1025)])('rejects unparseable slippage without throwing', (mid) => {
+      expect(schema.safeParse({ autoSlippagePercent: { ...slippage, mid } }).success).toBe(false);
+    });
+
+    it.each([
+      ['0.01', true],
+      ['50', true],
+      ['0.009999999999999999', false],
+      ['50.000000000000000001', false],
+    ])('validates slippage %s against the inclusive bounds', (mid, accepted) => {
+      expect(schema.safeParse({ autoSlippagePercent: { ...slippage, mid } }).success).toBe(accepted);
+    });
+
+    it('defaults each swap gas figure to the median gasUsed of its recorded single-swap receipts', () => {
+      const median = (values: number[]) => {
+        const sorted = [...values].sort((a, b) => a - b);
+        return sorted[Math.floor(sorted.length / 2)] as number; // an odd count in every recording
+      };
+      for (const target of receipts.targets) {
+        expect(target.receipts.length % 2, target.variant).toBe(1);
+        const key = `${target.chain}/${target.protocol}/${target.variant}`;
+        expect((defaultSettings['api.quote'].swapGasUnits as Record<string, number>)[key], key).toBe(
+          median(target.receipts.map((r) => r.gasUsed)),
+        );
+      }
+      expect(Object.keys(defaultSettings['api.quote'].swapGasUnits)).toHaveLength(receipts.targets.length);
+    });
+
+    it('preserves custom slippage from a stored row that predates swapGasUnits', async () => {
+      const autoSlippagePercent = { pegged: '0.2', high: '0.6', mid: '1.5', low: '3', micro: '6', fresh: '7' };
+      const onInvalid = vi.fn();
+      const onError = vi.fn();
+      const settings = await loadSettings({
+        schemas: { 'api.quote': schema },
+        defaults: { 'api.quote': defaultSettings['api.quote'] },
+        read: async () => [{ key: 'api.quote', value: { autoSlippagePercent } }],
+        onInvalid,
+        onError,
+        refreshMs: 3_600_000,
+      });
+      try {
+        expect(settings.current()['api.quote']).toEqual({
+          autoSlippagePercent,
+          swapGasUnits: defaultSettings['api.quote'].swapGasUnits,
+        });
+        expect(onInvalid).not.toHaveBeenCalled();
+        expect(onError).not.toHaveBeenCalled();
+      } finally {
+        settings.stop();
+      }
+    });
+
+    it('preserves an explicitly empty swap gas record', () => {
+      expect(schema.parse({ ...defaultSettings['api.quote'], swapGasUnits: {} }).swapGasUnits).toEqual({});
+    });
+
+    it('refuses a gas figure under a transfer’s or a key that is not chain/protocol/variant', () => {
+      const base = defaultSettings['api.quote'];
+      expect(schema.safeParse({ ...base, swapGasUnits: { 'base/uniswap/v3': 20_999 } }).success).toBe(false);
+      expect(schema.safeParse({ ...base, swapGasUnits: { 'base/uniswap': 100_000 } }).success).toBe(false);
+    });
+
+    it.each([128, 129])('bounds swap gas keys at 128 characters (length %i)', (length) => {
+      const key = `${'a'.repeat(length - 4)}/b/c`;
+      expect(schema.safeParse({ ...defaultSettings['api.quote'], swapGasUnits: { [key]: 100_000 } }).success).toBe(
+        length <= 128,
+      );
+    });
+
+    it.each([256, 257])('bounds swap gas records at 256 entries (count %i)', (count) => {
+      const swapGasUnits = Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [`chain-${i}/protocol/v3`, 100_000]),
+      );
+      expect(schema.safeParse({ ...defaultSettings['api.quote'], swapGasUnits }).success).toBe(count <= 256);
+    });
+
+    it.each([21_000, 30_000_000, 30_000_001, 21_000.5])('preserves the swap gas range for %s', (gas) => {
+      expect(
+        schema.safeParse({ ...defaultSettings['api.quote'], swapGasUnits: { 'base/uniswap/v3': gas } }).success,
+      ).toBe(Number.isInteger(gas) && gas <= 30_000_000);
+    });
+
+    it('refuses a category left out and a figure outside the bounds of a user’s own setting', () => {
+      const { fresh: _, ...missing } = slippage;
+      expect(schema.safeParse({ ...defaultSettings['api.quote'], autoSlippagePercent: missing }).success).toBe(false);
+      expect(
+        schema.safeParse({ ...defaultSettings['api.quote'], autoSlippagePercent: { ...slippage, mid: '0' } }).success,
+      ).toBe(false);
+      expect(
+        schema.safeParse({ ...defaultSettings['api.quote'], autoSlippagePercent: { ...slippage, mid: '51' } }).success,
+      ).toBe(false);
+      expect(
+        schema.safeParse({ ...defaultSettings['api.quote'], autoSlippagePercent: { ...slippage, mid: '1.5' } }).success,
+      ).toBe(true);
+    });
+  });
 
   describe('api.preferences', () => {
     const { defaults, bounds } = defaultSettings['api.preferences'];
@@ -202,6 +313,7 @@ describe('api settings', () => {
         { key: 'api.runtime', value: defaultSettings['api.runtime'] },
         { key: 'api.shed', value: defaultSettings['api.shed'] },
         { key: 'api.cache', value: defaultSettings['api.cache'] },
+        { key: 'api.quote', value: defaultSettings['api.quote'] },
         { key: 'api.log', value: defaultSettings['api.log'] },
         { key: 'api.cors', value: defaultSettings['api.cors'] },
         { key: 'api.csp', value: defaultSettings['api.csp'] },

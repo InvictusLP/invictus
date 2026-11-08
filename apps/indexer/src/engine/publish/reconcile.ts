@@ -137,7 +137,7 @@ export async function reconcileLive(input: {
               high::text AS high, low::text AS low, close::text AS close, volume0::text AS volume0,
               volume1::text AS volume1, trades
             FROM ${sql.table(table)}
-            WHERE pool_id = ANY(${pools}::bigint[])
+            WHERE pool_id = ANY(${pools}::bigint[]) AND basis = 'swap'
             ORDER BY pool_id, resolution, bucket DESC`.execute(db),
       ),
     )

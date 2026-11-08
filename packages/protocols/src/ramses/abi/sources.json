@@ -41,6 +41,14 @@
     "chain": "eip155:999",
     "address": "0x4378d5838193fdc3ed256f6c9d37dcde2c3a60cd",
     "match": "verified",
+    "verifiedAt": null,
+    "verificationDateUnavailableReason": "Etherscan v2 getsourcecode has no verification date field; HyperEVMScan does not display a verification date for this pair.",
+    "sourcify": {
+      "url": "https://sourcify.dev/server/v2/contract/999/0x4378d5838193fdc3ed256f6c9d37dcde2c3a60cd",
+      "match": null,
+      "checkedOn": "2026-11-08",
+      "reason": "HTTP 404; match, creationMatch and runtimeMatch are null."
+    },
     "compiler": "v0.8.28+commit.7893614a",
     "sourceSha256": "a761e117578e9bb38be24aa826eced4cef76d262593dd641357b5edc964d7e53",
     "fetchedOn": "2026-11-08"

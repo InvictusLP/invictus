@@ -1,0 +1,477 @@
+{
+  "recordedOn": "2026-11-08",
+  "method": "eth_getLogs for the pool's Swap event, then eth_getTransactionReceipt per transaction",
+  "targets": [
+    {
+      "chain": "ethereum",
+      "protocol": "uniswap",
+      "variant": "v2",
+      "pool": "0xB4e16d0168e52d35CaCD2c6185b44281Ec28C9Dc",
+      "endpoint": "ethereum-rpc.publicnode.com",
+      "head": 26369442,
+      "receipts": [
+        {
+          "tx": "0xa41dd0c6dffc98cd5e7ce34f5cb205342a1114e5f394b8889fa7ba29e47adcbe",
+          "block": 26369186,
+          "gasUsed": 96640
+        },
+        {
+          "tx": "0xccbb9827938434957c79074fbd095a6a0f2bbd12b0aaa7c214664d25287e7f3b",
+          "block": 26369195,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0xa2c5505ea51ad9b473280fa37411c952e056eabb5d18ee1ba3055d223813b3d1",
+          "block": 26369207,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x9d3d9ea6eeb56760928de6c5bb2b54cf95b32b431a877cd2f450fdd08c507c8e",
+          "block": 26369213,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0xfacf0d3d2830425bbb195eabf917dcb679309300356d31c05ff5311cf0cbff52",
+          "block": 26369218,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0xe87f58e94dda4536a2c74236018435a90f5f2786e285c4e0f1d3328c160b7a0d",
+          "block": 26369220,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x47564ac25cca9c4fa7c2b2c9f2a24946f47c1638d49c1fa240c6ac6a1967c5c1",
+          "block": 26369223,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x65050b173336fd82f89d4abc5243bf3a6742d2e2049082c5a9e50ca3270594bb",
+          "block": 26369241,
+          "gasUsed": 146180
+        },
+        {
+          "tx": "0x6397af1dfdba53da4c33a2e3be249bc836b20d1e6d881ac202d1b611f0f47cb9",
+          "block": 26369263,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x107cf6be505760094da8293e36e1fe40c80fdf40027bd2199e5cf3d40ee38c21",
+          "block": 26369265,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x0235136cd3cee6db7554c1dd70fb8d272763c653bf12fb2331f9eda019c9b471",
+          "block": 26369266,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x73b8b75844f3e58ad9c5f5285ec7ed2aa2df5b23397dde3c0cf78fe36dac6ecf",
+          "block": 26369275,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x0ec3e8c52c312cfb0db9310050d0ceaf6922c5c13d97aa286354e5bad521ff59",
+          "block": 26369276,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0xa2c449f6280d63e6f7218982f17c03566b7292df69f0bde6b1e3b8b62c2ade43",
+          "block": 26369285,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x3f4103c9020be597433d57f73dee6dfe1b1b1fe5c41cf0d6e4920e6a9f70ee70",
+          "block": 26369286,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0xfdf84e1650bf99cf6dbffaea951f5e32355dc2b8d8e9ecfeae9da2836c5544bf",
+          "block": 26369290,
+          "gasUsed": 96640
+        },
+        {
+          "tx": "0x0b004e7e49f36317813b22d83552e48b736f8c69d58d95e1fb14723fd099e6e8",
+          "block": 26369292,
+          "gasUsed": 96640
+        },
+        {
+          "tx": "0x7fd3da75a4dd651ea32b6a2cc385a9242fa66a4bff90f03cd9efab08f5d15f59",
+          "block": 26369296,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0xf915222f689bda780ca6b603d404966aa11f149e0d59d13bc2800540c6438282",
+          "block": 26369299,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x4f5063cf3451ef6b92ae4b8d64b66537420dfc0ce84f2ce7fccc0256e9ec70cd",
+          "block": 26369300,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0xdbeeaecaf12b587b674a6f8427b4bedb53cb4f3b6da9539895254e5c7acfa961",
+          "block": 26369302,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0xfb47892091294357ef20496e2641a79a1dc9ff50ed0ea881a7f08564850e6508",
+          "block": 26369323,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0xef9b9674606a638bac241a95fe250b76eca5d8aa46a60eff64f7fc6215ac791b",
+          "block": 26369330,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0xef1db51695518d4a11bf45f03fdacd1606544e5d722c799e24ec60077690752c",
+          "block": 26369335,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x2b67b85707cb9f5e06ff28376a76541c2c27c791fb8d605da4c7ad8a878a7e8f",
+          "block": 26369337,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x79e64f25dc7b225da4467a04e858f4000902d28c26bf80f070f586c3691f2d2b",
+          "block": 26369363,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x3a81ff09606268939021353cc0fb849cf7d07dabb163d7c2565e8f2820e42cca",
+          "block": 26369370,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0xabfb1e13cbd4341c51933fc8da7020eea0272a2f9d8cc27d246c3efb7b1ac123",
+          "block": 26369390,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x3f453b95cac79292550842764223ded0cd0158c40bf859d8957c076afd939f6f",
+          "block": 26369400,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0xa8d95056e993b8e2033eca6c68aab77c66b52e60fbe580070479af3c7ed87b02",
+          "block": 26369402,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x758f2ec2c53512d4dc28b2ce67181faa5a51610cb1e594547d910f5aff4928ee",
+          "block": 26369409,
+          "gasUsed": 345890
+        },
+        {
+          "tx": "0xf038808e9181aae119d3f24b408dbf1e4ef5f43cc181611ffd0092f1f4886b05",
+          "block": 26369409,
+          "gasUsed": 335474
+        },
+        {
+          "tx": "0xa7ee5c47214d03d9d92f7b03145cdb536eda9188778fc2849ec97f647b9c59ef",
+          "block": 26369434,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0xa73c4d3c9af8805dc6b570788c4d20e1c912b8c7cfd1ec1c23b9bcdffacd3a6d",
+          "block": 26369435,
+          "gasUsed": 107056
+        },
+        {
+          "tx": "0x8f22f4c762f14e94670334763e9f171e37d02b6ac7df833aa349104f2b01a6b2",
+          "block": 26369440,
+          "gasUsed": 107056
+        }
+      ]
+    },
+    {
+      "chain": "ethereum",
+      "protocol": "pancake",
+      "variant": "v3",
+      "pool": "0x1445f32d1a74872ba41f3d8cf4022e9996120b31",
+      "endpoint": "ethereum-rpc.publicnode.com",
+      "head": 26369444,
+      "receipts": [
+        {
+          "tx": "0xfba82a2585ac276d55e376b082cf87f0b9706462c3ae64cc90d094da104ec37d",
+          "block": 26369000,
+          "gasUsed": 718789
+        },
+        {
+          "tx": "0x285f06e1e7c2c779707bdf9ea79998c92a7069813f44289c472eaac243eb62fc",
+          "block": 26369031,
+          "gasUsed": 451239
+        },
+        {
+          "tx": "0x58cb58bfa7c6d825dd8f5c238a05aeed48ef258c71b6464e931250f511c42c7f",
+          "block": 26369103,
+          "gasUsed": 446244
+        },
+        {
+          "tx": "0x257d007fcfb1bf8fe43f079725e9c57e3d06a34a8f29489bbad1bb03645fe778",
+          "block": 26369122,
+          "gasUsed": 158561
+        },
+        {
+          "tx": "0xe94645c99f9f31a42bed4570ae78166596285f2534cf43b2ec3634885cd22474",
+          "block": 26369155,
+          "gasUsed": 503538
+        },
+        {
+          "tx": "0xc2b4699b62a1637281eef9418e899771a711e231c6475350ded7890113c8ceaa",
+          "block": 26369159,
+          "gasUsed": 158533
+        },
+        {
+          "tx": "0x2be83a01b10968a79924c757364ac62fc679952bcf299e89457ca380f06ac40d",
+          "block": 26369171,
+          "gasUsed": 1025005
+        },
+        {
+          "tx": "0x372693f71aa21e370fc4066fd98f5159815924fe81f3aebb4a18d2ffb97219b9",
+          "block": 26369191,
+          "gasUsed": 158599
+        },
+        {
+          "tx": "0x531e8bfc8ca6a8c0d50d7195c298f12412032464c7830b726bdcaedf853c408f",
+          "block": 26369215,
+          "gasUsed": 384544
+        },
+        {
+          "tx": "0x57505e0a4acdb26208308257144ff01695f5020365c5730e78b81c3344a920e8",
+          "block": 26369247,
+          "gasUsed": 162522
+        },
+        {
+          "tx": "0x509cf2497ff809d6e3011ed8b9dbbd520c598a7203512913612cda1da13897d8",
+          "block": 26369250,
+          "gasUsed": 160614
+        },
+        {
+          "tx": "0x5b4be9a7b70bfae99c8182a34a2269c77c542f399fa1e5faabb2cc7885b2e216",
+          "block": 26369251,
+          "gasUsed": 483655
+        },
+        {
+          "tx": "0x6c0174ee7c0b158592070925d31b3cd82d29151cc401a09de3f41d3e795f6eea",
+          "block": 26369255,
+          "gasUsed": 338028
+        },
+        {
+          "tx": "0x8ab8c3242d405b3579b5c140f1277724693b4d7b43cb6ad969df3068d852f272",
+          "block": 26369358,
+          "gasUsed": 252219
+        },
+        {
+          "tx": "0xb3663a7a97fa0b5b49c8126735f26ac2e7a06af7d734dbb3a0f1e01c9d674acf",
+          "block": 26369366,
+          "gasUsed": 370867
+        },
+        {
+          "tx": "0x2d9f3d1d3f087e314d8f6e5e5f0cb280f1bbb1ff0d9da7efa319ad7fcc441a88",
+          "block": 26369384,
+          "gasUsed": 366676
+        },
+        {
+          "tx": "0x59a84e98b00cf6fab5c781bca8844a1826b83a92e23a634e46812e823e9dcfeb",
+          "block": 26369387,
+          "gasUsed": 748661
+        }
+      ]
+    },
+    {
+      "chain": "base",
+      "protocol": "uniswap",
+      "variant": "v3",
+      "pool": "0xb4cb800910b228ed3d0834cf79d697127bbb00e5",
+      "endpoint": "base-rpc.publicnode.com",
+      "head": 54710068,
+      "receipts": [
+        {
+          "tx": "0x996c022900515eb71a325199be798ebcdb4655fbacccf7beb29c763c66274a99",
+          "block": 54709324,
+          "gasUsed": 156007
+        },
+        {
+          "tx": "0x342d6a2dbb0b752a515bdf79c16f469c8ddb5d3417e606a00279f79708c4833a",
+          "block": 54709335,
+          "gasUsed": 130746
+        },
+        {
+          "tx": "0xc70057a1a33a4a19c8a18715c6c69258f0875411eda1f28edc1f6f60853f5431",
+          "block": 54709337,
+          "gasUsed": 150004
+        },
+        {
+          "tx": "0xa2a03644e2a34f26c4bb6d813a97310c0142e41ae547e080e8877a013f16b5ed",
+          "block": 54709339,
+          "gasUsed": 124126
+        },
+        {
+          "tx": "0x903ceed11a000ea113634136c755c9a6a05092c6383dda05ec94fa82fe9375b9",
+          "block": 54709390,
+          "gasUsed": 126656
+        },
+        {
+          "tx": "0xc9df0c64628cb4391384d0c7eb884633772e6b9653293d79b9f5300522c4cbd0",
+          "block": 54709434,
+          "gasUsed": 130726
+        },
+        {
+          "tx": "0xc6705a3d1565e7212a4cd74191ecee7014a4bf39596845f38aa8760e74059c38",
+          "block": 54709437,
+          "gasUsed": 150013
+        },
+        {
+          "tx": "0x6148a1679596ecb8d8d7ff5ec6113e386d49fd9c9bb6f973fd0b16efb19aec04",
+          "block": 54709458,
+          "gasUsed": 133731
+        },
+        {
+          "tx": "0x564af9c2158fe3e001a04f49765252adf46f359d6768fb7b2de127c84953375e",
+          "block": 54709474,
+          "gasUsed": 150037
+        },
+        {
+          "tx": "0x6c51a459a2d4c1d245fa3eb67b021f0856c00d4afee83a7b41cfe92c17ad03eb",
+          "block": 54709482,
+          "gasUsed": 135100
+        },
+        {
+          "tx": "0x6f03acf562f1c7cc51e7123276a5d2c21b8131dacb51f0308319f0413b5d6440",
+          "block": 54709482,
+          "gasUsed": 130288
+        },
+        {
+          "tx": "0x7a7797797682984beadf69ba5e885732475d1db58711d33a90b404be291ea5bc",
+          "block": 54709567,
+          "gasUsed": 282109
+        },
+        {
+          "tx": "0x2783696f58704cb319494a9497544764550cb427933519c8c270883a422aed02",
+          "block": 54709570,
+          "gasUsed": 192385
+        },
+        {
+          "tx": "0x8e0df4364b81f02deac4f31e35186912d321adc514d6906b3b7a59a55660c415",
+          "block": 54709689,
+          "gasUsed": 523906
+        },
+        {
+          "tx": "0x03c38e8bc00473c5808b9f31741b56f6e74b54d55eddfa8813994793f532e995",
+          "block": 54709710,
+          "gasUsed": 535534
+        },
+        {
+          "tx": "0x7739ba9bff8c2d2e34dfb85e292bca1148c0e544eb1585b19aa7bc1531e27e9b",
+          "block": 54709733,
+          "gasUsed": 528192
+        },
+        {
+          "tx": "0x69ef09dc4ba645c3a9833776e18aa924b81da44938550ea5b5a5fcc45c6bf16e",
+          "block": 54709747,
+          "gasUsed": 125413
+        },
+        {
+          "tx": "0xcc8c1749a3a7c67ebc9a08d5fb673f763c481e90e56645407a52a91227a5bac8",
+          "block": 54709751,
+          "gasUsed": 116754
+        },
+        {
+          "tx": "0xfd8a41d4049c8faf81db2b0390efce2bc42ea3142a7d8f75d07cfb377ff82170",
+          "block": 54709756,
+          "gasUsed": 525906
+        },
+        {
+          "tx": "0x1d55690a134c489e82c6cb2a412e4b896eb8016334c19855afb1a42c8aa6e74e",
+          "block": 54709758,
+          "gasUsed": 117694
+        },
+        {
+          "tx": "0x707620ef4261c3eb469b1398ca8dd02d2d07d8b6fe59ec1ad4ef4bb7c35ffcb6",
+          "block": 54709782,
+          "gasUsed": 140731
+        },
+        {
+          "tx": "0x0eae8ad4477bd9f3a7201a2808009e7fe28753c7df5dce700b20b2d9a92ff988",
+          "block": 54709824,
+          "gasUsed": 535508
+        },
+        {
+          "tx": "0x3e6423363ee9bb47152da831103474a815e3062fe8173232ef5938f8c08a5478",
+          "block": 54709840,
+          "gasUsed": 353969
+        },
+        {
+          "tx": "0xeeb347e7b0ebc20e2e5512d75c7186abd50fc7fbef6afeb5b41773d343d1e0c5",
+          "block": 54709854,
+          "gasUsed": 526836
+        },
+        {
+          "tx": "0x865de9b586838d3e59652b0781555a7620c9ea3c1b028c757344e570c7867206",
+          "block": 54709856,
+          "gasUsed": 117710
+        },
+        {
+          "tx": "0x7d8de7a11a2f0291b8d63077df34b0c85d7ab84916d4e3c155084c836fba8949",
+          "block": 54709872,
+          "gasUsed": 140711
+        },
+        {
+          "tx": "0x2768c429c1a0132875f6bb36d51e2784bb944972737c8b60bed148a9d3463819",
+          "block": 54709872,
+          "gasUsed": 120512
+        }
+      ]
+    },
+    {
+      "chain": "base",
+      "protocol": "aerodrome",
+      "variant": "v2",
+      "pool": "0xcDAC0d6c6C59727a65F871236188350531885C43",
+      "endpoint": "base-rpc.publicnode.com",
+      "head": 54710126,
+      "receipts": [
+        {
+          "tx": "0xcf5759fb0a69aae3f211959bcb798f597c21dc24eb402237934712251c29f59a",
+          "block": 54707224,
+          "gasUsed": 412014
+        },
+        {
+          "tx": "0xf58e71d2e75966c9a54f28cc0cc778698de56d03da8ff4035ebb4e7cbfe99d88",
+          "block": 54707301,
+          "gasUsed": 613218
+        },
+        {
+          "tx": "0x3ac5278679ae5b3a1bf3faaf4809ec45eea67f7ae66a5be90720926651cdddb3",
+          "block": 54708242,
+          "gasUsed": 160109
+        },
+        {
+          "tx": "0x302b7d146a8ca19c821cf0009c7c1a7e2030ec48595a4460715c864b32aa92be",
+          "block": 54708994,
+          "gasUsed": 173310
+        },
+        {
+          "tx": "0xd55747abea482171c7e52cf93d088b2eec9d92ae349bd0d85e5c841ace28a276",
+          "block": 54709041,
+          "gasUsed": 224358
+        },
+        {
+          "tx": "0xbb75de2ec2a26f0f4e76a6a36fb17969ab1f9612fbcb453274b55e4254464c70",
+          "block": 54709044,
+          "gasUsed": 781014
+        },
+        {
+          "tx": "0x5dd42282df68ad8e00151f406bd6e37d5a1ac594d31d40e57a1e99747393b91f",
+          "block": 54709119,
+          "gasUsed": 173310
+        }
+      ]
+    }
+  ],
+  "rule": "Only successful transactions with exactly one Swap event of the four recorded pool types are kept: a multi-hop or aggregated transaction says nothing about one swap."
+}
