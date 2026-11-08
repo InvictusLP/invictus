@@ -21,6 +21,15 @@ x-app: &app
   <<: *hardened
   init: true
 
+# The worker's groups share its image and its dependencies; each adds its profiles, networks and roles.
+x-worker: &worker
+  <<: *app
+  image: invictus-app-worker:local
+  build: { context: ../.., dockerfile: apps/worker/Dockerfile }
+  depends_on:
+    postgres: { condition: service_healthy }
+    queue: { condition: service_healthy }
+
 services:
   # Postgres 18 with TimescaleDB; roles.sql creates the per-process roles on first start.
   postgres:
@@ -96,16 +105,38 @@ services:
       cache: { condition: service_healthy }
     stop_grace_period: 30s
 
-  worker:
-    <<: *app
-    profiles: [apps, worker]
-    build: { context: ../.., dockerfile: apps/worker/Dockerfile }
+  # The worker image runs the roles of WORKER_ROLES. One service per group of roles that scale and fail apart; the
+  # signer, which must run alone with its own database login and secret, joins when its role has a handler.
+  # A role is in exactly one group, held by `pnpm run check:compose`. A leased loop is safe at any replica count (its
+  # lease row admits one holder), a queue consumer at any (a job runs once and again writes the same rows), and every
+  # schedule is one BullMQ scheduler per kind and payload, however many processes register it.
+  # Queue consumers and housekeeping: the outbox dispatcher and the daily jobs.
+  worker-queue:
+    <<: *worker
+    profiles: [apps, worker, worker-queue]
     networks: [db, queue]
+    environment:
+      WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge
+
+  # Loops that keep the live figures; they alone read the cache Redis.
+  worker-loops:
+    <<: *worker
+    profiles: [apps, worker, worker-loops]
+    networks: [db, queue, cache]
     depends_on:
       postgres: { condition: service_healthy }
       queue: { condition: service_healthy }
+      cache: { condition: service_healthy }
     environment:
-      WORKER_ROLES: outbox-dispatch
+      WORKER_ROLES: refresh,anti-entropy,provider-refresh,attention-trim,discover,warm-up
+
+  # Backfill of history and candles: bursts of chain reads, scaled apart from the rest.
+  worker-history:
+    <<: *worker
+    profiles: [apps, worker, worker-history]
+    networks: [db, queue]
+    environment:
+      WORKER_ROLES: pool-history,candle-repair
 
   # Follows each chain's head and writes what its events carry; the lease keeps one process per chain.
   indexer:
