@@ -359,6 +359,12 @@ describe('who may sign in', () => {
       expect(res.statusCode).toBe(403);
       expect(res.json().code).toBe('invite_required');
       expect(await principalOf('did:privy:stranger')).toBeUndefined();
+      // The account the attempt created is rolled back, so its refusal record names no one.
+      expect(
+        await rows(
+          "SELECT actor_id FROM audit.log WHERE action = 'sign_in_refused' AND details->>'reason' = 'invite_required' ORDER BY id DESC LIMIT 1",
+        ),
+      ).toEqual([{ actor_id: null }]);
     });
 
     it('admits an allow rule, and a ban rule wins over it', async () => {

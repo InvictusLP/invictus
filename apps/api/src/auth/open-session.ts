@@ -47,11 +47,10 @@ export async function openSession(
     const row = opened.rows[0];
     if (!row) throw new Error('open_session returned no row');
     const principal = row.principal_id;
-    // open_session only inserts principals; an xmin from this transaction disappears on rollback.
-    const existing = await client.query(
-      'SELECT 1 FROM users.principals WHERE id = $1 AND xmin::text <> pg_current_xact_id()::text',
-      [principal],
-    );
+    // An account this transaction created (its `created_at` is this transaction's `now()`) disappears on rollback.
+    const existing = await client.query('SELECT 1 FROM users.principals WHERE id = $1 AND created_at <> now()', [
+      principal,
+    ]);
     if (existing.rowCount) known = principal;
     if (row.principal_status !== 'active') throw REFUSED;
     const held = await client.query(
