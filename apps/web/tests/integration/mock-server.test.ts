@@ -1,10 +1,10 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { get } from 'node:http';
-import { createServer } from 'node:net';
-import { afterAll, expect, test } from 'vitest';
+import { connect, createServer } from 'node:net';
+import { afterEach, expect, test } from 'vitest';
 
 let child: ChildProcess | undefined;
-afterAll(() => {
+afterEach(() => {
   child?.kill();
 });
 
@@ -33,7 +33,7 @@ const read = (port: number, path: string) =>
   });
 
 // The server runs under plain Node, as `pnpm mock:server` starts it: a source file only Vitest can resolve fails here.
-test('the mock server starts under plain Node and answers a read', { timeout: 30_000 }, async () => {
+test.each(['HTTP', 'upgrade'])('the mock server survives a malformed %s target', { timeout: 30_000 }, async (kind) => {
   const port = await freePort();
   const started = spawn(process.execPath, ['--import', './mocks/alias.ts', 'mocks/server.ts'], {
     env: { ...process.env, MOCK_PORT: String(port) },
@@ -52,6 +52,25 @@ test('the mock server starts under plain Node and answers a read', { timeout: 30
     });
     started.once('exit', (code) => reject(new Error(`mock server exited with ${code}: ${output}`)));
   });
+  const malformed = await new Promise<string>((resolve, reject) => {
+    const socket = connect({ host: '127.0.0.1', port }, () => {
+      const headers = kind === 'upgrade' ? 'Connection: Upgrade\r\nUpgrade: websocket' : 'Connection: close';
+      socket.write(`GET //[ HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n\r\n`);
+    });
+    let response = '';
+    socket.setEncoding('utf8');
+    socket.setTimeout(5000, () => socket.destroy(new Error('malformed request timed out')));
+    socket.on('data', (chunk) => {
+      response += chunk;
+    });
+    socket.on('error', reject);
+    socket.on('end', () => resolve(response));
+  });
+  expect(malformed).toMatch(/^HTTP\/1\.1 400 Bad Request\r\n/);
+  if (kind === 'HTTP') {
+    expect(malformed).toContain('application/problem+json');
+    expect(malformed).toContain('bad_request');
+  }
   const response = await read(port, '/v1/network');
   expect(response.status).toBe(200);
   expect(response.type).toContain('application/json');

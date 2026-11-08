@@ -3,7 +3,7 @@
 -- each gets LOGIN and its password from the secret store. `migrator` owns every object the migrations create.
 \set ON_ERROR_STOP on
 DO $$ DECLARE r text; BEGIN
-  FOREACH r IN ARRAY ARRAY['migrator', 'api', 'worker', 'indexer', 'console', 'readonly'] LOOP
+  FOREACH r IN ARRAY ARRAY['migrator', 'api', 'worker', 'indexer', 'console', 'readonly', 'signer'] LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
       EXECUTE format('CREATE ROLE %I NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION', r);
     END IF;
@@ -21,6 +21,9 @@ ALTER ROLE indexer  SET idle_in_transaction_session_timeout = '30s';
 ALTER ROLE worker   SET statement_timeout = '60s';
 ALTER ROLE worker   SET lock_timeout = '5s';
 ALTER ROLE worker   SET idle_in_transaction_session_timeout = '60s';
+ALTER ROLE signer   SET statement_timeout = '30s';
+ALTER ROLE signer   SET lock_timeout = '5s';
+ALTER ROLE signer   SET idle_in_transaction_session_timeout = '30s';
 ALTER ROLE console  SET statement_timeout = '15s';
 ALTER ROLE console  SET lock_timeout = '5s';
 ALTER ROLE console  SET idle_in_transaction_session_timeout = '30s';

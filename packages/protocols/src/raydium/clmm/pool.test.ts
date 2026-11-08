@@ -36,6 +36,15 @@ describe('decodeClmmPool', () => {
     });
   });
 
+  it('refuses zero tick spacing in an otherwise valid pool account', () => {
+    const data = new Uint8Array(raydiumClmmPool.data);
+    new DataView(data.buffer).setUint16(235, 0, true);
+    expect(decodeClmmPool({ owner: program, data }, program)).toMatchObject({
+      ok: false,
+      error: { reason: 'malformed-data' },
+    });
+  });
+
   it('stores a sqrt price the tick math agrees with: it lies inside its own tick (golden)', () => {
     const result = decodeClmmPool(raydiumClmmPool, program);
     if (!result.ok) throw new Error(result.error.message);

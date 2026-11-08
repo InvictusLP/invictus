@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { fakeDeps, fixture } from '../../tests/fakes/fetch.ts';
-import { codexBars, codexNetwork } from './codex.ts';
+import { codexBars, codexNetwork, codexTraders } from './codex.ts';
 
 const WETH = '0x4200000000000000000000000000000000000006';
 const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
@@ -192,5 +192,62 @@ describe('a price written with an exponent', () => {
         },
       ),
     );
+  });
+});
+
+describe('codexTraders', () => {
+  const asked = { chain: 'eip155:8453', pool: query.pool, timestamp: 1794106800 };
+
+  it('reads the unique buyers and sellers of a day apart, claiming no total', async () => {
+    const { reading, cost } = await codexTraders(fakeDeps({ body: fixture('codex-pair-stats-base') }), 'k', asked);
+    expect(cost).toBe(10);
+    expect(reading).toEqual({
+      value: { buyers: 3607, sellers: 5472, start: 1794020400, end: 1794106801 },
+      source: 'codex',
+      observedAt: 1_793_000_000,
+    });
+  });
+
+  it('sends the pool and network as variables and the key in the header only', async () => {
+    let seen: { headers?: Readonly<Record<string, string>>; body?: string } | undefined;
+    const deps = {
+      now: () => 1,
+      fetch: async (_url: string, options: { headers?: Readonly<Record<string, string>>; body?: string }) => {
+        seen = options;
+        return {
+          status: 200,
+          retryAfterS: undefined,
+          body: new TextEncoder().encode(fixture('codex-pair-stats-base')),
+        };
+      },
+    };
+    await codexTraders(deps as never, 'secret-key', asked);
+    expect(seen?.headers?.authorization).toBe('secret-key');
+    expect(seen?.body).not.toContain('secret-key');
+    expect(JSON.parse(seen?.body ?? '{}').variables).toEqual({
+      pair: query.pool,
+      network: 8453,
+      timestamp: 1794106800,
+    });
+  });
+
+  it('is unavailable for no stats, a failure, a wrong shape or a chain it does not serve', async () => {
+    const none = JSON.stringify({ data: { getDetailedPairStats: null, usageData: null } });
+    expect((await codexTraders(fakeDeps({ body: none }), 'k', asked)).reading).toEqual({
+      unavailable: 'provider has no figures for the pool',
+    });
+    expect((await codexTraders(fakeDeps({ status: 500 }), 'k', asked)).reading).toEqual({ unavailable: 'status 500' });
+    expect(
+      (
+        await codexTraders(
+          fakeDeps({ body: '{"data":{"getDetailedPairStats":{"stats_day1":{"start":"x"}}}}' }),
+          'k',
+          asked,
+        )
+      ).reading,
+    ).toEqual({
+      unavailable: 'answer has an unexpected shape',
+    });
+    expect((await codexTraders(fakeDeps({ body: '{}' }), 'k', { ...asked, chain: 'cosmos:hub' })).cost).toBe(0);
   });
 });
