@@ -45,11 +45,18 @@ export {
 } from './depth/ticks.ts';
 export { attended, heartbeat, holds, trim } from './live/attention.ts';
 export { clearFails, type Due, doneDue, type FailOutcome, failDue, markDue, takeDue } from './live/due.ts';
-export { type LiveCall, type LivePort, type LuaScript, livePort, type RedisConnection } from './live/port.ts';
+export {
+  type LiveCall,
+  type LivePort,
+  type LuaScript,
+  livePort,
+  PipelineError,
+  type RedisConnection,
+} from './live/port.ts';
 export { publishCandle, publishPoolDelta, publishSwaps, rollbackSwaps, type SwapStreamBounds } from './live/publish.ts';
 export { readPoolFields } from './live/read.ts';
 export { padRevision } from './live/revision.ts';
-export { publishTokenPrice, publishTokenPrices } from './live/token-price.ts';
+export { publishTokenPrice, publishTokenPrices, TokenPricesPublishError } from './live/token-price.ts';
 export { publishWatermark, readWatermark } from './live/watermark.ts';
 export {
   ANCHOR_TIERS,

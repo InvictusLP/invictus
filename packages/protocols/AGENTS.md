@@ -43,6 +43,11 @@ pnpm --filter @invictus/protocols test
   wei. The factory sets each pool's fee, so a quote needs the fee read for that pool.
 - Aerodrome Slipstream shares the tick family's math, but its pool is named by tick spacing and `PoolCreated` has no fee:
   read the fee from the pool, where a fee module may change it.
+- Ramses v3 has its own pool ABI (`Mint` carries a position `index`, `PoolCreated` the fee as a topic and the tick
+  spacing in its data); its HyperEVM factory has the Robinhood factory's runtime code but for the metadata hash, so one
+  verified ABI serves both. A pool's fee can be adjusted: read it from the pool.
+- Ramses DLMM is a Liquidity Book pool: amounts travel as packed words, token X in the low 128 bits (`unpackAmounts`).
+  The bin math is not ported yet; the variant decodes events only.
 - PancakeSwap Infinity pools are keyed by six fields (`currency0`, `currency1`, `hooks`, `poolManager`, `fee`,
   `parameters`), not Uniswap v4's five, and a pool's hook callbacks are bits 0..15 of `parameters`, not bits of the
   hook's address. `parse.initialize` checks the id against the key with the manager that emitted the event, so a
@@ -59,6 +64,11 @@ pnpm --filter @invictus/protocols test
 - `meteora/dlmm/quote.ts` ports the client's `quote_exact_in` for the pool's own liquidity (per-bin volatility fee,
   fee on input or output, rounding as the program). It stops, never assumes: an unloaded bin array, a resting limit
   order on the path, a pool with token transfer fees or a disabled pool is a failure with a reason, not a number.
+- `raydium/cpmm/swap.ts` ports the program's `swap_base_input` (trade and creator fee, on input or output by the pool's
+  mode) over the vault balances less the fees the pool holds. A mint on another token program than the classic one is
+  `unsupported` (transfer fees are not modelled); a quote that cannot be given is a reason, never a number.
+- `raydium/clmm/tick-math.ts` ports the program's `get_sqrt_price_at_tick` and `get_tick_at_sqrt_price` (Q64.64, the
+  program's own multipliers, truncating); it is not the Q96 tick family's math and shares none of its constants.
 
 ## Lessons learned
 
