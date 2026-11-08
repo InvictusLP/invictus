@@ -31,4 +31,25 @@ export const deployments: readonly Deployment[] = [
     address: '0xC697d2898e0D09264376196696c51D7aBbbAA4a9',
     source: 'PancakeSwap docs, Infinity Bin pool manager',
   },
+  {
+    chain: createChainId('eip155:8453'),
+    variant: 'infinity-cl',
+    role: 'poolManager',
+    address: '0xa0FfB9c1CE1Fe56963B0321B32E7A0302114058b',
+    source: 'PancakeSwap docs, Infinity CL pool manager',
+  },
+  {
+    chain: createChainId('eip155:8453'),
+    variant: 'infinity-bin',
+    role: 'poolManager',
+    address: '0xC697d2898e0D09264376196696c51D7aBbbAA4a9',
+    source: 'PancakeSwap docs, Infinity Bin pool manager',
+  },
+  {
+    chain: createChainId('eip155:5042'),
+    variant: 'infinity-cl',
+    role: 'poolManager',
+    address: '0xa0FfB9c1CE1Fe56963B0321B32E7A0302114058b',
+    source: 'PancakeSwap docs, Infinity CL pool manager',
+  },
 ];

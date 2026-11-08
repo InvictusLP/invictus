@@ -13,11 +13,12 @@ describe('deployments', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('has the v3 factories of Robinhood and HyperEVM and the DLMM factory of Robinhood', () => {
+  it('has the v3 factories of Robinhood and HyperEVM, the DLMM factory of Robinhood and the v2 factory of HyperEVM', () => {
     expect(deployments.map((deployment) => `${deployment.chain} ${deployment.variant} ${deployment.role}`)).toEqual([
       'eip155:4663 v3 factory',
       'eip155:999 v3 factory',
       'eip155:4663 dlmm factory',
+      'eip155:999 v2 factory',
     ]);
     expect(deployments[2]?.address).toBe(sources['dlmm-factory.json'].address);
     expect(deployments[0]?.address).toBe(sources['v3-factory.json'].address);

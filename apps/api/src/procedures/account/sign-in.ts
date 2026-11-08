@@ -47,6 +47,7 @@ export const createSession = handler('createSession', async (ctx, { body }, call
       previousHash: call.session ? Buffer.from(call.session, 'hex') : undefined,
       inviteCode: body.inviteCode,
       open: settings()['api.account'].open,
+      ip: call.ip,
     },
     // After admission, tombstone before the database ends the carried session. A Redis failure rolls back; a commit
     // failure after the tombstone leaves the session refused while its row is live.
