@@ -1,5 +1,6 @@
 import { createChainId } from '@invictus/core';
 import { describe, expect, it } from 'vitest';
+import { emptyDraft } from '../../engine/define.ts';
 import { createBatchContext } from '../../engine/indexing/context.ts';
 import type { IndexedEvent } from '../../engine/indexing/decode.ts';
 import { dispatch } from '../../engine/indexing/dispatch.ts';
@@ -83,7 +84,7 @@ describe('uniswap v4 liquidity', () => {
   it('records each ModifyLiquidity as a change of the distribution, and a zero delta as none', () => {
     const batch = createBatchContext(
       chain,
-      new Map([[pool, { sqrtPrice: 1n, tick: 0, liquidity: 10n, feePpb: 0n, extra: {} }]]),
+      new Map([[pool, { ...emptyDraft(), sqrtPrice: 1n, tick: 0, liquidity: 10n, feePpb: 0n }]]),
     );
     const modify = (liquidityDelta: bigint, order: number) =>
       event('PoolManager:ModifyLiquidity', { tickLower: -60, tickUpper: 60, liquidityDelta }, order);

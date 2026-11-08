@@ -7,7 +7,7 @@ export { createEvmDecoder, type DecodeError, type DecodeErrorReason, type Decode
 export { unpackAmounts } from './families/bin/amounts.ts';
 export { type RamsesPair, ramsesAmountOut } from './families/product/ramses.ts';
 export { type SolidlyPool, solidlyAmountOut } from './families/product/solidly.ts';
-export { amountIn, amountOut, reservePrice } from './families/product/swap.ts';
+export { amountIn, amountOut, reserveLiquidity, reservePrice } from './families/product/swap.ts';
 export { singletonSwapFlow } from './families/singleton/deltas.ts';
 export { type HookPermissions, hookPermissions } from './families/singleton/hook-flags.ts';
 export { type PoolKey, poolKeyToId } from './families/singleton/pool-key.ts';
