@@ -14,6 +14,25 @@ describe('api settings', () => {
     },
   );
 
+  describe('api.quote', () => {
+    const schema = settingsSchemas['api.quote'];
+    const slippage = defaultSettings['api.quote'].autoSlippagePercent;
+
+    it('has an auto slippage for every token category, never lower for a riskier one', () => {
+      expect(Object.keys(slippage)).toEqual(['pegged', 'high', 'mid', 'low', 'micro', 'fresh']);
+      const values = Object.values(slippage).map((v) => Number(v));
+      expect(values).toEqual([...values].sort((a, b) => a - b));
+    });
+
+    it('refuses a category left out and a figure outside the bounds of a user’s own setting', () => {
+      const { fresh: _, ...missing } = slippage;
+      expect(schema.safeParse({ autoSlippagePercent: missing }).success).toBe(false);
+      expect(schema.safeParse({ autoSlippagePercent: { ...slippage, mid: '0' } }).success).toBe(false);
+      expect(schema.safeParse({ autoSlippagePercent: { ...slippage, mid: '51' } }).success).toBe(false);
+      expect(schema.safeParse({ autoSlippagePercent: { ...slippage, mid: '1.5' } }).success).toBe(true);
+    });
+  });
+
   describe('api.preferences', () => {
     const { defaults, bounds } = defaultSettings['api.preferences'];
 
@@ -202,6 +221,7 @@ describe('api settings', () => {
         { key: 'api.runtime', value: defaultSettings['api.runtime'] },
         { key: 'api.shed', value: defaultSettings['api.shed'] },
         { key: 'api.cache', value: defaultSettings['api.cache'] },
+        { key: 'api.quote', value: defaultSettings['api.quote'] },
         { key: 'api.log', value: defaultSettings['api.log'] },
         { key: 'api.cors', value: defaultSettings['api.cors'] },
         { key: 'api.csp', value: defaultSettings['api.csp'] },
