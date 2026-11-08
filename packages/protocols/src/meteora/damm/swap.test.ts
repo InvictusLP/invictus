@@ -22,6 +22,24 @@ if (!first) throw new Error('meteora-damm-swaps.json is incomplete');
 const pool = load(first);
 const point = pointOf(pool, first);
 
+// Independent floor oracle: find the largest integer share that does not exceed the exact percentage.
+// The program floors the protocol share first, then floors the referral's percentage of that share.
+function feeSplitOracle(fee: bigint, protocolPercent: number, referralPercent: number, hasReferral: boolean) {
+  const floorPercent = (amount: bigint, percent: number) => {
+    let low = 0n;
+    let high = amount;
+    while (low < high) {
+      const mid = (low + high + 1n) / 2n;
+      if (mid * 100n <= amount * BigInt(percent)) low = mid;
+      else high = mid - 1n;
+    }
+    return low;
+  };
+  const protocolShare = floorPercent(fee, protocolPercent);
+  const referralFee = hasReferral ? floorPercent(protocolShare, referralPercent) : 0n;
+  return { protocolFee: protocolShare - referralFee, referralFee };
+}
+
 describe('quoteExactIn', () => {
   it.each(meteoraDammSwaps.swaps.map((s) => [s.signature.slice(0, 8), s] as const))(
     'matches the real swap %s: amounts and the price after it, to the unit (golden)',
@@ -59,6 +77,64 @@ describe('quoteExactIn', () => {
       currentPoint: point,
     });
     expect(rest.ok && rest.quote.amountOut).toBe(result.quote.amountOut);
+  });
+
+  it.each([0n, 1n, 4n, 5n, 6n, 24n, 25n, 26n, 99n, 100n, 101n])(
+    'splits a fee of %s at and around protocol and referral rounding boundaries',
+    (fee) => {
+      for (const hasReferral of [false, true]) {
+        const boundaryPool = {
+          ...pool,
+          collectFeeMode: 1,
+          fee: {
+            ...pool.fee,
+            cliffFeeNumerator: fee === 0n ? 0n : 500_000_000n,
+            protocolFeePercent: 20,
+            referralFeePercent: 20,
+          },
+        };
+        const result = quoteExactIn({
+          pool: boundaryPool,
+          amountIn: fee === 0n ? 1n : fee * 2n,
+          aToB: false,
+          currentPoint: point,
+          hasReferral,
+        });
+        if (!result.ok) throw new Error(result.reason);
+        expect(result.quote.fee).toBe(fee);
+        expect(result.quote).toMatchObject(feeSplitOracle(fee, 20, 20, hasReferral));
+      }
+    },
+  );
+
+  it('matches an independent fee-split oracle for input and output fees (property)', () => {
+    fc.assert(
+      fc.property(
+        fc.bigInt({ min: 1n, max: 10n ** 12n }),
+        fc.integer({ min: 0, max: 100 }),
+        fc.integer({ min: 0, max: 100 }),
+        (amountIn, protocolFeePercent, referralFeePercent) => {
+          for (const collectFeeMode of [0, 1]) {
+            for (const aToB of [false, true]) {
+              for (const hasReferral of [false, true]) {
+                const result = quoteExactIn({
+                  pool: { ...pool, collectFeeMode, fee: { ...pool.fee, protocolFeePercent, referralFeePercent } },
+                  amountIn,
+                  aToB,
+                  currentPoint: point,
+                  hasReferral,
+                });
+                if (!result.ok) throw new Error(result.reason);
+                expect(result.quote).toMatchObject(
+                  feeSplitOracle(result.quote.fee, protocolFeePercent, referralFeePercent, hasReferral),
+                );
+              }
+            }
+          }
+        },
+      ),
+      { numRuns: 100 },
+    );
   });
 
   it('refuses what it does not model: not active yet, disabled, scheduled or dynamic fees, compounding, token-2022', () => {
