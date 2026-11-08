@@ -84,6 +84,12 @@ const defaultSwapGasUnits = {
   'base/aerodrome/v2': 224_358,
 };
 
+/** The `system.settings` value `api.alerts`: what one account may keep. */
+const alertsSettingsSchema = z.object({
+  /** Alert rules an account may have at once; a deleted rule does not count. */
+  maxRules: z.int().min(1).max(1_000),
+});
+
 /** The `system.settings` value `api.quote`: the figures a swap or deposit quote is built with. */
 const quoteSettingsSchema = z
   .object({
@@ -293,6 +299,7 @@ export const settingsSchemas = {
   'api.account': accountSettingsSchema,
   'api.preferences': preferencesSettingsSchema,
   'api.cache': cacheSettingsSchema,
+  'api.alerts': alertsSettingsSchema,
   'api.quote': quoteSettingsSchema,
   'api.log': logSettingsSchema,
   'api.cors': corsSettingsSchema,
@@ -347,6 +354,7 @@ export const defaultSettings = {
     slow: { hardBytes: 4_194_304, softBytes: 1_048_576, softMs: 5000 },
   },
   'api.account': { open: false, consents: [] },
+  'api.alerts': { maxRules: 100 },
   'api.preferences': {
     defaults: {
       slippagePercent: 'auto',
