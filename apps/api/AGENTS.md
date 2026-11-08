@@ -79,6 +79,9 @@ pnpm --filter @invictus/api test
   (`kinds.ts`); a rule of another subject or condition is 400. An account keeps at most `api.alerts.maxRules` live rules
   (the account row is locked while counting). A change carries the revision it was made on; another is 409. A delete
   marks the rule (`deleted_at`) and switches it off, since its notifications keep a foreign key to it.
+- The inbox (`procedures/alerts/inbox.ts`) serves a notification's link only when it is a path of the web's own origin
+  (`/…`, not `//…`, no scheme); any other link, or none, becomes `/alerts`. Marking read is idempotent and answers the
+  unread count.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
