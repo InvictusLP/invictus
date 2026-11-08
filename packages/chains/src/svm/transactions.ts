@@ -8,6 +8,8 @@ import type { Commitment } from './slot.ts';
 const MAX_SIGNATURES = 1000;
 /** Transactions of version 1 exist on the cluster: a lower ceiling makes the node refuse them. */
 const MAX_VERSION = 1;
+/** Agave LogCollector defaults to a 10,000-byte transaction log budget. */
+const MAX_LOG_LINE_BYTES = 10_000;
 const BASE58_KEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const SIGNATURE = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/;
 
@@ -92,7 +94,15 @@ const transactionSchema = z.object({
       .array(z.object({ instructions: z.array(instruction) }))
       .nullable()
       .optional(),
-    logMessages: z.array(z.string().max(2048)).nullable().optional(),
+    logMessages: z
+      .array(
+        z
+          .string()
+          .max(MAX_LOG_LINE_BYTES)
+          .refine((line) => new TextEncoder().encode(line).length <= MAX_LOG_LINE_BYTES),
+      )
+      .nullable()
+      .optional(),
   }),
 });
 
@@ -101,22 +111,24 @@ export type SolanaTransaction = Readonly<{
   slot: number;
   blockTime: number | null;
   failed: boolean;
-  /** The program log lines, in order. */
-  logs: readonly string[];
-  /** The instructions programs ran through other programs, in order: the program's address and its data. */
-  inner: readonly Readonly<{ program: string; data: Uint8Array }>[];
+  /** The program log lines, in order; null when recording is unavailable. */
+  logs: readonly string[] | null;
+  /** Inner instructions in order, with resolved programs and data; null when recording is unavailable. */
+  inner: readonly Readonly<{ program: string; data: Uint8Array }>[] | null;
 }>;
 
 /**
  * One finalized or confirmed transaction by signature, or `null` when the node has none (not yet, or pruned). Account
  * keys are the transaction's own followed by the ones its address tables loaded, so an instruction's program index
- * always resolves; an index past them refuses the answer.
+ * always resolves; an index past them refuses the answer. Successful transactions must include the requested event
+ * data (both sources by default); a missing source refuses the answer during transport validation for failover.
  */
 export async function getTransaction(
   transport: Transport,
   channel: CallRequest['channel'],
   signature: string,
   commitment: Commitment,
+  requiredData: 'logs' | 'inner' | 'both' = 'both',
 ): Promise<SolanaTransaction | null> {
   if (!SIGNATURE.test(signature)) throw new ChainError('request', 'transaction: malformed signature');
   const parse = (answer: unknown): SolanaTransaction | null => {
@@ -124,12 +136,16 @@ export async function getTransaction(
     const parsed = transactionSchema.safeParse(answer);
     if (!parsed.success) return fail('transaction');
     const { slot: at, blockTime: time, transaction, meta } = parsed.data;
+    if (meta.err === null) {
+      if (requiredData !== 'inner' && meta.logMessages == null) return fail('transaction logs');
+      if (requiredData !== 'logs' && meta.innerInstructions == null) return fail('transaction inner instructions');
+    }
     const keys = [
       ...transaction.message.accountKeys,
       ...(meta.loadedAddresses?.writable ?? []),
       ...(meta.loadedAddresses?.readonly ?? []),
     ];
-    const inner = (meta.innerInstructions ?? []).flatMap(({ instructions }) =>
+    const inner = meta.innerInstructions?.flatMap(({ instructions }) =>
       instructions.map((i) => {
         const program = keys[i.programIdIndex];
         let data: Uint8Array;
@@ -141,7 +157,13 @@ export async function getTransaction(
         return program === undefined ? fail('transaction') : { program, data };
       }),
     );
-    return { slot: at, blockTime: time, failed: meta.err !== null, logs: meta.logMessages ?? [], inner };
+    return {
+      slot: at,
+      blockTime: time,
+      failed: meta.err !== null,
+      logs: meta.logMessages ?? null,
+      inner: inner ?? null,
+    };
   };
   return parse(
     await transport.call({
