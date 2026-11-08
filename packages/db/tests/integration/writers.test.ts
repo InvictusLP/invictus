@@ -68,6 +68,7 @@ const WRITERS: Record<string, Role[]> = {
   'market.candles_ltf': ['indexer', 'worker'], // the worker only repairs a range
   'market.candles_htf': ['indexer', 'worker'], // the worker outside the indexer's coverage, or a repaired range
   'market.candle_coverage': ['indexer', 'worker'],
+  'market.provider_candles': ['worker'], // a third party's bars before the pool's own coverage
   'market.pool_days': ['indexer', 'worker'], // the indexer only deletes a rolled-back pool's days
   'market.position_days': ['worker'],
   'compliance.sanctioned_addresses': ['worker'],
