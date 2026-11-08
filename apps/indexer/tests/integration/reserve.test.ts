@@ -1,7 +1,9 @@
+import { revisionOf } from '@invictus/data';
 import { startCheckpoint } from '@invictus/db';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { flush, type PoolDirectory } from '../../src/engine/store/flush.ts';
 import { removeSwaps } from '../../src/engine/store/remove.ts';
+import { rollback } from '../../src/engine/store/rollback.ts';
 import { CHAIN_NO, createTestDatabase, type TestDatabase } from './database.ts';
 import { outputOf, POOLS, reserveSwapAt } from './fixtures.ts';
 
@@ -85,4 +87,86 @@ describe('a constant-product pool', () => {
     expect(rewound[0]).toMatchObject({ reserve0: '1100000000000000000000', reserve1: '1900000000' });
     expect(await candlesOf('1')).toEqual(await candlesOf('2'));
   });
+});
+
+describe('reserve rollback', () => {
+  it.each(['sync-only', 'sync-after-swap', 'swap-after-sync', 'unknown'] as const)(
+    'restores canonical reserves for %s',
+    async (scenario) => {
+      const database = await createTestDatabase(inject('databaseUrl'), refs);
+      const pool = POOLS[0] as string;
+      const directory: PoolDirectory = new Map([[pool, { poolId: '1', decimals0: 18, decimals1: 6 }]]);
+      const canonical = reserveSwapAt(pool, 1_800_000_030, 1, [100n, 200n], 10n);
+      const syncEvent = {
+        ...canonical.event,
+        block: canonical.event.block + 1,
+        logIndex: 2,
+        revision: revisionOf(canonical.event.block + 1, 2),
+      };
+      const orphan = reserveSwapAt(pool, 1_800_000_050, 3, [300n, 400n], 10n);
+      const sync = { pool, event: syncEvent, reserve0: 150n, reserve1: 250n };
+      const orphanSync = { pool, event: orphan.event, reserve0: 300n, reserve1: 400n };
+      try {
+        await startCheckpoint(database.indexer, key);
+        const swaps =
+          scenario === 'sync-after-swap'
+            ? [canonical, orphan]
+            : scenario === 'swap-after-sync'
+              ? [
+                  { ...canonical, event: { ...syncEvent, logIndex: 3, revision: revisionOf(syncEvent.block, 3) } },
+                  orphan,
+                ]
+              : [];
+        const output = outputOf(swaps);
+        const touched = new Map(output.touched);
+        const orphanState = outputOf([orphan]).touched.get(pool);
+        if (orphanState === undefined) throw new Error('missing fixture state');
+        touched.set(pool, {
+          draft: { ...orphanState.draft },
+          block: orphan.event.block,
+          timeMs: orphan.event.timeMs,
+          revision: orphan.event.revision,
+        });
+        await flush({
+          db: database.indexer,
+          chainNo: CHAIN_NO,
+          expect: 0n,
+          tip: { block: BigInt(orphan.event.block), hash: Buffer.alloc(32, 1) },
+          output: { ...output, touched, reserves: scenario === 'unknown' ? [orphanSync] : [sync, orphanSync] },
+          directory,
+          forkBound: 64,
+        });
+        const changed = await rollback({
+          db: database.indexer,
+          chainNo: CHAIN_NO,
+          expect: 1n,
+          to: { block: BigInt(syncEvent.block), hash: Buffer.alloc(32, 2) },
+          directory,
+        });
+        expect(changed).toEqual(['1']);
+        const state = await database.owner
+          .selectFrom('market.pool_state')
+          .selectAll()
+          .where('pool_id', '=', '1')
+          .executeTakeFirstOrThrow();
+        const expected =
+          scenario === 'unknown' ? [null, null] : scenario === 'swap-after-sync' ? ['100', '200'] : ['150', '250'];
+        expect([state.reserve0, state.reserve1]).toEqual(expected);
+        expect(state.revision).toBe(
+          (scenario === 'unknown'
+            ? revisionOf(syncEvent.block, 0)
+            : scenario === 'swap-after-sync'
+              ? revisionOf(syncEvent.block, 3)
+              : syncEvent.revision
+          ).toString(),
+        );
+        expect(await database.owner.selectFrom('market.pool_reserves').selectAll().execute()).toHaveLength(
+          scenario === 'unknown' ? 0 : 1,
+        );
+      } finally {
+        await database.close();
+      }
+    },
+    120_000,
+  );
 });

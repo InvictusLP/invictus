@@ -119,7 +119,10 @@ function scoped(output: Scoped['output'], directory: PoolDirectory): Scoped {
   const swaps = output.swaps.filter((swap) => directory.has(swap.pool));
   const touched = new Map([...output.touched].filter(([pool]) => directory.has(pool)));
   const liquidity = output.liquidity.filter((change) => directory.has(change.pool));
-  return { output: { ...output, swaps, liquidity, touched }, skipped: output.swaps.length - swaps.length };
+  return {
+    output: { ...output, swaps, liquidity, touched },
+    skipped: (output.skippedSwaps ?? 0) + output.swaps.length - swaps.length,
+  };
 }
 
 /**

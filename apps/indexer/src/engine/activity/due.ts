@@ -18,19 +18,23 @@ import { reserveLiquidity } from '@invictus/protocols';
 import type { SwapEvent } from '../indexing/context.ts';
 import type { ActivitySettings } from './settings.ts';
 
+const Q128 = 2n ** 128n;
 const Q192 = 2n ** 192n;
 
 /**
  * A swap's price and liquidity as a relative move reads them; the two token scales cancel. A tick pool's price is the
  * square of its root price and its liquidity the active one; a constant-product pool's price is the ratio of its
- * reserves and its liquidity `√(reserve0 · reserve1)`.
+ * reserves and its liquidity `√(reserve0 · reserve1)`; a bin pool's is its active bin's price, and it has no liquidity
+ * figure yet, so the liquidity rule does not apply to it.
  */
-const momentOf = (swap: SwapEvent): { price: Ratio; liquidity: bigint } =>
-  swap.sqrtPrice === undefined
+const momentOf = (swap: SwapEvent): { price: Ratio; liquidity: bigint | null } => {
+  if (swap.activeBinId !== undefined) return { price: createRatio(swap.priceX128, Q128), liquidity: null };
+  return swap.sqrtPrice === undefined
     ? { price: createRatio(swap.reserve1, swap.reserve0), liquidity: reserveLiquidity(swap.reserve0, swap.reserve1) }
     : { price: createRatio(swap.sqrtPrice * swap.sqrtPrice, Q192), liquidity: swap.liquidity };
+};
 
-type PoolActivity = { activity: Activity; price: Ratio; liquidity: bigint };
+type PoolActivity = { activity: Activity; price: Ratio; liquidity: bigint | null };
 
 /** The activity rules the settings spell out, with the two moves parsed once. */
 export const rulesOf = (settings: ActivitySettings): ActivityRules => ({
@@ -61,7 +65,9 @@ export class ActivityBook {
       const impact =
         held !== undefined &&
         (movedBy(held.price, price, rules.priceMove) ||
-          movedBy(createRatio(held.liquidity, 1n), createRatio(liquidity, 1n), rules.liquidityMove));
+          (held.liquidity !== null &&
+            liquidity !== null &&
+            movedBy(createRatio(held.liquidity, 1n), createRatio(liquidity, 1n), rules.liquidityMove)));
       this.#pools.set(pool, {
         activity: onSwap(held?.activity ?? quiet(event.timeMs), event.timeMs, impact, rules),
         price,
