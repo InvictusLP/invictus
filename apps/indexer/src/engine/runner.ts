@@ -6,6 +6,7 @@ import { type DB, moveCheckpoint, startCheckpoint } from '@invictus/db';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
 import { identityOf, type StoredEvent } from './audit/compare.ts';
+import { repairTimes } from './audit/headers.ts';
 import { openOwed } from './audit/owed.ts';
 import { type AuditRange, createAuditQueue } from './audit/queue.ts';
 import { auditRange, type RangeAudit } from './audit/range.ts';
@@ -360,6 +361,7 @@ export function createRunner(deps: RunnerDeps): Runner {
         /** The height of each stored event the audit read, to tell which removals are past the reorg window. */
         const heights = new Map<string, number>();
         let found: Awaited<ReturnType<typeof auditRange>>;
+        let repairTimesOf: ReadonlyMap<number, number> = new Map();
         try {
           found = await auditRange({
             ...deps.audit,
@@ -385,6 +387,14 @@ export function createRunner(deps: RunnerDeps): Runner {
                   return { blockHash, logIndex: swap.event_index, txHash: `0x${swap.tx_hash.toString('hex')}` };
                 }),
           });
+          if (found.repair.length > 0)
+            repairTimesOf = await repairTimes({
+              logs: found.repair,
+              range: { from: range.from, to },
+              checkpoint: { number: Number(cp.block), hash: `0x${cp.hash?.toString('hex')}` },
+              header: reads.header,
+              concurrency: settings.audit().headerConcurrency,
+            });
         } catch {
           // The audit is optional and runs after the commit: a failed read of the other operator must not stop the
           // chain. The range goes back to be read again once the wait is over.
@@ -415,7 +425,7 @@ export function createRunner(deps: RunnerDeps): Runner {
           held: found.remove.length - removable.length,
           unsettled: found.unsettled,
         });
-        if (found.repair.length > 0) await repair(found.repair);
+        if (found.repair.length > 0) await repair(found.repair, repairTimesOf);
         if (removable.length > 0) await remove(removable, range.from, to);
       };
 
@@ -454,9 +464,7 @@ export function createRunner(deps: RunnerDeps): Runner {
        * state is never moved back, and through the flush at the current tip: the pool state keeps its higher revision and
        * the candles are folded again from the stored swaps.
        */
-      const repair = async (logs: readonly RawLog[]) => {
-        const blocks = [...new Set(logs.map((log) => Number(BigInt(log.blockNumber))))];
-        for (const block of blocks) if (ring.get(block) === undefined) await reads.header(block);
+      const repair = async (logs: readonly RawLog[], times: ReadonlyMap<number, number>) => {
         const copies = new Map([...memory].map(([pool, draft]) => [pool, { ...draft, extra: { ...draft.extra } }]));
         const context = batchContext(copies, logs);
         await indexBatch({
@@ -466,7 +474,11 @@ export function createRunner(deps: RunnerDeps): Runner {
           sources,
           batch: context,
           logs,
-          timeMsOf,
+          timeMsOf: (block) => {
+            const time = times.get(block);
+            if (time === undefined) throw new Error(`repair header ${block} is not verified`);
+            return time;
+          },
         });
         await register(context.output().registered);
         const { output } = scoped(context.output(), directory);

@@ -148,7 +148,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     database: TestDatabase,
     chain: ReturnType<typeof fakeChain>,
     holder: string,
-    audited: boolean | { failFirstRead: true } | { operator: { down: boolean } } = false,
+    audited: boolean | { failFirstRead: true } | { orphanFirstRead: true } | { operator: { down: boolean } } = false,
     known = true,
     liveOf?: { port: LivePort; env: InvictusEnv },
   ) {
@@ -161,6 +161,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     const stopping = new AbortController();
     const operator = typeof audited === 'object' && 'operator' in audited ? audited.operator : undefined;
     let failures = typeof audited === 'object' && 'failFirstRead' in audited ? 1 : 0;
+    let orphanReads = typeof audited === 'object' && 'orphanFirstRead' in audited ? 1 : 0;
     const read = (n: number) => {
       const header = chain.header(n);
       ring.add(header);
@@ -193,7 +194,14 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
         audit: {
           logs: async (from: number, to: number) => {
             if (operator?.down || failures-- > 0) throw new Error('the other operator is unavailable');
-            return chain.logsIn(from, to);
+            const logs = chain.logsIn(from, to);
+            return orphanReads-- > 0
+              ? logs.map((log) => ({
+                  ...log,
+                  blockHash: hashOf(Number(BigInt(log.blockNumber)), 99),
+                  transactionHash: hashOf(Number(BigInt(log.blockNumber)), 99),
+                }))
+              : logs;
           },
           // A transaction here is named by its block: `0x<fork><block>`.
           receiptBlock: async (tx: string) =>
@@ -362,6 +370,28 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     await waitFor(async () => (await stored(database)).length === 10, 'the audit to repair the swap');
     expect(await stored(database)).toEqual(canonical(chain));
     expect(second.events.find((event) => event.type === 'audit')).toMatchObject({ repaired: 1, removed: 0 });
+    await second.stop();
+  }, 120_000);
+
+  it('retries orphaned audit evidence without writing it, then repairs from canonical evidence', async () => {
+    const database = await fresh();
+    const chain = fakeChain();
+    chain.mine(8);
+    const first = start(database, chain, 'orphan-before');
+    await waitFor(atHead(database, chain), 'the head');
+    await first.stop();
+    await database.owner
+      .deleteFrom('market.swaps')
+      .where('block_number', '=', String(START + 3))
+      .execute();
+
+    const second = start(database, chain, 'orphan-after', { orphanFirstRead: true });
+    chain.mine(1); // Move past the audit lag so the restart range becomes due.
+    await waitFor(async () => second.events.some((event) => event.type === 'audit-failed'), 'orphan rejection');
+    expect(await stored(database)).toHaveLength(8);
+    expect(second.events.some((event) => event.type === 'audit' && event.repaired > 0)).toBe(false);
+    await waitFor(async () => (await stored(database)).length === 9, 'canonical retry');
+    expect(await stored(database)).toEqual(canonical(chain));
     await second.stop();
   }, 120_000);
 
