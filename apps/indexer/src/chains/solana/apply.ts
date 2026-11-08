@@ -1,6 +1,7 @@
 import { type DB, getCheckpoint, startCheckpoint, upsertPoolStates } from '@invictus/db';
 import { base58 } from '@invictus/protocols';
 import { type Insertable, type Kysely, sql } from 'kysely';
+import type { Clock } from '../../engine/runtime/supervisor.ts';
 import type { PoolDirectory } from '../../engine/store/flush.ts';
 import type { SwapSource } from './source.ts';
 import { poolState } from './state.ts';
@@ -63,6 +64,11 @@ export type ApplyDeps = Readonly<{
   pools: () => readonly FollowedPool[];
   source: SwapSource;
   now: () => number;
+  retry?: Readonly<{
+    clock: Clock;
+    settings: () => Readonly<{ swapAttempts: number; swapRetryMs: number }>;
+    exhausted: (pool: string, attempts: number) => void;
+  }>;
   /** What a poll could not store; nothing is dropped without this. */
   refused: (pool: string, swaps: readonly RefusedSwap[]) => void;
   /** A pool whose new swaps outran the pages read: a history read repairs it. */
@@ -91,10 +97,10 @@ export function createApply(deps: ApplyDeps) {
     return loaded;
   }
 
-  return async function apply(changes: readonly AccountChange[]): Promise<void> {
+  return async function apply(changes: readonly AccountChange[], signal = new AbortController().signal): Promise<void> {
     const byKey = new Map(deps.pools().map((pool) => [pool.key, pool]));
     const states: Insertable<DB['market.pool_state']>[] = [];
-    const changed: FollowedPool[] = [];
+    const changed = new Map<string, { pool: FollowedPool; slot: number }>();
     for (const change of changes) {
       const pool = byKey.get(change.key);
       if (pool === undefined || change.account === null) continue;
@@ -106,7 +112,7 @@ export function createApply(deps: ApplyDeps) {
       });
       if (!state.ok) throw new Error(`pool ${pool.key}: ${state.reason}`);
       states.push(state.row);
-      changed.push(pool);
+      changed.set(pool.key, { pool, slot: Math.max(change.slot, changed.get(pool.key)?.slot ?? 0) });
     }
     await upsertPoolStates(db, states);
     const directory: PoolDirectory = new Map(
@@ -117,22 +123,43 @@ export function createApply(deps: ApplyDeps) {
           { poolId: pool.poolId, decimals0: pool.decimals0, decimals1: pool.decimals1, binStep: pool.binStep },
         ]),
     );
-    for (const pool of changed) {
-      const held = await checkpointOf(pool.key);
-      const polled = await source(pool, held.cursor);
-      if (polled.refused.length > 0) deps.refused(pool.key, polled.refused);
-      if (polled.gap) deps.gap(pool.key);
-      if (polled.swaps.length === 0 || polled.cursor === undefined) continue;
-      await writeSolanaSwaps({
-        db,
-        chainNo,
-        pool: pool.key,
-        expect: held.revision,
-        cursor: polled.cursor,
-        swaps: polled.swaps,
-        directory,
-      });
-      revisions.set(pool.key, { revision: held.revision + 1n, cursor: polled.cursor });
+    for (const { pool, slot } of changed.values()) {
+      const limits = deps.retry?.settings() ?? { swapAttempts: 1, swapRetryMs: 0 };
+      for (let attempt = 1; attempt <= limits.swapAttempts; attempt++) {
+        if (signal.aborted) return;
+        const held = await checkpointOf(pool.key);
+        let polled: Awaited<ReturnType<SwapSource>>;
+        try {
+          polled = await source(pool, held.cursor, slot);
+        } catch (error) {
+          if (signal.aborted) return;
+          if (deps.retry === undefined) throw error;
+          if (attempt === limits.swapAttempts) {
+            deps.retry.exhausted(pool.key, attempt);
+            break;
+          }
+          await deps.retry.clock.sleep(Math.min(60_000, limits.swapRetryMs * 2 ** (attempt - 1)), signal);
+          continue;
+        }
+        if (signal.aborted) return;
+        if (polled.refused.length > 0) deps.refused(pool.key, polled.refused);
+        if (polled.gap) deps.gap(pool.key);
+        if (polled.swaps.length > 0 && polled.cursor !== undefined) {
+          await writeSolanaSwaps({
+            db,
+            chainNo,
+            pool: pool.key,
+            expect: held.revision,
+            cursor: polled.cursor,
+            swaps: polled.swaps,
+            directory,
+          });
+          revisions.set(pool.key, { revision: held.revision + 1n, cursor: polled.cursor });
+        }
+        if (!polled.pending) break;
+        if (attempt === limits.swapAttempts) deps.retry?.exhausted(pool.key, attempt);
+        else await deps.retry?.clock.sleep(Math.min(60_000, limits.swapRetryMs * 2 ** (attempt - 1)), signal);
+      }
     }
   };
 }

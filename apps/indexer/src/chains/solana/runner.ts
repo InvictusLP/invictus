@@ -10,6 +10,7 @@ export type SolanaEvent =
   | Readonly<{ type: 'poll'; slot: number | undefined; changed: number; watched: number; dropped: number }>
   | Readonly<{ type: 'refused'; pool: string; count: number; reason: string }>
   | Readonly<{ type: 'gap'; pool: string }>
+  | Readonly<{ type: 'unresolved'; pool: string; attempts: number }>
   | Readonly<{ type: 'failed'; error: unknown }>;
 
 export type SolanaRunnerDeps = Readonly<{

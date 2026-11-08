@@ -46,6 +46,11 @@ export function createSolanaChain(deps: SolanaChainDeps): Runner {
     pools: () => followed,
     source,
     now: clock.now,
+    retry: {
+      clock,
+      settings: settings.solana,
+      exhausted: (pool, attempts) => deps.report({ type: 'unresolved', pool, attempts }),
+    },
     refused: (pool, swaps) =>
       deps.report({ type: 'refused', pool, count: swaps.length, reason: swaps[0]?.reason ?? '' }),
     gap: (pool) => deps.report({ type: 'gap', pool }),

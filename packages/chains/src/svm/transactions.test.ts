@@ -41,7 +41,12 @@ describe('getSignatures', () => {
     const { transport, calls } = transportOf(() =>
       result([row(3, 30), row(2, 30, { InstructionError: [0, 'x'] }), row(1, 20)]),
     );
-    const out = await getSignatures(transport, 'live', POOL, { commitment: 'finalized', limit: 50, until: sig(9) });
+    const out = await getSignatures(transport, 'live', POOL, {
+      commitment: 'finalized',
+      limit: 50,
+      until: sig(9),
+      minContextSlot: 100,
+    });
     expect(out.map((r) => [r.signature, r.slot, r.failed])).toEqual([
       [sig(3), 30, false],
       [sig(2), 30, true],
@@ -49,7 +54,7 @@ describe('getSignatures', () => {
     ]);
     expect(calls[0]).toMatchObject({
       method: 'getSignaturesForAddress',
-      params: [POOL, { commitment: 'finalized', limit: 50, until: sig(9) }],
+      params: [POOL, { commitment: 'finalized', limit: 50, until: sig(9), minContextSlot: 100 }],
     });
   });
 
@@ -65,6 +70,14 @@ describe('getSignatures', () => {
     });
     await expect(
       getSignatures(transport, 'live', POOL, { commitment: 'finalized', limit: 10, before: 'nope' }),
+    ).rejects.toMatchObject({ kind: 'request' });
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each([-1, 1.5, Number.MAX_SAFE_INTEGER + 1])('refuses invalid minimum context slot %s', async (minContextSlot) => {
+    const { transport, calls } = transportOf(() => result([]));
+    await expect(
+      getSignatures(transport, 'live', POOL, { commitment: 'finalized', limit: 10, minContextSlot }),
     ).rejects.toMatchObject({ kind: 'request' });
     expect(calls).toHaveLength(0);
   });
