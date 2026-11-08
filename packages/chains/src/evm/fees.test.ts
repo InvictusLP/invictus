@@ -60,6 +60,14 @@ describe('readGasFees', () => {
     expect(await readGasFees(transport, 'live', 1)).toEqual({ baseFee: big + 1n, priorityFees: [big, big, big] });
   });
 
+  it('accepts the maximum 128-bit fee, including uppercase hex', async () => {
+    const max = (1n << 128n) - 1n;
+    const answer = history([[0n, max, max]], [0n, max]);
+    answer.baseFeePerGas[1] = hex(max).toUpperCase();
+    const { transport } = setup(() => result(answer));
+    expect(await readGasFees(transport, 'live', 1)).toEqual({ baseFee: max, priorityFees: [0n, max, max] });
+  });
+
   it.each([
     ['a decreasing first percentile pair', history([[2n, 1n, 3n]], [1n, 2n]), 1],
     ['a decreasing last percentile pair', history([[1n, 3n, 2n]], [1n, 2n]), 1],
@@ -68,6 +76,11 @@ describe('readGasFees', () => {
     ['a fee that is not a quantity', { ...history([[1n, 2n, 3n]], [1n, 2n]), baseFeePerGas: ['0x1', 'x'] }, 1],
     ['a fee with a leading zero', { ...history([[1n, 2n, 3n]], [1n, 2n]), baseFeePerGas: ['0x1', '0x01'] }, 1],
     ['a fee past 128 bits', history([[1n, 2n, 3n]], [1n, 1n << 128n]), 1],
+    [
+      'an oversized quantity',
+      { ...history([[1n, 2n, 3n]], [1n, 2n]), reward: [['0x1', '0x2', `0x${'f'.repeat(10000)}`]] },
+      1,
+    ],
     ['no reward (a chain without it)', { baseFeePerGas: ['0x1', '0x2'] }, 1],
   ])('refuses %s and does not return a fee', async (_name, answer, blocks) => {
     const { transport } = setup(() => result(answer));

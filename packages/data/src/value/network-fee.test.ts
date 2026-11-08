@@ -36,6 +36,11 @@ describe('networkFeeUsd', () => {
     expect(missing).toEqual({ status: 'unavailable', reason: 'no price' });
   });
 
+  it('is unavailable when the native price is stale', () => {
+    const fee = networkFeeUsd({ ...base, nativePrice: { ...price(3000n), status: 'stale' } });
+    expect(fee).toEqual({ status: 'unavailable', reason: 'a token price is stale' });
+  });
+
   it.each([{ gasUnits: 0n }, { feePerGas: 0n }])('is a measured zero for zero input %s', (zeroInput) => {
     const fee = networkFeeUsd({ ...base, ...zeroInput, nativePrice: price(3000n) });
     expect(fee.status).toBe('exact');

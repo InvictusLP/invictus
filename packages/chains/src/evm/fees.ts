@@ -8,13 +8,12 @@ export const FEE_PERCENTILES = [25, 50, 75] as const;
 export type GasFees = Readonly<{ baseFee: bigint; priorityFees: readonly [bigint, bigint, bigint] }>;
 
 const QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]*)$/i;
-const MAX_WEI = (1n << 128n) - 1n;
+const MAX_WEI_HEX_DIGITS = 32; // 2^128 - 1: every quantity with at most 32 hex digits fits.
 
 function wei(value: unknown, what: string): bigint {
   if (typeof value !== 'string' || !QUANTITY.test(value)) throw new ChainError('invalid', `${what}: not a quantity`);
-  const n = BigInt(value);
-  if (n > MAX_WEI) throw new ChainError('invalid', `${what}: out of range`);
-  return n;
+  if (value.length > 2 + MAX_WEI_HEX_DIGITS) throw new ChainError('invalid', `${what}: out of range`);
+  return BigInt(value);
 }
 
 function parseFeeHistory(answer: unknown, blocks: number): GasFees {
