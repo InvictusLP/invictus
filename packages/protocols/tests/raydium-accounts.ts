@@ -1,3 +1,4 @@
+import clmm from './fixtures/raydium-clmm-pool.json' with { type: 'json' };
 import cpmm from './fixtures/raydium-cpmm-accounts.json' with { type: 'json' };
 
 const bytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -6,3 +7,10 @@ if (!pool || !config || !vault0 || !vault1) throw new Error('raydium-cpmm-accoun
 
 /** A real Raydium CPMM pool, its config and its two vaults, read in one `getMultipleAccounts` at one slot. */
 export const raydiumCpmm = { slot: cpmm.slot, pool, config, vault0, vault1, expected: cpmm.expected } as const;
+
+/** A real Raydium CLMM pool (SOL-USDC) as `getMultipleAccounts` returned it; `expected` was read from its bytes by hand. */
+export const raydiumClmmPool = {
+  owner: clmm.owner,
+  data: bytes(clmm.data),
+  expected: clmm.expected,
+} as const;
