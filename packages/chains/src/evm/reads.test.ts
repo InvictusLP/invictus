@@ -291,6 +291,38 @@ describe('multicall', () => {
     expect(transport.stats().a?.invalid).toBe(1);
   });
 
+  it.each([
+    'aliased bytes',
+    'huge count',
+    'huge offset',
+    'huge bytes offset',
+    'huge length',
+    'truncated bytes',
+    'invalid hex',
+  ])('fails over before decoding %s', async (attack) => {
+    const word = (n: bigint | number) => BigInt(n).toString(16).padStart(64, '0');
+    const replace = (data: string, offset: number, value: bigint | number) =>
+      data.slice(0, 2 + offset * 2) + word(value) + data.slice(2 + (offset + 32) * 2);
+    const count = 20;
+    const good = encodeResults(Array.from({ length: count }, () => ({ success: true, returnData: '0x01' })));
+    let bad: string = good;
+    if (attack === 'aliased bytes') {
+      // All entries point to one tuple containing 4096 bytes. Its expansion exceeds the encoded body.
+      bad = `0x${word(32)}${word(count)}${word(count * 32).repeat(count)}${word(1)}${word(64)}${word(4096)}${'ab'.repeat(4096)}`;
+    } else if (attack === 'huge count') bad = replace(good, 32, 2n ** 255n);
+    else if (attack === 'huge offset') bad = replace(good, 64, 2n ** 255n);
+    else if (attack === 'huge bytes offset') bad = replace(good, 64 + count * 32 + 32, 2n ** 255n);
+    else if (attack === 'huge length') bad = replace(good, 64 + count * 32 + 64, 2n ** 255n);
+    else if (attack === 'truncated bytes') bad = good.slice(0, -64);
+    else bad = `${good.slice(0, -1)}z`;
+    const { transport, calls } = setup((c) => result(c.url.includes('//a.') ? bad : good));
+    expect(await multicall(transport, 'live', members(count), limits)).toEqual(
+      Array.from({ length: count }, () => ({ ok: true, data: '0x01' })),
+    );
+    expect(transport.stats().a?.invalid).toBe(1);
+    expect(calls).toHaveLength(2);
+  });
+
   it('halves a group whose answer is over the response cap', async () => {
     const settings = { ...defaultTransportSettings, maxResponseBytes: 4096 };
     const { fetch } = createFakeFetch((c) => {
