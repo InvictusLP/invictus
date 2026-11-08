@@ -62,6 +62,13 @@ calls no other third party and serves no client.
   to an idempotent `apply` and reports `degraded` and `live`; a failed read is reported and retried, a failed `apply`
   ends the run for the supervisor to restart (a restarted tail reports every account again, so a replay writes the same
   rows).
+- Solana swaps come through a `SwapSource` (`src/chains/solana/source.ts`): the polling one reads a pool's new
+  signatures after a cursor (`swapPage` per read, at most `swapPages` reads; more new than that sets `gap`, which a
+  history read repairs), then each successful transaction oldest first at finalized commitment, and one block read per
+  slot that held a swap for the hash and time the row is keyed by. A transaction the node lacks ends the poll before it,
+  so the cursor never passes an unread swap. `swaps.ts` turns the transaction into swaps with the protocol decoders:
+  the same transaction gives the same rows live, in backfill and in replay; an event it cannot store (a token transfer
+  fee, a mint that is not the pool's) is reported as refused. The place of a swap inside its slot is not read.
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands
