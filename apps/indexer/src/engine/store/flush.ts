@@ -1,5 +1,5 @@
 import { type ChainBatch, chainTx, type DB } from '@invictus/db';
-import type { Insertable, Kysely } from 'kysely';
+import { type Insertable, type Kysely, sql } from 'kysely';
 import { coverageSpans } from '../candles/coverage.ts';
 import { candleRows, type Decimals } from '../candles/ingest.ts';
 import type { BatchOutput } from '../indexing/context.ts';
@@ -71,9 +71,11 @@ export async function flush(input: FlushInput): Promise<Flushed> {
       pool_id: record.poolId,
       amount0: swap.amount0.toString(),
       amount1: swap.amount1.toString(),
-      sqrt_price: swap.sqrtPrice.toString(),
-      tick: swap.tick,
-      liquidity: swap.liquidity.toString(),
+      sqrt_price: swap.sqrtPrice?.toString() ?? null,
+      tick: swap.tick ?? null,
+      liquidity: swap.liquidity?.toString() ?? null,
+      reserve0: swap.reserve0?.toString() ?? null,
+      reserve1: swap.reserve1?.toString() ?? null,
       fee_ppb: swap.feePpb === null ? null : swap.feePpb.toString(),
       sender: bytes(swap.sender),
       decoder_rev: DECODER_REV,
@@ -116,6 +118,8 @@ export async function flush(input: FlushInput): Promise<Flushed> {
       sqrt_price: draft.sqrtPrice?.toString() ?? null,
       tick: draft.tick,
       liquidity: draft.liquidity?.toString() ?? null,
+      reserve0: draft.reserve0?.toString() ?? null,
+      reserve1: draft.reserve1?.toString() ?? null,
       fee_ppb: draft.feePpb?.toString() ?? null,
       extra: draft.extra,
       revision: touched.revision.toString(),
@@ -132,6 +136,31 @@ export async function flush(input: FlushInput): Promise<Flushed> {
     poolStates,
     depth: { changes, keepFrom, fold: (inserted, trx) => foldDepth(trx, inserted) },
     fold: async (inserted, trx) => {
+      const reserves = (output.reserves ?? []).map(({ pool, event, reserve0, reserve1 }) => {
+        const record = directory.get(pool);
+        if (record === undefined) throw new Error(`pool without a row: ${pool}`);
+        return {
+          pool_id: record.poolId,
+          chain_no: chainNo,
+          block_number: String(event.block),
+          event_index: event.logIndex,
+          block_time: new Date(event.timeMs),
+          reserve0: reserve0.toString(),
+          reserve1: reserve1.toString(),
+        };
+      });
+      if (reserves.length > 0)
+        await trx
+          .insertInto('market.pool_reserves')
+          .values(reserves)
+          .onConflict((oc) => oc.columns(['pool_id', 'block_number', 'event_index']).doNothing())
+          .execute();
+      // Keep every reachable Sync plus the last one before the window as the rollback baseline.
+      await sql`DELETE FROM market.pool_reserves old WHERE old.chain_no = ${chainNo}
+        AND old.block_number < ${keepFrom.toString()}::bigint
+        AND EXISTS (SELECT 1 FROM market.pool_reserves newer WHERE newer.pool_id = old.pool_id
+          AND newer.block_number < ${keepFrom.toString()}::bigint
+          AND (newer.block_number, newer.event_index) > (old.block_number, old.event_index))`.execute(trx);
       candles = await candleRows(inserted, trx, (pool) => decimalsOf(byId.get(pool)));
       return {
         candles,

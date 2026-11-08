@@ -85,6 +85,7 @@ export {
   type TrustTier,
   trustOf,
 } from './registry/token.ts';
+export { type FeeEvent, type ReferralTree, referralShares, type Shares } from './rewards/shares.ts';
 export { type TextFlag, textFlags } from './text/flags.ts';
 export { capLength } from './text/length.ts';
 export { searchText } from './text/search.ts';
