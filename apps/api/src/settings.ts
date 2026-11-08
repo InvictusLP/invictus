@@ -77,6 +77,13 @@ const cacheSettingsSchema = z
   })
   .strict();
 
+const defaultSwapGasUnits = {
+  'ethereum/uniswap/v2': 107_056,
+  'ethereum/pancake/v3': 370_867,
+  'base/uniswap/v3': 140_731,
+  'base/aerodrome/v2': 224_358,
+};
+
 /** The `system.settings` value `api.quote`: the figures a swap or deposit quote is built with. */
 const quoteSettingsSchema = z
   .object({
@@ -89,6 +96,20 @@ const quoteSettingsSchema = z
         >,
       )
       .strict(),
+    /**
+     * Gas units of one swap by `chain/protocol/variant` (slugs). A pair with no entry has no network cost figure: the
+     * quote says unavailable, never a guess. The defaults are the median gasUsed of recorded single-swap receipts.
+     */
+    swapGasUnits: z
+      .record(
+        z
+          .string()
+          .max(128)
+          .regex(/^[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/),
+        z.int().min(21_000).max(30_000_000),
+      )
+      .refine((units) => Object.keys(units).length <= 256, { message: 'At most 256 swap gas entries are allowed' })
+      .default(defaultSwapGasUnits),
   })
   .strict()
   .refine(
@@ -360,6 +381,7 @@ export const defaultSettings = {
   'api.cache': { maxBytes: 64_000_000, compressMinBytes: 1024 },
   'api.quote': {
     autoSlippagePercent: { pegged: '0.1', high: '0.5', mid: '1', low: '2', micro: '5', fresh: '5' },
+    swapGasUnits: defaultSwapGasUnits,
   },
   'api.gate': {
     public: { perMinute: 120, burst: 30 },
