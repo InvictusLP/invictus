@@ -1,7 +1,16 @@
+import type { ConsoleMaintainer } from '@invictus/db';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildServer } from './server.ts';
+import { buildServer, SESSION_COOKIE, sha256 } from './server.ts';
+import { type AccessSettings, defaultAccess } from './settings.ts';
 
-const alice = { id: 'm1', name: 'Alice', login: 'alice@example.org' };
+const ORIGIN = 'https://admin.example.org';
+const alice: ConsoleMaintainer = {
+  id: 'm1',
+  sessionId: 's1',
+  name: 'Alice',
+  login: 'alice@example.org',
+  role: 'operator',
+};
 const quiet = {
   info: vi.fn(),
   warn: vi.fn(),
@@ -19,78 +28,91 @@ afterEach(async () => {
   await Promise.all(open.splice(0).map((app) => app.close()));
 });
 
-/** A listener on a real socket: the peer's address and port are the connection's own, as in production. */
-const make = async (overrides: Partial<Parameters<typeof buildServer>[0]> = {}) => {
+const make = async (
+  overrides: Partial<Parameters<typeof buildServer>[0]> = {},
+  access: Partial<AccessSettings> = {},
+) => {
   const app = await buildServer({
-    whois: async () => ({ login: alice.login }),
-    findMaintainer: async (login) => (login === alice.login ? alice : null),
+    origin: ORIGIN,
+    settings: () => ({ ...defaultAccess, ...access }),
+    now: () => new Date('2026-11-09T12:00:00Z'),
+    session: async (key) => (key.tokenHash.equals(sha256('good')) ? alice : null),
+    endSession: async () => true,
     ping: async () => true,
     log: quiet,
     ...overrides,
   });
   open.push(app);
   const base = await app.listen({ host: '127.0.0.1', port: 0 });
-  return { app, get: (path: string, headers: Record<string, string> = {}) => fetch(base + path, { headers }) };
+  const call = (path: string, init: { method?: string; headers?: Record<string, string> } = {}) =>
+    fetch(base + path, { redirect: 'manual', ...init, headers: { cookie: `${SESSION_COOKIE}=good`, ...init.headers } });
+  return { app, call, base };
 };
 
 describe('the console listener', () => {
-  it('serves a listed maintainer on the private network', async () => {
-    const response = await (await make()).get('/me');
+  it('serves an open maintainer session, never cached or indexed', async () => {
+    const response = await (await make()).call('/me');
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ name: 'Alice' });
+    expect(await response.json()).toEqual({ name: 'Alice', login: 'alice@example.org', role: 'operator' });
+    expect(response.headers.get('x-robots-tag')).toContain('noindex');
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('refuses an address the private network does not know', async () => {
-    expect((await (await make({ whois: async () => null })).get('/me')).status).toBe(403);
+  it('refuses a request with no console session, whatever else it carries', async () => {
+    const { base } = await make();
+    for (const headers of [
+      {},
+      { cookie: 'session=abc', authorization: 'Bearer abc' },
+      { cookie: `${SESSION_COOKIE}=forged` },
+    ]) {
+      expect((await fetch(`${base}/me`, { headers })).status).toBe(401);
+    }
   });
 
-  it('refuses a user of the private network who is not a maintainer', async () => {
-    const { get } = await make({ whois: async () => ({ login: 'bob@example.org' }) });
-    expect((await get('/me')).status).toBe(403);
-  });
-
-  it('refuses a user session: a cookie and a forwarded address open nothing', async () => {
-    const { get } = await make({ whois: async () => null });
-    const response = await get('/me', {
-      cookie: 'session=abc',
-      authorization: 'Bearer abc',
-      'x-forwarded-for': '100.64.0.7',
-    });
-    expect(response.status).toBe(403);
-  });
-
-  it('asks the private network about the connection address, not a header', async () => {
-    const whois = vi.fn(async () => null);
-    await (await make({ whois })).get('/me', { 'x-forwarded-for': '100.64.0.9' });
-    expect(whois).toHaveBeenCalledWith('127.0.0.1', expect.any(Number));
-  });
-
-  it('refuses when the private network cannot be asked', async () => {
-    const { get } = await make({
-      whois: async () => {
-        throw new Error('socket gone');
-      },
-    });
-    expect((await get('/me')).status).toBe(503);
-  });
-
-  it('refuses when the maintainer list cannot be read', async () => {
-    const { get } = await make({
-      findMaintainer: async () => {
+  it('refuses when the session cannot be checked', async () => {
+    const { call } = await make({
+      session: async () => {
         throw new Error('db down');
       },
     });
-    expect((await get('/me')).status).toBe(503);
+    expect((await call('/me')).status).toBe(503);
   });
 
-  it('answers the probes on loopback, and refuses them from any other address', async () => {
-    const { app, get } = await make({ whois: async () => null });
-    expect((await get('/livez')).status).toBe(200);
-    expect((await app.inject({ method: 'GET', url: '/livez', remoteAddress: '100.64.0.7' })).statusCode).toBe(403);
+  it('binds a session to the device it was opened from', async () => {
+    const session = vi.fn(async () => alice);
+    const { call } = await make({ session });
+    await call('/me', { headers: { 'user-agent': 'Probe/1' } });
+    expect(session).toHaveBeenCalledWith(
+      { tokenHash: sha256('good'), deviceHash: sha256('Probe/1') },
+      expect.objectContaining({ idleMs: defaultAccess.sessionIdleMs, absoluteMs: defaultAccess.sessionAbsoluteMs }),
+    );
   });
 
-  it('is not ready while the database does not answer', async () => {
-    const { get } = await make({ ping: async () => false });
-    expect((await get('/readyz')).status).toBe(503);
+  it('refuses an address outside the allowlist and a change from another origin', async () => {
+    expect((await (await make({}, { ipAllowlist: ['203.0.113.0/24'] })).call('/me')).status).toBe(403);
+    const { call } = await make();
+    expect((await call('/sign-out', { method: 'POST' })).status).toBe(403);
+    expect((await call('/sign-out', { method: 'POST', headers: { origin: 'https://evil.example' } })).status).toBe(403);
+    expect((await call('/sign-out', { method: 'POST', headers: { origin: ORIGIN } })).status).toBe(204);
+  });
+
+  it('ends the session on sign-out', async () => {
+    const endSession = vi.fn(async () => true);
+    const { call } = await make({ endSession });
+    await call('/sign-out', { method: 'POST', headers: { origin: ORIGIN } });
+    expect(endSession).toHaveBeenCalledWith('s1', new Date('2026-11-09T12:00:00Z'));
+  });
+
+  it('limits an address to its rate', async () => {
+    const { call } = await make({}, { perMinute: 3 });
+    const statuses = [];
+    for (let i = 0; i < 5; i++) statuses.push((await call('/me')).status);
+    expect(statuses).toEqual([200, 200, 200, 429, 429]);
+  });
+
+  it('answers the probes on loopback without a session, and is not ready while the database is down', async () => {
+    const { call } = await make({ ping: async () => false });
+    expect((await fetch((await make()).base + '/livez')).status).toBe(200);
+    expect((await call('/readyz')).status).toBe(503);
   });
 });

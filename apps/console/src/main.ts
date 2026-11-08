@@ -1,10 +1,13 @@
-import { EnvError } from '@invictus/config';
+import { EnvError, loadSettings, type SettingsRow } from '@invictus/config';
+import { type DB, endSession, seedFirstMaintainer, touchSession } from '@invictus/db';
 import { createLogger } from '@invictus/observability';
+import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { loadEnv } from './env.ts';
-import { findMaintainer } from './maintainers.ts';
 import { buildServer } from './server.ts';
-import { tailscaleWhois } from './tailnet.ts';
+import { accessSchema, defaultAccess } from './settings.ts';
+
+const SETTINGS_REFRESH_MS = 30_000;
 
 try {
   const env = loadEnv();
@@ -23,9 +26,23 @@ try {
     query_timeout: 3000,
   });
   pool.on('error', (error) => log.error({ err: error }, 'postgres pool error'));
+  const db = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
+  if (env.CONSOLE_FIRST_MAINTAINER && (await seedFirstMaintainer(db, env.CONSOLE_FIRST_MAINTAINER)))
+    log.info('the first maintainer was listed');
+  const settings = await loadSettings({
+    schemas: { 'console.access': accessSchema },
+    defaults: { 'console.access': defaultAccess },
+    read: async () => (await pool.query<SettingsRow>('select key, value from system.settings')).rows,
+    onInvalid: (key) => log.warn({ key }, 'setting missing or invalid, default used'),
+    onError: (error) => log.error({ err: error }, 'settings refresh failed'),
+    refreshMs: SETTINGS_REFRESH_MS,
+  });
   const app = await buildServer({
-    whois: tailscaleWhois(env.TAILSCALE_SOCKET),
-    findMaintainer: (login) => findMaintainer(pool, login),
+    origin: env.CONSOLE_ORIGIN,
+    settings: () => settings.current()['console.access'],
+    now: () => new Date(),
+    session: (key, limits) => touchSession(db, key, limits),
+    endSession: (id, now) => endSession(db, id, now),
     ping: () =>
       pool.query('select 1').then(
         () => true,
@@ -35,6 +52,7 @@ try {
   });
   await app.listen({ host: env.CONSOLE_HOST, port: env.CONSOLE_PORT });
   const stop = async () => {
+    settings.stop();
     await app.close();
     await pool.end();
     process.exit(0);
