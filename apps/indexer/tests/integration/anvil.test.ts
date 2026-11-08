@@ -88,9 +88,15 @@ describe('the indexer on a real EVM node whose chain is reorganised', () => {
   }, 180_000);
 
   afterAll(async () => {
-    await running?.stop();
-    await container?.stop();
-    await database?.close();
+    const errors: unknown[] = [];
+    for (const cleanup of [() => running?.stop(), () => container?.stop(), () => database?.close()]) {
+      try {
+        await cleanup();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length > 0) throw new AggregateError(errors, 'Anvil test cleanup failed');
   });
 
   it('follows the chain, and a reorg of depth 1 or 3 leaves the checkpoint on the new canonical head', async () => {
