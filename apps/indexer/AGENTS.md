@@ -72,7 +72,7 @@ pnpm --filter @invictus/indexer start
 
 # Soak: run it against the configured chains for N hours and print head lag, batch time and the peak size of every
 # bounded structure (exit 1 when one passed its capacity or a chain ended halted). Local stack only.
-docker compose up -d --wait && DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus pnpm --filter @invictus/db migrate
+pnpm stack up -d --wait && DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus pnpm --filter @invictus/db migrate
 INVICTUS_ENV=local DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus CACHE_REDIS_URL=redis://127.0.0.1:6390 \
   RPC_ROBINHOOD_PRIMARY=… pnpm --filter @invictus/indexer soak -- --hours 24
 # Without a reachable node, `node tests/fakes/node.ts --port 18545` serves a synthetic chain to point the endpoint at.
