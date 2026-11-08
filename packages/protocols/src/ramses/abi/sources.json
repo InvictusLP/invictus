@@ -34,5 +34,15 @@
     "match": "match",
     "verifiedAt": "2026-10-03T00:04:23Z",
     "fetchedOn": "2026-11-07"
+  },
+  "v2-pair.json": {
+    "source": "Etherscan v2 (HyperEVMScan)",
+    "url": "https://api.etherscan.io/v2/api?chainid=999&module=contract&action=getsourcecode&address=0x4378d5838193fdc3ed256f6c9d37dcde2c3a60cd",
+    "chain": "eip155:999",
+    "address": "0x4378d5838193fdc3ed256f6c9d37dcde2c3a60cd",
+    "match": "verified",
+    "compiler": "v0.8.28+commit.7893614a",
+    "sourceSha256": "a761e117578e9bb38be24aa826eced4cef76d262593dd641357b5edc964d7e53",
+    "fetchedOn": "2026-11-08"
   }
 }
