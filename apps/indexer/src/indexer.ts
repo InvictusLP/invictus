@@ -36,6 +36,8 @@ const SETTINGS_REFRESH_MS = 30_000;
 export type Running = Readonly<{
   engine: Engine;
   db: Kysely<DB>;
+  /** True while Postgres and the cache Redis answer and no chain has halted in a crash loop. */
+  ready(): Promise<boolean>;
   /** Stops every chain, then closes Postgres and Redis. */
   stop(): Promise<{ drained: boolean }>;
 }>;
@@ -62,6 +64,7 @@ export async function startIndexer(options: {
   let settings: Awaited<ReturnType<typeof loadIndexerSettings>> | undefined;
   const current = () => (settings as NonNullable<typeof settings>).current();
   const runners = new Map<string, Runner>();
+  const halted = new Set<string>();
   // A failure while the chains are being set up must not leave the pool, Redis or the settings timer running.
   const undo = async () => {
     settings?.stop();
@@ -166,11 +169,19 @@ export async function startIndexer(options: {
     settings: () => current()['indexer.runtime'],
     onCrash: (event) =>
       log.warn({ chain: event.chain, err: event.error, restartInMs: event.restartInMs }, 'runner crashed'),
-    onHalt: (event) => log.error({ chain: event.chain, err: event.error }, 'chain halted: crash loop'),
+    onHalt: (event) => {
+      halted.add(event.chain);
+      log.error({ chain: event.chain, err: event.error }, 'chain halted: crash loop');
+    },
   });
   return {
     engine: running,
     db,
+    ready: async () => {
+      if (halted.size > 0) return false;
+      await Promise.all([sql`SELECT 1`.execute(db), redis.ping()]);
+      return true;
+    },
     stop: async () => {
       const { drained, failures } = await running.stop();
       for (const failure of failures) onError(failure.error, `supervisor ${failure.chain}`);

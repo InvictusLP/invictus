@@ -87,6 +87,9 @@ DATABASE_URL=… RPC_ROBINHOOD_SECONDARY=… pnpm --filter @invictus/indexer ver
 
 ## Rules here
 
+- `/livez` and `/readyz` are served on `HEALTH_PORT` (`probeEnv` in `@invictus/config`, `serveProbes` in
+  `@invictus/observability`): ready once the chains run, while Postgres and the cache Redis answer and no chain has
+  halted in a crash loop.
 - Handlers are synchronous and deterministic and never read the chain: the engine loads each touched pool once per
   batch and the handlers change it in memory.
 - A pool counts only once its factory verifies it.

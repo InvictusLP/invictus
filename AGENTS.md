@@ -100,6 +100,10 @@ roles own nothing and get only the grants their writes need.
   stores it uses (api: db, cache; worker groups: db, queue, and cache for the loops; indexer: db, cache; web and
   collector: none; the Node apps except web also keep the default network for outbound calls). The Node apps run
   under Compose's `init`, since their images' entrypoint `exec`s Node as PID 1. `pnpm run check:compose` holds both.
+- **Health:** the api, the worker and the indexer answer `/livez` (the process runs) and `/readyz` (its stores answer,
+  it is started, not draining, and no chain has halted) on a private port, 8081, which Compose never publishes; their
+  Compose healthchecks call `/readyz`. The worker and the indexer read `HEALTH_HOST`, `HEALTH_PORT` and
+  `HEALTH_TIMEOUT_MS` (a check slower than that counts as not ready).
 - **Images:** one per app that has code (`apps/<app>/Dockerfile`, built from the repository root). CI builds, scans
   and, on `main`, pushes each to GHCR and prints its digest; production runs it by that digest
   (`INVICTUS_<APP>_DIGEST`). The apps sit behind profiles: `apps` starts all of them
