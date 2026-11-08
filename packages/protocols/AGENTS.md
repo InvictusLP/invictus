@@ -62,6 +62,8 @@ pnpm --filter @invictus/protocols test
 - `raydium/cpmm/swap.ts` ports the program's `swap_base_input` (trade and creator fee, on input or output by the pool's
   mode) over the vault balances less the fees the pool holds. A mint on another token program than the classic one is
   `unsupported` (transfer fees are not modelled); a quote that cannot be given is a reason, never a number.
+- `raydium/clmm/tick-math.ts` ports the program's `get_sqrt_price_at_tick` and `get_tick_at_sqrt_price` (Q64.64, the
+  program's own multipliers, truncating); it is not the Q96 tick family's math and shares none of its constants.
 
 ## Lessons learned
 

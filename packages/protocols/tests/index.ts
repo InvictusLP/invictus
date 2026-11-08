@@ -7,7 +7,7 @@ export { meteoraSwaps } from './meteora-swaps.ts';
 export { exactSqrtPrice, oracleMulDiv, oracleTick } from './oracle.ts';
 export type { RecordedPancakeLog } from './pancake-logs.ts';
 export { pancakeInfinityBinLogs, pancakeInfinityClLogs, pancakeLogs } from './pancake-logs.ts';
-export { raydiumCpmm } from './raydium-accounts.ts';
+export { raydiumClmmPool, raydiumCpmm } from './raydium-accounts.ts';
 export { raydiumCpmmSwaps } from './raydium-swaps.ts';
 export type { RecordedLog } from './uniswap-logs.ts';
 export { uniswapLogs } from './uniswap-logs.ts';
