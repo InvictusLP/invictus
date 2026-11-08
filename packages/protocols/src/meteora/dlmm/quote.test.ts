@@ -215,10 +215,11 @@ describe('swapInBin against swaps the program executed', () => {
     if (price === undefined) throw new Error('no price');
     const result = swapInBin({
       rate: BigInt(event.feeRate),
-      // The pool's protocol share (10%), read from the events: floor(fee · 1000 / 10000) is their protocol fee.
+      // The pool's protocol share (10%), read from the events: floor(fee · 1000 / 10000) is their protocol fee plus host fee.
       protocolShare: 1000,
       price,
-      reserve: (1n << 64n) - 1n,
+      // The program served the whole input from this bin, so its reserve exceeds the output: twice the output is not binding.
+      reserve: 2n * BigInt(event.amountOut),
       amountIn: BigInt(event.amountIn),
       swapForY: event.swapForY,
       feeOnInput: true,
@@ -226,8 +227,9 @@ describe('swapInBin against swaps the program executed', () => {
     expect(result).toEqual({
       amountIn: BigInt(event.amountIn),
       amountOut: BigInt(event.amountOut),
-      fee: BigInt(event.mmFee) + BigInt(event.protocolFee),
-      protocolFee: BigInt(event.protocolFee),
+      // The event splits the protocol's share into what it keeps and the host's cut, so both add back to its share.
+      fee: BigInt(event.mmFee) + BigInt(event.protocolFee) + BigInt(event.hostFee),
+      protocolFee: BigInt(event.protocolFee) + BigInt(event.hostFee),
     });
   });
 });
