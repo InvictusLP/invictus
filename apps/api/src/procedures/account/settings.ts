@@ -39,11 +39,21 @@ export const getSettings = handler('getSettings', ({ settings, clock }, _input, 
   ),
 );
 
-/** The changed fields whose decimal text lies outside its range; `auto` is a choice, not a number. */
-const outOfRange = (bounds: Preferences['bounds'], changes: Record<string, unknown>): string[] =>
-  Object.entries(changes).flatMap(([field, value]) => {
+/** Check changed effective values against options or decimal ranges; special values are not numbers. */
+const outOfBounds = ({ defaults, bounds }: Preferences, changes: Record<string, unknown>): string[] =>
+  Object.entries(changes).flatMap(([field, changed]) => {
+    const value = changed === null ? defaults[field as keyof Settings] : changed;
+    const effectiveValue = field === 'maxGasUsd' && value === 'off' ? null : value;
     const bound = bounds[field];
-    if (typeof value !== 'string' || value === 'auto' || !bound || !('min' in bound)) return [];
+    if (bound && 'options' in bound) return bound.options.includes(String(effectiveValue)) ? [] : [field];
+    if (
+      typeof value !== 'string' ||
+      value === 'auto' ||
+      (field === 'maxGasUsd' && value === 'off') ||
+      !bound ||
+      !('min' in bound)
+    )
+      return [];
     const ratio = parseRatio(value);
     return compareRatios(ratio, parseRatio(bound.min)) < 0 || compareRatios(ratio, parseRatio(bound.max)) > 0
       ? [field]
@@ -51,15 +61,15 @@ const outOfRange = (bounds: Preferences['bounds'], changes: Record<string, unkno
   });
 
 /**
- * Changes some settings on the revision the caller read: a stale one is 409 `stale_revision`, a value outside its range
+ * Changes some settings on the revision the caller read: a stale one is 409 `stale_revision`, a value outside its bounds
  * is 400. `null` removes the field from the row, so it is the default again. The row keeps only what was changed.
  */
 export const updateSettings = handler('updateSettings', ({ settings, clock }, { body }, call) => {
   const preferences = settings()['api.preferences'];
   const changes = body.changes as Record<string, unknown>;
-  const bad = outOfRange(preferences.bounds, changes);
+  const bad = outOfBounds(preferences, changes);
   if (bad.length > 0) {
-    throw new AppError(400, 'out_of_bounds', 'A setting is outside its range', {
+    throw new AppError(400, 'out_of_bounds', 'A setting is outside its bounds', {
       errors: bad.map((field) => ({ field: `body.changes.${field}`, code: 'out_of_bounds' })),
     });
   }
@@ -71,7 +81,7 @@ export const updateSettings = handler('updateSettings', ({ settings, clock }, { 
     const data = { ...current?.data };
     for (const [field, value] of Object.entries(changes)) {
       if (value === null) delete data[field];
-      else if (value !== undefined) data[field] = value;
+      else if (value !== undefined) data[field] = field === 'maxGasUsd' && value === 'off' ? null : value;
     }
     effective(preferences.defaults, data); // the whole result must still be a valid set
     const written = current

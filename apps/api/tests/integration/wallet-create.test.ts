@@ -39,7 +39,7 @@ const signedUp = async (user: string, wallets: VendorWallet[]) => {
   vendor.set(user, wallets);
   return openSession(reader, redis, user);
 };
-const held = (id: string, n: number): VendorWallet => ({ id, family: 'evm', address: evm(n) });
+const held = (id: string, n: number): VendorWallet => ({ id, family: 'evm', address: evm(n), origin: 'created' });
 const outbox = async (wallet: string) =>
   (await owner.query('SELECT payload FROM system.outbox WHERE key = $1', [wallet])).rows.map((row) => row.payload);
 const proof = async (session: Opened, action = 'import-wallet', verified = true) =>
@@ -100,6 +100,33 @@ describe('createWallet', () => {
     expect(rows).toEqual([{ origin: 'created' }]);
   });
 
+  it.each(['imported', undefined] as const)(
+    'requires proof despite a created claim when vendor origin is %s',
+    async (origin) => {
+      const id = `pw-provenance-${origin ?? 'unknown'}`;
+      const a = await signedUp(`did:privy:${id}`, [
+        { id, family: 'evm', address: evm(origin ? 0x561 : 0x562), ...(origin && { origin }) },
+      ]);
+      const body = { family: 'evm', name: 'Claimed created', privyWalletId: id, origin: 'created' };
+      const refused = await create(a, body);
+      expect(refused.statusCode).toBe(403);
+      expect(refused.json().code).toBe('step_up_required');
+      expect((await owner.query('SELECT 1 FROM wallet.wallets WHERE privy_wallet_id = $1', [id])).rowCount).toBe(0);
+      expect(await outbox(`evm:${evm(origin ? 0x561 : 0x562)}`)).toEqual([]);
+      expect((await create(a, { ...body, stepUpId: await proof(a) })).statusCode).toBe(201);
+      expect(
+        (await owner.query('SELECT kind, origin FROM wallet.wallets WHERE privy_wallet_id = $1', [id])).rows,
+      ).toEqual([{ kind: 'imported', origin: 'imported' }]);
+      await owner.query('UPDATE wallet.wallets SET removed_at = now() WHERE privy_wallet_id = $1', [id]);
+      vendor.set(`did:privy:${id}`, [held(id, origin ? 0x561 : 0x562)]);
+      expect((await create(a, body)).statusCode).toBe(403);
+      expect((await create(a, { ...body, stepUpId: await proof(a) })).statusCode).toBe(201);
+      expect(
+        (await owner.query('SELECT kind, origin FROM wallet.wallets WHERE privy_wallet_id = $1', [id])).rows,
+      ).toEqual([{ kind: 'imported', origin: 'imported' }]);
+    },
+  );
+
   it('is 403 for a wallet Privy does not hold for the user, in that family, and writes nothing', async () => {
     const a = await signedUp('did:privy:create-bad', [held('pw-own', 0x511)]);
     await signedUp('did:privy:create-other', [held('pw-other', 0x512)]);
@@ -124,7 +151,10 @@ describe('createWallet', () => {
   });
 
   it('needs a step-up for an import and spends it once, only when the wallet is made', async () => {
-    const a = await signedUp('did:privy:import', [held('pw-i1', 0x531), held('pw-i2', 0x532)]);
+    const a = await signedUp('did:privy:import', [
+      { ...held('pw-i1', 0x531), origin: 'imported' },
+      { ...held('pw-i2', 0x532), origin: 'imported' },
+    ]);
     const body = (privyWalletId: string, stepUpId?: string) => ({
       family: 'evm',
       name: 'Imported',
@@ -164,6 +194,10 @@ describe('createWallet', () => {
     const sixth = await create(a, { family: 'evm', name: 'six', privyWalletId: 'pw-l6', origin: 'created' });
     expect(sixth.statusCode).toBe(409);
     expect(sixth.json().code).toBe('wallet_limit');
+    vendor.set(
+      'did:privy:limit',
+      wallets.map((wallet) => ({ ...wallet, origin: 'imported' })),
+    );
     const unspent = await proof(a);
     const imported = await create(a, {
       family: 'evm',
@@ -177,7 +211,7 @@ describe('createWallet', () => {
       (await owner.query('SELECT used_at FROM users.step_ups WHERE public_id = $1', [unspent])).rows[0].used_at,
     ).toBeNull();
 
-    const b = await signedUp('did:privy:taken', [{ id: 'pw-t', family: 'evm', address: evm(0x541) }]);
+    const b = await signedUp('did:privy:taken', [held('pw-t', 0x541)]);
     const taken = await create(b, { family: 'evm', name: 'Mine', privyWalletId: 'pw-t', origin: 'created' });
     expect(taken.statusCode).toBe(409);
     expect(taken.json().code).toBe('wallet_taken');

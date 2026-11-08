@@ -49,6 +49,28 @@ if [ -z "$new" ] || [ "$(grep -Ec '^[^#[:space:]]' "$source")" != "$(printf '%s\
   echo "$source must hold only INVICTUS_{API,WORKER,INDEXER,WEB}_DIGEST=sha256:<64 hex> lines, at least one" >&2
   exit 1
 fi
+# A digests file names each app once: Compose runs one image per app, so two digests for one would misreport the deploy.
+if [ "$rollback" = false ]; then
+  if ! names=$(printf '%s\n' "$new" | sed 's/=.*//') ||
+    ! sorted=$(printf '%s\n' "$names" | sort) ||
+    ! duplicates=$(printf '%s\n' "$sorted" | uniq -d); then
+    echo "cannot validate duplicate apps in $source" >&2
+    exit 1
+  fi
+  if [ -n "$duplicates" ]; then
+    echo "$source names an app twice: one digest per app" >&2
+    exit 1
+  fi
+fi
+
+# Older rollback points may contain conflicting entries; keep them readable.
+if [ "$rollback" = false ] && ! printf '%s\n' "$new" | awk -F= '
+  ($1 in seen) && seen[$1] != $2 { exit 1 }
+  { seen[$1] = $2 }
+'; then
+  echo "$source has conflicting digests for the same app" >&2
+  exit 1
+fi
 
 cosign() {
   if [ -n "${COSIGN:-}" ]; then
@@ -74,13 +96,28 @@ printf '%s\n' "$new" | while IFS='=' read -r name digest; do
 done
 if [ "$dry" = true ]; then echo "dry run: nothing changed"; exit 0; fi
 
-# Keep what is replaced, then write the new digests into .env in one move.
+# Keep what is replaced, then write the new digests into .env in one move. The rollback point names the digests this
+# deploy replaces, or is removed when there were none; the old one is saved first and restored if the .env move fails.
 tmp=$(mktemp "$env_file.XXXXXX")
-trap 'rm -f "$tmp"' EXIT
-[ -z "$old" ] || printf '%s\n' "$old" > "$previous.new"
+saved=
+trap 'rm -f "$tmp" "$previous.new"' EXIT
 { grep -Ev "^($(printf '%s\n' "$new" | sed 's/=.*//' | paste -sd'|'))=" "$env_file" || true; printf '%s\n' "$new"; } > "$tmp"
-[ ! -f "$previous.new" ] || mv "$previous.new" "$previous"
-mv "$tmp" "$env_file"
+if [ -f "$previous" ]; then
+  saved=$(mktemp "$previous.XXXXXX") && cp -p "$previous" "$saved" || { echo "cannot save the rollback point" >&2; exit 1; }
+fi
+rm -f "$previous.new"
+if [ -n "$old" ]; then
+  printf '%s\n' "$old" > "$previous.new" && mv "$previous.new" "$previous" || { echo "cannot write the rollback point" >&2; exit 1; }
+else
+  rm -f "$previous"
+fi
+mv "$tmp" "$env_file" || {
+  if [ -n "$saved" ]; then mv "$saved" "$previous" || { echo "rollback point not restored; kept at $saved" >&2; exit 1; }
+  else rm -f "$previous"; fi
+  echo "cannot write $env_file: rollback point restored" >&2
+  exit 1
+}
+[ -z "$saved" ] || rm -f "$saved"
 if [ -n "${DEPLOY_UP:-}" ]; then up="$DEPLOY_UP"; else up="$here/production-up.sh"; fi
 sh "$up" || {
   echo "start failed: run $0 --rollback to return to the digests before this deploy" >&2
