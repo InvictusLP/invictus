@@ -6,7 +6,11 @@ const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
 
 /** One exact IPv4 or IPv6 address: no range, name or wildcard. */
-const ipAddress = z.union([z.ipv4(), z.ipv6()]);
+const ipAddress = z.union([
+  z.ipv4(),
+  // Fastify's IP parser accepts an alphanumeric zone identifier on IPv6 addresses.
+  z.string().refine((value) => z.ipv6().safeParse(value.replace(/%[0-9a-z]+$/i, '')).success),
+]);
 
 const port = z.coerce.number().int().min(1).max(65_535);
 
