@@ -2,6 +2,7 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { AccountSettings } from './account-settings';
 import { AuthProvider } from './auth';
 import { PreferencesProvider } from './preferences';
 import { QueryProvider } from './query';
@@ -14,6 +15,7 @@ export function AppProviders({ children, demoAvailable = false }: { children: Re
         <PreferencesProvider>
           <TooltipProvider>
             <AuthProvider demoAvailable={demoAvailable}>
+              <AccountSettings />
               {children}
               <Toaster />
             </AuthProvider>
