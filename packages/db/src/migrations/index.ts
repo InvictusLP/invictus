@@ -38,6 +38,9 @@ import idempotencyPurgeIdentity from './0034_idempotency_purge_identity.ts';
 import liveConsents from './0035_live_consents.ts';
 import consentsWithdrawOnly from './0036_consents_withdraw_only.ts';
 import auditAppend from './0037_audit_append.ts';
+import signerRole from './0038_signer_role.ts';
+import signerRoleValidate from './0039_signer_role_validate.ts';
+import operationsRecoverIndex from './0040_operations_recover_index.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -80,4 +83,7 @@ export const migrations: Record<string, Migration> = {
   '0035_live_consents': liveConsents,
   '0036_consents_withdraw_only': consentsWithdrawOnly,
   '0037_audit_append': auditAppend,
+  '0038_signer_role': signerRole,
+  '0039_signer_role_validate': signerRoleValidate,
+  '0040_operations_recover_index': operationsRecoverIndex,
 };
