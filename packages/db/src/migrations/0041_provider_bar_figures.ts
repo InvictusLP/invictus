@@ -26,6 +26,10 @@ async function down(db: Kysely<unknown>): Promise<void> {
     db,
     `
 DELETE FROM market.candles_htf WHERE basis = 'provider';
+-- The owner has DELETE, but FORCE RLS otherwise restricts it to the SELECT policy.
+ALTER TABLE market.candle_coverage NO FORCE ROW LEVEL SECURITY;
+DELETE FROM market.candle_coverage WHERE basis = 'provider' AND resolution IN ('1h', '1d');
+ALTER TABLE market.candle_coverage FORCE ROW LEVEL SECURITY;
 ALTER TABLE market.candles_htf DROP CONSTRAINT candles_htf_figures;
 ALTER TABLE market.candles_htf
   ALTER COLUMN volume0 SET NOT NULL,

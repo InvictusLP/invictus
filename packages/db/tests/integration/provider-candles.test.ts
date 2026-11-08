@@ -161,4 +161,20 @@ describe('provider candles', () => {
     }
     expect(await as('api', 'SELECT 1 FROM market.candles_htf')).toBeNull();
   });
+  it('rolls provider bars and their coverage back together, then migrates up again', async () => {
+    await pool.query(`INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis, source)
+      VALUES (1, '1h', '2026-04-01', '2026-04-02', 'provider', 'provider'),
+             (1, '1m', '2026-04-01', '2026-04-02', 'provider', 'provider')`);
+    const { rows: triggers } = await pool.query(`SELECT tgname FROM pg_trigger
+      WHERE tgrelid = 'market.candle_coverage'::regclass AND NOT tgisinternal`);
+    expect(triggers).toEqual([]);
+    expect((await createMigrator(db).migrateTo('0037_audit_append')).error).toBeUndefined();
+    expect(await stored()).toEqual([]);
+    expect(await coverage('provider')).toEqual([['1m', 1, 2]]);
+    expect(await coverage('swap')).toEqual([['1d', 10, 12]]);
+    const { rows: security } = await pool.query(`SELECT relforcerowsecurity FROM pg_class
+      WHERE oid = 'market.candle_coverage'::regclass`);
+    expect(security[0].relforcerowsecurity).toBe(true);
+    expect((await createMigrator(db).migrateToLatest()).error).toBeUndefined();
+  });
 });
