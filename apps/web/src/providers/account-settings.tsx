@@ -1,13 +1,20 @@
 'use client';
 
 import { type SettingsDocument, settingsDocumentSchema } from '@invictus/contracts';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { ApiError, get, patch, queryKeys } from '@/api';
 import { notices } from '@/components/ui/toast';
 import { changesOf, preferencesOf } from '@/lib/account-settings';
 import { useAccountId } from './auth';
 import { applyPreferences, onPreferencesChange } from './preferences';
+
+const settingsQuery = (account: string) =>
+  queryOptions({
+    queryKey: queryKeys.settings(account),
+    queryFn: ({ signal }) => get('/v1/me/settings', settingsDocumentSchema, { signal }),
+    staleTime: 5 * 60_000,
+  });
 
 /**
  * Keeps a signed-in account's settings on the API (`GET` and `PATCH /v1/me/settings`): they are read once the account
@@ -23,9 +30,7 @@ export function AccountSettings() {
   const chain = useRef<Promise<void>>(Promise.resolve());
   const query = useQuery({
     enabled: account !== null,
-    queryKey: queryKeys.settings(account ?? ''),
-    queryFn: ({ signal }) => get('/v1/me/settings', settingsDocumentSchema, { signal }),
-    staleTime: 5 * 60_000,
+    ...settingsQuery(account ?? ''),
   });
 
   // What the API holds fills the preferences, unless a change of the user is still on its way.
@@ -42,8 +47,7 @@ export function AccountSettings() {
       sending.current += 1;
       chain.current = chain.current.then(async () => {
         try {
-          const revision = client.getQueryData<SettingsDocument>(key)?.revision;
-          if (revision === undefined) throw new ApiError('network');
+          const { revision } = await client.fetchQuery(settingsQuery(account));
           const document = await patch('/v1/me/settings', { revision, changes }, settingsDocumentSchema, {
             idempotencyKey: `settings-${crypto.randomUUID()}`,
           });
