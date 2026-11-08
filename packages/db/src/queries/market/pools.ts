@@ -6,6 +6,8 @@ import { toRecords } from '../records.ts';
 // fills the rest), its pair (oriented provisionally; the worker orients) and its hook are found or inserted first, then
 // the pool, all keyed so that registering the same pool again writes nothing.
 
+export type TokenStandard = 'erc20' | 'spl' | 'spl_2022';
+
 /** A pool as its creation event announced it; addresses and ids are raw bytes. */
 export type NewPool = Readonly<{
   deploymentId: number;
@@ -16,10 +18,15 @@ export type NewPool = Readonly<{
   /** `null` is the chain's native asset. */
   token0: Buffer | null;
   token1: Buffer | null;
+  /** The token standard of each token (`erc20` on `evm`; the mint's token program on `svm`); `null` for the native one. */
+  standard0: TokenStandard | null;
+  standard1: TokenStandard | null;
   /** `null` is a fee set per swap. */
   feePpb: string | null;
-  /** `null` for a pool of the reserve family. */
+  /** `null` for a pool of the reserve or bin family. */
   tickSpacing: number | null;
+  /** The bin family's step in basis points; `null` for the others. */
+  binStep: number | null;
   hook: Readonly<{ address: Buffer; permissions: number; returnsDelta: boolean }> | null;
   block: string;
   time: Date;
@@ -29,8 +36,8 @@ export type NewPool = Readonly<{
  * Registers `pools` of one chain in one transaction. A pool already registered is left as it is. Returns the number of
  * new rows and the positions (in `pools`) of the pools it could not pair: two tokens that resolve to one member (the
  * native asset and its wrapper) cannot form a pair, which needs two distinct members, so such a pool stays unregistered.
- * `tickSpacing` is the tick family's and `null` for the reserve family; a family of another grid registers through its
- * own variant.
+ * `tickSpacing` is the tick family's and `binStep` the bin family's; the reserve family has neither, and a family of
+ * another grid registers through its own variant.
  */
 export const registerPools = async (
   db: Kysely<DB>,
@@ -41,10 +48,21 @@ export const registerPools = async (
   if (pools.length === 0) return { inserted: 0, unpairable: [] };
   return db.transaction().execute(async (trx) => {
     const ends = pools.flatMap((pool) => [pool.token0, pool.token1]);
-    const tokens = [...new Set(ends.flatMap((a) => (a === null ? [] : [a.toString('hex')])))];
+    const listed = new Map<string, TokenStandard>();
+    for (const pool of pools)
+      for (const [address, standard] of [
+        [pool.token0, pool.standard0],
+        [pool.token1, pool.standard1],
+      ] as const) {
+        if (address === null) continue;
+        if (standard === null) throw new Error('a token with an address names its standard');
+        listed.set(address.toString('hex'), standard);
+      }
+    const tokens = [...listed.keys()];
     await sql`
       INSERT INTO asset.tokens (chain_no, vm, standard, address)
-      SELECT ${chainNo}, ${vm}, 'erc20', decode(a, 'hex') FROM unnest(${tokens}::text[]) AS a
+      SELECT ${chainNo}, ${vm}, s, decode(a, 'hex')
+      FROM unnest(${tokens}::text[], ${[...listed.values()]}::text[]) AS t(a, s)
       ON CONFLICT (chain_no, address) DO NOTHING`.execute(trx);
     // The native asset is one row per chain with no address.
     if (ends.includes(null))
@@ -121,6 +139,7 @@ export const registerPools = async (
         fee_kind: pool.feePpb === null ? 'dynamic' : 'fixed',
         fee_ppb: pool.feePpb,
         tick_spacing: pool.tickSpacing,
+        bin_step: pool.binStep,
         hook_id: pool.hook === null ? null : hookOf.get(`${pool.deploymentId}/${pool.hook.address.toString('hex')}`),
         created_block: pool.block,
         created_on_chain_at: pool.time,
@@ -128,9 +147,9 @@ export const registerPools = async (
     });
     const inserted = await sql`
       INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
-        token1_id, fee_kind, fee_ppb, tick_spacing, hook_id, created_block, created_on_chain_at)
+        token1_id, fee_kind, fee_ppb, tick_spacing, bin_step, hook_id, created_block, created_on_chain_at)
       SELECT chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id, token1_id, fee_kind,
-        fee_ppb, tick_spacing, hook_id, created_block, created_on_chain_at
+        fee_ppb, tick_spacing, bin_step, hook_id, created_block, created_on_chain_at
       FROM jsonb_populate_recordset(NULL::market.pools, ${toRecords(rows)}::jsonb)
       ON CONFLICT (deployment_id, pool_ref) DO NOTHING
       RETURNING pool_id`.execute(trx);

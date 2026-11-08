@@ -65,6 +65,8 @@ jobs:
       - name: OpenAPI document matches the contract registry
         if: steps.changes.outputs.contracts == 'true'
         run: pnpm run check:openapi
+      - name: Deploy script refuses what it should
+        run: pnpm run check:deploy
       - name: Compose renders for local and production
         if: steps.changes.outputs.compose == 'true'
         env:
@@ -76,10 +78,13 @@ jobs:
           API_TRUST_PROXY: 172.20.0.5
           INVICTUS_API_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
           INVICTUS_WORKER_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
+          INVICTUS_INDEXER_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
           INVICTUS_WEB_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
         run: |
           pnpm stack config -q
           docker compose -f infra/compose/base.yaml -f infra/compose/production.yaml config -q
+          docker compose -f infra/compose/base.yaml -f infra/compose/production.yaml -f infra/compose/staging.yaml config -q
+          pnpm run check:compose
       - name: Ignored advisories within their review dates
         if: steps.changes.outputs.deps == 'true'
         run: pnpm run check:audit-ignores
@@ -132,6 +137,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # Keyless signing: the run's own OIDC identity signs, so no key is stored anywhere.
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -202,3 +209,25 @@ jobs:
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: echo "$IMAGE@$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+      # The SBOM is read from the image the scan checked (syft v1.55.0, released 2026-10-19), then signed and attached to
+      # the pushed digest as an attestation (cosign v3.1.4, released 2026-10-20), both by image digest like the scanner.
+      # The deploy script refuses a digest this signature does not cover. Run as images, not actions: an action installs
+      # a binary, and that download fails on the runner.
+      - name: SBOM
+        if: env.PUBLISH == 'true'
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          anchore/syft:v1.55.0@sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a
+          "docker:$IMAGE:$GITHUB_SHA" -o spdx-json > "$RUNNER_TEMP/sbom.spdx.json"
+      - name: Sign and attest
+        if: env.PUBLISH == 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          COSIGN: ghcr.io/sigstore/cosign/cosign@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d
+        run: |
+          cosign() {
+            docker run --rm -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN -e GITHUB_ACTIONS=true \
+              -e DOCKER_CONFIG=/docker-config -v "$HOME/.docker:/docker-config:ro" -v "$RUNNER_TEMP:/work:ro" "$COSIGN" "$@"
+          }
+          cosign sign --yes "$IMAGE@$DIGEST"
+          cosign attest --yes --type spdxjson --predicate /work/sbom.spdx.json "$IMAGE@$DIGEST"

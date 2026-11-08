@@ -1,6 +1,6 @@
 import { base58 } from '@scure/base';
 import { describe, expect, it } from 'vitest';
-import { createFakeFetch, createManualClock, result } from '../../tests/index.ts';
+import { createFakeFetch, createManualClock, result, rpcError } from '../../tests/index.ts';
 import { solana } from '../registry/solana.ts';
 import { createTransport } from '../transport/index.ts';
 import { defaultTransportSettings } from '../transport/settings.ts';
@@ -11,11 +11,16 @@ const PROGRAM = 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo';
 const LOADED = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const sig = (n: number) => base58.encode(new Uint8Array(64).fill(n));
 
-function transportOf(answer: Parameters<typeof createFakeFetch>[0]) {
+function transportOf(answer: Parameters<typeof createFakeFetch>[0], fallback = false) {
   const { fetch, calls } = createFakeFetch(answer);
   const transport = createTransport({
     spec: solana,
-    endpoints: [{ id: 'solana-primary', tier: 'primary', url: 'https://rpc.example/primary' }],
+    endpoints: [
+      { id: 'solana-primary', tier: 'primary', url: 'https://rpc.example/primary' },
+      ...(fallback
+        ? [{ id: 'solana-secondary', tier: 'secondary' as const, url: 'https://rpc.example/secondary' }]
+        : []),
+    ],
     settings: defaultTransportSettings,
     clock: createManualClock(),
     fetch,
@@ -160,6 +165,36 @@ describe('getBlockHash', () => {
       99,
       { commitment: 'finalized', transactionDetails: 'none', rewards: false, maxSupportedTransactionVersion: 1 },
     ]);
+  });
+
+  it.each([-32007, -32009])('returns null for confirmed skips (%s) without opening the logs breaker', async (code) => {
+    const { transport, calls } = transportOf((call) =>
+      call.method === 'getBlock' ? rpcError(code, 'Slot 99 was skipped') : result([]),
+    );
+    const count = defaultTransportSettings.failureThreshold + 1;
+    for (let i = 0; i < count; i += 1) expect(await getBlockHash(transport, 'live', 99, 'finalized')).toBeNull();
+    expect(await getSignatures(transport, 'live', POOL, { commitment: 'finalized', limit: 1 })).toEqual([]);
+    expect(calls).toHaveLength(count + 1);
+    expect(transport.stats()['solana-primary']?.faults).toBe(0);
+  });
+
+  it.each([
+    [-32007, 'Slot 99 was skipped, or missing due to ledger jump to recent snapshot'],
+    [-32009, 'Slot 99 was skipped, or missing in long-term storage'],
+    [-32009, 'Slot 99 is missing in long-term storage'],
+    [-32007, 'Slot 98 was skipped'],
+    [-32000, 'Slot 99 was skipped'],
+  ])('fails over for unconfirmed skips (%s, %s)', async (code, message) => {
+    const hash = new Uint8Array(32).fill(7);
+    const { transport, calls } = transportOf(
+      (call) =>
+        call.url.endsWith('/primary')
+          ? rpcError(code, message)
+          : result({ blockhash: base58.encode(hash), blockTime: 5 }),
+      true,
+    );
+    expect(await getBlockHash(transport, 'live', 99, 'finalized')).toEqual({ hash, blockTime: 5 });
+    expect(calls).toHaveLength(2);
   });
 
   it('refuses a hash of another length', async () => {

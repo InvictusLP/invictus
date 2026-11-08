@@ -178,6 +178,9 @@ export async function getBlockHash(
       channel,
       methodClass: 'logs',
       method: 'getBlock',
+      // Both codes can also describe missing history. Only an unambiguous skip is a null answer.
+      isNullError: (code, message) =>
+        (code === -32007 || code === -32009) && new RegExp(`^Slot ${at} was skipped[.!]?$`, 'i').test(message.trim()),
       params: [
         at,
         { commitment, transactionDetails: 'none', rewards: false, maxSupportedTransactionVersion: MAX_VERSION },

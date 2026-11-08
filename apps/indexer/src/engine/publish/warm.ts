@@ -9,6 +9,7 @@ function fieldsOf(draft: PoolDraft) {
   const fields: Record<string, string> = {};
   if (draft.sqrtPrice !== null) fields.sqrtPrice = draft.sqrtPrice.toString();
   if (draft.tick !== null) fields.tick = String(draft.tick);
+  if (draft.activeBinId !== null) fields.activeBinId = String(draft.activeBinId);
   if (draft.liquidity !== null) fields.liquidity = draft.liquidity.toString();
   if (draft.reserve0 !== null) fields.reserve0 = draft.reserve0.toString();
   if (draft.reserve1 !== null) fields.reserve1 = draft.reserve1.toString();

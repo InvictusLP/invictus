@@ -3,8 +3,10 @@
 #   production  production.yaml, through tooling/scripts/production-up.sh: secrets, limits, no ports.
 # Relative paths here resolve from this folder: the repository root is ../..
 # Third-party images are pinned by digest here only; CI's db job runs the same Postgres digest. Our own are built from
-# apps/<app>/Dockerfile and run by digest in production. Their services sit behind the `apps` profile, so a plain `up`
-# still starts only the stores: `pnpm stack --profile apps up -d --wait`.
+# apps/<app>/Dockerfile and run by digest in production. Each service has a profile of its own name and all sit in
+# `apps`, so a plain `up` still starts only the stores: `pnpm stack --profile apps up -d --wait` starts every service,
+# `pnpm stack up -d --wait indexer collector` starts the indexer, its stores and telemetry without queue.
+# Explicit service targets start their required dependencies and preserve their health waits.
 # The fixed project name gives every worktree the same containers and volumes.
 name: invictus-app
 
@@ -13,11 +15,22 @@ x-hardened: &hardened
   security_opt: [no-new-privileges:true]
   cap_drop: [ALL]
   tmpfs: [/tmp]
-  networks: [data]
 
+# A Node app runs as PID 1 under its entrypoint (`exec`), which would neither reap children nor forward signals as an
+# init does; `init` adds one. Each service joins only the store networks it uses; api, indexer and the worker also use the
+# deployment-configured default network for outbound egress. `pnpm run check:compose` holds this.
 x-app: &app
   <<: *hardened
-  profiles: [apps]
+  init: true
+
+# The worker's groups share its image and its dependencies; each adds its profiles, networks and roles.
+x-worker: &worker
+  <<: *app
+  image: invictus-app-worker:local
+  build: { context: ../.., dockerfile: apps/worker/Dockerfile }
+  depends_on:
+    postgres: { condition: service_healthy }
+    queue: { condition: service_healthy }
 
 services:
   # Postgres 18 with TimescaleDB; roles.sql creates the per-process roles on first start.
@@ -27,6 +40,7 @@ services:
     user: postgres
     tmpfs: [/tmp, /var/run/postgresql]
     shm_size: 256m
+    networks: [db]
     environment:
       POSTGRES_DB: invictus
       TIMESCALEDB_TELEMETRY: "off"
@@ -48,6 +62,7 @@ services:
     # redis-server directly: the image's entrypoint would load the bundled modules (search, JSON, ...), unused here.
     entrypoint: [redis-server]
     command: [--appendonly, "yes", --appendfsync, everysec, --maxmemory-policy, noeviction]
+    networks: [queue]
     volumes:
       - queuedata:/data
     healthcheck: &redis-health
@@ -65,9 +80,11 @@ services:
     user: redis
     entrypoint: [redis-server]
     command: [--maxmemory, 512mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
+    networks: [cache]
     healthcheck: *redis-health
 
   # The OTLP endpoint of every process; sampling, redaction and the on-disk queue to Grafana Cloud live in its config.
+  # On no store network: it needs the default network's route out to Grafana, and no store.
   collector:
     <<: *hardened
     image: otel/opentelemetry-collector-contrib:0.164.0@sha256:340c9ca6a36617084c6661bdc4f0fe92b7cda5a805d61673ec8db375fddc522b
@@ -82,28 +99,69 @@ services:
 
   api:
     <<: *app
+    profiles: [apps, api]
     build: { context: ../.., dockerfile: apps/api/Dockerfile }
+    networks: [db, cache, default]
     depends_on:
       postgres: { condition: service_healthy }
       cache: { condition: service_healthy }
     stop_grace_period: 30s
 
-  worker:
-    <<: *app
-    build: { context: ../.., dockerfile: apps/worker/Dockerfile }
+  # The worker image runs the roles of WORKER_ROLES. One service per group of roles that scale and fail apart; the
+  # signer, which must run alone with its own database login and secret, joins when its role has a handler.
+  # A role is in exactly one group, held by `pnpm run check:compose`. A leased loop is safe at any replica count (its
+  # lease row admits one holder), a queue consumer at any (a job runs once and again writes the same rows), and every
+  # schedule is one BullMQ scheduler per kind and payload, however many processes register it.
+  # Queue consumers and housekeeping: the outbox dispatcher and the daily jobs.
+  worker-queue:
+    <<: *worker
+    profiles: [apps, worker, worker-queue]
+    networks: [db, queue, default]
+    environment:
+      WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge
+
+  # Loops that keep the live figures; they alone read the cache Redis.
+  worker-loops:
+    <<: *worker
+    profiles: [apps, worker, worker-loops]
+    networks: [db, queue, cache, default]
     depends_on:
       postgres: { condition: service_healthy }
       queue: { condition: service_healthy }
+      cache: { condition: service_healthy }
     environment:
-      WORKER_ROLES: outbox-dispatch
+      WORKER_ROLES: refresh,anti-entropy,provider-refresh,attention-trim,discover,warm-up
+
+  # Backfill of history and candles: bursts of chain reads, scaled apart from the rest.
+  worker-history:
+    <<: *worker
+    profiles: [apps, worker, worker-history]
+    networks: [db, queue, default]
+    environment:
+      WORKER_ROLES: pool-history,candle-repair
+
+  # Follows each chain's head and writes what its events carry; the lease keeps one process per chain.
+  indexer:
+    <<: *app
+    profiles: [apps, indexer]
+    build: { context: ../.., dockerfile: apps/indexer/Dockerfile }
+    networks: [db, cache, default]
+    depends_on:
+      postgres: { condition: service_healthy }
+      cache: { condition: service_healthy }
+    stop_grace_period: 30s
 
   # The static export, served as the edge must serve it.
   web:
     <<: *app
+    profiles: [apps, web]
     build: { context: ../.., dockerfile: apps/web/Dockerfile }
 
+# One network per store: a service reaches a store only through the network it shares with it.
 networks:
-  data:
+  db:
+  queue:
+  cache:
 
 volumes:
   pgdata:
