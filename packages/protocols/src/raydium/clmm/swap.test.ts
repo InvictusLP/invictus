@@ -34,6 +34,7 @@ describe('quoteExactInput', () => {
       const { pool, tickArrays } = load(swap);
       const result = quoteExactInput({
         pool,
+        now: pool.openTime + 1n,
         config,
         tickArrays,
         amountIn: swap.amountIn,
@@ -50,10 +51,36 @@ describe('quoteExactInput', () => {
     },
   );
 
+  it.each([-1n, 0n, 1n])('allows swaps only after openTime (offset %s seconds)', (offset) => {
+    const { pool, tickArrays } = load(first);
+    const result = quoteExactInput({
+      pool,
+      config,
+      tickArrays,
+      now: pool.openTime + offset,
+      amountIn: first.amountIn,
+      zeroForOne: first.zeroForOne,
+    });
+    if (offset <= 0n) expect(result).toEqual({ ok: false, reason: 'inactive' });
+    else {
+      expect(result).toMatchObject({
+        ok: true,
+        quote: { amountIn: first.amountIn, amountOut: first.amountOut },
+      });
+    }
+  });
+
   it('crosses an initialized tick and takes the pool’s liquidity change from it', () => {
     const crossing = raydiumClmmSwaps.swaps.filter((swap) => {
       const { pool, tickArrays } = load(swap);
-      const r = quoteExactInput({ pool, config, tickArrays, amountIn: swap.amountIn, zeroForOne: swap.zeroForOne });
+      const r = quoteExactInput({
+        pool,
+        now: pool.openTime + 1n,
+        config,
+        tickArrays,
+        amountIn: swap.amountIn,
+        zeroForOne: swap.zeroForOne,
+      });
       return r.ok && r.quote.ticksCrossed > 0 && r.quote.liquidity !== pool.liquidity;
     });
     expect(crossing.length).toBeGreaterThan(0);
@@ -63,6 +90,7 @@ describe('quoteExactInput', () => {
     const { pool } = load(first);
     const result = quoteExactInput({
       pool,
+      now: pool.openTime + 1n,
       config,
       tickArrays: new Map(),
       amountIn: first.amountIn,
@@ -74,7 +102,13 @@ describe('quoteExactInput', () => {
 
   it('refuses what it does not model: a disabled swap, a dynamic fee, a fee on one token, no amount', () => {
     const { pool, tickArrays } = load(first);
-    const base = { config, tickArrays, amountIn: first.amountIn, zeroForOne: first.zeroForOne };
+    const base = {
+      now: pool.openTime + 1n,
+      config,
+      tickArrays,
+      amountIn: first.amountIn,
+      zeroForOne: first.zeroForOne,
+    };
     expect(quoteExactInput({ ...base, pool: { ...pool, status: 0x10 } })).toEqual({ ok: false, reason: 'inactive' });
     expect(quoteExactInput({ ...base, pool: { ...pool, hasDynamicFee: true } })).toEqual({
       ok: false,
@@ -88,6 +122,7 @@ describe('quoteExactInput', () => {
   it('stops at the edge of the default bitmap instead of quoting past it', () => {
     const { pool, tickArrays } = load(second);
     const result = quoteExactInput({
+      now: pool.openTime + 1n,
       pool: { ...pool, tickArrayBitmap: pool.tickArrayBitmap.map(() => 0n) },
       config,
       tickArrays,
@@ -100,7 +135,7 @@ describe('quoteExactInput', () => {
   it('never takes more than the input, gives more for more, and takes it all or says why not (property)', () => {
     const { pool, tickArrays } = load(first);
     const run = (amountIn: bigint) =>
-      quoteExactInput({ pool, config, tickArrays, amountIn, zeroForOne: first.zeroForOne });
+      quoteExactInput({ pool, now: pool.openTime + 1n, config, tickArrays, amountIn, zeroForOne: first.zeroForOne });
     fc.assert(
       fc.property(fc.bigInt({ min: 1n, max: 10n ** 12n }), fc.bigInt({ min: 1n, max: 10n ** 12n }), (a, extra) => {
         const small = run(a);

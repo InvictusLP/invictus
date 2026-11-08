@@ -140,9 +140,11 @@ export function quoteExactInput(input: {
   tickArrays: ReadonlyMap<number, TickArray>;
   amountIn: bigint;
   zeroForOne: boolean;
+  /** Unix timestamp in seconds. Swaps are enabled strictly after the pool opens. */
+  now: bigint;
 }): ClmmQuoteResult {
   const { pool, config, zeroForOne } = input;
-  if ((pool.status & 0x10) !== 0) return { ok: false, reason: 'inactive' };
+  if ((pool.status & 0x10) !== 0 || input.now <= pool.openTime) return { ok: false, reason: 'inactive' };
   if (pool.hasDynamicFee || pool.feeOn !== 0) return { ok: false, reason: 'unsupported' };
   if (input.amountIn <= 0n) return { ok: false, reason: 'zero-amount' };
   if (input.amountIn > U64) return { ok: false, reason: 'overflow' };
