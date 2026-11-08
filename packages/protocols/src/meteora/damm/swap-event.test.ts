@@ -22,6 +22,18 @@ describe('decodeDammSwap', () => {
 
   const good = meteoraDammSwaps.swaps[0]?.event ?? new Uint8Array();
 
+  it.each([41, 59])('checks the mode at byte %i', (at) => {
+    for (const mode of [0, 1, 2, 3, 255]) {
+      const bytes = Uint8Array.from(good);
+      bytes[at] = mode;
+      const result = decodeDammSwap(bytes);
+      if (mode <= 2) {
+        expect(result.ok).toBe(true);
+        if (result.ok) expect(at === 41 ? result.event.collectFeeMode : result.event.swapMode).toBe(mode);
+      } else expect(result).toMatchObject({ ok: false, error: { reason: 'malformed-data' } });
+    }
+  });
+
   it('refuses another event, a wrong length and a direction or flag that is not a boolean', () => {
     const other = Uint8Array.from(good);
     other[0] = (other[0] ?? 0) ^ 1;

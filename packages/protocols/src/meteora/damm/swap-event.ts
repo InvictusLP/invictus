@@ -47,6 +47,8 @@ export function decodeDammSwap(data: Uint8Array): EventDecodeResult<DammSwap> {
   if (direction > 1 || hasReferral === undefined) {
     return eventFailure('malformed-data', 'the trade direction is not 0 or 1, or a flag is not 0 or 1');
   }
+  if ((data[41] as number) > 2 || (data[59] as number) > 2)
+    return eventFailure('malformed-data', 'the collect fee mode or swap mode is outside 0–2');
   const v = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const u64 = (at: number) => v.getBigUint64(at, true);
   return {
