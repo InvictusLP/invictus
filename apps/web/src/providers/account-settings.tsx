@@ -37,14 +37,16 @@ export function AccountSettings() {
     if (account === null) return;
     const key = queryKeys.settings(account);
     return onPreferencesChange((change, after) => {
-      const changes = changesOf(change, after);
-      if (!changes) return;
+      const changes = change === null ? null : changesOf(change, after);
+      if (change !== null && !changes) return;
       sending.current += 1;
       chain.current = chain.current.then(async () => {
         try {
-          const revision = client.getQueryData<SettingsDocument>(key)?.revision;
-          if (revision === undefined) throw new ApiError('network');
-          const document = await patch('/v1/me/settings', { revision, changes }, settingsDocumentSchema, {
+          const current = client.getQueryData<SettingsDocument>(key);
+          if (!current) throw new ApiError('network');
+          const { revision } = current;
+          const values = changes ?? Object.fromEntries(Object.keys(current.settings).map((name) => [name, null]));
+          const document = await patch('/v1/me/settings', { revision, changes: values }, settingsDocumentSchema, {
             idempotencyKey: `settings-${crypto.randomUUID()}`,
           });
           client.setQueryData(key, document);

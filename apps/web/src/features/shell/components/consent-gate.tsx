@@ -34,7 +34,9 @@ export function ConsentGate({ children }: { children: ReactNode }) {
   });
   const accept = useMutation({
     mutationFn: (text: { kind: 'terms' | 'risk'; version: string }) =>
-      post('/v1/me/consents', text, accountSchema, { idempotencyKey: `consent-${text.kind}-${text.version}` }),
+      post('/v1/me/consents', { kind: text.kind, version: text.version }, accountSchema, {
+        idempotencyKey: `consent-${text.kind}-${text.version}`,
+      }),
     onSuccess: (updated) => client.setQueryData(key, updated),
     onError: (cause) =>
       notices.actionFailed(
