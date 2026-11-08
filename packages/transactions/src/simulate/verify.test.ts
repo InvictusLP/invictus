@@ -34,6 +34,26 @@ describe('verifySimulation', () => {
     expect(asked).toEqual([{ chain: 'eip155:1', from: WALLET, calls }]);
   });
 
+  it('refuses an outflow above an earlier duplicate cap', async () => {
+    const outcome = await verifySimulation(
+      { simulate: async () => result({ changes: [{ asset: TOKEN, delta: -50n }] }) },
+      {
+        chain: 'eip155:1',
+        from: WALLET,
+        calls,
+        bounds: [
+          { asset: TOKEN, maxOut: 10n, minIn: 0n },
+          { asset: TOKEN, maxOut: 100n, minIn: 0n },
+        ],
+      },
+    );
+    expect(outcome).toMatchObject({
+      ok: false,
+      reason: 'out-of-bounds',
+      refusal: { reason: 'outflow-over-bound', asset: TOKEN, out: 50n, maxOut: 10n },
+    });
+  });
+
   it('refuses a simulation that reverts', async () => {
     expect(
       await verifySimulation(

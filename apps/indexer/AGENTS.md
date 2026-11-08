@@ -42,6 +42,8 @@ calls no other third party and serves no client.
   zero) until the bin events are indexed, so the activity liquidity rule does not apply to it.
   Infinity Bin (`protocols/pancake/infinity-bin.ts`) is the first bin variant: it follows `Initialize` and `Swap` of
   the pool manager and reads no pool with a hook.
+  Ramses DLMM (`protocols/ramses/dlmm.ts`) follows `LBPairCreated` and the pair's `Swap`, which is emitted once for
+  each bin a swap walks; it follows only pairs whose creation it saw.
 - A tick-spacing pool's liquidity distribution is `market.pool_depth`, the indexer's alone. Mint, Burn and
   ModifyLiquidity handlers emit liquidity changes; the flush stores each in `market.pool_depth_changes` (keyed by pool,
   block and log index) and folds only the changes that were new into the pool's points (`store/depth.ts`), so a replay
@@ -68,6 +70,11 @@ calls no other third party and serves no client.
   to an idempotent `apply` and reports `degraded` and `live`; a failed read is reported and retried, a failed `apply`
   ends the run for the supervisor to restart (a restarted tail reports every account again, so a replay writes the same
   rows).
+- `src/chains/solana/state.ts` turns a pool account into its `market.pool_state` row: block number and revision are
+  the slot, block time is when it was read. A tick or price-range pool (Raydium CLMM, Meteora DAMM v2) keeps
+  `sqrt_price` as Q96 (Q64.64 shifted left 32 bits, exact), a bin pool its `active_bin_id` with the step in `extra`, a
+  constant-product pool its vaults less the fees it holds. What a protocol has no figure for stays null, and a
+  compounding DAMM v2 pool or one whose accounts cannot be decoded gives a reason, never a row.
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands
@@ -85,6 +92,11 @@ pnpm stack up -d --wait && DATABASE_URL=postgres://postgres@127.0.0.1:5442/invic
 INVICTUS_ENV=local DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus CACHE_REDIS_URL=redis://127.0.0.1:6390 \
   RPC_ROBINHOOD_PRIMARY=… pnpm --filter @invictus/indexer soak -- --hours 24
 # Without a reachable node, `node tests/fakes/node.ts --port 18545` serves a synthetic chain to point the endpoint at.
+
+# Failover of the Solana tail: follow the given accounts for N seconds through two public endpoints, fail the first for
+# a window and print the failed polls, the longest gap between good polls, which endpoint served each phase and any
+# read that went back in slots (exit 1 on a failed poll or a regression). Nothing is written.
+pnpm --filter @invictus/indexer solana-failover -- --accounts <key>,<key> --seconds 90 --outage-at 20 --outage-for 30
 
 # Diff a block range of stored swaps against another operator: point the endpoint variables at that operator.
 DATABASE_URL=… RPC_ROBINHOOD_SECONDARY=… pnpm --filter @invictus/indexer verify-range -- \
