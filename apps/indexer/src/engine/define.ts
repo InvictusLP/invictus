@@ -10,6 +10,9 @@ export type PoolDraft = {
   /** What a constant-product pool holds, from its `Sync`. */
   reserve0: bigint | null;
   reserve1: bigint | null;
+  /** A bin pool's active bin and its step in basis points, which the pool row holds; unknown is `null`, never zero. */
+  activeBinId: number | null;
+  binStep: number | null;
   feePpb: bigint | null;
   /** Protocol facts that are not columns (a v4 pool's hook), stored with the pool's state. */
   extra: Record<string, unknown>;
@@ -22,6 +25,8 @@ export const emptyDraft = (): PoolDraft => ({
   liquidity: null,
   reserve0: null,
   reserve1: null,
+  activeBinId: null,
+  binStep: null,
   feePpb: null,
   extra: {},
 });
@@ -32,8 +37,10 @@ export type PoolInfo = Readonly<{
   token1: Currency;
   /** `null` is a fee set per swap by a hook. */
   feePpb: bigint | null;
-  /** A tick pool's spacing; `null` for a constant-product pool, which has none. */
+  /** A tick pool's spacing; `null` for a constant-product or bin pool, which have none. */
   tickSpacing: number | null;
+  /** A bin pool's step in basis points, which the pool's price and the distance between its bins follow. */
+  binStep?: number;
   /** The hook contract of a pool that has one. */
   hook?: string;
   extra?: Readonly<Record<string, unknown>>;
@@ -50,9 +57,35 @@ export type SwapFields = Readonly<
     feePpb: bigint | null;
     sender: string;
   } & (
-    | { sqrtPrice: bigint; tick: number; liquidity: bigint; reserve0?: never; reserve1?: never }
+    | {
+        sqrtPrice: bigint;
+        tick: number;
+        liquidity: bigint;
+        reserve0?: never;
+        reserve1?: never;
+        activeBinId?: never;
+        priceX128?: never;
+      }
     // A constant-product pool's swap carries the reserves it left, which are its price.
-    | { reserve0: bigint; reserve1: bigint; sqrtPrice?: never; tick?: never; liquidity?: never }
+    | {
+        reserve0: bigint;
+        reserve1: bigint;
+        sqrtPrice?: never;
+        tick?: never;
+        liquidity?: never;
+        activeBinId?: never;
+        priceX128?: never;
+      }
+    // A bin pool's swap carries the bin it left active and that bin's price (token1 per token0 in base units, 128.128).
+    | {
+        activeBinId: number;
+        priceX128: bigint;
+        sqrtPrice?: never;
+        tick?: never;
+        liquidity?: never;
+        reserve0?: never;
+        reserve1?: never;
+      }
   )
 >;
 
@@ -71,6 +104,8 @@ export interface Context {
   readonly events: {
     reserves(fields: { reserve0: bigint; reserve1: bigint }): void;
     swap(fields: SwapFields): void;
+    /** Counts a swap whose pool metadata is unavailable, without emitting a row. */
+    skipSwap(): void;
     /** A change of the pool's liquidity; a zero delta is not a change and is dropped. */
     liquidity(fields: LiquidityFields): void;
   };
