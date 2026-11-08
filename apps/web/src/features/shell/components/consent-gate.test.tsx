@@ -3,14 +3,24 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => {
   process.env.NEXT_PUBLIC_MOCK_MODE = 'false';
-  return { query: {} as Record<string, unknown>, account: 'acct-1' as string | null, path: '/' };
+  return {
+    mutation: undefined as undefined | { mutationFn: (text: unknown) => Promise<unknown> },
+    post: vi.fn(async () => ({})),
+    query: {} as Record<string, unknown>,
+    account: 'acct-1' as string | null,
+    path: '/',
+  };
 });
 vi.mock('@tanstack/react-query', () => ({
   useQuery: () => state.query,
-  useMutation: () => ({ isPending: false, mutate: vi.fn() }),
+  useMutation: (options: never) => {
+    state.mutation = options;
+    return { isPending: false, mutate: vi.fn() };
+  },
   useQueryClient: () => ({}),
 }));
 vi.mock('next/navigation', () => ({ usePathname: () => state.path }));
+vi.mock('@/api', async (original) => ({ ...(await original<object>()), post: state.post }));
 vi.mock('@/providers/auth', () => ({
   useAccountId: () => state.account,
   useAuth: () => ({ status: 'signed-in', signOut: vi.fn() }),
@@ -43,6 +53,15 @@ describe('ConsentGate', () => {
     expect(html).toContain('Risk disclosure');
     expect(html).toContain('href="/terms"');
     expect(html).toContain('Sign out');
+  });
+
+  it('sends the API only the kind and the version of an accepted text', async () => {
+    state.query = { data: { requiredConsents: required } };
+    show();
+    await state.mutation?.mutationFn(required[0]);
+    expect(state.post).toHaveBeenCalledWith('/v1/me/consents', { kind: 'terms', version: '2' }, expect.anything(), {
+      idempotencyKey: 'consent-terms-2',
+    });
   });
 
   it('fails closed while the account is being read', () => {
