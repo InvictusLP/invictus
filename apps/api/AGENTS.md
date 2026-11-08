@@ -49,6 +49,8 @@ pnpm --filter @invictus/api test
 - Session, rate limit and touch resolve in one Redis call; Postgres answers a miss.
 - A private query runs only through `call.db(principal, ...)`, a transaction that sets `app.principal_id` for its own
   life. Procedures under `account/` and `wallets/` import neither `pg` nor the services (enforced by boundaries).
+- An account that is not active, is under an unlifted suspension or holds a sanctioned wallet loses every session at its
+  next touch (at most once a minute per session), through the same tombstone and revoke as any ended session.
 - Ending a session records `revoked_at`, tombstones its cache key for the gate and publishes its hash, so sockets close.
 - The api writes no `market`, `asset` or `network` table (bar its own RPC usage counts), calls no third party per
   request, never signs or broadcasts, and never imports the signing entry of `wallets`.
@@ -65,10 +67,10 @@ pnpm --filter @invictus/api test
   of the liquidity stored beside it. A window past `api.market.swapDays`, with no swap before it, over the bound of
   swaps one read holds, or with a swap lacking its stored tick or liquidity, is `unavailable` with the reason, never
   interpolated; a pool with no tick grid answers 503 and a range its prices cannot hold 400.
-- Sensitive actions (sign-in allowed and refused, session revoke, wallet remove, a new consent) append to `audit.log` through
-  `recordAudit` (`audit.append`, the only write path: it chains each row to the one before and records the address in
-  `audit.ips`), on the client of the transaction the action runs in; a record holds ids, codes and counts only, never a
-  secret. A refused sign-in is recorded after its transaction rolls back.
+- Sensitive actions (sign-in allowed and refused, session revoke, wallet remove, a new consent) append to
+  `audit.log` through `recordAudit` (`audit.append`, the only write path: it chains each row to the one before and
+  records the address in `audit.ips`), on the client of the transaction the action runs in; a record holds ids, codes
+  and counts only, never a secret. A refused sign-in is recorded after its transaction rolls back.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
