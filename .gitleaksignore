@@ -6,6 +6,20 @@
 packages/protocols/tests/fixtures/meteora-dlmm-lbpair.json:generic-api-key:2
 packages/protocols/tests/fixtures/meteora-dlmm-lbpair.json:generic-api-key:22
 packages/protocols/tests/fixtures/meteora-dlmm-binarray.json:generic-api-key:2
+packages/protocols/tests/fixtures/meteora-damm-pools.json:generic-api-key:19
+packages/protocols/tests/fixtures/meteora-damm-pools.json:generic-api-key:20
+packages/protocols/tests/fixtures/meteora-damm-pools.json:generic-api-key:21
+packages/protocols/tests/fixtures/meteora-damm-pools.json:generic-api-key:43
+packages/protocols/tests/fixtures/meteora-damm-pools.json:generic-api-key:5
+packages/protocols/tests/fixtures/meteora-damm-pools.json:generic-api-key:57
+packages/protocols/tests/fixtures/meteora-damm-pools.json:generic-api-key:58
+packages/protocols/tests/fixtures/meteora-damm-pools.json:generic-api-key:59
+# Token and account addresses of recorded mainnet logs, not secrets.
+packages/protocols/tests/fixtures/metric-pool-created.json:generic-api-key:21
+packages/protocols/tests/fixtures/metric-pool-created.json:generic-api-key:22
+packages/protocols/tests/fixtures/metric-pool-created.json:generic-api-key:48
+packages/protocols/tests/fixtures/metric-pool-created.json:generic-api-key:49
+
 # Public keys of a recorded Raydium account, not secrets.
 packages/protocols/tests/fixtures/raydium-cpmm-accounts.json:generic-api-key:28
 packages/protocols/tests/fixtures/raydium-cpmm-accounts.json:generic-api-key:29
@@ -16,3 +30,8 @@ packages/protocols/tests/fixtures/raydium-clmm-pool.json:generic-api-key:10
 packages/protocols/tests/fixtures/raydium-clmm-pool.json:generic-api-key:11
 packages/protocols/tests/fixtures/raydium-clmm-pool.json:generic-api-key:12
 packages/protocols/tests/fixtures/raydium-clmm-pool.json:generic-api-key:13
+# Public keys of recorded Raydium CLMM accounts, not secrets.
+packages/protocols/tests/fixtures/raydium-clmm-swaps.json:generic-api-key:5
+packages/protocols/tests/fixtures/raydium-clmm-swaps.json:generic-api-key:10
+packages/protocols/tests/fixtures/raydium-clmm-swaps.json:generic-api-key:14
+packages/protocols/tests/fixtures/raydium-clmm-swaps.json:generic-api-key:18

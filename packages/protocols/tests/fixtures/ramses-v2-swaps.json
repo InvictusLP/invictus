@@ -1,0 +1,1713 @@
+[
+  {
+    "chain": "eip155:999",
+    "pool": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+    "stable": false,
+    "side0": "0x5555555555555555555555555555555555555555",
+    "side1": "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb",
+    "decimals0": 18,
+    "decimals1": 6,
+    "feePpm": "5000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000263f12a062db630000000000000000000000000000000000000000000000000000000000062410",
+        "blockNumber": 18917766,
+        "logIndex": 7,
+        "transactionHash": "0x4f91a041ebf81d22eeaa816cd768b5c1ab08ff3d3e0e0a42d6f1a5e119d207f5"
+      },
+      "args": {
+        "reserve0": "10765398347799395",
+        "reserve1": "402448"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x000000000000000000000000dcc44285fbc236457a5cd91c2f77ad8421b0d8ed",
+          "0x0000000000000000000000001d211674fe9014fccee2326cded3a55dd5865931"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000005af3107a4000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e64",
+        "blockNumber": 19019990,
+        "logIndex": 3,
+        "transactionHash": "0x104ef1ad7e419ff6f7a5cc6166b0c9d353413759fdf35ca20085ddc49184f82d"
+      },
+      "args": {
+        "amount0In": "100000000000000",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "3684"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000269a05b0dd1b6300000000000000000000000000000000000000000000000000000000000615ac",
+        "blockNumber": 19019990,
+        "logIndex": 2,
+        "transactionHash": "0x104ef1ad7e419ff6f7a5cc6166b0c9d353413759fdf35ca20085ddc49184f82d"
+      },
+      "args": {
+        "reserve0": "10865398347799395",
+        "reserve1": "398764"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+    "stable": false,
+    "side0": "0x5555555555555555555555555555555555555555",
+    "side1": "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb",
+    "decimals0": 18,
+    "decimals1": 6,
+    "feePpm": "5000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000000000030911be857fda8000000000000000000000000000000000000000000000000000000000004e40a",
+        "blockNumber": 25025365,
+        "logIndex": 5,
+        "transactionHash": "0xc13d72b80a5df0f2c8b1040efb878f8299e2d60afbeb5f20550832976a449c34"
+      },
+      "args": {
+        "reserve0": "13670347930336680",
+        "reserve1": "320522"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000029bdc4fe00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003f85",
+        "blockNumber": 25089196,
+        "logIndex": 15,
+        "transactionHash": "0x0d7a13b1685730c13a306dc22018d46eb695046cdc3fa8ae19152f376c38bf1c"
+      },
+      "args": {
+        "amount0In": "734320488611840",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "16261"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000332cf83837fda8000000000000000000000000000000000000000000000000000000000004a485",
+        "blockNumber": 25089196,
+        "logIndex": 14,
+        "transactionHash": "0x0d7a13b1685730c13a306dc22018d46eb695046cdc3fa8ae19152f376c38bf1c"
+      },
+      "args": {
+        "reserve0": "14404668418948520",
+        "reserve1": "304261"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+    "stable": false,
+    "side0": "0x5555555555555555555555555555555555555555",
+    "side1": "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb",
+    "decimals0": 18,
+    "decimals1": 6,
+    "feePpm": "5000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000277ebdcedfa7ca0000000000000000000000000000000000000000000000000000000000060b6a",
+        "blockNumber": 29771687,
+        "logIndex": 19,
+        "transactionHash": "0xa643c926278a707130a49fd697c4f2a4e82ba548e909d4ae19587b785efaee86"
+      },
+      "args": {
+        "reserve0": "11116877776398282",
+        "reserve1": "396138"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005a6f00000000000000000000000000000000000000000000000000022ba49267b1340000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 29930576,
+        "logIndex": 12,
+        "transactionHash": "0x3548180eaa5fac65061e6251555ae290158bb675913b7acbfb6add5f45aae6f5"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "23151",
+        "amount0Out": "610935784321332",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000002553193c77f69600000000000000000000000000000000000000000000000000000000000665d9",
+        "blockNumber": 29930576,
+        "logIndex": 11,
+        "transactionHash": "0x3548180eaa5fac65061e6251555ae290158bb675913b7acbfb6add5f45aae6f5"
+      },
+      "args": {
+        "reserve0": "10505941992076950",
+        "reserve1": "419289"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+    "stable": false,
+    "side0": "0x5555555555555555555555555555555555555555",
+    "side1": "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb",
+    "decimals0": 18,
+    "decimals1": 6,
+    "feePpm": "5000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000001d9558afd575c3000000000000000000000000000000000000000000000000000000000008187c",
+        "blockNumber": 35950319,
+        "logIndex": 13,
+        "transactionHash": "0x42bfe4bb014bb827bec766597422dcb346f1b9cc6c1d1ae3037dbf4f87f47cd1"
+      },
+      "args": {
+        "reserve0": "8326982464271811",
+        "reserve1": "530556"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x000000000000000000000000e4846d0eed8c53c290202179d1b853308a370d0a",
+          "0x000000000000000000000000bedfac7488dccaafdd66d1d7d56349780fe0477e"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000003238d6fb1540000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000d9",
+        "blockNumber": 36272846,
+        "logIndex": 65,
+        "transactionHash": "0xb6058e057f8188d2826de1c14c378fc324bb621b2a76ebc4ddf3c2da2f6288d7"
+      },
+      "args": {
+        "amount0In": "3451231646036",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "217"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000001d987c3d45271700000000000000000000000000000000000000000000000000000000000817a3",
+        "blockNumber": 36272846,
+        "logIndex": 64,
+        "transactionHash": "0xb6058e057f8188d2826de1c14c378fc324bb621b2a76ebc4ddf3c2da2f6288d7"
+      },
+      "args": {
+        "reserve0": "8330433695917847",
+        "reserve1": "530339"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+    "stable": false,
+    "side0": "0x5555555555555555555555555555555555555555",
+    "side1": "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb",
+    "decimals0": 18,
+    "decimals1": 6,
+    "feePpm": "5000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000001fecbc1f185b740000000000000000000000000000000000000000000000000000000000078620",
+        "blockNumber": 43050810,
+        "logIndex": 3,
+        "transactionHash": "0xbf629ffeeb0e4658828c8e268b089834784577127583eef0410cdece41040dfb"
+      },
+      "args": {
+        "reserve0": "8986016997727092",
+        "reserve1": "493088"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x000000000000000000000000641ea7a66a3e2460fa7c5018acce223d2b5cf468",
+          "0x000000000000000000000000641ea7a66a3e2460fa7c5018acce223d2b5cf468"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000079570000000000000000000000000000000000000000000000000001e211fca7ce040000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 43616804,
+        "logIndex": 35,
+        "transactionHash": "0x70d1c325503998eb5b30adfaf19f0f981f1430d1c97801cc7a00bf00f8e674ef"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "31063",
+        "amount0Out": "530041857887748",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000001e0aaa22708d70000000000000000000000000000000000000000000000000000000000007ff77",
+        "blockNumber": 43616804,
+        "logIndex": 34,
+        "transactionHash": "0x70d1c325503998eb5b30adfaf19f0f981f1430d1c97801cc7a00bf00f8e674ef"
+      },
+      "args": {
+        "reserve0": "8455975139839344",
+        "reserve1": "524151"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+    "stable": false,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0xbd6dab50f03a305a80037294fa8d1a9dc0cac91b",
+    "decimals0": 6,
+    "decimals1": 18,
+    "feePpm": "11111",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000000000003eef5bbc00000000000000000000000000000000000000000000155ee5f842086bb08380",
+        "blockNumber": 29062642,
+        "logIndex": 3,
+        "transactionHash": "0x41792677461b524628c08c4e45bc8c71cdf226c436c3af83cc53cdeb134f3099"
+      },
+      "args": {
+        "reserve0": "1055873980",
+        "reserve1": "100920261150624090981248"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000078f0a8000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000284fd339d532a43f17",
+        "blockNumber": 29062974,
+        "logIndex": 10,
+        "transactionHash": "0xca3b02d23e9d4906b9ed154db90d010353b262c15d3fa2e9fe4fe65e1ed04aa5"
+      },
+      "args": {
+        "amount0In": "7925928",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "743621767685304762135"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000000000003f684c6400000000000000000000000000000000000000000000153696250833390c4469",
+        "blockNumber": 29062974,
+        "logIndex": 9,
+        "transactionHash": "0xca3b02d23e9d4906b9ed154db90d010353b262c15d3fa2e9fe4fe65e1ed04aa5"
+      },
+      "args": {
+        "reserve0": "1063799908",
+        "reserve1": "100176639382938786219113"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+    "stable": false,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0xbd6dab50f03a305a80037294fa8d1a9dc0cac91b",
+    "decimals0": 6,
+    "decimals1": 18,
+    "feePpm": "11111",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000000000004b0838340000000000000000000000000000000000000000000012258ed37b4a4b0b68d7",
+        "blockNumber": 29328532,
+        "logIndex": 3,
+        "transactionHash": "0x126012494a3f75aef9cbd28fc2ec2a14967a176a26fbcd373381b632980434f8"
+      },
+      "args": {
+        "reserve0": "1258829876",
+        "reserve1": "85695417927513355806935"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x00000000000000000000000069e005484cdc0fc226b7dc92b6869e56b1c1dbab",
+          "0x00000000000000000000000069e005484cdc0fc226b7dc92b6869e56b1c1dbab"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001e17763cf4fc40ffb800000000000000000000000000000000000000000000000000000000007a417f0000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 29358165,
+        "logIndex": 10,
+        "transactionHash": "0xb4c4a30f8ded45f6ab971d59a3f03aa5cda15e3ca237efe2a4f33093e7e2c810"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "555092927944312553400",
+        "amount0Out": "8012159",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000000000004a8df6b5000000000000000000000000000000000000000000001243a649b83f474c688f",
+        "blockNumber": 29358165,
+        "logIndex": 9,
+        "transactionHash": "0xb4c4a30f8ded45f6ab971d59a3f03aa5cda15e3ca237efe2a4f33093e7e2c810"
+      },
+      "args": {
+        "reserve0": "1250817717",
+        "reserve1": "86250510855457668360335"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+    "stable": false,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0xbd6dab50f03a305a80037294fa8d1a9dc0cac91b",
+    "decimals0": 6,
+    "decimals1": 18,
+    "feePpm": "11111",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000000000000000004c170290000000000000000000000000000000000000000000000c171f28e5fe80866fb",
+        "blockNumber": 29985860,
+        "logIndex": 3,
+        "transactionHash": "0xf7f17aa29fa4be4d042452ab98d7a766c20050295595e7e1ad0a3ffcddd30cd2"
+      },
+      "args": {
+        "reserve0": "79786025",
+        "reserve1": "3568432387839159199483"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x000000000000000000000000c18b2d79597068f8f510248b799a6afd075580c4",
+          "0x000000000000000000000000c18b2d79597068f8f510248b799a6afd075580c4"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000026bda500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005e6d0aca57db1e1a5",
+        "blockNumber": 29985983,
+        "logIndex": 24,
+        "transactionHash": "0x9e4f230128db4a15510afaf4ff74f4f0f1dcf57a76945d2c23f52eacf1487cac"
+      },
+      "args": {
+        "amount0In": "2538917",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "108865703619205390757"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000000000000000004e82dce0000000000000000000000000000000000000000000000bb8b21e1ba6a568556",
+        "blockNumber": 29985983,
+        "logIndex": 23,
+        "transactionHash": "0x9e4f230128db4a15510afaf4ff74f4f0f1dcf57a76945d2c23f52eacf1487cac"
+      },
+      "args": {
+        "reserve0": "82324942",
+        "reserve1": "3459566684219953808726"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+    "stable": false,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0xbd6dab50f03a305a80037294fa8d1a9dc0cac91b",
+    "decimals0": 6,
+    "decimals1": 18,
+    "feePpm": "11111",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000000000000478201f0000000000000000000000000000000000000000000000d284696ee30251c8ad",
+        "blockNumber": 30250719,
+        "logIndex": 7,
+        "transactionHash": "0x39c9881104fd2deed2b05360041c8aa97a433e9f0b865c9c2b9ca1dcfeecf23e"
+      },
+      "args": {
+        "reserve0": "74981407",
+        "reserve1": "3883357534685842491565"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000513a800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000eb71ee5571b753f7",
+        "blockNumber": 30251364,
+        "logIndex": 28,
+        "transactionHash": "0x11954882200a66a212538e3a5834af318d1f045a053102c31e86a5afcf9d8877"
+      },
+      "args": {
+        "amount0In": "332712",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "16965603322028839927"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000000047d33c70000000000000000000000000000000000000000000000d198f7808d909a74b6",
+        "blockNumber": 30251364,
+        "logIndex": 27,
+        "transactionHash": "0x11954882200a66a212538e3a5834af318d1f045a053102c31e86a5afcf9d8877"
+      },
+      "args": {
+        "reserve0": "75314119",
+        "reserve1": "3866391931363813651638"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+    "stable": false,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0xbd6dab50f03a305a80037294fa8d1a9dc0cac91b",
+    "decimals0": 6,
+    "decimals1": 18,
+    "feePpm": "11111",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000000042b61b30000000000000000000000000000000000000000000000e479f82c975585054e",
+        "blockNumber": 32031772,
+        "logIndex": 17,
+        "transactionHash": "0x87f1d1cff85a5483d485e2d3cc29dd8eececb74655ac2edd51d2a49232d82f9a"
+      },
+      "args": {
+        "reserve0": "69951923",
+        "reserve1": "4214646472507077756238"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x000000000000000000000000641ea7a66a3e2460fa7c5018acce223d2b5cf468",
+          "0x000000000000000000000000641ea7a66a3e2460fa7c5018acce223d2b5cf468"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000005e4ca000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000013da388ba76a3caab",
+        "blockNumber": 32032347,
+        "logIndex": 24,
+        "transactionHash": "0xed34745979b039c7afa8940a3b7bf20ca822f527c8390ef00f6ddf82e6daf133"
+      },
+      "args": {
+        "amount0In": "386250",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "22888288065662732971"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xf6b9d385f4e622a0e4c7d373251827995822c9d1",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000000000000431467d0000000000000000000000000000000000000000000000e33c54a3dcdee13aa3",
+        "blockNumber": 32032347,
+        "logIndex": 23,
+        "transactionHash": "0xed34745979b039c7afa8940a3b7bf20ca822f527c8390ef00f6ddf82e6daf133"
+      },
+      "args": {
+        "reserve0": "70338173",
+        "reserve1": "4191758184441415023267"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+    "stable": false,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0x555570a286f15ebdfe42b66ede2f724aa1ab5555",
+    "decimals0": 6,
+    "decimals1": 18,
+    "feePpm": "20000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000000000000003de602dde800000000000000000000000000000000000000000005517d340a4fe0521aeb17",
+        "blockNumber": 19067270,
+        "logIndex": 5,
+        "transactionHash": "0xd4acddf8b235e242136f95d0636218f11db93063be8e56cf8ce2e1b6a5495321"
+      },
+      "args": {
+        "reserve0": "265851952616",
+        "reserve1": "6429450376092265437915927"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004b7f4766a60f23716500000000000000000000000000000000000000000000000000000000035cef650000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 19067340,
+        "logIndex": 9,
+        "transactionHash": "0x497491fbef04d158d1a9daab6cbc6d8e1d93b0da63fce4c9cc5c861763a550ad"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "1392677217557784260965",
+        "amount0Out": "56422245",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000000000000003de2a5ee830000000000000000000000000000000000000000000551c8b351b686613e5c7c",
+        "blockNumber": 19067340,
+        "logIndex": 8,
+        "transactionHash": "0x497491fbef04d158d1a9daab6cbc6d8e1d93b0da63fce4c9cc5c861763a550ad"
+      },
+      "args": {
+        "reserve0": "265795530371",
+        "reserve1": "6430843053309823222176892"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+    "stable": false,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0x555570a286f15ebdfe42b66ede2f724aa1ab5555",
+    "decimals0": 6,
+    "decimals1": 18,
+    "feePpm": "20000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000000000367ed84cb30000000000000000000000000000000000000000000614a605b197dbdbfc1bad",
+        "blockNumber": 19088087,
+        "logIndex": 19,
+        "transactionHash": "0x19392784bf47b9e26eec5de73780d46ca1cd5982109ff1882d5d16398d77c5a0"
+      },
+      "args": {
+        "reserve0": "234056338611",
+        "reserve1": "7351064817137415349869485"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a21e1d1b4e5a5ca6c000000000000000000000000000000000000000000000000000000000058fd220000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 19088257,
+        "logIndex": 9,
+        "transactionHash": "0xc63963d729dff64b74d418ab9452872ccafa9ffd06df0ac4a6e9bb404fead6a0"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "186908903784984201836",
+        "amount0Out": "5831970",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000000000367e7f4f910000000000000000000000000000000000000000000614b027936990c1a1e619",
+        "blockNumber": 19088257,
+        "logIndex": 8,
+        "transactionHash": "0xc63963d729dff64b74d418ab9452872ccafa9ffd06df0ac4a6e9bb404fead6a0"
+      },
+      "args": {
+        "reserve0": "234050506641",
+        "reserve1": "7351251726041200334071321"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+    "stable": false,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0x555570a286f15ebdfe42b66ede2f724aa1ab5555",
+    "decimals0": 6,
+    "decimals1": 18,
+    "feePpm": "20000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000000000367e7f4f910000000000000000000000000000000000000000000614b027936990c1a1e619",
+        "blockNumber": 19088257,
+        "logIndex": 8,
+        "transactionHash": "0xc63963d729dff64b74d418ab9452872ccafa9ffd06df0ac4a6e9bb404fead6a0"
+      },
+      "args": {
+        "reserve0": "234050506641",
+        "reserve1": "7351251726041200334071321"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45",
+          "0x0000000000000000000000004805c54b2776dd347fb712fee92035edb6232f45"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000013aa2abc6f22f0be900000000000000000000000000000000000000000000000000000000000acb3f0000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 19088260,
+        "logIndex": 9,
+        "transactionHash": "0x044e581e5289fc0ad294a8d20872dc8920003b595f55b5044937e27ab4e88130"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "22671872345091541993",
+        "amount0Out": "707391",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000000000367e7484520000000000000000000000000000000000000000000614b162361557b3d0f202",
+        "blockNumber": 19088260,
+        "logIndex": 8,
+        "transactionHash": "0x044e581e5289fc0ad294a8d20872dc8920003b595f55b5044937e27ab4e88130"
+      },
+      "args": {
+        "reserve0": "234049799250",
+        "reserve1": "7351274397913545425613314"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+    "stable": false,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0x555570a286f15ebdfe42b66ede2f724aa1ab5555",
+    "decimals0": 6,
+    "decimals1": 18,
+    "feePpm": "20000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000000000000003902f180d100000000000000000000000000000000000000000005e8989233543b8bc1aed5",
+        "blockNumber": 19117225,
+        "logIndex": 2,
+        "transactionHash": "0xfbeaad394c9ab6b98932dfe31bd6ed7982bef8995747071a2d4001a7195f04b9"
+      },
+      "args": {
+        "reserve0": "244862517457",
+        "reserve1": "7143032562054675489205973"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x000000000000000000000000ec70df1e2e874e7f15215d38232ec1f1ca410585",
+          "0x000000000000000000000000ec70df1e2e874e7f15215d38232ec1f1ca410585"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008608e6fa511323e9000000000000000000000000000000000000000000000000000000000004f36b0000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 19117301,
+        "logIndex": 56,
+        "transactionHash": "0x2b1efe0363d3977113d58a0259a9e2cb6e1cf8a0ea9cd684d95bbfc377e27909"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "9658223363672450025",
+        "amount0Out": "324459",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xb146f0959f1fc97bce7600dcfc5c34caf0bd28c3",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000000000000003902ec8d6600000000000000000000000000000000000000000005e899183c3b35dcd4d2be",
+        "blockNumber": 19117301,
+        "logIndex": 55,
+        "transactionHash": "0x2b1efe0363d3977113d58a0259a9e2cb6e1cf8a0ea9cd684d95bbfc377e27909"
+      },
+      "args": {
+        "reserve0": "244862192998",
+        "reserve1": "7143042220278039161655998"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+    "stable": true,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feePpm": "10",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000002540be40000000000000000000000000000000000000000000000000000000002540be400",
+        "blockNumber": 29223986,
+        "logIndex": 21,
+        "transactionHash": "0x0f48b7cb428b0d3155efe3bb9df092d49988af49ba9adf0fe52903776f19a466"
+      },
+      "args": {
+        "reserve0": "10000000000",
+        "reserve1": "10000000000"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x00000000000000000000000030e54c9bc205e19d693d53c0b0be92299d4191ea",
+          "0x00000000000000000000000030e54c9bc205e19d693d53c0b0be92299d4191ea"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ee6d2b3000000000000000000000000000000000000000000000000000000000ee6c14c0000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 29224893,
+        "logIndex": 4,
+        "transactionHash": "0x2f1a73012419f65d1aaa71ff7f32d1fd3e9e96cd90fb5dbb445a9b300674fb8e"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "250008243",
+        "amount0Out": "250003788",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000002452522b40000000000000000000000000000000000000000000000000000000262f2b6b3",
+        "blockNumber": 29224893,
+        "logIndex": 3,
+        "transactionHash": "0x2f1a73012419f65d1aaa71ff7f32d1fd3e9e96cd90fb5dbb445a9b300674fb8e"
+      },
+      "args": {
+        "reserve0": "9749996212",
+        "reserve1": "10250008243"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+    "stable": true,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feePpm": "10",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000000000080a50b26600000000000000000000000000000000000000000000000000000008608178f4",
+        "blockNumber": 29327004,
+        "logIndex": 20,
+        "transactionHash": "0xc72ad12321d57373bcbfd48295575fa059b315765c1a9ac4946a825c33b3c2d3"
+      },
+      "args": {
+        "reserve0": "34532799078",
+        "reserve1": "35978836212"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x00000000000000000000000063242a4ea82847b20e506b63b0e2e2eff0cc6cb0",
+          "0x00000000000000000000000063242a4ea82847b20e506b63b0e2e2eff0cc6cb0"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007270e00000000000000000000000000000000000000000000000000000000000726fefa0000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 29327169,
+        "logIndex": 4,
+        "transactionHash": "0x707efff87f9bd92b6f29661f3aca15c3b944691242ab5b0a7dcde148ac09d483"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "120000000",
+        "amount0Out": "119996154",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000000000080329b36c0000000000000000000000000000000000000000000000000000000867a886f4",
+        "blockNumber": 29327169,
+        "logIndex": 3,
+        "transactionHash": "0x707efff87f9bd92b6f29661f3aca15c3b944691242ab5b0a7dcde148ac09d483"
+      },
+      "args": {
+        "reserve0": "34412802924",
+        "reserve1": "36098836212"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+    "stable": true,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feePpm": "10",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000007ff39dcf3000000000000000000000000000000000000000000000000000000086b9a7623",
+        "blockNumber": 29367813,
+        "logIndex": 11,
+        "transactionHash": "0x9aaa22388c822ac72a0dbfd6a971134a6f6c27ec042d3f7c10a64b307b23200d"
+      },
+      "args": {
+        "reserve0": "34346753267",
+        "reserve1": "36165023267"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x00000000000000000000000063242a4ea82847b20e506b63b0e2e2eff0cc6cb0",
+          "0x00000000000000000000000063242a4ea82847b20e506b63b0e2e2eff0cc6cb0"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000989680000000000000000000000000000000000000000000000000000000000098945f60000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 29367888,
+        "logIndex": 14,
+        "transactionHash": "0x8a7f2def2bfb546c66fcbf3f56a56e9f63ab00b41e2b37303b1796bf23feae14"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "160000000",
+        "amount0Out": "159991286",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000007f5b096fd000000000000000000000000000000000000000000000000000000087523de23",
+        "blockNumber": 29367888,
+        "logIndex": 13,
+        "transactionHash": "0x8a7f2def2bfb546c66fcbf3f56a56e9f63ab00b41e2b37303b1796bf23feae14"
+      },
+      "args": {
+        "reserve0": "34186761981",
+        "reserve1": "36325023267"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+    "stable": true,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feePpm": "10",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000007f07a2aa7000000000000000000000000000000000000000000000000000000087a5cdbdf",
+        "blockNumber": 29410270,
+        "logIndex": 3,
+        "transactionHash": "0x54a2fb3a25fb96548d30a01a98c736260dad62d42dfd8fe5e41d603048fb3ae0"
+      },
+      "args": {
+        "reserve0": "34099309223",
+        "reserve1": "36412644319"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x00000000000000000000000063242a4ea82847b20e506b63b0e2e2eff0cc6cb0",
+          "0x00000000000000000000000063242a4ea82847b20e506b63b0e2e2eff0cc6cb0"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000002c6db86000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002c6e5cc",
+        "blockNumber": 29410270,
+        "logIndex": 50,
+        "transactionHash": "0xe6c818fdb49cda6c6f28604ea0809ac64dcb4a90967f52192b6e2f00cda31afa"
+      },
+      "args": {
+        "amount0In": "46586758",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "46589388"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000007f341062d000000000000000000000000000000000000000000000000000000087795f613",
+        "blockNumber": 29410270,
+        "logIndex": 49,
+        "transactionHash": "0xe6c818fdb49cda6c6f28604ea0809ac64dcb4a90967f52192b6e2f00cda31afa"
+      },
+      "args": {
+        "reserve0": "34145895981",
+        "reserve1": "36366054931"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+    "stable": true,
+    "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+    "side1": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feePpm": "10",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000007e6d724a70000000000000000000000000000000000000000000000000000000884024669",
+        "blockNumber": 29460374,
+        "logIndex": 16,
+        "transactionHash": "0x3fcc2b1224f02f1bb0c8e6fbee3c139fd5bce96692b683a193d143023cc68d7a"
+      },
+      "args": {
+        "reserve0": "33937630375",
+        "reserve1": "36574479977"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x00000000000000000000000063242a4ea82847b20e506b63b0e2e2eff0cc6cb0",
+          "0x00000000000000000000000063242a4ea82847b20e506b63b0e2e2eff0cc6cb0"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003567e00000000000000000000000000000000000000000000000000000000000356636e0000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 29460583,
+        "logIndex": 14,
+        "transactionHash": "0x66455af0e9960c2986372417123fc72f68759414f11aa86ececeef838b923735"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "56000000",
+        "amount0Out": "55993198",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000007e380c139000000000000000000000000000000000000000000000000000000088758c469",
+        "blockNumber": 29460583,
+        "logIndex": 13,
+        "transactionHash": "0x66455af0e9960c2986372417123fc72f68759414f11aa86ececeef838b923735"
+      },
+      "args": {
+        "reserve0": "33881637177",
+        "reserve1": "36630479977"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+    "stable": true,
+    "side0": "0x501ebf66d76a96d4fb26ccead42957653e16b8b8",
+    "side1": "0x741bd193b6b40f8703d2e116fd1965421f290f58",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feePpm": "25",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000005bc4b75ce00000000000000000000000000000000000000000000000000000005d92b5151",
+        "blockNumber": 36886889,
+        "logIndex": 15,
+        "transactionHash": "0x0f68bb79e1be1ba8b2fac717ec08a4e628f75fadf816262fa89c4e4bd935e762"
+      },
+      "args": {
+        "reserve0": "24633898446",
+        "reserve1": "25118331217"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x0000000000000000000000008f10b468b06c6fd214b65f87778827f7d113f996",
+          "0x000000000000000000000000dc0d491bd92861746c745b257edfd8cfa631470a"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000005159320000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005158b27",
+        "blockNumber": 36887052,
+        "logIndex": 30,
+        "transactionHash": "0x8f683cb0f0aab19ffcc888a353523c0d7c022fda4b6ec5426b41a445311dffe2"
+      },
+      "args": {
+        "amount0In": "85300000",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "85297959"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000005c16108ee00000000000000000000000000000000000000000000000000000005d415c62a",
+        "blockNumber": 36887052,
+        "logIndex": 29,
+        "transactionHash": "0x8f683cb0f0aab19ffcc888a353523c0d7c022fda4b6ec5426b41a445311dffe2"
+      },
+      "args": {
+        "reserve0": "24719198446",
+        "reserve1": "25033033258"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+    "stable": true,
+    "side0": "0x501ebf66d76a96d4fb26ccead42957653e16b8b8",
+    "side1": "0x741bd193b6b40f8703d2e116fd1965421f290f58",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feePpm": "25",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000034b9e22a0e0000000000000000000000000000000000000000000000000000002f0257fe3a",
+        "blockNumber": 37413985,
+        "logIndex": 13,
+        "transactionHash": "0x83f74fa6ae7b38cd8afffd75ae485d4bd802c43e6a9cb72bff4cc7f66e1060e5"
+      },
+      "args": {
+        "reserve0": "226456906254",
+        "reserve1": "201902784058"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x0000000000000000000000008f10b468b06c6fd214b65f87778827f7d113f996",
+          "0x0000000000000000000000008f10b468b06c6fd214b65f87778827f7d113f996"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000038b273ae30000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003897825ed",
+        "blockNumber": 37414118,
+        "logIndex": 3,
+        "transactionHash": "0x5f9b2565fb4ce20638a72e508212bb8f067d0b5f2a886515d4fb56f3782e645d"
+      },
+      "args": {
+        "amount0In": "15219505891",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "15191254509"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000038450964f10000000000000000000000000000000000000000000000000000002b78dfd84d",
+        "blockNumber": 37414118,
+        "logIndex": 2,
+        "transactionHash": "0x5f9b2565fb4ce20638a72e508212bb8f067d0b5f2a886515d4fb56f3782e645d"
+      },
+      "args": {
+        "reserve0": "241676412145",
+        "reserve1": "186711529549"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+    "stable": true,
+    "side0": "0x501ebf66d76a96d4fb26ccead42957653e16b8b8",
+    "side1": "0x741bd193b6b40f8703d2e116fd1965421f290f58",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feePpm": "25",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000000000000332d7369480000000000000000000000000000000000000000000000000000003421bd48dc",
+        "blockNumber": 38171981,
+        "logIndex": 2,
+        "transactionHash": "0xb529e1a004afc74fb75e21497b3e07609b8535f8277e2cc59c8d61744a9d6bd9"
+      },
+      "args": {
+        "reserve0": "219805870408",
+        "reserve1": "223904352476"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x0000000000000000000000008f10b468b06c6fd214b65f87778827f7d113f996",
+          "0x0000000000000000000000003d219b0fac375f0fbe8d65611deacb0353f58838"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000007bfa480000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007bf9887",
+        "blockNumber": 38172037,
+        "logIndex": 4,
+        "transactionHash": "0xa34479c7853082b6013030ba64b46ff4d67e3c5ee92eb9861310d3ad23a83e3a"
+      },
+      "args": {
+        "amount0In": "130000000",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "129996935"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000000000000003335330dc80000000000000000000000000000000000000000000000000000003419fdb055",
+        "blockNumber": 38172037,
+        "logIndex": 3,
+        "transactionHash": "0xa34479c7853082b6013030ba64b46ff4d67e3c5ee92eb9861310d3ad23a83e3a"
+      },
+      "args": {
+        "reserve0": "219935870408",
+        "reserve1": "223774355541"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+    "stable": true,
+    "side0": "0x501ebf66d76a96d4fb26ccead42957653e16b8b8",
+    "side1": "0x741bd193b6b40f8703d2e116fd1965421f290f58",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feePpm": "25",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000000000000002cf3dca8ba0000000000000000000000000000000000000000000000000000002daaa764c5",
+        "blockNumber": 38830241,
+        "logIndex": 20,
+        "transactionHash": "0x56bd3eff74318ac2af8e6923e7b83e6bd191ef3db865fb3060f7e5227c221163"
+      },
+      "args": {
+        "reserve0": "193069885626",
+        "reserve1": "196136625349"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x0000000000000000000000008f10b468b06c6fd214b65f87778827f7d113f996",
+          "0x000000000000000000000000eac9bf6481cb008ab82df4e65b7654356d19224d"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003d10ef00000000000000000000000000000000000000000000000000000000003d10860000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 38830709,
+        "logIndex": 39,
+        "transactionHash": "0x77814093baaf1e98a062132c57a9803d8f4abaa193f2ab143a44ede5dc6b34e2"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "4002031",
+        "amount0Out": "4001926",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000000000000002cf39f98340000000000000000000000000000000000000000000000000000002daae475b4",
+        "blockNumber": 38830709,
+        "logIndex": 38,
+        "transactionHash": "0x77814093baaf1e98a062132c57a9803d8f4abaa193f2ab143a44ede5dc6b34e2"
+      },
+      "args": {
+        "reserve0": "193065883700",
+        "reserve1": "196140627380"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+    "stable": true,
+    "side0": "0x501ebf66d76a96d4fb26ccead42957653e16b8b8",
+    "side1": "0x741bd193b6b40f8703d2e116fd1965421f290f58",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feePpm": "25",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000033de9dbb660000000000000000000000000000000000000000000000000000002fe0401941",
+        "blockNumber": 39585359,
+        "logIndex": 15,
+        "transactionHash": "0x451cf11ae60e9dc309a87860d6517f439db02ea84acaff5674cd64dacc04de32"
+      },
+      "args": {
+        "reserve0": "222778211174",
+        "reserve1": "205625760065"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x0000000000000000000000008f10b468b06c6fd214b65f87778827f7d113f996",
+          "0x000000000000000000000000c2a4e0ecfbf151887ea4ad02f0b4b591bf93302e"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000121eac0000000000000000000000000000000000000000000000000000000000121f2620000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 39601767,
+        "logIndex": 4,
+        "transactionHash": "0x846306165a493edac47354267af2f29d29d33a27c5bf31bea452e918d34ce2d9"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "19000000",
+        "amount0Out": "19001954",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0x4108d962dea795134a0dc3c4db4fa574a9a96df2",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000000000000033dd7bc9040000000000000000000000000000000000000000000000000000002fe1620401",
+        "blockNumber": 39601767,
+        "logIndex": 3,
+        "transactionHash": "0x846306165a493edac47354267af2f29d29d33a27c5bf31bea452e918d34ce2d9"
+      },
+      "args": {
+        "reserve0": "222759209220",
+        "reserve1": "205644760065"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+    "stable": true,
+    "side0": "0x6e2ade6ffc94d24a81406285c179227dfbfc97ce",
+    "side1": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+    "decimals0": 18,
+    "decimals1": 6,
+    "feePpm": "5000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000021e2f08b36314c60b8400000000000000000000000000000000000000000000000000000002540be400",
+        "blockNumber": 36825893,
+        "logIndex": 2,
+        "transactionHash": "0xeb64adfb6486e4653db54d3f089bfaaf0e9e04983bb2e0e15fd96ed3f0b8093b"
+      },
+      "args": {
+        "reserve0": "10001524443908304931716",
+        "reserve1": "10000000000"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x0000000000000000000000009dfccf803c2579a52603d0e3927a0d5a2e41ef1c",
+          "0x00000000000000000000000034c1330a8fd12bd00314624f3df33cf5a35256ed"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000004bb24c2ed877930db0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000052d01f6",
+        "blockNumber": 36826073,
+        "logIndex": 12,
+        "transactionHash": "0x219f7cbe2c130f88af01a8ca84f4c54d203225b86384e55c02d6055e15bad971"
+      },
+      "args": {
+        "amount0In": "87272093804528218331",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "86835702"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000222ea2d76509c3f3c5f000000000000000000000000000000000000000000000000000000024edee20a",
+        "blockNumber": 36826073,
+        "logIndex": 11,
+        "transactionHash": "0x219f7cbe2c130f88af01a8ca84f4c54d203225b86384e55c02d6055e15bad971"
+      },
+      "args": {
+        "reserve0": "10088796537712833150047",
+        "reserve1": "9913164298"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+    "stable": true,
+    "side0": "0x6e2ade6ffc94d24a81406285c179227dfbfc97ce",
+    "side1": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+    "decimals0": 18,
+    "decimals1": 6,
+    "feePpm": "5000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000002238ef0cc34980dc996000000000000000000000000000000000000000000000000000000024e2ece67",
+        "blockNumber": 37344497,
+        "logIndex": 13,
+        "transactionHash": "0xddbdff411274075b03619ef20df5a17991c29c2ee6bac7c5350174b8e9610d8f"
+      },
+      "args": {
+        "reserve0": "10100668965193182464406",
+        "reserve1": "9901624935"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x000000000000000000000000dcc44285fbc236457a5cd91c2f77ad8421b0d8ed",
+          "0x0000000000000000000000005cf1ee5be14995499334f38d9b25a24677a42821"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005d41c4000000000000000000000000000000000000000000000000546489d19a36cc1a0000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 37345113,
+        "logIndex": 20,
+        "transactionHash": "0xfe3408ef5d7e4f1cc9d624b1cd715e266d25325561077234cf52cc0a50a5fd5f"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "6111684",
+        "amount0Out": "6081136930185464858",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000002233a8c4262fdd6fd7c000000000000000000000000000000000000000000000000000000024e8c102b",
+        "blockNumber": 37345113,
+        "logIndex": 19,
+        "transactionHash": "0xfe3408ef5d7e4f1cc9d624b1cd715e266d25325561077234cf52cc0a50a5fd5f"
+      },
+      "args": {
+        "reserve0": "10094587828262996999548",
+        "reserve1": "9907736619"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+    "stable": true,
+    "side0": "0x6e2ade6ffc94d24a81406285c179227dfbfc97ce",
+    "side1": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+    "decimals0": 18,
+    "decimals1": 6,
+    "feePpm": "5000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000223875e32fc51f796e2000000000000000000000000000000000000000000000000000000024e3f763f",
+        "blockNumber": 37350085,
+        "logIndex": 5,
+        "transactionHash": "0xe1663d8d0753d5a4273effe5e4fe6cfaa6351edbd685ef50e6cd636f0f7ce610"
+      },
+      "args": {
+        "reserve0": "10100123298221344134882",
+        "reserve1": "9902716479"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x000000000000000000000000dcc44285fbc236457a5cd91c2f77ad8421b0d8ed",
+          "0x0000000000000000000000005cf1ee5be14995499334f38d9b25a24677a42821"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005d4be8000000000000000000000000000000000000000000000000546db6cbb87afd830000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 37350704,
+        "logIndex": 27,
+        "transactionHash": "0xf6e156a4270d7a7219b8997d083ebc3045cbe66997f471bfa2fad86d30447f52"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "6114280",
+        "amount0Out": "6083719657737092483",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000022332f07c30997c995f000000000000000000000000000000000000000000000000000000024e9cc227",
+        "blockNumber": 37350704,
+        "logIndex": 26,
+        "transactionHash": "0xf6e156a4270d7a7219b8997d083ebc3045cbe66997f471bfa2fad86d30447f52"
+      },
+      "args": {
+        "reserve0": "10094039578563607042399",
+        "reserve1": "9908830759"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+    "stable": true,
+    "side0": "0x6e2ade6ffc94d24a81406285c179227dfbfc97ce",
+    "side1": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+    "decimals0": 18,
+    "decimals1": 6,
+    "feePpm": "5000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000002237fbde144768f0f8a000000000000000000000000000000000000000000000000000000024e503c47",
+        "blockNumber": 37357379,
+        "logIndex": 6,
+        "transactionHash": "0x6c472912e518fd4c44274be378200c633e55e34d183c983f530450644f5aa2c4"
+      },
+      "args": {
+        "reserve0": "10099573769216703008650",
+        "reserve1": "9903815751"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x000000000000000000000000dcc44285fbc236457a5cd91c2f77ad8421b0d8ed",
+          "0x0000000000000000000000005cf1ee5be14995499334f38d9b25a24677a42821"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005e0b9e000000000000000000000000000000000000000000000000551b33f85930cc970000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 37357995,
+        "logIndex": 34,
+        "transactionHash": "0xee1d72ffa9e3898db228fcf13f50f93902d5492b34fd961dac7aa99b7a04c6f0"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "6163358",
+        "amount0Out": "6132552459336338583",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x0000000000000000000000000000000000000000000002232aa2ad4c1d5e42f3000000000000000000000000000000000000000000000000000000024eae47e5",
+        "blockNumber": 37357995,
+        "logIndex": 33,
+        "transactionHash": "0xee1d72ffa9e3898db228fcf13f50f93902d5492b34fd961dac7aa99b7a04c6f0"
+      },
+      "args": {
+        "reserve0": "10093441216757366670067",
+        "reserve1": "9909979109"
+      }
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "pool": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+    "stable": true,
+    "side0": "0x6e2ade6ffc94d24a81406285c179227dfbfc97ce",
+    "side1": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+    "decimals0": 18,
+    "decimals1": 6,
+    "feePpm": "5000",
+    "source": "HyperEVMScan logs via Etherscan v2; decimals read at the head, feePpm read at the swap block",
+    "before": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x000000000000000000000000000000000000000000000223781d3a43c04e98d9000000000000000000000000000000000000000000000000000000024e610309",
+        "blockNumber": 37362934,
+        "logIndex": 11,
+        "transactionHash": "0x132eb430eb11f49cdc76bb498d60bbca29e79df96a5d6fa8dd50ba427caf72d7"
+      },
+      "args": {
+        "reserve0": "10099024146440664291545",
+        "reserve1": "9904915209"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": [
+          "0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822",
+          "0x000000000000000000000000dcc44285fbc236457a5cd91c2f77ad8421b0d8ed",
+          "0x0000000000000000000000005cf1ee5be14995499334f38d9b25a24677a42821"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005dc34a00000000000000000000000000000000000000000000000054d9bf2afcc1607f0000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 37363549,
+        "logIndex": 10,
+        "transactionHash": "0xc50297c6b2694f1cdf6194bd1f6afb4144a5cf16bf6bdd7a1dfc7e33a74b2d6a"
+      },
+      "args": {
+        "amount0In": "0",
+        "amount1In": "6144842",
+        "amount0Out": "6114128160482222207",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xf6008c1c97876817e6282664b11bd2d1f4768cb4",
+        "topics": ["0x1c411e9a96e071241c2f21f7726b17ae89e3cab4c78be50e062b03a9fffbbad1"],
+        "data": "0x00000000000000000000000000000000000000000000022323437b18c38d385a000000000000000000000000000000000000000000000000000000024ebec653",
+        "blockNumber": 37363549,
+        "logIndex": 9,
+        "transactionHash": "0xc50297c6b2694f1cdf6194bd1f6afb4144a5cf16bf6bdd7a1dfc7e33a74b2d6a"
+      },
+      "args": {
+        "reserve0": "10092910018280182069338",
+        "reserve1": "9911060051"
+      }
+    }
+  }
+]

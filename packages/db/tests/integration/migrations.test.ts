@@ -6,7 +6,7 @@ import { createMigrator } from '../../src/index.ts';
 import { SCHEMAS } from '../../src/migrations/0001_foundation.ts';
 import { migrations } from '../../src/migrations/index.ts';
 
-// Runs against a real Postgres 18 with TimescaleDB whose roles come from bootstrap/roles.sql (compose.yaml).
+// Runs against a real Postgres 18 with TimescaleDB whose roles come from bootstrap/roles.sql (infra/compose/base.yaml).
 const url = inject('databaseUrl');
 
 const SLOW = 120_000;
@@ -14,7 +14,7 @@ const TABLES: Record<string, number> = {
   network: 11,
   dex: 5,
   asset: 13,
-  market: 24,
+  market: 25,
   console: 3,
   users: 9,
   wallet: 2,

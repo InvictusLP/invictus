@@ -137,6 +137,32 @@ export interface Candles {
   trades: number;
 }
 
+/** The higher timeframes also hold a provider's bars, which have no volume and no trade count. */
+export interface CandlesHtf {
+  pool_id: Exact;
+  resolution: string;
+  bucket: Time;
+  basis: 'swap' | 'provider';
+  coverage: 'complete' | 'partial';
+  open: Exact;
+  high: Exact;
+  low: Exact;
+  close: Exact;
+  volume0: Exact | null; // null only on a provider bar
+  volume1: Exact | null;
+  volume_usd: Exact | null;
+  token0_open_usd: Exact | null;
+  token0_high_usd: Exact | null;
+  token0_low_usd: Exact | null;
+  token0_close_usd: Exact | null;
+  token1_open_usd: Exact | null;
+  token1_high_usd: Exact | null;
+  token1_low_usd: Exact | null;
+  token1_close_usd: Exact | null;
+  usd_coverage: 'complete' | 'partial' | 'none';
+  trades: number | null;
+}
+
 export interface Prices {
   token_id: Exact;
   price_usd: Exact | null;
@@ -153,6 +179,16 @@ export interface Prices {
   revision: ExactGenerated;
 }
 
+export interface PoolReserves {
+  pool_id: string;
+  chain_no: number;
+  block_number: string;
+  event_index: number;
+  block_time: Date;
+  reserve0: string;
+  reserve1: string;
+}
+
 export interface DB {
   'network.checkpoints': Checkpoints;
   'network.quarantine': Quarantine;
@@ -160,10 +196,11 @@ export interface DB {
   'system.outbox': Outbox;
   'system.processed_events': ProcessedEvents;
   'market.swaps': Swaps;
+  'market.pool_reserves': PoolReserves;
   'market.pool_state': PoolState;
   'market.pool_depth': PoolDepth;
   'market.pool_depth_changes': PoolDepthChanges;
   'market.candles_ltf': Candles;
-  'market.candles_htf': Candles;
+  'market.candles_htf': CandlesHtf;
   'asset.prices': Prices;
 }

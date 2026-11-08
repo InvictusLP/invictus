@@ -1,4 +1,20 @@
+export { type ClmmConfig, type ClmmConfigResult, decodeClmmConfig } from './clmm/config.ts';
 export { type ClmmPool, type ClmmPoolResult, decodeClmmPool } from './clmm/pool.ts';
+export {
+  type ClmmFailure,
+  type ClmmQuote,
+  type ClmmQuoteResult,
+  quoteExactInput,
+} from './clmm/swap.ts';
+export { type ClmmSwap, decodeClmmSwap } from './clmm/swap-event.ts';
+export {
+  decodeTickArray,
+  type InitializedTick,
+  TICKS_PER_ARRAY,
+  type TickArray,
+  type TickArrayResult,
+  tickArrayStart,
+} from './clmm/tick-array.ts';
 export {
   MAX_SQRT_PRICE_X64,
   MAX_TICK,
@@ -21,4 +37,5 @@ export {
   type CpmmQuoteResult,
   quoteBaseInput,
 } from './cpmm/swap.ts';
+export { type CpmmSwap, decodeCpmmSwap } from './cpmm/swap-event.ts';
 export { raydiumPrograms } from './deployments.ts';

@@ -17770,6 +17770,7 @@
                       "source": {
                         "type": "string",
                         "enum": [
+                          "pool",
                           "jupiter",
                           "kyberswap",
                           "uniswap",
@@ -17830,6 +17831,7 @@
                             "source": {
                               "type": "string",
                               "enum": [
+                                "pool",
                                 "jupiter",
                                 "kyberswap",
                                 "uniswap",
@@ -18066,6 +18068,7 @@
               "source": {
                 "type": "string",
                 "enum": [
+                  "pool",
                   "jupiter",
                   "kyberswap",
                   "uniswap",
@@ -18126,6 +18129,7 @@
                     "source": {
                       "type": "string",
                       "enum": [
+                        "pool",
                         "jupiter",
                         "kyberswap",
                         "uniswap",
@@ -19981,7 +19985,7 @@
                 ]
               },
               "maxGasUsd": {
-                "description": "The most one transaction may cost in network fees, in US dollars; null for no limit.",
+                "description": "The network fee limit in US dollars; off for no limit, null to reset to the default.",
                 "anyOf": [
                   {
                     "anyOf": [
@@ -19989,10 +19993,10 @@
                         "$ref": "#/components/schemas/Decimal"
                       },
                       {
-                        "type": "null"
+                        "type": "string",
+                        "const": "off"
                       }
-                    ],
-                    "description": "The most one transaction may cost in network fees, in US dollars; null for no limit."
+                    ]
                   },
                   {
                     "type": "null"

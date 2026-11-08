@@ -42,8 +42,8 @@ infra/     runtime configuration the Compose files mount (observability: Collect
 tooling/   repository checks: scripts/ (the check:* commands, CI helpers), biome/ (lint plugins and their fixture)
 ```
 
-Compose files stay at the root, where `docker compose` finds them: `compose.yaml`, its local override and the
-production file.
+The Compose files live in `infra/compose/`: `base.yaml` (what every environment runs), `local.yaml` and
+`production.yaml`. `pnpm stack <command>` runs Compose with the local pair.
 
 - `pnpm run boundaries` (`.dependency-cruiser.cjs`) holds the import graph; it is the authority, this map is a guide.
   The web imports only `contracts`, `core` and `ui`; `core` imports nothing; a package never imports an app.
@@ -88,15 +88,23 @@ roles own nothing and get only the grants their writes need.
 
 ## Environments
 
-`compose.yaml` runs Postgres with TimescaleDB, the queue Redis (`noeviction`, AOF) and the cache Redis (bounded, LRU).
+`infra/compose/base.yaml` runs Postgres with TimescaleDB, the queue Redis (`noeviction`, AOF) and the cache Redis
+(bounded, LRU).
 
-- **Local:** `docker compose up -d --wait`; Postgres on `127.0.0.1:5442`, Redis on `6389` (queue) and `6390` (cache),
+- **Local:** `pnpm stack up -d --wait`; Postgres on `127.0.0.1:5442`, Redis on `6389` (queue) and `6390` (cache),
   no passwords.
-- **Production:** `COMPOSE_FILE=compose.yaml:compose.production.yaml`; secrets as files in `.secrets/`; no port is
-  published but the edge proxy's.
+- **Production:** `tooling/scripts/production-up.sh` (the base plus `production.yaml`); secrets as files in
+  `.secrets/`; no port is published but the edge proxy's. Every service has `mem_limit`, `cpus` and `pids_limit`.
+  **Staging:** `staging.yaml` after `production.yaml`, the same shape with smaller limits.
+- **Networks:** one per store (`db`, `queue`, `cache`, each `internal` in production); a service joins only the
+  stores it uses (api: db, cache; worker groups: db, queue, and cache for the loops; indexer: db, cache; web and
+  collector: none; the Node apps except web also keep the default network for outbound calls). The Node apps run
+  under Compose's `init`, since their images' entrypoint `exec`s Node as PID 1. `pnpm run check:compose` holds both.
 - **Images:** one per app that has code (`apps/<app>/Dockerfile`, built from the repository root). CI builds, scans
   and, on `main`, pushes each to GHCR and prints its digest; production runs it by that digest
-  (`INVICTUS_<APP>_DIGEST`). The apps sit behind the `apps` profile: `docker compose --profile apps up -d --wait`.
+  (`INVICTUS_<APP>_DIGEST`). The apps sit behind profiles: `apps` starts all of them
+  (`pnpm stack --profile apps up -d --wait`); each service has a profile of its own name (`api`, `worker`, `indexer`,
+  `web`) that starts it with its stores only.
   An image holds no secret: production mounts each as a file, which the entrypoint turns into its variable.
 - `INVICTUS_ENV` (`local`, `staging`, `production`) names the environment and prefixes every Redis key; `NODE_ENV`
   never tells environments apart. Environments share no database, Redis, key or wallet-vendor app.
@@ -120,6 +128,7 @@ pnpm run check:lint-rules        # the security lint plugins still catch their f
 pnpm run check:neutral           # no ADR, spec or other-repository citations in tracked files
 pnpm run check:names             # no file named after its folder
 pnpm run check:fetch             # server code reaches the network only through the guarded fetch
+pnpm run check:compose           # the Compose files keep their network, init and limit rules
 ```
 
 Iterate on the narrowest check (`pnpm --filter <package> test`), then run the full set below before a pull request.

@@ -39,11 +39,38 @@ describe('registering created pools', () => {
     });
   });
 
-  it('refuses a deployment of another grid than ticks: it registers through its own variant', async () => {
-    const bins = new Map([[EMITTER, { ...deployment, family: 'bin' }]]);
-    expect(await run(bins, created('x/v1'))).toMatchObject({
+  it('refuses a deployment of a grid that registers through its own variant', async () => {
+    const ranged = new Map([[EMITTER, { ...deployment, family: 'ranged' }]]);
+    expect(await run(ranged, created('x/v1'))).toMatchObject({
       registered: 0,
       refused: [{ reason: 'unsupported_family' }],
+    });
+  });
+
+  it('refuses a pool whose grid does not match its family: a reserve pool has no tick spacing and a tick pool has one', async () => {
+    const reserve = new Map([[EMITTER, { ...deployment, family: 'reserve' }]]);
+    expect(await run(reserve, created('x/v1'))).toMatchObject({
+      registered: 0,
+      refused: [{ reason: 'grid_mismatch' }],
+    });
+    const ticks = new Map([[EMITTER, { ...deployment, family: 'tick' }]]);
+    const spaceless = { ...created('x/v1'), info: { ...created('x/v1').info, tickSpacing: null } };
+    expect(await run(ticks, spaceless)).toMatchObject({ registered: 0, refused: [{ reason: 'grid_mismatch' }] });
+  });
+
+  it('refuses a bin pool without a step and a tick pool with one that is a bin pool', async () => {
+    const bins = new Map([[EMITTER, { ...deployment, family: 'bin' }]]);
+    const stepless = { ...created('x/v1'), info: { ...created('x/v1').info, tickSpacing: null } };
+    expect(await run(bins, stepless)).toMatchObject({ registered: 0, refused: [{ reason: 'grid_mismatch' }] });
+    // A step beside a tick spacing is no pool of either grid.
+    expect(await run(bins, { ...stepless, info: { ...stepless.info, tickSpacing: 60, binStep: 25 } })).toMatchObject({
+      registered: 0,
+      refused: [{ reason: 'grid_mismatch' }],
+    });
+    const ticks = new Map([[EMITTER, { ...deployment, family: 'tick' }]]);
+    expect(await run(ticks, { ...created('x/v1'), info: { ...created('x/v1').info, binStep: 25 } })).toMatchObject({
+      registered: 0,
+      refused: [{ reason: 'grid_mismatch' }],
     });
   });
 

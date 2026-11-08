@@ -1,0 +1,52 @@
+# Local development, run with base.yaml through `pnpm stack <command>`. Loopback only and without passwords, so tests
+# and tools connect directly:
+#   DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus
+#   QUEUE_REDIS_URL=redis://127.0.0.1:6389   CACHE_REDIS_URL=redis://127.0.0.1:6390
+services:
+  postgres:
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports: ["127.0.0.1:5442:5432"]
+  queue:
+    ports: ["127.0.0.1:6389:6379"]
+  cache:
+    ports: ["127.0.0.1:6390:6379"]
+  collector:
+    # No Grafana locally: the endpoint is unreachable on purpose, so telemetry queues on disk instead of leaving.
+    environment:
+      GRAFANA_OTLP_ENDPOINT: http://127.0.0.1:9
+    ports: ["127.0.0.1:4317:4317"]
+  # The apps behind the `apps` profile connect as the superuser, since the app roles cannot log in here.
+  api:
+    environment:
+      INVICTUS_ENV: local
+      DATABASE_URL: postgres://postgres@postgres:5432/invictus
+      REDIS_URL: redis://cache:6379
+      WEB_ORIGIN: http://localhost:3000
+      SERVICE_TOKEN: local-only-service-token-not-a-secret
+    ports: ["127.0.0.1:8080:8080"]
+  worker-queue:
+    environment: &worker-local
+      INVICTUS_ENV: local
+      DATABASE_URL: postgres://postgres@postgres:5432/invictus
+      QUEUE_REDIS_URL: redis://queue:6379
+  worker-loops:
+    environment:
+      <<: *worker-local
+      CACHE_REDIS_URL: redis://cache:6379
+  worker-history:
+    environment: *worker-local
+  indexer:
+    environment:
+      INVICTUS_ENV: local
+      DATABASE_URL: postgres://postgres@postgres:5432/invictus
+      CACHE_REDIS_URL: redis://cache:6379
+  web:
+    # A build without mock data names its own https origin; the real one is the deploy's.
+    build:
+      args: { NEXT_PUBLIC_SITE_ORIGIN: "https://app.localhost" }
+    ports: ["127.0.0.1:3000:3000"]
+
+secrets:
+  grafana_otlp:
+    file: ../observability/grafana.local

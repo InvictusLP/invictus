@@ -12,4 +12,10 @@ umask 077
 if [ -w .secrets ] && [ ! -e .secrets/sentry_dsn ]; then
   (umask 022; set -C; : > .secrets/sentry_dsn)
 fi
-COMPOSE_FILE=compose.yaml:compose.production.yaml docker compose --profile apps up -d --wait "$@"
+# An optional deployment overlay supplies chain-specific RPC secret mounts (see production.yaml).
+# Relative overlay paths are from the repository root; Compose resource paths remain relative to base.yaml.
+set -- --profile apps up -d --wait "$@"
+if [ -n "${INVICTUS_COMPOSE_OVERLAY:-}" ]; then
+  set -- -f "$INVICTUS_COMPOSE_OVERLAY" "$@"
+fi
+docker compose --env-file .env -f infra/compose/base.yaml -f infra/compose/production.yaml "$@"
