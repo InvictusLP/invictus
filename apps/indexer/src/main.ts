@@ -1,7 +1,9 @@
+import { solanaChain } from '@invictus/chains';
 import { EnvError } from '@invictus/config';
 import { createLogger, serveProbes } from '@invictus/observability';
 import config from '../config.ts';
 import pkg from '../package.json' with { type: 'json' };
+import type { SolanaEvent } from './chains/solana/runner.ts';
 import { buildRegistry, ConfigError, selectChains } from './engine/registry.ts';
 import type { RunnerEvent } from './engine/runner.ts';
 import { loadEnv } from './env.ts';
@@ -49,11 +51,33 @@ function describe(
   }
 }
 
+/** One line for what the Solana chain reports. */
+function describeSolana(
+  event: SolanaEvent,
+): [level: 'debug' | 'info' | 'warn', fields: Record<string, unknown>, message: string] {
+  switch (event.type) {
+    case 'state':
+      return ['info', { from: event.from, to: event.to }, 'chain state'];
+    case 'poll':
+      return ['debug', { ...event }, 'poll'];
+    case 'refused':
+      return ['warn', { pool: event.pool, count: event.count, reason: event.reason }, 'swaps refused'];
+    case 'gap':
+      return ['warn', { pool: event.pool }, 'swaps outran the pages read, a history read repairs them'];
+    case 'failed':
+      return ['warn', { err: event.error }, 'read failed, retried on the next poll'];
+  }
+}
+
 // Opened before the chains start, so a start that fails must close it or the process would not exit.
 let probes: Awaited<ReturnType<typeof serveProbes>> | undefined;
 try {
   const env = loadEnv();
-  const registry = selectChains(buildRegistry(config), env.INDEXER_CHAINS);
+  // Solana is not an EVM module of the registry: it runs when its chain id is named.
+  const named = env.INDEXER_CHAINS;
+  const solana = named?.includes(solanaChain.id) ?? false;
+  const evm = named?.filter((id) => id !== solanaChain.id);
+  const registry = selectChains(buildRegistry(config), evm);
   const log = createLogger({
     service: 'indexer',
     role: registry.chains.map((chain) => chain.id).join(','),
@@ -76,6 +100,14 @@ try {
     env,
     registry,
     log,
+    ...(solana && {
+      solana: {
+        onEvent: (event: SolanaEvent) => {
+          const [level, fields, message] = describeSolana(event);
+          log[level]({ chain: solanaChain.id, ...fields }, message);
+        },
+      },
+    }),
     onEvent: (chain, event) => {
       const [level, fields, message] = describe(event);
       log[level]({ chain, ...fields }, message);

@@ -8,6 +8,8 @@ import { type AccountChange, createAccountTail, type TailRead, type TailState } 
 export type SolanaEvent =
   | Readonly<{ type: 'state'; from: TailState; to: TailState }>
   | Readonly<{ type: 'poll'; slot: number | undefined; changed: number; watched: number; dropped: number }>
+  | Readonly<{ type: 'refused'; pool: string; count: number; reason: string }>
+  | Readonly<{ type: 'gap'; pool: string }>
   | Readonly<{ type: 'failed'; error: unknown }>;
 
 export type SolanaRunnerDeps = Readonly<{
