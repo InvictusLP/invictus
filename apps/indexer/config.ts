@@ -6,6 +6,7 @@ import { ethereum } from './src/chains/ethereum/index.ts';
 import { hyperevm } from './src/chains/hyperevm/index.ts';
 import { robinhood } from './src/chains/robinhood/index.ts';
 import { defineConfig } from './src/engine/define.ts';
+import { aerodrome } from './src/protocols/aerodrome/index.ts';
 import { pancake } from './src/protocols/pancake/index.ts';
 import { uniswap } from './src/protocols/uniswap/index.ts';
 
@@ -21,7 +22,7 @@ const chains = {
 
 export default defineConfig({
   chains: [ethereum, bsc, base, robinhood, arc, hyperevm],
-  protocols: [uniswap, pancake],
+  protocols: [uniswap, pancake, aerodrome],
   enabled: [
     { chain: chains.ethereum, protocol: 'uniswap', variant: 'v3' },
     { chain: chains.ethereum, protocol: 'uniswap', variant: 'v4' },
@@ -37,5 +38,6 @@ export default defineConfig({
     { chain: chains.ethereum, protocol: 'pancake', variant: 'v3' },
     { chain: chains.bsc, protocol: 'pancake', variant: 'v3' },
     { chain: chains.base, protocol: 'pancake', variant: 'v3' },
+    { chain: chains.base, protocol: 'aerodrome', variant: 'slipstream' },
   ],
 });
