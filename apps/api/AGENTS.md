@@ -57,7 +57,7 @@ pnpm --filter @invictus/api test
 - `getPool` answers from the stored tables: an action is offered only when `execution.action_flags` turns it on for the
   pool's deployment, a price comes from the stored state of a tick or reserve pool and is otherwise `unavailable`, and
   viewing a pool asks for its figures again only through the bounded Redis mark (no outbox row).
-- Sensitive actions (sign-in allowed and refused, session revoke, wallet remove) append to `audit.log` through
+- Sensitive actions (sign-in allowed and refused, session revoke, wallet remove, a new consent) append to `audit.log` through
   `recordAudit` (`audit.append`, the only write path: it chains each row to the one before and records the address in
   `audit.ips`), on the client of the transaction the action runs in; a record holds ids, codes and counts only, never a
   secret. A refused sign-in is recorded after its transaction rolls back.
