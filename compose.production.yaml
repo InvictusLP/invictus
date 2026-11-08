@@ -5,7 +5,8 @@
 #              X-Forwarded-For with the client's address, so the api's rate limit sees each caller) and
 #              INVICTUS_<APP>_DIGEST (sha256:… as CI printed it) for each app, mode 600
 #   .secrets/  one file per secret below, the directory mode 700 (read-only containers take secrets only as files)
-# Start with `sh tooling/scripts/production-up.sh`: it creates an empty sentry_dsn file if Sentry is unconfigured.
+# Start with `sh tooling/scripts/production-up.sh`: where its user can write `.secrets` it creates an empty sentry_dsn
+# file if Sentry is unconfigured; a directory it cannot write is the deployment's own, which then provides that file.
 # Other missing secret files stop `up`. Secrets come from the environment, using files in production.
 # They are omitted from Compose inline environment configuration; secrets-env.sh exports them into the API process
 # environment. File contents are absent from the container configuration shown by `docker inspect`.
