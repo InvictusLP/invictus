@@ -49,7 +49,9 @@ describe('poolState', () => {
       ok: false,
       reason: 'vaults-missing',
     });
-    const empty = { ...account(raydiumCpmm.vault0), data: new Uint8Array(165) };
+    const emptied = new Uint8Array(165);
+    emptied[108] = 1; // initialized, holding nothing
+    const empty = { ...account(raydiumCpmm.vault0), data: emptied };
     expect(poolState({ ...read, pool, vaults: [empty, empty] })).toEqual({ ok: false, reason: 'vaults-inconsistent' });
   });
 
