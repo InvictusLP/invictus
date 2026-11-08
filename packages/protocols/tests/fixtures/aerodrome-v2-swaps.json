@@ -1,0 +1,673 @@
+[
+  {
+    "chain": "eip155:8453",
+    "pool": "0xcDAC0d6c6C59727a65F871236188350531885C43",
+    "stable": false,
+    "side0": "0x4200000000000000000000000000000000000006",
+    "side1": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "decimals0": 18,
+    "decimals1": 6,
+    "feeBps": "30",
+    "source": "Base public RPC logs; feeBps and decimals read at the head when recorded",
+    "before": {
+      "log": {
+        "address": "0xcdac0d6c6c59727a65f871236188350531885c43",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x000000000000000000000000000000000000000000000010013027eaf6736fa30000000000000000000000000000000000000000000000000000009a777757c7",
+        "blockNumber": 54287644,
+        "logIndex": 40,
+        "transactionHash": "0x0d3a3a6604487fe3247847e01a584049530b70352570ec0a4465e15335852198"
+      },
+      "args": {
+        "reserve0": "295233517462383456163",
+        "reserve1": "663429273543"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xcdac0d6c6c59727a65f871236188350531885c43",
+        "topics": [
+          "0xb3e2773606abfd36b5bd91394b3a54d1398336c65005baf7bf7a05efeffaf75b",
+          "0x000000000000000000000000cf77a3ba9a5ca399b7c97c74d54e5b1beb874e43",
+          "0x00000000000000000000000001784ef301d79e4b2df3a21ad9a536d4cf09a5ce"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004d5cb00000000000000000000000000000000000000000000000000007fdd6408940c40000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 54287935,
+        "logIndex": 81,
+        "transactionHash": "0x3506ae8f538314919a6f0bd57c1d6bafa6b8eac4c0612d8f9c98e8d95819841b"
+      },
+      "args": {
+        "sender": "0xcF77a3Ba9A5CA399B7c97c74d54e5b1Beb874E43",
+        "to": "0x01784ef301D79e4B2DF3a21ad9a536d4cF09A5Ce",
+        "amount0In": "0",
+        "amount1In": "5070000",
+        "amount0Out": "2249421484540100",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xcdac0d6c6c59727a65f871236188350531885c43",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x00000000000000000000000000000000000000000000001001282a14b5ea2edf0000000000000000000000000000000000000000000000000000009a77c4790d",
+        "blockNumber": 54287935,
+        "logIndex": 80,
+        "transactionHash": "0x3506ae8f538314919a6f0bd57c1d6bafa6b8eac4c0612d8f9c98e8d95819841b"
+      },
+      "args": {
+        "reserve0": "295231268040898916063",
+        "reserve1": "663434328333"
+      }
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "pool": "0xcDAC0d6c6C59727a65F871236188350531885C43",
+    "stable": false,
+    "side0": "0x4200000000000000000000000000000000000006",
+    "side1": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "decimals0": 18,
+    "decimals1": 6,
+    "feeBps": "30",
+    "source": "Base public RPC logs; feeBps and decimals read at the head when recorded",
+    "before": {
+      "log": {
+        "address": "0xcdac0d6c6c59727a65f871236188350531885c43",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x00000000000000000000000000000000000000000000001001282a14b5ea2edf0000000000000000000000000000000000000000000000000000009a77c4790d",
+        "blockNumber": 54287935,
+        "logIndex": 80,
+        "transactionHash": "0x3506ae8f538314919a6f0bd57c1d6bafa6b8eac4c0612d8f9c98e8d95819841b"
+      },
+      "args": {
+        "reserve0": "295231268040898916063",
+        "reserve1": "663434328333"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xcdac0d6c6c59727a65f871236188350531885c43",
+        "topics": [
+          "0xb3e2773606abfd36b5bd91394b3a54d1398336c65005baf7bf7a05efeffaf75b",
+          "0x000000000000000000000000cf77a3ba9a5ca399b7c97c74d54e5b1beb874e43",
+          "0x00000000000000000000000001784ef301d79e4b2df3a21ad9a536d4cf09a5ce"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004d5cb00000000000000000000000000000000000000000000000000007fdce4577dca00000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 54287947,
+        "logIndex": 67,
+        "transactionHash": "0x4e11a092da2da9df7662b33947de91ef9674e69a248c049464192b8ee5aca7c8"
+      },
+      "args": {
+        "sender": "0xcF77a3Ba9A5CA399B7c97c74d54e5b1Beb874E43",
+        "to": "0x01784ef301D79e4B2DF3a21ad9a536d4cF09A5Ce",
+        "amount0In": "0",
+        "amount1In": "5070000",
+        "amount0Out": "2249387207548064",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xcdac0d6c6c59727a65f871236188350531885c43",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x00000000000000000000000000000000000000000000001001202c467072523f0000000000000000000000000000000000000000000000000000009a78119a53",
+        "blockNumber": 54287947,
+        "logIndex": 66,
+        "transactionHash": "0x4e11a092da2da9df7662b33947de91ef9674e69a248c049464192b8ee5aca7c8"
+      },
+      "args": {
+        "reserve0": "295229018653691367999",
+        "reserve1": "663439383123"
+      }
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "pool": "0xcDAC0d6c6C59727a65F871236188350531885C43",
+    "stable": false,
+    "side0": "0x4200000000000000000000000000000000000006",
+    "side1": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "decimals0": 18,
+    "decimals1": 6,
+    "feeBps": "30",
+    "source": "Base public RPC logs; feeBps and decimals read at the head when recorded",
+    "before": {
+      "log": {
+        "address": "0xcdac0d6c6c59727a65f871236188350531885c43",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x00000000000000000000000000000000000000000000001001202c467072523f0000000000000000000000000000000000000000000000000000009a78119a53",
+        "blockNumber": 54287947,
+        "logIndex": 66,
+        "transactionHash": "0x4e11a092da2da9df7662b33947de91ef9674e69a248c049464192b8ee5aca7c8"
+      },
+      "args": {
+        "reserve0": "295229018653691367999",
+        "reserve1": "663439383123"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xcdac0d6c6c59727a65f871236188350531885c43",
+        "topics": [
+          "0xb3e2773606abfd36b5bd91394b3a54d1398336c65005baf7bf7a05efeffaf75b",
+          "0x000000000000000000000000cf77a3ba9a5ca399b7c97c74d54e5b1beb874e43",
+          "0x00000000000000000000000001784ef301d79e4b2df3a21ad9a536d4cf09a5ce"
+        ],
+        "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004d5cb00000000000000000000000000000000000000000000000000007fdc64a726cea0000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 54287954,
+        "logIndex": 35,
+        "transactionHash": "0x7294bdd6a8817c4382c209b60f6518091bb684f3c8c4af4982e89fa26b003d2d"
+      },
+      "args": {
+        "sender": "0xcF77a3Ba9A5CA399B7c97c74d54e5b1Beb874E43",
+        "to": "0x01784ef301D79e4B2DF3a21ad9a536d4cF09A5Ce",
+        "amount0In": "0",
+        "amount1In": "5070000",
+        "amount0Out": "2249352931339498",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xcdac0d6c6c59727a65f871236188350531885c43",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x00000000000000000000000000000000000000000000001001182e8025ffe5550000000000000000000000000000000000000000000000000000009a785ebb99",
+        "blockNumber": 54287954,
+        "logIndex": 34,
+        "transactionHash": "0x7294bdd6a8817c4382c209b60f6518091bb684f3c8c4af4982e89fa26b003d2d"
+      },
+      "args": {
+        "reserve0": "295226769300760028501",
+        "reserve1": "663444437913"
+      }
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "pool": "0xeF0d374FE41fC6dA7f8ED7c56C10A8f2A4f75313",
+    "stable": true,
+    "side0": "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42",
+    "side1": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feeBps": "5",
+    "source": "Base public RPC logs; feeBps and decimals read at the head when recorded",
+    "before": {
+      "log": {
+        "address": "0xef0d374fe41fc6da7f8ed7c56c10a8f2a4f75313",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x00000000000000000000000000000000000000000000000000000000040666160000000000000000000000000000000000000000000000000000000008e861d8",
+        "blockNumber": 54332284,
+        "logIndex": 107,
+        "transactionHash": "0x49b335b88adecf98a8b911a6b02199b7fbcaaec91f6fe81b483f8e42d61600cd"
+      },
+      "args": {
+        "reserve0": "67528214",
+        "reserve1": "149447128"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xef0d374fe41fc6da7f8ed7c56c10a8f2a4f75313",
+        "topics": [
+          "0xb3e2773606abfd36b5bd91394b3a54d1398336c65005baf7bf7a05efeffaf75b",
+          "0x00000000000000000000000016e41af5e034113802d06064fbeb020cc3d47b19",
+          "0x00000000000000000000000016e41af5e034113802d06064fbeb020cc3d47b19"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000005d72000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006804",
+        "blockNumber": 54332777,
+        "logIndex": 62,
+        "transactionHash": "0x56ad38d2d15a33443b36e1c2d2941320f806587fe7f72801c1a2b8fb045b69aa"
+      },
+      "args": {
+        "sender": "0x16e41Af5E034113802D06064FBeB020Cc3D47b19",
+        "to": "0x16e41Af5E034113802D06064FBeB020Cc3D47b19",
+        "amount0In": "23922",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "26628"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xef0d374fe41fc6da7f8ed7c56c10a8f2a4f75313",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x000000000000000000000000000000000000000000000000000000000406c37d0000000000000000000000000000000000000000000000000000000008e7f9d4",
+        "blockNumber": 54332777,
+        "logIndex": 61,
+        "transactionHash": "0x56ad38d2d15a33443b36e1c2d2941320f806587fe7f72801c1a2b8fb045b69aa"
+      },
+      "args": {
+        "reserve0": "67552125",
+        "reserve1": "149420500"
+      }
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "pool": "0xeF0d374FE41fC6dA7f8ED7c56C10A8f2A4f75313",
+    "stable": true,
+    "side0": "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42",
+    "side1": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feeBps": "5",
+    "source": "Base public RPC logs; feeBps and decimals read at the head when recorded",
+    "before": {
+      "log": {
+        "address": "0xef0d374fe41fc6da7f8ed7c56c10a8f2a4f75313",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x000000000000000000000000000000000000000000000000000000000406c37d0000000000000000000000000000000000000000000000000000000008e7f9d4",
+        "blockNumber": 54332777,
+        "logIndex": 61,
+        "transactionHash": "0x56ad38d2d15a33443b36e1c2d2941320f806587fe7f72801c1a2b8fb045b69aa"
+      },
+      "args": {
+        "reserve0": "67552125",
+        "reserve1": "149420500"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xef0d374fe41fc6da7f8ed7c56c10a8f2a4f75313",
+        "topics": [
+          "0xb3e2773606abfd36b5bd91394b3a54d1398336c65005baf7bf7a05efeffaf75b",
+          "0x00000000000000000000000016e41af5e034113802d06064fbeb020cc3d47b19",
+          "0x00000000000000000000000016e41af5e034113802d06064fbeb020cc3d47b19"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000004cc300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000556e",
+        "blockNumber": 54332827,
+        "logIndex": 433,
+        "transactionHash": "0x4cfdb453c4204018083fbee5be0e059eeeec396c51e2bd215159450d820b646c"
+      },
+      "args": {
+        "sender": "0x16e41Af5E034113802D06064FBeB020Cc3D47b19",
+        "to": "0x16e41Af5E034113802D06064FBeB020Cc3D47b19",
+        "amount0In": "19651",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "21870"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xef0d374fe41fc6da7f8ed7c56c10a8f2a4f75313",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x00000000000000000000000000000000000000000000000000000000040710370000000000000000000000000000000000000000000000000000000008e7a466",
+        "blockNumber": 54332827,
+        "logIndex": 432,
+        "transactionHash": "0x4cfdb453c4204018083fbee5be0e059eeeec396c51e2bd215159450d820b646c"
+      },
+      "args": {
+        "reserve0": "67571767",
+        "reserve1": "149398630"
+      }
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "pool": "0xeF0d374FE41fC6dA7f8ED7c56C10A8f2A4f75313",
+    "stable": true,
+    "side0": "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42",
+    "side1": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feeBps": "5",
+    "source": "Base public RPC logs; feeBps and decimals read at the head when recorded",
+    "before": {
+      "log": {
+        "address": "0xef0d374fe41fc6da7f8ed7c56c10a8f2a4f75313",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x00000000000000000000000000000000000000000000000000000000040710370000000000000000000000000000000000000000000000000000000008e7a466",
+        "blockNumber": 54332827,
+        "logIndex": 432,
+        "transactionHash": "0x4cfdb453c4204018083fbee5be0e059eeeec396c51e2bd215159450d820b646c"
+      },
+      "args": {
+        "reserve0": "67571767",
+        "reserve1": "149398630"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0xef0d374fe41fc6da7f8ed7c56c10a8f2a4f75313",
+        "topics": [
+          "0xb3e2773606abfd36b5bd91394b3a54d1398336c65005baf7bf7a05efeffaf75b",
+          "0x00000000000000000000000016e41af5e034113802d06064fbeb020cc3d47b19",
+          "0x00000000000000000000000016e41af5e034113802d06064fbeb020cc3d47b19"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000004540000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004d1",
+        "blockNumber": 54332895,
+        "logIndex": 70,
+        "transactionHash": "0x3e008ce542620aec1e22b800ce456cdf3a7b34c21d1c995b5e092785d39b5967"
+      },
+      "args": {
+        "sender": "0x16e41Af5E034113802D06064FBeB020Cc3D47b19",
+        "to": "0x16e41Af5E034113802D06064FBeB020Cc3D47b19",
+        "amount0In": "1108",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "1233"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0xef0d374fe41fc6da7f8ed7c56c10a8f2a4f75313",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x000000000000000000000000000000000000000000000000000000000407148b0000000000000000000000000000000000000000000000000000000008e79f95",
+        "blockNumber": 54332895,
+        "logIndex": 69,
+        "transactionHash": "0x3e008ce542620aec1e22b800ce456cdf3a7b34c21d1c995b5e092785d39b5967"
+      },
+      "args": {
+        "reserve0": "67572875",
+        "reserve1": "149397397"
+      }
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "pool": "0x6cDcb1C4A4D1C3C6d054b27AC5B77e89eAFb971d",
+    "stable": false,
+    "side0": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "side1": "0x940181a94A35A4569E4529A3CDfB74e38FD98631",
+    "decimals0": 6,
+    "decimals1": 18,
+    "feeBps": "30",
+    "source": "Base public RPC logs; feeBps and decimals read at the head when recorded",
+    "before": {
+      "log": {
+        "address": "0x6cdcb1c4a4d1c3c6d054b27ac5b77e89eafb971d",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x0000000000000000000000000000000000000000000000000000023450fcc14200000000000000000000000000000000000000000003592040e7e346ee430c2e",
+        "blockNumber": 54291159,
+        "logIndex": 27,
+        "transactionHash": "0x38264b26fe42c80f09e6b2ea602bc5c2ca4eb5ab068b78dae43e9ecfc9bdd265"
+      },
+      "args": {
+        "reserve0": "2423720296770",
+        "reserve1": "4047663048586276485925934"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0x6cdcb1c4a4d1c3c6d054b27ac5b77e89eafb971d",
+        "topics": [
+          "0xb3e2773606abfd36b5bd91394b3a54d1398336c65005baf7bf7a05efeffaf75b",
+          "0x000000000000000000000000728cf0bbeef2bb6080bbb1d096590f23c03698f4",
+          "0x0000000000000000000000007c4c7ac39f3db79b10400b17a2f67dd6a4e9fec3"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000017cca7320000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002408b3855326365ed3",
+        "blockNumber": 54293939,
+        "logIndex": 19,
+        "transactionHash": "0xece1b5fd3fdab64364a21cdddae4d3d20187dc33c0156040b3feb6a9e4fe863b"
+      },
+      "args": {
+        "sender": "0x728cf0bBEeF2BB6080BbB1d096590f23C03698f4",
+        "to": "0x7c4c7Ac39f3db79b10400b17A2F67dd6a4E9fec3",
+        "amount0In": "399288114",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "664709778018848366291"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0x6cdcb1c4a4d1c3c6d054b27ac5b77e89eafb971d",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x0000000000000000000000000000000000000000000000000000023468b7214c0000000000000000000000000000000000000000000358fc38345df3c80cad5b",
+        "blockNumber": 54293939,
+        "logIndex": 18,
+        "transactionHash": "0xece1b5fd3fdab64364a21cdddae4d3d20187dc33c0156040b3feb6a9e4fe863b"
+      },
+      "args": {
+        "reserve0": "2424118387020",
+        "reserve1": "4046998338808257637559643"
+      }
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "pool": "0x6cDcb1C4A4D1C3C6d054b27AC5B77e89eAFb971d",
+    "stable": false,
+    "side0": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "side1": "0x940181a94A35A4569E4529A3CDfB74e38FD98631",
+    "decimals0": 6,
+    "decimals1": 18,
+    "feeBps": "30",
+    "source": "Base public RPC logs; feeBps and decimals read at the head when recorded",
+    "before": {
+      "log": {
+        "address": "0x6cdcb1c4a4d1c3c6d054b27ac5b77e89eafb971d",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x0000000000000000000000000000000000000000000000000000023473524d9b0000000000000000000000000000000000000000000358ec1dda6536363910e9",
+        "blockNumber": 54295052,
+        "logIndex": 29,
+        "transactionHash": "0x6370c6641a4246764af999682089ce7a99f55da589f141e7b17fa9126a06d78e"
+      },
+      "args": {
+        "reserve0": "2424296328603",
+        "reserve1": "4046701292080867292287209"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0x6cdcb1c4a4d1c3c6d054b27ac5b77e89eafb971d",
+        "topics": [
+          "0xb3e2773606abfd36b5bd91394b3a54d1398336c65005baf7bf7a05efeffaf75b",
+          "0x000000000000000000000000728cf0bbeef2bb6080bbb1d096590f23c03698f4",
+          "0x0000000000000000000000007c4c7ac39f3db79b10400b17a2f67dd6a4e9fec3"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000017cbc0100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002402f3c9e1b0f524b5",
+        "blockNumber": 54295053,
+        "logIndex": 5,
+        "transactionHash": "0xd7e6fd62aedc298569224e86366e32f54e1fed5532e29d732a83ef006e9e65b2"
+      },
+      "args": {
+        "sender": "0x728cf0bBEeF2BB6080BbB1d096590f23C03698f4",
+        "to": "0x7c4c7Ac39f3db79b10400b17A2F67dd6a4E9fec3",
+        "amount0In": "399228944",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "664295522232134083765"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0x6cdcb1c4a4d1c3c6d054b27ac5b77e89eafb971d",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x000000000000000000000000000000000000000000000000000002348b0bc7350000000000000000000000000000000000000000000358c81ae69b548543ec34",
+        "blockNumber": 54295053,
+        "logIndex": 4,
+        "transactionHash": "0xd7e6fd62aedc298569224e86366e32f54e1fed5532e29d732a83ef006e9e65b2"
+      },
+      "args": {
+        "reserve0": "2424694359861",
+        "reserve1": "4046036996558635158203444"
+      }
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "pool": "0x6cDcb1C4A4D1C3C6d054b27AC5B77e89eAFb971d",
+    "stable": false,
+    "side0": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "side1": "0x940181a94A35A4569E4529A3CDfB74e38FD98631",
+    "decimals0": 6,
+    "decimals1": 18,
+    "feeBps": "30",
+    "source": "Base public RPC logs; feeBps and decimals read at the head when recorded",
+    "before": {
+      "log": {
+        "address": "0x6cdcb1c4a4d1c3c6d054b27ac5b77e89eafb971d",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x000000000000000000000000000000000000000000000000000002348b0bc7350000000000000000000000000000000000000000000358c81ae69b548543ec34",
+        "blockNumber": 54295053,
+        "logIndex": 4,
+        "transactionHash": "0xd7e6fd62aedc298569224e86366e32f54e1fed5532e29d732a83ef006e9e65b2"
+      },
+      "args": {
+        "reserve0": "2424694359861",
+        "reserve1": "4046036996558635158203444"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0x6cdcb1c4a4d1c3c6d054b27ac5b77e89eafb971d",
+        "topics": [
+          "0xb3e2773606abfd36b5bd91394b3a54d1398336c65005baf7bf7a05efeffaf75b",
+          "0x000000000000000000000000caf22ce31298cf2bf1d152862f80216478ad7c67",
+          "0x0000000000000000000000001b6cc6ff537668a9afa4422336f709d38069b5d5"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000b2d05e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010e3af8ea17fcb7240a",
+        "blockNumber": 54295144,
+        "logIndex": 39,
+        "transactionHash": "0xdc15930245c9dab92209f9e5f0cc0ce4d9eb46d909c463d7a175cccfe12f0758"
+      },
+      "args": {
+        "sender": "0xcAF22ce31298CF2BF1D152862F80216478ad7c67",
+        "to": "0x1b6cC6FF537668A9afA4422336F709d38069b5D5",
+        "amount0In": "3000000000",
+        "amount1In": "0",
+        "amount0Out": "0",
+        "amount1Out": "4984870303538748007434"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0x6cdcb1c4a4d1c3c6d054b27ac5b77e89eafb971d",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x000000000000000000000000000000000000000000000000000002353d52d0f50000000000000000000000000000000000000000000357b9dfedb13c888cc82a",
+        "blockNumber": 54295144,
+        "logIndex": 38,
+        "transactionHash": "0xdc15930245c9dab92209f9e5f0cc0ce4d9eb46d909c463d7a175cccfe12f0758"
+      },
+      "args": {
+        "reserve0": "2427685359861",
+        "reserve1": "4041052126255096410196010"
+      }
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "pool": "0x96508AE8037c6bD16162620187691F1c1e3e07C1",
+    "stable": true,
+    "side0": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "side1": "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feeBps": "5",
+    "source": "Base public RPC logs; feeBps and decimals read at the head when recorded",
+    "before": {
+      "log": {
+        "address": "0x96508ae8037c6bd16162620187691f1c1e3e07c1",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x000000000000000000000000000000000000000000000000000000006f4a76cf0000000000000000000000000000000000000000000000000000000084cbcc74",
+        "blockNumber": 54319664,
+        "logIndex": 61,
+        "transactionHash": "0x9d1b24ce6c6fab42b249b9321416a342b2c94b9edc21aec532d221f57a1c6cd7"
+      },
+      "args": {
+        "reserve0": "1867151055",
+        "reserve1": "2227948660"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0x96508ae8037c6bd16162620187691f1c1e3e07c1",
+        "topics": [
+          "0xb3e2773606abfd36b5bd91394b3a54d1398336c65005baf7bf7a05efeffaf75b",
+          "0x000000000000000000000000cf77a3ba9a5ca399b7c97c74d54e5b1beb874e43",
+          "0x00000000000000000000000048d3a6e494f5764918f3f29a695a08de50ed7662"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000626541000000000000000000000000000000000000000000000000000000000062345c0000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 54321407,
+        "logIndex": 57,
+        "transactionHash": "0x2a2cb424786a478f1e8ef560cb0d208a2cb4e4029055d2491cf1dcbafefbde9f"
+      },
+      "args": {
+        "sender": "0xcF77a3Ba9A5CA399B7c97c74d54e5b1Beb874E43",
+        "to": "0x48d3A6E494F5764918f3f29A695a08dE50eD7662",
+        "amount0In": "0",
+        "amount1In": "6448449",
+        "amount0Out": "6435932",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0x96508ae8037c6bd16162620187691f1c1e3e07c1",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x000000000000000000000000000000000000000000000000000000006ee8427300000000000000000000000000000000000000000000000000000000852e251d",
+        "blockNumber": 54321407,
+        "logIndex": 56,
+        "transactionHash": "0x2a2cb424786a478f1e8ef560cb0d208a2cb4e4029055d2491cf1dcbafefbde9f"
+      },
+      "args": {
+        "reserve0": "1860715123",
+        "reserve1": "2234393885"
+      }
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "pool": "0x96508AE8037c6bD16162620187691F1c1e3e07C1",
+    "stable": true,
+    "side0": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "side1": "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2",
+    "decimals0": 6,
+    "decimals1": 6,
+    "feeBps": "5",
+    "source": "Base public RPC logs; feeBps and decimals read at the head when recorded",
+    "before": {
+      "log": {
+        "address": "0x96508ae8037c6bd16162620187691f1c1e3e07c1",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x000000000000000000000000000000000000000000000000000000006ee8427300000000000000000000000000000000000000000000000000000000852e251d",
+        "blockNumber": 54321407,
+        "logIndex": 56,
+        "transactionHash": "0x2a2cb424786a478f1e8ef560cb0d208a2cb4e4029055d2491cf1dcbafefbde9f"
+      },
+      "args": {
+        "reserve0": "1860715123",
+        "reserve1": "2234393885"
+      }
+    },
+    "swap": {
+      "log": {
+        "address": "0x96508ae8037c6bd16162620187691f1c1e3e07c1",
+        "topics": [
+          "0xb3e2773606abfd36b5bd91394b3a54d1398336c65005baf7bf7a05efeffaf75b",
+          "0x000000000000000000000000cf77a3ba9a5ca399b7c97c74d54e5b1beb874e43",
+          "0x0000000000000000000000001fbf7aeaeafef07fa9c20f73be0af2c4dd269d3d"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008dfb982f0000000000000000000000000000000000000000000000000000000059b8829a0000000000000000000000000000000000000000000000000000000000000000",
+        "blockNumber": 54326735,
+        "logIndex": 105,
+        "transactionHash": "0x3e640925d5b53d3d74e02fc8367c00760c70f5935c510fc940b03a8840266972"
+      },
+      "args": {
+        "sender": "0xcF77a3Ba9A5CA399B7c97c74d54e5b1Beb874E43",
+        "to": "0x1FBF7aeaEAfEf07fa9C20F73Be0Af2C4dD269d3d",
+        "amount0In": "0",
+        "amount1In": "2382075951",
+        "amount0Out": "1505264282",
+        "amount1Out": "0"
+      }
+    },
+    "after": {
+      "log": {
+        "address": "0x96508ae8037c6bd16162620187691f1c1e3e07c1",
+        "topics": ["0xcf2aa50876cdfbb541206f89af0ee78d44a2abf8d328e37fa4917f982149848a"],
+        "data": "0x00000000000000000000000000000000000000000000000000000000152fbfd900000000000000000000000000000000000000000000000000000001131790cf",
+        "blockNumber": 54326735,
+        "logIndex": 104,
+        "transactionHash": "0x3e640925d5b53d3d74e02fc8367c00760c70f5935c510fc940b03a8840266972"
+      },
+      "args": {
+        "reserve0": "355450841",
+        "reserve1": "4615278799"
+      }
+    }
+  }
+]

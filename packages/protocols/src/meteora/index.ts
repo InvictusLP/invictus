@@ -2,3 +2,4 @@ export { dlmmProgram } from './deployments.ts';
 export { BINS_PER_ARRAY, type Bin, type BinArray, type BinArrayResult, decodeBinArray } from './dlmm/bins.ts';
 export { decodeLbPair, type LbPair, type LbPairResult } from './dlmm/pool.ts';
 export { binPrice, binPriceToPrice } from './dlmm/price.ts';
+export { type QuoteFailure, type QuoteResult, quoteExactIn, type SwapQuote } from './dlmm/quote.ts';

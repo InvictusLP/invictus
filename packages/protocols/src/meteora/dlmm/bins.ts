@@ -10,7 +10,16 @@ const BIN_SIZE = 144;
 const BIN_ARRAY_SIZE = HEADER + BINS_PER_ARRAY * BIN_SIZE;
 
 /** One bin: the pool's reserves at this price, base units; `price` is Q64.64 as the program stored it. */
-export type Bin = Readonly<{ amountX: bigint; amountY: bigint; price: bigint; liquiditySupply: bigint }>;
+export type Bin = Readonly<{
+  amountX: bigint;
+  amountY: bigint;
+  price: bigint;
+  liquiditySupply: bigint;
+  /** Limit orders resting in the bin, in the token of the side that fills them (see `limitOrderAskSide`). */
+  openOrderAmount: bigint;
+  processedOrderRemaining: bigint;
+  limitOrderAskSide: boolean;
+}>;
 
 export type BinArray = Readonly<{
   /** The array's index: it holds bins `index * 70` to `index * 70 + 69`. */
@@ -48,6 +57,9 @@ export function decodeBinArray(
       amountY: view.getBigUint64(at + 8, true),
       price: u128(at + 16),
       liquiditySupply: u128(at + 32),
+      openOrderAmount: view.getBigUint64(at + 112, true),
+      processedOrderRemaining: view.getBigUint64(at + 128, true),
+      limitOrderAskSide: view.getUint8(at + 140) !== 0,
     };
   });
   return { ok: true, array: { index: view.getBigInt64(8, true), lbPair: base58(data.subarray(24, 56)), bins } };

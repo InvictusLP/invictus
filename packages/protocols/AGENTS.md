@@ -38,6 +38,11 @@ pnpm --filter @invictus/protocols test
 - PancakeSwap v3 shares the tick family's math and its factory event with Uniswap v3, but its pool has its own ABI: `Swap`
   also carries the protocol fees set aside, and `slot0` holds `feeProtocol` as a `uint32`. Decode a pool with its own
   protocol's ABI, never another's.
+- Aerodrome v2 pools are Solidly pools: `product/solidly.ts` ports the pool's `getAmountOut` (fee in whole basis points
+  off the input, stable curve by Newton's method on 18-decimal scaled reserves), checked against real Base swaps to the
+  wei. The factory sets each pool's fee, so a quote needs the fee read for that pool.
+- Aerodrome Slipstream shares the tick family's math, but its pool is named by tick spacing and `PoolCreated` has no fee:
+  read the fee from the pool, where a fee module may change it.
 - PancakeSwap Infinity pools are keyed by six fields (`currency0`, `currency1`, `hooks`, `poolManager`, `fee`,
   `parameters`), not Uniswap v4's five, and a pool's hook callbacks are bits 0..15 of `parameters`, not bits of the
   hook's address. `parse.initialize` checks the id against the key with the manager that emitted the event, so a
@@ -49,8 +54,11 @@ pnpm --filter @invictus/protocols test
 - A v3 `Swap` event carries the pool's balance change; the singleton pool manager's carries the swapper's. Read both
   through `swapFlow` and `singletonSwapFlow`.
 - Solana accounts are decoded by owner, discriminator and exact length (`meteora/dlmm/pool.ts`), never read in part;
-  `meteora/dlmm/price.ts` is a port of the program's `pow` (Q64.64, truncating) and fails where the program does. Fixtures
-  of real accounts hold values read by hand from their bytes with the IDL's offsets.
+  `meteora/dlmm/price.ts` is a port of the program's `pow` (Q64.64, truncating) and fails where the program does.
+  Fixtures of real accounts hold values read by hand from their bytes with the IDL's offsets.
+- `meteora/dlmm/quote.ts` ports the client's `quote_exact_in` for the pool's own liquidity (per-bin volatility fee,
+  fee on input or output, rounding as the program). It stops, never assumes: an unloaded bin array, a resting limit
+  order on the path, a pool with token transfer fees or a disabled pool is a failure with a reason, not a number.
 - `raydium/cpmm/swap.ts` ports the program's `swap_base_input` (trade and creator fee, on input or output by the pool's
   mode) over the vault balances less the fees the pool holds. A mint on another token program than the classic one is
   `unsupported` (transfer fees are not modelled); a quote that cannot be given is a reason, never a number.
