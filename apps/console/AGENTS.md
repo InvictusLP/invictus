@@ -3,7 +3,9 @@
 `@invictus/console`: the maintainers' screens and their API: the access gate, fees and claims, token lists, flags,
 suspensions and a support view. Reachable only on the private network.
 
-Planned: this folder holds only its guidance until its first task adds `package.json` and code.
+It answers only a private-network peer that is a listed maintainer: the peer is named by the network daemon's local
+api from the connection's own address (`src/tailnet.ts`), and `src/server.ts` refuses every other request. Passkeys,
+sessions and the screens follow.
 
 ## Commands
 
