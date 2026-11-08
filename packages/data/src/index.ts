@@ -88,6 +88,7 @@ export { type TextFlag, textFlags } from './text/flags.ts';
 export { capLength } from './text/length.ts';
 export { searchText } from './text/search.ts';
 export { type Input as UsdFigureInput, usdFigure } from './value/figure.ts';
+export { type NetworkFeeInput, networkFeeUsd } from './value/network-fee.ts';
 export { type Coverage, type Swap, type SwapValue, valueSwaps } from './value/swap.ts';
 export { amountUsd } from './value/usd.ts';
 export { Rollup, type Sums, type WindowSums } from './windows/rollup.ts';

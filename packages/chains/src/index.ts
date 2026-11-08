@@ -3,6 +3,7 @@
 
 export { ChainError, type ErrorKind } from './errors.ts';
 export { bloomBits, bloomHas } from './evm/bloom.ts';
+export { FEE_PERCENTILES, type GasFees, readGasFees } from './evm/fees.ts';
 export { readHead, readHeaderAt, readSafe } from './evm/head.ts';
 export { createHeaderRing, type Header, type HeaderRing } from './evm/headers.ts';
 export { getLogs, getLogsWithHeaders, type LogsQuery, type RawLog, validateLogs } from './evm/logs.ts';
