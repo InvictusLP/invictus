@@ -1,0 +1,46 @@
+[
+  {
+    "chain": "eip155:999",
+    "source": "HyperEVMScan logs via Etherscan v2",
+    "log": {
+      "address": "0xd0a07e160511c40ccd5340e94660e9c9c01b0d27",
+      "topics": [
+        "0x0d3648bd0f6ba80134a33ba9275ac585d9d315f0ad8355cddefde31afa28d0e9",
+        "0x0000000000000000000000005555555555555555555555555555555555555555",
+        "0x000000000000000000000000b8ce59fc3717ada4c02eadf9682a9e934f625ebb"
+      ],
+      "data": "0x000000000000000000000000b423eba1b70356a6b493296fb7a1c40463564fbb0000000000000000000000000000000000000000000000000000000000000005",
+      "blockNumber": 18917766,
+      "logIndex": 0,
+      "transactionHash": "0x4f91a041ebf81d22eeaa816cd768b5c1ab08ff3d3e0e0a42d6f1a5e119d207f5"
+    },
+    "args": {
+      "side0": "0x5555555555555555555555555555555555555555",
+      "side1": "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb",
+      "pair": "0xb423eba1b70356a6b493296fb7a1c40463564fbb",
+      "index": "5"
+    }
+  },
+  {
+    "chain": "eip155:999",
+    "source": "HyperEVMScan logs via Etherscan v2",
+    "log": {
+      "address": "0xd0a07e160511c40ccd5340e94660e9c9c01b0d27",
+      "topics": [
+        "0x0d3648bd0f6ba80134a33ba9275ac585d9d315f0ad8355cddefde31afa28d0e9",
+        "0x000000000000000000000000111111a1a0667d36bd57c0a9f569b98057111111",
+        "0x000000000000000000000000b88339cb7199b77e23db6e890353e22632ba630f"
+      ],
+      "data": "0x000000000000000000000000cbb578ab514da59d5a9ff2effa779506ed741b390000000000000000000000000000000000000000000000000000000000000015",
+      "blockNumber": 29223986,
+      "logIndex": 16,
+      "transactionHash": "0x0f48b7cb428b0d3155efe3bb9df092d49988af49ba9adf0fe52903776f19a466"
+    },
+    "args": {
+      "side0": "0x111111a1a0667d36bd57c0a9f569b98057111111",
+      "side1": "0xb88339cb7199b77e23db6e890353e22632ba630f",
+      "pair": "0xcbb578ab514da59d5a9ff2effa779506ed741b39",
+      "index": "21"
+    }
+  }
+]

@@ -1,6 +1,6 @@
 import { createChainId } from '@invictus/core';
 import { describe, expect, it } from 'vitest';
-import type { PoolInfo } from '../define.ts';
+import { emptyDraft, type PoolInfo } from '../define.ts';
 import { createBatchContext } from './context.ts';
 import type { IndexedEvent } from './decode.ts';
 
@@ -13,19 +13,13 @@ const info: PoolInfo = {
   tickSpacing: 60,
 };
 const event = { block: 5, revision: 1n, timeMs: 0 } as IndexedEvent;
-const held = { sqrtPrice: 9n, tick: 3, liquidity: 4n, feePpb: null, extra: {} };
+const held = { ...emptyDraft(), sqrtPrice: 9n, tick: 3, liquidity: 4n };
 
 describe('registering a pool in a batch', () => {
   it('starts the pool empty even when a draft was held for it', () => {
     const batch = createBatchContext(chain, new Map([[POOL, held]]));
     batch.enter(event, POOL);
-    expect(batch.context.pools.add(POOL, info)).toEqual({
-      sqrtPrice: null,
-      tick: null,
-      liquidity: null,
-      feePpb: 3_000_000n,
-      extra: {},
-    });
+    expect(batch.context.pools.add(POOL, info)).toEqual({ ...emptyDraft(), feePpb: 3_000_000n });
     expect(batch.output().registered).toEqual([{ pool: POOL, info, event }]);
   });
 
