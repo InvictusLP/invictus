@@ -173,7 +173,7 @@ type VariantDeployment = Readonly<{ chain: ChainId; role: string; address: strin
 
 export type VariantInput<S extends Sources> = Readonly<{
   name: string;
-  family: 'tick' | 'singleton' | 'bin' | 'constant-product';
+  family: 'tick' | 'singleton' | 'bin' | 'reserve';
   sources: S;
   /** Where this variant exists; a pair is enabled only on a chain that has a deployment. */
   deployments: readonly VariantDeployment[];
