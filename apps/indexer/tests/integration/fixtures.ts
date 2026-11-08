@@ -1,4 +1,5 @@
 import { revisionOf } from '@invictus/data';
+import { emptyDraft } from '../../src/engine/define.ts';
 import type { BatchOutput, LiquidityEvent, SwapEvent } from '../../src/engine/indexing/context.ts';
 import type { IndexedEvent } from '../../src/engine/indexing/decode.ts';
 
@@ -10,7 +11,10 @@ const hex = (n: number, length: number) => `0x${n.toString(16).padStart(length, 
  * A swap of `pool` in the block at `timeSec` (blocks are two seconds, and a block has one time), with its own log
  * index so no two swaps share a place.
  */
-export function swapAt(pool: string, timeSec: number, n: number, sqrtPrice: bigint, amount0: bigint): SwapEvent {
+/** A swap of a tick pool, which carries its root price, tick and liquidity. */
+export type TickSwapEvent = Extract<SwapEvent, { sqrtPrice: bigint }>;
+
+export function swapAt(pool: string, timeSec: number, n: number, sqrtPrice: bigint, amount0: bigint): TickSwapEvent {
   const block = Math.floor(timeSec / 2);
   const logIndex = n % 1000;
   const event: IndexedEvent = {
@@ -73,11 +77,31 @@ export function outputOf(swaps: readonly SwapEvent[], liquidity: readonly Liquid
     const held = touched.get(swap.pool);
     if (held && held.revision > swap.event.revision) continue;
     touched.set(swap.pool, {
-      draft: { sqrtPrice: swap.sqrtPrice, tick: swap.tick, liquidity: swap.liquidity, feePpb: swap.feePpb, extra: {} },
+      draft: {
+        ...emptyDraft(),
+        sqrtPrice: swap.sqrtPrice ?? null,
+        tick: swap.tick ?? null,
+        liquidity: swap.liquidity ?? null,
+        reserve0: swap.reserve0 ?? null,
+        reserve1: swap.reserve1 ?? null,
+        feePpb: swap.feePpb,
+      },
       revision: swap.event.revision,
       block: swap.event.block,
       timeMs: swap.event.timeMs,
     });
   }
   return { swaps, liquidity, registered: [], touched };
+}
+
+/** A swap of a constant-product pool: it carries the reserves it left, in the block at `timeSec`. */
+export function reserveSwapAt(
+  pool: string,
+  timeSec: number,
+  n: number,
+  reserves: readonly [bigint, bigint],
+  amount0: bigint,
+): SwapEvent {
+  const { sqrtPrice: _sqrtPrice, tick: _tick, liquidity: _liquidity, ...base } = swapAt(pool, timeSec, n, 1n, amount0);
+  return { ...base, reserve0: reserves[0], reserve1: reserves[1] };
 }

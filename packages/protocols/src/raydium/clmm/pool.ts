@@ -8,6 +8,8 @@ const REWARDS = 3;
 const REWARD_SIZE = 169;
 const REWARDS_AT = 397;
 const REWARD_MINT_AT = 57;
+const DYNAMIC_FEE_AT = 1096;
+const DYNAMIC_FEE_SIZE = 80;
 
 export type ClmmPool = Readonly<{
   ammConfig: string;
@@ -35,6 +37,8 @@ export type ClmmPool = Readonly<{
   tickArrayBitmap: readonly bigint[];
   /** True when any of the pool's three reward slots has a mint. */
   hasRewards: boolean;
+  /** True when the pool's dynamic fee state (80 bytes) is set: its swap fee is not the config's rate alone. */
+  hasDynamicFee: boolean;
 }>;
 
 export type ClmmPoolResult =
@@ -89,6 +93,7 @@ export function decodeClmmPool(
       openTime: u64(1080),
       tickArrayBitmap: Array.from({ length: 16 }, (_, i) => u64(904 + i * 8)),
       hasRewards,
+      hasDynamicFee: data.subarray(DYNAMIC_FEE_AT, DYNAMIC_FEE_AT + DYNAMIC_FEE_SIZE).some((byte) => byte !== 0),
     },
   };
 }
