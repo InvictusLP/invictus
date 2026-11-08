@@ -7,6 +7,7 @@ export const v2Variant = reserveV2Variant({
   abi: { factory: ramses.v2.abi.factory, pool: ramses.v2.abi.pair },
   created: {
     event: 'PairCreated',
+    parameter: 'pair',
     parse: (args) => {
       const { pair, token0, token1 } = ramses.v2.parse.pairCreated(args);
       return { token0, token1, pool: pair };

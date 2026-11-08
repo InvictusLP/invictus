@@ -8,7 +8,11 @@ export type ReserveV2Protocol = Readonly<{
   variant: string;
   abi: { factory: Abi; pool: Abi };
   /** The factory's creation event: `PairCreated` (Uniswap v2 and its forks) or `PoolCreated` (Aerodrome). */
-  created: Readonly<{ event: string; parse: (args: unknown) => { token0: string; token1: string; pool: string } }>;
+  created: Readonly<{
+    event: string /** The event argument that names the new pool. */;
+    parameter: string;
+    parse: (args: unknown) => { token0: string; token1: string; pool: string };
+  }>;
   deployments: readonly Readonly<{ chain: ChainId; variant: string; role: string; address: string }>[];
 }>;
 
@@ -68,7 +72,7 @@ export const reserveV2Variant = ({ variant, abi, created, deployments }: Reserve
       Pool: {
         role: 'pool',
         abi: abi.pool,
-        address: factory({ source: 'Factory', event: created.event, parameter: 'pool' }),
+        address: factory({ source: 'Factory', event: created.event, parameter: created.parameter }),
       },
     },
     deployments: deployments
