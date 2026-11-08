@@ -1,6 +1,7 @@
 import { accountSchema } from '@invictus/contracts';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { legalRoutes } from '@/lib/routes';
 
 const state = vi.hoisted(() => {
   process.env.NEXT_PUBLIC_MOCK_MODE = 'false';
@@ -30,8 +31,8 @@ vi.mock('@/providers/auth', () => ({
 const { ConsentGate } = await import('./consent-gate');
 const show = () => renderToStaticMarkup(<ConsentGate>APP</ConsentGate>);
 const required = [
-  { kind: 'terms', version: '2', url: '/terms' },
-  { kind: 'risk', version: '1', url: '/risk' },
+  { kind: 'terms', version: '2', url: '/legal/terms' },
+  { kind: 'risk', version: '1', url: '/legal/risk' },
 ] as const;
 
 beforeEach(() => {
@@ -52,7 +53,8 @@ describe('ConsentGate', () => {
     expect(html).not.toContain('APP');
     expect(html).toContain('Terms of use');
     expect(html).toContain('Risk disclosure');
-    expect(html).toContain('href="/terms"');
+    expect(html).toContain('href="/legal/terms"');
+    expect(html).toContain('href="/legal/risk"');
     expect(html).toContain('Sign out');
   });
 
@@ -74,11 +76,16 @@ describe('ConsentGate', () => {
     expect(show()).not.toContain('APP');
   });
 
-  it.each(['/terms', '/privacy/', '/risk'])('keeps the legal text %s readable while a text is required', (path) => {
-    state.path = path;
-    state.query = { data: { requiredConsents: required } };
-    expect(show()).toContain('APP');
-  });
+  it.each(legalRoutes.flatMap((path) => [path, `${path}/`]))(
+    'keeps the legal text %s readable before consent, including while the API is unavailable',
+    (path) => {
+      state.path = path;
+      for (const query of [{}, { isError: true }, { data: { requiredConsents: required } }]) {
+        state.query = query;
+        expect(show()).toContain('APP');
+      }
+    },
+  );
 
   it('shows the app to a visitor with no account', () => {
     state.account = null;
