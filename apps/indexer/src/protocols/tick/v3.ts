@@ -5,9 +5,13 @@ import { type ChainRead, type Context, defineVariant, factory } from '../../engi
 
 /** What the shared v3 variant needs of a protocol: its ABIs, its `PoolCreated` parser and its factories. */
 export type TickV3Protocol = Readonly<{
+  /** The variant's name in the deployments. */
+  variant: string;
+  /** What names a pool beside its two tokens: its fee (Uniswap, Pancake) or its tick spacing (Slipstream). */
+  poolKey: 'fee' | 'tickSpacing';
   abi: { factory: Abi; pool: Abi };
   parse: {
-    poolCreated: (args: unknown) => { token0: string; token1: string; fee: number; tickSpacing: number; pool: string };
+    poolCreated: (args: unknown) => { token0: string; token1: string; fee?: number; tickSpacing: number; pool: string };
   };
   deployments: readonly Readonly<{ chain: ChainId; variant: string; role: string; address: string }>[];
 }>;
@@ -28,13 +32,13 @@ const read = (abi: Abi, functionName: string, data: Hex): unknown =>
  * A call that reverts or does not decode is a contract that is not a pool.
  */
 const verifier =
-  (pool: Abi, factoryAbi: Abi) =>
+  (pool: Abi, factoryAbi: Abi, key: 'fee' | 'tickSpacing') =>
   async (addresses: readonly string[], chain: ChainRead, factories: readonly string[]) => {
     const asks = addresses.flatMap((a) => [
       call(a, pool, 'factory'),
       call(a, pool, 'token0'),
       call(a, pool, 'token1'),
-      call(a, pool, 'fee'),
+      call(a, pool, key),
     ]);
     const first = await chain(asks);
     const claims = addresses.map((address, i) => {
@@ -42,7 +46,7 @@ const verifier =
       if (!answers.every((answer) => answer.ok)) return undefined;
       try {
         const [owner, token0, token1, fee] = answers.map((answer, k) =>
-          read(pool, ['factory', 'token0', 'token1', 'fee'][k] as string, (answer as { data: Hex }).data),
+          read(pool, ['factory', 'token0', 'token1', key][k] as string, (answer as { data: Hex }).data),
         ) as [string, string, string, number];
         return factories.includes(owner.toLowerCase()) ? { address, owner, token0, token1, fee } : undefined;
       } catch {
@@ -79,9 +83,9 @@ const liquidityMoves = (context: Context, pool: string, lower: number, upper: nu
 };
 
 /** The v3 variant of a protocol that shares Uniswap v3's tick math, factory event and pool functions. */
-export const tickV3Variant = ({ abi, parse, deployments }: TickV3Protocol) =>
+export const tickV3Variant = ({ variant, poolKey, abi, parse, deployments }: TickV3Protocol) =>
   defineVariant({
-    name: 'v3',
+    name: variant,
     family: 'tick',
     sources: {
       Factory: { role: 'factory', abi: abi.factory },
@@ -89,11 +93,11 @@ export const tickV3Variant = ({ abi, parse, deployments }: TickV3Protocol) =>
         role: 'pool',
         abi: abi.pool,
         address: factory({ source: 'Factory', event: 'PoolCreated', parameter: 'pool' }),
-        verify: verifier(abi.pool, abi.factory),
+        verify: verifier(abi.pool, abi.factory, poolKey),
       },
     },
     deployments: deployments
-      .filter((deployment) => deployment.variant === 'v3' && deployment.role === 'factory')
+      .filter((deployment) => deployment.variant === variant && deployment.role === 'factory')
       .map((deployment) => ({ chain: deployment.chain, role: 'Factory', address: deployment.address })),
     handlers: {
       'Factory:PoolCreated': ({ event, context }) => {
@@ -101,7 +105,7 @@ export const tickV3Variant = ({ abi, parse, deployments }: TickV3Protocol) =>
         context.pools.add(args.pool.toLowerCase(), {
           token0: { kind: 'address', value: args.token0.toLowerCase() },
           token1: { kind: 'address', value: args.token1.toLowerCase() },
-          feePpb: feePpb(args.fee),
+          feePpb: args.fee === undefined ? null : feePpb(args.fee),
           tickSpacing: args.tickSpacing,
         });
       },

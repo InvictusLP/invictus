@@ -6,12 +6,12 @@ import {
 } from '@invictus/contracts';
 import { addRatios, createRatio, divideRatios, formatRatio, parseRatio, type Ratio } from '@invictus/core';
 import {
-  type Candle,
   type CandleSwap,
   DERIVED_FROM,
   type DerivedInterval,
   deriveCandles,
   foldSwaps,
+  type NullableCandle,
   type Range,
   subtractRanges,
   type TimedCandle,
@@ -27,8 +27,8 @@ export type StoredCandle = {
   high: string;
   low: string;
   close: string;
-  volume0: string;
-  volume1: string;
+  volume0: string | null;
+  volume1: string | null;
   volume_usd: string | null;
   token0_open_usd: string | null;
   token0_high_usd: string | null;
@@ -39,7 +39,7 @@ export type StoredCandle = {
   token1_low_usd: string | null;
   token1_close_usd: string | null;
   usd_coverage: 'complete' | 'partial' | 'none';
-  trades: number;
+  trades: number | null;
 };
 
 /** The interval whose stored rows a page of `interval` is read from. */
@@ -70,7 +70,7 @@ export type PageInput = {
 type Sides = { open: Ratio; high: Ratio; low: Ratio; close: Ratio };
 export type Bucket = {
   time: number;
-  candle: Candle;
+  candle: NullableCandle;
   basis: 'swap' | 'provider';
   complete: boolean;
   volumeUsd: Ratio | null;
@@ -84,7 +84,7 @@ const sides = (row: StoredCandle, token: 'token0' | 'token1'): Sides | null => {
 };
 
 /** A stored row as a candle. A bucket never overlaps another, so its start stands for the revision that orders them. */
-function candleOf(row: StoredCandle): Candle {
+function candleOf(row: StoredCandle): NullableCandle {
   const rev = BigInt(row.bucket);
   const token0 = sides(row, 'token0');
   const token1 = sides(row, 'token1');
@@ -97,8 +97,8 @@ function candleOf(row: StoredCandle): Candle {
       low: parseRatio(row.low),
       close: parseRatio(row.close),
     },
-    volume0: BigInt(row.volume0),
-    volume1: BigInt(row.volume1),
+    volume0: row.volume0 === null ? null : BigInt(row.volume0),
+    volume1: row.volume1 === null ? null : BigInt(row.volume1),
     trades: row.trades,
     usd: token0 && token1 ? { openRev: rev, closeRev: rev, token0, token1 } : null,
     usdCoverage: row.usd_coverage,
@@ -127,7 +127,7 @@ export function storedBuckets(
   if (!(interval in DERIVED_FROM)) return stored;
   const step = CANDLE_INTERVAL_SECONDS[storedInterval(interval)];
   const count = CANDLE_INTERVAL_SECONDS[interval] / step;
-  const timed: TimedCandle[] = [...stored.values()].map(({ time, candle }) => ({ time, candle }));
+  const timed: TimedCandle<NullableCandle>[] = [...stored.values()].map(({ time, candle }) => ({ time, candle }));
   const out = new Map<number, Bucket>();
   for (const { time, candle } of deriveCandles(interval as DerivedInterval, timed)) {
     const slots = Array.from({ length: count }, (_, i) => time + i * step);

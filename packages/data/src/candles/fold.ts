@@ -10,14 +10,14 @@ export type UsdCoverage = 'complete' | 'partial' | 'none';
 /** USD OHLC of both tokens over the swaps that had a USD value; open and close follow those swaps' own revisions. */
 export type UsdSides = Readonly<{ openRev: bigint; closeRev: bigint; token0: Ohlc; token1: Ohlc }>;
 
-export type Candle = Readonly<{
+export type Candle<Amount extends bigint | null = bigint, Trades extends number | null = number> = Readonly<{
   openRev: bigint;
   closeRev: bigint;
   /** Whole token1 per whole token0. */
   quote: Ohlc;
-  volume0: bigint;
-  volume1: bigint;
-  trades: number;
+  volume0: Amount;
+  volume1: Amount;
+  trades: Trades;
   usd: UsdSides | null;
   usdCoverage: UsdCoverage;
 }>;
@@ -83,21 +83,25 @@ export function candleOf(swap: CandleSwap): Candle {
   };
 }
 
+export type NullableCandle = Candle<bigint | null, number | null>;
+
 /**
  * Joins two candles of the same bucket: open from the lower revision, close from the higher, high and low by value,
- * volumes and trades add. Associative and commutative, so batches fold in any order and grouping. Not idempotent:
- * merge only candles of rows that were newly inserted.
+ * volumes and trades add (or stay null when either input is unavailable). Associative and commutative, so batches
+ * fold in any order and grouping. Not idempotent: merge only candles of rows that were newly inserted.
  */
-export function mergeCandles(a: Candle, b: Candle): Candle {
+export function mergeCandles(a: Candle, b: Candle): Candle;
+export function mergeCandles(a: NullableCandle, b: NullableCandle): NullableCandle;
+export function mergeCandles(a: NullableCandle, b: NullableCandle): NullableCandle {
   const aFirst = a.openRev <= b.openRev;
   const aLast = a.closeRev >= b.closeRev;
   return {
     openRev: aFirst ? a.openRev : b.openRev,
     closeRev: aLast ? a.closeRev : b.closeRev,
     quote: mergeOhlc(a.quote, aFirst, b.quote, aLast),
-    volume0: a.volume0 + b.volume0,
-    volume1: a.volume1 + b.volume1,
-    trades: a.trades + b.trades,
+    volume0: a.volume0 === null || b.volume0 === null ? null : a.volume0 + b.volume0,
+    volume1: a.volume1 === null || b.volume1 === null ? null : a.volume1 + b.volume1,
+    trades: a.trades === null || b.trades === null ? null : a.trades + b.trades,
     usd: mergeUsd(a.usd, b.usd),
     usdCoverage: mergeCoverage(a.usdCoverage, b.usdCoverage),
   };
