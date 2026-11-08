@@ -67,10 +67,10 @@ pnpm --filter @invictus/api test
   of the liquidity stored beside it. A window past `api.market.swapDays`, with no swap before it, over the bound of
   swaps one read holds, or with a swap lacking its stored tick or liquidity, is `unavailable` with the reason, never
   interpolated; a pool with no tick grid answers 503 and a range its prices cannot hold 400.
-- Sensitive actions (sign-in allowed and refused, session revoke, wallet remove) append to `audit.log` through
-  `recordAudit` (`audit.append`, the only write path: it chains each row to the one before and records the address in
-  `audit.ips`), on the client of the transaction the action runs in; a record holds ids, codes and counts only, never a
-  secret. A refused sign-in is recorded after its transaction rolls back.
+- Sensitive actions (sign-in allowed and refused, session revoke, wallet remove, a new consent) append to
+  `audit.log` through `recordAudit` (`audit.append`, the only write path: it chains each row to the one before and
+  records the address in `audit.ips`), on the client of the transaction the action runs in; a record holds ids, codes
+  and counts only, never a secret. A refused sign-in is recorded after its transaction rolls back.
 - Alert rules (`procedures/alerts/`): each kind names what it is about and the condition fields it needs, exactly
   (`kinds.ts`); a rule of another subject or condition is 400. An account keeps at most `api.alerts.maxRules` live rules
   (the account row is locked while counting). A change carries the revision it was made on; another is 409. A delete
