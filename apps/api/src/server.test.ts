@@ -50,7 +50,7 @@ describe('listeners', () => {
   it('answers an unbuilt operation with a 501 problem that is never cached', async () => {
     const res = await get(
       'public',
-      '/v1/pools/base/uniswap/v3/main/0x0000000000000000000000000000000000000001/range-estimate',
+      '/v1/pools/base/uniswap/v3/main/0x0000000000000000000000000000000000000001/zap-quote',
     );
     expect(res.statusCode).toBe(501);
     expect(res.headers['content-type']).toContain('application/problem+json');
@@ -64,7 +64,7 @@ describe('listeners', () => {
   });
 
   it('converts path templates to route parameters', async () => {
-    expect((await get('public', '/v1/pools/ethereum/uniswap/v3/main/0xabc/range-estimate')).statusCode).toBe(501);
+    expect((await get('public', '/v1/pools/ethereum/uniswap/v3/main/0xabc/zap-quote')).statusCode).toBe(501);
   });
 });
 

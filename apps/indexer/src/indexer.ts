@@ -155,6 +155,7 @@ export async function startIndexer(options: {
               }
             },
           },
+          read: (members) => multicall(transport, 'live', members, current()['indexer.engine'].multicall),
           reads: chainReads(transport, ring),
           ring,
           ringSize: engine.ringSize,
