@@ -1,6 +1,6 @@
 import type { ChainId } from '@invictus/core';
 import { type Abi, decodeFunctionResult, encodeFunctionData, type Hex } from 'viem';
-import { type ChainRead, defineVariant, factory, type Handler } from '../../engine/define.ts';
+import { type ChainRead, defineVariant, factory, type Handler, type Source } from '../../engine/define.ts';
 
 /** What the shared constant-product variant needs of a protocol: its ABIs, its creation event and its factories. */
 export type ReserveV2Protocol = Readonly<{
@@ -11,8 +11,9 @@ export type ReserveV2Protocol = Readonly<{
   created: Readonly<{
     event: string /** The event argument that names the new pool. */;
     parameter: string;
-    parse: (args: unknown) => { token0: string; token1: string; pool: string };
+    parse: (args: unknown) => { token0: string; token1: string; pool: string; stable?: boolean };
   }>;
+  acceptCreated?: Source['acceptCreated'];
   deployments: readonly Readonly<{ chain: ChainId; variant: string; role: string; address: string }>[];
 }>;
 
@@ -31,11 +32,19 @@ const read = (abi: Abi, functionName: string, data: Hex): unknown =>
 const verifier =
   (pool: Abi, factoryAbi: Abi) =>
   async (addresses: readonly string[], chain: ChainRead, factories: readonly string[]) => {
-    const first = await chain(addresses.map((address) => call(address, pool, 'factory')));
+    const curveCheck = pool.some((item) => item.type === 'function' && item.name === 'stable');
+    const first = await chain([
+      ...addresses.map((address) => call(address, pool, 'factory')),
+      ...(curveCheck ? addresses.map((address) => call(address, pool, 'stable')) : []),
+    ]);
     const owners = addresses.map((_, i) => {
       const answer = first[i];
       if (answer === undefined || !answer.ok) return undefined;
       try {
+        if (curveCheck) {
+          const curve = first[addresses.length + i];
+          if (!curve?.ok || read(pool, 'stable', curve.data) !== false) return undefined;
+        }
         const owner = (read(pool, 'factory', answer.data) as string).toLowerCase();
         return factories.includes(owner) ? owner : undefined;
       } catch {
@@ -101,9 +110,10 @@ const onSwap: Handler = ({ event, context }) => {
  * block); one without it follows only the pools it announced, because the function that would prove a lookalike false
  * is not in a sourced ABI, and failing closed costs only the older pools.
  */
-export const reserveV2Variant = ({ variant, abi, created, deployments }: ReserveV2Protocol) => {
+export const reserveV2Variant = ({ variant, abi, created, deployments, acceptCreated }: ReserveV2Protocol) => {
   const onCreated: Handler = ({ event, context }) => {
     const args = created.parse(event.args);
+    if (args.stable === true) return;
     context.pools.add(args.pool.toLowerCase(), {
       token0: { kind: 'address', value: args.token0.toLowerCase() },
       token1: { kind: 'address', value: args.token1.toLowerCase() },
@@ -118,6 +128,7 @@ export const reserveV2Variant = ({ variant, abi, created, deployments }: Reserve
       Factory: { role: 'factory', abi: abi.factory },
       Pool: {
         role: 'pool',
+        ...(acceptCreated && { acceptCreated }),
         abi: abi.pool,
         address: factory({ source: 'Factory', event: created.event, parameter: created.parameter }),
         ...(hasIsPool(abi.factory) && { verify: verifier(abi.pool, abi.factory) }),

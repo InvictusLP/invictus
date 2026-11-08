@@ -1,6 +1,7 @@
 import { createChainId } from '@invictus/core';
 import { ramses } from '@invictus/protocols';
 import { ramsesCreated, ramsesSwaps } from '@invictus/protocols/tests';
+import { encodeFunctionResult } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { emptyDraft } from '../../engine/define.ts';
 import { createBatchContext } from '../../engine/indexing/context.ts';
@@ -39,6 +40,25 @@ const eventOf = (log: Raw, factory: boolean, order: number): IndexedEvent => {
 };
 
 describe('ramses v2 handlers', () => {
+  it('reads the pair curve flag in a batch and refuses failed or malformed answers', async () => {
+    const filter = v2Variant.sources.Pool?.acceptCreated;
+    if (!filter) throw new Error('missing curve filter');
+    const args = ramsesCreated.slice(0, 1).map((recorded) => eventOf(recorded.log as Raw, true, 0).args);
+    const data = (stable: boolean) =>
+      encodeFunctionResult({ abi: v2.abi.pair, functionName: 'stable', result: stable });
+    expect(
+      await filter([...args, ...args], async (calls) => {
+        expect(calls).toHaveLength(2);
+        return [
+          { ok: true, data: data(true) },
+          { ok: true, data: data(false) },
+        ];
+      }),
+    ).toEqual([false, true]);
+    await expect(filter(args, async () => [{ ok: false }])).rejects.toThrow('curve type');
+    await expect(filter(args, async () => [{ ok: true, data: '0x' }])).rejects.toThrow();
+  });
+
   it('register a created pair with no tick spacing and an unknown fee', () => {
     const [recorded] = ramsesCreated;
     const batch = createBatchContext(chain, new Map());
