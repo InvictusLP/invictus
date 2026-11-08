@@ -34,6 +34,7 @@ export { type FiatRateRow, upsertFiatRates } from './queries/asset/fiat-rates.ts
 export { upsertPrices } from './queries/asset/prices.ts';
 export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
+export { type DeploymentFlag, listFlags, setFlag, stopAllFlags } from './queries/console/flags.ts';
 export {
   acceptInvitations,
   changeRole,

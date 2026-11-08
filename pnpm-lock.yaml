@@ -333,6 +333,9 @@ importers:
       '@invictus/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@invictus/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@invictus/db':
         specifier: workspace:*
         version: link:../../packages/db

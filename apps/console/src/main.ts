@@ -10,6 +10,7 @@ import {
   findPasskey,
   invitationHolds,
   inviteMaintainer,
+  listFlags,
   listMaintainers,
   listPasskeyIds,
   listSettings,
@@ -18,8 +19,10 @@ import {
   recordMaintainerAudit,
   removeMaintainer,
   seedFirstMaintainer,
+  setFlag,
   settingAt,
   settingHistory,
+  stopAllFlags,
   touchSession,
 } from '@invictus/db';
 import { createLogger } from '@invictus/observability';
@@ -27,6 +30,7 @@ import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { registerConfiguration } from './configuration.ts';
 import { loadEnv } from './env.ts';
+import { registerFlags } from './flags.ts';
 import { registerMaintainers } from './maintainers.ts';
 import { buildServer } from './server.ts';
 import { accessSchema, defaultAccess } from './settings.ts';
@@ -93,6 +97,13 @@ try {
           history: (key, limit) => settingHistory(db, key, limit),
           at: (key, revision) => settingAt(db, key, revision),
           change: (actor, change) => changeSetting(db, actor, change),
+        },
+      });
+      registerFlags(instance, gate, {
+        store: {
+          list: () => listFlags(db),
+          set: (actor, flag) => setFlag(db, actor, flag),
+          stopAll: (actor) => stopAllFlags(db, actor),
         },
       });
       registerMaintainers(instance, gate, {
