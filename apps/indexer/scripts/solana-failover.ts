@@ -6,7 +6,7 @@
 //
 // The endpoints are `SOLANA_PRIMARY_URL` and `SOLANA_SECONDARY_URL` (public ones by default, no key needed). Only the
 // primary's calls are failed, by this script, as a refused connection; nothing is written anywhere. Exit code 0 when
-// no poll failed and no read went back in slots, 1 otherwise, 2 on a usage error.
+// an outage poll completed, no poll failed and no read went back in slots, 1 otherwise, 2 on a usage error.
 import { createTransport, defaultTransportSettings, type Fetch, getAccounts, solanaChain } from '@invictus/chains';
 import { systemClock } from '@invictus/observability';
 import { defaultSolanaSettings } from '../src/chains/solana/settings.ts';
@@ -32,6 +32,10 @@ async function main(): Promise<number> {
   const accounts = (argument('accounts') ?? '').split(',').filter((key) => key !== '');
   if (accounts.length === 0) throw new Error('--accounts needs at least one key');
   const [total, outageAt, outageFor] = [seconds('seconds', 90), seconds('outage-at', 20), seconds('outage-for', 30)];
+
+  if (total <= 0 || outageFor <= 0 || outageAt >= total) {
+    throw new Error('--seconds and --outage-for must be positive, and --outage-at must be less than --seconds');
+  }
 
   const start = Date.now();
   const outage = () => {
@@ -59,15 +63,15 @@ async function main(): Promise<number> {
   type Phase = 'before' | 'outage' | 'after';
   const phaseOf = (t: number): Phase => (t < outageAt ? 'before' : t < outageAt + outageFor ? 'outage' : 'after');
   const stats = { before: { polls: 0, failed: 0 }, outage: { polls: 0, failed: 0 }, after: { polls: 0, failed: 0 } };
-  const callsByEndpoint = (): Record<string, number> =>
+  const attemptsByEndpoint = (): Record<string, number> =>
     Object.fromEntries(Object.entries(transport.stats()).map(([id, s]) => [id, s.calls]));
-  const served: Record<Phase, Record<string, number>> = { before: {}, outage: {}, after: {} };
+  const attempts: Record<Phase, Record<string, number>> = { before: {}, outage: {}, after: {} };
   let lastGood = start;
   let maxGapMs = 0;
   let degraded = 0;
   let lastSlot = 0;
   let slotRegressions = 0;
-  let previous = callsByEndpoint();
+  let previous = attemptsByEndpoint();
   const latency: Record<Phase, number[]> = { before: [], outage: [], after: [] };
 
   while (Date.now() - start < total * 1000) {
@@ -87,13 +91,15 @@ async function main(): Promise<number> {
       if (polled.slot < lastSlot) slotRegressions++;
       lastSlot = Math.max(lastSlot, polled.slot);
     }
-    const now = callsByEndpoint();
+    const now = attemptsByEndpoint();
     for (const [id, calls] of Object.entries(now)) {
-      served[phase][id] = (served[phase][id] ?? 0) + calls - (previous[id] ?? 0);
+      attempts[phase][id] = (attempts[phase][id] ?? 0) + calls - (previous[id] ?? 0);
     }
     previous = now;
     await new Promise((resolve) => setTimeout(resolve, defaultSolanaSettings.pollMs));
   }
+
+  maxGapMs = Math.max(maxGapMs, Date.now() - lastGood);
 
   const p = (xs: number[], q: number) =>
     [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * q))];
@@ -101,10 +107,12 @@ async function main(): Promise<number> {
     accounts: accounts.length,
     seconds: total,
     outage: { at: outageAt, for: outageFor },
-    phases: stats,
+    phases: Object.fromEntries(
+      Object.entries(stats).map(([phase, s]) => [phase, { ...s, failed: s.polls === 0 ? null : s.failed }]),
+    ),
     maxGapBetweenGoodPollsMs: maxGapMs,
     degradedPolls: degraded,
-    callsServedByEndpoint: served,
+    attemptsByEndpoint: attempts,
     pollLatencyMs: Object.fromEntries(
       (Object.keys(latency) as Phase[]).map((k) => [k, { p50: p(latency[k], 0.5), p95: p(latency[k], 0.95) }]),
     ),
@@ -113,7 +121,7 @@ async function main(): Promise<number> {
   };
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   const failed = stats.before.failed + stats.outage.failed + stats.after.failed;
-  return failed === 0 && slotRegressions === 0 ? 0 : 1;
+  return stats.outage.polls > 0 && failed === 0 && slotRegressions === 0 ? 0 : 1;
 }
 
 main().then(
