@@ -48,6 +48,13 @@ const apiEnv = {
   PRIVY_JWKS_URL: optional(z.url({ protocol: /^https$/ })),
   /** The secret that checks a sign-in form's challenge answer. Sign-in is refused while unset. */
   TURNSTILE_SECRET: optional(z.string().min(1).max(256)),
+  /** Where error reports go, a secret: the DSN names the project's ingest key. Absent leaves error reporting off. */
+  SENTRY_DSN: optional(
+    z.url({ protocol: /^https$/ }).refine((value) => {
+      const url = URL.parse(value);
+      return url !== null && url.username.length > 0 && /^\d+$/.test(url.pathname.split('/').at(-1) ?? '');
+    }, 'Invalid Sentry DSN'),
+  ),
   DATABASE_URL: z.url(),
   /** The cache Redis. */
   REDIS_URL: z.url(),

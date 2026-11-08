@@ -1,8 +1,5 @@
 import { createHash } from 'node:crypto';
-import canonicalize from 'canonicalize';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import fresh from 'fresh';
-import Negotiator from 'negotiator';
 import { ENCODINGS, type Encoding, type ResponseCache } from '../cache/store.ts';
 
 /** An operation's cache policy: how long a public answer may be reused, and what its version hangs on. */
@@ -13,8 +10,16 @@ export type CachePolicy<Ctx, Input> = {
   readonly version: (ctx: Ctx, input: Input) => string | Promise<string>;
 };
 
-/** JSON with every object's keys sorted, so equal inputs have equal keys (RFC 8785, by `canonicalize`). */
-export const canonical = (value: unknown): string => canonicalize(value) ?? 'undefined';
+const byCodeUnit = ([a]: readonly [string, unknown], [b]: readonly [string, unknown]): number =>
+  a < b ? -1 : a > b ? 1 : 0;
+
+/** JSON with every object's keys sorted by code unit, so equal inputs have equal keys. */
+export const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    v !== null && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(byCodeUnit))
+      : v,
+  ) ?? 'undefined';
 
 export const etagOf = (operationId: string, input: unknown, version: string): string =>
   `"${createHash('sha256')
@@ -23,21 +28,32 @@ export const etagOf = (operationId: string, input: unknown, version: string): st
     .slice(0, 22)}"`;
 
 /**
- * The best encoding the caller accepts, by quality and, among equals, by our preference (`negotiator`); `q=0` refuses one, and a
- * caller that names none gets none.
+ * The best encoding the caller accepts, by quality and, among equals, by our preference; `q=0` refuses one, an
+ * explicit entry beats `*`, and a caller that names none gets none. One pass over the header's entries.
  */
 export function chooseEncoding(header: string | undefined): Encoding | undefined {
   if (!header) return undefined;
-  // `negotiator` takes a tie-break order the published types omit.
-  const negotiator = new Negotiator({ headers: { 'accept-encoding': header } }) as unknown as {
-    encodings: (available: readonly string[], options: { preferred: readonly string[] }) => string[];
-  };
-  return negotiator.encodings(ENCODINGS, { preferred: ENCODINGS })[0] as Encoding | undefined;
+  const quality = new Map<string, number>();
+  for (const entry of header.split(',')) {
+    const [name = '', ...params] = entry.split(';').map((part) => part.trim().toLowerCase());
+    const q = params.find((param) => param.startsWith('q='));
+    const value = q === undefined ? 1 : Number(q.slice(2));
+    // A malformed weight refuses the encoding: an uncompressed answer is always valid.
+    if (name && !quality.has(name)) quality.set(name, Number.isFinite(value) ? value : 0);
+  }
+  let best: Encoding | undefined;
+  let bestQuality = 0;
+  for (const encoding of ENCODINGS) {
+    const q = quality.get(encoding) ?? quality.get('*') ?? 0;
+    if (q > bestQuality) [best, bestQuality] = [encoding, q];
+  }
+  return best;
 }
 
-/** Whether the caller already holds this entity: a matching `If-None-Match`, weak forms and `*` included (`fresh`). */
+/** Whether the caller already holds this entity: `If-None-Match` is `*` or a list of tags, weak ones compared as strong. */
 const matches = (header: string | undefined, etag: string): boolean =>
-  header !== undefined && fresh({ 'if-none-match': header }, { etag });
+  header !== undefined &&
+  (header.trim() === '*' || header.split(',').some((tag) => tag.trim().replace(/^W\//, '') === etag));
 
 export type Cacheable = {
   readonly operationId: string;

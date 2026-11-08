@@ -1,6 +1,8 @@
 import { brotliDecompressSync, gunzipSync, zstdDecompressSync } from 'node:zlib';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { bareServer, serve } from '../../tests/fakes/hooks.ts';
+import { ENCODINGS } from '../cache/store.ts';
 import { canonical, chooseEncoding, etagOf } from './cache.ts';
 
 const answer = { chains: [], asOf: 1 };
@@ -96,5 +98,61 @@ describe('cache keys', () => {
     expect(chooseEncoding('*')).toBe('zstd');
     expect(chooseEncoding('identity')).toBeUndefined();
     expect(chooseEncoding(undefined)).toBeUndefined();
+  });
+});
+
+describe('cache properties', () => {
+  const reordered = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(reordered)
+      : value !== null && typeof value === 'object'
+        ? Object.fromEntries(
+            Object.entries(value)
+              .reverse()
+              .map(([key, v]) => [key, reordered(v)]),
+          )
+        : value;
+
+  it('canonical never changes with key order', () => {
+    fc.assert(
+      fc.property(fc.jsonValue(), (value) => {
+        expect(canonical(reordered(value))).toBe(canonical(value));
+      }),
+    );
+  });
+
+  it('chooseEncoding picks the highest quality, then our order, against a naive oracle', () => {
+    const name = fc.constantFrom('zstd', 'br', 'gzip', 'deflate', 'identity', '*', 'ZSTD', 'Gzip');
+    const weight = fc.option(fc.constantFrom('0', '0.1', '0.5', '0.9', '1'), { nil: undefined });
+    const entries = fc.array(fc.tuple(name, weight), { maxLength: 6 });
+    const oracle = (list: readonly (readonly [string, string | undefined])[]): string | undefined => {
+      const q = (target: string): number => {
+        const hit = list.find(([n]) => n.toLowerCase() === target) ?? list.find(([n]) => n === '*');
+        return hit === undefined ? 0 : Number(hit[1] ?? 1);
+      };
+      const ranked = ENCODINGS.map((encoding, order) => ({ encoding, order, q: q(encoding) }))
+        .filter((candidate) => candidate.q > 0)
+        .sort((a, b) => b.q - a.q || a.order - b.order);
+      return ranked[0]?.encoding;
+    };
+    fc.assert(
+      fc.property(entries, (list) => {
+        const header = list.map(([n, q]) => (q === undefined ? n : `${n};q=${q}`)).join(', ');
+        expect(chooseEncoding(header)).toBe(oracle(list));
+      }),
+    );
+  });
+});
+
+describe('If-None-Match', () => {
+  it('matches `*`, a list of tags and weak tags, and nothing else', async () => {
+    const { app } = served();
+    const { etag } = (await app.inject('/v1/network')).headers;
+    const status = async (value: string) =>
+      (await app.inject({ url: '/v1/network', headers: { 'if-none-match': value } })).statusCode;
+    expect(await status('*')).toBe(304);
+    expect(await status(`"other", ${etag}`)).toBe(304);
+    expect(await status(`W/"other", W/${etag}`)).toBe(304);
+    expect(await status('"other"')).toBe(200);
   });
 });
