@@ -17,8 +17,8 @@ export type AuditQueue = Readonly<{
   takeRecheck(span: number): AuditRange | null;
   /** Puts back a range taken for an audit that could not be read: it waits in the re-check, in order of its block. */
   restore(range: AuditRange): void;
-  /** The first block of the oldest range waiting in the re-check; undefined when it is empty. */
-  oldestRecheck(): number | undefined;
+  /** The first block of the oldest range still owed, waiting or in the re-check; undefined when none is. */
+  oldest(): number | undefined;
   size(): number;
   recheckSize(): number;
   /** Ranges that moved to the re-check because the queue was full, since start. */
@@ -92,7 +92,8 @@ export function createAuditQueue(capacity: number): AuditQueue {
         recheck.unshift({ from: first.from, to: Math.max(first.to, second.to), mode: first.mode });
       }
     },
-    oldestRecheck: () => (recheck.length === 0 ? undefined : Math.min(...recheck.map((range) => range.from))),
+    oldest: () =>
+      waiting.length + recheck.length === 0 ? undefined : Math.min(...[...waiting, ...recheck].map((range) => range.from)),
     size: () => waiting.length,
     recheckSize: () => recheck.length,
     moved: () => moved,

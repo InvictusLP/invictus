@@ -91,16 +91,18 @@ describe('createAuditQueue', () => {
     expect(queue.takeRecheck(1000)).toEqual(range(1, 60));
   });
 
-  it('names the first block of the oldest range waiting in the re-check', () => {
+  it('names the first block of the oldest range still owed, waiting or in the re-check', () => {
     const queue = createAuditQueue(3);
-    expect(queue.oldestRecheck()).toBeUndefined();
+    expect(queue.oldest()).toBeUndefined();
     queue.restore(range(50, 60));
     queue.restore(range(10, 20));
-    expect(queue.oldestRecheck()).toBe(10);
+    expect(queue.oldest()).toBe(10);
     queue.takeRecheck(1000);
-    expect(queue.oldestRecheck()).toBe(50);
+    expect(queue.oldest()).toBe(50);
+    queue.push(range(70, 80));
+    expect(queue.oldest()).toBe(50);
     queue.takeRecheck(1000);
-    expect(queue.oldestRecheck()).toBeUndefined();
+    expect(queue.oldest()).toBe(70);
   });
 
   it('rejects a capacity that is not a positive integer', () => {

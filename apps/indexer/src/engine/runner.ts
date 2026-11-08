@@ -337,7 +337,7 @@ export function createRunner(deps: RunnerDeps): Runner {
         if (deps.audit === undefined) return;
         await auditOnce();
         // Saved after a step that ended, never from a failed one: a range a failed step had taken is then still owed.
-        const oldest = Math.min(...held.map((entry) => entry.range.from), queue.oldestRecheck() ?? Infinity);
+        const oldest = Math.min(...held.map((entry) => entry.range.from), queue.oldest() ?? Infinity);
         await owed.save(Number.isFinite(oldest) ? oldest : null);
       };
       const auditOnce = async () => {
