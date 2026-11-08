@@ -22,10 +22,20 @@ function shape(variant: Variant) {
 /**
  * Writes the chains, protocols, variants, deployments and contracts the registry's enabled pairs name, so a fresh
  * database follows and registers pools. Idempotent: a row already there is left as it is (the console owns changes).
+ * Rejects multiple emitting addresses per chain/variant before writing: the contract role holds one address.
  * Runs as the database owner; the indexer's own role cannot write these tables.
  */
 export async function seedRegistry(db: Kysely<DB>, registry: Registry): Promise<void> {
+  for (const { chain, protocol, variant } of registry.pairs) {
+    const addresses = new Set(
+      variant.deployments.filter((entry) => entry.chain === chain.id).map((entry) => entry.address.toLowerCase()),
+    );
+    if (addresses.size > 1)
+      throw new Error(`${chain.id} ${protocol}/${variant.name}: multiple emitting addresses cannot be seeded`);
+  }
   await db.transaction().execute(async (trx) => {
+    // Chain numbers use max + 1; all seed runs must see the previous run's committed rows.
+    await sql`SELECT pg_advisory_xact_lock(hashtext('indexer.seedRegistry'))`.execute(trx);
     for (const chain of registry.chains) {
       const slug = slugOf(chain.id);
       if (slug === undefined) throw new Error(`${chain.id} has no public slug`);

@@ -25,8 +25,32 @@ describe('seeding the registry from the configuration', () => {
     await database.close();
   });
 
+  it.each(['v3', 'v4'])('rejects multiple %s emitters before inserting any seed data', async (name) => {
+    const pair = registry.pairs.find((entry) => entry.protocol === 'uniswap' && entry.variant.name === name);
+    if (pair === undefined) throw new Error(`missing uniswap/${name}`);
+    const invalid = {
+      ...registry,
+      pairs: [
+        ...registry.pairs,
+        {
+          ...pair,
+          variant: {
+            ...pair.variant,
+            deployments: [
+              ...pair.variant.deployments,
+              { chain: pair.chain.id, role: 'additional', address: `0x${'ab'.repeat(20)}` },
+            ],
+          },
+        },
+      ],
+    };
+    const before = await counts();
+    await expect(seedRegistry(database.owner, invalid)).rejects.toThrow('multiple emitting addresses');
+    expect(await counts()).toBe(before);
+  });
+
   it('adds what the enabled pairs name, once, so the indexer finds the factory that announces pools', async () => {
-    await seedRegistry(database.owner, registry);
+    await Promise.all([seedRegistry(database.owner, registry), seedRegistry(database.owner, registry)]);
     const first = await counts();
     await seedRegistry(database.owner, registry);
     expect(await counts()).toBe(first);
