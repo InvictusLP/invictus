@@ -94,7 +94,11 @@ roles own nothing and get only the grants their writes need.
 - **Local:** `pnpm stack up -d --wait`; Postgres on `127.0.0.1:5442`, Redis on `6389` (queue) and `6390` (cache),
   no passwords.
 - **Production:** `tooling/scripts/production-up.sh` (the base plus `production.yaml`); secrets as files in
-  `.secrets/`; no port is published but the edge proxy's.
+  `.secrets/`; no port is published but the edge proxy's. Every service has `mem_limit`, `cpus` and `pids_limit`.
+  **Staging:** `staging.yaml` after `production.yaml`, the same shape with smaller limits.
+- **Networks:** one per store (`db`, `queue`, `cache`, each `internal` in production); a service joins only the
+  stores it uses (api: db, cache; worker: db, queue; indexer: db, cache; web and collector: none). The Node apps run
+  under Compose's `init`, since their images' entrypoint `exec`s Node as PID 1. `pnpm run check:compose` holds both.
 - **Deploy:** `tooling/scripts/deploy.sh <digests-file>` promotes images by digest after `cosign` verifies CI's
   signature, and `--rollback` returns to the digests it replaced; CI also attaches each image's SBOM. The steps are in
   `infra/runbooks/` (deploy, scale, rotate a secret).
@@ -104,7 +108,9 @@ roles own nothing and get only the grants their writes need.
   `infra/runbooks/backup-and-restore.md`.
 - **Images:** one per app that has code (`apps/<app>/Dockerfile`, built from the repository root). CI builds, scans
   and, on `main`, pushes each to GHCR and prints its digest; production runs it by that digest
-  (`INVICTUS_<APP>_DIGEST`). The apps sit behind the `apps` profile: `pnpm stack --profile apps up -d --wait`.
+  (`INVICTUS_<APP>_DIGEST`). The apps sit behind profiles: `apps` starts all of them
+  (`pnpm stack --profile apps up -d --wait`); each service has a profile of its own name (`api`, `worker`, `indexer`,
+  `web`) that starts it with its stores only.
   An image holds no secret: production mounts each as a file, which the entrypoint turns into its variable.
 - `INVICTUS_ENV` (`local`, `staging`, `production`) names the environment and prefixes every Redis key; `NODE_ENV`
   never tells environments apart. Environments share no database, Redis, key or wallet-vendor app.
@@ -129,6 +135,7 @@ pnpm run check:neutral           # no ADR, spec or other-repository citations in
 pnpm run check:names             # no file named after its folder
 pnpm run check:fetch             # server code reaches the network only through the guarded fetch
 pnpm run check:deploy            # the deploy script refuses an unsigned digest and rolls back
+pnpm run check:compose           # the Compose files keep their network, init and limit rules
 ```
 
 Iterate on the narrowest check (`pnpm --filter <package> test`), then run the full set below before a pull request.

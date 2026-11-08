@@ -78,10 +78,13 @@ jobs:
           API_TRUST_PROXY: 172.20.0.5
           INVICTUS_API_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
           INVICTUS_WORKER_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
+          INVICTUS_INDEXER_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
           INVICTUS_WEB_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
         run: |
           pnpm stack config -q
           docker compose -f infra/compose/base.yaml -f infra/compose/production.yaml config -q
+          docker compose -f infra/compose/base.yaml -f infra/compose/production.yaml -f infra/compose/staging.yaml config -q
+          pnpm run check:compose
       - name: Ignored advisories within their review dates
         if: steps.changes.outputs.deps == 'true'
         run: pnpm run check:audit-ignores
