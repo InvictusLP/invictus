@@ -29,8 +29,8 @@ const floor = (amount: bigint, rate: bigint) => (amount * rate) / DENOMINATOR;
 export function quoteBaseInput(input: {
   pool: CpmmPool;
   config: CpmmConfig;
-  vault0: bigint;
-  vault1: bigint;
+  vault0: bigint | undefined;
+  vault1: bigint | undefined;
   amountIn: bigint;
   zeroForOne: boolean;
   now: bigint;
@@ -40,6 +40,8 @@ export function quoteBaseInput(input: {
   if (pool.token0Program !== TOKEN_PROGRAM || pool.token1Program !== TOKEN_PROGRAM)
     return { ok: false, reason: 'unsupported' };
   if (amountIn <= 0n || amountIn > U64) return { ok: false, reason: 'overflow' };
+
+  if (input.vault0 === undefined || input.vault1 === undefined) return { ok: false, reason: 'insufficient-vault' };
 
   const reserve0 = input.vault0 - pool.protocolFees0 - pool.fundFees0 - pool.creatorFees0;
   const reserve1 = input.vault1 - pool.protocolFees1 - pool.fundFees1 - pool.creatorFees1;
