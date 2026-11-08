@@ -20,6 +20,11 @@ describe('parseFeeAddresses', () => {
     expect(parseFeeAddresses({})).toEqual({});
   });
 
+  it('treats an empty value as unset', () => {
+    expect(parseFeeAddresses({ FEE_ADDRESS_EVM: '', FEE_ADDRESS_SOLANA: '', PAYOUT_ADDRESS_SOLANA: '' })).toEqual({});
+    expect(parseFeeAddresses({ FEE_ADDRESS_EVM: EVM, FEE_ADDRESS_SOLANA: '' })).toEqual({ evm: EVM });
+  });
+
   it('reads each address that is set', () => {
     expect(
       parseFeeAddresses({ FEE_ADDRESS_EVM: EVM, FEE_ADDRESS_SOLANA: SOLANA, PAYOUT_ADDRESS_SOLANA: PAYOUT }),
@@ -31,7 +36,6 @@ describe('parseFeeAddresses', () => {
     expect(failed({ FEE_ADDRESS_EVM: EVM.toLowerCase() })).toEqual(['FEE_ADDRESS_EVM']);
     expect(failed({ FEE_ADDRESS_EVM: EVM.replace('5aAe', '5AaE') })).toEqual(['FEE_ADDRESS_EVM']);
     expect(failed({ FEE_ADDRESS_EVM: `0x${'0'.repeat(40)}` })).toEqual(['FEE_ADDRESS_EVM']);
-    expect(failed({ FEE_ADDRESS_EVM: '' })).toEqual(['FEE_ADDRESS_EVM']);
   });
 
   it('refuses a Solana account that is not 32 bytes of base58, or is all zero', () => {

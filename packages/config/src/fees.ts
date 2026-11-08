@@ -8,6 +8,9 @@ const ZERO_EVM = '0x0000000000000000000000000000000000000000';
 /** Where fees are paid and where reward claims are paid from; a missing address is `undefined`, never a default. */
 export type FeeAddresses = Readonly<{ evm?: string; solana?: string; payout?: string }>;
 
+/** An empty value (a compose file's `${VAR:-}`) is unset, like a missing variable. */
+const unset = (value: string | undefined): string | undefined => (value === '' ? undefined : value);
+
 /** An EVM address in its exact EIP-55 checksum form, and not the zero address. */
 function validEvm(text: string): boolean {
   try {
@@ -34,9 +37,9 @@ function validSolana(text: string): boolean {
  * apart. Throws `EnvError` naming the variables, never their values.
  */
 export function parseFeeAddresses(source: Readonly<Record<string, string | undefined>>): FeeAddresses {
-  const evm = source[NAMES.evm];
-  const solana = source[NAMES.solana];
-  const payout = source[NAMES.payout];
+  const evm = unset(source[NAMES.evm]);
+  const solana = unset(source[NAMES.solana]);
+  const payout = unset(source[NAMES.payout]);
   const failed: string[] = [];
   if (evm !== undefined && !validEvm(evm)) failed.push(NAMES.evm);
   if (solana !== undefined && !validSolana(solana)) failed.push(NAMES.solana);
