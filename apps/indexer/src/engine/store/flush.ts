@@ -1,18 +1,26 @@
 import { type ChainBatch, chainTx, type DB } from '@invictus/db';
-import type { Insertable, Kysely } from 'kysely';
+import { type Insertable, type Kysely, sql } from 'kysely';
 import { coverageSpans } from '../candles/coverage.ts';
 import { candleRows, type Decimals } from '../candles/ingest.ts';
 import type { BatchOutput } from '../indexing/context.ts';
 import { foldDepth } from './depth.ts';
 
-/** A pool as the store knows it: its row in `market.pools` and the decimals of its two tokens, `null` until known. */
-type PoolRecord = Readonly<{ poolId: string; decimals0: number | null; decimals1: number | null }>;
+/**
+ * A pool as the store knows it: its row in `market.pools`, the decimals of its two tokens, `null` until known, and a
+ * bin pool's step.
+ */
+type PoolRecord = Readonly<{
+  poolId: string;
+  decimals0: number | null;
+  decimals1: number | null;
+  binStep?: number | null;
+}>;
 
-/** The decimals of a pool's two tokens, or nothing while either is unknown: its candles cannot be priced. */
+/** What prices a pool's swaps: its tokens' decimals, or nothing while either is unknown (its candles wait). */
 export const decimalsOf = (record: PoolRecord | undefined): Decimals | undefined =>
   record === undefined || record.decimals0 === null || record.decimals1 === null
     ? undefined
-    : { decimals0: record.decimals0, decimals1: record.decimals1 };
+    : { decimals0: record.decimals0, decimals1: record.decimals1, binStep: record.binStep ?? null };
 
 /** The pools that have a row, by the pool key the handlers use. */
 export type PoolDirectory = ReadonlyMap<string, PoolRecord>;
@@ -74,6 +82,7 @@ export async function flush(input: FlushInput): Promise<Flushed> {
       sqrt_price: swap.sqrtPrice?.toString() ?? null,
       tick: swap.tick ?? null,
       liquidity: swap.liquidity?.toString() ?? null,
+      active_bin_id: swap.activeBinId ?? null,
       reserve0: swap.reserve0?.toString() ?? null,
       reserve1: swap.reserve1?.toString() ?? null,
       fee_ppb: swap.feePpb === null ? null : swap.feePpb.toString(),
@@ -118,6 +127,7 @@ export async function flush(input: FlushInput): Promise<Flushed> {
       sqrt_price: draft.sqrtPrice?.toString() ?? null,
       tick: draft.tick,
       liquidity: draft.liquidity?.toString() ?? null,
+      active_bin_id: draft.activeBinId,
       reserve0: draft.reserve0?.toString() ?? null,
       reserve1: draft.reserve1?.toString() ?? null,
       fee_ppb: draft.feePpb?.toString() ?? null,
@@ -136,6 +146,33 @@ export async function flush(input: FlushInput): Promise<Flushed> {
     poolStates,
     depth: { changes, keepFrom, fold: (inserted, trx) => foldDepth(trx, inserted) },
     fold: async (inserted, trx) => {
+      const reserves = (output.reserves ?? []).flatMap(({ pool, event, reserve0, reserve1 }) => {
+        const record = directory.get(pool);
+        if (record === undefined) return [];
+        return [
+          {
+            pool_id: record.poolId,
+            chain_no: chainNo,
+            block_number: String(event.block),
+            event_index: event.logIndex,
+            block_time: new Date(event.timeMs),
+            reserve0: reserve0.toString(),
+            reserve1: reserve1.toString(),
+          },
+        ];
+      });
+      if (reserves.length > 0)
+        await trx
+          .insertInto('market.pool_reserves')
+          .values(reserves)
+          .onConflict((oc) => oc.columns(['pool_id', 'block_number', 'event_index']).doNothing())
+          .execute();
+      // Keep every reachable Sync plus the last one before the window as the rollback baseline.
+      await sql`DELETE FROM market.pool_reserves old WHERE old.chain_no = ${chainNo}
+        AND old.block_number < ${keepFrom.toString()}::bigint
+        AND EXISTS (SELECT 1 FROM market.pool_reserves newer WHERE newer.pool_id = old.pool_id
+          AND newer.block_number < ${keepFrom.toString()}::bigint
+          AND (newer.block_number, newer.event_index) > (old.block_number, old.event_index))`.execute(trx);
       candles = await candleRows(inserted, trx, (pool) => decimalsOf(byId.get(pool)));
       return {
         candles,

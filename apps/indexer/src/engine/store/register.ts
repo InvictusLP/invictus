@@ -87,13 +87,17 @@ export async function registerCreated(
       refused.push({ pool: key, reason: 'unknown_emitter' });
       continue;
     }
-    if (deployment.family !== 'tick' && deployment.family !== 'reserve') {
-      // Registration here is the tick and reserve families'; other grids register through their own variant.
+    if (deployment.family !== 'tick' && deployment.family !== 'reserve' && deployment.family !== 'bin') {
+      // Registration here is the tick, reserve and bin families'; other grids register through their own variant.
       refused.push({ pool: key, reason: 'unsupported_family' });
       continue;
     }
-    // A tick pool has a spacing and a reserve pool has none: the table's check would reject the row otherwise.
-    if ((deployment.family === 'tick') !== (info.tickSpacing !== null)) {
+    // A tick pool has a spacing, a bin pool a step and a reserve pool neither: the table's check would reject the row
+    // otherwise.
+    if (
+      (deployment.family === 'tick') !== (info.tickSpacing !== null) ||
+      (deployment.family === 'bin') !== (info.binStep !== undefined)
+    ) {
       refused.push({ pool: key, reason: 'grid_mismatch' });
       continue;
     }
@@ -139,6 +143,7 @@ export async function registerCreated(
       token1: addressOf(info.token1),
       feePpb: info.feePpb === null ? null : info.feePpb.toString(),
       tickSpacing: info.tickSpacing,
+      binStep: info.binStep ?? null,
       hook: info.hook === undefined ? null : hookOf(info.hook),
       block: String(event.block),
       time: new Date(event.timeMs),
