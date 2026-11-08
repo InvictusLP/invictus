@@ -1,4 +1,4 @@
-import { CONSENT_KINDS, settingsDocumentSchema, settingsSchema } from '@invictus/contracts';
+import { CONSENT_KINDS, decimal, settingsDocumentSchema, settingsSchema, TOKEN_CATEGORIES } from '@invictus/contracts';
 import { compareRatios, parseRatio } from '@invictus/core';
 import { z } from 'zod';
 
@@ -76,6 +76,33 @@ const cacheSettingsSchema = z
     compressMinBytes: z.int().min(0),
   })
   .strict();
+
+/** The `system.settings` value `api.quote`: the figures a swap or deposit quote is built with. */
+const quoteSettingsSchema = z
+  .object({
+    /** The slippage `auto` stands for, in percent, by the token's category; the decision of the maintainers. */
+    autoSlippagePercent: z
+      .object(
+        Object.fromEntries(TOKEN_CATEGORIES.map((category) => [category, decimal])) as Record<
+          (typeof TOKEN_CATEGORIES)[number],
+          typeof decimal
+        >,
+      )
+      .strict(),
+  })
+  .strict()
+  .refine(
+    ({ autoSlippagePercent }) =>
+      Object.values(autoSlippagePercent).every((value) => {
+        try {
+          const ratio = parseRatio(value);
+          return compareRatios(ratio, parseRatio('0.01')) >= 0 && compareRatios(ratio, parseRatio('50')) <= 0;
+        } catch {
+          return false;
+        }
+      }),
+    { message: 'Auto slippage must lie between 0.01 and 50 percent, as a user’s own setting does' },
+  );
 
 /** The `system.settings` value `api.log`: which access lines are kept. */
 const logSettingsSchema = z
@@ -245,6 +272,7 @@ export const settingsSchemas = {
   'api.account': accountSettingsSchema,
   'api.preferences': preferencesSettingsSchema,
   'api.cache': cacheSettingsSchema,
+  'api.quote': quoteSettingsSchema,
   'api.log': logSettingsSchema,
   'api.cors': corsSettingsSchema,
   'api.csp': cspSettingsSchema,
@@ -330,6 +358,9 @@ export const defaultSettings = {
     },
   },
   'api.cache': { maxBytes: 64_000_000, compressMinBytes: 1024 },
+  'api.quote': {
+    autoSlippagePercent: { pegged: '0.1', high: '0.5', mid: '1', low: '2', micro: '5', fresh: '5' },
+  },
   'api.gate': {
     public: { perMinute: 120, burst: 30 },
     private: { perMinute: 300, burst: 60 },
