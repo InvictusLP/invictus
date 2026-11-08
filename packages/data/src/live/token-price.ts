@@ -1,6 +1,6 @@
 import type { Measured } from '@invictus/contracts';
 import { type InvictusEnv, tokenPriceKey, topicChannel } from '@invictus/contracts/internal';
-import type { LiveCall, LivePort } from './port.ts';
+import { type LiveCall, type LivePort, PipelineError } from './port.ts';
 import { TOKEN_PRICE_SET } from './scripts/token-price-set.ts';
 
 const priceCall = (
@@ -33,9 +33,21 @@ export async function publishTokenPrice(
   return (await port.run(script, keys, args)) === 1;
 }
 
+/** A failed publication retains the tokens confirmed pushed before the failure, in input order. */
+export class TokenPricesPublishError extends Error {
+  readonly pushed: readonly string[];
+
+  constructor(cause: unknown, pushed: readonly string[]) {
+    super('Token price publication failed', { cause });
+    this.pushed = pushed;
+    this.name = 'TokenPricesPublishError';
+  }
+}
+
 /**
  * `publishTokenPrice` for many tokens at one revision, `batch` of them per round trip, each token as alone: a retry
  * of the batch pushes only the prices that still differ. Returns the tokens whose price was pushed, in input order.
+ * On failure, throws TokenPricesPublishError with confirmed pushes from earlier chunks and the failing chunk.
  */
 export async function publishTokenPrices(
   port: LivePort,
@@ -49,10 +61,21 @@ export async function publishTokenPrices(
   const pushed: string[] = [];
   for (let start = 0; start < entries.length; start += batch) {
     const chunk = entries.slice(start, start + batch);
-    const answers = await port.pipeline(chunk.map(([token, price]) => priceCall(env, token, rev, price)));
-    chunk.forEach(([token], i) => {
-      if (answers[i] === 1) pushed.push(token);
-    });
+    const calls = chunk.map(([token, price]) => priceCall(env, token, rev, price));
+    try {
+      const answers = await port.pipeline(calls);
+      chunk.forEach(([token], i) => {
+        if (answers[i] === 1) pushed.push(token);
+      });
+    } catch (error) {
+      if (error instanceof PipelineError) {
+        chunk.forEach(([token], i) => {
+          const answer = error.answers[i];
+          if (answer?.[0] === null && answer[1] === 1) pushed.push(token);
+        });
+      }
+      throw new TokenPricesPublishError(error, pushed);
+    }
   }
   return pushed;
 }

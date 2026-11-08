@@ -1,0 +1,278 @@
+[
+  {
+    "chain": "eip155:8453",
+    "event": "PoolCreated",
+    "source": "Base archive RPC, Slipstream factory",
+    "log": {
+      "address": "0x5e7bb104d84c7cb9b682aac2f3d509f5f406809a",
+      "topics": [
+        "0xab0d57f0df537bb25e80245ef7748fa62353808c54d6e528a9dd20887aed9ac2",
+        "0x0000000000000000000000004200000000000000000000000000000000000006",
+        "0x000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+        "0x0000000000000000000000000000000000000000000000000000000000000064"
+      ],
+      "data": "0x000000000000000000000000b2cc224c1c9fee385f8ad6a55b4d94e92359dc59",
+      "blockNumber": 13899892,
+      "logIndex": 197,
+      "transactionHash": "0xe2f4a26047a1cb5e730c90d26ebdb3a2a84e7648abea500d025b3efcece5c141"
+    },
+    "args": {
+      "side0": "0x4200000000000000000000000000000000000006",
+      "side1": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "tickSpacing": "100",
+      "pool": "0xb2cc224c1c9fee385f8ad6a55b4d94e92359dc59"
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "event": "Initialize",
+    "source": "Base archive RPC, Slipstream pool",
+    "log": {
+      "address": "0xb2cc224c1c9fee385f8ad6a55b4d94e92359dc59",
+      "topics": ["0x98636036cb66a9c19a37435efc1e90142190214e8abeb821bdba3f2990dd4c95"],
+      "data": "0x0000000000000000000000000000000000000000000394ec2ec648159100cfd2fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd0134",
+      "blockNumber": 13899892,
+      "logIndex": 196,
+      "transactionHash": "0xe2f4a26047a1cb5e730c90d26ebdb3a2a84e7648abea500d025b3efcece5c141"
+    },
+    "args": {
+      "sqrtPriceX96": "4330044500370619067584466",
+      "tick": "-196300"
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "event": "Swap",
+    "source": "Base RPC, Slipstream pool",
+    "log": {
+      "address": "0xb2cc224c1c9fee385f8ad6a55b4d94e92359dc59",
+      "topics": [
+        "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67",
+        "0x00000000000000000000000051c72848c68a965f66fa7a88855f9f7784502a7f",
+        "0x00000000000000000000000051c72848c68a965f66fa7a88855f9f7784502a7f"
+      ],
+      "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffdaf8d687f491ba900000000000000000000000000000000000000000000000000000000164461b8000000000000000000000000000000000000000000031a0aa7bd88d5d3351b3000000000000000000000000000000000000000000000000002ace995b7489c88fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcf5f6",
+      "blockNumber": 54338096,
+      "logIndex": 11,
+      "transactionHash": "0xdbd12ae3ebef853f1afb89118ca3e4b1f8ca162a812d09e61d7d673d2d56b197"
+    },
+    "args": {
+      "sender": "0x51c72848c68a965f66fa7a88855f9f7784502a7f",
+      "recipient": "0x51c72848c68a965f66fa7a88855f9f7784502a7f",
+      "amount0": "-166759181237806167",
+      "amount1": "373580216",
+      "sqrtPriceX96": "3749755541806662280354608",
+      "liquidity": "192785713304476808",
+      "tick": "-199178"
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "event": "Burn",
+    "source": "Base RPC, Slipstream pool",
+    "log": {
+      "address": "0xb2cc224c1c9fee385f8ad6a55b4d94e92359dc59",
+      "topics": [
+        "0x0c396cd989a39f4459b5fa1aed6a9a8dcdbc45908acfd67e028cd568da98982c",
+        "0x000000000000000000000000f33a96b5932d9e9b9a0eda447abd8c9d48d2e0c8",
+        "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcf25c",
+        "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd0db4"
+      ],
+      "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "blockNumber": 54338161,
+      "logIndex": 8,
+      "transactionHash": "0x5d9e2e629d2086a5f5925d9aedfc44de0d2dc2ce41238ac7775b5f19884ebffc"
+    },
+    "args": {
+      "owner": "0xf33a96b5932d9e9b9a0eda447abd8c9d48d2e0c8",
+      "tickLower": "-200100",
+      "tickUpper": "-193100",
+      "amount": "0",
+      "amount0": "0",
+      "amount1": "0"
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "event": "Collect",
+    "source": "Base RPC, Slipstream pool",
+    "log": {
+      "address": "0xb2cc224c1c9fee385f8ad6a55b4d94e92359dc59",
+      "topics": [
+        "0x70935338e69775456a85ddef226c395fb668b63fa0115f5f20610b388e6ca9c0",
+        "0x000000000000000000000000f33a96b5932d9e9b9a0eda447abd8c9d48d2e0c8",
+        "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcf25c",
+        "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd0db4"
+      ],
+      "data": "0x000000000000000000000000885abc93d4e40a7219be44fb14fd4035bc8d0e3600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "blockNumber": 54338161,
+      "logIndex": 9,
+      "transactionHash": "0x5d9e2e629d2086a5f5925d9aedfc44de0d2dc2ce41238ac7775b5f19884ebffc"
+    },
+    "args": {
+      "owner": "0xf33a96b5932d9e9b9a0eda447abd8c9d48d2e0c8",
+      "recipient": "0x885abc93d4e40a7219be44fb14fd4035bc8d0e36",
+      "tickLower": "-200100",
+      "tickUpper": "-193100",
+      "amount0": "0",
+      "amount1": "0"
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "event": "Swap",
+    "source": "Base RPC, Slipstream pool",
+    "log": {
+      "address": "0xb2cc224c1c9fee385f8ad6a55b4d94e92359dc59",
+      "topics": [
+        "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67",
+        "0x00000000000000000000000051c72848c68a965f66fa7a88855f9f7784502a7f",
+        "0x00000000000000000000000051c72848c68a965f66fa7a88855f9f7784502a7f"
+      ],
+      "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffdaf81b069ef898400000000000000000000000000000000000000000000000000000000164549fa000000000000000000000000000000000000000000031a12fa64d0938a78b8cf00000000000000000000000000000000000000000000000002ace995b7489c88fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcf5f6",
+      "blockNumber": 54338220,
+      "logIndex": 39,
+      "transactionHash": "0xfc7340d6164464bc271c905bd7b0ac429d854b6cfe6c99bf74304373dccd43e6"
+    },
+    "args": {
+      "sender": "0x51c72848c68a965f66fa7a88855f9f7784502a7f",
+      "recipient": "0x51c72848c68a965f66fa7a88855f9f7784502a7f",
+      "amount0": "-166772066497885820",
+      "amount1": "373639674",
+      "sqrtPriceX96": "3749909071567164326590671",
+      "liquidity": "192785713304476808",
+      "tick": "-199178"
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "event": "Swap",
+    "source": "Base RPC, Slipstream pool",
+    "log": {
+      "address": "0xb2cc224c1c9fee385f8ad6a55b4d94e92359dc59",
+      "topics": [
+        "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67",
+        "0x00000000000000000000000051c72848c68a965f66fa7a88855f9f7784502a7f",
+        "0x00000000000000000000000051c72848c68a965f66fa7a88855f9f7784502a7f"
+      ],
+      "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffc869805e387365e00000000000000000000000000000000000000000000000000000000216f3817000000000000000000000000000000000000000000031a1f7918c22dd5b70e3d00000000000000000000000000000000000000000000000002ace995b7489c88fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcf5f8",
+      "blockNumber": 54338241,
+      "logIndex": 14,
+      "transactionHash": "0xb848476df6a532d34a71ea2c7a05d90897c43ae5a826739f99929e7176007894"
+    },
+    "args": {
+      "sender": "0x51c72848c68a965f66fa7a88855f9f7784502a7f",
+      "recipient": "0x51c72848c68a965f66fa7a88855f9f7784502a7f",
+      "amount0": "-250345578212936098",
+      "amount1": "560936983",
+      "sqrtPriceX96": "3750139562402563440971325",
+      "liquidity": "192785713304476808",
+      "tick": "-199176"
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "event": "Swap",
+    "source": "Base RPC, Slipstream pool",
+    "log": {
+      "address": "0xb2cc224c1c9fee385f8ad6a55b4d94e92359dc59",
+      "topics": [
+        "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67",
+        "0x00000000000000000000000051c72848c68a965f66fa7a88855f9f7784502a7f",
+        "0x00000000000000000000000051c72848c68a965f66fa7a88855f9f7784502a7f"
+      ],
+      "data": "0xfffffffffffffffffffffffffffffffffffffffffffffffffe6d92d3bee57763000000000000000000000000000000000000000000000000000000000f211af7000000000000000000000000000000000000000000031a2520881dedfa9adaac00000000000000000000000000000000000000000000000002ace995b7489c88fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcf5f8",
+      "blockNumber": 54338320,
+      "logIndex": 11,
+      "transactionHash": "0x5929b3d93af9bbfc318857e4c08eea596f4afd2389aceebcde10039e3949e7be"
+    },
+    "args": {
+      "sender": "0x51c72848c68a965f66fa7a88855f9f7784502a7f",
+      "recipient": "0x51c72848c68a965f66fa7a88855f9f7784502a7f",
+      "amount0": "-113272977475930269",
+      "amount1": "253827831",
+      "sqrtPriceX96": "3750243861085739548334764",
+      "liquidity": "192785713304476808",
+      "tick": "-199176"
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "event": "Burn",
+    "source": "Base RPC, Slipstream pool",
+    "log": {
+      "address": "0xb2cc224c1c9fee385f8ad6a55b4d94e92359dc59",
+      "topics": [
+        "0x0c396cd989a39f4459b5fa1aed6a9a8dcdbc45908acfd67e028cd568da98982c",
+        "0x000000000000000000000000f33a96b5932d9e9b9a0eda447abd8c9d48d2e0c8",
+        "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcf1f8",
+        "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd0c88"
+      ],
+      "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "blockNumber": 54338538,
+      "logIndex": 1,
+      "transactionHash": "0x14b5f13da669481c09fd6971a329b44d54e0215e1ac9a57fb662203faf5773e9"
+    },
+    "args": {
+      "owner": "0xf33a96b5932d9e9b9a0eda447abd8c9d48d2e0c8",
+      "tickLower": "-200200",
+      "tickUpper": "-193400",
+      "amount": "0",
+      "amount0": "0",
+      "amount1": "0"
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "event": "Collect",
+    "source": "Base RPC, Slipstream pool",
+    "log": {
+      "address": "0xb2cc224c1c9fee385f8ad6a55b4d94e92359dc59",
+      "topics": [
+        "0x70935338e69775456a85ddef226c395fb668b63fa0115f5f20610b388e6ca9c0",
+        "0x000000000000000000000000f33a96b5932d9e9b9a0eda447abd8c9d48d2e0c8",
+        "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcf1f8",
+        "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd0c88"
+      ],
+      "data": "0x0000000000000000000000000e48dd9be3532b3936b6852c5ecd7dde2b6abccc00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "blockNumber": 54338538,
+      "logIndex": 2,
+      "transactionHash": "0x14b5f13da669481c09fd6971a329b44d54e0215e1ac9a57fb662203faf5773e9"
+    },
+    "args": {
+      "owner": "0xf33a96b5932d9e9b9a0eda447abd8c9d48d2e0c8",
+      "recipient": "0x0e48dd9be3532b3936b6852c5ecd7dde2b6abccc",
+      "tickLower": "-200200",
+      "tickUpper": "-193400",
+      "amount0": "0",
+      "amount1": "0"
+    }
+  },
+  {
+    "chain": "eip155:8453",
+    "event": "Mint",
+    "source": "Base RPC, Slipstream pool",
+    "log": {
+      "address": "0xb2cc224c1c9fee385f8ad6a55b4d94e92359dc59",
+      "topics": [
+        "0x7a53080ba414158be7ec69b987b5fb7d07dee101fe85488f0853ae16239d0bde",
+        "0x000000000000000000000000827922686190790b37229fd06084350e74485b72",
+        "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcf194",
+        "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffd0134"
+      ],
+      "data": "0x000000000000000000000000827922686190790b37229fd06084350e74485b72000000000000000000000000000000000000000000000000000009ce330e2174000000000000000000000000000000000000000000000000006c40a1e29b3c1d0000000000000000000000000000000000000000000000000000000001aac0c3",
+      "blockNumber": 54339190,
+      "logIndex": 30,
+      "transactionHash": "0x9b70a393b6e835fe1697011192b765bd9da8dc340e588db928a43c47f625272f"
+    },
+    "args": {
+      "sender": "0x827922686190790b37229fd06084350e74485b72",
+      "owner": "0x827922686190790b37229fd06084350e74485b72",
+      "tickLower": "-200300",
+      "tickUpper": "-196300",
+      "amount": "10781224477044",
+      "amount0": "30470361520487453",
+      "amount1": "27967683"
+    }
+  }
+]
