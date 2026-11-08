@@ -7,10 +7,21 @@ Fees stay off for a family whose fee address is not set (`FEE_ADDRESS_EVM`, `FEE
 
 ## Weekly move
 
-1. Read the coming week's claims to pay from the reward queue in the console.
-2. Move that amount of the reward token from the fee address to the payout wallet, with the one signature of the fee
-   address's owner.
-3. Check the payout wallet's balance against the queue before the week's claims are paid.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:69584b11760ac5a9197bc7f1d79c7d38051163d5f30ccce68a8e63e724e3fd7f -->
+
+1. Read the coming week's claims to pay from the reward queue in the console and the payout wallet's existing unspent
+   reward-token balance. Calculate both in the token's integer base units.
+2. Move only the shortfall, `max(0, queued claims - unspent balance)`, of the reward token from the fee address to the
+   payout wallet, with the one signature of the fee address's owner. If the unspent balance exceeds the queued claims,
+   transfer that excess from the payout wallet to the secure treasury wallet under the payout wallet's signing policy,
+   leaving only the amount needed for the queue.
+3. After the transfers confirm, check the payout wallet's balance against the current queue before the week's claims
+   are paid. Proceed only when the balance equals the queued reward-token amount; otherwise reconcile the shortfall or
+   excess and repeat the check.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Sweep
 
