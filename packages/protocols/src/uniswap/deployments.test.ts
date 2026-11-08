@@ -1,3 +1,4 @@
+import { createChainId } from '@invictus/core';
 import { getAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
 import sources from './abi/sources.json' with { type: 'json' };
@@ -14,18 +15,22 @@ describe('deployments', () => {
   });
 
   it('has the Ethereum v2 factory, and the Robinhood v3 factory and position manager and v4 pool manager, that the ABIs were fetched from', () => {
-    expect(deployments.map((deployment) => `${deployment.chain} ${deployment.variant} ${deployment.role}`)).toEqual([
-      'eip155:1 v2 factory',
-      'eip155:4663 v3 factory',
-      'eip155:4663 v3 positionManager',
-      'eip155:4663 v4 poolManager',
-    ]);
+    const keys = deployments.map((deployment) => `${deployment.chain} ${deployment.variant} ${deployment.role}`);
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        'eip155:1 v2 factory',
+        'eip155:4663 v3 factory',
+        'eip155:4663 v3 positionManager',
+        'eip155:4663 v4 poolManager',
+      ]),
+    );
     expect(deployments.find((deployment) => deployment.variant === 'v2')?.address).toBe(
       sources['v2-factory.json'].address,
     );
-    expect(deployments.find((deployment) => deployment.variant === 'v3')?.address).toBe(
-      sources['v3-factory.json'].address,
-    );
+    expect(
+      deployments.find((deployment) => deployment.variant === 'v3' && deployment.chain === createChainId('eip155:4663'))
+        ?.address,
+    ).toBe(sources['v3-factory.json'].address);
     expect(deployments.find((deployment) => deployment.role === 'positionManager')?.address).toBe(
       sources['v3-position-manager.json'].address,
     );

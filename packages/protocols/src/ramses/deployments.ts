@@ -1,7 +1,7 @@
 import { createChainId } from '@invictus/core';
 import type { Deployment as Contract } from '../deployment.ts';
 
-export type Deployment = Contract<'v3' | 'dlmm', 'factory'>;
+export type Deployment = Contract<'v2' | 'v3' | 'dlmm', 'factory'>;
 
 export const deployments: readonly Deployment[] = [
   {
@@ -24,5 +24,12 @@ export const deployments: readonly Deployment[] = [
     role: 'factory',
     address: '0xdcD5F77697914E27f56FD263EF82923C8524AbAc',
     source: 'Ramses docs, DLMM factory',
+  },
+  {
+    chain: createChainId('eip155:999'),
+    variant: 'v2',
+    role: 'factory',
+    address: '0xd0a07E160511c40ccD5340e94660E9C9c01b0D27',
+    source: 'Ramses docs, v2 factory',
   },
 ];
