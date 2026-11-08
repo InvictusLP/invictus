@@ -39,4 +39,10 @@ export {
   boundsFrom,
   checkBounds,
 } from './simulate/bounds.ts';
+export {
+  type SolanaSimulationPort,
+  type SolanaSimulationResult,
+  type SolanaVerified,
+  verifySolanaSimulation,
+} from './simulate/solana.ts';
 export { type SimulationPort, type SimulationResult, type Verified, verifySimulation } from './simulate/verify.ts';

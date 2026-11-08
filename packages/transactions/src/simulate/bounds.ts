@@ -1,7 +1,5 @@
-import type { Hex } from '../decode/call.ts';
-
-/** A token, by its address in lower case, or the chain's native coin. */
-export type Asset = Hex | 'native';
+/** A token, by its EVM address in lower case or its Solana mint in base58, or the chain's native coin. */
+export type Asset = string;
 
 /** What a simulation says one asset did to the signing wallet: positive in, negative out, in base units. */
 export type BalanceChange = Readonly<{ asset: Asset; delta: bigint }>;

@@ -17,6 +17,9 @@ policy): System transfer, Token and Token-2022 transfer, close and sync-native, 
 compute budget. Any other program or instruction, a fee payer or authority that is not the wallet, a credit to an account
 the intent does not name, a close to someone else, a budget above the cap, and trailing bytes refuse the whole
 transaction. A DEX instruction is refused until its layout is verified against recorded transactions.
+`src/simulate/solana.ts` holds a Solana simulation to the same bounds through a `SolanaSimulationPort` that runs the
+exact bytes: a failed, unreadable or expired (past the last valid block height) simulation is refused, and so is any
+balance change outside the bounds; assets are a base58 mint or `native`.
 
 ## Commands
 
