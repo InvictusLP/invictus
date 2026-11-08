@@ -197,6 +197,7 @@ export interface DB {
   'system.processed_events': ProcessedEvents;
   'market.swaps': Swaps;
   'market.pool_reserves': PoolReserves;
+  'market.swap_cache_repairs': { chain_no: number; pool_id: Exact };
   'market.pool_state': PoolState;
   'market.pool_depth': PoolDepth;
   'market.pool_depth_changes': PoolDepthChanges;

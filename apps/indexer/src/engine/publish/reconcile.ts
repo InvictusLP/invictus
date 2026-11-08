@@ -1,5 +1,12 @@
 import { CANDLE_INTERVALS, SWAP_LIMIT } from '@invictus/contracts';
-import { candleKey, type InvictusEnv, type LiveSwap, poolKey } from '@invictus/contracts/internal';
+import {
+  candleKey,
+  type InvictusEnv,
+  type LiveSwap,
+  poolKey,
+  swapStreamKey,
+  topicChannel,
+} from '@invictus/contracts/internal';
 import { type LivePort, padRevision, rollbackSwaps, type SwapStreamBounds } from '@invictus/data';
 import type { DB } from '@invictus/db';
 import { type Kysely, sql } from 'kysely';
@@ -53,7 +60,8 @@ const hex = (bytes: Buffer) => `0x${bytes.toString('hex')}`;
  * and is not repeated by following the chain. Orphaned live data (a warm revision, candles or swaps above what is
  * committed) is dropped, then the committed fields, swaps (the newest `SWAP_LIMIT` per pool) and newest candles are
  * published again. Every write is revision- or id-guarded, so running it twice changes nothing. Returns the pools it
- * covered.
+ * covered. With `rebuild`, the caller supplies audit-affected pools: their complete retained history replaces the
+ * stream and watchers receive a reset, even when no swaps remain.
  */
 export async function reconcileLive(input: {
   db: Kysely<DB>;
@@ -65,6 +73,8 @@ export async function reconcileLive(input: {
   window: number;
   bounds: SwapStreamBounds;
   concurrency: number;
+  /** Rebuild full history after an audit deletion, regardless of the recent block window. */
+  rebuild?: boolean;
 }): Promise<number> {
   const { db, port, env, chainNo, directory, tip, window, bounds, concurrency } = input;
   const keyOf = new Map([...directory].map(([key, record]) => [record.poolId, key]));
@@ -80,7 +90,9 @@ export async function reconcileLive(input: {
         liquidity::text AS liquidity, reserve0::text AS reserve0, reserve1::text AS reserve1,
         fee_ppb::text AS fee_ppb
       FROM market.pool_state
-      WHERE pool_id = ANY(${ids}::bigint[]) AND block_number > ${from}::bigint`.execute(db)
+      WHERE pool_id = ANY(${ids}::bigint[]) AND (${input.rebuild === true} OR block_number > ${from}::bigint)`.execute(
+      db,
+    )
   ).rows;
   if (states.length === 0) return 0;
   const pools = states.map((row) => row.pool_id);
@@ -88,13 +100,14 @@ export async function reconcileLive(input: {
   // Live data above the committed revision belongs to blocks a rollback removed.
   for (const state of states) {
     const held = (await port.command(['HGET', poolKey(env, state.pool_id), 'rev'])) as string | null;
-    const stale = held !== null && held > padRevision(BigInt(state.revision));
+    const stale = input.rebuild === true || (held !== null && held > padRevision(BigInt(state.revision)));
     await port.command([
       'DEL',
       ...(stale ? [poolKey(env, state.pool_id)] : []),
       ...CANDLE_INTERVALS.map((interval) => candleKey(env, state.pool_id, interval)),
     ]);
-    await rollbackSwaps(port, env, state.pool_id, Number(tip), bounds);
+    if (input.rebuild) await port.command(['DEL', swapStreamKey(env, state.pool_id)]);
+    else await rollbackSwaps(port, env, state.pool_id, Number(tip), bounds);
   }
 
   const touched: BatchOutput['touched'] = new Map(
@@ -128,7 +141,7 @@ export async function reconcileLive(input: {
       FROM (
         SELECT *, row_number() OVER (PARTITION BY pool_id ORDER BY block_number DESC, event_index DESC) AS place
         FROM market.swaps
-        WHERE chain_no = ${chainNo} AND pool_id = ANY(${pools}::bigint[]) AND block_number > ${from}::bigint
+        WHERE chain_no = ${chainNo} AND pool_id = ANY(${pools}::bigint[]) AND (${input.rebuild === true} OR block_number > ${from}::bigint)
       ) newest
       WHERE place <= ${SWAP_LIMIT}
       ORDER BY pool_id, block_number, event_index`.execute(db)
@@ -163,5 +176,9 @@ export async function reconcileLive(input: {
   const revisions = new Map(states.map((row) => [row.pool_id, BigInt(row.revision)]));
   const all: LivePool[] = [...live].map(([poolId, held]) => ({ poolId, revision: revisions.get(poolId), ...held }));
   await publishLive(port, env, all, bounds, concurrency, true);
+  // Publish only after the replacement history and warm fields are complete. A failed publish leaves the durable
+  // repair pending, so a restart repeats the rebuild and the reset (including when the stream is empty).
+  if (input.rebuild)
+    for (const pool of pools) await port.command(['PUBLISH', topicChannel(env, `pool/${pool}`), '{"writer":"reset"}']);
   return pools.length;
 }

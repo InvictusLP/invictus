@@ -1,6 +1,6 @@
 import type { HeaderRing, RawLog } from '@invictus/chains';
 import { CANDLE_INTERVALS } from '@invictus/contracts';
-import { candleKey, type InvictusEnv, poolKey } from '@invictus/contracts/internal';
+import { candleKey, type InvictusEnv, poolKey, swapStreamKey, topicChannel } from '@invictus/contracts/internal';
 import { type LivePort, rollbackSwaps, type SwapStreamBounds } from '@invictus/data';
 import { type DB, moveCheckpoint, startCheckpoint } from '@invictus/db';
 import type { Kysely } from 'kysely';
@@ -222,6 +222,40 @@ export function createRunner(deps: RunnerDeps): Runner {
         bounds: deps.settings.swapStream(),
         concurrency: deps.settings.publishConcurrency(),
       });
+      /** Drain committed audit repairs before following or auditing again; Redis failures trigger supervisor retry. */
+      const repairSwapCaches = async () => {
+        while (true) {
+          const pending = await sql<{ pool_id: string }>`SELECT pool_id::text AS pool_id
+            FROM market.swap_cache_repairs WHERE chain_no = ${chainNo} ORDER BY pool_id LIMIT 1`.execute(db);
+          const pool = pending.rows[0]?.pool_id;
+          if (pool === undefined) return;
+          const selected = new Map([...directory].filter(([, record]) => record.poolId === pool));
+          const rebuilt = await reconcileLive({
+            db,
+            port: live,
+            env,
+            chainNo,
+            directory: selected,
+            tip: cp.block,
+            window: forkBound,
+            bounds: settings.swapStream(),
+            concurrency: settings.publishConcurrency(),
+            rebuild: true,
+          });
+          if (rebuilt === 0) {
+            await live.command([
+              'DEL',
+              poolKey(env, pool),
+              swapStreamKey(env, pool),
+              ...CANDLE_INTERVALS.map((i) => candleKey(env, pool, i)),
+            ]);
+            await live.command(['PUBLISH', topicChannel(env, `pool/${pool}`), '{"writer":"reset"}']);
+          }
+          await sql`DELETE FROM market.swap_cache_repairs WHERE chain_no = ${chainNo}
+            AND pool_id = ${pool}::bigint`.execute(db);
+        }
+      };
+      await repairSwapCaches();
       feed({ type: 'loaded' });
 
       const refreshDirectory = async () => {
@@ -407,8 +441,8 @@ export function createRunner(deps: RunnerDeps): Runner {
       };
 
       /**
-       * Deletes stored swaps the chain does not hold and refolds what they fed. The pools' live keys are dropped so
-       * the next event writes them again, and their drafts are read again from the store.
+       * Deletes stored swaps the chain does not hold and refolds what they fed. Durable repairs rebuild the pools'
+       * live history and reset watchers; their drafts are read again from the store.
        */
       const remove = async (events: readonly StoredEvent[], from: number, to: number) => {
         const pools = await removeSwaps({
@@ -422,12 +456,7 @@ export function createRunner(deps: RunnerDeps): Runner {
         });
         cp = { ...cp, revision: cp.revision + 1n };
         const changed = [...directory].filter(([, record]) => pools.includes(record.poolId));
-        for (const [, record] of changed)
-          await live.command([
-            'DEL',
-            poolKey(env, record.poolId),
-            ...CANDLE_INTERVALS.map((i) => candleKey(env, record.poolId, i)),
-          ]);
+        await repairSwapCaches();
         for (const [pool, draft] of await loadDrafts(
           db,
           directory,

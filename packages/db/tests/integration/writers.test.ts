@@ -54,6 +54,7 @@ const WRITERS: Record<string, Role[]> = {
   'market.pool_depth': ['indexer'],
   'market.pool_depth_changes': ['indexer'],
   'market.pool_reserves': ['indexer'],
+  'market.swap_cache_repairs': ['indexer'],
   'market.pool_risks': ['worker'],
   'market.pool_cards': ['worker'],
   'market.pool_windows': ['indexer'],

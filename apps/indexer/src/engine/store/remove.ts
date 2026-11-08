@@ -10,7 +10,7 @@ import {
   rewindPoolStates,
   upsertCandles,
 } from '@invictus/db';
-import type { Kysely } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import type { StoredEvent } from '../audit/compare.ts';
 import { candleRows } from '../candles/ingest.ts';
 import { decimalsOf, type PoolDirectory } from './flush.ts';
@@ -101,6 +101,10 @@ export async function removeSwaps(input: RemoveInput): Promise<readonly string[]
             },
       );
     }
+    // Commit the cleanup obligation with the deletion, including pools now outside the startup window.
+    await sql`INSERT INTO market.swap_cache_repairs (chain_no, pool_id)
+      SELECT ${chainNo}, pool FROM unnest(${pools}::bigint[]) AS pool
+      ON CONFLICT DO NOTHING`.execute(trx);
     await rewindPoolStates(trx, rewinds);
     await addLiquidityAfterSwap(
       trx,
