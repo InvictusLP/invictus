@@ -8,6 +8,7 @@ const AUDIT_ACTIONS = [
   'wallet_remove',
   'identity_link',
   'identity_unlink',
+  'consent_accept',
 ] as const;
 type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
