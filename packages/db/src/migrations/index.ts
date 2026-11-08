@@ -45,6 +45,7 @@ import providerBarFigures from './0041_provider_bar_figures.ts';
 import slippageSeedReplaced from './0042_slippage_seed_replaced.ts';
 import poolReserves from './0043_pool_reserves.ts';
 import poolRiskObservation from './0044_pool_risk_observation.ts';
+import alertRuleDeleted from './0046_alert_rule_deleted.ts';
 import poolCardsTvlOrder from './0046_pool_cards_tvl_order.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
@@ -95,5 +96,6 @@ export const migrations: Record<string, Migration> = {
   '0042_slippage_seed_replaced': slippageSeedReplaced,
   '0043_pool_reserves': poolReserves,
   '0044_pool_risk_observation': poolRiskObservation,
+  '0046_alert_rule_deleted': alertRuleDeleted,
   '0046_pool_cards_tvl_order': poolCardsTvlOrder,
 };
