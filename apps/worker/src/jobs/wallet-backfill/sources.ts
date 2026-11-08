@@ -4,7 +4,11 @@ import { type Kysely, sql } from 'kysely';
 import type { ChainSource } from './index.ts';
 import { managerSource } from './source.ts';
 
-export type BackfillSettings = Readonly<{ blocks_per_read: number; tokens_per_query: number }>;
+export type BackfillSettings = Readonly<{
+  blocks_per_read: number;
+  tokens_per_query: number;
+  header_concurrency: number;
+}>;
 
 /** The position token as the stored position names it: its number in the fewest big-endian bytes. */
 export const positionRef = (tokenId: bigint): Buffer => {
@@ -42,6 +46,7 @@ export async function managerSources(options: {
     if (!transport) return [];
     const ring = createHeaderRing(256);
     const { blocks_per_read: blocksPerRead, tokens_per_query: tokensPerQuery } = options.settings();
+    const headerAt = (block: number) => readHeaderAt(transport, 'backfill', block, ring);
     return [
       managerSource({
         chainNo: row.chain_no,
@@ -50,6 +55,7 @@ export async function managerSources(options: {
         tokensPerQuery,
         chain: {
           head: async () => (await readHead(transport, 'backfill', ring)).number,
+          // Old blocks are not in the ring: each answer's headers are read, and its logs checked against them.
           logs: async ({ fromBlock, toBlock, topics, indexed }) =>
             (
               await getLogsWithHeaders(
@@ -57,8 +63,8 @@ export async function managerSources(options: {
                 'backfill',
                 { fromBlock, toBlock, address: [`0x${row.address.toString('hex')}`], topics, indexed },
                 ring,
-                (block) => readHeaderAt(transport, 'backfill', block, ring),
-                4,
+                headerAt,
+                options.settings().header_concurrency,
               )
             ).logs,
         },
@@ -77,8 +83,7 @@ export async function managerSources(options: {
             }
           );
         },
-        timeOf: async (block) =>
-          new Date((await readHeaderAt(transport, 'backfill', Number(block), ring)).timestamp * 1000),
+        timeOf: async (block) => new Date((await headerAt(Number(block))).timestamp * 1000),
       }),
     ];
   });

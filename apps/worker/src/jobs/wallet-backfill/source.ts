@@ -49,13 +49,14 @@ export type ManagerSourceOptions = Readonly<{
 export function managerSource(options: ManagerSourceOptions): ChainSource {
   const { chain, blocksPerRead, tokensPerQuery } = options;
   const pages = async (
+    signal: AbortSignal,
     from: number,
     to: number,
-    signal: AbortSignal,
     read: (fromBlock: number, toBlock: number) => Promise<readonly RawLog[]>,
   ): Promise<RawLog[]> => {
     const all: RawLog[] = [];
     for (let fromBlock = from; fromBlock <= to; fromBlock += blocksPerRead) {
+      // An aborted backfill stops asking for pages.
       signal.throwIfAborted();
       all.push(...(await read(fromBlock, Math.min(fromBlock + blocksPerRead - 1, to))));
     }
@@ -69,10 +70,10 @@ export function managerSource(options: ManagerSourceOptions): ChainSource {
       const head = await chain.head();
       const me = [word(wallet)];
       const touched = [
-        ...(await pages(options.startBlock, head, signal, (fromBlock, toBlock) =>
+        ...(await pages(signal, options.startBlock, head, (fromBlock, toBlock) =>
           chain.logs({ fromBlock, toBlock, topics: [TRANSFER], indexed: [me] }),
         )),
-        ...(await pages(options.startBlock, head, signal, (fromBlock, toBlock) =>
+        ...(await pages(signal, options.startBlock, head, (fromBlock, toBlock) =>
           chain.logs({ fromBlock, toBlock, topics: [TRANSFER], indexed: [null, me] }),
         )),
       ];
@@ -84,10 +85,10 @@ export function managerSource(options: ManagerSourceOptions): ChainSource {
         signal.throwIfAborted();
         const some = ids.slice(i, i + tokensPerQuery);
         raw.push(
-          ...(await pages(first, head, signal, (fromBlock, toBlock) =>
+          ...(await pages(signal, first, head, (fromBlock, toBlock) =>
             chain.logs({ fromBlock, toBlock, topics: EVENTS, indexed: [some] }),
           )),
-          ...(await pages(first, head, signal, (fromBlock, toBlock) =>
+          ...(await pages(signal, first, head, (fromBlock, toBlock) =>
             chain.logs({ fromBlock, toBlock, topics: [TRANSFER], indexed: [null, null, some] }),
           )),
         );

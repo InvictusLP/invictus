@@ -120,7 +120,7 @@ describe('wallet backfill job', () => {
     const sources = await managerSources({
       db: stack.as('worker'),
       transports: new Map([['eip155:8453', { call } as unknown as Transport]]),
-      settings: () => ({ blocks_per_read: 2000, tokens_per_query: 32 }),
+      settings: () => ({ blocks_per_read: 2000, tokens_per_query: 32, header_concurrency: 8 }),
     });
     const source = sources[0];
     if (!source) throw new Error('no manager source');
