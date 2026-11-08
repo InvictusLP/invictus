@@ -80,6 +80,18 @@ describe('pancake infinity-bin handlers', () => {
     }
   });
 
+  it('counts every swap of an unregistered pool without emitting a swap or changing its draft', () => {
+    const swaps = pancakeInfinityBinLogs.filter((entry) => entry.event === 'Swap');
+    expect(swaps.length).toBeGreaterThan(0);
+    const loaded = swaps.map(
+      (swap) => [`${swap.log.address}:${String(swap.args.id)}`, emptyDraft()] as [string, PoolDraft],
+    );
+    const output = run(swaps, loaded);
+    expect(output.skippedSwaps).toBe(swaps.length);
+    expect(output.swaps).toEqual([]);
+    for (const touched of output.touched.values()) expect(touched.draft).toEqual(emptyDraft());
+  });
+
   it('registers no pool that has a hook, as no hook is reviewed', () => {
     const hooked = initializes.find((entry) => entry.args.hooks !== NO_HOOK);
     expect(run([hooked as NonNullable<typeof hooked>]).registered).toEqual([]);

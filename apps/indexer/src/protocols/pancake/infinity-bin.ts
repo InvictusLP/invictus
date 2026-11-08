@@ -35,7 +35,10 @@ export const infinityBinVariant = defineVariant({
     'PoolManager:Swap': ({ event, context }) => {
       const args = event.args as { sender: string; amount0: bigint; amount1: bigint; activeId: number; fee: number };
       const pool = context.pools.get(event.pool);
-      if (pool.binStep === null) throw new Error(`bin pool ${event.pool} has no step`);
+      if (pool.binStep === null) {
+        context.events.skipSwap();
+        return;
+      }
       pool.activeBinId = args.activeId;
       context.events.swap({
         // The manager reports the swapper's balance change; a pool's point of view is the opposite.
