@@ -61,7 +61,7 @@ export {
 } from './queries/market/pool-risks.ts';
 export { upsertPoolStates } from './queries/market/pool-state.ts';
 export { type PoolTarget, readPoolTargets } from './queries/market/pool-targets.ts';
-export { deletePoolsAbove, type NewPool, registerPools } from './queries/market/pools.ts';
+export { deletePoolsAbove, type NewPool, registerPools, type TokenStandard } from './queries/market/pools.ts';
 export { type ProviderCandleRow, writeProviderCandles } from './queries/market/provider-candles.ts';
 export {
   addLiquidityAfterSwap,
@@ -86,6 +86,7 @@ export {
 } from './queries/network/checkpoints.ts';
 export { acquireLease, type LeaseKey, releaseLease, renewLease } from './queries/network/lease.ts';
 export { quarantineEvents } from './queries/network/quarantine.ts';
+export { type BackfillHolding, type BackfillMove, writeBackfill } from './queries/portfolio/backfill.ts';
 export { insertCheck, type Mismatch } from './queries/system/checks.ts';
 export { insertOutbox } from './queries/system/outbox.ts';
 export { claimOutbox, listDispatched, markDispatched, type OutboxRow } from './queries/system/outbox-dispatch.ts';

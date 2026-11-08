@@ -63,6 +63,9 @@ calls no other third party and serves no client.
   deletes (`queue.ts`, `compare.ts`, `range.ts`). Repairs go through the flush. A stored swap the other operator
   lacks is removed only when its block is past the reorg window (`store/remove.ts`: one transaction that also refolds
   its candles and rewinds a pool state it fed); a nearer one is reported as held and left.
+  The first block of the oldest range still owed (held, or waiting to be read again) is the checkpoint `audit_held`
+  (`audit/owed.ts`), saved after each audit step; a start reads that range again from there to the head, so a restart
+  forgets nothing.
 - Solana is not log-driven: `src/chains/solana/tail.ts` follows a capped, hottest-first set of accounts in batches of
   100 (⌈n/100⌉ reads per poll), reports the accounts whose bytes changed and, after consecutive failed polls, runs
   degraded on a smaller set until a read succeeds (`indexer.solana` setting).
@@ -70,10 +73,18 @@ calls no other third party and serves no client.
   to an idempotent `apply` and reports `degraded` and `live`; a failed read is reported and retried, a failed `apply`
   ends the run for the supervisor to restart (a restarted tail reports every account again, so a replay writes the same
   rows).
-- `src/chains/solana/state.ts` turns a pool account into its `market.pool_state` row: block number and revision are the
-  slot, block time is when it was read. A tick pool keeps `sqrt_price` as Q96 (Q64.64 shifted left 32 bits, exact), a
-  bin pool its `active_bin_id` with the step in `extra`, a constant-product pool its vaults less the fees it holds. What
-  a protocol has no figure for stays null, and a pool whose accounts cannot be decoded gives a reason, never a row.
+- Solana swaps come through a `SwapSource` (`src/chains/solana/source.ts`): the polling one reads a pool's new
+  signatures after a cursor (`swapPage` per read, at most `swapPages` reads; more new than that sets `gap`, which a
+  history read repairs), then each successful transaction oldest first at finalized commitment, and one block read per
+  slot that held a swap for the hash and time the row is keyed by. A transaction the node lacks ends the poll before it,
+  so the cursor never passes an unread swap. `swaps.ts` turns the transaction into swaps with the protocol decoders:
+  the same transaction gives the same rows live, in backfill and in replay; an event it cannot store (a token transfer
+  fee, a mint that is not the pool's) is reported as refused. The place of a swap inside its slot is not read.
+- `src/chains/solana/state.ts` turns a pool account into its `market.pool_state` row: block number and revision are
+  the slot, block time is when it was read. A tick or price-range pool (Raydium CLMM, Meteora DAMM v2) keeps
+  `sqrt_price` as Q96 (Q64.64 shifted left 32 bits, exact), a bin pool its `active_bin_id` with the step in `extra`, a
+  constant-product pool its vaults less the fees it holds. What a protocol has no figure for stays null, and a
+  compounding DAMM v2 pool or one whose accounts cannot be decoded gives a reason, never a row.
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands
