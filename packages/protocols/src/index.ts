@@ -5,6 +5,7 @@ export type { Currency } from './currency.ts';
 export { base58, fromBase58 } from './decode/base58.ts';
 export { createEvmDecoder, type DecodeError, type DecodeErrorReason, type DecodeResult } from './decode/evm.ts';
 export { unpackAmounts } from './families/bin/amounts.ts';
+export { binPrice, binPriceX128 } from './families/bin/price.ts';
 export { type RamsesPair, ramsesAmountOut } from './families/product/ramses.ts';
 export { type SolidlyPool, solidlyAmountOut } from './families/product/solidly.ts';
 export { amountIn, amountOut, reserveLiquidity, reservePrice } from './families/product/swap.ts';
