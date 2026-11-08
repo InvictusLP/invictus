@@ -127,6 +127,11 @@ export function decodeCpmmConfig(
 }
 
 /** The token amount of a classic SPL token account (165 bytes); a Token-2022 account has extensions and is refused. */
-export function tokenAccountAmount(data: Uint8Array): bigint | undefined {
-  return data.length === 165 ? view(data).getBigUint64(64, true) : undefined;
+export function tokenAccountAmount(
+  account: Readonly<{ owner: string; data: Uint8Array }>,
+  program: string,
+): bigint | undefined {
+  const { data } = account;
+  if (account.owner !== program || data.length !== 165 || data[108] !== 1) return undefined;
+  return view(data).getBigUint64(64, true);
 }
