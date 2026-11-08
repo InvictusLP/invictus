@@ -18,7 +18,8 @@ export type NewPool = Readonly<{
   token1: Buffer | null;
   /** `null` is a fee set per swap. */
   feePpb: string | null;
-  tickSpacing: number;
+  /** `null` for a pool of the reserve family. */
+  tickSpacing: number | null;
   hook: Readonly<{ address: Buffer; permissions: number; returnsDelta: boolean }> | null;
   block: string;
   time: Date;
@@ -28,7 +29,8 @@ export type NewPool = Readonly<{
  * Registers `pools` of one chain in one transaction. A pool already registered is left as it is. Returns the number of
  * new rows and the positions (in `pools`) of the pools it could not pair: two tokens that resolve to one member (the
  * native asset and its wrapper) cannot form a pair, which needs two distinct members, so such a pool stays unregistered.
- * `tickSpacing` is the tick family's; a family of another grid registers through its own variant.
+ * `tickSpacing` is the tick family's and `null` for the reserve family; a family of another grid registers through its
+ * own variant.
  */
 export const registerPools = async (
   db: Kysely<DB>,
@@ -141,6 +143,7 @@ export const deletePoolsAbove = async (db: Kysely<DB>, chainNo: number, block: b
   const created = sql`(SELECT pool_id FROM market.pools WHERE chain_no = ${chainNo} AND created_block > ${block.toString()}::bigint)`;
   // The days are the worker's and cannot cascade (a hypertable with columnstore): the pool's go before the pool.
   await sql`DELETE FROM market.pool_days WHERE pool_id IN ${created}`.execute(db);
+  await sql`DELETE FROM market.pool_reserves WHERE pool_id IN ${created}`.execute(db);
   await sql`DELETE FROM market.pool_depth_changes WHERE pool_id IN ${created}`.execute(db);
   await sql`DELETE FROM market.pool_depth WHERE pool_id IN ${created}`.execute(db);
   await sql`

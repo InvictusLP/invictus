@@ -2,6 +2,7 @@ import { createChainId } from '@invictus/core';
 import { pancake } from '@invictus/protocols';
 import { pancakeLogs } from '@invictus/protocols/tests';
 import { describe, expect, it } from 'vitest';
+import { emptyDraft } from '../../engine/define.ts';
 import { createBatchContext } from '../../engine/indexing/context.ts';
 import type { IndexedEvent } from '../../engine/indexing/decode.ts';
 import { dispatch } from '../../engine/indexing/dispatch.ts';
@@ -17,7 +18,7 @@ describe('pancake v3 handlers', () => {
       if (!decoded.ok) throw new Error('the recorded Swap does not decode');
       const batch = createBatchContext(
         createChainId(recorded.chain as 'eip155:1'),
-        new Map([[POOL, { sqrtPrice: 1n, tick: 0, liquidity: 1n, feePpb: 2_500_000n, extra: {} }]]),
+        new Map([[POOL, { ...emptyDraft(), sqrtPrice: 1n, tick: 0, liquidity: 1n, feePpb: 2_500_000n }]]),
       );
       const event: IndexedEvent = {
         key: 'Pool:Swap',

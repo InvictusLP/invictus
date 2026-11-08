@@ -53,7 +53,7 @@ export type RollbackInput = Readonly<{
 /**
  * Undoes every block above the fork point in one transaction: the checkpoint moves back by compare-and-swap, the swaps
  * above it go, the candles they fed are refolded from the swaps that remain, and each affected pool takes the state of
- * its latest remaining swap, and the liquidity changes above it are taken back out of each distribution. A pool left with no swap has no price, tick or liquidity until its next swap: unknown, not
+ * its latest remaining swap or Sync, and the liquidity changes above it are taken back out of each distribution. A pool left with no swap has no price, tick or liquidity until its next swap: unknown, not
  * the last orphaned value. Returns the pools it changed, for the caller to publish again.
  */
 export async function rollback(input: RollbackInput): Promise<readonly string[]> {
@@ -62,16 +62,55 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
   return db.transaction().execute(async (trx) => {
     await moveCheckpoint(trx, { chainNo, dataset: 'swaps' }, { expect, block: to.block, hash: to.hash });
     const deleted = await deleteSwapsAbove(trx, chainNo, to.block);
-    const unknown = new Set(deleted.map((swap) => String(swap.pool_id)).filter((pool) => !byId.has(pool)));
+    const syncs = await trx
+      .deleteFrom('market.pool_reserves')
+      .where('chain_no', '=', chainNo)
+      .where('block_number', '>', to.block.toString())
+      .returningAll()
+      .execute();
+    const affected = [...deleted, ...syncs];
+    const unknown = new Set(affected.map((swap) => String(swap.pool_id)).filter((pool) => !byId.has(pool)));
     if (unknown.size > 0) throw new Error(`pools without a row: ${[...unknown].join(', ')}`);
-    const pools = [...new Set(deleted.map((swap) => String(swap.pool_id)))];
+    const pools = [...new Set(affected.map((swap) => String(swap.pool_id)))];
 
     await deleteCandles(trx, staleCandles(deleted));
     await upsertCandles(trx, await candleRows(deleted, trx, (pool) => decimalsOf(byId.get(pool))));
 
     const latest = new Map((await latestSwaps(trx, pools)).map((swap) => [String(swap.pool_id), swap]));
+    const retained =
+      pools.length === 0
+        ? []
+        : await trx
+            .selectFrom('market.pool_reserves')
+            .selectAll()
+            .distinctOn('pool_id')
+            .where('pool_id', 'in', pools)
+            .orderBy('pool_id')
+            .orderBy('block_number', 'desc')
+            .orderBy('event_index', 'desc')
+            .execute();
+    const reserves = new Map(retained.map((row) => [String(row.pool_id), row]));
     const rewinds: PoolRewind[] = pools.map((pool) => {
       const swap = latest.get(pool);
+      const sync = reserves.get(pool);
+      if (
+        sync !== undefined &&
+        (swap === undefined ||
+          revisionOf(Number(sync.block_number), sync.event_index) >
+            revisionOf(Number(swap.block_number), swap.event_index))
+      ) {
+        return {
+          pool_id: pool,
+          block_number: String(sync.block_number),
+          block_time: sync.block_time,
+          sqrt_price: null,
+          tick: null,
+          liquidity: null,
+          reserve0: sync.reserve0,
+          reserve1: sync.reserve1,
+          revision: revisionOf(Number(sync.block_number), sync.event_index).toString(),
+        };
+      }
       return swap === undefined
         ? {
             pool_id: pool,
@@ -79,6 +118,8 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
             sqrt_price: null,
             tick: null,
             liquidity: null,
+            reserve0: null,
+            reserve1: null,
             revision: revisionOf(Number(to.block), 0).toString(),
           }
         : {
@@ -88,6 +129,8 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
             sqrt_price: swap.sqrt_price,
             tick: swap.tick,
             liquidity: swap.liquidity,
+            reserve0: swap.reserve0,
+            reserve1: swap.reserve1,
             revision: revisionOf(Number(swap.block_number), swap.event_index).toString(),
           };
     });

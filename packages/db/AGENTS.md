@@ -11,23 +11,23 @@ are the data model.
 | `bootstrap/roles.sql` | Cluster roles and their timeouts, run once by a superuser (compose runs it at init) |
 | `src/migrations/` | One migration per schema group, in dependency order; `index.ts` lists them |
 | `src/migrate.ts` | The migrator entry |
-| `tests/integration/` | Integration tests against a real database; `global-setup.ts` starts it from compose.yaml's image and `roles.sql` |
-| `../../compose.yaml` | Local Postgres on `127.0.0.1:5442`, the image pinned by digest |
+| `tests/integration/` | Integration tests against a real database; `global-setup.ts` starts it from infra/compose/base.yaml's image and `roles.sql` |
+| `../../infra/compose/base.yaml` | Local Postgres on `127.0.0.1:5442`, the image pinned by digest |
 
 ## Commands
 
 ```sh
-docker compose up -d --wait                        # from the repository root
+pnpm stack up -d --wait                            # from the repository root
 export DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus
 pnpm --filter @invictus/db migrate                 # latest; also up, down (one step) and reset (all)
 pnpm --filter @invictus/db test                    # starts its own Postgres through Testcontainers; Docker must run
-docker compose down -v                             # removes the container and its volume
+pnpm stack down -v                                 # removes the container and its volume
 ```
 
 ## Rules here
 
 - A migration is never edited once a staging or production database has run it: a change is then a new migration. Until
-  then, one on main may be edited in place; reset local databases with `docker compose down -v`. Every migration has a
+  then, one on main may be edited in place; reset local databases with `pnpm stack down -v`. Every migration has a
   working `down`, and the test runs up, down to empty and up again.
 - Never lock a busy table: add a column without a volatile default, build an index `CONCURRENTLY` in a
   migration of its own, add a constraint `NOT VALID` and validate it in a later one.

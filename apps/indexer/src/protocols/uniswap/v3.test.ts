@@ -2,7 +2,7 @@ import { createChainId } from '@invictus/core';
 import { uniswap } from '@invictus/protocols';
 import { decodeFunctionData, encodeFunctionResult, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
-import type { ChainRead, Source } from '../../engine/define.ts';
+import { type ChainRead, emptyDraft, type Source } from '../../engine/define.ts';
 import { createBatchContext } from '../../engine/indexing/context.ts';
 import type { IndexedEvent } from '../../engine/indexing/decode.ts';
 import { dispatch } from '../../engine/indexing/dispatch.ts';
@@ -79,7 +79,7 @@ describe('uniswap v3 liquidity', () => {
   it('records Mint and Burn as changes of the distribution and still moves the active liquidity', () => {
     const batch = createBatchContext(
       createChainId('eip155:4663'),
-      new Map([[OURS, { sqrtPrice: 1n, tick: 0, liquidity: 10n, feePpb: 0n, extra: {} }]]),
+      new Map([[OURS, { ...emptyDraft(), sqrtPrice: 1n, tick: 0, liquidity: 10n, feePpb: 0n }]]),
     );
     const at = (key: string, args: Record<string, unknown>, order: number): IndexedEvent => ({
       key,
