@@ -15,6 +15,12 @@ export const demoAvailable = process.env.NEXT_PUBLIC_MOCK_MODE !== 'false';
 export const privyAppId = process.env.NEXT_PUBLIC_PRIVY_APP_ID?.trim() || DEFAULT_PRIVY_APP_ID || null;
 
 /**
+ * The Cloudflare Turnstile site key of the sign-in form (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`, public by design), or null
+ * when it is not set: then a sign-in against the real API is refused, never skipped.
+ */
+export const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || null;
+
+/**
  * Where the footer leads. Each is set in the environment of a deployment (`.env.example`), so a new address needs a
  * redeploy and no change here; unset, the default stands.
  */

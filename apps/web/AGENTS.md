@@ -33,7 +33,9 @@ pnpm --filter @invictus/web mock:server   # optional HTTP mock API on port 3101
 - Every mock read is checked against its contract schema (`mocks/contract.test.ts`). A read still in the web's old
   shape is listed there; moving a domain to the contract removes its reads from the list, never adds one.
 - A failed answer is RFC 9457 problem details (`problemSchema`), in the mock as in the API.
-- The browser calls only INVICTUS's own API.
+- The browser calls only INVICTUS's own API for data. Sign-in loads two vendor widgets, Privy's and Cloudflare Turnstile's
+  (`lib/turnstile.ts`, from `challenges.cloudflare.com`, the one origin its `script-src` and `frame-src` add): they are
+  UI scripts, not data calls, and the challenge's token goes to the API only.
 - One static shell per screen, dynamic routes included (`/pool/`, `/token/`): the edge rewrites every path under them
   to the shell and sets each page's headers from `out/_shells.json` (`scripts/shells.mjs`), CSP hashes included. A
   page never reads its route during the build; a new inline script needs no change, a new third-party origin does.

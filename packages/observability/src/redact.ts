@@ -34,12 +34,38 @@ const QUERY_KEY = /([?&;](?:api[-_]?key|dkey|key|token|access[-_]?token|secret|s
 
 /** Removes the exact `secrets`, URL userinfo, keys in paths and query strings from text. */
 export function redactText(text: string, secrets: readonly string[] = []): string {
-  let out = text
-    .replace(USERINFO, `$1${REDACTED}@`)
-    .replace(PATH_KEY, `$1${REDACTED}`)
-    .replace(QUERY_KEY, `$1${REDACTED}`);
-  for (const secret of secrets) if (secret !== '') out = out.split(secret).join(REDACTED);
-  return out;
+  // Find all occurrences in the original input, including overlaps. For M matches, merging costs O(M log M).
+  const matches: [number, number][] = [];
+  for (const secret of secrets) {
+    if (secret === '') continue;
+    for (let start = text.indexOf(secret); start !== -1; start = text.indexOf(secret, start + 1)) {
+      matches.push([start, start + secret.length]);
+    }
+  }
+  // URL rules also inspect the original input: a partial exact match must not hide the rest of a credential.
+  for (const [pattern, suffixLength] of [
+    [USERINFO, 1],
+    [PATH_KEY, 0],
+    [QUERY_KEY, 0],
+  ] as const) {
+    for (const match of text.matchAll(pattern)) {
+      matches.push([match.index + (match[1]?.length ?? 0), match.index + match[0].length - suffixLength]);
+    }
+  }
+  matches.sort(([a], [b]) => a - b);
+  let out = '';
+  let cursor = 0;
+  for (let index = 0; index < matches.length; index++) {
+    const [start, initialEnd] = matches[index] as [number, number];
+    let end = initialEnd;
+    while (index + 1 < matches.length && (matches[index + 1] as [number, number])[0] <= end) {
+      index++;
+      end = Math.max(end, (matches[index] as [number, number])[1]);
+    }
+    out += text.slice(cursor, start) + REDACTED;
+    cursor = end;
+  }
+  return out + text.slice(cursor);
 }
 
 /** Copies `value` with every string redacted and every credential-named field replaced; errors become plain objects. */
