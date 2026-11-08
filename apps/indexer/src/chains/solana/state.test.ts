@@ -1,4 +1,4 @@
-import { meteoraLbPair, raydiumClmmPool, raydiumCpmm } from '@invictus/protocols/tests';
+import { meteoraDammPools, meteoraLbPair, raydiumClmmPool, raydiumCpmm } from '@invictus/protocols/tests';
 import { describe, expect, it } from 'vitest';
 import { poolState } from './state.ts';
 
@@ -29,6 +29,22 @@ describe('poolState', () => {
     expect(result.row.active_bin_id).toBe(meteoraLbPair.expected.activeId);
     expect(result.row.extra).toEqual({ binStep: meteoraLbPair.expected.binStep });
     expect(result.row.sqrt_price).toBeUndefined();
+  });
+
+  it('keeps the Q96 square-root price and liquidity of a Meteora DAMM v2 pool, and refuses a compounding one', () => {
+    const [first] = meteoraDammPools.accounts;
+    if (first === undefined) throw new Error('no fixture');
+    const result = poolState({ ...read, pool: account(first) });
+    if (!result.ok) throw new Error('did not decode');
+    expect(result.row.sqrt_price).toBe(BigInt(first.expected.sqrtPrice) << 32n);
+    expect(result.row.liquidity).toBe(BigInt(first.expected.liquidity));
+    expect(result.row.tick).toBeUndefined();
+    const compounding = first.data.slice();
+    compounding[484] = 2;
+    expect(poolState({ ...read, pool: { ...account(first), data: compounding } })).toEqual({
+      ok: false,
+      reason: 'unsupported',
+    });
   });
 
   it('keeps the reserves of a Raydium CPMM pool: the vaults less the fees the pool holds', () => {
