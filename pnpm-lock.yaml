@@ -643,6 +643,12 @@ importers:
       '@invictus/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@scure/base':
+        specifier: 2.4.0
+        version: 2.4.0
+      viem:
+        specifier: 2.57.13
+        version: 2.57.13(bufferutil@4.1.0)(typescript@7.0.2)(utf-8-validate@6.0.6)(zod@4.6.7)
       zod:
         specifier: 4.6.7
         version: 4.6.7
