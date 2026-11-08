@@ -100,6 +100,9 @@ roles own nothing and get only the grants their writes need.
   stores it uses (api: db, cache; worker groups: db, queue, and cache for the loops; indexer: db, cache; web and
   collector: none; the Node apps except web also keep the default network for outbound calls). The Node apps run
   under Compose's `init`, since their images' entrypoint `exec`s Node as PID 1. `pnpm run check:compose` holds both.
+- **Deploy:** `tooling/scripts/deploy.sh <digests-file>` promotes images by digest after `cosign` verifies CI's
+  signature, and `--rollback` returns to the digests it replaced; CI also attaches each image's SBOM. The steps are in
+  `infra/runbooks/` (deploy, scale, rotate a secret).
 - **Images:** one per app that has code (`apps/<app>/Dockerfile`, built from the repository root). CI builds, scans
   and, on `main`, pushes each to GHCR and prints its digest; production runs it by that digest
   (`INVICTUS_<APP>_DIGEST`). The apps sit behind profiles: `apps` starts all of them
@@ -128,6 +131,7 @@ pnpm run check:lint-rules        # the security lint plugins still catch their f
 pnpm run check:neutral           # no ADR, spec or other-repository citations in tracked files
 pnpm run check:names             # no file named after its folder
 pnpm run check:fetch             # server code reaches the network only through the guarded fetch
+pnpm run check:deploy            # deploy refuses a digest a stubbed verifier rejects, and rolls back
 pnpm run check:compose           # the Compose files keep their network, init and limit rules
 ```
 
