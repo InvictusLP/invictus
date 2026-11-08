@@ -7,6 +7,9 @@ export type Deployment<Variant extends string, Role extends string> = Readonly<{
   variant: Variant;
   role: Role;
   address: Address;
-  /** Where the address was read; every address here also has verified source on Sourcify. */
+  /**
+   * Where the address was read; every address here also has verified source on Sourcify, except the Ramses v3
+   * factory on HyperEVM, for which Sourcify verification is not guaranteed.
+   */
   source: string;
 }>;
