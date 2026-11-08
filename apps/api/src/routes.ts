@@ -19,6 +19,7 @@ import { listPoolCandles } from './procedures/pools/candles.ts';
 import { getPoolDepth } from './procedures/pools/depth.ts';
 import { getPool } from './procedures/pools/detail.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
+import { quoteSwap } from './procedures/pools/swap-quote.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
 import { listWallets } from './procedures/wallets/list.ts';
@@ -34,6 +35,7 @@ export const built = {
   getPoolStats,
   getPool,
   getPoolDepth,
+  quoteSwap,
   getPoolAnalytics,
   listPoolCandles,
   listTokens,
@@ -66,7 +68,6 @@ export const built = {
 export const NOT_IMPLEMENTED = [
   'estimatePoolRange',
   'quoteZap',
-  'quoteSwap',
   'syncIdentities',
   'listPositions',
   'getPositionReplay',
