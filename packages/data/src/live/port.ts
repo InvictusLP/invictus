@@ -6,6 +6,17 @@ export type LiveCall =
   | Readonly<{ script: LuaScript; keys: readonly string[]; args: readonly string[] }>
   | Readonly<{ words: readonly string[] }>;
 
+/** A failed pipeline retains every call's error and answer in input order. */
+export class PipelineError extends Error {
+  readonly answers: readonly (readonly [Error | null, unknown])[];
+
+  constructor(cause: Error, answers: readonly (readonly [Error | null, unknown])[]) {
+    super(cause.message, { cause });
+    this.answers = answers;
+    this.name = 'PipelineError';
+  }
+}
+
 /** What the live code needs of Redis. The caller owns the connection, its credentials and its retries. */
 export type LivePort = Readonly<{
   /** Runs a script atomically. */
@@ -15,7 +26,7 @@ export type LivePort = Readonly<{
   /**
    * Sends the calls in one round trip and returns each one's answer, in order. The calls are not atomic together: each
    * script is atomic alone, and if one fails the others have still run, so a caller sends only calls a retry can repeat.
-   * Rejects with the first failure; no calls is no trip.
+   * Rejects with a PipelineError carrying all answers and the first failure as its cause; no calls is no trip.
    */
   pipeline: (calls: readonly LiveCall[]) => Promise<readonly unknown[]>;
 }>;
@@ -48,7 +59,7 @@ export const livePort = (redis: RedisConnection): LivePort => ({
     const answers = await batch.exec();
     if (answers === null) throw new Error('Pipeline returned no results');
     if (answers.length !== calls.length) throw new Error('Pipeline result count does not match call count');
-    for (const [error] of answers) if (error) throw error;
+    for (const [error] of answers) if (error) throw new PipelineError(error, answers);
     return answers.map(([, answer]) => answer);
   },
 });

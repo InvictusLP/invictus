@@ -4,6 +4,7 @@ export * as aerodrome from './aerodrome/index.ts';
 export type { Currency } from './currency.ts';
 export { base58, fromBase58 } from './decode/base58.ts';
 export { createEvmDecoder, type DecodeError, type DecodeErrorReason, type DecodeResult } from './decode/evm.ts';
+export { unpackAmounts } from './families/bin/amounts.ts';
 export { type SolidlyPool, solidlyAmountOut } from './families/product/solidly.ts';
 export { amountIn, amountOut, reservePrice } from './families/product/swap.ts';
 export { singletonSwapFlow } from './families/singleton/deltas.ts';
@@ -34,4 +35,5 @@ export {
 } from './families/tick/swap-step.ts';
 export * as meteora from './meteora/index.ts';
 export * as pancake from './pancake/index.ts';
+export * as ramses from './ramses/index.ts';
 export * as uniswap from './uniswap/index.ts';
