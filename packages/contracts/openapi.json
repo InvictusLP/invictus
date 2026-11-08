@@ -2483,6 +2483,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Not available yet: the figures it needs are not stored; the problem says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }

@@ -31,20 +31,40 @@ describe('poolState', () => {
     expect(result.row.sqrt_price).toBeUndefined();
   });
 
-  it('keeps the Q96 square-root price and liquidity of a Meteora DAMM v2 pool, and refuses a compounding one', () => {
+  it.each([0, 1])('keeps the Q96 square-root price and liquidity of a DAMM v2 pool in fee mode %s', (mode) => {
     const [first] = meteoraDammPools.accounts;
     if (first === undefined) throw new Error('no fixture');
-    const result = poolState({ ...read, pool: account(first) });
+    const data = first.data.slice();
+    data[484] = mode;
+    const result = poolState({ ...read, pool: { ...account(first), data } });
     if (!result.ok) throw new Error('did not decode');
     expect(result.row.sqrt_price).toBe(BigInt(first.expected.sqrtPrice) << 32n);
     expect(result.row.liquidity).toBe(BigInt(first.expected.liquidity));
     expect(result.row.tick).toBeUndefined();
+  });
+
+  it('refuses a compounding DAMM v2 pool', () => {
+    const [first] = meteoraDammPools.accounts;
+    if (first === undefined) throw new Error('no fixture');
     const compounding = first.data.slice();
     compounding[484] = 2;
     expect(poolState({ ...read, pool: { ...account(first), data: compounding } })).toEqual({
       ok: false,
       reason: 'unsupported',
     });
+  });
+
+  it('refuses every unknown DAMM v2 fee-mode byte without creating a row', () => {
+    const [first] = meteoraDammPools.accounts;
+    if (first === undefined) throw new Error('no fixture');
+    const data = first.data.slice();
+    for (let mode = 3; mode <= 255; mode++) {
+      data[484] = mode;
+      expect(poolState({ ...read, pool: { ...account(first), data } })).toEqual({
+        ok: false,
+        reason: 'undecodable',
+      });
+    }
   });
 
   it('keeps the reserves of a Raydium CPMM pool: the vaults less the fees the pool holds', () => {
