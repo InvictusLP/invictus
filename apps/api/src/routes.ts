@@ -7,6 +7,7 @@ import { deleteSession, endOtherSessions, listSessions, revokeSession } from './
 import { getSettings, updateSettings } from './procedures/account/settings.ts';
 import { createSession } from './procedures/account/sign-in.ts';
 import { finishStepUp, startStepUp } from './procedures/account/step-up.ts';
+import { createAlertRule, deleteAlertRule, listAlertRules, updateAlertRule } from './procedures/alerts/rules.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
 import { getNetworkStatus } from './procedures/market/network.ts';
 import { getPoolFacets, listPools } from './procedures/market/pools.ts';
@@ -20,6 +21,7 @@ import { getPoolDepth } from './procedures/pools/depth.ts';
 import { getPool } from './procedures/pools/detail.ts';
 import { estimatePoolRange } from './procedures/pools/range-estimate.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
+import { quoteSwap } from './procedures/pools/swap-quote.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
 import { listWallets } from './procedures/wallets/list.ts';
@@ -35,6 +37,7 @@ export const built = {
   getPoolStats,
   getPool,
   getPoolDepth,
+  quoteSwap,
   estimatePoolRange,
   getPoolAnalytics,
   listPoolCandles,
@@ -48,6 +51,10 @@ export const built = {
   getMe,
   createSession,
   acceptConsent,
+  listAlertRules,
+  createAlertRule,
+  updateAlertRule,
+  deleteAlertRule,
   getProfile,
   checkHandle,
   claimUsername,
@@ -67,7 +74,6 @@ export const built = {
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
   'quoteZap',
-  'quoteSwap',
   'syncIdentities',
   'listPositions',
   'getPositionReplay',
@@ -88,10 +94,6 @@ export const NOT_IMPLEMENTED = [
   'confirmOperation',
   'submitTransaction',
   'replaceTransaction',
-  'listAlertRules',
-  'createAlertRule',
-  'updateAlertRule',
-  'deleteAlertRule',
   'listInbox',
   'markInboxRead',
   'listDeliveries',
