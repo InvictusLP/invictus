@@ -1,5 +1,5 @@
-import { base58, fromBase58, raydium } from '@invictus/protocols';
-import { raydiumClmmPool } from '@invictus/protocols/tests';
+import { base58, fromBase58, meteora, raydium } from '@invictus/protocols';
+import { meteoraDammPools, raydiumClmmPool } from '@invictus/protocols/tests';
 import { sql } from 'kysely';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { createApply, loadFollowedPools } from '../../src/chains/solana/apply.ts';
@@ -69,9 +69,89 @@ describe('applying a changed Solana pool account', () => {
     return database;
   }
 
+  it('reports compounding refusals at registration and excludes legacy pools before replay', async () => {
+    const database = await seeded();
+    await sql`INSERT INTO dex.protocols (slug, name) VALUES ('meteora', 'Meteora')`.execute(database.owner);
+    await sql`
+      INSERT INTO dex.variants (protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue, has_hooks)
+      VALUES (3, 'damm-v2', 'svm', 'ranged', 'account', 'nft', 'dynamic', 'claimable', false)`.execute(database.owner);
+    await sql`
+      INSERT INTO dex.deployments (chain_no, vm, variant_id, slug, official_source)
+      VALUES (${SOLANA}, 'svm', 4, 'meteora-damm', 'test')`.execute(database.owner);
+    const first = meteoraDammPools.accounts[0];
+    if (first === undefined) throw new Error('missing DAMM fixture');
+    const supported = { owner: first.owner, data: first.data, lamports: 1n };
+    const decoded = meteora.decodeDammPool(supported, meteora.dammV2Program.address);
+    if (!decoded.ok) throw new Error('invalid DAMM fixture');
+    const data = first.data.slice();
+    data[484] = 2;
+    const compounding = { ...supported, data };
+    const deployments = new Map([[supported.owner, { id: 4, variantId: 4, family: 'ranged', poolModel: 'account' }]]);
+    const registration = (n: number, pool = supported) => ({
+      address: base58(new Uint8Array(32).fill(n)),
+      pool,
+      mints: new Map([
+        [decoded.pool.tokenAMint, mint],
+        [decoded.pool.tokenBMint, mint],
+      ]),
+      slot: 1,
+      observedAt: new Date(0),
+    });
+    const rejected = registration(8, compounding);
+    expect(await registerSolanaPools(database.indexer, SOLANA, deployments, [rejected])).toEqual({
+      registered: 0,
+      refused: [{ pool: rejected.address, reason: 'compounding-damm-v2' }],
+    });
+    expect((await sql`SELECT 1 FROM market.pools WHERE variant_id = 4`.execute(database.owner)).rows).toEqual([]);
+    // Seed the old registration behavior, which admitted both fee modes.
+    const legacy = registration(8);
+    const kept = registration(9);
+    expect(await registerSolanaPools(database.indexer, SOLANA, deployments, [legacy, kept])).toEqual({
+      registered: 2,
+      refused: [],
+    });
+    const refusals: unknown[] = [];
+    const pools = await loadFollowedPools(database.indexer, SOLANA, {
+      read: async (keys) => {
+        expect(keys).toEqual([kept.address, legacy.address]);
+        return { slot: 2, accounts: [supported, compounding] };
+      },
+      refused: (refusal) => refusals.push(refusal),
+    });
+    expect(pools.map((pool) => pool.key)).toEqual([kept.address, POOL]);
+    expect(refusals).toEqual([{ pool: legacy.address, reason: 'compounding-damm-v2' }]);
+    const asked: string[] = [];
+    const apply = createApply({
+      db: database.indexer,
+      chainNo: SOLANA,
+      pools: () => pools,
+      source: async (pool) => {
+        asked.push(pool.key);
+        return { swaps: [], refused: [], cursor: undefined, gap: false, calls: 0 };
+      },
+      now: () => 0,
+      refused: () => undefined,
+      gap: () => undefined,
+    });
+    const changes = [
+      { key: legacy.address, slot: 2, account: compounding },
+      { key: kept.address, slot: 2, account: supported },
+    ];
+    await apply(changes);
+    await apply(changes);
+    expect(asked).toEqual([kept.address, kept.address]);
+  });
+
   it('stores the pool state and the new swaps once, and keeps the cursor for the next read', async () => {
     const database = await seeded();
-    const pools = await loadFollowedPools(database.indexer, SOLANA);
+    const pools = await loadFollowedPools(database.indexer, SOLANA, {
+      read: async () => {
+        throw new Error('CLMM needs no preflight read');
+      },
+      refused: () => {
+        throw new Error('unexpected refusal');
+      },
+    });
     expect(pools.map((pool) => [pool.key, pool.variant, pool.decimals0, pool.decimals1])).toEqual([
       [POOL, 'clmm', 9, 6],
     ]);

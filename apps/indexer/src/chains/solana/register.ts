@@ -45,7 +45,7 @@ export type PoolRegistration = Readonly<{
   observedAt: Date;
 }>;
 
-type Refusal = Readonly<{ pool: string; reason: string }>;
+export type Refusal = Readonly<{ pool: string; reason: string }>;
 
 /** What a pool account names of itself: its two mints and the grid its variant keeps. */
 function identify(pool: SolanaAccount) {
@@ -58,6 +58,7 @@ function identify(pool: SolanaAccount) {
   }
   if (owner === meteora.dammV2Program.address) {
     const decoded = meteora.decodeDammPool(pool, owner);
+    if (decoded.ok && decoded.pool.collectFeeMode === 2) return 'compounding-damm-v2';
     return decoded.ok
       ? { mints: [decoded.pool.tokenAMint, decoded.pool.tokenBMint], tickSpacing: null, binStep: null }
       : undefined;
@@ -94,6 +95,10 @@ export async function registerSolanaPools(
       continue;
     }
     const named = identify(read.pool);
+    if (typeof named === 'string') {
+      refuse(named);
+      continue;
+    }
     const ref = fromBase58(read.address);
     if (named === undefined || ref === undefined || ref.length !== 32) {
       refuse('undecodable');

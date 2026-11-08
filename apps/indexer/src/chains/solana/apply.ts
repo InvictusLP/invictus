@@ -1,12 +1,13 @@
 import { type DB, getCheckpoint, startCheckpoint, upsertPoolStates } from '@invictus/db';
-import { base58 } from '@invictus/protocols';
+import { base58, meteora } from '@invictus/protocols';
 import { type Insertable, type Kysely, sql } from 'kysely';
 import type { PoolDirectory } from '../../engine/store/flush.ts';
+import type { Refusal } from './register.ts';
 import type { SwapSource } from './source.ts';
 import { poolState } from './state.ts';
 import { writeSolanaSwaps } from './store.ts';
 import type { RefusedSwap, SolanaPool } from './swaps.ts';
-import type { AccountChange } from './tail.ts';
+import type { AccountChange, TailRead } from './tail.ts';
 
 /** A registered Solana pool as the indexer follows it. */
 export type FollowedPool = SolanaPool &
@@ -29,8 +30,15 @@ type Row = {
   token0: string | null;
 };
 
-/** The registered pools of the chain whose variant is followed, hottest (most recently created) first. One query. */
-export async function loadFollowedPools(db: Kysely<DB>, chainNo: number): Promise<readonly FollowedPool[]> {
+/**
+ * Registered supported pools, hottest first: one database query and ceil(DAMM pools / 100) account reads.
+ * Reports unsupported or unreadable DAMM accounts before the caller selects the accounts to follow.
+ */
+export async function loadFollowedPools(
+  db: Kysely<DB>,
+  chainNo: number,
+  options: Readonly<{ read: TailRead; refused: (refusal: Refusal) => void }>,
+): Promise<readonly FollowedPool[]> {
   const { rows } = await sql<Row>`
     SELECT p.pool_id::text AS pool_id, encode(p.pool_ref, 'hex') AS pool_ref, v.slug AS variant, p.bin_step,
       t0.decimals AS decimals0, t1.decimals AS decimals1, encode(t0.address, 'hex') AS token0
@@ -40,7 +48,7 @@ export async function loadFollowedPools(db: Kysely<DB>, chainNo: number): Promis
     JOIN asset.tokens t1 ON t1.token_id = p.token1_id
     WHERE p.chain_no = ${chainNo} AND v.slug = ANY(${[...VARIANTS.keys()]}::text[])
     ORDER BY p.pool_id DESC`.execute(db);
-  return rows.flatMap((row) => {
+  const pools = rows.flatMap((row) => {
     const variant = VARIANTS.get(row.variant);
     if (variant === undefined || row.token0 === null) return [];
     return [
@@ -55,6 +63,31 @@ export async function loadFollowedPools(db: Kysely<DB>, chainNo: number): Promis
       },
     ];
   });
+  // Check every DAMM candidate before the tail applies its hottest-first account cap.
+  const damm = pools.filter((pool) => pool.variant === 'damm');
+  const excluded = new Set<string>();
+  for (let at = 0; at < damm.length; at += 100) {
+    const batch = damm.slice(at, at + 100);
+    const answer = await options.read(
+      batch.map((pool) => pool.key),
+      undefined,
+    );
+    if (answer.accounts.length !== batch.length) throw new Error('Incomplete DAMM account read');
+    batch.forEach((pool, index) => {
+      const account = answer.accounts[index];
+      const decoded = account == null ? undefined : meteora.decodeDammPool(account, meteora.dammV2Program.address);
+      const reason = !decoded?.ok
+        ? 'undecodable'
+        : decoded.pool.collectFeeMode === 2
+          ? 'compounding-damm-v2'
+          : undefined;
+      if (reason !== undefined) {
+        excluded.add(pool.key);
+        options.refused({ pool: pool.key, reason });
+      }
+    });
+  }
+  return pools.filter((pool) => !excluded.has(pool.key));
 }
 
 export type ApplyDeps = Readonly<{
