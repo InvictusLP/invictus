@@ -12,4 +12,4 @@ umask 077
 if [ -w .secrets ] && [ ! -e .secrets/sentry_dsn ]; then
   (umask 022; set -C; : > .secrets/sentry_dsn)
 fi
-COMPOSE_FILE=compose.yaml:compose.production.yaml docker compose --profile apps up -d --wait "$@"
+docker compose --env-file .env -f infra/compose/base.yaml -f infra/compose/production.yaml --profile apps up -d --wait "$@"

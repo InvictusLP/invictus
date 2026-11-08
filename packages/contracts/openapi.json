@@ -17770,6 +17770,7 @@
                       "source": {
                         "type": "string",
                         "enum": [
+                          "pool",
                           "jupiter",
                           "kyberswap",
                           "uniswap",
@@ -17830,6 +17831,7 @@
                             "source": {
                               "type": "string",
                               "enum": [
+                                "pool",
                                 "jupiter",
                                 "kyberswap",
                                 "uniswap",
@@ -18066,6 +18068,7 @@
               "source": {
                 "type": "string",
                 "enum": [
+                  "pool",
                   "jupiter",
                   "kyberswap",
                   "uniswap",
@@ -18126,6 +18129,7 @@
                     "source": {
                       "type": "string",
                       "enum": [
+                        "pool",
                         "jupiter",
                         "kyberswap",
                         "uniswap",

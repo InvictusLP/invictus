@@ -69,6 +69,46 @@ describe('registering v4 pools from their Initialize events', () => {
     expect(hooks.rows).toEqual([{ permissions: 0xcc, returns_delta: true }]);
   }, 120_000);
 
+  it('registers a constant-product pool of the reserve family without a tick spacing, once however often', async () => {
+    const database = await createTestDatabase(inject('databaseUrl'), []);
+    databases.push(database);
+    const factory = `0x${'f2'.repeat(20)}`;
+    await sql`
+      INSERT INTO dex.variants (protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue)
+        VALUES (1, 'v2', 'evm', 'reserve', 'contract', 'lp_token', 'mutable', 'in_reserves')`.execute(database.owner);
+    await sql`
+      INSERT INTO dex.deployments (chain_no, vm, variant_id, slug, official_source)
+        VALUES (${CHAIN_NO}, 'evm', 3, 'uniswap-v2', 'test')`.execute(database.owner);
+    await sql`
+      INSERT INTO dex.contracts (deployment_id, role, vm, address)
+        VALUES (3, 'factory', 'evm', decode(${factory.slice(2)}, 'hex'))`.execute(database.owner);
+    const deployments = await loadDeployments(database.indexer, CHAIN_NO);
+    const pair: RegisteredPool = {
+      pool: `0x${'a3'.repeat(20)}`,
+      info: {
+        token0: { kind: 'address', value: `0x${'11'.repeat(20)}` },
+        token1: { kind: 'address', value: TOKEN },
+        feePpb: 3_000_000n,
+        tickSpacing: null,
+      },
+      event: { emitter: factory, pair: 'uniswap/v2', block: 7, timeMs: 1_000 } as RegisteredPool['event'],
+    };
+
+    expect(await registerCreated(database.indexer, CHAIN, CHAIN_NO, deployments, [pair])).toEqual({
+      registered: 1,
+      refused: [],
+    });
+    const stored = await sql<{ family: string; tick_spacing: number | null; fee_ppb: string }>`
+      SELECT family, tick_spacing, fee_ppb::text AS fee_ppb FROM market.pools WHERE deployment_id = 3`.execute(
+      database.owner,
+    );
+    expect(stored.rows).toEqual([{ family: 'reserve', tick_spacing: null, fee_ppb: '3000000' }]);
+    expect(await registerCreated(database.indexer, CHAIN, CHAIN_NO, deployments, [pair])).toEqual({
+      registered: 0,
+      refused: [],
+    });
+  }, 120_000);
+
   it('reports a pool of the native asset and its wrapper as unpairable instead of dropping it', async () => {
     const database = await createTestDatabase(inject('databaseUrl'), []);
     databases.push(database);

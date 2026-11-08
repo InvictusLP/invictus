@@ -1,9 +1,10 @@
 # What every environment runs, hardened. Each environment adds one file:
-#   local       `docker compose up -d --wait` also reads compose.override.yaml: loopback ports, no passwords.
-#   production  the server's .env sets COMPOSE_FILE=compose.yaml:compose.production.yaml: secrets, limits, no ports.
+#   local       local.yaml, through `pnpm stack <command>` from the repository root: loopback ports, no passwords.
+#   production  production.yaml, through tooling/scripts/production-up.sh: secrets, limits, no ports.
+# Relative paths here resolve from this folder: the repository root is ../..
 # Third-party images are pinned by digest here only; CI's db job runs the same Postgres digest. Our own are built from
 # apps/<app>/Dockerfile and run by digest in production. Their services sit behind the `apps` profile, so a plain `up`
-# still starts only the stores: `docker compose --profile apps up -d --wait`.
+# still starts only the stores: `pnpm stack --profile apps up -d --wait`.
 # The fixed project name gives every worktree the same containers and volumes.
 name: invictus-app
 
@@ -30,7 +31,7 @@ services:
       POSTGRES_DB: invictus
       TIMESCALEDB_TELEMETRY: "off"
     volumes:
-      - ./packages/db/bootstrap/roles.sql:/docker-entrypoint-initdb.d/100_roles.sql:ro
+      - ../../packages/db/bootstrap/roles.sql:/docker-entrypoint-initdb.d/100_roles.sql:ro
       - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d invictus"]
@@ -75,13 +76,13 @@ services:
     command: [--config=/etc/otelcol/collector.yaml]
     # Each environment sets GRAFANA_OTLP_ENDPOINT and the grafana_otlp secret in its own file.
     volumes:
-      - ./infra/observability/collector.yaml:/etc/otelcol/collector.yaml:ro
+      - ../observability/collector.yaml:/etc/otelcol/collector.yaml:ro
       - otelqueue:/var/lib/otelcol/queue
     secrets: [grafana_otlp]
 
   api:
     <<: *app
-    build: { context: ., dockerfile: apps/api/Dockerfile }
+    build: { context: ../.., dockerfile: apps/api/Dockerfile }
     depends_on:
       postgres: { condition: service_healthy }
       cache: { condition: service_healthy }
@@ -89,7 +90,7 @@ services:
 
   worker:
     <<: *app
-    build: { context: ., dockerfile: apps/worker/Dockerfile }
+    build: { context: ../.., dockerfile: apps/worker/Dockerfile }
     depends_on:
       postgres: { condition: service_healthy }
       queue: { condition: service_healthy }
@@ -99,7 +100,7 @@ services:
   # The static export, served as the edge must serve it.
   web:
     <<: *app
-    build: { context: ., dockerfile: apps/web/Dockerfile }
+    build: { context: ../.., dockerfile: apps/web/Dockerfile }
 
 networks:
   data:

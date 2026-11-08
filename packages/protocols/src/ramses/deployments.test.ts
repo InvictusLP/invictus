@@ -30,12 +30,19 @@ describe('ABI sources', () => {
     expect(Object.keys(sources).sort()).toEqual([
       'dlmm-factory.json',
       'dlmm-pair.json',
+      'v2-pair.json',
       'v3-factory.json',
       'v3-pool.json',
     ]);
-    for (const entry of Object.values(sources)) {
+    const { 'v2-pair.json': v2Pair, ...sourcify } = sources;
+    for (const entry of Object.values(sourcify)) {
       expect(entry.url).toContain(entry.address);
       expect(entry).toMatchObject({ source: 'Sourcify', match: 'match', fetchedOn: '2026-11-07' });
     }
+    // The v2 factory is not verified anywhere, so only its pair's ABI is sourced, from Etherscan v2 (HyperEVMScan).
+    expect(v2Pair).toMatchObject({ source: 'Etherscan v2 (HyperEVMScan)', match: 'verified', chain: 'eip155:999' });
+    expect(v2Pair.url).toContain(v2Pair.address);
+    expect(v2Pair.url).not.toContain('apikey');
+    expect(v2Pair.sourceSha256).toMatch(/^[0-9a-f]{64}$/);
   });
 });

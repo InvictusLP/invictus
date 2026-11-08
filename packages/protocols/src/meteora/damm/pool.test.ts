@@ -27,9 +27,10 @@ describe('decodeDammPool', () => {
       e.tokenAFlag,
       e.tokenBFlag,
     ]);
-    expect([pool.collectFeeMode, pool.poolType, pool.layoutVersion]).toEqual([
+    expect([pool.collectFeeMode, pool.poolType, pool.feeVersion, pool.layoutVersion]).toEqual([
       e.collectFeeMode,
       e.poolType,
+      e.feeVersion,
       e.layoutVersion,
     ]);
     expect([pool.tokenAAmount, pool.tokenBAmount, pool.protocolAFee, pool.protocolBFee]).toEqual(
