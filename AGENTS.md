@@ -95,6 +95,9 @@ roles own nothing and get only the grants their writes need.
   no passwords.
 - **Production:** `tooling/scripts/production-up.sh` (the base plus `production.yaml`); secrets as files in
   `.secrets/`; no port is published but the edge proxy's.
+- **Deploy:** `tooling/scripts/deploy.sh <digests-file>` promotes images by digest after `cosign` verifies CI's
+  signature, and `--rollback` returns to the digests it replaced; CI also attaches each image's SBOM. The steps are in
+  `infra/runbooks/` (deploy, scale, rotate a secret).
 - **Images:** one per app that has code (`apps/<app>/Dockerfile`, built from the repository root). CI builds, scans
   and, on `main`, pushes each to GHCR and prints its digest; production runs it by that digest
   (`INVICTUS_<APP>_DIGEST`). The apps sit behind the `apps` profile: `pnpm stack --profile apps up -d --wait`.
@@ -121,6 +124,7 @@ pnpm run check:lint-rules        # the security lint plugins still catch their f
 pnpm run check:neutral           # no ADR, spec or other-repository citations in tracked files
 pnpm run check:names             # no file named after its folder
 pnpm run check:fetch             # server code reaches the network only through the guarded fetch
+pnpm run check:deploy            # the deploy script refuses an unsigned digest and rolls back
 ```
 
 Iterate on the narrowest check (`pnpm --filter <package> test`), then run the full set below before a pull request.
