@@ -9,14 +9,23 @@ echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "not a version: 
 tag="v$version"
 cd "$(dirname "$0")/../.."
 git fetch -q origin main --tags
-target=$(git rev-parse 'origin/main^{commit}')
 receipt=$(git rev-parse --git-path "release-$tag")
+if [ -f "$receipt" ]; then
+  # Main may have advanced since this attempt. Never change its recorded target.
+  IFS=' ' read -r recorded_oid target < "$receipt"
+  [ "$(cat "$receipt")" = "$recorded_oid $target" ] &&
+    [ "$(git rev-parse --verify "$target^{commit}")" = "$target" ] || {
+      echo "$tag has an invalid release receipt" >&2; exit 1;
+    }
+else
+  target=$(git rev-parse 'origin/main^{commit}')
+fi
 resume=false
 if tag_oid=$(git rev-parse -q --verify "refs/tags/$tag"); then
   # Only the exact annotated tag recorded by this checkout may be resumed.
   [ -f "$receipt" ] && [ "$(cat "$receipt")" = "$tag_oid $target" ] &&
     [ "$(git rev-parse "$tag^{commit}")" = "$target" ] || {
-      echo "$tag exists and is not this failed attempt at origin/main" >&2; exit 1;
+      echo "$tag exists and is not this failed attempt" >&2; exit 1;
     }
   remote=$(git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}")
   [ "$(printf '%s\n' "$remote" | awk -v ref="refs/tags/$tag" '$2 == ref {print $1}')" = "$tag_oid" ] &&
