@@ -22,6 +22,7 @@ export type RegisteredPool = Readonly<{ pool: string; info: PoolInfo; event: Ind
 type TouchedPool = Readonly<{ draft: PoolDraft; revision: bigint; block: number; timeMs: number }>;
 
 export type BatchOutput = Readonly<{
+  reserves?: readonly Readonly<{ pool: string; event: IndexedEvent; reserve0: bigint; reserve1: bigint }>[];
   swaps: readonly SwapEvent[];
   liquidity: readonly LiquidityEvent[];
   registered: readonly RegisteredPool[];
@@ -43,6 +44,7 @@ export type BatchContext = Readonly<{
 export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, PoolDraft>): BatchContext {
   const drafts = new Map(loaded);
   const touched = new Map<string, TouchedPool>();
+  const reserves: NonNullable<BatchOutput['reserves']>[number][] = [];
   const swaps: SwapEvent[] = [];
   const liquidity: LiquidityEvent[] = [];
   const registered: RegisteredPool[] = [];
@@ -81,6 +83,10 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
       },
     },
     events: {
+      reserves(fields) {
+        const { event, pool } = entered();
+        reserves.push({ ...fields, pool, event });
+      },
       swap(fields) {
         const { event, pool } = entered();
         swaps.push({ ...fields, pool, event });
@@ -98,6 +104,6 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
     enter: (event, pool) => {
       current = { event, pool };
     },
-    output: () => ({ swaps, liquidity, registered, touched }),
+    output: () => ({ reserves, swaps, liquidity, registered, touched }),
   };
 }

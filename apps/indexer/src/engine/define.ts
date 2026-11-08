@@ -69,6 +69,7 @@ export interface Context {
     add(pool: string, info: PoolInfo): PoolDraft;
   };
   readonly events: {
+    reserves(fields: { reserve0: bigint; reserve1: bigint }): void;
     swap(fields: SwapFields): void;
     /** A change of the pool's liquidity; a zero delta is not a change and is dropped. */
     liquidity(fields: LiquidityFields): void;
