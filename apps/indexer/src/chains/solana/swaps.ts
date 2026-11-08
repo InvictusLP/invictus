@@ -55,6 +55,7 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /** The data of the events the program emitted through self calls: the discriminator and the fields. */
 function innerEvents(tx: SolanaTransaction, address: string): Uint8Array[] {
+  if (tx.inner === null) throw new Error('transaction inner instructions are unavailable');
   return tx.inner.flatMap(({ program: caller, data }) =>
     caller === address && data.length > 8 && EVENT_CPI.every((byte, i) => data[i] === byte) ? [data.subarray(8)] : [],
   );
@@ -62,6 +63,7 @@ function innerEvents(tx: SolanaTransaction, address: string): Uint8Array[] {
 
 /** The data of the `Program data:` lines written while `address` was the innermost running program. */
 function loggedEvents(tx: SolanaTransaction, address: string): Uint8Array[] {
+  if (tx.logs === null) throw new Error('transaction logs are unavailable');
   const stack: string[] = [];
   const events: Uint8Array[] = [];
   for (const line of tx.logs) {
@@ -82,7 +84,7 @@ const none = { feePpb: null, sender: null, sqrtPrice: null, tick: null, liquidit
 
 /** Reads the events of one variant, each as a swap of `pool` or `undefined` when it is another pool's or event. */
 function read(pool: SolanaPool, tx: SolanaTransaction): readonly (Mapped | Refusal)[] {
-  if ((pool.variant === 'cpmm' || pool.variant === 'clmm') && tx.logs.includes('Log truncated')) {
+  if ((pool.variant === 'cpmm' || pool.variant === 'clmm') && tx.logs?.includes('Log truncated')) {
     return [{ ok: false, reason: 'transaction logs are truncated' }];
   }
   const address = program(pool.variant);
