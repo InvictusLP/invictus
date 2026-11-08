@@ -2,7 +2,7 @@ import { operations } from '@invictus/contracts';
 import { systemClock } from '@invictus/observability';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { fakeServices, serverBase, silentLog } from '../tests/fakes/services.ts';
+import { fakeServices, serverBase, silentLog, webOrigin } from '../tests/fakes/services.ts';
 import { createResponseCache } from './cache/store.ts';
 import { bind, handler } from './http/bind.ts';
 import type { Attention } from './live/attention.ts';
@@ -86,6 +86,7 @@ describe('bind', () => {
       {
         services,
         log: silentLog,
+        webOrigin,
         settings: () => defaultSettings,
         clock: systemClock,
         attention: {} as Attention,
