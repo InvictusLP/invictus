@@ -71,6 +71,41 @@ describe('deploy.sh', () => {
     assert.equal(file('up.log'), undefined);
   });
 
+  it('refuses conflicting digests before verification or writes, including on dry runs', () => {
+    const before = file('.env');
+    const previous = `${line('API', '0')}\n`;
+    writeFileSync(join(dir, '.deploy-previous'), previous);
+    for (const app of ['API', 'WORKER', 'INDEXER', 'WEB']) {
+      for (const options of [[], ['--dry-run']]) {
+        const result = run(...options, digests([line(app, '2'), line('API', '2'), line(app, '3')]));
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, /conflicting digests/);
+        assert.equal(file('.env'), before);
+        assert.equal(file('.deploy-previous'), previous);
+        assert.equal(file('cosign.log'), undefined);
+        assert.equal(file('up.log'), undefined);
+      }
+    }
+  });
+
+  it('allows identical duplicate digests in deployment files', () => {
+    const result = run(digests([line('API', '2'), line('WEB', '3'), line('API', '2')]));
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(file('.env'), new RegExp(line('API', '2')));
+    assert.match(file('.env'), new RegExp(line('WEB', '3')));
+    assert.equal(file('up.log'), 'up\n');
+  });
+
+  it('still verifies and restores existing rollback points with conflicting digests', () => {
+    const previous = `${line('API', '2')}\n${line('API', '3')}\n`;
+    writeFileSync(join(dir, '.deploy-previous'), previous);
+    const result = run('--rollback');
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(file('cosign.log').split('\n').filter(Boolean).length, 2);
+    assert.ok(file('.env').endsWith(previous));
+    assert.equal(file('up.log'), 'up\n');
+  });
+
   it('verifies against the main workflow of the repository, writes the digests, keeps the previous and starts', () => {
     const result = run(digests([line('API', '2'), line('INDEXER', '2')]));
     assert.equal(result.status, 0, result.stderr);

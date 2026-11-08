@@ -55,6 +55,15 @@ if [ "$rollback" = false ] && [ -n "$(printf '%s\n' "$new" | sed 's/=.*//' | sor
   exit 1
 fi
 
+# Older rollback points may contain conflicting entries; keep them readable.
+if [ "$rollback" = false ] && ! printf '%s\n' "$new" | awk -F= '
+  ($1 in seen) && seen[$1] != $2 { exit 1 }
+  { seen[$1] = $2 }
+'; then
+  echo "$source has conflicting digests for the same app" >&2
+  exit 1
+fi
+
 cosign() {
   if [ -n "${COSIGN:-}" ]; then
     "$COSIGN" "$@"
