@@ -64,6 +64,37 @@ describe('deploy.sh', () => {
     assert.equal(file('cosign.log'), undefined);
   });
 
+  for (const command of ['sort', 'uniq']) {
+    for (const output of ['', 'INVICTUS_API_DIGEST']) {
+      it(`stops before verification or writes when ${command} fails with output ${JSON.stringify(output)}`, () => {
+        const before = file('.env');
+        const previous = `${line('API', '0')}\n`;
+        writeFileSync(join(dir, '.deploy-previous'), previous);
+        writeFileSync(join(dir, command), `#!/bin/sh\nprintf '%s' '${output}'\nexit 1\n`);
+        chmodSync(join(dir, command), 0o755);
+        const source = digests([line('API', '2'), line('WEB', '3')]);
+        for (const options of [[], ['--dry-run']]) {
+          const result = spawnSync('sh', [script, ...options, source], {
+            encoding: 'utf8',
+            env: {
+              ...process.env,
+              PATH: `${dir}:${process.env.PATH}`,
+              DEPLOY_ROOT: dir,
+              COSIGN: join(dir, 'cosign'),
+              DEPLOY_UP: join(dir, 'up'),
+            },
+          });
+          assert.notEqual(result.status, 0);
+          assert.match(result.stderr, /cannot validate duplicate apps/);
+          assert.equal(file('.env'), before);
+          assert.equal(file('.deploy-previous'), previous);
+          assert.equal(file('cosign.log'), undefined);
+          assert.equal(file('up.log'), undefined);
+        }
+      });
+    }
+  }
+
   it('refuses a file that holds anything but digests, or a short digest', () => {
     assert.notEqual(run(digests(['INVICTUS_ENV=production'])).status, 0);
     assert.notEqual(run(digests(['INVICTUS_API_DIGEST=sha256:abc'])).status, 0);

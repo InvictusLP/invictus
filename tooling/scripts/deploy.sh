@@ -50,9 +50,17 @@ if [ -z "$new" ] || [ "$(grep -Ec '^[^#[:space:]]' "$source")" != "$(printf '%s\
   exit 1
 fi
 # A digests file names each app once: Compose runs one image per app, so two digests for one would misreport the deploy.
-if [ "$rollback" = false ] && [ -n "$(printf '%s\n' "$new" | sed 's/=.*//' | sort | uniq -d)" ]; then
-  echo "$source names an app twice: one digest per app" >&2
-  exit 1
+if [ "$rollback" = false ]; then
+  if ! names=$(printf '%s\n' "$new" | sed 's/=.*//') ||
+    ! sorted=$(printf '%s\n' "$names" | sort) ||
+    ! duplicates=$(printf '%s\n' "$sorted" | uniq -d); then
+    echo "cannot validate duplicate apps in $source" >&2
+    exit 1
+  fi
+  if [ -n "$duplicates" ]; then
+    echo "$source names an app twice: one digest per app" >&2
+    exit 1
+  fi
 fi
 
 # Older rollback points may contain conflicting entries; keep them readable.
