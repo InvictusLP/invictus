@@ -17,7 +17,7 @@ import {
   takeLiquidityBack,
   upsertCandles,
 } from '@invictus/db';
-import type { Kysely } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import { candleRows } from '../candles/ingest.ts';
 import { undoDepth } from './depth.ts';
 import { decimalsOf, type PoolDirectory } from './flush.ts';
@@ -145,7 +145,29 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
     // gives back what the orphaned changes added, and its revision returns to the fork point so the next event writes.
     const onlyLiquidity = removed.filter((change) => !pools.includes(String(change.pool_id)));
     await takeLiquidityBack(trx, onlyLiquidity, to.block, revisionOf(Number(to.block), 0));
+    const created = (
+      await sql<{ pool_id: string }>`
+      SELECT pool_id::text AS pool_id FROM market.pools
+      WHERE chain_no = ${chainNo} AND created_block > ${to.block.toString()}::bigint`.execute(trx)
+    ).rows;
+    const invalidated = [
+      ...new Set([
+        ...pools,
+        ...onlyLiquidity.map((change) => String(change.pool_id)),
+        ...created.map((row) => row.pool_id),
+      ]),
+    ];
+    if (invalidated.length > 0)
+      await trx
+        .insertInto('market.pool_invalidations')
+        .values(invalidated.map((pool_id) => ({ chain_no: chainNo, pool_id, block_number: to.block.toString() })))
+        .onConflict((oc) =>
+          oc.columns(['chain_no', 'pool_id']).doUpdateSet({
+            block_number: sql`least(pool_invalidations.block_number, excluded.block_number)`,
+          }),
+        )
+        .execute();
     await deletePoolsAbove(trx, chainNo, to.block);
-    return [...new Set([...pools, ...onlyLiquidity.map((change) => String(change.pool_id))])];
+    return invalidated;
   });
 }

@@ -1,5 +1,5 @@
 import { CANDLE_INTERVALS, SWAP_LIMIT } from '@invictus/contracts';
-import { candleKey, type InvictusEnv, type LiveSwap, poolKey } from '@invictus/contracts/internal';
+import { candleKey, type InvictusEnv, type LiveSwap, poolKey, topicChannel } from '@invictus/contracts/internal';
 import { type LivePort, padRevision, rollbackSwaps, type SwapStreamBounds } from '@invictus/data';
 import type { DB } from '@invictus/db';
 import { type Kysely, sql } from 'kysely';
@@ -49,7 +49,7 @@ const hex = (bytes: Buffer) => `0x${bytes.toString('hex')}`;
 
 /**
  * Brings Redis in line with what Postgres committed, for the pools that changed in the last `window` blocks up to
- * `tip`: the post-commit publish of a batch, or the cleanup of a rollback, may have failed after the checkpoint moved
+ * `tip`, plus durable rollback invalidations regardless of age or directory membership: the post-commit publish of a batch, or the cleanup of a rollback, may have failed after the checkpoint moved
  * and is not repeated by following the chain. Orphaned live data (a warm revision, candles or swaps above what is
  * committed) is dropped, then the committed fields, swaps (the newest `SWAP_LIMIT` per pool) and newest candles are
  * published again. Every write is revision- or id-guarded, so running it twice changes nothing. Returns the pools it
@@ -68,7 +68,20 @@ export async function reconcileLive(input: {
 }): Promise<number> {
   const { db, port, env, chainNo, directory, tip, window, bounds, concurrency } = input;
   const keyOf = new Map([...directory].map(([key, record]) => [record.poolId, key]));
-  if (keyOf.size === 0) return 0;
+  const pending = await db
+    .selectFrom('market.pool_invalidations')
+    .selectAll()
+    .where('chain_no', '=', chainNo)
+    .execute();
+  for (const row of pending) {
+    await port.command([
+      'DEL',
+      poolKey(env, row.pool_id),
+      ...CANDLE_INTERVALS.map((interval) => candleKey(env, row.pool_id, interval)),
+    ]);
+    await rollbackSwaps(port, env, row.pool_id, Number(row.block_number), bounds);
+  }
+  if (keyOf.size === 0 && pending.length === 0) return 0;
   const ids = [...keyOf.keys()];
   const from = (tip > BigInt(window) ? tip - BigInt(window) : 0n).toString();
 
@@ -80,13 +93,17 @@ export async function reconcileLive(input: {
         liquidity::text AS liquidity, reserve0::text AS reserve0, reserve1::text AS reserve1,
         fee_ppb::text AS fee_ppb
       FROM market.pool_state
-      WHERE pool_id = ANY(${ids}::bigint[]) AND block_number > ${from}::bigint`.execute(db)
+      WHERE pool_id = ANY(${ids}::bigint[]) AND (block_number > ${from}::bigint
+        OR pool_id = ANY(${pending.map((row) => row.pool_id)}::bigint[]))`.execute(db)
   ).rows;
-  if (states.length === 0) return 0;
+
   const pools = states.map((row) => row.pool_id);
 
+  // Pending pools were already cleaned at their recorded fork point.
+  const invalidated = new Set(pending.map((row) => row.pool_id));
   // Live data above the committed revision belongs to blocks a rollback removed.
   for (const state of states) {
+    if (invalidated.has(state.pool_id)) continue;
     const held = (await port.command(['HGET', poolKey(env, state.pool_id), 'rev'])) as string | null;
     const stale = held !== null && held > padRevision(BigInt(state.revision));
     await port.command([
@@ -163,5 +180,16 @@ export async function reconcileLive(input: {
   const revisions = new Map(states.map((row) => [row.pool_id, BigInt(row.revision)]));
   const all: LivePool[] = [...live].map(([poolId, held]) => ({ poolId, revision: revisions.get(poolId), ...held }));
   await publishLive(port, env, all, bounds, concurrency, true);
-  return pools.length;
+  // Reset even when an earlier attempt already trimmed the stream, or there were only orphaned candles.
+  // Keep the durable work until cleanup, republication and notification have all succeeded.
+  for (const row of pending) {
+    await port.command(['PUBLISH', topicChannel(env, `pool/${row.pool_id}`), '{"writer":"reset"}']);
+    await db
+      .deleteFrom('market.pool_invalidations')
+      .where('chain_no', '=', chainNo)
+      .where('pool_id', '=', row.pool_id)
+      .where('block_number', '=', row.block_number)
+      .execute();
+  }
+  return new Set([...pools, ...pending.map((row) => row.pool_id)]).size;
 }

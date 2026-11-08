@@ -196,6 +196,7 @@ export interface DB {
   'system.outbox': Outbox;
   'system.processed_events': ProcessedEvents;
   'market.swaps': Swaps;
+  'market.pool_invalidations': { chain_no: number; pool_id: Exact; block_number: Exact };
   'market.pool_reserves': PoolReserves;
   'market.pool_state': PoolState;
   'market.pool_depth': PoolDepth;
