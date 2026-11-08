@@ -76,6 +76,8 @@ export const settingSchemas = {
   'worker.wallet_backfill': z.strictObject({
     blocks_per_read: z.int().min(1).max(100_000),
     tokens_per_query: z.int().min(1).max(32),
+    /** Headers of an answer's blocks read at once, to check its logs against them. */
+    header_concurrency: z.int().min(1).max(32),
   }),
   /** Expired attention is dropped and new pools found each `tick_ms`, `batch` pools to a page. */
   'worker.attention_trim': z.strictObject({ tick_ms: ms, batch: z.int().min(1).max(1_000) }),
@@ -135,7 +137,7 @@ export const settingDefaults = {
     max_wait_s: 86_400,
   },
   'worker.pool_history': { replay_days: 7, provider_days: 30, blocks_per_read: 2_000, header_concurrency: 8 },
-  'worker.wallet_backfill': { blocks_per_read: 2_000, tokens_per_query: 32 },
+  'worker.wallet_backfill': { blocks_per_read: 2_000, tokens_per_query: 32, header_concurrency: 8 },
   'worker.attention_trim': { tick_ms: 60_000, batch: 500 },
   'worker.discover': { tick_ms: 15_000, k: 100, batch: 500 },
   'worker.sanctions': { tick_s: 86_400 },

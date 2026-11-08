@@ -110,6 +110,10 @@ export function createWalletBackfill(options: WalletBackfillOptions) {
       SELECT id, principal_id, address FROM wallet.wallets
       WHERE vm = 'evm' AND address = ${Buffer.from(address.slice(2), 'hex')} AND removed_at IS NULL`.execute(db);
     const report = { wallets: rows.length, holdings: 0, moves: 0, unstored: 0 };
+    if (rows.length === 0) {
+      options.onReport(report);
+      return;
+    }
     for (const source of await options.sources()) {
       const history = await chainHistory(source, address, signal);
       report.unstored += history.unstored;

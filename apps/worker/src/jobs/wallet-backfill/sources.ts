@@ -1,10 +1,14 @@
-import { createHeaderRing, getLogs, readHead, readHeaderAt, type Transport } from '@invictus/chains';
+import { createHeaderRing, getLogsWithHeaders, readHead, readHeaderAt, type Transport } from '@invictus/chains';
 import type { DB } from '@invictus/db';
 import { type Kysely, sql } from 'kysely';
 import type { ChainSource } from './index.ts';
 import { managerSource } from './source.ts';
 
-export type BackfillSettings = Readonly<{ blocks_per_read: number; tokens_per_query: number }>;
+export type BackfillSettings = Readonly<{
+  blocks_per_read: number;
+  tokens_per_query: number;
+  header_concurrency: number;
+}>;
 
 /** The position token as the stored position names it: its number in the fewest big-endian bytes. */
 export const positionRef = (tokenId: bigint): Buffer => {
@@ -42,6 +46,7 @@ export async function managerSources(options: {
     if (!transport) return [];
     const ring = createHeaderRing(256);
     const { blocks_per_read: blocksPerRead, tokens_per_query: tokensPerQuery } = options.settings();
+    const headerAt = (block: number) => readHeaderAt(transport, 'backfill', block, ring);
     return [
       managerSource({
         chainNo: row.chain_no,
@@ -50,13 +55,18 @@ export async function managerSources(options: {
         tokensPerQuery,
         chain: {
           head: async () => (await readHead(transport, 'backfill', ring)).number,
-          logs: ({ fromBlock, toBlock, topics, indexed }) =>
-            getLogs(
-              transport,
-              'backfill',
-              { fromBlock, toBlock, address: [`0x${row.address.toString('hex')}`], topics, indexed },
-              ring,
-            ),
+          // Old blocks are not in the ring: each answer's headers are read, and its logs checked against them.
+          logs: async ({ fromBlock, toBlock, topics, indexed }) =>
+            (
+              await getLogsWithHeaders(
+                transport,
+                'backfill',
+                { fromBlock, toBlock, address: [`0x${row.address.toString('hex')}`], topics, indexed },
+                ring,
+                headerAt,
+                options.settings().header_concurrency,
+              )
+            ).logs,
         },
         position: async (tokenId) => {
           const found = await sql<{ position_id: string; token0_id: string; token1_id: string }>`
@@ -73,8 +83,7 @@ export async function managerSources(options: {
             }
           );
         },
-        timeOf: async (block) =>
-          new Date((await readHeaderAt(transport, 'backfill', Number(block), ring)).timestamp * 1000),
+        timeOf: async (block) => new Date((await headerAt(Number(block))).timestamp * 1000),
       }),
     ];
   });
