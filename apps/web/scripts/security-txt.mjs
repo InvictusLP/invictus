@@ -5,6 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { originOf } from '../src/lib/origins.mjs';
+import { loadReleaseEnv } from './release-env.mjs';
 
 const YEAR_MS = 366 * 24 * 60 * 60 * 1000;
 
@@ -36,6 +37,7 @@ export function securityTxt({ contact, expires, siteOrigin }, now = new Date()) 
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  loadReleaseEnv();
   const production = process.env.RELEASE_BUILD === 'true';
   const given = Boolean(process.env.SECURITY_CONTACT && process.env.SECURITY_EXPIRES);
   if (!production && !given) {

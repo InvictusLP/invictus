@@ -3,6 +3,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadReleaseEnv } from './release-env.mjs';
 
 const DIRECTORY = fileURLToPath(new URL('../src/content/legal/', import.meta.url));
 /** The directory to check may be given as the first argument; a test uses it. */
@@ -25,6 +26,7 @@ export async function unfinishedPages(directory = DIRECTORY) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  loadReleaseEnv();
   if (process.env.RELEASE_BUILD !== 'true') {
     console.log('Legal check skipped: this is not a release build.');
   } else {
