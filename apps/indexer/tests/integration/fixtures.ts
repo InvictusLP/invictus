@@ -1,4 +1,5 @@
 import { revisionOf } from '@invictus/data';
+import { binPriceX128 } from '@invictus/protocols';
 import { emptyDraft } from '../../src/engine/define.ts';
 import type { BatchOutput, LiquidityEvent, SwapEvent } from '../../src/engine/indexing/context.ts';
 import type { IndexedEvent } from '../../src/engine/indexing/decode.ts';
@@ -84,6 +85,7 @@ export function outputOf(swaps: readonly SwapEvent[], liquidity: readonly Liquid
         liquidity: swap.liquidity ?? null,
         reserve0: swap.reserve0 ?? null,
         reserve1: swap.reserve1 ?? null,
+        activeBinId: swap.activeBinId ?? null,
         feePpb: swap.feePpb,
       },
       revision: swap.event.revision,
@@ -104,4 +106,17 @@ export function reserveSwapAt(
 ): SwapEvent {
   const { sqrtPrice: _sqrtPrice, tick: _tick, liquidity: _liquidity, ...base } = swapAt(pool, timeSec, n, 1n, amount0);
   return { ...base, reserve0: reserves[0], reserve1: reserves[1] };
+}
+
+/** A swap of a bin pool: it carries the bin it left active and that bin's price, in the block at `timeSec`. */
+export function binSwapAt(
+  pool: string,
+  timeSec: number,
+  n: number,
+  activeBinId: number,
+  binStep: number,
+  amount0: bigint,
+): SwapEvent {
+  const { sqrtPrice: _sqrtPrice, tick: _tick, liquidity: _liquidity, ...base } = swapAt(pool, timeSec, n, 1n, amount0);
+  return { ...base, activeBinId, priceX128: binPriceX128(activeBinId, binStep) };
 }

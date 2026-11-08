@@ -120,6 +120,7 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
             liquidity: null,
             reserve0: null,
             reserve1: null,
+            active_bin_id: null,
             revision: revisionOf(Number(to.block), 0).toString(),
           }
         : {
@@ -131,6 +132,7 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
             liquidity: swap.liquidity,
             reserve0: swap.reserve0,
             reserve1: swap.reserve1,
+            active_bin_id: swap.active_bin_id,
             revision: revisionOf(Number(swap.block_number), swap.event_index).toString(),
           };
     });

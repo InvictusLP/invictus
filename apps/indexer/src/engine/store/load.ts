@@ -7,6 +7,7 @@ type Row = {
   pool_id: string;
   sqrt_price: string | null;
   tick: number | null;
+  active_bin_id: number | null;
   liquidity: string | null;
   reserve0: string | null;
   reserve1: string | null;
@@ -28,10 +29,12 @@ export async function loadDrafts(
 ): Promise<Map<string, PoolDraft>> {
   const keys = [...only].filter((key) => directory.has(key));
   const byId = new Map(keys.map((key) => [(directory.get(key) as { poolId: string }).poolId, key]));
-  const drafts = new Map<string, PoolDraft>(keys.map((key) => [key, emptyDraft()]));
+  const drafts = new Map<string, PoolDraft>(
+    keys.map((key) => [key, { ...emptyDraft(), binStep: directory.get(key)?.binStep ?? null }]),
+  );
   if (byId.size === 0) return drafts;
   const { rows } = await sql<Row>`
-    SELECT pool_id::text AS pool_id, sqrt_price::text AS sqrt_price, tick, liquidity::text AS liquidity,
+    SELECT pool_id::text AS pool_id, sqrt_price::text AS sqrt_price, tick, active_bin_id, liquidity::text AS liquidity,
       reserve0::text AS reserve0, reserve1::text AS reserve1, fee_ppb::text AS fee_ppb, extra
     FROM market.pool_state WHERE pool_id = ANY(${[...byId.keys()]}::bigint[])`.execute(db);
   for (const row of rows) {
@@ -42,6 +45,8 @@ export async function loadDrafts(
       liquidity: bigintOf(row.liquidity),
       reserve0: bigintOf(row.reserve0),
       reserve1: bigintOf(row.reserve1),
+      activeBinId: row.active_bin_id,
+      binStep: directory.get(key)?.binStep ?? null,
       feePpb: bigintOf(row.fee_ppb),
       extra: row.extra,
     });
