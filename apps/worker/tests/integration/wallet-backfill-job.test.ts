@@ -1,7 +1,10 @@
+import type { Transport } from '@invictus/chains';
+import { uniswapPositionLogs } from '@invictus/protocols/tests';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ManagerLog } from '../../src/jobs/wallet-backfill/holdings.ts';
 import { type ChainSource, createWalletBackfill } from '../../src/jobs/wallet-backfill/index.ts';
+import { managerSources } from '../../src/jobs/wallet-backfill/sources.ts';
 import { openStack, type Stack } from '../fakes/stack.ts';
 
 const ME = `0x${'04'.repeat(20)}`;
@@ -66,6 +69,70 @@ describe('wallet backfill job', () => {
       .execute(stack.owner);
   }, 120_000);
   afterAll(() => stack.close());
+
+  it('reports zero wallets without initializing sources for an absent wallet', async () => {
+    const sources = vi.fn(async () => [source(logs)]);
+    const onReport = vi.fn();
+    await createWalletBackfill({ db: stack.as('worker'), sources, onReport }).handler(
+      { wallet: `evm:${ZERO}` },
+      { signal: new AbortController().signal, attempt: 1 },
+    );
+    expect(sources).not.toHaveBeenCalled();
+    expect(onReport).toHaveBeenCalledExactlyOnceWith({ wallets: 0, holdings: 0, moves: 0, unstored: 0 });
+  });
+
+  it('validates historical manager logs with their headers on the backfill channel', async () => {
+    const recorded = uniswapPositionLogs.find(({ log }) => log.topics.length === 4)?.log;
+    if (!recorded) throw new Error('no recorded transfer');
+    const block = recorded.blockNumber;
+    const transfer = {
+      ...recorded,
+      blockNumber: `0x${block.toString(16)}`,
+      logIndex: `0x${recorded.logIndex.toString(16)}`,
+      blockHash: hash(100),
+      transactionIndex: '0x0',
+    };
+    await sql`INSERT INTO dex.contracts (deployment_id, role, vm, address, start_block)
+      VALUES (1, 'position_manager', 'evm', ${Buffer.from(transfer.address.slice(2), 'hex')}, ${block})`.execute(
+      stack.owner,
+    );
+    const call = vi.fn<Transport['call']>(async (request) => {
+      expect(request.channel).toBe('backfill');
+      const filter = request.params[0] as { topics?: (string[] | null)[] };
+      const matching = filter.topics?.every(
+        (values, index) => !values || values.includes(transfer.topics[index] ?? ''),
+      );
+      const answer =
+        request.method === 'eth_getLogs'
+          ? matching
+            ? [transfer]
+            : []
+          : {
+              number: request.params[0] === 'latest' ? `0x${(block + 1000).toString(16)}` : transfer.blockNumber,
+              hash: transfer.blockHash,
+              parentHash: hash(0),
+              logsBloom: `0x${'0'.repeat(512)}`,
+              timestamp: '0x1',
+            };
+      request.validate?.(answer);
+      return answer;
+    });
+    const sources = await managerSources({
+      db: stack.as('worker'),
+      transports: new Map([['eip155:8453', { call } as unknown as Transport]]),
+      settings: () => ({ blocks_per_read: 2000, tokens_per_query: 32 }),
+    });
+    const source = sources[0];
+    if (!source) throw new Error('no manager source');
+    await expect(
+      source.managerLogs(`0x${recorded.topics[2]?.slice(-40)}`, new AbortController().signal),
+    ).resolves.toHaveLength(1);
+    expect(
+      call.mock.calls
+        .filter(([request]) => request.method === 'eth_getBlockByNumber')
+        .map(([request]) => request.params[0]),
+    ).toEqual(['latest', ...Array(2).fill(transfer.blockNumber)]);
+  });
 
   it('writes nothing for a wallet with no history and finishes', async () => {
     expect(await run([])).toEqual({ wallets: 1, holdings: 0, moves: 0, unstored: 0 });

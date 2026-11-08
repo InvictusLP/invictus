@@ -1,4 +1,4 @@
-import { createHeaderRing, getLogs, readHead, readHeaderAt, type Transport } from '@invictus/chains';
+import { createHeaderRing, getLogsWithHeaders, readHead, readHeaderAt, type Transport } from '@invictus/chains';
 import type { DB } from '@invictus/db';
 import { type Kysely, sql } from 'kysely';
 import type { ChainSource } from './index.ts';
@@ -50,13 +50,17 @@ export async function managerSources(options: {
         tokensPerQuery,
         chain: {
           head: async () => (await readHead(transport, 'backfill', ring)).number,
-          logs: ({ fromBlock, toBlock, topics, indexed }) =>
-            getLogs(
-              transport,
-              'backfill',
-              { fromBlock, toBlock, address: [`0x${row.address.toString('hex')}`], topics, indexed },
-              ring,
-            ),
+          logs: async ({ fromBlock, toBlock, topics, indexed }) =>
+            (
+              await getLogsWithHeaders(
+                transport,
+                'backfill',
+                { fromBlock, toBlock, address: [`0x${row.address.toString('hex')}`], topics, indexed },
+                ring,
+                (block) => readHeaderAt(transport, 'backfill', block, ring),
+                4,
+              )
+            ).logs,
         },
         position: async (tokenId) => {
           const found = await sql<{ position_id: string; token0_id: string; token1_id: string }>`

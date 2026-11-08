@@ -51,11 +51,14 @@ export function managerSource(options: ManagerSourceOptions): ChainSource {
   const pages = async (
     from: number,
     to: number,
+    signal: AbortSignal,
     read: (fromBlock: number, toBlock: number) => Promise<readonly RawLog[]>,
   ): Promise<RawLog[]> => {
     const all: RawLog[] = [];
-    for (let fromBlock = from; fromBlock <= to; fromBlock += blocksPerRead)
+    for (let fromBlock = from; fromBlock <= to; fromBlock += blocksPerRead) {
+      signal.throwIfAborted();
       all.push(...(await read(fromBlock, Math.min(fromBlock + blocksPerRead - 1, to))));
+    }
     return all;
   };
   return {
@@ -66,10 +69,10 @@ export function managerSource(options: ManagerSourceOptions): ChainSource {
       const head = await chain.head();
       const me = [word(wallet)];
       const touched = [
-        ...(await pages(options.startBlock, head, (fromBlock, toBlock) =>
+        ...(await pages(options.startBlock, head, signal, (fromBlock, toBlock) =>
           chain.logs({ fromBlock, toBlock, topics: [TRANSFER], indexed: [me] }),
         )),
-        ...(await pages(options.startBlock, head, (fromBlock, toBlock) =>
+        ...(await pages(options.startBlock, head, signal, (fromBlock, toBlock) =>
           chain.logs({ fromBlock, toBlock, topics: [TRANSFER], indexed: [null, me] }),
         )),
       ];
@@ -81,10 +84,10 @@ export function managerSource(options: ManagerSourceOptions): ChainSource {
         signal.throwIfAborted();
         const some = ids.slice(i, i + tokensPerQuery);
         raw.push(
-          ...(await pages(first, head, (fromBlock, toBlock) =>
+          ...(await pages(first, head, signal, (fromBlock, toBlock) =>
             chain.logs({ fromBlock, toBlock, topics: EVENTS, indexed: [some] }),
           )),
-          ...(await pages(first, head, (fromBlock, toBlock) =>
+          ...(await pages(first, head, signal, (fromBlock, toBlock) =>
             chain.logs({ fromBlock, toBlock, topics: [TRANSFER], indexed: [null, null, some] }),
           )),
         );
