@@ -96,6 +96,12 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   stored as candles and history coverage in one transaction that also replaces provider bars there (`write.ts`). It
   does nothing until the indexer has recorded coverage. Older days that only a provider's bars could fill are reported
   and left.
+- The `wallet-backfill` job (from `wallet.added`, job id the wallet) reads each enabled chain's Uniswap v3 position
+  manager: the transfers to and from the wallet name its position tokens, then their liquidity events and transfers give
+  its holdings and ledger moves (`holdings.ts`, `ledger.ts`). Reads are paged by `worker.wallet_backfill`. A holding
+  whose position is not stored is counted and left out, and a move has no USD value (`unavailable`, the holding
+  `partial`) until a price at its block can be vouched for. Each chain is written in one transaction keyed so a repeat
+  writes the same rows (`writeBackfill`); a wallet with no history writes nothing.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 
 ## Lessons learned

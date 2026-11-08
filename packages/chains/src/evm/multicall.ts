@@ -24,6 +24,39 @@ export type MulticallLimits = {
 
 const failed: MemberResult = { ok: false };
 
+/**
+ * Inspect only fixed-size words before viem allocates dynamic values. O(encoded bytes + members), with
+ * O(1) extra space. The transport's encoded response cap also bounds the sum of decoded byte lengths,
+ * including aliases: no response can expand beyond its own byte size.
+ */
+function checkResultBudget(answer: string, expected: number): void {
+  const invalid = () => new ChainError('invalid', 'multicall: invalid encoding or decoded byte budget exceeded');
+  if (!/^0x[0-9a-fA-F]*$/.test(answer) || answer.length % 2 !== 0) throw invalid();
+  const size = (answer.length - 2) / 2;
+  const word = (offset: number): number => {
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > size - 32) throw invalid();
+    const value = Number(BigInt(`0x${answer.slice(2 + offset * 2, 2 + (offset + 32) * 2)}`));
+    // Every offset and length must fit in the encoded body, before adding or iterating over it.
+    if (!Number.isSafeInteger(value) || value > size) throw invalid();
+    return value;
+  };
+  const array = word(0);
+  const count = word(array);
+  if (count !== expected) throw new ChainError('invalid', 'multicall: wrong number of results');
+  const head = array + 32;
+  if (count > (size - head) / 32) throw invalid();
+  let remaining = size;
+  for (let i = 0; i < count; i++) {
+    const tuple = head + word(head + i * 32);
+    // Check the bool's bounds here; viem still validates its value.
+    if (tuple > size - 64) throw invalid();
+    const bytes = tuple + word(tuple + 32);
+    const length = word(bytes);
+    if (length > size - bytes - 32 || length > remaining) throw invalid();
+    remaining -= length;
+  }
+}
+
 async function aggregate(
   transport: Transport,
   channel: CallRequest['channel'],
@@ -48,6 +81,7 @@ async function aggregate(
     ],
     validate: (answer) => {
       if (typeof answer !== 'string') throw new ChainError('invalid', 'multicall: answer is not hex');
+      checkResultBudget(answer, members.length);
       try {
         results = decodeFunctionResult({ abi, functionName: 'aggregate3', data: answer as Hex });
       } catch {

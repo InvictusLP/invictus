@@ -42,6 +42,7 @@ import {
   type Theme,
 } from '../model/card';
 import { checkFile, fitsCard, LIMITS, MediaError, within } from '../model/media';
+import { readSound, type Sound } from '../model/sound';
 
 const LOGO = '/images/logo.webp';
 /** The name over a group of choices: plain words in the quiet colour, no capitals. */
@@ -87,22 +88,27 @@ const route = (mixer: Mixer, video: HTMLVideoElement) => {
   source.connect(mixer.out);
   routed.add(video);
 };
-/** A sound the user put under the card, decoded. */
-type Sound = { name: string; buffer: AudioBuffer };
 /** Plays a sound from its start, to the speakers and the recording; the returned stop fades it out first. */
 const playSound = (mixer: Mixer, sound: Sound) => {
-  const source = mixer.context.createBufferSource();
-  const gain = mixer.context.createGain();
-  source.buffer = sound.buffer;
-  source.connect(gain);
+  clearTimeout(sound.fade);
+  const gain = sound.gain;
+  gain.disconnect();
+  gain.gain.cancelScheduledValues(mixer.context.currentTime);
+  gain.gain.setValueAtTime(1, mixer.context.currentTime);
   gain.connect(mixer.speakers);
   gain.connect(mixer.out);
-  source.start();
+  sound.audio.currentTime = 0;
+  void sound.audio.play().catch(() => {
+    notices.actionFailed('The sound could not be played', 'Try choosing the sound again');
+  });
   return () => {
     const now = mixer.context.currentTime;
     gain.gain.setValueAtTime(gain.gain.value, now);
     gain.gain.linearRampToValueAtTime(0, now + 0.4);
-    source.stop(now + 0.45);
+    sound.fade = setTimeout(() => {
+      sound.audio.pause();
+      gain.disconnect();
+    }, 450);
   };
 };
 /** How long a replay of the chart runs, and how long its last frame is held in a video. */
@@ -189,20 +195,6 @@ const readMedia = async (file: File): Promise<Media> => {
   }
 };
 
-/** Reads a sound the user chose to put under the card's video, by its bytes, and decodes it. */
-const readSound = async (file: File, mixer: Mixer): Promise<Sound> => {
-  await checkFile(file, 'sound');
-  const buffer = await within(
-    mixer.context.decodeAudioData(await file.arrayBuffer()),
-    20_000,
-    'The sound took too long to open',
-  ).catch((error: unknown) => {
-    throw error instanceof MediaError ? error : new MediaError('The sound could not be read');
-  });
-  if (buffer.duration > LIMITS.soundSeconds) throw new MediaError('The sound is longer than ten minutes');
-  return { name: file.name.slice(0, 64), buffer };
-};
-
 /**
  * The avatars of a pair's tokens, for the coins of a replay: a logo read without credentials, so the canvas stays
  * clean, or the first letter of the symbol where there is none or it does not load.
@@ -263,6 +255,7 @@ function CardStudio({ content, onRecording }: { content: CardContent; onRecordin
   const number = useRef<HTMLSpanElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const soundPicker = useRef<HTMLInputElement>(null);
+  const soundRequest = useRef(0);
   const mixer = useRef<Mixer | null>(null);
   const paint = useRef<CardPaint | null>(null);
   const progress = useRef(1);
@@ -370,9 +363,11 @@ function CardStudio({ content, onRecording }: { content: CardContent; onRecordin
   useEffect(() => {
     if (mixer.current) mixer.current.speakers.gain.value = hear ? 1 : 0;
   }, [hear]);
+  useEffect(() => () => sound?.dispose(), [sound]);
   // The sound of the studio stops with the dialog.
   useEffect(
     () => () => {
+      soundRequest.current += 1;
       void mixer.current?.context.close();
       mixer.current = null;
     },
@@ -571,9 +566,15 @@ function CardStudio({ content, onRecording }: { content: CardContent; onRecordin
 
   const uploadSound = async (file: File | undefined) => {
     if (!file) return;
+    const request = ++soundRequest.current;
     try {
       setProblem(null);
-      setSound(await readSound(file, mix()));
+      const read = await readSound(file, mix().context);
+      if (request !== soundRequest.current) {
+        read.dispose();
+        return;
+      }
+      setSound(read);
     } catch (error) {
       setProblem(error instanceof MediaError ? error.message : 'The file could not be read as a sound');
     }
