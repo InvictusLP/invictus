@@ -6,6 +6,7 @@ import { type DB, moveCheckpoint, startCheckpoint } from '@invictus/db';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
 import { identityOf, type StoredEvent } from './audit/compare.ts';
+import { openOwed } from './audit/owed.ts';
 import { type AuditRange, createAuditQueue } from './audit/queue.ts';
 import { auditRange, type RangeAudit } from './audit/range.ts';
 import type { AuditSettings } from './audit/settings.ts';
@@ -187,6 +188,11 @@ export function createRunner(deps: RunnerDeps): Runner {
       });
       const queue = createAuditQueue(settings.audit().queueCapacity);
       queue.push({ from: Math.max(1, Number(cp.block) - forkBound), to: Number(cp.block), mode: 'recheck' });
+      // What a run left owed (a swap held inside the reorg window, or a range the other operator could not be read for)
+      // is read again from its first block, however far the chain has moved since.
+      const owed = await openOwed(db, chainNo);
+      if (owed.block !== null && owed.block <= Number(cp.block))
+        queue.restore({ from: Math.max(1, owed.block), to: Number(cp.block), mode: 'recheck' });
       let directory: PoolDirectory = new Map();
       let directoryAt = clock.now();
       /** Pools whose candles are owed: their swaps were stored while a token's decimals were unknown. */
@@ -324,6 +330,13 @@ export function createRunner(deps: RunnerDeps): Runner {
         }
       };
       const auditStep = async () => {
+        if (deps.audit === undefined) return;
+        await auditOnce();
+        // Saved after a step that ended, never from a failed one: a range a failed step had taken is then still owed.
+        const oldest = Math.min(...held.map((entry) => entry.range.from), queue.oldestRecheck() ?? Infinity);
+        await owed.save(Number.isFinite(oldest) ? oldest : null);
+      };
+      const auditOnce = async () => {
         if (deps.audit === undefined) return;
         if (clock.now() < auditRetryAt) return;
         for (let i = held.length - 1; i >= 0; i--) {

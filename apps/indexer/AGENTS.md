@@ -55,6 +55,9 @@ calls no other third party and serves no client.
   deletes (`queue.ts`, `compare.ts`, `range.ts`). Repairs go through the flush. A stored swap the other operator
   lacks is removed only when its block is past the reorg window (`store/remove.ts`: one transaction that also refolds
   its candles and rewinds a pool state it fed); a nearer one is reported as held and left.
+  The first block of the oldest range still owed (held, or waiting to be read again) is the checkpoint `audit_held`
+  (`audit/owed.ts`), saved after each audit step; a start reads that range again from there to the head, so a restart
+  forgets nothing.
 - Solana is not log-driven: `src/chains/solana/tail.ts` follows a capped, hottest-first set of accounts in batches of
   100 (⌈n/100⌉ reads per poll), reports the accounts whose bytes changed and, after consecutive failed polls, runs
   degraded on a smaller set until a read succeeds (`indexer.solana` setting).

@@ -148,7 +148,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     database: TestDatabase,
     chain: ReturnType<typeof fakeChain>,
     holder: string,
-    audited: boolean | { failFirstRead: true } = false,
+    audited: boolean | { failFirstRead: true } | { operator: { down: boolean } } = false,
     known = true,
     liveOf?: { port: LivePort; env: InvictusEnv },
   ) {
@@ -159,7 +159,8 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     const events: RunnerEvent[] = [];
     const scripts: { script: string; args: readonly string[] }[] = [];
     const stopping = new AbortController();
-    let failures = typeof audited === 'object' ? 1 : 0;
+    const operator = typeof audited === 'object' && 'operator' in audited ? audited.operator : undefined;
+    let failures = typeof audited === 'object' && 'failFirstRead' in audited ? 1 : 0;
     const read = (n: number) => {
       const header = chain.header(n);
       ring.add(header);
@@ -191,7 +192,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       ...(audited && {
         audit: {
           logs: async (from: number, to: number) => {
-            if (failures-- > 0) throw new Error('the other operator is unavailable');
+            if (operator?.down || failures-- > 0) throw new Error('the other operator is unavailable');
             return chain.logsIn(from, to);
           },
           // A transaction here is named by its block: `0x<fork><block>`.
@@ -402,6 +403,45 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       'the held swap to be removed after it left the reorg window',
     );
     await second.stop();
+  }, 120_000);
+
+  it('audits a held swap again after a restart, however far the chain moved while the other operator was down', async () => {
+    const database = await fresh();
+    const chain = fakeChain();
+    chain.mine(12);
+    const first = start(database, chain, 'p');
+    await waitFor(atHead(database, chain), 'the head');
+    await first.stop();
+    // A swap of a block that never was canonical, inside the reorg window of the next run.
+    await sql`INSERT INTO market.swaps
+      SELECT (jsonb_populate_record(NULL::market.swaps, to_jsonb(s) || jsonb_build_object(
+        'block_hash', ${`\\x${hashOf(START + 12, 1).slice(2)}`}::text, 'event_index', s.event_index + 1))).*
+      FROM market.swaps s WHERE block_number = ${String(START + 12)}::bigint`.execute(database.owner);
+
+    const operator = { down: false };
+    const second = start(database, chain, 'q', { operator });
+    chain.mine(2);
+    await waitFor(
+      async () => second.events.some((event) => event.type === 'audit' && event.held === 1),
+      'the swap to be held inside the reorg window',
+    );
+    // The other operator goes down and the chain moves a reorg window past the swap: the run cannot remove it.
+    operator.down = true;
+    chain.mine(2 * FORK_BOUND);
+    await waitFor(
+      async () => second.events.some((event) => event.type === 'audit-failed') && (await atHead(database, chain)()),
+      'the audit to fail while the chain moves on',
+    );
+    await second.stop();
+    expect(await stored(database)).toHaveLength(canonical(chain).length + 1);
+
+    // The restarted run's own start range no longer reaches the swap; what the first run left owed does.
+    const third = start(database, chain, 'r', true);
+    await waitFor(
+      async () => JSON.stringify(await stored(database)) === JSON.stringify(canonical(chain)),
+      'the owed swap to be removed after the restart',
+    );
+    await third.stop();
   }, 120_000);
 
   describe('with the pool created on the chain', () => {
