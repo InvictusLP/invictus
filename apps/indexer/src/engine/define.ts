@@ -163,6 +163,8 @@ export type ChainRead = (
 ) => Promise<readonly Readonly<{ ok: true; data: Hex } | { ok: false }>[]>;
 
 export type Source = Readonly<{
+  /** Filters factory-announced children before discovery and registration. */
+  acceptCreated?: (args: readonly Readonly<Record<string, unknown>>[], read: ChainRead) => Promise<readonly boolean[]>;
   role: 'factory' | 'pool';
   abi: Abi;
   /** A pool source takes its address from a factory event. */

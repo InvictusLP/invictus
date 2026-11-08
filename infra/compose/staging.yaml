@@ -27,7 +27,13 @@ services:
   api:
     mem_limit: 512m
     cpus: 1
-  worker:
+  worker-queue:
+    mem_limit: 256m
+    cpus: 0.5
+  worker-loops:
+    mem_limit: 512m
+    cpus: 1
+  worker-history:
     mem_limit: 512m
     cpus: 1
   indexer:
