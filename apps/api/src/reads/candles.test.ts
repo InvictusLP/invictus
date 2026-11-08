@@ -61,6 +61,28 @@ const swaps = [
 ];
 
 describe('candlePage', () => {
+  it.each(['1h', '4h'] as const)('preserves unavailable provider figures in %s candles', (interval) => {
+    const provider: StoredCandle = {
+      ...(rows(swaps.slice(0, 1), '1h')[0] as StoredCandle),
+      basis: 'provider',
+      volume0: null,
+      volume1: null,
+      trades: null,
+      volume_usd: null,
+    };
+    const ranges = [{ from: DAY0, to: DAY0 + 4 * H }];
+    const buckets = storedBuckets(interval, [provider, ...rows(swaps.slice(1, 2), '1h')], ranges);
+    expect(buckets.get(DAY0)?.candle).toMatchObject({ volume0: null, volume1: null, trades: null });
+    const page = candlePage({ ...base, interval, from: DAY0, to: DAY0 + 4 * H, buckets, ranges, earliest: DAY0 });
+    expect(page.items[0]).toMatchObject({
+      kind: 'traded',
+      basis: 'provider',
+      open: '1.500000000000000000',
+      volumeUsd: { status: 'unavailable' },
+    });
+    if (interval === '4h') expect(page.items[0]).toMatchObject({ close: '3.000000000000000000' });
+  });
+
   it('folds 1h rows into a 4h page equal to a direct fold of the swaps', () => {
     const page = pageOf({
       ...base,
