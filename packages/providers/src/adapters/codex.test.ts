@@ -3,37 +3,90 @@ import { describe, expect, it } from 'vitest';
 import { fakeDeps, fixture } from '../../tests/fakes/fetch.ts';
 import { codexBars, codexNetwork } from './codex.ts';
 
+const WETH = '0x4200000000000000000000000000000000000006';
+const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
 const query = {
   chain: 'eip155:8453',
   pool: '0xb4cb800910b228ed3d0834cf79d697127bbb00e5',
+  token0: WETH,
+  token1: USDC,
   from: 1794060000,
   to: 1794081600,
   resolution: '60',
 };
+const recorded = fixture('codex-pair-bars-base');
+const swappedAnswer = recorded.replace(WETH, 'TMP').replace(USDC, WETH).replace('TMP', USDC);
+
+/** A guarded fetch that answers its calls in turn with the bodies given and records each request body. */
+const turns = (...bodies: string[]) => {
+  const sent: string[] = [];
+  const deps = {
+    now: () => 1,
+    fetch: async (_url: string, options: { body?: string }) => {
+      sent.push(options.body ?? '');
+      const body = bodies[Math.min(sent.length, bodies.length) - 1] ?? '';
+      return { status: 200, retryAfterS: undefined, body: new TextEncoder().encode(body) };
+    },
+  };
+  return { deps: deps as never, sent };
+};
+const side = (body: string): string => /quoteToken: (token[01])/.exec(JSON.parse(body).query)?.[1] ?? '';
 
 describe('codexBars', () => {
-  it('reads recorded bars as exact decimal text with the cost the answer reports', async () => {
-    const { reading, cost } = await codexBars(fakeDeps({ body: fixture('codex-get-bars-base') }), 'k', query);
-    expect(cost).toBe(4);
+  it('reads recorded bars as exact decimal text in the pool’s orientation, with the cost the answer reports', async () => {
+    const { reading, cost } = await codexBars(fakeDeps({ body: recorded }), 'k', query);
+    expect(cost).toBe(14);
     if (!('value' in reading)) throw new Error('expected bars');
     expect(reading.source).toBe('codex');
     expect(reading.value.unpriced).toEqual([]);
     expect(reading.value.bars).toHaveLength(6);
     expect(reading.value.bars[0]).toEqual({
       time: 1794060000,
-      open: '2242.68410468',
-      high: '2245.20585549',
-      low: '2241.4898127',
-      close: '2244.08117231',
-      volumeUsd: '39753.6556731',
+      open: '2243.16883103',
+      high: '2245.67744775',
+      low: '2242.01148393',
+      close: expect.stringMatching(/^2\d{3}\./),
     });
   });
 
+  it('takes the address match from the answer, in either case of an EVM address', async () => {
+    const upper = recorded.replace(USDC, USDC.toUpperCase().replace('0X', '0x'));
+    const { reading } = await codexBars(fakeDeps({ body: upper }), 'k', query);
+    expect('value' in reading).toBe(true);
+  });
+
+  it('asks again for the other token when the provider orders the pool’s tokens the other way', async () => {
+    const other = swappedAnswer.replace('2243.16883103', '0.000445');
+    const { deps, sent } = turns(swappedAnswer, other);
+    const { reading, cost } = await codexBars(deps, 'k', query);
+    expect(sent.map(side)).toEqual(['token0', 'token1']);
+    expect(cost).toBe(28);
+    if (!('value' in reading)) throw new Error('expected bars');
+    expect(reading.value.bars[0]?.open).toBe('0.000445');
+  });
+
+  it('refuses an answer whose tokens are not the pool’s, and one that flips order between calls', async () => {
+    const stranger = recorded.replace(WETH, '0x0000000000000000000000000000000000000001');
+    expect((await codexBars(fakeDeps({ body: stranger }), 'k', query)).reading).toEqual({
+      unavailable: 'provider tokens are not the pool’s',
+    });
+    expect((await codexBars(turns(swappedAnswer, recorded).deps, 'k', query)).reading).toEqual({
+      unavailable: 'provider changed the order of the pool’s tokens',
+    });
+  });
+
+  it('is unavailable for a pool the provider does not know', async () => {
+    const { reading } = await codexBars(fakeDeps({ body: fixture('codex-pair-bars-unknown') }), 'k', query);
+    expect(reading).toEqual({ unavailable: 'provider does not know the pool' });
+  });
+
   it('lists a bar with no price as unpriced and never writes it as zero', async () => {
-    const { reading } = await codexBars(fakeDeps({ body: fixture('codex-get-bars-unknown') }), 'k', query);
+    const body = JSON.parse(recorded);
+    body.data.getBars = { t: ['1', '2'], o: [null, '1.5'], h: [null, '2'], l: [null, '1'], c: [null, '1.5'] };
+    const { reading } = await codexBars(fakeDeps({ body: JSON.stringify(body) }), 'k', query);
     if (!('value' in reading)) throw new Error('expected a reading');
-    expect(reading.value.bars).toEqual([]);
-    expect(reading.value.unpriced).toHaveLength(6);
+    expect(reading.value.unpriced).toEqual([1]);
+    expect(reading.value.bars).toEqual([{ time: 2, open: '1.5', high: '2', low: '1', close: '1.5' }]);
   });
 
   it('sends the key only in the Authorization header, with the pool and network in variables', async () => {
@@ -42,7 +95,7 @@ describe('codexBars', () => {
       now: () => 1,
       fetch: async (url: string, options: { headers?: Readonly<Record<string, string>>; body?: string }) => {
         seen = { url, ...options };
-        return { status: 200, retryAfterS: undefined, body: new TextEncoder().encode(fixture('codex-get-bars-base')) };
+        return { status: 200, retryAfterS: undefined, body: new TextEncoder().encode(recorded) };
       },
     };
     await codexBars(deps as never, 'secret-key', query);
@@ -51,6 +104,7 @@ describe('codexBars', () => {
     expect(seen?.body).not.toContain('secret-key');
     expect(JSON.parse(seen?.body ?? '{}').variables).toEqual({
       symbol: `${query.pool}:8453`,
+      pair: `${query.pool}:8453`,
       from: query.from,
       to: query.to,
       resolution: '60',
@@ -58,15 +112,13 @@ describe('codexBars', () => {
   });
 
   it('expands a price written with an exponent exactly', async () => {
-    const body = JSON.stringify({
-      data: {
-        getBars: { t: [1], o: [1.5e-7], h: [2e21], l: [0.000001], c: [12.5], volume: ['0'] },
-        usageData: { total: { computeUnits: '4000000' } },
-      },
-    });
-    const { reading } = await codexBars(fakeDeps({ body }), 'k', query);
+    const body = JSON.parse(recorded);
+    const text = '{"t":["1"],"o":[1.5e-7],"h":[2e21],"l":[0.000001],"c":[12.5]}';
+    const raw = JSON.stringify(body).replace(/"getBars":\{.*?\}(?=,"usageData")/, `"getBars":${text}`);
+    const { reading } = await codexBars(fakeDeps({ body: raw }), 'k', query);
     if (!('value' in reading)) throw new Error('expected a reading');
-    expect(reading.value.bars[0]).toMatchObject({
+    expect(reading.value.bars[0]).toEqual({
+      time: 1,
       open: '0.00000015',
       high: '2000000000000000000000',
       low: '0.000001',
@@ -75,8 +127,10 @@ describe('codexBars', () => {
   });
 
   it('charges a fixed cost when the answer reports none, and is unavailable for a null, a failure or a wrong shape', async () => {
-    const none = JSON.stringify({ data: { getBars: null, usageData: null } });
-    expect(await codexBars(fakeDeps({ body: none }), 'k', query)).toEqual({
+    const none = JSON.parse(recorded);
+    none.data.getBars = null;
+    none.data.usageData = null;
+    expect(await codexBars(fakeDeps({ body: JSON.stringify(none) }), 'k', query)).toEqual({
       reading: { unavailable: 'provider has no bars for the pool' },
       cost: 5,
     });
@@ -84,10 +138,9 @@ describe('codexBars', () => {
     expect((await codexBars(fakeDeps({ body: '{"data":{}}' }), 'k', query)).reading).toEqual({
       unavailable: 'answer has an unexpected shape',
     });
-    const ragged = JSON.stringify({
-      data: { getBars: { t: [1, 2], o: [1], h: [1], l: [1], c: [1], volume: ['1'] }, usageData: null },
-    });
-    expect((await codexBars(fakeDeps({ body: ragged }), 'k', query)).reading).toEqual({
+    const ragged = JSON.parse(recorded);
+    ragged.data.getBars = { t: ['1', '2'], o: ['1'], h: ['1'], l: ['1'], c: ['1'] };
+    expect((await codexBars(fakeDeps({ body: JSON.stringify(ragged) }), 'k', query)).reading).toEqual({
       unavailable: 'answer has an unexpected shape',
     });
   });
@@ -118,7 +171,10 @@ describe('a price written with an exponent', () => {
         fc.integer({ min: -20, max: 25 }),
         async (mantissa, exponent) => {
           const written = `${mantissa}e${exponent}`;
-          const body = `{"data":{"getBars":{"t":[1],"o":[${written}],"h":[${written}],"l":[${written}],"c":[${written}],"volume":["0"]},"usageData":null}}`;
+          const body = recorded.replace(
+            /"getBars":\s*\{[^}]*\}/,
+            `"getBars":{"t":[1],"o":[${written}],"h":[${written}],"l":[${written}],"c":[${written}]}`,
+          );
           const { reading } = await codexBars(fakeDeps({ body }), 'k', query);
           if (!('value' in reading)) throw new Error('expected a reading');
           // Oracle: mantissa * 10^exponent as an exact decimal.

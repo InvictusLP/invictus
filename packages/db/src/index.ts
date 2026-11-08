@@ -62,6 +62,7 @@ export {
 export { upsertPoolStates } from './queries/market/pool-state.ts';
 export { type PoolTarget, readPoolTargets } from './queries/market/pool-targets.ts';
 export { deletePoolsAbove, type NewPool, registerPools } from './queries/market/pools.ts';
+export { type ProviderCandleRow, writeProviderCandles } from './queries/market/provider-candles.ts';
 export {
   addLiquidityAfterSwap,
   type CandleKey,

@@ -2,7 +2,7 @@ import { createLogger } from '@invictus/observability';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import config from '../../config.ts';
-import { buildRegistry } from '../../src/engine/registry.ts';
+import { buildRegistry, selectChains } from '../../src/engine/registry.ts';
 import type { RunnerEvent } from '../../src/engine/runner.ts';
 import { loadEnv } from '../../src/env.ts';
 import { startIndexer } from '../../src/indexer.ts';
@@ -34,7 +34,7 @@ describe('the indexer process, from the environment to the database', () => {
     const events: RunnerEvent[] = [];
     const running = await startIndexer({
       env,
-      registry: buildRegistry(config),
+      registry: selectChains(buildRegistry(config), ['eip155:4663']),
       log,
       onEvent: (_chain, event) => events.push(event),
     });
@@ -65,8 +65,13 @@ describe('the indexer process, from the environment to the database', () => {
       CACHE_REDIS_URL: inject('redisUrl'),
     });
     const log = createLogger({ service: 'indexer', role: 'test', version: '0', env: 'local', level: 'silent' });
-    await expect(startIndexer({ env, registry: buildRegistry(config), log, onEvent: () => undefined })).rejects.toThrow(
-      'no RPC endpoint is configured',
-    );
+    await expect(
+      startIndexer({
+        env,
+        registry: selectChains(buildRegistry(config), ['eip155:4663']),
+        log,
+        onEvent: () => undefined,
+      }),
+    ).rejects.toThrow('no RPC endpoint is configured');
   }, 120_000);
 });
