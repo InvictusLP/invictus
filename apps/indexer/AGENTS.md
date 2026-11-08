@@ -33,6 +33,9 @@ calls no other third party and serves no client.
   skipped, never stored. A pool whose tokens have no known decimals keeps its swaps without candles; the runner folds
   its candles from those swaps (`store/refold.ts`) when the directory shows the decimals, which only the worker's
   metadata read sets.
+- A constant-product pool (`reserve` family) is a swap that carries the reserves it left: its price is
+  `reserve1 / reserve0`, its liquidity for the activity rules is `⌊√(reserve0 · reserve1)⌋`, and it registers with no tick
+  spacing (`grid_mismatch` refuses a tick pool without one and a reserve pool with one).
 - A tick-spacing pool's liquidity distribution is `market.pool_depth`, the indexer's alone. Mint, Burn and
   ModifyLiquidity handlers emit liquidity changes; the flush stores each in `market.pool_depth_changes` (keyed by pool,
   block and log index) and folds only the changes that were new into the pool's points (`store/depth.ts`), so a replay

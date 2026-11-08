@@ -32,7 +32,8 @@ export type PoolInfo = Readonly<{
   token1: Currency;
   /** `null` is a fee set per swap by a hook. */
   feePpb: bigint | null;
-  tickSpacing: number;
+  /** A tick pool's spacing; `null` for a constant-product pool, which has none. */
+  tickSpacing: number | null;
   /** The hook contract of a pool that has one. */
   hook?: string;
   extra?: Readonly<Record<string, unknown>>;
@@ -68,6 +69,7 @@ export interface Context {
     add(pool: string, info: PoolInfo): PoolDraft;
   };
   readonly events: {
+    reserves(fields: { reserve0: bigint; reserve1: bigint }): void;
     swap(fields: SwapFields): void;
     /** A change of the pool's liquidity; a zero delta is not a change and is dropped. */
     liquidity(fields: LiquidityFields): void;
@@ -172,7 +174,7 @@ type VariantDeployment = Readonly<{ chain: ChainId; role: string; address: strin
 
 export type VariantInput<S extends Sources> = Readonly<{
   name: string;
-  family: 'tick' | 'singleton' | 'bin' | 'constant-product';
+  family: 'tick' | 'singleton' | 'bin' | 'reserve';
   sources: S;
   /** Where this variant exists; a pair is enabled only on a chain that has a deployment. */
   deployments: readonly VariantDeployment[];
