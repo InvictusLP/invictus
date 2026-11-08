@@ -1,3 +1,4 @@
+import type { SwapQuoteQuery } from '@invictus/contracts';
 import { quoteSwap } from '@invictus/protocols';
 import { describe, expect, it } from 'vitest';
 import { NoQuote, type SwapQuoteRow, swapQuote } from './swap-quote.ts';
@@ -45,7 +46,7 @@ const row: SwapQuoteRow = {
   quote_price_reason: 'no price yet',
   quote_price_at: null,
 };
-const query = {
+const query: SwapQuoteQuery = {
   sell: 'base',
   counter: 'quote',
   amount: '1000000000000000',
@@ -58,7 +59,7 @@ const settings = {
   autoSlippagePercent: { pegged: '0.1', high: '0.5', mid: '1', low: '2', micro: '5', fresh: '5' },
   ttlSeconds: 5,
 };
-const quote = (over: Partial<SwapQuoteRow> = {}, q: Partial<typeof query> = {}) =>
+const quote = (over: Partial<SwapQuoteRow> = {}, q: Partial<SwapQuoteQuery> = {}) =>
   swapQuote({ ...row, ...over }, { ...query, ...q }, ['pool'], settings);
 
 describe('swapQuote', () => {
@@ -97,7 +98,7 @@ describe('swapQuote', () => {
   });
 
   it('refuses what it cannot vouch for', () => {
-    const request = (q: Partial<typeof query> & { pay?: string }) => () => quote({}, q);
+    const request = (q: Partial<SwapQuoteQuery>) => () => quote({}, q);
     expect(request({ pay: 'native' })).toThrow(NoQuote);
     expect(request({ counter: 'native' })).toThrow(NoQuote);
     expect(request({ amount: '0' })).toThrow('above zero');
