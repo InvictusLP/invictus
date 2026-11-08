@@ -28,6 +28,7 @@ export type DammSwap = Readonly<{
   protocolFee: bigint;
   compoundingFee: bigint;
   referralFee: bigint;
+  /** The input and the output with the token's transfer fee counted, and the output without it: equal when none is charged. */
   includedTransferFeeAmountIn: bigint;
   includedTransferFeeAmountOut: bigint;
   excludedTransferFeeAmountOut: bigint;
