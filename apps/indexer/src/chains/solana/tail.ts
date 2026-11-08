@@ -7,7 +7,7 @@ const BATCH = 100;
 export type TailState = 'live' | 'degraded';
 
 /** An account whose bytes differ from the last read, with the slot it was read at; `null` is a closed account. */
-type AccountChange = Readonly<{ key: string; slot: number; account: SolanaAccount | null }>;
+export type AccountChange = Readonly<{ key: string; slot: number; account: SolanaAccount | null }>;
 
 export type TailRead = (
   keys: readonly string[],

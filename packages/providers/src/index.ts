@@ -1,6 +1,7 @@
 // The public API of the package and nothing more.
 
 export { type Answered, type Deps, isTransient, type Reading } from './adapters/call.ts';
+export { codexBars, codexNetwork, type ProviderBar, type ProviderBars } from './adapters/codex.ts';
 export { dexscreenerPrice, type PriceAnswer } from './adapters/dexscreener.ts';
 export { type FxAnswer, fiatRates } from './adapters/fx.ts';
 export {

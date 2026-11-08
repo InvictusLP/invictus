@@ -14,6 +14,15 @@ describe('deployments', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  it('registers the HyperEVM v4 pool manager', () => {
+    expect(
+      deployments.find((deployment) => deployment.chain === createChainId('eip155:999') && deployment.variant === 'v4'),
+    ).toMatchObject({
+      role: 'poolManager',
+      address: '0x12D4Fd9C5DeDd00ab8a0bCe2CF0167bbf94b6B1F',
+    });
+  });
+
   it('has the Ethereum v2 factory, and the Robinhood v3 factory and position manager and v4 pool manager, that the ABIs were fetched from', () => {
     const keys = deployments.map((deployment) => `${deployment.chain} ${deployment.variant} ${deployment.role}`);
     expect(keys).toEqual(
