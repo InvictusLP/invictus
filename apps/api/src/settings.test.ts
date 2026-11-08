@@ -74,6 +74,26 @@ describe('api settings', () => {
       expect(schema.safeParse({ ...base, swapGasUnits: { 'base/uniswap': 100_000 } }).success).toBe(false);
     });
 
+    it.each([128, 129])('bounds swap gas keys at 128 characters (length %i)', (length) => {
+      const key = `${'a'.repeat(length - 4)}/b/c`;
+      expect(schema.safeParse({ ...defaultSettings['api.quote'], swapGasUnits: { [key]: 100_000 } }).success).toBe(
+        length <= 128,
+      );
+    });
+
+    it.each([256, 257])('bounds swap gas records at 256 entries (count %i)', (count) => {
+      const swapGasUnits = Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [`chain-${i}/protocol/v3`, 100_000]),
+      );
+      expect(schema.safeParse({ ...defaultSettings['api.quote'], swapGasUnits }).success).toBe(count <= 256);
+    });
+
+    it.each([21_000, 30_000_000, 30_000_001, 21_000.5])('preserves the swap gas range for %s', (gas) => {
+      expect(
+        schema.safeParse({ ...defaultSettings['api.quote'], swapGasUnits: { 'base/uniswap/v3': gas } }).success,
+      ).toBe(Number.isInteger(gas) && gas <= 30_000_000);
+    });
+
     it('refuses a category left out and a figure outside the bounds of a user’s own setting', () => {
       const { fresh: _, ...missing } = slippage;
       expect(schema.safeParse({ ...defaultSettings['api.quote'], autoSlippagePercent: missing }).success).toBe(false);

@@ -101,7 +101,14 @@ const quoteSettingsSchema = z
      * quote says unavailable, never a guess. The defaults are the median gasUsed of recorded single-swap receipts.
      */
     swapGasUnits: z
-      .record(z.string().regex(/^[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/), z.int().min(21_000).max(30_000_000))
+      .record(
+        z
+          .string()
+          .max(128)
+          .regex(/^[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/),
+        z.int().min(21_000).max(30_000_000),
+      )
+      .refine((units) => Object.keys(units).length <= 256, { message: 'At most 256 swap gas entries are allowed' })
       .default(defaultSwapGasUnits),
   })
   .strict()
