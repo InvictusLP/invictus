@@ -29,6 +29,8 @@ export type DammPool = Readonly<{
   /** 0 fee on the output token, 1 only token B, 2 compounding (constant product, no price range). */
   collectFeeMode: number;
   poolType: number;
+  /** 0 caps the trade fee at 50%, 1 at 99%. */
+  feeVersion: number;
   /** Token amounts the pool tracks itself; `layoutVersion` 0 pools do not track them. */
   tokenAAmount: bigint;
   tokenBAmount: bigint;
@@ -96,6 +98,7 @@ export function decodeDammPool(
       tokenBFlag: data[483] as number,
       collectFeeMode: data[484] as number,
       poolType: data[485] as number,
+      feeVersion: data[486] as number,
       tokenAAmount: u64(680),
       tokenBAmount: u64(688),
       layoutVersion: data[696] as number,

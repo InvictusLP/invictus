@@ -179,6 +179,16 @@ export interface Prices {
   revision: ExactGenerated;
 }
 
+export interface PoolReserves {
+  pool_id: string;
+  chain_no: number;
+  block_number: string;
+  event_index: number;
+  block_time: Date;
+  reserve0: string;
+  reserve1: string;
+}
+
 export interface DB {
   'network.checkpoints': Checkpoints;
   'network.quarantine': Quarantine;
@@ -186,6 +196,7 @@ export interface DB {
   'system.outbox': Outbox;
   'system.processed_events': ProcessedEvents;
   'market.swaps': Swaps;
+  'market.pool_reserves': PoolReserves;
   'market.pool_state': PoolState;
   'market.pool_depth': PoolDepth;
   'market.pool_depth_changes': PoolDepthChanges;
