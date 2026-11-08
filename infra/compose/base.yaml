@@ -3,8 +3,9 @@
 #   production  production.yaml, through tooling/scripts/production-up.sh: secrets, limits, no ports.
 # Relative paths here resolve from this folder: the repository root is ../..
 # Third-party images are pinned by digest here only; CI's db job runs the same Postgres digest. Our own are built from
-# apps/<app>/Dockerfile and run by digest in production. Their services sit behind the `apps` profile, so a plain `up`
-# still starts only the stores: `pnpm stack --profile apps up -d --wait`.
+# apps/<app>/Dockerfile and run by digest in production. Each service has a profile of its own name and all sit in
+# `apps`, so a plain `up` still starts only the stores: `pnpm stack --profile apps up -d --wait` starts every service,
+# `pnpm stack --profile indexer up -d --wait` one service and the stores it needs.
 # The fixed project name gives every worktree the same containers and volumes.
 name: invictus-app
 
@@ -17,7 +18,6 @@ x-hardened: &hardened
 
 x-app: &app
   <<: *hardened
-  profiles: [apps]
 
 services:
   # Postgres 18 with TimescaleDB; roles.sql creates the per-process roles on first start.
@@ -82,6 +82,7 @@ services:
 
   api:
     <<: *app
+    profiles: [apps, api]
     build: { context: ../.., dockerfile: apps/api/Dockerfile }
     depends_on:
       postgres: { condition: service_healthy }
@@ -90,6 +91,7 @@ services:
 
   worker:
     <<: *app
+    profiles: [apps, worker]
     build: { context: ../.., dockerfile: apps/worker/Dockerfile }
     depends_on:
       postgres: { condition: service_healthy }
@@ -97,9 +99,20 @@ services:
     environment:
       WORKER_ROLES: outbox-dispatch
 
+  # Follows each chain's head and writes what its events carry; the lease keeps one process per chain.
+  indexer:
+    <<: *app
+    profiles: [apps, indexer]
+    build: { context: ../.., dockerfile: apps/indexer/Dockerfile }
+    depends_on:
+      postgres: { condition: service_healthy }
+      cache: { condition: service_healthy }
+    stop_grace_period: 30s
+
   # The static export, served as the edge must serve it.
   web:
     <<: *app
+    profiles: [apps, web]
     build: { context: ../.., dockerfile: apps/web/Dockerfile }
 
 networks:

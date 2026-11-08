@@ -95,6 +95,17 @@ services:
       - { source: worker_queue_redis_url, target: queue_redis_url }
     mem_limit: 1g
 
+  indexer:
+    <<: *production
+    image: ghcr.io/frzxw/invictus-app-indexer@${INVICTUS_INDEXER_DIGEST:?set the indexer image digest in .env}
+    build: !reset null
+    environment:
+      INVICTUS_ENV: ${INVICTUS_ENV:?set the environment name in .env}
+    secrets:
+      - { source: indexer_database_url, target: database_url }
+      - { source: indexer_cache_redis_url, target: cache_redis_url }
+    mem_limit: 1g
+
   web:
     <<: *production
     image: ghcr.io/frzxw/invictus-app-web@${INVICTUS_WEB_DIGEST:?set the web image digest in .env}
@@ -130,3 +141,7 @@ secrets:
     file: ../../.secrets/worker_database_url
   worker_queue_redis_url:
     file: ../../.secrets/worker_queue_redis_url
+  indexer_database_url:
+    file: ../../.secrets/indexer_database_url
+  indexer_cache_redis_url:
+    file: ../../.secrets/indexer_cache_redis_url
