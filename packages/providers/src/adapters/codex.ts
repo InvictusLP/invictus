@@ -10,8 +10,10 @@ const MAX_BARS = 2_000;
 /** Compute units charged when an answer reports none: above what an hourly window cost when recorded (4). */
 const UNREPORTED_COST = 5;
 
-const QUERY = `query Bars($symbol: String!, $from: Int!, $to: Int!, $resolution: String!) {
-  getBars(symbol: $symbol, from: $from, to: $to, resolution: $resolution, currencyCode: "USD") { t o h l c volume }
+/** `quoteToken` names the token whose price the bars give, in units of the other: `token0` is token1 per token0. */
+const QUERY = `query Bars($symbol: String!, $pair: String!, $from: Int!, $to: Int!, $resolution: String!) {
+  pairMetadata(pairId: $pair) { token0 { address } token1 { address } }
+  getBars(symbol: $symbol, from: $from, to: $to, resolution: $resolution, currencyCode: "TOKEN", quoteToken: %SIDE%) { t o h l c }
   usageData { total { computeUnits } }
 }`;
 
@@ -43,12 +45,21 @@ const bars = z.object({
   h: z.array(price).max(MAX_BARS),
   l: z.array(price).max(MAX_BARS),
   c: z.array(price).max(MAX_BARS),
-  volume: z.array(price).max(MAX_BARS),
 });
-const answer = z.object({ data: z.object({ getBars: bars.nullable(), usageData: z.unknown() }) });
+const address = z.string().min(1).max(64);
+const answer = z.object({
+  data: z
+    .object({
+      pairMetadata: z.object({ token0: z.object({ address }), token1: z.object({ address }) }),
+      getBars: bars.nullable(),
+      usageData: z.unknown(),
+    })
+    .nullable(),
+  errors: z.array(z.object({ extensions: z.object({ code: z.string().max(64).optional() }).optional() })).optional(),
+});
 
-/** One bar the provider priced: a decimal price and the USD volume, as text. */
-export type ProviderBar = { time: number; open: string; high: string; low: string; close: string; volumeUsd: string };
+/** One bar the provider priced: the price of the pool's token0 in token1 as decimal text, at the pool's orientation. */
+export type ProviderBar = { time: number; open: string; high: string; low: string; close: string };
 
 /** The bars of a window, and the start of each bar the provider gave no price for (no trade, or a pool it does not know). */
 export type ProviderBars = { bars: ProviderBar[]; unpriced: number[] };
@@ -60,34 +71,73 @@ export const codexNetwork = (chain: string): string | undefined => {
   return id;
 };
 
+const sameAddress = (chain: string, a: string, b: string): boolean =>
+  chain.startsWith('eip155:') ? a.toLowerCase() === b.toLowerCase() : a === b;
+
+type BarsQuery = {
+  chain: string;
+  pool: string;
+  /** The pool's own token0 and token1, as the registry holds them: the orientation the bars are returned in. */
+  token0: string;
+  token1: string;
+  from: number;
+  to: number;
+  resolution: string;
+};
+
 /**
- * Codex's USD bars of one pool: `resolution` in minutes (`"60"`), the window `[from, to]` in Unix seconds. The key
- * travels only in the `Authorization` header. A null price is not a price: that bar is listed as unpriced, never
- * written as zero, and Codex does not say whether it means no trades or an unknown pool, so neither is claimed here.
+ * Codex's price bars of one pool in the pool's own orientation (token1 per token0): `resolution` in minutes (`"60"`),
+ * the window `[from, to]` in Unix seconds. The orientation is never inferred from a price: the answer names the pool's
+ * two tokens, which are matched to the registry's token0 and token1. In the same order the bars are taken as asked; in
+ * the other order the question is asked again for the other token; if the two addresses are not the pool's, nothing is
+ * returned. The key travels only in the `Authorization` header. A null price is not a price: that bar is listed as
+ * unpriced, never written as zero, and Codex does not say whether it means no trades, so none is claimed here.
  */
 export const codexBars = async (
   deps: Deps,
   apiKey: string,
-  query: { chain: string; pool: string; from: number; to: number; resolution: string },
+  query: BarsQuery,
+  side: 'token0' | 'token1' = 'token0',
 ): Promise<Answered<ProviderBars>> => {
   const network = codexNetwork(query.chain);
   if (network === undefined) return { reading: { unavailable: 'chain is not one the provider serves' }, cost: 0 };
+  const symbol = `${query.pool}:${network}`;
   const fetched = await callJson(deps, ENDPOINT, answer, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: apiKey },
     body: JSON.stringify({
-      query: QUERY,
-      variables: { symbol: `${query.pool}:${network}`, from: query.from, to: query.to, resolution: query.resolution },
+      query: QUERY.replace('%SIDE%', side),
+      variables: { symbol, pair: symbol, from: query.from, to: query.to, resolution: query.resolution },
     }),
     numbersAsText: true,
   });
   if ('unavailable' in fetched) return { reading: { unavailable: fetched.unavailable }, cost: 1 };
+  const { data, errors } = fetched.body;
+  if (data === null) {
+    const known = errors?.every((error) => error.extensions?.code !== 'NOT_FOUND') ?? true;
+    return {
+      reading: { unavailable: known ? 'answer has an unexpected shape' : 'provider does not know the pool' },
+      cost: 1,
+    };
+  }
   // `usageData` was parsed as numbers-as-text; the cost reader takes its own strict shape.
-  const cost = codexCost({ data: { usageData: fetched.body.data.usageData } }) ?? UNREPORTED_COST;
-  const found = fetched.body.data.getBars;
+  const cost = codexCost({ data: { usageData: data.usageData } }) ?? UNREPORTED_COST;
+  const { token0, token1 } = data.pairMetadata;
+  const asRegistry =
+    sameAddress(query.chain, token0.address, query.token0) && sameAddress(query.chain, token1.address, query.token1);
+  const swapped =
+    sameAddress(query.chain, token0.address, query.token1) && sameAddress(query.chain, token1.address, query.token0);
+  if (!asRegistry && !swapped) return { reading: { unavailable: 'provider tokens are not the pool’s' }, cost };
+  // The answer's token0 is the pool's token0 (as asked: token0), or its token1 (the pool's token0 is then the other).
+  if ((side === 'token0') !== asRegistry) {
+    if (side === 'token1') return { reading: { unavailable: 'provider changed the order of the pool’s tokens' }, cost };
+    const again = await codexBars(deps, apiKey, query, 'token1');
+    return { reading: again.reading, cost: cost + again.cost };
+  }
+  const found = data.getBars;
   if (found === null) return { reading: { unavailable: 'provider has no bars for the pool' }, cost };
   const length = found.t.length;
-  if ([found.o, found.h, found.l, found.c, found.volume].some((column) => column.length !== length))
+  if ([found.o, found.h, found.l, found.c].some((column) => column.length !== length))
     return { reading: { unavailable: 'answer has an unexpected shape' }, cost };
   const out: ProviderBars = { bars: [], unpriced: [] };
   for (let i = 0; i < length; i++) {
@@ -95,14 +145,8 @@ export const codexBars = async (
     const [open, high, low, close] = [found.o[i], found.h[i], found.l[i], found.c[i]].map((text) =>
       text == null ? undefined : decimalText(text),
     );
-    const volume = found.volume[i] == null ? undefined : decimalText(found.volume[i] as string);
-    if (open === undefined || high === undefined || low === undefined || close === undefined) {
-      out.unpriced.push(time);
-    } else if (volume === undefined) {
-      return { reading: { unavailable: 'answer has an unexpected shape' }, cost };
-    } else {
-      out.bars.push({ time, open, high, low, close, volumeUsd: volume });
-    }
+    if (open === undefined || high === undefined || low === undefined || close === undefined) out.unpriced.push(time);
+    else out.bars.push({ time, open, high, low, close });
   }
   return { reading: { value: out, source: 'codex', observedAt: deps.now() }, cost };
 };

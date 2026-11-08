@@ -8,8 +8,11 @@ describe('candidatesOf', () => {
   it('offers the pool sources that can be verified, with the factories of their chain', async () => {
     const pairs = buildRegistry(config).pairsOf(createChainId('eip155:4663'));
     const candidates = candidatesOf(pairs, async () => []);
-    // v3 has a pool source behind a factory; v4 keeps its pools inside the manager and has none.
-    expect(candidates.map((candidate) => candidate.entry)).toEqual([{ pair: 'uniswap/v3', source: 'Pool' }]);
+    // The v3 variants have a pool source behind a factory; v4 keeps its pools inside the manager and has none.
+    expect(candidates.map((candidate) => candidate.entry)).toEqual([
+      { pair: 'uniswap/v3', source: 'Pool' },
+      { pair: 'ramses/v3', source: 'Pool' },
+    ]);
     const asked: unknown[] = [];
     const reads = candidatesOf(pairs, async (members) => {
       asked.push(members.length);
