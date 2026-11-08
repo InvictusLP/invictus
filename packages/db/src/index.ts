@@ -35,6 +35,16 @@ export { upsertPrices } from './queries/asset/prices.ts';
 export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
 export {
+  acceptInvitations,
+  changeRole,
+  invitationHolds,
+  inviteMaintainer,
+  listMaintainers,
+  MaintainerError,
+  type MaintainerRow,
+  removeMaintainer,
+} from './queries/console/maintainers.ts';
+export {
   addPasskey,
   advanceSignCount,
   findPasskey,
