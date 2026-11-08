@@ -1,5 +1,5 @@
 // A production build (no mock) ships no legal page whose text is still pending legal review: every file of
-// `src/content/legal/` must have the status `final` and a body. A local or dev build shows the pending state.
+// `src/content/legal/` is `final` with a body, or `hosted` with an https address on the site's own domain. A local or dev build shows the pending state.
 import { readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,9 @@ export async function unfinishedPages(directory = DIRECTORY) {
   const unfinished = [];
   for (const name of names) {
     const page = JSON.parse(await readFile(join(directory, name), 'utf8'));
-    if (page.status !== 'final' || !Array.isArray(page.body) || page.body.length === 0) unfinished.push(name);
+    const final = page.status === 'final' && Array.isArray(page.body) && page.body.length > 0;
+    const hosted = page.status === 'hosted' && /^https:\/\/(www\.)?lpinvictus\.com\/[a-z-]+$/.test(page.url ?? '');
+    if (!final && !hosted) unfinished.push(name);
   }
   return unfinished;
 }
