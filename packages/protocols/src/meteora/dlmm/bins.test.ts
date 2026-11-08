@@ -20,6 +20,9 @@ describe('decodeBinArray', () => {
         amountY: BigInt(b.amountY),
         price: BigInt(b.price),
         liquiditySupply: BigInt(b.liquiditySupply),
+        openOrderAmount: BigInt(b.openOrderAmount),
+        processedOrderRemaining: BigInt(b.processedOrderRemaining),
+        limitOrderAskSide: b.limitOrderAskSide,
       })),
     );
   });

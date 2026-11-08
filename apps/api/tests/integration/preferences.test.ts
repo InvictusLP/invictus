@@ -92,7 +92,14 @@ describe('updateSettings', () => {
       data: { slippagePercent: '1', alerts, explorers: { base: 'basescan' } },
       revision: 1,
     });
-    expect(settingsDocumentSchema.parse((await get(a)).json())).toEqual(document);
+    // `asOf` is the clock's second at each read, so the two answers may straddle a second.
+    const before = Math.floor(Date.now() / 1000);
+    const read = await get(a);
+    const after = Math.floor(Date.now() / 1000);
+    const readDocument = settingsDocumentSchema.parse(read.json());
+    expect(readDocument.asOf).toBeGreaterThanOrEqual(before);
+    expect(readDocument.asOf).toBeLessThanOrEqual(after);
+    expect(readDocument).toEqual({ ...document, asOf: expect.any(Number) });
   });
 
   it('resets a field to its default with null, and the row forgets it', async () => {
