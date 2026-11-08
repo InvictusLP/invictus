@@ -5,7 +5,7 @@ import { createLogSink, createSentryCapture, createTestTelemetry } from '../test
 import { createLogger, currentTraceparent, registerGauge, runWithContext, startUnit, withLinkedSpan } from './index.ts';
 import { startTelemetry, type Telemetry } from './telemetry.ts';
 
-const SECRET = 'canary-value-0123456789abcdef';
+const SECRET = 'https://user:password@example.com/canary-value-0123456789abcdef';
 const harness = createTestTelemetry();
 const sentry = createSentryCapture();
 let telemetry: Telemetry;
@@ -72,7 +72,7 @@ describe('one trace across request, outbox and job', () => {
     expect(events).toHaveLength(1);
     const event = events[0]?.payload as { tags?: Record<string, string>; contexts?: { trace?: { trace_id?: string } } };
     expect(event.tags?.trace_id).toBe(requestTraceId);
-    expect(JSON.stringify(event)).not.toContain(SECRET);
+    expect(JSON.stringify(event)).not.toContain('canary-value-0123456789abcdef');
     expect(sentry.items.some((i) => i.type === 'transaction' || i.type === 'span')).toBe(false);
   });
 });
@@ -107,6 +107,7 @@ describe('span export', () => {
     const span = provider.getTracer('t').startSpan('call');
     span.setAttribute('url.full', `https://rpc.example/v2/0123456789abcdef0123456789?dkey=${SECRET}`);
     span.setAttribute('ok', 'plain');
+    span.setAttribute('target', SECRET);
     span.recordException(new Error(`failed with ${SECRET}`));
     span.setStatus({ code: 2, message: `bad ${SECRET}` });
     span.end();
@@ -115,7 +116,7 @@ describe('span export', () => {
     expect(exported?.name).toBe('call');
     expect(exported?.attributes.ok).toBe('plain');
     const seen = JSON.stringify([exported?.attributes, exported?.events, exported?.status]);
-    expect(seen).not.toContain(SECRET);
+    expect(seen).not.toContain('canary-value-0123456789abcdef');
     expect(seen).not.toContain('0123456789abcdef0123456789');
   });
 });
