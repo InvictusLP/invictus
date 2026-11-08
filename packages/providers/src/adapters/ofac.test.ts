@@ -1,4 +1,5 @@
 import { base58 } from '@scure/base';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { Deps } from './call.ts';
 import { ofacAddresses, SDN_COMMENTS_URL, SDN_URL, sanctionedAddresses } from './ofac.ts';
@@ -60,6 +61,31 @@ describe('sanctionedAddresses', () => {
       ['svm', Buffer.from(Array.from({ length: 32 }, (_, i) => i + 1)).toString('hex'), 'SDN 2'],
       ['evm', '2'.repeat(40), 'SDN 4'],
     ]);
+  });
+
+  it('rejects repeated main-list IDs, including entries without addresses', async () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 100_000 }), (id) => {
+        const list = file(row(id, 'FIRST', 'none'), row(id, 'SECOND', 'Digital Currency Address - ETH invalid;'));
+        expect(() => sanctionedAddresses(list, NO_COMMENTS)).toThrow('duplicate SDN ID');
+      }),
+    );
+    const list = file(row(1, 'FIRST', 'none'), row(1, 'SECOND', 'none'));
+    expect(await ofacAddresses(deps({ [SDN_URL]: { body: list }, [SDN_COMMENTS_URL]: { body: COMMENTS } }))).toEqual({
+      unavailable: 'the list is malformed or incomplete',
+    });
+  });
+
+  it('rejects repeated IDs sharing a large overflow', () => {
+    const list = file(...Array.from({ length: 1_000 }, () => row(7, 'REPEATED', '')));
+    const comments = file(`7,"${'x'.repeat(100_000)}"`);
+    expect(() => sanctionedAddresses(list, comments)).toThrow('duplicate SDN ID');
+  });
+
+  it('joins multiple overflow fragments in order, including split addresses', () => {
+    const list = file(row(7, 'SPLIT', 'Digital Currency Address - ETH 0x'));
+    const comments = file('7,"33333333333333"', '8,"unrelated"', '7,"33333333333333333333333333;"');
+    expect(sanctionedAddresses(list, comments).map((a) => a.address.toString('hex'))).toEqual(['3'.repeat(40)]);
   });
 
   it.each([
