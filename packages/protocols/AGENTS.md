@@ -73,12 +73,12 @@ pnpm --filter @invictus/protocols test
 - An Infinity Bin pool keeps its bin step in bits 16..31 of `parameters` (the tick spacing's place in a CL pool, which
   takes bits 16..39), and its `Mint` and `Burn` carry one packed word per bin: the first amount (currency0) in the low 128
   bits, the second above. Read it with `unpackAmounts`; the bin price math is not here yet.
-- A Solana swap event (`meteora/dlmm/swap-event.ts`, `raydium/cpmm/swap-event.ts`,
-  `raydium/clmm/swap-event.ts`) is decoded from the event's bytes:
-  the discriminator and the exact length are checked first and a flag byte other than 0 or 1 is refused, as
-  `unknown-event` or `malformed-data`. A DLMM `Swap2Evt` is an inner-instruction event the program's logs do not show;
-  a Raydium `SwapEvent` (CPMM, CLMM) is a log, so read only the logs the program itself wrote (another program may log an
-  event of that name). A DLMM `hostFee` is taken out of the protocol's share.
+- A Solana swap event (`meteora/dlmm/swap-event.ts`, `meteora/damm/swap-event.ts`, `raydium/cpmm/swap-event.ts`,
+  `raydium/clmm/swap-event.ts`) is decoded from the event's bytes: the discriminator and the exact length are checked
+  first and a flag byte other than 0 or 1 is refused, as `unknown-event` or `malformed-data`. A DLMM `Swap2Evt` and a
+  DAMM v2 `EvtSwap2` are inner-instruction events the program's logs do not show; a Raydium `SwapEvent` (CPMM, CLMM) is
+  a log, so read only the logs the program itself wrote (another program may log an event of that name). A DLMM
+  `hostFee` is taken out of the protocol's share.
 - A v3 `Swap` event carries the pool's balance change; the singleton pool manager's carries the swapper's. Read both
   through `swapFlow` and `singletonSwapFlow`.
 - Metric (`metric/omm.ts`) is an oracle-priced pool, so the tick and product math here do not apply: a price provider
