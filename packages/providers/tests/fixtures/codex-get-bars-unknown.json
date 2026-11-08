@@ -1,0 +1,13 @@
+{
+  "data": {
+    "getBars": {
+      "t": [1794060000, 1794063600, 1794067200, 1794070800, 1794074400, 1794078000],
+      "o": [null, null, null, null, null, null],
+      "h": [null, null, null, null, null, null],
+      "l": [null, null, null, null, null, null],
+      "c": [null, null, null, null, null, null],
+      "volume": ["0", "0", "0", "0", "0", "0"]
+    },
+    "usageData": { "total": { "computeUnits": "4000000" } }
+  }
+}

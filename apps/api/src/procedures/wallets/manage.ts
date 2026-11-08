@@ -1,3 +1,4 @@
+import { recordAudit } from '../../audit.ts';
 import { handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { wireChain } from '../../reads/chain.ts';
@@ -53,5 +54,11 @@ export const removeWallet = handler('removeWallet', async (_ctx, { path }, call)
         chain: wireChain(busy.caip2),
       });
     await client.query(REMOVE, [wallet.id]);
+    await recordAudit(client, {
+      action: 'wallet_remove',
+      principal: call.principal(),
+      subject: wallet.id,
+      ip: call.ip,
+    });
   });
 });

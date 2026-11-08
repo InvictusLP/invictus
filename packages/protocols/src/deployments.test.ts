@@ -12,7 +12,7 @@ const TABLE: Readonly<Record<string, Readonly<Record<string, readonly string[]>>
   'eip155:56': { uniswap: ['v3', 'v4'], pancake: ['v3', 'infinity-cl', 'infinity-bin'] },
   'eip155:4663': { uniswap: ['v3', 'v4'], pancake: ['infinity-cl'], ramses: ['v3', 'dlmm'] },
   'eip155:5042': { uniswap: ['v3', 'v4'], pancake: ['infinity-cl'] },
-  'eip155:999': { uniswap: ['v3'], ramses: ['v2', 'v3'] },
+  'eip155:999': { uniswap: ['v3', 'v4'], ramses: ['v2', 'v3'] },
 };
 
 const registered = (): string[] =>
