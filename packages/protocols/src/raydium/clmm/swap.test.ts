@@ -70,6 +70,39 @@ describe('quoteExactInput', () => {
     }
   });
 
+  it.each([0, -1, 0.5, NaN, Infinity, -Infinity, Number.MAX_VALUE])(
+    'refuses invalid tick spacing %s before traversing an empty bitmap',
+    (tickSpacing) => {
+      const { pool } = load(first);
+      for (const zeroForOne of [true, false]) {
+        expect(
+          quoteExactInput({
+            pool: { ...pool, tickSpacing, tickArrayBitmap: [0n] },
+            config,
+            tickArrays: new Map(),
+            amountIn: 1n,
+            zeroForOne,
+            now: pool.openTime + 1n,
+          }),
+        ).toEqual({ ok: false, reason: 'unsupported' });
+      }
+    },
+  );
+
+  it.each([NaN, Infinity, -Infinity])('refuses a non-finite bitmap position from tick %s', (tickCurrent) => {
+    const { pool } = load(first);
+    expect(
+      quoteExactInput({
+        pool: { ...pool, tickCurrent, tickArrayBitmap: [0n] },
+        config,
+        tickArrays: new Map(),
+        amountIn: 1n,
+        zeroForOne: true,
+        now: pool.openTime + 1n,
+      }),
+    ).toEqual({ ok: false, reason: 'unsupported' });
+  });
+
   it('crosses an initialized tick and takes the pool’s liquidity change from it', () => {
     const crossing = raydiumClmmSwaps.swaps.filter((swap) => {
       const { pool, tickArrays } = load(swap);
