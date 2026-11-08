@@ -1,6 +1,6 @@
 import type { Range } from '@invictus/data';
 import { type DB, type ProviderCandleRow, writeProviderCandles } from '@invictus/db';
-import { type Answered, type BudgetState, mayCall, type ProviderBars } from '@invictus/providers';
+import type { Answered, ProviderBars } from '@invictus/providers';
 import type { Kysely } from 'kysely';
 
 const DAY = 86_400;
@@ -21,7 +21,7 @@ export type ProviderBarsDeps = Readonly<{
   db: Kysely<DB>;
   poolId: string;
   source: BarsSource;
-  budget: Readonly<{ state: () => Promise<BudgetState>; record: (cost: number) => Promise<void> }>;
+  budget: Readonly<{ reserve: (cost: number) => Promise<((actual: number) => Promise<void>) | undefined> }>;
   /** Days one call covers at most. */
   chunkDays: number;
   signal: AbortSignal;
@@ -52,16 +52,15 @@ const windows = (ranges: readonly Range[], days: number): Range[] =>
  * window written again stores the same rows.
  */
 export async function fillFromProvider(deps: ProviderBarsDeps, ranges: readonly Range[]): Promise<ProviderBarsReport> {
-  const state = await deps.budget.state();
   let seconds = 0;
   for (const { from, to } of windows(ranges, deps.chunkDays)) {
     let stored = 0;
     for (const resolution of RESOLUTIONS) {
       deps.signal.throwIfAborted();
-      if (!mayCall(state, EXPECTED_COST, 'other')) return { seconds, stopped: 'budget' };
+      const reconcile = await deps.budget.reserve(EXPECTED_COST);
+      if (!reconcile) return { seconds, stopped: 'budget' };
       const { reading, cost } = await deps.source({ from, to, resolution: resolution.provider });
-      state.usedToday += cost;
-      await deps.budget.record(cost);
+      await reconcile(cost);
       if ('unavailable' in reading) {
         if (reading.unavailable === 'rate limited') return { seconds, stopped: 'rate-limited' };
         break;

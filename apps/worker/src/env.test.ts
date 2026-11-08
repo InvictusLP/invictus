@@ -11,6 +11,11 @@ const base = {
 };
 
 describe('loadEnv', () => {
+  it('accepts an empty optional Codex key and preserves a configured key', () => {
+    expect(loadEnv({ ...base, WORKER_ROLES: 'candle-repair', CODEX_API_KEY: '' }).CODEX_API_KEY).toBeUndefined();
+    expect(loadEnv({ ...base, CODEX_API_KEY: 'synthetic-test-key' }).CODEX_API_KEY).toBe('synthetic-test-key');
+  });
+
   it('reads the roles as a set of job kinds', () => {
     expect(loadEnv(base).WORKER_ROLES).toEqual(['refresh', 'anti-entropy']);
   });

@@ -1,11 +1,17 @@
 import { loadSettings, type SettingsRow } from '@invictus/config';
 import type { DB } from '@invictus/db';
-import { CATALOGUE, SECURITY_PROVIDERS } from '@invictus/providers';
+import { CATALOGUE } from '@invictus/providers';
 import { type Kysely, sql } from 'kysely';
 import { z } from 'zod';
 
 const ms = z.int().min(1).max(3_600_000);
 const seconds = z.int().min(1).max(31_536_000);
+
+const providerLimit = z.strictObject({
+  month_cap: z.int().min(0).max(1_000_000_000),
+  reserve: z.int().min(0).max(1_000_000_000),
+  stop_share: z.number().min(0).max(1),
+});
 
 /**
  * The worker's keys of `system.settings`, each with its schema and default. A row that is missing or invalid gives
@@ -70,7 +76,7 @@ export const settingSchemas = {
     replay_days: z.int().min(1).max(7),
     provider_days: z.int().min(1).max(365),
     /** Days one provider call covers at most (an answer holds at most 2000 bars: 83 days of hourly ones). */
-    provider_chunk_days: z.int().min(1).max(83),
+    provider_chunk_days: z.int().min(1).max(83).default(80),
     blocks_per_read: z.int().min(1).max(100_000),
     header_concurrency: z.int().min(1).max(32),
   }),
@@ -99,14 +105,12 @@ export const settingSchemas = {
     max_attempts: z.int().min(1).max(20),
   }),
   /** Per metered provider, in the provider's own unit (calls here); past `stop_share` only security calls go on. */
-  'worker.provider_budget': z.record(
-    z.enum([...SECURITY_PROVIDERS, 'codex']),
-    z.strictObject({
-      month_cap: z.int().min(0).max(1_000_000_000),
-      reserve: z.int().min(0).max(1_000_000_000),
-      stop_share: z.number().min(0).max(1),
-    }),
-  ),
+  'worker.provider_budget': z.strictObject({
+    goplus: providerLimit,
+    honeypot: providerLimit,
+    geckoterminal: providerLimit,
+    codex: providerLimit.default({ month_cap: 0, reserve: 0, stop_share: 0.9 }),
+  }),
   'worker.queue_retention': z.strictObject({
     completed_s: seconds,
     completed_max: z.int().min(0).max(1_000_000),

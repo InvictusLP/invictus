@@ -175,6 +175,24 @@ async function main(): Promise<void> {
       now: systemClock.now,
       limits: (provider) => settings.current()['worker.provider_budget'][provider],
       counters: {
+        compareAndAdd: async (keys, expected, amount) =>
+          Number(
+            await connection.eval(
+              `
+          for i, key in ipairs(KEYS) do
+            if tonumber(redis.call('GET', key) or '0') ~= tonumber(ARGV[i]) then return 0 end
+          end
+          redis.call('INCRBYFLOAT', KEYS[#KEYS], ARGV[#KEYS + 1])
+          redis.call('EXPIRE', KEYS[#KEYS], ARGV[#KEYS + 2])
+          return 1
+        `,
+              keys.length,
+              ...keys,
+              ...expected,
+              amount,
+              BUDGET_KEY_TTL_S,
+            ),
+          ) === 1,
         add: async (key, amount) => {
           await connection.incrbyfloat(key, amount);
           await connection.expire(key, BUDGET_KEY_TTL_S);
@@ -196,8 +214,7 @@ async function main(): Promise<void> {
           ? {
               bars: (pool) => (window) => codexBars(fetchDeps, codexKey, { ...pool, ...window }),
               budget: {
-                state: () => budget.state('codex'),
-                record: (cost) => budget.record('codex', cost),
+                reserve: (cost) => budget.reserve('codex', cost),
               },
             }
           : undefined,

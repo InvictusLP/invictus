@@ -196,15 +196,13 @@ describe('pool history from a provider', () => {
     };
   const spent: number[] = [];
   const budget = (monthCap: number) => ({
-    state: async () => ({
-      monthCap,
-      reserve: 0,
-      stopShare: 1,
-      usedBeforeToday: 0,
-      usedToday: spent.reduce((a, b) => a + b, 0),
-      daysLeft: 1,
-    }),
-    record: async (cost: number) => void spent.push(cost),
+    reserve: async (cost: number) => {
+      if (spent.reduce((a, b) => a + b, 0) + cost > monthCap) return undefined;
+      const index = spent.push(cost) - 1;
+      return async (actual: number) => {
+        spent[index] = actual;
+      };
+    },
   });
   const run = async (provider: NonNullable<Parameters<typeof createPoolHistory>[0]['provider']>) => {
     const onReport = vi.fn();
