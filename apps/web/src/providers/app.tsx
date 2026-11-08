@@ -2,6 +2,7 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { ConsentGate } from '@/features/shell/components/consent-gate';
 import { AccountSettings } from './account-settings';
 import { AuthProvider } from './auth';
 import { PreferencesProvider } from './preferences';
@@ -16,7 +17,7 @@ export function AppProviders({ children, demoAvailable = false }: { children: Re
           <TooltipProvider>
             <AuthProvider demoAvailable={demoAvailable}>
               <AccountSettings />
-              {children}
+              <ConsentGate>{children}</ConsentGate>
               <Toaster />
             </AuthProvider>
           </TooltipProvider>
