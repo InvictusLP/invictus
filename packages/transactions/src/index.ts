@@ -12,6 +12,15 @@ export {
   type SelectorEntry,
   type WrapperEntry,
 } from './decode/registry.ts';
+export type { SolanaLeaf } from './decode/solana/programs.ts';
+export {
+  decodeSolana,
+  defaultSolanaPolicy,
+  type SolanaDecoded,
+  type SolanaPolicy,
+  type SolanaRefusal,
+  type SolanaRefusalReason,
+} from './decode/solana/tree.ts';
 export { type DecodeLimits, decodeCalls, defaultLimits } from './decode/tree.ts';
 export { type FeeSplit, feeOf } from './fee/split.ts';
 export {

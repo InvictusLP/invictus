@@ -11,6 +11,13 @@ Uniswap v3 style position manager); `src/intent/` reads decoded leaves back as t
 check of a simulation against them (`verify.ts`, through a `SimulationPort` the caller supplies); `src/index.ts` is the
 public API.
 
+A Solana transaction is read by `src/decode/solana/` (`message.ts` the message with its lookup tables resolved from
+contents the caller read at send time, `programs.ts` the listed programs and what their instructions do, `tree.ts` the
+policy): System transfer, Token and Token-2022 transfer, close and sync-native, associated account creation and the
+compute budget. Any other program or instruction, a fee payer or authority that is not the wallet, a credit to an account
+the intent does not name, a close to someone else, a budget above the cap, and trailing bytes refuse the whole
+transaction. A DEX instruction is refused until its layout is verified against recorded transactions.
+
 ## Commands
 
 ```sh
