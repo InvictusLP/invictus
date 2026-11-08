@@ -86,7 +86,7 @@ export const v3Variant = defineVariant({
     },
   },
   deployments: deployments
-    .filter((deployment) => deployment.variant === 'v3')
+    .filter((deployment) => deployment.variant === 'v3' && deployment.role === 'factory')
     .map((deployment) => ({ chain: deployment.chain, role: 'Factory', address: deployment.address })),
   handlers: {
     'Factory:PoolCreated': ({ event, context }) => {
