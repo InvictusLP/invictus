@@ -4,8 +4,9 @@ import type { Deployment as Contract } from '../deployment.ts';
 export type Deployment = Contract<'omm', 'factory'>;
 
 /**
- * One factory address on every chain. Metric is live on Ethereum, BSC and Robinhood. The same code (21,451 bytes) is
- * also at it on Base and HyperEVM, which are not registered because Metric is not live there; Arc has no code.
+ * One factory address on every chain (issue #482). Metric is live on Ethereum, BSC and Robinhood. The same code
+ * (21,451 bytes) is also at it on Base and HyperEVM, which are not registered because Metric is not live there; Arc
+ * has no code.
  */
 const FACTORY = '0x2a53833cc95548cf52c7b159110e22D3a9018f32';
 
@@ -15,20 +16,21 @@ export const deployments: readonly Deployment[] = [
     variant: 'omm',
     role: 'factory',
     address: FACTORY,
-    source: 'Metric docs, pool factory; code read on chain',
+    source: 'Issue #482 (Metric docs, as the issue cites them), pool factory; code read on chain',
   },
   {
     chain: createChainId('eip155:56'),
     variant: 'omm',
     role: 'factory',
     address: FACTORY,
-    source: 'Metric docs, pool factory; code read on chain',
+    source: 'Issue #482 (Metric docs, as the issue cites them), pool factory; code read on chain',
   },
   {
     chain: createChainId('eip155:4663'),
     variant: 'omm',
     role: 'factory',
     address: FACTORY,
-    source: 'Metric docs, pool factory; same address on every chain, code not yet read from here',
+    source:
+      'Issue #482 (Metric docs, as the issue cites them): the same address on every chain; code not read, unverified',
   },
 ];

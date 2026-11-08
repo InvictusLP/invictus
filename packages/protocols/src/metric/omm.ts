@@ -14,9 +14,9 @@ const poolCreated = z.object({
 });
 
 /**
- * Metric's oracle-priced pool: a price provider gives bid, ask and reference, and liquidity sits in bins at a deviation
- * from the reference, so a pool's price moves with no swap. Traders pay no separate fee (spread, bin fee and notional
- * fee are in the quote). `PoolCreated` carries the pool's whole configuration; only what identifies the pool is read.
+ * Metric's oracle-priced pool, as issue #482 describes it: a price provider gives bid, ask and reference, and liquidity
+ * sits in bins at a deviation from the reference. `PoolCreated` carries the pool's whole configuration; only what
+ * identifies the pool is read. Nothing about pricing or fees is decoded or relied on yet.
  */
 export const omm = {
   name: 'omm',
