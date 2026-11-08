@@ -30,6 +30,6 @@ export const deployments: readonly Deployment[] = [
     variant: 'v2',
     role: 'factory',
     address: '0xd0a07E160511c40ccD5340e94660E9C9c01b0D27',
-    source: 'Ramses docs, v2 factory',
+    source: 'Ramses docs, v2 factory; unverified on every explorer, read through its emitted PairCreated logs',
   },
 ];

@@ -14,6 +14,8 @@ export type { RecordedDlmmLog } from './ramses-dlmm-logs.ts';
 export { dlmmLogs } from './ramses-dlmm-logs.ts';
 export type { RecordedRamsesLog } from './ramses-logs.ts';
 export { ramsesLogs } from './ramses-logs.ts';
+export type { RecordedRamsesPairCreated, RecordedRamsesSwap } from './ramses-v2-logs.ts';
+export { ramsesCreated, ramsesSwaps } from './ramses-v2-logs.ts';
 export { raydiumClmmPool, raydiumCpmm } from './raydium-accounts.ts';
 export { raydiumClmmSwaps, raydiumCpmmSwaps } from './raydium-swaps.ts';
 export type { RecordedLog } from './uniswap-logs.ts';
