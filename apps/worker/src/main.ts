@@ -10,7 +10,7 @@ import { EnvError } from '@invictus/config';
 import { livePort } from '@invictus/data';
 import { type DB, readEnabledChains } from '@invictus/db';
 import { createLogger, systemClock } from '@invictus/observability';
-import { guardedFetch, SECURITY_PROVIDERS } from '@invictus/providers';
+import { codexBars, guardedFetch, SECURITY_PROVIDERS } from '@invictus/providers';
 import { Redis } from 'ioredis';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
@@ -112,17 +112,6 @@ async function main(): Promise<void> {
           ] as const,
       ),
   );
-  if (env.WORKER_ROLES.includes('pool-history'))
-    handlers['pool-history'] = createPoolHistory({
-      db,
-      chain: (chain) => {
-        const transport = transports.get(chain);
-        return transport && chainLogs(transport, () => settings.current()['worker.pool_history'].header_concurrency);
-      },
-      settings: () => settings.current()['worker.pool_history'],
-      now: () => Math.floor(systemClock.now() / 1000),
-      onReport: (report) => log.info(report, 'pool history filled'),
-    }).handler;
   if (env.WORKER_ROLES.includes('candle-repair'))
     handlers['candle-repair'] = createCandleRepair({
       db,
@@ -156,28 +145,59 @@ async function main(): Promise<void> {
     scheduled.push(purge.schedule);
   }
   let cache: Redis | undefined;
-  const needsCache = ['refresh', 'anti-entropy', 'provider-refresh', 'attention-trim', 'discover', 'warm-up'] as const;
+  const needsCache = [
+    'refresh',
+    'anti-entropy',
+    'provider-refresh',
+    'pool-history',
+    'attention-trim',
+    'discover',
+    'warm-up',
+  ] as const;
   if (needsCache.some((role) => env.WORKER_ROLES.includes(role))) {
     if (!env.CACHE_REDIS_URL)
       throw new EnvError(
         ['CACHE_REDIS_URL'],
-        'CACHE_REDIS_URL is required by the refresh, anti-entropy, provider-refresh, attention-trim, discover and warm-up roles',
+        'CACHE_REDIS_URL is required by the refresh, anti-entropy, provider-refresh, pool-history, attention-trim, discover and warm-up roles',
       );
     const connection = new Redis(env.CACHE_REDIS_URL);
     cache = connection;
-    if (env.WORKER_ROLES.includes('provider-refresh')) {
-      const budget = createBudget({
-        env: env.INVICTUS_ENV,
-        now: systemClock.now,
-        limits: (provider) => settings.current()['worker.provider_budget'][provider],
-        counters: {
-          add: async (key, amount) => {
-            await connection.incrbyfloat(key, amount);
-            await connection.expire(key, BUDGET_KEY_TTL_S);
-          },
-          read: async (keys) => (await connection.mget([...keys])).map((value) => Number(value ?? 0)),
+    const budget = createBudget({
+      env: env.INVICTUS_ENV,
+      now: systemClock.now,
+      limits: (provider) => settings.current()['worker.provider_budget'][provider],
+      counters: {
+        add: async (key, amount) => {
+          await connection.incrbyfloat(key, amount);
+          await connection.expire(key, BUDGET_KEY_TTL_S);
         },
-      });
+        read: async (keys) => (await connection.mget([...keys])).map((value) => Number(value ?? 0)),
+      },
+    });
+    if (env.WORKER_ROLES.includes('pool-history')) {
+      const fetchDeps = { fetch: guardedFetch, now: () => Math.floor(systemClock.now() / 1000) };
+      const codexKey = env.CODEX_API_KEY;
+      handlers['pool-history'] = createPoolHistory({
+        db,
+        chain: (chain) => {
+          const transport = transports.get(chain);
+          return transport && chainLogs(transport, () => settings.current()['worker.pool_history'].header_concurrency);
+        },
+        settings: () => settings.current()['worker.pool_history'],
+        provider: codexKey
+          ? {
+              bars: (pool) => (window) => codexBars(fetchDeps, codexKey, { ...pool, ...window }),
+              budget: {
+                state: () => budget.state('codex'),
+                record: (cost) => budget.record('codex', cost),
+              },
+            }
+          : undefined,
+        now: () => Math.floor(systemClock.now() / 1000),
+        onReport: (report) => log.info(report, 'pool history filled'),
+      }).handler;
+    }
+    if (env.WORKER_ROLES.includes('provider-refresh')) {
       const providerRefresh = createProviderRefresh({
         db,
         queues,

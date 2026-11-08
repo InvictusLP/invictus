@@ -51,7 +51,7 @@ const stores = {
   api: ['db', 'cache', 'default'],
   'worker-queue': ['db', 'queue', 'default'],
   'worker-loops': ['db', 'queue', 'cache', 'default'],
-  'worker-history': ['db', 'queue', 'default'],
+  'worker-history': ['db', 'queue', 'cache', 'default'],
   indexer: ['db', 'cache', 'default'],
   // The web and the collector reach no store; each keeps the default network, which production leaves open to the
   // outside (the collector sends to Grafana). API and indexer also use this existing egress path.

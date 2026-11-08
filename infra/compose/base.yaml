@@ -132,11 +132,16 @@ services:
     environment:
       WORKER_ROLES: refresh,anti-entropy,provider-refresh,attention-trim,discover,warm-up
 
-  # Backfill of history and candles: bursts of chain reads, scaled apart from the rest.
+  # Backfill of history and candles: bursts of chain reads, scaled apart from the rest. The cache Redis holds the
+  # spend counters of the provider whose bars fill the oldest days.
   worker-history:
     <<: *worker
     profiles: [apps, worker, worker-history]
-    networks: [db, queue, default]
+    networks: [db, queue, cache, default]
+    depends_on:
+      postgres: { condition: service_healthy }
+      queue: { condition: service_healthy }
+      cache: { condition: service_healthy }
     environment:
       WORKER_ROLES: pool-history,candle-repair
 

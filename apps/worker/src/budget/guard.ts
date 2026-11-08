@@ -7,6 +7,9 @@ export type Counters = Readonly<{
   read: (keys: readonly string[]) => Promise<readonly number[]>;
 }>;
 
+/** A provider with a monthly allowance: the security providers, and Codex for the bars of old days. */
+export type Metered = SecurityProvider | 'codex';
+
 export type Limits = Readonly<{ month_cap: number; reserve: number; stop_share: number }>;
 
 const DAY_MS = 86_400_000;
@@ -17,13 +20,13 @@ const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 export const createBudget = (options: {
   counters: Counters;
   env: string;
-  limits: (provider: SecurityProvider) => Limits;
+  limits: (provider: Metered) => Limits;
   now: () => number;
 }) => {
-  const key = (provider: SecurityProvider, ms: number) => `${options.env}:budget:${provider}:${dayOf(ms)}`;
+  const key = (provider: Metered, ms: number) => `${options.env}:budget:${provider}:${dayOf(ms)}`;
   return {
     /** The month so far: one read of the month's day counters. */
-    state: async (provider: SecurityProvider): Promise<BudgetState> => {
+    state: async (provider: Metered): Promise<BudgetState> => {
       const now = options.now();
       const date = new Date(now);
       const monthStart = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
@@ -41,7 +44,7 @@ export const createBudget = (options: {
         daysLeft: new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate() - today,
       };
     },
-    record: (provider: SecurityProvider, cost: number): Promise<void> =>
+    record: (provider: Metered, cost: number): Promise<void> =>
       cost > 0 ? options.counters.add(key(provider, options.now()), cost) : Promise.resolve(),
   };
 };
