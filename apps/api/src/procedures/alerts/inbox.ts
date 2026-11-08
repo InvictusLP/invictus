@@ -15,21 +15,33 @@ type Row = {
 
 /** Where a notification with no usable link leads: the web's own alerts page. */
 const FALLBACK_HREF = '/alerts';
-// A link is a path of the web's own origin: `//host` and any scheme are not, and are never served.
-const internal = (href: string | null): string =>
-  href !== null && /^\/(?!\/)/.test(href) ? href.slice(0, 300) : FALLBACK_HREF;
+// Keep the path-only contract, but resolve as the browser does before serving untrusted text.
+const internal = (href: string | null, webOrigin: string): string => {
+  const candidate = href?.slice(0, 300);
+  if (!candidate || !/^\/(?!\/)/.test(candidate)) return FALLBACK_HREF;
+  try {
+    const parsed = new URL(candidate, webOrigin);
+    const path = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    // Normalization can produce a network-path reference; never return one as a relative link.
+    return parsed.origin === webOrigin && /^\/(?!\/)/.test(path) && path.length <= 300 ? path : FALLBACK_HREF;
+  } catch {
+    return FALLBACK_HREF;
+  }
+};
 
-const UNREAD = 'SELECT count(*)::int AS n FROM alert.notifications WHERE read_at IS NULL';
+// Notification ownership is users.principals.id, the UUID carried by the authenticated session.
+const OWNED = "principal_id = nullif(current_setting('app.principal_id', true), '')::uuid";
+const UNREAD = `SELECT count(*)::int AS n FROM alert.notifications WHERE ${OWNED} AND read_at IS NULL`;
 
 /** The account's notifications, newest first, with how many are unread. */
-export const listInbox = handler('listInbox', async ({ clock }, { query }, call) => {
+export const listInbox = handler('listInbox', async ({ clock, webOrigin }, { query }, call) => {
   const offset = offsetOf(query.cursor);
   const { rows, unread } = await call.db(call.principal(), async (client) => ({
     rows: (
       await client.query<Row>(
         `SELECT public_id AS id, kind, title, subject, href, extract(epoch FROM created_at)::bigint::text AS at,
                 read_at IS NOT NULL AS read
-         FROM alert.notifications WHERE ($1::boolean IS NOT TRUE OR read_at IS NULL)
+         FROM alert.notifications WHERE ${OWNED} AND ($1::boolean IS NOT TRUE OR read_at IS NULL)
          ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`,
         [query.unread === 'true', query.limit + 1, offset],
       )
@@ -42,7 +54,7 @@ export const listInbox = handler('listInbox', async ({ clock }, { query }, call)
       kind: row.kind,
       title: row.title,
       subject: subjectOf(row.subject),
-      href: internal(row.href),
+      href: internal(row.href, webOrigin),
       at: Number(row.at),
       read: row.read,
     })),
@@ -57,7 +69,7 @@ export const markInboxRead = handler('markInboxRead', async (_ctx, { body }, cal
   call.db(call.principal(), async (client) => {
     await client.query(
       `UPDATE alert.notifications SET read_at = now()
-       WHERE read_at IS NULL AND ($1::text[] IS NULL OR public_id = ANY($1))`,
+       WHERE ${OWNED} AND read_at IS NULL AND ($1::text[] IS NULL OR public_id = ANY($1))`,
       ['ids' in body ? body.ids : null],
     );
     return { unread: Number((await client.query<{ n: number }>(UNREAD)).rows[0]?.n) };
