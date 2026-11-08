@@ -3,6 +3,7 @@
 export * as aerodrome from './aerodrome/index.ts';
 export type { Currency } from './currency.ts';
 export { base58, fromBase58 } from './decode/base58.ts';
+export type { EventDecodeError, EventDecodeResult } from './decode/event.ts';
 export { createEvmDecoder, type DecodeError, type DecodeErrorReason, type DecodeResult } from './decode/evm.ts';
 export { unpackAmounts } from './families/bin/amounts.ts';
 export { type SolidlyPool, solidlyAmountOut } from './families/product/solidly.ts';
