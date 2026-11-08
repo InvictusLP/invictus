@@ -87,6 +87,10 @@ calls no other third party and serves no client.
   inserts nothing, the sender and fee the event did not state stay null, and a tick or bin swap keeps its square-root
   price as Q96. A swap with no price, and a swap of an unregistered pool, are refused before any write: one unpriced
   row would stop the candles of its minute.
+- `src/chains/solana/apply.ts` is what the account tail's `apply` does: a changed pool account gives its latest state
+  (one statement) and a read of that pool's new swaps from the cursor held in its checkpoint, so calls grow with
+  activity and not with the pools followed. It follows Raydium CLMM and Meteora DLMM and DAMM v2 pools; a
+  constant-product pool needs its vaults followed too and is left out until they are.
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands
