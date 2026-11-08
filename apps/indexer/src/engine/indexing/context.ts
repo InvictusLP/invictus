@@ -24,6 +24,8 @@ type TouchedPool = Readonly<{ draft: PoolDraft; revision: bigint; block: number;
 export type BatchOutput = Readonly<{
   reserves?: readonly Readonly<{ pool: string; event: IndexedEvent; reserve0: bigint; reserve1: bigint }>[];
   swaps: readonly SwapEvent[];
+  /** Swaps the handlers could not emit because pool metadata was unavailable. */
+  skippedSwaps?: number;
   liquidity: readonly LiquidityEvent[];
   registered: readonly RegisteredPool[];
   /** Every pool the batch touched: its draft after the batch and the last event that touched it. */
@@ -46,6 +48,7 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
   const touched = new Map<string, TouchedPool>();
   const reserves: NonNullable<BatchOutput['reserves']>[number][] = [];
   const swaps: SwapEvent[] = [];
+  let skippedSwaps = 0;
   const liquidity: LiquidityEvent[] = [];
   const registered: RegisteredPool[] = [];
   const added = new Set<string>();
@@ -92,6 +95,10 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
         const { event, pool } = entered();
         reserves.push({ ...fields, pool, event });
       },
+      skipSwap() {
+        entered();
+        skippedSwaps++;
+      },
       swap(fields) {
         const { event, pool } = entered();
         swaps.push({ ...fields, pool, event });
@@ -109,6 +116,6 @@ export function createBatchContext(chain: ChainId, loaded: ReadonlyMap<string, P
     enter: (event, pool) => {
       current = { event, pool };
     },
-    output: () => ({ reserves, swaps, liquidity, registered, touched }),
+    output: () => ({ reserves, swaps, skippedSwaps, liquidity, registered, touched }),
   };
 }
