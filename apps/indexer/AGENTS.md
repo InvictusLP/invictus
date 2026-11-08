@@ -93,6 +93,11 @@ INVICTUS_ENV=local DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus CACH
   RPC_ROBINHOOD_PRIMARY=… pnpm --filter @invictus/indexer soak -- --hours 24
 # Without a reachable node, `node tests/fakes/node.ts --port 18545` serves a synthetic chain to point the endpoint at.
 
+# Failover of the Solana tail: follow the given accounts for N seconds through two public endpoints, fail the first for
+# a window and print the failed polls, the longest gap between good polls, which endpoint served each phase and any
+# read that went back in slots (exit 1 on a failed poll or a regression). Nothing is written.
+pnpm --filter @invictus/indexer solana-failover -- --accounts <key>,<key> --seconds 90 --outage-at 20 --outage-for 30
+
 # Diff a block range of stored swaps against another operator: point the endpoint variables at that operator.
 DATABASE_URL=… RPC_ROBINHOOD_SECONDARY=… pnpm --filter @invictus/indexer verify-range -- \
   --chain eip155:4663 --from 1000 --to 2000
