@@ -81,6 +81,8 @@ export async function removeSwaps(input: RemoveInput): Promise<readonly string[]
               sqrt_price: null,
               tick: null,
               liquidity: null,
+              reserve0: null,
+              reserve1: null,
               revision: revisionOf(Number(newest.block_number), 0).toString(),
             }
           : {
@@ -89,6 +91,8 @@ export async function removeSwaps(input: RemoveInput): Promise<readonly string[]
               block_time: kept.block_time,
               sqrt_price: kept.sqrt_price,
               tick: kept.tick,
+              reserve0: kept.reserve0,
+              reserve1: kept.reserve1,
               // Known only while the changes after the swap are still in the log to add back.
               liquidity: BigInt(kept.block_number) >= depthKeptFrom ? kept.liquidity : null,
               revision: revisionOf(Number(kept.block_number), kept.event_index).toString(),

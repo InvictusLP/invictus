@@ -14,15 +14,23 @@ import {
   type PoolFamily,
   quiet,
 } from '@invictus/data';
+import { reserveLiquidity } from '@invictus/protocols';
 import type { SwapEvent } from '../indexing/context.ts';
 import type { ActivitySettings } from './settings.ts';
 
 const Q192 = 2n ** 192n;
 
-/** Price is the square of the root price; the two token scales cancel in a relative move. */
-const priceOf = (sqrtPrice: bigint): Ratio => createRatio(sqrtPrice * sqrtPrice, Q192);
+/**
+ * A swap's price and liquidity as a relative move reads them; the two token scales cancel. A tick pool's price is the
+ * square of its root price and its liquidity the active one; a constant-product pool's price is the ratio of its
+ * reserves and its liquidity `√(reserve0 · reserve1)`.
+ */
+const momentOf = (swap: SwapEvent): { price: Ratio; liquidity: bigint } =>
+  swap.sqrtPrice === undefined
+    ? { price: createRatio(swap.reserve1, swap.reserve0), liquidity: reserveLiquidity(swap.reserve0, swap.reserve1) }
+    : { price: createRatio(swap.sqrtPrice * swap.sqrtPrice, Q192), liquidity: swap.liquidity };
 
-type PoolActivity = { activity: Activity; sqrtPrice: bigint; liquidity: bigint };
+type PoolActivity = { activity: Activity; price: Ratio; liquidity: bigint };
 
 /** The activity rules the settings spell out, with the two moves parsed once. */
 export const rulesOf = (settings: ActivitySettings): ActivityRules => ({
@@ -46,15 +54,17 @@ export class ActivityBook {
   /** Takes the swaps of a batch in the order they happened. */
   observe(swaps: readonly SwapEvent[]): void {
     const rules = this.#rules;
-    for (const { pool, event, sqrtPrice, liquidity } of swaps) {
+    for (const swap of swaps) {
+      const { pool, event } = swap;
+      const { price, liquidity } = momentOf(swap);
       const held = this.#pools.get(pool);
       const impact =
         held !== undefined &&
-        (movedBy(priceOf(held.sqrtPrice), priceOf(sqrtPrice), rules.priceMove) ||
+        (movedBy(held.price, price, rules.priceMove) ||
           movedBy(createRatio(held.liquidity, 1n), createRatio(liquidity, 1n), rules.liquidityMove));
       this.#pools.set(pool, {
         activity: onSwap(held?.activity ?? quiet(event.timeMs), event.timeMs, impact, rules),
-        sqrtPrice,
+        price,
         liquidity,
       });
     }
