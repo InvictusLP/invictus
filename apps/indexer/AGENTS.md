@@ -91,6 +91,9 @@ calls no other third party and serves no client.
   (one statement) and a read of that pool's new swaps from the cursor held in its checkpoint, so calls grow with
   activity and not with the pools followed. It follows Raydium CLMM and Meteora DLMM and DAMM v2 pools; a
   constant-product pool needs its vaults followed too and is left out until they are.
+- `src/chains/solana/chain.ts` composes the Solana chain for the supervisor, and `indexer.ts` runs it when
+  `INDEXER_CHAINS` names the Solana chain id (it is not an EVM module of the registry, so no other setting selects it):
+  pools followed at `confirmed`, swaps read at `finalized`, one lease for the chain.
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands
