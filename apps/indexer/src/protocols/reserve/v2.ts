@@ -14,6 +14,8 @@ export type ReserveV2Protocol = Readonly<{
     parse: (args: unknown) => { token0: string; token1: string; pool: string };
   }>;
   deployments: readonly Readonly<{ chain: ChainId; variant: string; role: string; address: string }>[];
+  /** The one fee every pair of the protocol charges, in parts per billion; absent when it differs per pair. */
+  feePpb?: bigint;
 }>;
 
 const call = (target: string, abi: Abi, functionName: string, args: unknown[] = []) => ({
@@ -101,13 +103,13 @@ const onSwap: Handler = ({ event, context }) => {
  * block); one without it follows only the pools it announced, because the function that would prove a lookalike false
  * is not in a sourced ABI, and failing closed costs only the older pools.
  */
-export const reserveV2Variant = ({ variant, abi, created, deployments }: ReserveV2Protocol) => {
+export const reserveV2Variant = ({ variant, abi, created, deployments, feePpb }: ReserveV2Protocol) => {
   const onCreated: Handler = ({ event, context }) => {
     const args = created.parse(event.args);
     context.pools.add(args.pool.toLowerCase(), {
       token0: { kind: 'address', value: args.token0.toLowerCase() },
       token1: { kind: 'address', value: args.token1.toLowerCase() },
-      feePpb: null,
+      feePpb: feePpb ?? null,
       tickSpacing: null,
     });
   };
