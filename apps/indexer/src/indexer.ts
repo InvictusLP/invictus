@@ -36,7 +36,7 @@ const SETTINGS_REFRESH_MS = 30_000;
 export type Running = Readonly<{
   engine: Engine;
   db: Kysely<DB>;
-  /** True while Postgres and the cache Redis answer and no chain has halted in a crash loop. */
+  /** True once every chain has started or is on lease standby, while stores answer and no chain has halted. */
   ready(): Promise<boolean>;
   /** Stops every chain, then closes Postgres and Redis. */
   stop(): Promise<{ drained: boolean }>;
@@ -65,6 +65,7 @@ export async function startIndexer(options: {
   const current = () => (settings as NonNullable<typeof settings>).current();
   const runners = new Map<string, Runner>();
   const halted = new Set<string>();
+  const started = new Set<string>();
   // A failure while the chains are being set up must not leave the pool, Redis or the settings timer running.
   const undo = async () => {
     settings?.stop();
@@ -124,6 +125,7 @@ export async function startIndexer(options: {
         queue: engine.verifyQueue,
         now: wallClock.now,
       });
+      const lease = databaseLease(db, { kind: 'indexer', scope: spec.slug.toLowerCase(), holder });
       runners.set(
         module.id,
         createRunner({
@@ -131,7 +133,15 @@ export async function startIndexer(options: {
           module,
           pairs,
           db,
-          lease: databaseLease(db, { kind: 'indexer', scope: spec.slug.toLowerCase(), holder }),
+          lease: {
+            ...lease,
+            acquire: async (ttlMs) => {
+              started.delete(module.id);
+              const acquired = await lease.acquire(ttlMs);
+              if (!acquired) started.add(module.id);
+              return acquired;
+            },
+          },
           reads: chainReads(transport, ring),
           ring,
           ringSize: engine.ringSize,
@@ -153,7 +163,11 @@ export async function startIndexer(options: {
             directoryRefreshMs: () => current()['indexer.engine'].directoryRefreshMs,
           },
           clock: wallClock,
-          report: (event) => onEvent(module.id, event),
+          report: (event) => {
+            if (event.type === 'state' && event.from.kind === 'booting' && event.to.kind === 'catching-up')
+              started.add(module.id);
+            onEvent(module.id, event);
+          },
         }),
       );
     }
@@ -164,7 +178,14 @@ export async function startIndexer(options: {
 
   const running = start({
     registry,
-    run: (chain, signal) => (runners.get(chain) as Runner)(chain, signal),
+    run: async (chain, signal) => {
+      started.delete(chain);
+      try {
+        await (runners.get(chain) as Runner)(chain, signal);
+      } finally {
+        started.delete(chain);
+      }
+    },
     clock: wallClock,
     settings: () => current()['indexer.runtime'],
     onCrash: (event) =>
@@ -178,9 +199,10 @@ export async function startIndexer(options: {
     engine: running,
     db,
     ready: async () => {
-      if (halted.size > 0) return false;
+      const chainsReady = () => halted.size === 0 && registry.chains.every((chain) => started.has(chain.id));
+      if (!chainsReady()) return false;
       await Promise.all([sql`SELECT 1`.execute(db), redis.ping()]);
-      return true;
+      return chainsReady();
     },
     stop: async () => {
       const { drained, failures } = await running.stop();
