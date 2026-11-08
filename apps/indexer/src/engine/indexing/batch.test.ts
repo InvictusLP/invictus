@@ -13,6 +13,7 @@ import {
   follow,
   identity,
   time,
+  type Variant,
 } from '../define.ts';
 import { buildRegistry } from '../registry.ts';
 import { createRejected } from '../sources/rejected.ts';
@@ -143,6 +144,24 @@ describe('indexBatch', () => {
     expect(output.swaps).toHaveLength(1);
     expect(output.swaps[0]).toMatchObject({ pool: POOL, amount0: 5n, amount1: -3n, liquidity: 1n });
     expect(output.swaps[0]?.event).toMatchObject({ block: 7, logIndex: 4, timeMs: 7000, revision: revisionOf(7, 4) });
+  });
+
+  it('filters children before discovery and registration while preserving accepted swaps', async () => {
+    const selected: Variant = {
+      ...variant,
+      sources: {
+        ...variant.sources,
+        Pool: {
+          ...(variant.sources.Pool as NonNullable<typeof variant.sources.Pool>),
+          acceptCreated: async (args) => args.map((event) => String(event.pool).toLowerCase() === POOL),
+        },
+      },
+    };
+    const { run, batch, snapshot } = setup('foreign', selected);
+    await run([poolCreated(7, 0, LOOKALIKE), swap(LOOKALIKE, 7, 1), poolCreated(7, 2, POOL), swap(POOL, 7, 3)]);
+    expect(snapshot.get(LOOKALIKE)).toBeUndefined();
+    expect(batch.output().registered.map((entry) => entry.pool)).toEqual([POOL]);
+    expect(batch.output().swaps.map((entry) => entry.pool)).toEqual([POOL]);
   });
 
   it('runs handlers in revision order', async () => {
