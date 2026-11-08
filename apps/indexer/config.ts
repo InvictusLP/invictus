@@ -39,6 +39,7 @@ export default defineConfig({
     { chain: chains.ethereum, protocol: 'pancake', variant: 'v3' },
     { chain: chains.bsc, protocol: 'pancake', variant: 'v3' },
     { chain: chains.base, protocol: 'pancake', variant: 'v3' },
+    { chain: chains.base, protocol: 'aerodrome', variant: 'v2' },
     { chain: chains.base, protocol: 'aerodrome', variant: 'slipstream' },
     { chain: chains.robinhood, protocol: 'ramses', variant: 'v3' },
     { chain: chains.hyperevm, protocol: 'ramses', variant: 'v2' },
