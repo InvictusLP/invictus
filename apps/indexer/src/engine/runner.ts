@@ -313,6 +313,7 @@ export function createRunner(deps: RunnerDeps): Runner {
       };
 
       let auditRetryAt = 0;
+      let preferRecheck = false;
       /**
        * Ranges that held a swap the other operator lacks but that was still inside the reorg window, each with the
        * block the chain must reach before it can be removed. They go back to the re-check then, not before, so a range
@@ -351,9 +352,13 @@ export function createRunner(deps: RunnerDeps): Runner {
           held.splice(i, 1);
         }
         const { span, receiptConcurrency, retryMs } = settings.audit();
-        const due = queue.take({ auditorHead: ring.head() ?? 0, lag: module.audit.lag, span });
-        const range = due ?? queue.takeRecheck(span);
+        // Alternate while both queues have work, so sustained catch-up cannot starve restored ranges.
+        const takeWaiting = () => queue.take({ auditorHead: ring.head() ?? 0, lag: module.audit.lag, span });
+        const range = preferRecheck
+          ? (queue.takeRecheck(span) ?? takeWaiting())
+          : (takeWaiting() ?? queue.takeRecheck(span));
         if (range === null) return;
+        preferRecheck = !preferRecheck;
         const to = Math.min(range.to, Number(cp.block));
         if (range.from > to) return;
         const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
@@ -538,6 +543,13 @@ export function createRunner(deps: RunnerDeps): Runner {
           await refreshDirectory();
         }
         const tip = { block: BigInt(batch.tip.number), hash: hex(batch.tip.hash) };
+        if (deps.audit !== undefined) {
+          // Persist before advancing the follow checkpoint: even a failed repair/removal must leave the whole
+          // waiting suffix discoverable after restart, including this batch if its commit or publication fails.
+          await owed.save(
+            Math.min(batch.range.from, queue.oldest() ?? Infinity, ...held.map((entry) => entry.range.from)),
+          );
+        }
         const flushed = await flush({
           db,
           chainNo,

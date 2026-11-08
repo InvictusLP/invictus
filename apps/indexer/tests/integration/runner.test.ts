@@ -11,6 +11,7 @@ import { sql } from 'kysely';
 import { encodeAbiParameters, encodeEventTopics } from 'viem';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import config from '../../config.ts';
+import { openOwed } from '../../src/engine/audit/owed.ts';
 import { defaultAuditSettings } from '../../src/engine/audit/settings.ts';
 import { defineChain, finality, follow, identity, time } from '../../src/engine/define.ts';
 import { defaultFollowSettings } from '../../src/engine/follow/settings.ts';
@@ -151,6 +152,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
     audited: boolean | { failFirstRead: true } | { orphanFirstRead: true } | { operator: { down: boolean } } = false,
     known = true,
     liveOf?: { port: LivePort; env: InvictusEnv },
+    options: { auditSpan?: number; skipFollowBlock?: number } = {},
   ) {
     const ring = createHeaderRing(64);
     const snapshot = createSnapshot();
@@ -176,7 +178,10 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       reads: {
         head: async () => read(chain.head()),
         header: async (n) => read(n),
-        logs: async (query) => chain.logsIn(query.fromBlock, query.toBlock),
+        logs: async (query) =>
+          chain
+            .logsIn(query.fromBlock, query.toBlock)
+            .filter((log) => Number(BigInt(log.blockNumber)) !== options.skipFollowBlock),
       },
       ring,
       ringSize: 64,
@@ -221,7 +226,7 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       settings: {
         runtime: () => ({ ...defaultRuntimeSettings, leaseTtlMs: 3000, leaseRenewMs: 1000, leaseStopMs: 2000 }),
         follow: () => defaultFollowSettings,
-        audit: () => ({ ...defaultAuditSettings, retryMs: 1000 }),
+        audit: () => ({ ...defaultAuditSettings, retryMs: 1000, span: options.auditSpan ?? defaultAuditSettings.span }),
         publishConcurrency: () => 4,
         swapStream: () => ({ length: 100, ttlSeconds: 3600 }),
         directoryRefreshMs: () => 1000,
@@ -472,6 +477,71 @@ describe('the runner on a chain that reorganises, against Postgres', () => {
       'the owed swap to be removed after the restart',
     );
     await third.stop();
+  }, 120_000);
+
+  it('serves restored work alongside waiting work during catch-up with a smaller audit span', async () => {
+    const database = await fresh();
+    const chain = fakeChain();
+    chain.mine(20);
+    const first = start(database, chain, 'fair-seed');
+    await waitFor(atHead(database, chain), 'the seed head');
+    await first.stop();
+    const owed = await openOwed(database.indexer, CHAIN_NO);
+    await owed.save(START + 1);
+    chain.mine(100);
+    const second = start(database, chain, 'fair', true, true, undefined, { auditSpan: 1 });
+    try {
+      await waitFor(async () => second.events.filter((event) => event.type === 'audit').length >= 20, 'twenty audits');
+      const audits = second.events.filter((event) => event.type === 'audit').slice(0, 20);
+      expect(audits.some((event) => event.from === START + 1)).toBe(true);
+      expect(audits.some((event) => event.from > START + 20)).toBe(true);
+      expect(audits.every((event) => event.to === event.from)).toBe(true);
+    } finally {
+      await second.stop();
+    }
+  }, 120_000);
+
+  it('persists the waiting suffix before a repair fails after the follow checkpoint advances', async () => {
+    const database = await fresh();
+    const chain = fakeChain();
+    chain.mine(20);
+    const first = start(database, chain, 'owed-seed');
+    await waitFor(atHead(database, chain), 'the seed head');
+    await first.stop();
+    await (await openOwed(database.indexer, CHAIN_NO)).save(null);
+    const missed = START + 14;
+    await sql`DELETE FROM market.swaps WHERE block_number = ${String(missed)}::bigint`.execute(database.owner);
+    // Only the repair inserts this block: the follower deliberately misses its log.
+    await sql`CREATE FUNCTION market.reject_repair() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.block_number = 1014 THEN RAISE EXCEPTION 'repair failed'; END IF; RETURN NEW; END $$`.execute(
+      database.owner,
+    );
+    await sql`CREATE TRIGGER reject_repair BEFORE INSERT ON market.swaps
+      FOR EACH ROW EXECUTE FUNCTION market.reject_repair()`.execute(database.owner);
+    const second = start(database, chain, 'owed-fail', true, true, undefined, {
+      auditSpan: 1,
+      skipFollowBlock: START + 21,
+    });
+    chain.mine(20);
+    await expect(second.done).rejects.toThrow('repair failed');
+    const saved = (await openOwed(database.indexer, CHAIN_NO)).block;
+    expect(saved).not.toBeNull();
+    expect(saved).toBeLessThanOrEqual(missed);
+    await sql`DROP TRIGGER reject_repair ON market.swaps`.execute(database.owner);
+    // Following without the auditor moves the ordinary restart window beyond the missed suffix.
+    chain.mine(20);
+    const third = start(database, chain, 'owed-advance');
+    await waitFor(atHead(database, chain), 'the advanced head');
+    await third.stop();
+    const fourth = start(database, chain, 'owed-restart', true);
+    try {
+      await waitFor(async () => {
+        const blocks = (await stored(database)).map((swap) => swap[0]);
+        return blocks.includes(missed) && blocks.includes(START + 21);
+      }, 'the missed swap after restart');
+    } finally {
+      await fourth.stop();
+    }
   }, 120_000);
 
   describe('with the pool created on the chain', () => {
