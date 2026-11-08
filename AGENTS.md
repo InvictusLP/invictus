@@ -98,6 +98,10 @@ roles own nothing and get only the grants their writes need.
 - **Deploy:** `tooling/scripts/deploy.sh <digests-file>` promotes images by digest after `cosign` verifies CI's
   signature, and `--rollback` returns to the digests it replaced; CI also attaches each image's SBOM. The steps are in
   `infra/runbooks/` (deploy, scale, rotate a secret).
+- **Backups:** `tooling/scripts/backup.sh` (run daily by `infra/backup/invictus-backup.timer`) dumps Postgres, checks the
+  archive, writes its checksum and copies both off the host through rclone, to an encrypted remote in production;
+  `tooling/scripts/restore-drill.sh` rehearses the restore into a throwaway Postgres. See
+  `infra/runbooks/backup-and-restore.md`.
 - **Images:** one per app that has code (`apps/<app>/Dockerfile`, built from the repository root). CI builds, scans
   and, on `main`, pushes each to GHCR and prints its digest; production runs it by that digest
   (`INVICTUS_<APP>_DIGEST`). The apps sit behind the `apps` profile: `pnpm stack --profile apps up -d --wait`.

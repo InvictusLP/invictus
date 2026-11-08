@@ -1,0 +1,13 @@
+# One backup, run by invictus-backup.timer. /etc/invictus/backup.env (mode 600, root) sets BACKUP_REMOTE, BACKUP_KEEP_DAYS and
+# RCLONE_CONFIG (the rclone config file, mode 600, holding the crypt remote's passwords); the repository path below is
+# where the server's checkout lives. A non-zero exit marks the unit failed: `systemctl status invictus-backup`.
+[Unit]
+Description=Back up the INVICTUS database and copy it off the host
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/invictus/backup.env
+WorkingDirectory=/opt/invictus-app
+ExecStart=/bin/sh tooling/scripts/backup.sh
