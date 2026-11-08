@@ -55,6 +55,15 @@ describe('deploy.sh', () => {
     assert.equal(file('up.log'), undefined);
   });
 
+  it('refuses a file that names one app twice, before it verifies or changes anything', () => {
+    const before = file('.env');
+    const result = run(digests([line('API', '2'), line('API', '3')]));
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /names an app twice/);
+    assert.equal(file('.env'), before);
+    assert.equal(file('cosign.log'), undefined);
+  });
+
   it('refuses a file that holds anything but digests, or a short digest', () => {
     assert.notEqual(run(digests(['INVICTUS_ENV=production'])).status, 0);
     assert.notEqual(run(digests(['INVICTUS_API_DIGEST=sha256:abc'])).status, 0);

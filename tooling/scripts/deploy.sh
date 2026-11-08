@@ -49,6 +49,11 @@ if [ -z "$new" ] || [ "$(grep -Ec '^[^#[:space:]]' "$source")" != "$(printf '%s\
   echo "$source must hold only INVICTUS_{API,WORKER,INDEXER,WEB}_DIGEST=sha256:<64 hex> lines, at least one" >&2
   exit 1
 fi
+# A digests file names each app once: Compose runs one image per app, so two digests for one would misreport the deploy.
+if [ "$rollback" = false ] && [ -n "$(printf '%s\n' "$new" | sed 's/=.*//' | sort | uniq -d)" ]; then
+  echo "$source names an app twice: one digest per app" >&2
+  exit 1
+fi
 
 cosign() {
   if [ -n "${COSIGN:-}" ]; then
