@@ -121,6 +121,67 @@ describe('live hub on one Redis', () => {
     }
   });
 
+  it('repairs only the requesting watcher and ignores a released subscription', async () => {
+    const pool = randomUUID();
+    const topic = `pool/base/uniswap/v3/base/${pool}`;
+    await publish(pool, 10);
+    const hub = hubOf({ [topic]: pool });
+    const [a, b] = [watcher(), watcher()];
+    const subscription = await hub.subscribe(topic, '1m', a.w);
+    if (typeof subscription === 'string') throw new Error(subscription);
+    await hub.subscribe(topic, '1m', b.w);
+    await publish(pool, 11);
+    await until(() => b.frames.at(-1)?.liquidityRevision === 11);
+    const before = b.frames.slice();
+    for (let i = 0; i < 20; i += 1) await subscription.resync();
+    await until(() => a.frames.at(-1)?.type === 'snapshot');
+    expect(a.frames.at(-1)).toMatchObject({ type: 'snapshot', revision: 0, state: { liquidityRevision: 11 } });
+    expect(b.frames).toEqual(before);
+    await publish(pool, 12);
+    await until(() => a.frames.at(-1)?.liquidityRevision === 12 && b.frames.at(-1)?.liquidityRevision === 12);
+    expect(a.frames.at(-1)?.revision).toBe(1);
+    expect(b.frames.at(-1)?.revision).toBe(2);
+    subscription.release();
+    const count = a.frames.length;
+    await subscription.resync();
+    await publish(pool, 13);
+    await until(() => b.frames.at(-1)?.liquidityRevision === 13);
+    expect(a.frames).toHaveLength(count);
+  });
+
+  it('keeps aliases of one resolved pool live until the last topic leaves', async () => {
+    const pool = randomUUID();
+    const topic = `pool/base/uniswap/v3/base/0x${'ab'.repeat(20)}`;
+    const alias = topic.replace('ab'.repeat(20), 'AB'.repeat(20));
+    const channel = `local:t:pool/${pool}`;
+    await publish(pool, 10);
+    const hub = hubOf({ [topic]: pool, [alias]: pool });
+    const [a, b] = [watcher(), watcher()];
+    const [first, second] = await Promise.all([hub.subscribe(topic, '1m', a.w), hub.subscribe(alias, '5m', b.w)]);
+    if (typeof first === 'string' || typeof second === 'string') throw new Error('subscribe');
+    expect(hub.subscriptions()).toBe(1);
+    await publish(pool, 11);
+    await until(() => a.frames.at(-1)?.liquidityRevision === 11 && b.frames.at(-1)?.liquidityRevision === 11);
+    expect(a.frames.every((frame) => frame.topic === topic)).toBe(true);
+    expect(b.frames.every((frame) => frame.topic === alias)).toBe(true);
+    second.release();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(await numsub(channel)).toBe(1);
+    await publish(pool, 12);
+    await until(() => a.frames.at(-1)?.liquidityRevision === 12);
+    // Reopening an expired alias must also leave the original destination intact.
+    const again = await hub.subscribe(alias, '1m', b.w);
+    if (typeof again === 'string') throw new Error(again);
+    first.release();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(await numsub(channel)).toBe(1);
+    await publish(pool, 13);
+    await until(() => b.frames.at(-1)?.liquidityRevision === 13);
+    again.release();
+    await until(async () => (await numsub(channel)) === 0);
+    expect(hub.subscriptions()).toBe(0);
+  });
+
   it('shows a swap once, from the snapshot and the stream, and a candle in the wire shape', async () => {
     const pool = randomUUID();
     const topic = `pool/base/uniswap/v3/base/${pool}`;

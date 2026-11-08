@@ -60,7 +60,8 @@ const accountSettingsSchema = z
         z
           .object({
             kind: z.enum(CONSENT_KINDS),
-            version: z.string().min(1).max(32),
+            // A short code: the audit record of an acceptance holds it as written.
+            version: z.string().regex(/^[A-Za-z0-9_.:-]{1,32}$/),
             url: z.string().regex(/^\/(?!\/)/),
           })
           .strict(),
