@@ -19,19 +19,24 @@ describe('deployments', () => {
     for (const deployment of factories) expect(deployment.address).toBe(sources['v3-factory.json'].address);
   });
 
-  it('has the Infinity Bin pool manager on BSC, the one its ABI was fetched from', () => {
+  it('has the Infinity Bin pool manager on BSC and Base, the one its ABI was fetched from', () => {
     const managers = deployments.filter((deployment) => deployment.variant === 'infinity-bin');
-    expect(managers.map((deployment) => `${deployment.chain} ${deployment.role}`)).toEqual(['eip155:56 poolManager']);
-    expect(managers[0]?.address).toBe(sources['infinity-bin-pool-manager.json'].address);
+    expect(managers.map((deployment) => deployment.chain)).toEqual(['eip155:56', 'eip155:8453']);
+    for (const manager of managers) expect(manager.address).toBe(sources['infinity-bin-pool-manager.json'].address);
   });
 
-  it('has the Infinity CL pool manager on BSC, the one its ABI was fetched from, and on Robinhood', () => {
+  it('has the Infinity CL pool manager on BSC, Robinhood, Base and Arc', () => {
     const managers = deployments.filter((deployment) => deployment.variant === 'infinity-cl');
-    expect(managers.map((deployment) => `${deployment.chain} ${deployment.role}`)).toEqual([
-      'eip155:56 poolManager',
-      'eip155:4663 poolManager',
+    expect(managers.map((deployment) => deployment.chain)).toEqual([
+      'eip155:56',
+      'eip155:4663',
+      'eip155:8453',
+      'eip155:5042',
     ]);
-    expect(managers[0]?.address).toBe(sources['infinity-cl-pool-manager.json'].address);
+    for (const chain of ['eip155:56', 'eip155:8453', 'eip155:5042'])
+      expect(managers.find((manager) => manager.chain === chain)?.address).toBe(
+        sources['infinity-cl-pool-manager.json'].address,
+      );
   });
 });
 

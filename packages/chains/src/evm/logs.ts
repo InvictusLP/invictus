@@ -14,6 +14,11 @@ export type LogsQuery = {
   readonly address?: readonly string[];
   /** The topic0 values asked for; a log with another topic0 is refused. */
   readonly topics: readonly string[];
+  /**
+   * Filters on topic1 to topic3, in order: `null` accepts any value, a list accepts a log whose topic is one of its
+   * values (a bounded OR list, 1 to 32 values of 32 bytes). A log that lacks a filtered topic is refused.
+   */
+  readonly indexed?: readonly (readonly string[] | null)[];
   /** Reads this one block by its hash instead of the range; `fromBlock` and `toBlock` are then its number. */
   readonly blockHash?: string;
 };
@@ -32,11 +37,32 @@ export type RawLog = {
 
 const invalid = (why: string) => new ChainError('invalid', `logs: ${why}`);
 
+/** The most values one indexed topic may list, which bounds the filter an endpoint is sent. */
+export const MAX_TOPIC_VALUES = 32;
+
+/** The `topics` of an `eth_getLogs` filter for the query; throws `RangeError` on a filter that is out of bounds. */
+function topicFilter(query: LogsQuery): (readonly string[] | null)[] {
+  const indexed = query.indexed ?? [];
+  if (indexed.length > 3) throw new RangeError('At most three indexed topics can be filtered');
+  for (const values of indexed) {
+    if (values === null) continue;
+    if (values.length < 1 || values.length > MAX_TOPIC_VALUES) {
+      throw new RangeError(`An indexed topic lists 1 to ${MAX_TOPIC_VALUES} values`);
+    }
+    if (!values.every((value) => HASH.test(value))) throw new RangeError('An indexed topic value is 32 bytes of hex');
+  }
+  // Trailing nulls say nothing; leave them off.
+  const trimmed = [...indexed];
+  while (trimmed.at(-1) === null) trimmed.pop();
+  return [query.topics, ...trimmed];
+}
+
 /** Throws `ChainError('invalid')` unless every log is well formed, was asked for and lies inside the range. */
 function validateShape(logs: unknown, query: LogsQuery): asserts logs is RawLog[] {
   if (!Array.isArray(logs)) throw invalid('not an array');
   if (logs.length > MAX_LOGS) throw invalid('too many in one answer');
   const asked = new Set(query.topics.map((t) => t.toLowerCase()));
+  const wanted = (query.indexed ?? []).map((values) => values && new Set(values.map((v) => v.toLowerCase())));
   const addresses =
     query.address && query.address.length > 0 ? new Set(query.address.map((a) => a.toLowerCase())) : undefined;
   for (const log of logs as RawLog[]) {
@@ -51,6 +77,10 @@ function validateShape(logs: unknown, query: LogsQuery): asserts logs is RawLog[
       throw invalid('bad address or topics');
     if (!log.topics.every((t) => typeof t === 'string' && HASH.test(t))) throw invalid('bad topic');
     if (!asked.has(log.topics[0]?.toLowerCase() ?? '')) throw invalid('topic0 was not asked for');
+    for (const [i, values] of wanted.entries()) {
+      if (values && !values.has(log.topics[i + 1]?.toLowerCase() ?? ''))
+        throw invalid('an indexed topic was not asked for');
+    }
     if (typeof log.data !== 'string' || !HEX.test(log.data)) throw invalid('bad data');
     if (addresses && !addresses.has(log.address.toLowerCase())) throw invalid('address was not asked for');
     if (typeof log.blockHash !== 'string' || typeof log.transactionHash !== 'string') throw invalid('bad hash');
@@ -96,7 +126,7 @@ export async function getLogs(
       ? { fromBlock: hex(query.fromBlock), toBlock: hex(query.toBlock) }
       : { blockHash: query.blockHash }),
     ...(query.address && { address: query.address }),
-    topics: [query.topics],
+    topics: topicFilter(query),
   };
   const result = await transport.call({
     channel,
@@ -127,7 +157,7 @@ export async function getLogsWithHeaders(
     fromBlock: hex(query.fromBlock),
     toBlock: hex(query.toBlock),
     ...(query.address && { address: query.address }),
-    topics: [query.topics],
+    topics: topicFilter(query),
   };
   const logs = (await transport.call({
     channel,
