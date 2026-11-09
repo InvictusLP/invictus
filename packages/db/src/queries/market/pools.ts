@@ -6,6 +6,8 @@ import { toRecords } from '../records.ts';
 // fills the rest), its pair (oriented provisionally; the worker orients) and its hook are found or inserted first, then
 // the pool, all keyed so that registering the same pool again writes nothing.
 
+export type TokenStandard = 'erc20' | 'spl' | 'spl_2022';
+
 /** A pool as its creation event announced it; addresses and ids are raw bytes. */
 export type NewPool = Readonly<{
   deploymentId: number;
@@ -16,6 +18,9 @@ export type NewPool = Readonly<{
   /** `null` is the chain's native asset. */
   token0: Buffer | null;
   token1: Buffer | null;
+  /** The token standard of each token (`erc20` on `evm`; the mint's token program on `svm`); `null` for the native one. */
+  standard0: TokenStandard | null;
+  standard1: TokenStandard | null;
   /** `null` is a fee set per swap. */
   feePpb: string | null;
   /** `null` for a pool of the reserve or bin family. */
@@ -43,10 +48,21 @@ export const registerPools = async (
   if (pools.length === 0) return { inserted: 0, unpairable: [] };
   return db.transaction().execute(async (trx) => {
     const ends = pools.flatMap((pool) => [pool.token0, pool.token1]);
-    const tokens = [...new Set(ends.flatMap((a) => (a === null ? [] : [a.toString('hex')])))];
+    const listed = new Map<string, TokenStandard>();
+    for (const pool of pools)
+      for (const [address, standard] of [
+        [pool.token0, pool.standard0],
+        [pool.token1, pool.standard1],
+      ] as const) {
+        if (address === null) continue;
+        if (standard === null) throw new Error('a token with an address names its standard');
+        listed.set(address.toString('hex'), standard);
+      }
+    const tokens = [...listed.keys()];
     await sql`
       INSERT INTO asset.tokens (chain_no, vm, standard, address)
-      SELECT ${chainNo}, ${vm}, 'erc20', decode(a, 'hex') FROM unnest(${tokens}::text[]) AS a
+      SELECT ${chainNo}, ${vm}, s, decode(a, 'hex')
+      FROM unnest(${tokens}::text[], ${[...listed.values()]}::text[]) AS t(a, s)
       ON CONFLICT (chain_no, address) DO NOTHING`.execute(trx);
     // The native asset is one row per chain with no address.
     if (ends.includes(null))
