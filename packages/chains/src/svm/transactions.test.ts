@@ -1,6 +1,6 @@
 import { base58 } from '@scure/base';
 import { describe, expect, it } from 'vitest';
-import { createFakeFetch, createManualClock, result } from '../../tests/index.ts';
+import { createFakeFetch, createManualClock, result, rpcError } from '../../tests/index.ts';
 import { solana } from '../registry/solana.ts';
 import { createTransport } from '../transport/index.ts';
 import { defaultTransportSettings } from '../transport/settings.ts';
@@ -11,11 +11,16 @@ const PROGRAM = 'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo';
 const LOADED = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const sig = (n: number) => base58.encode(new Uint8Array(64).fill(n));
 
-function transportOf(answer: Parameters<typeof createFakeFetch>[0]) {
+function transportOf(answer: Parameters<typeof createFakeFetch>[0], fallback = false) {
   const { fetch, calls } = createFakeFetch(answer);
   const transport = createTransport({
     spec: solana,
-    endpoints: [{ id: 'solana-primary', tier: 'primary', url: 'https://rpc.example/primary' }],
+    endpoints: [
+      { id: 'solana-primary', tier: 'primary', url: 'https://rpc.example/primary' },
+      ...(fallback
+        ? [{ id: 'solana-secondary', tier: 'secondary' as const, url: 'https://rpc.example/secondary' }]
+        : []),
+    ],
     settings: defaultTransportSettings,
     clock: createManualClock(),
     fetch,
@@ -130,6 +135,58 @@ describe('getTransaction', () => {
     expect(failed?.failed).toBe(true);
   });
 
+  it('accepts long log lines within the runtime byte budget', async () => {
+    const logs = [`Program log: ${'x'.repeat(9000)}`];
+    const { transport } = transportOf(() => result(answer({ logMessages: logs })));
+    expect((await getTransaction(transport, 'live', sig(1), 'finalized'))?.logs).toEqual(logs);
+  });
+
+  it.each(['x'.repeat(10_001), 'é'.repeat(5001)])('refuses a line over the byte budget', async (line) => {
+    const { transport } = transportOf(() => result(answer({ logMessages: [line] })));
+    await expect(getTransaction(transport, 'live', sig(1), 'finalized')).rejects.toMatchObject({ kind: 'unavailable' });
+  });
+
+  it.each(['logs', 'inner'] as const)('fails over when required %s are null or omitted', async (required) => {
+    for (const missing of [null, undefined]) {
+      const field = required === 'logs' ? 'logMessages' : 'innerInstructions';
+      const incomplete = answer({ [field]: missing });
+      if (missing === undefined) Reflect.deleteProperty(incomplete.meta, field);
+      const { transport, calls } = transportOf(
+        (call) => result(call.url.endsWith('/primary') ? incomplete : answer()),
+        true,
+      );
+      expect(await getTransaction(transport, 'live', sig(1), 'finalized', required)).not.toBeNull();
+      expect(calls).toHaveLength(2);
+    }
+  });
+
+  it.each(['logs', 'inner'] as const)('allows missing unused data and recorded empty %s', async (required) => {
+    const meta =
+      required === 'logs' ? { logMessages: [], innerInstructions: null } : { logMessages: null, innerInstructions: [] };
+    const { transport, calls } = transportOf(() => result(answer(meta)));
+    const tx = await getTransaction(transport, 'live', sig(1), 'finalized', required);
+    expect(tx?.logs).toEqual(meta.logMessages);
+    expect(tx?.inner).toEqual(meta.innerInstructions);
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([null, undefined])('preserves absent metadata for failed transactions (%s)', async (missing) => {
+    const { transport } = transportOf(() =>
+      result(
+        answer({
+          err: { InstructionError: [0, 'x'] },
+          logMessages: missing,
+          innerInstructions: missing,
+        }),
+      ),
+    );
+    expect(await getTransaction(transport, 'live', sig(1), 'finalized')).toMatchObject({
+      failed: true,
+      logs: null,
+      inner: null,
+    });
+  });
+
   it('refuses a program index past the keys, data that is not base58 and a malformed signature', async () => {
     const past = answer({ innerInstructions: [{ instructions: [{ programIdIndex: 9, data: '' }] }] });
     await expect(
@@ -160,6 +217,36 @@ describe('getBlockHash', () => {
       99,
       { commitment: 'finalized', transactionDetails: 'none', rewards: false, maxSupportedTransactionVersion: 1 },
     ]);
+  });
+
+  it.each([-32007, -32009])('returns null for confirmed skips (%s) without opening the logs breaker', async (code) => {
+    const { transport, calls } = transportOf((call) =>
+      call.method === 'getBlock' ? rpcError(code, 'Slot 99 was skipped') : result([]),
+    );
+    const count = defaultTransportSettings.failureThreshold + 1;
+    for (let i = 0; i < count; i += 1) expect(await getBlockHash(transport, 'live', 99, 'finalized')).toBeNull();
+    expect(await getSignatures(transport, 'live', POOL, { commitment: 'finalized', limit: 1 })).toEqual([]);
+    expect(calls).toHaveLength(count + 1);
+    expect(transport.stats()['solana-primary']?.faults).toBe(0);
+  });
+
+  it.each([
+    [-32007, 'Slot 99 was skipped, or missing due to ledger jump to recent snapshot'],
+    [-32009, 'Slot 99 was skipped, or missing in long-term storage'],
+    [-32009, 'Slot 99 is missing in long-term storage'],
+    [-32007, 'Slot 98 was skipped'],
+    [-32000, 'Slot 99 was skipped'],
+  ])('fails over for unconfirmed skips (%s, %s)', async (code, message) => {
+    const hash = new Uint8Array(32).fill(7);
+    const { transport, calls } = transportOf(
+      (call) =>
+        call.url.endsWith('/primary')
+          ? rpcError(code, message)
+          : result({ blockhash: base58.encode(hash), blockTime: 5 }),
+      true,
+    );
+    expect(await getBlockHash(transport, 'live', 99, 'finalized')).toEqual({ hash, blockTime: 5 });
+    expect(calls).toHaveLength(2);
   });
 
   it('refuses a hash of another length', async () => {

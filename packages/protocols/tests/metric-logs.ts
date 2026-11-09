@@ -1,4 +1,4 @@
-import created from './fixtures/metric-pool-created.json' with { type: 'json' };
+import logs from './fixtures/metric-logs.json' with { type: 'json' };
 
 export type RecordedMetricLog = Readonly<{
   chain: string;
@@ -12,9 +12,9 @@ export type RecordedMetricLog = Readonly<{
     logIndex: number;
     transactionHash: string;
   }>;
-  /** The identifying arguments of the event, read by hand from its topics and words; integers as decimal strings. */
+  /** The event arguments read by hand: integers as decimal strings, packed words as hex, lists comma-joined. */
   args: Readonly<Record<string, string>>;
 }>;
 
-/** Real Metric factory `PoolCreated` logs on Ethereum with the arguments read by hand from their words. */
-export const metricPoolCreated = created as readonly RecordedMetricLog[];
+/** Real Metric logs on Ethereum and BSC with the arguments read by hand from their words. */
+export const metricLogs = logs as readonly RecordedMetricLog[];

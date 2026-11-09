@@ -24,7 +24,8 @@ export type RefusalReason =
   | 'undecodable'
   | 'wrapper-value'
   | 'too-deep'
-  | 'too-many-calls';
+  | 'too-many-calls'
+  | 'too-many-bytes';
 
 /** Why a call tree was refused and where; nothing of the calldata is kept, so a refusal can be logged. */
 export type Refusal = Readonly<{ reason: RefusalReason; path: readonly number[] }>;

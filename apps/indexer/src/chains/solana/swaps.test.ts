@@ -37,6 +37,15 @@ const dlmmEvent = (signature: string) => {
 // What each swap moved is read from fixtures recorded apart from the events: the program's own swap events of the
 // protocol tests and the vault movements of each transaction.
 describe('extractSwaps on recorded transactions', () => {
+  it.each(['dlmm', 'damm', 'cpmm', 'clmm'] as const)('refuses unavailable event data for %s', (variant) => {
+    const tx = transactions.find((row) => row.variant === variant)?.tx;
+    if (!tx) throw new Error('no fixture');
+    const pool: SolanaPool = { key: SOL, variant, token0: SOL };
+    const missing = variant === 'dlmm' || variant === 'damm' ? { inner: null } : { logs: null };
+    expect(() => extractSwaps(pool, 'signature', { ...tx, ...missing })).toThrow('unavailable');
+    expect(extractSwaps(pool, 'signature', { ...tx, ...missing, failed: true })).toEqual({ swaps: [], refused: [] });
+  });
+
   it('reads a DLMM swap that buys token X (pool receives Y)', () => {
     const e = dlmmEvent(transactions[0]?.signature ?? '');
     const pool: SolanaPool = { key: e.pool, variant: 'dlmm', token0: SOL };
