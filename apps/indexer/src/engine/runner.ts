@@ -1,7 +1,6 @@
 import type { HeaderRing, RawLog } from '@invictus/chains';
-import { CANDLE_INTERVALS } from '@invictus/contracts';
-import { candleKey, type InvictusEnv, poolKey } from '@invictus/contracts/internal';
-import { type LivePort, rollbackSwaps, type SwapStreamBounds } from '@invictus/data';
+import type { InvictusEnv } from '@invictus/contracts/internal';
+import type { LivePort, SwapStreamBounds } from '@invictus/data';
 import { type DB, moveCheckpoint, startCheckpoint } from '@invictus/db';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
@@ -217,18 +216,21 @@ export function createRunner(deps: RunnerDeps): Runner {
       const deployments = await loadDeployments(db, chainNo);
       /** The state of every pool of the directory, kept between batches: the handlers change these drafts in place. */
       const memory = await loadDrafts(db, directory);
-      // A publish or a rollback cleanup that failed after the commit is not repeated by following: do it again here.
-      await reconcileLive({
-        db,
-        port: live,
-        env,
-        chainNo,
-        directory,
-        tip: cp.block,
-        window: forkBound,
-        bounds: deps.settings.swapStream(),
-        concurrency: deps.settings.publishConcurrency(),
-      });
+      /** Brings Redis in line with the database: the recent pools and every cleanup the database still owes. */
+      const repairLive = (tip: bigint) =>
+        reconcileLive({
+          db,
+          port: live,
+          env,
+          chainNo,
+          directory,
+          tip,
+          window: forkBound,
+          bounds: deps.settings.swapStream(),
+          concurrency: deps.settings.publishConcurrency(),
+        });
+      // A publish or a cleanup that failed after the commit is not repeated by following: do it again here.
+      await repairLive(cp.block);
       feed({ type: 'loaded' });
 
       const refreshDirectory = async () => {
@@ -288,15 +290,10 @@ export function createRunner(deps: RunnerDeps): Runner {
           to: { block: BigInt(block.height), hash: hex(block.hash) },
           directory,
         });
-        // The stored state is back at the fork point: drop the live fields of the pools it changed so the next event
-        // writes them again under their revision, and the headers read after the fork.
-        const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
-        for (const pool of pools) {
-          if (!byId.has(pool)) continue;
-          await live.command(['DEL', poolKey(env, pool), ...CANDLE_INTERVALS.map((i) => candleKey(env, pool, i))]);
-          await rollbackSwaps(live, env, pool, block.height, settings.swapStream());
-        }
+        // The stored state is back at the fork point and the cleanup of Redis is owed in the database: the pools'
+        // live fields are dropped so the next event writes them again, and the headers are read after the fork.
         await readDirectory();
+        await repairLive(BigInt(block.height));
         for (const pool of memory.keys()) if (!directory.has(pool)) memory.delete(pool);
         const changed = [...directory].filter(([, record]) => pools.includes(record.poolId)).map(([pool]) => pool);
         for (const [pool, draft] of await loadDrafts(db, directory, changed)) memory.set(pool, draft);
@@ -450,12 +447,7 @@ export function createRunner(deps: RunnerDeps): Runner {
         });
         cp = { ...cp, revision: cp.revision + 1n };
         const changed = [...directory].filter(([, record]) => pools.includes(record.poolId));
-        for (const [, record] of changed)
-          await live.command([
-            'DEL',
-            poolKey(env, record.poolId),
-            ...CANDLE_INTERVALS.map((i) => candleKey(env, record.poolId, i)),
-          ]);
+        await repairLive(cp.block);
         for (const [pool, draft] of await loadDrafts(
           db,
           directory,

@@ -85,6 +85,15 @@ describe('ramses dlmm handlers', () => {
     }
   });
 
+  it('counts and skips a swap of an unfollowed pair', () => {
+    const swap = dlmmLogs.find((entry) => entry.event === 'Swap');
+    if (!swap) throw new Error('missing swap fixture');
+    const output = run([swap], [[swap.log.address, emptyDraft()]]);
+    expect(output.skippedSwaps).toBe(1);
+    expect(output.swaps).toEqual([]);
+    expect(output.touched.get(swap.log.address)?.draft.activeBinId).toBeNull();
+  });
+
   it('runs on the DLMM factory of Robinhood', () => {
     expect(dlmmVariant.deployments.map((deployment) => deployment.chain)).toEqual(['eip155:4663']);
   });
