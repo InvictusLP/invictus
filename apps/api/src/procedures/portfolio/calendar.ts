@@ -71,7 +71,8 @@ export const getPortfolioCalendar = handler('getPortfolioCalendar', async ({ set
     const first = (await client.query<{ month: string | null }>(FIRST, [chain])).rows[0]?.month ?? null;
     const closedRows = (
       await client.query<ClosedRow>(
-        `${CLOSED} AND h.closed_at >= $1::date AND h.closed_at < ($1::date + interval '1 month')
+        `${CLOSED} AND h.closed_at >= ($1::date::timestamp AT TIME ZONE 'UTC')
+           AND h.closed_at < (($1::date + interval '1 month') AT TIME ZONE 'UTC')
            AND ($2::smallint IS NULL OR p.chain_no = $2)
          ORDER BY h.closed_at DESC, h.id DESC LIMIT ${RESULTS_PER_MONTH}`,
         [start, chain],

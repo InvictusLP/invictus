@@ -31,7 +31,7 @@ const calendar = async (session: Opened, query = '') => {
 beforeAll(async () => {
   database = await createTestDatabase(inject('databaseUrl'));
   owner = database.pool({ max: 2 });
-  reader = database.pool({ max: 4, options: '-c role=api' });
+  reader = database.pool({ max: 4, options: '-c role=api -c timezone=America/Los_Angeles' });
   redis = new Redis(inject('redisUrl'));
   app = await buildServer({
     ...serverBase,
@@ -85,7 +85,7 @@ const seed = async (session: Opened, address: string, partialDay = false, totals
   await owner.query(
     `INSERT INTO portfolio.holdings (principal_id, wallet_id, position_id, status, opened_at, closed_at, capital_usd, exit_usd,
         fees_usd, realized_usd, gas_usd, net_usd, partial)
-     VALUES ($1, $2, 1, 'closed', '2026-10-02', '2026-10-05 12:00:00+00', 1000, 1100, 30, 130, 5, 125, false)`,
+     VALUES ($1, $2, 1, 'closed', '2026-10-02 00:00:00+00', '2026-10-05 12:00:00+00', 1000, 1100, 30, 130, 5, 125, false)`,
     [session.principal, wallet],
   );
   await owner.query(
@@ -96,7 +96,7 @@ const seed = async (session: Opened, address: string, partialDay = false, totals
   );
   if (totals)
     await owner.query(
-      "INSERT INTO portfolio.totals (principal_id, chain_no, net_usd, as_of) VALUES ($1, NULL, 105, '2026-11-02')",
+      "INSERT INTO portfolio.totals (principal_id, chain_no, net_usd, as_of) VALUES ($1, NULL, 105, '2026-11-02 00:00:00+00')",
       [session.principal],
     );
 };
@@ -124,6 +124,26 @@ describe('getPortfolioCalendar', () => {
     expect(closed?.feesPercent).toMatchObject({ status: 'exact', value: '3.0000' });
     expect((await calendar(a, '?month=2026-09')).closed).toEqual([]);
     expect((await calendar(a, '?month=2026-09')).days).toEqual([]);
+  });
+
+  it('uses UTC month boundaries with a non-UTC reader session', async () => {
+    expect((await reader.query('SHOW TIME ZONE')).rows[0]?.TimeZone).toBe('America/Los_Angeles');
+    const a = await openSession(reader, redis, 'did:privy:calendar-boundaries');
+    await seed(a, 'e5'.repeat(20));
+    for (const [closedAt, month] of [
+      ['2026-09-30 23:59:59.999999+00', '2026-09'],
+      ['2026-10-01 00:00:00+00', '2026-10'],
+      ['2026-10-31 23:59:59.999999+00', '2026-10'],
+      ['2026-11-01 00:00:00+00', '2026-11'],
+    ]) {
+      await owner.query(
+        "UPDATE portfolio.holdings SET opened_at = '2026-09-01 00:00:00+00', closed_at = $1 WHERE principal_id = $2",
+        [closedAt, a.principal],
+      );
+      for (const requested of ['2026-09', '2026-10', '2026-11']) {
+        expect((await calendar(a, `?month=${requested}`)).closed, closedAt).toHaveLength(requested === month ? 1 : 0);
+      }
+    }
   });
 
   it('states a day with an unvalued amount, and every total without the rollup, as unavailable', async () => {
