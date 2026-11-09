@@ -9,7 +9,7 @@ import {
 import { EnvError } from '@invictus/config';
 import { livePort } from '@invictus/data';
 import { type DB, readEnabledChains } from '@invictus/db';
-import { createLogger, systemClock } from '@invictus/observability';
+import { createLogger, serveProbes, systemClock } from '@invictus/observability';
 import { guardedFetch, SECURITY_PROVIDERS } from '@invictus/providers';
 import { Redis } from 'ioredis';
 import { Kysely, PostgresDialect, sql } from 'kysely';
@@ -295,18 +295,35 @@ async function main(): Promise<void> {
     if (env.WORKER_ROLES.includes('attention-trim')) scheduled.push(attentionTrim.schedule);
   }
 
+  // Alive from the start, ready once the epoch is checked and the schedules are set, while Postgres, the queue Redis and,
+  // where roles use it, the cache Redis answer.
+  const lifecycle = { draining: false };
+  let started = false;
+  const probes = await serveProbes({
+    host: env.HEALTH_HOST,
+    port: env.HEALTH_PORT,
+    timeoutMs: env.HEALTH_TIMEOUT_MS,
+    lifecycle,
+    ready: async () => {
+      await Promise.all([sql`SELECT 1`.execute(db), redis.ping(), cache?.ping()]);
+      return started;
+    },
+  });
   const epoch = await ensureEpoch({ db, redis, prefix, rebuild: outbox.rebuild });
   log.info({ epoch }, 'queue epoch checked');
   queues.start(env.WORKER_ROLES, handlers);
   if (env.WORKER_ROLES.includes('outbox-dispatch')) await outbox.schedule();
   for (const schedule of scheduled) await schedule();
+  started = true;
 
   const stop = async () => {
+    lifecycle.draining = true;
     settings.stop();
     await queues.close();
     redis.disconnect();
     cache?.disconnect();
     await db.destroy();
+    await probes.close();
   };
   for (const signal of ['SIGINT', 'SIGTERM'] as const)
     process.once(
