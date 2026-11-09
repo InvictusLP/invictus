@@ -54,6 +54,11 @@ calls no other third party and serves no client.
   swap stream above the fork point. A failure there is not repeated by following the chain, so at start the runner
   publishes again what Postgres committed for the pools that changed in the last fork-bound blocks and drops live data
   above it (`publish/reconcile.ts`); every write is revision- or id-guarded, so running it twice changes nothing.
+  A rollback and an audit deletion also write `market.pool_invalidations` in their own transaction (a pool and the
+  earliest block its live data is wrong from; a null block is a rebuild of the whole stream, and wins over a block).
+  `reconcileLive` drains the table for every pool whatever its age or whether it still exists, in one read and
+  pipelined Redis commands, publishes a reset per pool and clears each debt only as it was read, so a Redis failure
+  repeats the repair at the next start and a debt that grew meanwhile stays.
 - The indexer records where it has seen a pool's swaps whole in `market.candle_coverage` (source `indexer`, basis
   `swap`), in the flush that stores them: per pool and resolution one row that starts at the first bucket after the
   pool's oldest stored swap and grows to the bucket of the last (`candles/coverage.ts`). The worker's history and
