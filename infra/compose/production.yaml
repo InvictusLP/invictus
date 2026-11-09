@@ -135,6 +135,7 @@ services:
   #   INVICTUS_COMPOSE_OVERLAY=infra/compose/rpc.yaml sh tooling/scripts/production-up.sh
   # The overlay adds file-backed secrets to this service, with targets named RPC_<CHAIN>_<TIER> (uppercase),
   # which secrets-env.sh exports at startup. Mount only the configured endpoints; absent tiers stay absent.
+  # Each chain the indexer runs also needs AUDIT_RPC_<CHAIN> (a different operator from its live endpoints), mounted the same way.
   # Example overlay (resource paths resolve from infra/compose, as in this file):
   # services:
   #   indexer:
