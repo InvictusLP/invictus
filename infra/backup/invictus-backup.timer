@@ -1,0 +1,10 @@
+# Daily at 03:17 UTC, and once at boot if the host was down at that time.
+[Unit]
+Description=Daily backup of the INVICTUS database
+
+[Timer]
+OnCalendar=*-*-* 03:17:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

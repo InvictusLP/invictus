@@ -4,6 +4,7 @@ import { NO_MIGRATIONS } from 'kysely/migration';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { createMigrator } from '../../src/index.ts';
+import poolCardsTvlOrder from '../../src/migrations/0046_pool_cards_tvl_order.ts';
 import { asMigrator } from '../../src/migrations/as-migrator.ts';
 import { poolTracker } from '../index.ts';
 
@@ -181,6 +182,35 @@ INSERT INTO asset.supply_reviews (id, token_id, evidence, set_by) OVERRIDING SYS
       if (allowed) await insert;
       else await expect(insert).rejects.toMatchObject({ code: '23503' });
     });
+  });
+
+  it('bounds concurrent index locks and restores the connection settings on success and failure', async () => {
+    await sql`SET lock_timeout = '3s'`.execute(db);
+    const settings = () =>
+      sql<{ role: string; timeout: string }>`
+        SELECT current_user AS role, current_setting('lock_timeout') AS timeout
+      `.execute(db);
+    const original = await settings();
+    await poolCardsTvlOrder.down(db);
+    expect((await settings()).rows).toEqual(original.rows);
+
+    const testUrl = new URL(url);
+    testUrl.pathname = `/${database}`;
+    const blocker = new pg.Client({ connectionString: testUrl.href });
+    await blocker.connect();
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('LOCK TABLE market.pool_cards IN ACCESS EXCLUSIVE MODE');
+      const started = performance.now();
+      await expect(poolCardsTvlOrder.up(db)).rejects.toMatchObject({ code: '55P03' });
+      expect(performance.now() - started).toBeGreaterThanOrEqual(9_000);
+      expect((await settings()).rows).toEqual(original.rows);
+    } finally {
+      await blocker.query('ROLLBACK');
+      await blocker.end();
+      await poolCardsTvlOrder.up(db);
+    }
+    expect((await settings()).rows).toEqual(original.rows);
   });
 
   it.each([false, true])('sets the migration lock timeout locally (rollback=%s)', async (rollback) => {

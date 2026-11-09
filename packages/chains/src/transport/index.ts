@@ -14,6 +14,8 @@ export type CallRequest = {
   readonly params: readonly unknown[];
   /** Throws a `ChainError('invalid', …)` for an answer that must not be used; it is counted and the next endpoint asked. */
   readonly validate?: (result: unknown) => void;
+  /** Recognizes an RPC error that means a successful null answer; provider text must not be retained. */
+  readonly isNullError?: (code: number, message: string) => boolean;
 };
 
 export type Transport = {
@@ -47,12 +49,12 @@ export function createTransport(options: TransportOptions): Transport {
   ) as Record<Channel, BulkheadPolicy>;
 
   async function route(request: CallRequest): Promise<unknown> {
-    const { channel, methodClass, method, params, validate } = request;
+    const { channel, methodClass, method, params, validate, isNullError } = request;
     const candidates = endpoints.filter((e) => channelTiers[channel].includes(e.tier) && e.serves(methodClass));
     const tried: string[] = [];
     for (const endpoint of candidates) {
       try {
-        return await endpoint.call(methodClass, method, params, validate);
+        return await endpoint.call(methodClass, method, params, validate, isNullError);
       } catch (error) {
         if (error instanceof ChainError && error.kind === 'request') throw error;
         tried.push(`${endpoint.id}: ${error instanceof ChainError ? error.kind : 'provider'}`);
