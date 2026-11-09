@@ -7,7 +7,7 @@ import { bind, type Erased } from '../../src/http/bind.ts';
 import { registerContext, requestId } from '../../src/http/context.ts';
 import { registerProblems } from '../../src/http/problem.ts';
 import type { Attention } from '../../src/live/attention.ts';
-import { fakeServices, settings, silentLog } from './services.ts';
+import { fakeServices, settings, silentLog, webOrigin } from './services.ts';
 
 export const operationOf = (id: string): ContractOperation => {
   const operation = operations.find(({ operationId }) => operationId === id);
@@ -52,6 +52,7 @@ export function serve(
     {
       services: fakeServices(),
       log: silentLog,
+      webOrigin,
       settings,
       clock: systemClock,
       attention: {} as Attention,

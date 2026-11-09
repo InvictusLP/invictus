@@ -9,7 +9,7 @@ import {
   swapStreamKey,
   topicChannel,
 } from '@invictus/contracts/internal';
-import type { LivePort } from './port.ts';
+import type { LiveCall, LivePort } from './port.ts';
 import { padRevision } from './revision.ts';
 import { SET_IF_NEWER } from './scripts/set-if-newer.ts';
 import { SWAPS_ADD } from './scripts/swaps-add.ts';
@@ -90,12 +90,21 @@ export async function rollbackSwaps(
   block: number,
   bounds: SwapStreamBounds,
 ): Promise<number> {
-  return (await port.run(
-    SWAPS_ROLLBACK,
-    [swapStreamKey(env, pool)],
-    [topicChannel(env, `pool/${pool}`), `${block + 1}-0`, String(bounds.ttlSeconds)],
-  )) as number;
+  const call = rollbackSwapsCall(env, pool, block, bounds);
+  return (await port.run(call.script, call.keys, call.args)) as number;
 }
+
+/** The call `rollbackSwaps` makes, for a pipeline that rolls many pools back in one round trip. */
+export const rollbackSwapsCall = (
+  env: InvictusEnv,
+  pool: string,
+  block: number,
+  bounds: SwapStreamBounds,
+): Extract<LiveCall, { script: string }> => ({
+  script: SWAPS_ROLLBACK,
+  keys: [swapStreamKey(env, pool)],
+  args: [topicChannel(env, `pool/${pool}`), `${block + 1}-0`, String(bounds.ttlSeconds)],
+});
 
 /**
  * Stores a pool's candle at one interval under the revision of the last swap that moved it and, only if that is newer

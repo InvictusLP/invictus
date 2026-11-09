@@ -54,7 +54,14 @@ export {
   PipelineError,
   type RedisConnection,
 } from './live/port.ts';
-export { publishCandle, publishPoolDelta, publishSwaps, rollbackSwaps, type SwapStreamBounds } from './live/publish.ts';
+export {
+  publishCandle,
+  publishPoolDelta,
+  publishSwaps,
+  rollbackSwaps,
+  rollbackSwapsCall,
+  type SwapStreamBounds,
+} from './live/publish.ts';
 export { readPoolFields } from './live/read.ts';
 export { padRevision } from './live/revision.ts';
 export { publishTokenPrice, publishTokenPrices, TokenPricesPublishError } from './live/token-price.ts';

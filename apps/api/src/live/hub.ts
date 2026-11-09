@@ -30,7 +30,7 @@ export type RevocationListener = {
 
 /** A watcher's hold on a topic. */
 export type Subscription = {
-  /** Reads the topic's warm state again and gives every watcher of it a snapshot. */
+  /** Gives this watcher a snapshot of the topic's current held state. */
   readonly resync: () => Promise<void>;
   readonly release: () => void;
 };
@@ -418,7 +418,12 @@ export function createHub(options: HubOptions) {
       if (released) return 'unavailable';
       join(held.stream, dirty, watcher);
       beat(topic);
-      return { release, resync: () => reload(topic, interval, held).then(() => undefined) };
+      return {
+        release,
+        resync: async () => {
+          if (!released) join(held.stream, dirty, watcher);
+        },
+      };
     } catch (error) {
       release();
       return error instanceof Error && error.message === 'not_found' ? 'not_found' : 'unavailable';
