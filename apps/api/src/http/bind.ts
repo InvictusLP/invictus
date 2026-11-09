@@ -19,6 +19,7 @@ import { AppError, sendProblem } from './problem.ts';
 
 /** What every request shares. */
 export type Shared = {
+  readonly webOrigin: string;
   readonly services: Services;
   readonly log: FastifyBaseLogger;
   readonly settings: () => ApiSettings;
