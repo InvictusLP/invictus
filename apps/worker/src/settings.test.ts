@@ -53,6 +53,21 @@ describe('worker settings', () => {
     ).toBe(false);
   });
 
+  it('defaults new fields without losing legacy configuration', () => {
+    const { provider_chunk_days: _, ...history } = settingDefaults['worker.pool_history'];
+    expect(settingSchemas['worker.pool_history'].parse({ ...history, replay_days: 3 })).toEqual({
+      ...history,
+      replay_days: 3,
+      provider_chunk_days: 80,
+    });
+    const { codex: __, ...budget } = settingDefaults['worker.provider_budget'];
+    const configured = { ...budget, goplus: { month_cap: 123, reserve: 12, stop_share: 0.5 } };
+    expect(settingSchemas['worker.provider_budget'].parse(configured)).toEqual({
+      ...configured,
+      codex: settingDefaults['worker.provider_budget'].codex,
+    });
+  });
+
   it('uses the default for a missing or invalid row and reports its key', async () => {
     const reported: string[] = [];
     const settings = await loadWorkerSettings({

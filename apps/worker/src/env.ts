@@ -24,6 +24,8 @@ const workerEnv = {
   QUEUE_REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   /** The cache Redis, where live pool fields and the due sets are kept. */
   CACHE_REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
+  /** Codex's key, for the bars of days older than the replay window; without it those days are left. */
+  CODEX_API_KEY: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(1).max(256).optional()),
 };
 
 export const loadEnv = (source: Readonly<Record<string, string | undefined>> = process.env) =>
