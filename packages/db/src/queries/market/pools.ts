@@ -56,7 +56,11 @@ export const registerPools = async (
       ] as const) {
         if (address === null) continue;
         if (standard === null) throw new Error('a token with an address names its standard');
-        listed.set(address.toString('hex'), standard);
+        const key = address.toString('hex');
+        const previous = listed.get(key);
+        if (previous !== undefined && previous !== standard)
+          throw new Error('a token has conflicting standards in the batch');
+        listed.set(key, standard);
       }
     const tokens = [...listed.keys()];
     await sql`
@@ -69,14 +73,19 @@ export const registerPools = async (
       await sql`
         INSERT INTO asset.tokens (chain_no, vm, standard) VALUES (${chainNo}, ${vm}, 'native')
         ON CONFLICT (chain_no) WHERE standard = 'native' DO NOTHING`.execute(trx);
-    const found = await sql<{ address: string | null; token_id: string; member: string }>`
-      SELECT encode(address, 'hex') AS address, token_id::text AS token_id,
+    const found = await sql<{ address: string | null; standard: string; token_id: string; member: string }>`
+      SELECT encode(address, 'hex') AS address, standard, token_id::text AS token_id,
         coalesce(equivalent_id, token_id)::text AS member
       FROM asset.tokens WHERE chain_no = ${chainNo}
         AND (encode(address, 'hex') = ANY(${tokens}::text[]) OR (standard = 'native' AND ${ends.includes(null)}))`.execute(
       trx,
     );
     const byAddress = new Map(found.rows.map((row) => [row.address, row]));
+    // Check after ON CONFLICT so rows inserted by a concurrent registration are checked too.
+    for (const [address, standard] of listed) {
+      if (byAddress.get(address)?.standard !== standard)
+        throw new Error('a token does not match its registered standard');
+    }
     const token = (address: Buffer | null) =>
       byAddress.get(address === null ? null : address.toString('hex')) as { token_id: string; member: string };
 
