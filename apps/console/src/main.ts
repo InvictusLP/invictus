@@ -15,7 +15,9 @@ import {
   listPasskeyIds,
   listSettings,
   openConsoleSession,
+  readAudit,
   readMaintainer,
+  recordAuditExport,
   recordMaintainerAudit,
   removeMaintainer,
   seedFirstMaintainer,
@@ -24,10 +26,12 @@ import {
   settingHistory,
   stopAllFlags,
   touchSession,
+  verifyAuditChain,
 } from '@invictus/db';
 import { createLogger } from '@invictus/observability';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
+import { registerAuditLog } from './audit-log.ts';
 import { registerConfiguration } from './configuration.ts';
 import { loadEnv } from './env.ts';
 import { registerFlags } from './flags.ts';
@@ -97,6 +101,14 @@ try {
           history: (key, limit) => settingHistory(db, key, limit),
           at: (key, revision) => settingAt(db, key, revision),
           change: (actor, change) => changeSetting(db, actor, change),
+        },
+      });
+      registerAuditLog(instance, gate, {
+        now: () => new Date(),
+        store: {
+          read: (viewerId, filter) => readAudit(db, viewerId, filter),
+          verify: (viewerId, last) => verifyAuditChain(db, viewerId, last),
+          recordExport: (actor, count) => recordAuditExport(db, actor, count),
         },
       });
       registerFlags(instance, gate, {
