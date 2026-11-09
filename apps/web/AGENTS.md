@@ -39,6 +39,8 @@ pnpm --filter @invictus/web mock:server   # optional HTTP mock API on port 3101
 - One static shell per screen, dynamic routes included (`/pool/`, `/token/`): the edge rewrites every path under them
   to the shell and sets each page's headers from `out/_shells.json` (`scripts/shells.mjs`), CSP hashes included. A
   page never reads its route during the build; a new inline script needs no change, a new third-party origin does.
+- `security.txt` is written at build time from `SECURITY_CONTACT` and `SECURITY_EXPIRES`, which a release build
+  (`RELEASE_BUILD=true`) requires (`scripts/security-txt.mjs`); no contact is invented.
 - Mock code stays in `mocks/`, so removing it is one deletion once every route is real.
 
 ## Lessons learned
