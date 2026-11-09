@@ -71,6 +71,11 @@ pnpm --filter @invictus/api test
   `recordAudit` (`audit.append`, the only write path: it chains each row to the one before and records the address in
   `audit.ips`), on the client of the transaction the action runs in; a record holds ids, codes and counts only, never a
   secret. A refused sign-in is recorded after its transaction rolls back.
+- Portfolio reads (`procedures/portfolio/`, `reads/portfolio.ts`) are of the stored rollups (`portfolio.days`,
+  `totals`, closed `holdings`) under the account's row-level security, never recomputed per request. A day or holding
+  with an amount the ledger could not value is `unavailable` with that reason, never 0; a figure's time is the rollup's
+  `as_of` (or the holding's close). A position is named `chain:protocol:variant:deployment:poolKey:ref`, the ref being
+  an EVM position token's number in decimal or a Solana account in base58.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
