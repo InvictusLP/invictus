@@ -77,6 +77,8 @@ describe('the indexer on a real EVM node whose chain is reorganised', () => {
       DATABASE_URL: database.url,
       CACHE_REDIS_URL: inject('redisUrl'),
       RPC_ROBINHOOD_PRIMARY: url,
+      // The audit reads need an operator of their own: the same node under another host name stands in for it here.
+      AUDIT_RPC_ROBINHOOD: `http://${container.getHost() === '127.0.0.1' ? 'localhost' : '127.0.0.1'}:${container.getMappedPort(8545)}`,
     });
     const log = createLogger({ service: 'indexer', role: 'test', version: '0', env: 'local', level: 'silent' });
     running = await startIndexer({
@@ -88,15 +90,15 @@ describe('the indexer on a real EVM node whose chain is reorganised', () => {
   }, 180_000);
 
   afterAll(async () => {
-    const errors: unknown[] = [];
-    for (const cleanup of [() => running?.stop(), () => container?.stop(), () => database?.close()]) {
+    // Each cleanup runs whatever the one before it did; every failure is reported once all have been tried.
+    const failures: unknown[] = [];
+    for (const cleanup of [() => running?.stop(), () => container?.stop(), () => database?.close()])
       try {
         await cleanup();
       } catch (error) {
-        errors.push(error);
+        failures.push(error);
       }
-    }
-    if (errors.length > 0) throw new AggregateError(errors, 'Anvil test cleanup failed');
+    if (failures.length > 0) throw new AggregateError(failures, 'cleanup failed');
   });
 
   it('follows the chain, and a reorg of depth 1 or 3 leaves the checkpoint on the new canonical head', async () => {
