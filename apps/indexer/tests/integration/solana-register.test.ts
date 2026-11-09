@@ -1,4 +1,4 @@
-import { fromBase58, raydium } from '@invictus/protocols';
+import { base58, fromBase58, raydium } from '@invictus/protocols';
 import { raydiumClmmPool } from '@invictus/protocols/tests';
 import { sql } from 'kysely';
 import { afterAll, describe, expect, inject, it } from 'vitest';
@@ -91,5 +91,17 @@ describe('registering Solana pools from what was read', () => {
     });
     const { rows } = await sql`SELECT 1 FROM market.pools`.execute(database.owner);
     expect(rows).toEqual([]);
+  });
+
+  it('stops when a token already stored has another standard than the pool names', async () => {
+    const database = await seeded();
+    const deployments = await loadSolanaDeployments(database.indexer, SOLANA);
+    await registerSolanaPools(database.indexer, SOLANA, deployments, [read([TOKEN, TOKEN])]);
+    const other = read([TOKEN_2022, TOKEN], base58(new Uint8Array(32).fill(8)));
+    await expect(registerSolanaPools(database.indexer, SOLANA, deployments, [other])).rejects.toThrow(
+      'does not match its registered standard',
+    );
+    const { rows } = await sql`SELECT 1 FROM market.pools`.execute(database.owner);
+    expect(rows).toHaveLength(1);
   });
 });
