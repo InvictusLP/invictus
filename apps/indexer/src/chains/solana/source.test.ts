@@ -136,6 +136,16 @@ describe('createPollingSwapSource', () => {
     expect(caught.swaps.map((s) => s.signature)).toEqual([second.signature]);
   });
 
+  it('advances past a permanent decoding refusal', async () => {
+    const refused = { ...first, tx: { ...first.tx, logs: ['Log truncated'] } };
+    const polled = await createPollingSwapSource({ reads: chain([refused, second]).reads, settings })(pool, undefined);
+    expect(polled.refused).toEqual([
+      { signature: first.signature, ordinal: 0, reason: 'transaction logs are truncated' },
+    ]);
+    expect(polled.cursor).toBe(second.signature);
+    expect(polled.swaps.map((swap) => swap.signature)).toEqual([second.signature]);
+  });
+
   it('reports a gap when more is new than the pages allow, and reads no more than the pages', async () => {
     const { reads, calls } = chain(history);
     const small = () => ({ swapPage: 1, swapPages: 2, swapConcurrency: 1 });
@@ -145,14 +155,29 @@ describe('createPollingSwapSource', () => {
     expect(polled.cursor).toBe(second.signature);
   });
 
-  it('reports a swap whose block has no hash instead of keying it with an invented one', async () => {
+  it.each(['hash', 'time'])('retries the first swap with missing block %s', async (missing) => {
     const { reads } = chain(history);
-    const noBlock: SwapReads = { ...reads, block: async () => null };
+    const noBlock: SwapReads = {
+      ...reads,
+      transaction: async (signature, data) => {
+        const tx = await reads.transaction(signature, data);
+        return tx && { ...tx, blockTime: null };
+      },
+      block: async (slot) =>
+        slot === second.tx.slot
+          ? reads.block(slot)
+          : missing === 'hash'
+            ? null
+            : { hash: new Uint8Array(32), blockTime: null },
+    };
     const polled = await createPollingSwapSource({ reads: noBlock, settings })(pool, undefined);
     expect(polled.swaps).toEqual([]);
+    expect(polled.cursor).toBe(failedSignature);
+    const retried = await createPollingSwapSource({ reads, settings })(pool, polled.cursor);
+    expect(retried.swaps.map((swap) => swap.signature)).toEqual([first.signature, second.signature]);
+    expect(retried.cursor).toBe(second.signature);
     expect(polled.refused).toEqual([
-      { signature: first.signature, ordinal: 0, reason: 'the block has no hash or time' },
-      { signature: second.signature, ordinal: 0, reason: 'the block has no hash or time' },
+      { signature: first.signature, ordinal: 50, reason: 'the block has no hash or time' },
     ]);
   });
 });

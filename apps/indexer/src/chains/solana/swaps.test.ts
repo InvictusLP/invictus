@@ -56,7 +56,7 @@ describe('extractSwaps on recorded transactions', () => {
         pool: e.pool,
         signature: e.signature,
         slot: e.slot,
-        ordinal: 0,
+        ordinal: 17,
         amount0: -BigInt(e.amountOut),
         amount1: BigInt(e.amountIn),
         feePpb: BigInt(e.feeRate),
@@ -185,7 +185,7 @@ describe('extractSwaps on recorded transactions', () => {
     const pool: SolanaPool = { key: raydiumCpmm.key, variant: 'cpmm', token0: SOL };
     expect(extractSwaps(pool, signature, { ...tx, logs })).toMatchObject({
       swaps: [],
-      refused: [{ signature, ordinal: 0, reason: 'a token transfer fee is not modelled' }],
+      refused: [{ signature, ordinal: at * 2, reason: 'a token transfer fee is not modelled' }],
     });
     expect(extractSwaps({ ...pool, token0: raydiumCpmm.expected.pool.token1Mint }, signature, tx)).toMatchObject({
       swaps: [expect.anything()],

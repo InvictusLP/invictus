@@ -125,17 +125,33 @@ export function createPollingSwapSource(options: PollingOptions): SwapSource {
     }
     const swaps: TimedSwap[] = [];
     const refused: RefusedSwap[] = extracted.flatMap(({ result }) => result.refused);
+    let retryAt: string | undefined;
     for (const { result } of extracted)
       for (const swap of result.swaps) {
         const block = blocks.get(swap.slot);
         const seconds = block?.blockTime ?? txs.get(swap.signature)?.blockTime ?? null;
         if (block == null || seconds === null) {
           // No hash or time means the row cannot be keyed: report it, never invent either.
+          retryAt ??= swap.signature;
           refused.push({ signature: swap.signature, ordinal: swap.ordinal, reason: 'the block has no hash or time' });
           continue;
         }
         swaps.push({ ...swap, blockHash: block.hash, timeMs: seconds * 1000 });
       }
-    return { swaps, refused, cursor: handled.at(-1)?.signature ?? cursor, gap, calls };
+    const complete =
+      retryAt === undefined
+        ? handled
+        : handled.slice(
+            0,
+            handled.findIndex((row) => row.signature === retryAt),
+          );
+    const pending = new Set(complete.map((row) => row.signature));
+    return {
+      swaps: swaps.filter((swap) => pending.has(swap.signature)),
+      refused,
+      cursor: complete.at(-1)?.signature ?? cursor,
+      gap,
+      calls,
+    };
   };
 }

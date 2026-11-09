@@ -3,7 +3,9 @@ import { base58 } from '@invictus/protocols';
 import { sql } from 'kysely';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 import { type StoredSwap, writeSolanaSwaps } from '../../src/chains/solana/store.ts';
+import { extractSwaps } from '../../src/chains/solana/swaps.ts';
 import type { PoolDirectory } from '../../src/engine/store/flush.ts';
+import recorded from '../fixtures/solana-transactions.json' with { type: 'json' };
 import { CHAIN_NO, createTestDatabase, type TestDatabase } from './database.ts';
 
 const key = { chainNo: CHAIN_NO, dataset: 'swaps', scope: 'pool' };
@@ -73,6 +75,53 @@ describe('storing Solana swaps', () => {
     const candles = await sql<{ trades: number }>`SELECT trades FROM market.candles_ltf`.execute(database.owner);
     expect(candles.rows.length).toBeGreaterThan(0);
     expect(candles.rows.every((row) => row.trades === 2)).toBe(true);
+  });
+
+  it('persists swaps from two pools in one transaction and replays without duplicates', async () => {
+    const database = await createTestDatabase(inject('databaseUrl'), [Buffer.alloc(20, 1), Buffer.alloc(20, 2)]);
+    databases.push(database);
+    const fixture = recorded.find((row) => row.variant === 'clmm');
+    if (!fixture) throw new Error('no CLMM fixture');
+    const logs = fixture.logs;
+    const at = logs.findIndex((line) => line.startsWith('Program data: ') && line.length > 200);
+    const data = Buffer.from((logs[at] ?? '').slice('Program data: '.length), 'base64');
+    // CLMM SwapEvent begins with its discriminator followed by the pool public key.
+    const firstPool = base58(data.subarray(8, 40));
+    const otherData = Buffer.from(data);
+    otherData.fill(42, 8, 40);
+    const secondPool = base58(otherData.subarray(8, 40));
+    const combined = logs.flatMap((line, index) =>
+      index === at ? [line, `Program data: ${otherData.toString('base64')}`] : [line],
+    );
+    const pools: PoolDirectory = new Map([
+      [firstPool, { poolId: '1', decimals0: 9, decimals1: 6 }],
+      [secondPool, { poolId: '2', decimals0: 9, decimals1: 6 }],
+    ]);
+    for (const pool of pools.keys()) {
+      await startCheckpoint(database.indexer, { ...key, scope: pool });
+      const extracted = extractSwaps({ key: pool, variant: 'clmm', token0: '' }, fixture.signature, {
+        slot: fixture.slot,
+        blockTime: fixture.blockTime,
+        failed: false,
+        logs: combined,
+        inner: [],
+      });
+      expect(extracted.swaps).toHaveLength(1);
+      const input = {
+        db: database.indexer,
+        chainNo: CHAIN_NO,
+        pool,
+        cursor: fixture.signature,
+        directory: pools,
+        swaps: extracted.swaps.map((event) => ({ ...event, blockHash, timeMs: 1_700_000_000_000 })),
+      };
+      await writeSolanaSwaps({ ...input, expect: 0n });
+      await writeSolanaSwaps({ ...input, expect: 1n });
+    }
+    const { rows } = await sql<{
+      pool: string;
+    }>`SELECT pool_id::text AS pool FROM market.swaps ORDER BY pool_id`.execute(database.owner);
+    expect(rows).toEqual([{ pool: '1' }, { pool: '2' }]);
   });
 
   it('writes the same swaps again as nothing: the checkpoint refuses the stale revision', async () => {

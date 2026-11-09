@@ -102,10 +102,17 @@ calls no other third party and serves no client.
   row would stop the candles of its minute.
 
 <!-- /coderabbit-ai-generated:v1 -->
-- `src/chains/solana/apply.ts` is what the account tail's `apply` does: a changed pool account gives its latest state
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4ef7e840c173e771da5aff1f668b07b5760f11bebbc2a05281d0a819d54ad55b -->
+
+- `src/chains/solana/apply.ts` implements the account tail's `apply`; integration with `startIndexer` is
+  pending, so normal startup does not yet index these pools. When wired in, a changed pool account gives its latest state
   (one statement) and a read of that pool's new swaps from the cursor held in its checkpoint, so calls grow with
   activity and not with the pools followed. It follows Raydium CLMM and Meteora DLMM and DAMM v2 pools; a
   constant-product pool needs its vaults followed too and is left out until they are.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands

@@ -15,7 +15,7 @@ export type SolanaSwap = Readonly<{
   pool: string;
   signature: string;
   slot: number;
-  /** The swap's place among this pool's swaps of the transaction; with the signature it is the swap's identity. */
+  /** Transaction-wide event position: even log-line indices, odd inner-instruction indices; with the signature it keys the swap. */
   ordinal: number;
   amount0: bigint;
   amount1: bigint;
@@ -54,25 +54,30 @@ const EVENT_CPI = Uint8Array.of(0xe4, 0x45, 0xa5, 0x2e, 0x51, 0xcb, 0x9a, 0x1d);
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /** The data of the events the program emitted through self calls: the discriminator and the fields. */
-function innerEvents(tx: SolanaTransaction, address: string): Uint8Array[] {
+type Event = Readonly<{ data: Uint8Array; ordinal: number }>;
+
+/** The events the program emitted through self calls. */
+function innerEvents(tx: SolanaTransaction, address: string): Event[] {
   if (tx.inner === null) throw new Error('transaction inner instructions are unavailable');
-  return tx.inner.flatMap(({ program: caller, data }) =>
-    caller === address && data.length > 8 && EVENT_CPI.every((byte, i) => data[i] === byte) ? [data.subarray(8)] : [],
+  return tx.inner.flatMap(({ program: caller, data }, index) =>
+    caller === address && data.length > 8 && EVENT_CPI.every((byte, i) => data[i] === byte)
+      ? [{ data: data.subarray(8), ordinal: index * 2 + 1 }]
+      : [],
   );
 }
 
 /** The data of the `Program data:` lines written while `address` was the innermost running program. */
-function loggedEvents(tx: SolanaTransaction, address: string): Uint8Array[] {
+function loggedEvents(tx: SolanaTransaction, address: string): Event[] {
   if (tx.logs === null) throw new Error('transaction logs are unavailable');
   const stack: string[] = [];
-  const events: Uint8Array[] = [];
-  for (const line of tx.logs) {
+  const events: Event[] = [];
+  for (const [index, line] of tx.logs.entries()) {
     const invoked = /^Program (\w+) invoke \[\d+\]$/.exec(line);
     if (invoked?.[1] !== undefined) stack.push(invoked[1]);
     else if (/^Program \w+ (success|failed)/.test(line)) stack.pop();
     else if (line.startsWith('Program data: ') && stack.at(-1) === address) {
       const text = line.slice('Program data: '.length);
-      if (BASE64.test(text)) events.push(new Uint8Array(Buffer.from(text, 'base64')));
+      if (BASE64.test(text)) events.push({ data: new Uint8Array(Buffer.from(text, 'base64')), ordinal: index * 2 });
     }
   }
   return events;
@@ -83,15 +88,16 @@ type Refusal = Readonly<{ ok: false; reason: string }>;
 const none = { feePpb: null, sender: null, sqrtPrice: null, tick: null, liquidity: null, activeBinId: null } as const;
 
 /** Reads the events of one variant, each as a swap of `pool` or `undefined` when it is another pool's or event. */
-function read(pool: SolanaPool, tx: SolanaTransaction): readonly (Mapped | Refusal)[] {
+function read(pool: SolanaPool, tx: SolanaTransaction): readonly ((Mapped | Refusal) & { ordinal: number })[] {
   if ((pool.variant === 'cpmm' || pool.variant === 'clmm') && tx.logs?.includes('Log truncated')) {
-    return [{ ok: false, reason: 'transaction logs are truncated' }];
+    return [{ ok: false, ordinal: 0, reason: 'transaction logs are truncated' }];
   }
   const address = program(pool.variant);
   const events =
     pool.variant === 'dlmm' || pool.variant === 'damm' ? innerEvents(tx, address) : loggedEvents(tx, address);
-  const out: (Mapped | Refusal)[] = [];
-  for (const data of events) {
+  const results: ((Mapped | Refusal) & { ordinal: number })[] = [];
+  for (const { data, ordinal } of events) {
+    const out: (Mapped | Refusal)[] = [];
     switch (pool.variant) {
       case 'dlmm': {
         const decoded = meteora.decodeDlmmSwap(data);
@@ -197,8 +203,9 @@ function read(pool: SolanaPool, tx: SolanaTransaction): readonly (Mapped | Refus
         break;
       }
     }
+    results.push(...out.map((result) => ({ ...result, ordinal })));
   }
-  return out;
+  return results;
 }
 
 /**
@@ -210,7 +217,8 @@ export function extractSwaps(pool: SolanaPool, signature: string, tx: SolanaTran
   if (tx.failed) return { swaps: [], refused: [] };
   const swaps: SolanaSwap[] = [];
   const refused: RefusedSwap[] = [];
-  read(pool, tx).forEach((result, ordinal) => {
+  read(pool, tx).forEach((result) => {
+    const { ordinal } = result;
     if (result.ok) swaps.push({ pool: pool.key, signature, slot: tx.slot, ordinal, ...result.fields });
     else refused.push({ signature, ordinal, reason: result.reason });
   });

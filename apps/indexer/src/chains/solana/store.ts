@@ -7,7 +7,7 @@ import { decimalsOf, type PoolDirectory } from '../../engine/store/flush.ts';
 import type { SolanaSwap } from './swaps.ts';
 
 /** The version of the decoding a row was written with; a change of what is stored raises it. */
-const DECODER_REV = 1;
+const DECODER_REV = 2;
 
 /** A Q64.64 square-root price as the Q96 the tick pools keep: shifted left 32 bits, exact. */
 const Q64_TO_Q96 = 32n;
