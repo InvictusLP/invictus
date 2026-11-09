@@ -9,15 +9,15 @@
 // one JSON line; the exit code is 1 when a structure passed its capacity (I9) or a chain ended halted, 0 otherwise.
 // Memory is bounded by the node flag in the `soak` script and by the structures it reports.
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import { createLogger } from '@invictus/observability';
 import type { DB } from '@invictus/db';
+import { createLogger } from '@invictus/observability';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import config from '../config.ts';
 import { buildRegistry, selectChains } from '../src/engine/registry.ts';
 import type { RunnerEvent } from '../src/engine/runner.ts';
-import { loadEnv } from '../src/env.ts';
 import { seedRegistry } from '../src/engine/store/seed.ts';
+import { loadEnv } from '../src/env.ts';
 import { startIndexer } from '../src/indexer.ts';
 
 const MAX_LAG = 1000;
