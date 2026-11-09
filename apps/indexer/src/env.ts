@@ -1,5 +1,5 @@
 import { chainsEnv, evmChains } from '@invictus/chains';
-import { parseEnv } from '@invictus/config';
+import { parseEnv, probeEnv } from '@invictus/config';
 import { createChainId } from '@invictus/core';
 import { z } from 'zod';
 
@@ -16,6 +16,7 @@ const chainId = z.string().refine((text) => {
 /** This app's variables, composed with the fragments of the packages it uses. This file alone reads the environment. */
 const indexerEnv = {
   ...chainsEnv,
+  ...probeEnv,
   // One dedicated operator per chain; never part of the live transport fallback list.
   ...Object.fromEntries(
     evmChains.map((spec) => [
