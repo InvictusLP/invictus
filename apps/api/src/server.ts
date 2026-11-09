@@ -125,6 +125,7 @@ export async function buildServer({
         bound,
         {
           services,
+          webOrigin,
           log,
           settings,
           clock: systemClock,

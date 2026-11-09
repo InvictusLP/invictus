@@ -91,4 +91,58 @@ describe('flush', () => {
     expect((await database.owner.selectFrom('market.swaps').selectAll().execute()).length).toBe(2);
     expect((await getCheckpoint(database.indexer, key))?.cursor_block).toBe('100');
   });
+
+  it('keeps logs from one transaction across pools, including legacy replay and audit repair', async () => {
+    const db = await createTestDatabase(inject('databaseUrl'), refs);
+    try {
+      await startCheckpoint(db.indexer, key);
+      const pools: PoolDirectory = new Map(
+        POOLS.map((pool, i) => [pool, { poolId: String(i + 1), decimals0: 18, decimals1: 6 }]),
+      );
+      const swaps = [
+        swapAt(POOLS[0] as string, 1_800_000_030, 7, Q96, 10n),
+        swapAt(POOLS[0] as string, 1_800_000_030, 0, Q96, 20n),
+        swapAt(POOLS[1] as string, 1_800_000_030, 9, Q96, 30n),
+      ];
+      const txHash = swaps[0]?.event.txHash as string;
+      const events = swaps.map((swap) => ({ ...swap, event: { ...swap.event, txHash } }));
+      const write = (expect: bigint, selected: typeof events) =>
+        flush({
+          db: db.indexer,
+          chainNo: CHAIN_NO,
+          expect,
+          tip,
+          output: outputOf(selected),
+          directory: pools,
+          forkBound: 64,
+        });
+      // Seed a row as the previous writer stored it; its actual log index is nonzero.
+      await write(0n, events);
+      expect(await db.owner.selectFrom('market.swaps').selectAll().execute()).toHaveLength(3);
+      await db.owner.deleteFrom('market.swaps').where('event_index', '!=', 7).execute();
+      await db.owner.updateTable('market.swaps').set({ event_ordinal: 0 }).execute();
+      await write(1n, events);
+      const stored = () => db.owner.selectFrom('market.swaps').selectAll().orderBy('event_index').execute();
+      const rows = await stored();
+      expect(rows.map((row) => [row.event_index, row.event_ordinal, row.pool_id])).toEqual([
+        [0, 1, '1'],
+        [7, 0, '1'],
+        [9, 10, '2'],
+      ]);
+      const candles = () =>
+        db.owner.selectFrom('market.candles_ltf').selectAll().orderBy('pool_id').orderBy('resolution').execute();
+      const folded = await candles();
+      expect(
+        folded.filter((row) => row.resolution === '1m').map((row) => [row.pool_id, row.trades, row.volume0]),
+      ).toEqual([
+        ['1', 2, '30'],
+        ['2', 1, '30'],
+      ]);
+      await write(2n, events);
+      expect(await stored()).toEqual(rows);
+      expect(await candles()).toEqual(folded);
+    } finally {
+      await db.close();
+    }
+  }, 120_000);
 });
