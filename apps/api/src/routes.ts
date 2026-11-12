@@ -26,6 +26,8 @@ import { estimatePoolRange } from './procedures/pools/range-estimate.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
 import { quoteSwap } from './procedures/pools/swap-quote.ts';
 import { getPortfolioCalendar } from './procedures/portfolio/calendar.ts';
+import { listPortfolioHistory } from './procedures/portfolio/history.ts';
+import { getPortfolioPerformance } from './procedures/portfolio/performance.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
 import { listWallets } from './procedures/wallets/list.ts';
@@ -56,6 +58,8 @@ export const built = {
   createSession,
   acceptConsent,
   getPortfolioCalendar,
+  getPortfolioPerformance,
+  listPortfolioHistory,
   syncIdentities,
   listAlertRules,
   listInbox,
@@ -87,8 +91,6 @@ export const NOT_IMPLEMENTED = [
   'listPositions',
   'getPositionReplay',
   'getPortfolioSummary',
-  'getPortfolioPerformance',
-  'listPortfolioHistory',
   'getRewards',
   'listReferred',
   'listClaims',
