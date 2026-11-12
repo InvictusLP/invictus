@@ -97,7 +97,7 @@ function priceOf(price: string | null, state: PriceState | null, at: string | nu
 const aged = (status: 'exact' | 'stale', at: number, now: number, staleAfter: number): 'exact' | 'stale' =>
   status === 'stale' || now - at > staleAfter ? 'stale' : 'exact';
 
-export function openPosition(
+function openPosition(
   row: Row,
   pool: OpenPosition['pool'],
   now: number,
