@@ -4,6 +4,7 @@ import { base58, raydium } from '@invictus/protocols';
 import { type Insertable, type Kysely, sql } from 'kysely';
 import type { Clock } from '../../engine/runtime/supervisor.ts';
 import type { PoolDirectory } from '../../engine/store/flush.ts';
+import type { DepthTarget } from './depth.ts';
 import type { SwapSource } from './source.ts';
 import { poolState } from './state.ts';
 import { writeSolanaSwaps } from './store.ts';
@@ -70,6 +71,10 @@ export type ApplyDeps = Readonly<{
   source: SwapSource;
   /** Reads accounts in one call; a constant-product pool's vaults and config are read when its account changed. */
   read: (keys: readonly string[]) => Promise<readonly (SolanaAccount | null)[]>;
+  /** Stores the depth of changed CLMM pools; its failure is reported, never allowed to stop the state and swaps. */
+  depth?: (targets: readonly DepthTarget[]) => Promise<void>;
+  /** A depth refresh that threw. */
+  depthFailed?: (error: unknown) => void;
   now: () => number;
   retry?: Readonly<{
     clock: Clock;
@@ -167,6 +172,18 @@ export function createApply(deps: ApplyDeps) {
       changed.set(pool.key, { pool, slot: Math.max(change.slot, changed.get(pool.key)?.slot ?? 0) });
     }
     await upsertPoolStates(db, states);
+    if (deps.depth) {
+      const targets = changes.flatMap((change): DepthTarget[] => {
+        const pool = byKey.get(change.key);
+        if (pool?.variant !== 'clmm' || change.account === null) return [];
+        return [{ key: pool.key, poolId: pool.poolId, slot: change.slot, account: change.account }];
+      });
+      if (targets.length > 0)
+        await deps.depth(targets).catch((error: unknown) => {
+          if (deps.depthFailed === undefined) throw error;
+          deps.depthFailed(error);
+        });
+    }
     const directory: PoolDirectory = new Map(
       deps
         .pools()
