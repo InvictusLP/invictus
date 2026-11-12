@@ -112,3 +112,10 @@ networkPolicy:
     db: { cidr: "", port: 5432 }
     queue: { cidr: "", port: 6379 }
     cache: { cidr: "", port: 6379 }
+
+# The edge: HTTPRoutes (Gateway API) to the api and the web, attached to a Gateway the cluster already runs (k3s ships
+# Traefik with Gateway API support; TLS certificates belong to that Gateway's listener). Off until hostnames are set.
+edge:
+  enabled: false
+  gateway: { name: "", namespace: "" }
+  hosts: { api: "", web: "" }
