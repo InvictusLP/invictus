@@ -89,6 +89,9 @@ pnpm --filter @invictus/api test
   with an amount the ledger could not value is `unavailable` with that reason, never 0; a figure's time is the rollup's
   `as_of` (or the holding's close). A position is named `chain:protocol:variant:deployment:poolKey:ref`, the ref being
   an EVM position token's number in decimal or a Solana account in base58.
+- Rewards lists (`procedures/rewards/lists.ts`) are of the account's own stored claims and referral rows under
+  row-level security, 50 to a page. A referred user is shown by a masked id (a hash prefix), never the account id, and
+  without a handle, since the referred user's profile is not readable by the referrer.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
