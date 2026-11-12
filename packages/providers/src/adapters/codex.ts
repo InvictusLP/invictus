@@ -58,6 +58,15 @@ const answer = z.object({
   errors: z.array(z.object({ extensions: z.object({ code: z.string().max(64).optional() }).optional() })).optional(),
 });
 
+/** One POST to Codex: the key in the header only, the arguments in variables, numbers read as the text Codex wrote. */
+const ask = <T>(deps: Deps, apiKey: string, schema: z.ZodType<T>, query: string, variables: Record<string, unknown>) =>
+  callJson(deps, ENDPOINT, schema, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: apiKey },
+    body: JSON.stringify({ query, variables }),
+    numbersAsText: true,
+  });
+
 /** One bar the provider priced: the price of the pool's token0 in token1 as decimal text, at the pool's orientation. */
 export type ProviderBar = { time: number; open: string; high: string; low: string; close: string };
 
@@ -102,14 +111,12 @@ export const codexBars = async (
   const network = codexNetwork(query.chain);
   if (network === undefined) return { reading: { unavailable: 'chain is not one the provider serves' }, cost: 0 };
   const symbol = `${query.pool}:${network}`;
-  const fetched = await callJson(deps, ENDPOINT, answer, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: apiKey },
-    body: JSON.stringify({
-      query: QUERY.replace('%SIDE%', side),
-      variables: { symbol, pair: symbol, from: query.from, to: query.to, resolution: query.resolution },
-    }),
-    numbersAsText: true,
+  const fetched = await ask(deps, apiKey, answer, QUERY.replace('%SIDE%', side), {
+    symbol,
+    pair: symbol,
+    from: query.from,
+    to: query.to,
+    resolution: query.resolution,
   });
   if ('unavailable' in fetched) return { reading: { unavailable: fetched.unavailable }, cost: 1 };
   const { data, errors } = fetched.body;
@@ -149,4 +156,75 @@ export const codexBars = async (
     else out.bars.push({ time, open, high, low, close });
   }
   return { reading: { value: out, source: 'codex', observedAt: deps.now() }, cost };
+};
+
+const STATS_QUERY = `query Stats($pair: String!, $network: Int!, $timestamp: Int!) {
+  getDetailedPairStats(pairAddress: $pair, networkId: $network, durations: [day1], bucketCount: 1, timestamp: $timestamp) {
+    stats_day1 { start end statsNonCurrency { buyers { currentValue } sellers { currentValue } } }
+  }
+  usageData { total { computeUnits } }
+}`;
+const count = z
+  .string()
+  .regex(/^\d{1,12}$/)
+  .transform(Number);
+const stats = z.object({
+  data: z.object({
+    getDetailedPairStats: z
+      .object({
+        stats_day1: z
+          .object({
+            start: z
+              .string()
+              .regex(/^\d{1,10}$/)
+              .transform(Number),
+            end: z
+              .string()
+              .regex(/^\d{1,10}$/)
+              .transform(Number),
+            statsNonCurrency: z.object({
+              buyers: z.object({ currentValue: count }),
+              sellers: z.object({ currentValue: count }),
+            }),
+          })
+          .nullable(),
+      })
+      .nullable(),
+    usageData: z.unknown(),
+  }),
+});
+
+/** The unique wallets that bought and the unique wallets that sold in a window of a day, as Codex counts them. */
+export type PairTraders = { buyers: number; sellers: number; start: number; end: number };
+
+/**
+ * Codex's day of trading for one pool at `timestamp` (Unix seconds): unique buyers and unique sellers. Codex counts the
+ * two sides apart, so a wallet that did both is in each and the number of unique traders is not known from it: it lies
+ * between the larger side and their sum, and no total is given here.
+ */
+export const codexTraders = async (
+  deps: Deps,
+  apiKey: string,
+  query: { chain: string; pool: string; timestamp: number },
+): Promise<Answered<PairTraders>> => {
+  const network = codexNetwork(query.chain);
+  if (network === undefined) return { reading: { unavailable: 'chain is not one the provider serves' }, cost: 0 };
+  const fetched = await ask(deps, apiKey, stats, STATS_QUERY, {
+    pair: query.pool,
+    network: Number(network),
+    timestamp: query.timestamp,
+  });
+  if ('unavailable' in fetched) return { reading: { unavailable: fetched.unavailable }, cost: 1 };
+  const cost = codexCost({ data: { usageData: fetched.body.data.usageData } }) ?? UNREPORTED_COST;
+  const day = fetched.body.data.getDetailedPairStats?.stats_day1;
+  if (!day) return { reading: { unavailable: 'provider has no figures for the pool' }, cost };
+  const { buyers, sellers } = day.statsNonCurrency;
+  return {
+    reading: {
+      value: { buyers: buyers.currentValue, sellers: sellers.currentValue, start: day.start, end: day.end },
+      source: 'codex',
+      observedAt: deps.now(),
+    },
+    cost,
+  };
 };

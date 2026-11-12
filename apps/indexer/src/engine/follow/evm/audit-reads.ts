@@ -20,6 +20,8 @@ export function auditReads(
   return {
     head: async () => (await readHead(transport, 'backfill', ring)).number,
     logs: async (from, to) => {
+      // A retry can follow a live reorg: never reuse the other operator's old fork headers.
+      ring.forgetFrom(from);
       await headersOf(
         { from, to },
         ring,

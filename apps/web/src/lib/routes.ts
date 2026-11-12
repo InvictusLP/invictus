@@ -12,6 +12,15 @@ export const routes = {
   settings: '/settings',
 } as const satisfies Record<string, Route>;
 
+/** The legal texts: public pages the consent gate lets through, since an account reads them before it accepts. */
+export const legalRoutes = [
+  '/terms',
+  '/privacy',
+  '/risk',
+  '/legal/terms',
+  '/legal/risk',
+] as const satisfies readonly Route[];
+
 type PoolRef = { chain: string; protocol: string; variant: string; deployment: string; poolKey: { value: string } };
 
 /** The page of one pool. The path is its whole identity, so two pools can never share a link. */

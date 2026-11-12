@@ -11,6 +11,12 @@ export const solanaSettingsSchema = z
     degradedAfter: z.int().min(1).max(100),
     /** Accounts followed while degraded. */
     degradedMaxTailed: z.int().min(1).max(5_000),
+    /** Signatures asked for in one read of a pool's history. */
+    swapPage: z.int().min(1).max(1_000),
+    /** Pages read for one pool in one poll; a pool with more new swaps than this reports a gap. */
+    swapPages: z.int().min(1).max(20),
+    /** Transactions read at once for one pool. */
+    swapConcurrency: z.int().min(1).max(16),
   })
   .strict()
   .refine((s) => s.degradedMaxTailed <= s.maxTailed, { message: 'degradedMaxTailed exceeds maxTailed' });
@@ -22,4 +28,7 @@ export const defaultSolanaSettings: SolanaSettings = {
   maxTailed: 500,
   degradedAfter: 3,
   degradedMaxTailed: 50,
+  swapPage: 100,
+  swapPages: 3,
+  swapConcurrency: 4,
 };

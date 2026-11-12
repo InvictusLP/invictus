@@ -60,7 +60,8 @@ const accountSettingsSchema = z
         z
           .object({
             kind: z.enum(CONSENT_KINDS),
-            version: z.string().min(1).max(32),
+            // A short code: the audit record of an acceptance holds it as written.
+            version: z.string().regex(/^[A-Za-z0-9_.:-]{1,32}$/),
             url: z.string().regex(/^\/(?!\/)/),
           })
           .strict(),
@@ -83,6 +84,12 @@ const defaultSwapGasUnits = {
   'base/uniswap/v3': 140_731,
   'base/aerodrome/v2': 224_358,
 };
+
+/** The `system.settings` value `api.alerts`: what one account may keep. */
+const alertsSettingsSchema = z.object({
+  /** Alert rules an account may have at once; a deleted rule does not count. */
+  maxRules: z.int().min(1).max(1_000),
+});
 
 /** The `system.settings` value `api.quote`: the figures a swap or deposit quote is built with. */
 const quoteSettingsSchema = z
@@ -293,6 +300,7 @@ export const settingsSchemas = {
   'api.account': accountSettingsSchema,
   'api.preferences': preferencesSettingsSchema,
   'api.cache': cacheSettingsSchema,
+  'api.alerts': alertsSettingsSchema,
   'api.quote': quoteSettingsSchema,
   'api.log': logSettingsSchema,
   'api.cors': corsSettingsSchema,
@@ -347,6 +355,7 @@ export const defaultSettings = {
     slow: { hardBytes: 4_194_304, softBytes: 1_048_576, softMs: 5000 },
   },
   'api.account': { open: false, consents: [] },
+  'api.alerts': { maxRules: 100 },
   'api.preferences': {
     defaults: {
       slippagePercent: 'auto',
