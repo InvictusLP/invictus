@@ -77,8 +77,8 @@ export const geckoterminalLockedLiquidity = async (
   };
 };
 
-const MAX_DESCRIPTION = 2_000;
-const MAX_LINKS = 16;
+export const MAX_DESCRIPTION = 2_000;
+export const MAX_LINKS = 16;
 /** A social handle as GeckoTerminal gives it: a name or a short path, never a URL. */
 const handle = z.string().regex(/^[A-Za-z0-9_.-]{1,60}(\/[A-Za-z0-9_.?=&-]{1,100}){0,3}$/);
 const tokenDisplayInfo = z.object({
@@ -102,7 +102,7 @@ export type TokenDisplay = {
 const MAX_URL = 500;
 
 /** A website that is an https URL within the contract's length once written out; anything else is dropped. */
-const httpsUrl = (text: string): string | undefined => {
+export const httpsUrl = (text: string): string | undefined => {
   try {
     const url = new URL(text);
     return url.protocol === 'https:' && url.href.length <= MAX_URL ? url.href : undefined;
