@@ -1,6 +1,6 @@
 import type { SwapQuoteQuery } from '@invictus/contracts';
 import { meteora, quoteSwap, raydium } from '@invictus/protocols';
-import { meteoraDammSwaps, raydiumCpmm } from '@invictus/protocols/tests';
+import { meteoraDammSwaps, raydiumClmmSwaps, raydiumCpmm } from '@invictus/protocols/tests';
 import { describe, expect, it } from 'vitest';
 import { NoQuote, type SwapQuoteRow, swapQuote } from './swap-quote.ts';
 
@@ -131,7 +131,7 @@ describe('swapQuote', () => {
     expect(request({ amount: '1' })).toThrow('too small');
     expect(() => quote({ family: 'reserve' })).toThrow('no tick grid');
     expect(() =>
-      quote({ caip2: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', protocol: 'raydium', variant: 'clmm' }),
+      quote({ caip2: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', protocol: 'meteora', variant: 'dlmm' }),
     ).toThrow('Solana pools');
     expect(() => quote({ base_category: null })).toThrow('category');
     expect(() => quote({ state_at: null })).toThrow('state');
@@ -225,7 +225,6 @@ describe('swapQuote of a Meteora DAMM v2 pool', () => {
     const decoded = meteora.decodeDammPool(swap.pool, swap.pool.owner);
     if (!decoded.ok) throw new Error('fixture does not decode');
     const p = decoded.pool;
-    const at = Number(swap.blockTime);
     const damm: SwapQuoteRow = {
       ...row,
       family: 'tick',
@@ -297,5 +296,82 @@ describe('swapQuote of a Meteora DAMM v2 pool', () => {
       });
     expect(ask({ extra: {} })).toThrow('fee settings');
     expect(ask({ extra: { ...(damm.extra as object), dynamicFee: true } })).toThrow('unsupported');
+  });
+});
+
+describe('swapQuote of a Raydium concentrated pool', () => {
+  const { program } = raydiumClmmSwaps;
+  const config = raydium.decodeClmmConfig(raydiumClmmSwaps.config, program);
+  if (!config.ok) throw new Error('fixture does not decode');
+  const rowOf = (swap: (typeof raydiumClmmSwaps.swaps)[number]) => {
+    const decoded = raydium.decodeClmmPool(swap.pool, program);
+    if (!decoded.ok) throw new Error('fixture does not decode');
+    const p = decoded.pool;
+    const points = swap.tickArrays
+      .flatMap((account) => {
+        const array = raydium.decodeTickArray(account, program, p.tickSpacing);
+        if (!array.ok) throw new Error('fixture does not decode');
+        return array.tickArray.ticks;
+      })
+      .sort((a, b) => a.tick - b.tick)
+      .map((t) => ({ tick: t.tick, net: t.liquidityNet.toString() }));
+    const clmm: SwapQuoteRow = {
+      ...row,
+      family: 'tick',
+      caip2: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+      protocol: 'raydium',
+      variant: 'clmm',
+      base_address: Buffer.alloc(32, 1),
+      quote_address: Buffer.alloc(32, 2),
+      base_decimals: 9,
+      quote_decimals: 6,
+      fee_ppb: (BigInt(config.config.tradeFeeRate) * 1000n).toString(),
+      sqrt_price: (p.sqrtPriceX64 << 32n).toString(),
+      tick: p.tickCurrent,
+      liquidity: p.liquidity.toString(),
+      grid: 'ticks',
+      depth_state: 'exact',
+      points,
+      state_at: String(Number(p.openTime) + 1_000_000 - 2),
+      extra: {
+        status: p.status,
+        openTime: p.openTime.toString(),
+        feeOn: p.feeOn,
+        hasDynamicFee: p.hasDynamicFee,
+        tickSpacing: p.tickSpacing,
+      },
+    };
+    return { clmm, at: Number(p.openTime) + 1_000_000 };
+  };
+
+  it.each(raydiumClmmSwaps.swaps.map((s) => [s.signature.slice(0, 8), s] as const))(
+    'gives the amount out of the real swap %s to the unit (golden)',
+    (_name, swap) => {
+      const { clmm, at } = rowOf(swap);
+      const answer = swapQuote(
+        clmm,
+        { ...query, sell: swap.zeroForOne ? 'base' : 'quote', amount: swap.amountIn.toString() },
+        ['pool'],
+        { ...settings, fresh: { now: at, staleAfter: 60 } },
+      );
+      expect(answer.receives.units).toBe(swap.amountOut.toString());
+    },
+  );
+
+  it('refuses a pool whose settings were not stored, one with a dynamic fee and a closed one', () => {
+    const [swap] = raydiumClmmSwaps.swaps;
+    if (!swap) throw new Error('no fixture');
+    const { clmm, at } = rowOf(swap);
+    const ask =
+      (over: Partial<SwapQuoteRow>, now = at) =>
+      () =>
+        swapQuote({ ...clmm, ...over }, { ...query, amount: '1000' }, ['pool'], {
+          ...settings,
+          fresh: { now, staleAfter: 60 },
+        });
+    expect(ask({ extra: {} })).toThrow('fee settings');
+    expect(ask({ extra: { ...(clmm.extra as object), hasDynamicFee: true } })).toThrow('unsupported');
+    expect(ask({}, 1)).toThrow('inactive');
+    expect(ask({ depth_state: 'unavailable', depth_reason: 'too-many-arrays' })).toThrow('too-many-arrays');
   });
 });

@@ -63,11 +63,11 @@ pnpm --filter @invictus/api test
 - `getPool` answers from the stored tables: an action is offered only when `execution.action_flags` turns it on for the
   pool's deployment, a price comes from the stored state of a tick or reserve pool and is otherwise `unavailable`, and
   viewing a pool asks for its figures again only through the bounded Redis mark (no outbox row).
-- A swap quote is the pool's own math over its stored state: the Uniswap tick family's for a tick pool, for a Raydium
-  constant-product pool the program's `swap_base_input` over the stored reserves, and for a Meteora DAMM v2 pool its
-  `get_swap_result_from_exact_input` over the stored price, liquidity and range, each with the fee settings the
-  indexer kept in the state row (`fee_ppb`, `extra`). Any other Solana pool is refused (`NoQuote`, 503): a Raydium
-  concentrated pool has its own rounding, fee and tick range, so it is never quoted with the tick family's math.
+- A swap quote is the pool's own math over its stored state: the Uniswap tick family's for a tick pool; for a Raydium
+  constant-product pool the program's `swap_base_input` over the stored reserves; for a Raydium concentrated pool its
+  `swap` over the stored price, liquidity and whole set of initialised ticks; for a Meteora DAMM v2 pool its
+  `get_swap_result_from_exact_input`. Each uses the fee settings the indexer kept in the state row (`fee_ppb`,
+  `extra`). Any other Solana pool (Meteora DLMM) is refused (`NoQuote`, 503), never quoted with another family's math.
 - `estimatePoolRange` replays the pool's stored swaps (`market.swaps`) over the lookback with `replayRange` from `data`:
   a notional deposit of one whole token1 at the window's start price, each swap inside the range earning its fee share
   of the liquidity stored beside it. A window past `api.market.swapDays`, with no swap before it, over the bound of

@@ -148,7 +148,9 @@ export function createDepthRefresh(deps: DepthDeps) {
         return 'array-mismatch';
       for (const tick of array.tickArray.ticks) {
         if (tick.hasLimitOrders) return 'limit-orders';
-        if (tick.liquidityNet !== 0n) points.push({ tick: tick.tick, net: tick.liquidityNet.toString() });
+        // An initialised tick with no net is not a point the stored shape can hold, and a quote must cross it.
+        if (tick.liquidityNet === 0n) return 'zero-net-tick';
+        points.push({ tick: tick.tick, net: tick.liquidityNet.toString() });
       }
       return undefined;
     });
