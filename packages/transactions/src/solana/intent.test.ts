@@ -69,5 +69,7 @@ describe('swapIntent', () => {
     expect(swapIntent([cpmm('someone')], W)).toEqual({ ok: false, reason: 'other-signer', index: 0 });
     const transfer = leaf(systemProgram.address, 'transfer', { lamports: 1n }, 1);
     expect(swapIntent([cpmm(), transfer], W)).toEqual({ ok: false, reason: 'other-instruction', index: 1 });
+    const remove = leaf(meteoraDlmmProgram.address, 'removeLiquidityByRange2', { sender: W }, 1);
+    expect(swapIntent([cpmm(), remove], W)).toEqual({ ok: false, reason: 'other-instruction', index: 1 });
   });
 });

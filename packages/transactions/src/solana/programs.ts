@@ -124,12 +124,71 @@ const dlmmSwap2: InstructionDecoder = (accounts, data) => {
   };
 };
 
-/** Meteora DLMM: an exact-in `swap2`, its layout read from a mainnet instruction of the protocol's fixture. */
+const i32 = (v: DataView, at: number) => v.getInt32(at, true);
+
+const dlmmAddByStrategy2: InstructionDecoder = (accounts, data) => {
+  // `add_liquidity_by_strategy2`: amount_x, amount_y (u64), active_id, max_active_bin_slippage (i32), the strategy
+  // (min and max bin i32, a type byte, 64 parameter bytes) and an empty remaining-accounts-info (u32 0); 14 named
+  // accounts, then the bin arrays (at least one).
+  exact(data, 109);
+  const v = view(data);
+  if (v.getUint32(105, true) !== 0) throw new RangeError('remaining accounts info');
+  if (accounts.length < 15) throw new RangeError('wrong accounts');
+  return {
+    position: accounts[0],
+    pool: accounts[1],
+    userTokenX: accounts[3],
+    userTokenY: accounts[4],
+    mintX: accounts[7],
+    mintY: accounts[8],
+    sender: accounts[9],
+    amountX: v.getBigUint64(8, true),
+    amountY: v.getBigUint64(16, true),
+    activeId: i32(v, 24),
+    maxActiveBinSlippage: i32(v, 28),
+    minBinId: i32(v, 32),
+    maxBinId: i32(v, 36),
+    strategyType: data[40],
+  };
+};
+
+const dlmmRemoveByRange2: InstructionDecoder = (accounts, data) => {
+  // `remove_liquidity_by_range2`: from_bin_id, to_bin_id (i32), bps_to_remove (u16) and an empty
+  // remaining-accounts-info; 15 named accounts, then the bin arrays (at least one). The tokens go to the user's accounts.
+  exact(data, 22);
+  const v = view(data);
+  if (v.getUint32(18, true) !== 0) throw new RangeError('remaining accounts info');
+  const bps = v.getUint16(16, true);
+  if (bps < 1 || bps > 10_000) throw new RangeError('bps');
+  if (accounts.length < 16) throw new RangeError('wrong accounts');
+  return {
+    position: accounts[0],
+    pool: accounts[1],
+    userTokenX: accounts[3],
+    userTokenY: accounts[4],
+    mintX: accounts[7],
+    mintY: accounts[8],
+    sender: accounts[9],
+    fromBinId: i32(v, 8),
+    toBinId: i32(v, 12),
+    bpsToRemove: bps,
+  };
+};
+
+/**
+ * Meteora DLMM: an exact-in `swap2` (layout read from a mainnet instruction of the protocol's fixture), and the
+ * liquidity instructions `add_liquidity_by_strategy2` and `remove_liquidity_by_range2`, whose discriminators and layouts
+ * are read from the IDL pinned in `packages/protocols/src/meteora/idl/sources.json` (its sha256 was checked on fetch).
+ */
 export const meteoraDlmmProgram: ProgramEntry = {
   address: meteora.dlmmProgram.address,
   name: 'meteora-dlmm',
   discriminator: 8,
-  instructions: { '414b3f4ceb5b5b88': { name: 'swap2', decode: dlmmSwap2 } },
+  instructions: {
+    '414b3f4ceb5b5b88': { name: 'swap2', decode: dlmmSwap2 },
+    '03dd95da6f8d76d5': { name: 'addLiquidityByStrategy2', decode: dlmmAddByStrategy2 },
+    cc02c391359191cd: { name: 'removeLiquidityByRange2', decode: dlmmRemoveByRange2 },
+  },
 };
 
 const dammSwap: InstructionDecoder = (accounts, data) => {
