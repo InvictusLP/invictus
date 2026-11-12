@@ -1,6 +1,7 @@
 import { type ContractOperation, type OperationId, operations } from '@invictus/contracts';
 import type { Bound, Erased } from './http/bind.ts';
 import { acceptConsent } from './procedures/account/consents.ts';
+import { syncIdentities } from './procedures/account/identities.ts';
 import { getMe } from './procedures/account/me.ts';
 import { checkHandle, claimUsername, getProfile } from './procedures/account/profile.ts';
 import { deleteSession, endOtherSessions, listSessions, revokeSession } from './procedures/account/sessions.ts';
@@ -54,6 +55,7 @@ export const built = {
   createSession,
   acceptConsent,
   getPortfolioCalendar,
+  syncIdentities,
   listAlertRules,
   listInbox,
   markInboxRead,
@@ -79,7 +81,6 @@ export const built = {
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
   'quoteZap',
-  'syncIdentities',
   'listPositions',
   'getPositionReplay',
   'getPortfolioSummary',
