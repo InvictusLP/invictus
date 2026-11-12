@@ -8,8 +8,10 @@ INVICTUS may call (`registry.ts`, `tree.ts`, `multicall.ts`, `erc20.ts`, and `po
 Uniswap v3 style position manager); `src/intent/` reads decoded leaves back as the acts they make (`position.ts`);
 `src/fee/` splits an amount into the platform fee and the rest (`split.ts`, rounded down, exact);
 `src/simulate/` holds the bounds a review confirms (`bounds.ts`: out at most, in at least, nothing else out) and the
-check of a simulation against them (`verify.ts`, through a `SimulationPort` the caller supplies); `src/index.ts` is the
-public API.
+check of a simulation against them (`verify.ts`, through a `SimulationPort` the caller supplies);
+`src/solana/` reads a Solana transaction's bytes down to its instructions against a registry of the programs INVICTUS
+may call (`decode.ts`, and `programs.ts` for System transfer, SPL Token `transferChecked` and the compute budget);
+`src/index.ts` is the public API.
 
 ## Commands
 
@@ -39,6 +41,10 @@ pnpm --filter @invictus/transactions test
 - A confirmation binds the simulated amounts; a changed simulation needs a new confirmation.
 - An operation kind ships only with its decoder and its balance-change check.
 - It signs nothing; the user's wallet or the policy-bound signer does.
+
+- A Solana transaction is read like a call tree: every instruction's program and leading byte must be listed and its data
+  must decode to the exact length, else the whole transaction is refused with the index. A message that reads accounts
+  through an address lookup table is refused until its tables are resolved by the caller.
 
 ## Lessons learned
 

@@ -31,3 +31,16 @@ export {
   checkBounds,
 } from './simulate/bounds.ts';
 export { type SimulationPort, type SimulationResult, type Verified, verifySimulation } from './simulate/verify.ts';
+export {
+  createSolanaRegistry,
+  decodeSolanaTransaction,
+  type InstructionDecoder,
+  MAX_SOLANA_INSTRUCTIONS,
+  type ProgramEntry,
+  type SolanaDecoded,
+  type SolanaLeaf,
+  type SolanaRefusal,
+  type SolanaRefusalReason,
+  type SolanaRegistry,
+} from './solana/decode.ts';
+export { computeBudgetProgram, systemProgram, tokenProgram } from './solana/programs.ts';
