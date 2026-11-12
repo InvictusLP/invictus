@@ -91,3 +91,24 @@ indexer:
     - { name: arc, id: "eip155:5042" }
     - { name: hyperevm, id: "eip155:999" }
     - { name: solana, id: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" }
+
+# The migrations Job runs before each install and upgrade, as the migrator role (its Secret holds database_url).
+migrations:
+  secretName: invictus-migrator
+  activeDeadlineSeconds: 600
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
+# Default-deny for every pod, then one policy per component naming only the stores it uses (the Compose network split).
+# The stores are external by default: name each one's address range and port. Outbound web access (chain RPC,
+# providers) is port 443 to any public address.
+networkPolicy:
+  enabled: true
+  dns: { namespace: kube-system, podLabel: { k8s-app: kube-dns } }
+  # Where the edge proxy's pods run, allowed to reach the api and the web.
+  edge: { namespace: ingress, podLabel: {} }
+  stores:
+    db: { cidr: "", port: 5432 }
+    queue: { cidr: "", port: 6379 }
+    cache: { cidr: "", port: 6379 }
