@@ -195,15 +195,15 @@ export const alertRange = /* @__PURE__ */ defineJob({
   timeoutMs: 120_000,
   deadLetter: dead('alert-range'),
 });
-export const alertLogin = /* @__PURE__ */ defineJob({
-  queue: 'alert-login',
+export const alertAccount = /* @__PURE__ */ defineJob({
+  queue: 'alert-account',
   payload: z.strictObject({ tick }),
   jobId: ({ tick }) => String(tick),
   attempts: 1,
   backoff: noBackoff,
   concurrency: 1,
   timeoutMs: 60_000,
-  deadLetter: dead('alert-login'),
+  deadLetter: dead('alert-account'),
 });
 export const outboxDispatch = /* @__PURE__ */ defineJob({
   queue: 'outbox-dispatch',
@@ -231,7 +231,7 @@ export const JOBS = {
   'warm-up': warmUp,
   'position-valuation': positionValuation,
   'alert-range': alertRange,
-  'alert-login': alertLogin,
+  'alert-account': alertAccount,
   fx,
   sanctions,
   'idempotency-purge': idempotencyPurge,
