@@ -66,6 +66,10 @@ function describeSolana(
       return ['warn', { pool: event.pool }, 'swaps outran the pages read, a history read repairs them'];
     case 'unresolved':
       return ['warn', { pool: event.pool, attempts: event.attempts }, 'finalized swap reads exhausted'];
+    case 'depth-unavailable':
+      return ['warn', { pool: event.pool, reason: event.reason }, 'pool depth stored as unavailable'];
+    case 'depth-failed':
+      return ['warn', { err: event.error }, 'depth read failed, retried at the next change'];
     case 'failed':
       return ['warn', { err: event.error }, 'read failed, retried on the next poll'];
   }

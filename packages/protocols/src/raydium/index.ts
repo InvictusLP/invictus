@@ -15,6 +15,7 @@ export {
   type TickArrayResult,
   tickArrayStart,
 } from './clmm/tick-array.ts';
+export { type TickArrayStartsResult, tickArrayStarts } from './clmm/tick-array-starts.ts';
 export {
   MAX_SQRT_PRICE_X64,
   MAX_TICK,

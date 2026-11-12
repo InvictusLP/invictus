@@ -6,8 +6,10 @@ import {
   advanceSignCount,
   endSession,
   findPasskey,
+  listPasskeyIds,
   openConsoleSession,
   readMaintainer,
+  requireRole,
   seedFirstMaintainer,
   touchSession,
 } from '../../src/index.ts';
@@ -115,5 +117,37 @@ describe('console passkeys', () => {
       SELECT action, subject, actor_kind FROM audit.log WHERE actor_id = ${maintainerId}`.execute(db);
     expect(rows).toEqual([{ action: 'sign_in', subject: sessionId, actor_kind: 'maintainer' }]);
     expect(await touch('fresh')).toMatchObject({ id: maintainerId });
+  });
+});
+
+describe('console roles at the data layer', () => {
+  const add = async (role: string, removed = false) =>
+    (
+      await sql<{ id: string }>`
+        INSERT INTO console.maintainers (name, login, role, removed_at)
+        VALUES ('R', ${`${randomUUID()}@example.org`}, ${role}, ${removed ? NOW : null}) RETURNING id`.execute(db)
+    ).rows[0]?.id ?? '';
+
+  it('lets a role do what it and the roles under it may', async () => {
+    const [viewer, operator, admin] = [await add('viewer'), await add('operator'), await add('admin')];
+    await expect(requireRole(db, viewer as string, 'viewer')).resolves.toBeUndefined();
+    await expect(requireRole(db, operator as string, 'operator')).resolves.toBeUndefined();
+    await expect(requireRole(db, admin as string, 'operator')).resolves.toBeUndefined();
+    await expect(requireRole(db, admin as string, 'admin')).resolves.toBeUndefined();
+  });
+
+  it('refuses a lower role, a removed maintainer and an unknown one', async () => {
+    await expect(requireRole(db, await add('viewer'), 'operator')).rejects.toThrow(/role operator is required/);
+    await expect(requireRole(db, await add('operator'), 'admin')).rejects.toThrow(/role admin is required/);
+    await expect(requireRole(db, await add('admin', true), 'viewer')).rejects.toThrow(/is required/);
+    await expect(requireRole(db, randomUUID(), 'viewer')).rejects.toThrow(/is required/);
+  });
+
+  it('lists the credential ids of a maintainer', async () => {
+    const id = await add('viewer');
+    expect(await listPasskeyIds(db, id)).toEqual([]);
+    const credentialId = Buffer.from(randomUUID());
+    await addPasskey(db, { maintainerId: id, credentialId, publicKey: Buffer.from('k'), signCount: 0n });
+    expect(await listPasskeyIds(db, id)).toEqual([credentialId]);
   });
 });

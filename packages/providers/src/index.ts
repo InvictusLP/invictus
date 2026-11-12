@@ -2,8 +2,10 @@
 
 export { type Answered, type Deps, isTransient, type Reading } from './adapters/call.ts';
 export {
+  type CodexToken,
   codexBars,
   codexNetwork,
+  codexToken,
   codexTraders,
   type PairTraders,
   type ProviderBar,
