@@ -73,6 +73,7 @@ const groups = {
     'idempotency-purge',
     'position-valuation',
     'alert-range',
+    'alert-login',
     'enrich',
   ],
   'worker-loops': ['refresh', 'anti-entropy', 'provider-refresh', 'attention-trim', 'discover', 'warm-up'],

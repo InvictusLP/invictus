@@ -129,7 +129,7 @@ services:
     profiles: [apps, worker, worker-queue]
     networks: [db, queue, default]
     environment:
-      WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge,position-valuation,alert-range
+      WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge,position-valuation,alert-range,alert-login
 
   # Loops that keep the live figures; they alone read the cache Redis.
   worker-loops:

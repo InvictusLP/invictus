@@ -20,6 +20,7 @@ import { chainLogs } from './chain-logs.ts';
 import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
+import { createAlertLogin } from './jobs/alert-login.ts';
 import { createAlertRange } from './jobs/alert-range.ts';
 import { createCandleRepair } from './jobs/candle-repair/index.ts';
 import { createFx } from './jobs/fx.ts';
@@ -175,6 +176,17 @@ async function main(): Promise<void> {
     });
     handlers['alert-range'] = range.handler;
     scheduled.push(range.schedule);
+  }
+  if (env.WORKER_ROLES.includes('alert-login')) {
+    const login = createAlertLogin({
+      db,
+      queues,
+      settings: () => settings.current()['worker.alert_login'],
+      now: systemClock.now,
+      onReport: (report) => log.info(report, 'sign-in alerts evaluated'),
+    });
+    handlers['alert-login'] = login.handler;
+    scheduled.push(login.schedule);
   }
   let cache: Redis | undefined;
   const needsCache = [

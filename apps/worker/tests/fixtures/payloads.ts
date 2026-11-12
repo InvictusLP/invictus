@@ -25,6 +25,7 @@ export const samples: { [K in WorkerRole]: Payload<K> } = {
   'warm-up': { tick: 1 },
   'position-valuation': { tick: 1 },
   'alert-range': { tick: 1 },
+  'alert-login': { tick: 1 },
   fx: { hour: 100 },
   sanctions: { day: 20 },
   'idempotency-purge': { day: 20 },

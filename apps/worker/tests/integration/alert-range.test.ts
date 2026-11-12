@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { evaluateRangeAlerts, inQuietHours, parsePositionSubject } from '../../src/jobs/alert-range.ts';
+import { inQuietHours } from '../../src/jobs/alert-notify.ts';
+import { evaluateRangeAlerts, parsePositionSubject } from '../../src/jobs/alert-range.ts';
 import { openStack, type Stack } from '../fakes/stack.ts';
 
 const P = '01900000-0000-7000-8000-00000000000a';

@@ -2,6 +2,7 @@ import { CHAIN_SLUGS, type ChainSlug, chainIdOf } from '@invictus/core';
 import type { DB } from '@invictus/db';
 import { type Kysely, sql } from 'kysely';
 import type { Handlers, Queues } from '../queues.ts';
+import { type NotifiedRule, storeNotification } from './alert-notify.ts';
 
 type RangeSettings = Readonly<{ tick_s: number; batch: number }>;
 
@@ -11,11 +12,10 @@ type Rule = {
   kind: 'out-of-range' | 'back-in-range' | 'near-edge';
   threshold: string | null;
   subject: string;
-  delivery: { channels?: readonly string[]; cooldownSeconds?: number; quietHours?: QuietHours | null; digest?: string };
+  delivery: NotifiedRule['delivery'];
   last_fired: string | null;
   muted: boolean;
 };
-type QuietHours = Readonly<{ from: string; to: string; timeZone: string }>;
 
 export type AlertRangeReport = Readonly<{ rules: number; unresolved: number; crossings: number; notified: number }>;
 
@@ -40,23 +40,6 @@ export function parsePositionSubject(subject: string) {
   if (!caip2.startsWith('eip155:')) return undefined;
   const id = BigInt(token).toString(16);
   return { caip2, protocol, variant, deployment, poolHex, refHex: id.length % 2 === 0 ? id : `0${id}` };
-}
-
-/** Whether `now` falls in the quiet hours of the rule, in the zone they are written in; the end is exclusive. */
-export function inQuietHours(quiet: QuietHours | null | undefined, now: Date): boolean {
-  if (!quiet) return false;
-  let clock: string;
-  try {
-    clock = new Intl.DateTimeFormat('en-GB', {
-      timeZone: quiet.timeZone,
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    }).format(now);
-  } catch {
-    return false;
-  }
-  return quiet.from <= quiet.to ? clock >= quiet.from && clock < quiet.to : clock >= quiet.from || clock < quiet.to;
 }
 
 /**
@@ -130,21 +113,7 @@ export async function evaluateRangeAlerts(db: Kysely<DB>, now: Date, batch: numb
           if (!rule || rule.muted) continue;
           const cooldown = rule.delivery.cooldownSeconds ?? 0;
           if (rule.last_fired !== null && now.getTime() / 1000 < Number(rule.last_fired) + cooldown) continue;
-          const made = await sql<{ id: string }>`
-            INSERT INTO alert.notifications (principal_id, rule_id, kind, subject, title, href, created_at)
-            VALUES (${rule.principal_id}, ${rule.id}, ${rule.kind}, ${rule.subject}, ${TITLE[rule.kind]}, ${HREF}, ${now})
-            RETURNING id`.execute(trx);
-          const note = made.rows[0];
-          const telegram =
-            rule.delivery.channels?.includes('telegram') === true &&
-            rule.delivery.digest !== 'daily' &&
-            !inQuietHours(rule.delivery.quietHours, now);
-          if (note && telegram)
-            await sql`
-              INSERT INTO alert.deliveries (principal_id, notification_id, channel, status, message)
-              VALUES (${rule.principal_id}, ${note.id}, 'telegram', 'pending',
-                ${JSON.stringify({ kind: 'alert', text: TITLE[rule.kind], href: HREF })}::jsonb)
-              ON CONFLICT (notification_id, channel) DO NOTHING`.execute(trx);
+          await storeNotification(trx, rule, { title: TITLE[rule.kind], href: HREF, payload: {} }, now);
           await sql`UPDATE alert.rules SET last_fired_at = ${now} WHERE id = ${rule.id}`.execute(trx);
           out.notified += 1;
         }

@@ -95,6 +95,8 @@ export const settingSchemas = {
   'worker.idempotency_purge': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(100_000) }),
   /** Open holdings are valued every `tick_s` seconds, `batch` to a page. */
   'worker.position_valuation': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(5_000) }),
+  /** Sign-ins of the last `lookback_s` seconds are checked every `tick_s` seconds, `batch` to a page. */
+  'worker.alert_login': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(5_000), lookback_s: seconds }),
   /** Range alerts are evaluated every `tick_s` seconds, `batch` rules to a page. */
   'worker.alert_range': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(5_000) }),
   'worker.provider_refresh': z.strictObject({
@@ -161,6 +163,7 @@ export const settingDefaults = {
   'worker.warm_up': { tick_ms: 10_000, batch: 500, concurrency: 8, max_pools: 50_000 },
   'worker.position_valuation': { tick_s: 60, batch: 500 },
   'worker.alert_range': { tick_s: 60, batch: 500 },
+  'worker.alert_login': { tick_s: 60, batch: 500, lookback_s: 600 },
   'worker.provider_refresh': {
     tick_ms: 60_000,
     batch: 20,
