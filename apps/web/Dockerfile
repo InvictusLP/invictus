@@ -21,7 +21,7 @@ ARG NEXT_PUBLIC_SITE_ORIGIN
 ARG NEXT_PUBLIC_LOGO_ORIGIN
 ARG NEXT_PUBLIC_PRIVY_APP_ID
 ARG NEXT_PUBLIC_NOINDEX
-# A release build (RELEASE_BUILD=true) needs a final legal text for every page and the security contact and expiry.
+# A release build (RELEASE_BUILD=true) needs the security contact and expiry.
 ARG RELEASE_BUILD=false
 ARG SECURITY_CONTACT
 ARG SECURITY_EXPIRES
