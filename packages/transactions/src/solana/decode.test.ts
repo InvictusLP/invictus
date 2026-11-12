@@ -3,6 +3,7 @@ import {
   address,
   appendTransactionMessageInstructions,
   compileTransaction,
+  compressTransactionMessageUsingAddressLookupTables,
   createTransactionMessage,
   getTransactionEncoder,
   type Instruction,
@@ -41,7 +42,7 @@ const u64 = (n: bigint) => {
   return b;
 };
 
-function wire(instructions: Instruction[]): Uint8Array {
+function wire(instructions: Instruction[], tables?: Record<string, string[]>): Uint8Array {
   const message = pipe(
     createTransactionMessage({ version: 0 }),
     (m) => setTransactionMessageFeePayer(A, m),
@@ -51,6 +52,7 @@ function wire(instructions: Instruction[]): Uint8Array {
         m,
       ),
     (m) => appendTransactionMessageInstructions(instructions, m),
+    (m) => (tables ? compressTransactionMessageUsingAddressLookupTables(m, tables as never) : m),
   );
   return new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
 }
@@ -107,6 +109,14 @@ describe('decodeSolanaTransaction', () => {
     });
     const short: Instruction = { programAddress: computeBudgetProgram.address as never, data: new Uint8Array([3, 1]) };
     expect(decodeSolanaTransaction(wire([short]), registry)).toMatchObject({ refusal: { reason: 'undecodable' } });
+  });
+
+  it('refuses a message that reads accounts through an address lookup table', () => {
+    const table = { [MINT]: [B] };
+    expect(decodeSolanaTransaction(wire([transfer(1n)], table), registry)).toEqual({
+      ok: false,
+      refusal: { reason: 'lookup-table', index: null },
+    });
   });
 
   it('refuses bytes that are not a transaction and a registry that lists a program twice', () => {
