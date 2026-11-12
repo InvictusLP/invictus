@@ -1,0 +1,41 @@
+import { BlockList, isIP } from 'node:net';
+import { z } from 'zod';
+
+const cidr = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
+
+/** The `system.settings` value `console.access`: how long a session lives, who may reach the console, how fast. */
+export const accessSchema = z
+  .object({
+    sessionIdleMs: z.int().min(60_000).max(86_400_000),
+    sessionAbsoluteMs: z.int().min(60_000).max(86_400_000),
+    /** Addresses and ranges allowed to reach the console; empty allows every address. */
+    ipAllowlist: z.array(cidr).max(200),
+    /** Requests one address may make a minute before it is refused with 429. */
+    perMinute: z.int().min(1).max(10_000),
+  })
+  .strict()
+  .refine((value) => value.sessionIdleMs <= value.sessionAbsoluteMs, { message: 'idle must not exceed absolute' });
+
+export type AccessSettings = z.infer<typeof accessSchema>;
+
+export const defaultAccess: AccessSettings = {
+  sessionIdleMs: 3_600_000,
+  sessionAbsoluteMs: 28_800_000,
+  ipAllowlist: [],
+  perMinute: 120,
+};
+
+/** Whether `address` may reach the console: any when the list is empty, else only an address in it. */
+export function allowed(list: readonly string[], address: string): boolean {
+  if (list.length === 0) return true;
+  const block = new BlockList();
+  for (const entry of list) {
+    const [base = '', bits] = entry.split('/');
+    const family = isIP(base) === 6 ? 'ipv6' : 'ipv4';
+    if (bits === undefined) block.addAddress(base, family);
+    else block.addSubnet(base, Number(bits), family);
+  }
+  const plain = address.replace(/^::ffff:/, '');
+  const family = isIP(plain) === 6 ? 'ipv6' : 'ipv4';
+  return isIP(plain) !== 0 && block.check(plain, family);
+}

@@ -24,10 +24,12 @@ const Q192 = 2n ** 192n;
 /**
  * A swap's price and liquidity as a relative move reads them; the two token scales cancel. A tick pool's price is the
  * square of its root price and its liquidity the active one; a constant-product pool's price is the ratio of its
- * reserves and its liquidity `√(reserve0 · reserve1)`; a bin pool's is its active bin's price, and it has no liquidity
- * figure yet, so the liquidity rule does not apply to it.
+ * reserves and its liquidity `√(reserve0 · reserve1)`; a bin pool's is its active bin's price and an oracle pool's the
+ * swap's own execution price; neither has a liquidity figure yet, so the liquidity rule does not apply to them.
  */
 const momentOf = (swap: SwapEvent): { price: Ratio; liquidity: bigint | null } => {
+  if (swap.executionPriceX128 !== undefined)
+    return { price: createRatio(swap.executionPriceX128, Q128), liquidity: null };
   if (swap.activeBinId !== undefined) return { price: createRatio(swap.priceX128, Q128), liquidity: null };
   return swap.sqrtPrice === undefined
     ? { price: createRatio(swap.reserve1, swap.reserve0), liquidity: reserveLiquidity(swap.reserve0, swap.reserve1) }
