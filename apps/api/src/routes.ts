@@ -26,7 +26,7 @@ import { estimatePoolRange } from './procedures/pools/range-estimate.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
 import { quoteSwap } from './procedures/pools/swap-quote.ts';
 import { getPortfolioCalendar } from './procedures/portfolio/calendar.ts';
-import { ackDelivery, listDeliveries } from './procedures/telegram/deliveries.ts';
+import { ackDelivery, getTelegramStatus, listDeliveries } from './procedures/telegram/deliveries.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
 import { listWallets } from './procedures/wallets/list.ts';
@@ -80,6 +80,7 @@ export const built = {
   createTelegramLink,
   listDeliveries,
   ackDelivery,
+  getTelegramStatus,
 } satisfies {
   [Id in OperationId]?: Bound<Id>;
 };

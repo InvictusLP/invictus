@@ -12,8 +12,9 @@ check. In production its digest defaults to one no registry holds, so the bot st
 (`src/delivery/`) pulls pending messages, sends each with `sendMessage` (`telegram.ts`, the one file that calls the
 Bot API, at its fixed origin) and acknowledges it; it runs only with `TELEGRAM_BOT_TOKEN`, so without the token every
 message stays pending. At least once across a crash between send and acknowledgement. Quiet hours and the digest are
-decided where the delivery is stored, not here. Not yet: the bot's commands for a linked account, which need api reads
-for a linked chat.
+decided where the delivery is stored, not here. Commands for a linked account: `/status` (unread alerts and active
+rules, from `GET /v1/telegram/status`, which resolves the asking Telegram user to their own account and returns only
+that account's counts) and `/help`; an unlinked chat gets only the link instruction. Not yet: commands beyond these.
 
 ## Commands
 

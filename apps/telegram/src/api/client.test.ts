@@ -87,3 +87,28 @@ describe('deliveryClient', () => {
     );
   });
 });
+
+describe('apiClient.status', () => {
+  const ask = (response: Response) =>
+    apiClient({
+      origin: 'http://api:8081',
+      token: TOKEN,
+      timeoutMs: 1000,
+      send: (async () => response) as never,
+    }).status('7');
+
+  it('asks for the user with the bearer and returns the contract-checked counts', async () => {
+    const send = vi.fn(async () => new Response('{"unreadAlerts":3,"activeRules":0}', { status: 200 }));
+    const api = apiClient({ origin: 'http://api:8081', token: TOKEN, timeoutMs: 1000, send: send as never });
+    expect(await api.status('7')).toEqual({ unreadAlerts: 3, activeRules: 0 });
+    const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://api:8081/v1/telegram/status?telegramUser=7');
+    expect(init).toMatchObject({ method: 'GET', redirect: 'error', headers: { authorization: `Bearer ${TOKEN}` } });
+  });
+
+  it('maps 404 to unlinked, and any other status or malformed body to unavailable', async () => {
+    expect(await ask(new Response('', { status: 404 }))).toBe('unlinked');
+    expect(await ask(new Response('', { status: 503 }))).toBe('unavailable');
+    expect(await ask(new Response('{"unreadAlerts":-1,"activeRules":0}', { status: 200 }))).toBe('unavailable');
+  });
+});

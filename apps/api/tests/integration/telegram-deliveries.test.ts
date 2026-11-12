@@ -1,4 +1,4 @@
-import { deliveryPageSchema } from '@invictus/contracts';
+import { deliveryPageSchema, telegramStatusSchema } from '@invictus/contracts';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
@@ -110,5 +110,34 @@ describe('the Telegram delivery queue', () => {
       ).statusCode,
     ).toBe(401);
     expect((await bare.inject({ method: 'GET', url: '/v1/telegram/deliveries', headers: auth })).statusCode).toBe(503);
+  });
+});
+
+describe('the Telegram status command', () => {
+  const status = (telegramUser: string, server = internal) =>
+    server.inject({ method: 'GET', url: `/v1/telegram/status?telegramUser=${telegramUser}`, headers: auth });
+
+  it("counts only the asking user's own account, never another's", async () => {
+    const a = await link('did:privy:st-a', '3001');
+    const b = await link('did:privy:st-b', '3002');
+    await owner.query(
+      "INSERT INTO alert.notifications (principal_id, kind, title) VALUES ($1, 'info', 'x'), ($1, 'info', 'y'), ($2, 'info', 'z')",
+      [a, b],
+    );
+    await owner.query("UPDATE alert.notifications SET read_at = now() WHERE principal_id = $1 AND title = 'y'", [a]);
+    await owner.query(
+      "INSERT INTO alert.rules (principal_id, kind, condition, delivery, schema_version) VALUES ($1, 'out-of-range', '{}', '{}', 1)",
+      [b],
+    );
+    expect(telegramStatusSchema.parse((await status('3001')).json())).toEqual({ unreadAlerts: 1, activeRules: 0 });
+    expect(telegramStatusSchema.parse((await status('3002')).json())).toEqual({ unreadAlerts: 1, activeRules: 1 });
+  });
+
+  it('answers the same 404 for an unlinked user, and refuses without keys or credential', async () => {
+    expect((await status('3999')).statusCode).toBe(404);
+    expect((await status('3999', bare)).statusCode).toBe(503);
+    const anon = await internal.inject({ method: 'GET', url: '/v1/telegram/status?telegramUser=3001' });
+    expect(anon.statusCode).toBe(401);
+    expect((await status('abc')).statusCode).toBe(400);
   });
 });
