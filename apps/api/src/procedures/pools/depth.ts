@@ -7,7 +7,8 @@ const MAX_AGE_SECONDS = 5;
 
 const READ = `
 SELECT p.family, t0.decimals AS decimals0, t1.decimals AS decimals1, pc.base_token_id = p.token0_id AS base_is_token0,
-       ps.sqrt_price::text AS sqrt_price, ps.tick, extract(epoch FROM ps.block_time)::bigint AS state_at,
+       ps.sqrt_price::text AS sqrt_price, ps.tick, ps.active_bin_id, (ps.extra->>'binStep')::int AS bin_step,
+       extract(epoch FROM ps.block_time)::bigint AS state_at,
        pd.state AS depth_state, pd.reason AS depth_reason, pd.grid, pd.points,
        pr.price_usd::text AS quote_price, pr.state AS quote_price_state, pr.reason AS quote_price_reason,
        extract(epoch FROM pr.observed_at)::bigint AS quote_price_at
