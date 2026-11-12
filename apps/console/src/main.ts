@@ -24,6 +24,7 @@ import {
   listSuspensions,
   listTokenEntries,
   listTraders,
+  lookupSanction,
   openConsoleSession,
   readAudit,
   readChainHealth,
@@ -36,6 +37,7 @@ import {
   reviewHook,
   revokeAccessRule,
   revokeInvitation,
+  sanctionsSummary,
   seedFirstMaintainer,
   setFlag,
   setTraderStatus,
@@ -56,6 +58,7 @@ import { registerFlags } from './flags.ts';
 import { registerHealth } from './health.ts';
 import { registerHooks } from './hooks.ts';
 import { registerMaintainers } from './maintainers.ts';
+import { registerSanctions } from './sanctions.ts';
 import { buildServer } from './server.ts';
 import { accessSchema, defaultAccess, defaultHealth, healthSchema } from './settings.ts';
 import { registerSignIn } from './sign-in.ts';
@@ -170,6 +173,12 @@ try {
         store: {
           list: (query) => listTraders(db, query),
           setStatus: (actor, change) => setTraderStatus(db, actor, change),
+        },
+      });
+      registerSanctions(instance, {
+        store: {
+          lookup: (vm, address) => lookupSanction(db, vm, address),
+          summary: () => sanctionsSummary(db),
         },
       });
       registerHooks(instance, gate, {

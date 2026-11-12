@@ -76,6 +76,11 @@ export {
   recordMaintainerAudit,
 } from './queries/console/passkeys.ts';
 export {
+  lookupSanction,
+  type SanctionHit,
+  sanctionsSummary,
+} from './queries/console/sanctions.ts';
+export {
   type ConsoleMaintainer,
   type ConsoleRole,
   endSession,
