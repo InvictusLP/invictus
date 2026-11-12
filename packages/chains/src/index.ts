@@ -10,6 +10,7 @@ export { getLogs, getLogsWithHeaders, type LogsQuery, type RawLog, validateLogs 
 export { type Member, type MemberResult, MULTICALL3, type MulticallLimits, multicall } from './evm/multicall.ts';
 export { type ChainSpec, chainsEnv, endpointsFromEnv, evmChains, solanaChain } from './registry/index.ts';
 export { getAccounts, type SolanaAccount } from './svm/accounts.ts';
+export { type SimulatedAccounts, simulateAccounts } from './svm/simulate.ts';
 export { readSlot } from './svm/slot.ts';
 export {
   getBlockHash,

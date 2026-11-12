@@ -45,6 +45,12 @@ export {
 } from './solana/decode.ts';
 export { type SolanaIntent, type SolanaIntentRefusalReason, type SwapIntent, swapIntent } from './solana/intent.ts';
 export {
+  createSolanaSimulationPort,
+  type RawAccount,
+  type SimulationReads,
+  tokenAccountOf,
+} from './solana/port.ts';
+export {
   computeBudgetProgram,
   meteoraDammProgram,
   meteoraDlmmProgram,
