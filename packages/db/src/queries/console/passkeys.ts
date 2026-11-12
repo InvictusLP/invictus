@@ -121,3 +121,12 @@ export const recordMaintainerAudit = async (
   await sql`SELECT audit.append('maintainer', ${entry.maintainerId}, ${entry.action}, ${entry.subject ?? null},
     ${JSON.stringify(entry.details ?? {})}::jsonb, ${entry.ip}::inet)`.execute(db);
 };
+
+/** The credential ids of a maintainer's active passkeys. */
+export const listPasskeyIds = async (db: Kysely<DB>, maintainerId: string): Promise<Buffer[]> => {
+  const { rows } = await sql<{ credential_id: Buffer }>`
+    SELECT credential_id FROM console.passkeys WHERE maintainer_id = ${maintainerId} AND removed_at IS NULL`.execute(
+    db,
+  );
+  return rows.map((row) => row.credential_id);
+};

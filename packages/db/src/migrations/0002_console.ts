@@ -38,12 +38,31 @@ CREATE TABLE console.sessions (
   ended_at       timestamptz
 );
 CREATE INDEX ON console.sessions (maintainer_id, started_at DESC);
+
+-- A write calls this first, in its own transaction: the role is checked where the data is, not only in the route.
+-- viewer < operator < admin; a removed or unknown maintainer has none.
+CREATE FUNCTION console.require_role(maintainer uuid, needed text) RETURNS void
+  LANGUAGE plpgsql STABLE SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  held text;
+BEGIN
+  SELECT m.role INTO held FROM console.maintainers m WHERE m.id = maintainer AND m.removed_at IS NULL;
+  IF held IS NULL OR array_position(ARRAY['viewer', 'operator', 'admin'], held)
+      < array_position(ARRAY['viewer', 'operator', 'admin'], needed) THEN
+    RAISE EXCEPTION 'role % is required', needed USING ERRCODE = 'insufficient_privilege';
+  END IF;
+END $$;
+REVOKE ALL ON FUNCTION console.require_role(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION console.require_role(uuid, text) TO console;
 `,
   );
 }
 
 async function down(db: Kysely<unknown>): Promise<void> {
-  await asMigrator(db, 'DROP TABLE console.sessions, console.passkeys, console.maintainers;');
+  await asMigrator(
+    db,
+    'DROP FUNCTION console.require_role(uuid, text);\nDROP TABLE console.sessions, console.passkeys, console.maintainers;',
+  );
 }
 
 export default { up, down } satisfies Migration;
