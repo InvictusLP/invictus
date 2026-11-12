@@ -1,5 +1,5 @@
 import { chainsEnv } from '@invictus/chains';
-import { parseEnv } from '@invictus/config';
+import { parseEnv, probeEnv } from '@invictus/config';
 import { JOBS } from '@invictus/contracts/internal';
 import { z } from 'zod';
 
@@ -17,12 +17,15 @@ const roles = z
 /** This app's variables, composed with the fragments of the packages it uses. This file alone reads the environment. */
 const workerEnv = {
   ...chainsEnv,
+  ...probeEnv,
   /** Comma-separated job kinds this process runs. */
   WORKER_ROLES: roles,
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   QUEUE_REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   /** The cache Redis, where live pool fields and the due sets are kept. */
   CACHE_REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
+  /** Codex's key, for the bars of days older than the replay window; without it those days are left. */
+  CODEX_API_KEY: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(1).max(256).optional()),
 };
 
 export const loadEnv = (source: Readonly<Record<string, string | undefined>> = process.env) =>
