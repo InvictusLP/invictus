@@ -1,6 +1,7 @@
 import type { ConsoleMaintainer } from '@invictus/db';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildServer, SESSION_COOKIE, sha256 } from './server.ts';
+import { buildServer } from './server.ts';
+import { SESSION_COOKIE, sha256 } from './session.ts';
 import { type AccessSettings, defaultAccess } from './settings.ts';
 
 const ORIGIN = 'https://admin.example.org';
@@ -41,6 +42,7 @@ const make = async (
     ping: async () => true,
     log: quiet,
     signIn: () => undefined,
+    stepUp: () => ({ require: () => async () => undefined }),
     ...overrides,
   });
   open.push(app);
