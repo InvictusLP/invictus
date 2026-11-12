@@ -15,6 +15,7 @@
     "@invictus/config": "workspace:*",
     "@invictus/db": "workspace:*",
     "@invictus/observability": "workspace:*",
+    "@simplewebauthn/server": "14.0.3",
     "fastify": "5.12.7",
     "kysely": "0.29.7",
     "pg": "8.23.1",
