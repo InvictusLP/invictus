@@ -25,6 +25,7 @@ pnpm --filter @invictus/web test          # Vitest: the client, and every mock a
 pnpm --filter @invictus/web mock:server   # optional HTTP mock API on port 3101
 # Against a real local API: NEXT_PUBLIC_MOCK_MODE=false API_DEV_ORIGIN=http://127.0.0.1:3001 pnpm --filter @invictus/web dev
 # The contract suite against it:  INVICTUS_API_ORIGIN=http://127.0.0.1:3001 pnpm --filter @invictus/web test
+# With a local sign-in's cookie value it also runs the signed-in reads: add INVICTUS_API_SESSION=<value> (never commit it)
 ```
 
 ## Rules here
