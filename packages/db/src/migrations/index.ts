@@ -49,6 +49,7 @@ import poolInvalidations from './0045_pool_invalidations.ts';
 import alertRuleDeleted from './0046_alert_rule_deleted.ts';
 import poolCardsTvlOrder from './0046_pool_cards_tvl_order.ts';
 import positionValuations from './0048_position_valuations.ts';
+import alertRangeState from './0049_alert_range_state.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -102,4 +103,5 @@ export const migrations: Record<string, Migration> = {
   '0046_alert_rule_deleted': alertRuleDeleted,
   '0046_pool_cards_tvl_order': poolCardsTvlOrder,
   '0048_position_valuations': positionValuations,
+  '0049_alert_range_state': alertRangeState,
 };

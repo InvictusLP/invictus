@@ -112,6 +112,13 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   `portfolio.valuations`, one row per holding. Only an amount that is held needs a price: a stale price makes the
   value `stale`, a missing, disputed or decimal-less one `unavailable` with no value, never 0. Unclaimed fees are not
   in it. The rows of closed holdings are deleted; a holding of another model has no row.
+- The `alert-range` job, every `tick_s` seconds, evaluates the enabled `out-of-range` and `back-in-range` rules on
+  `position:` subjects against `portfolio.valuations`. `alert.range_state` keeps what each rule last saw and moves in
+  the statement that finds the crossing, so a crossing notifies once. The first look stores a baseline and notifies
+  nothing; a muted rule or one inside its cooldown moves its baseline and notifies nothing. A notification goes to the
+  inbox; a Telegram delivery is stored too when the rule asks for Telegram, outside its quiet hours and without a daily
+  digest (the digest job is not built, so such a rule reaches the inbox only). A subject that is not an EVM tick
+  position has no valuation and the rule stays silent.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 
 ## Lessons learned

@@ -185,6 +185,16 @@ export const warmUp = /* @__PURE__ */ defineJob({
   timeoutMs: 120_000,
   deadLetter: dead('warm-up'),
 });
+export const alertRange = /* @__PURE__ */ defineJob({
+  queue: 'alert-range',
+  payload: z.strictObject({ tick }),
+  jobId: ({ tick }) => String(tick),
+  attempts: 1,
+  backoff: noBackoff,
+  concurrency: 1,
+  timeoutMs: 120_000,
+  deadLetter: dead('alert-range'),
+});
 export const outboxDispatch = /* @__PURE__ */ defineJob({
   queue: 'outbox-dispatch',
   payload: z.strictObject({}),
@@ -210,6 +220,7 @@ export const JOBS = {
   discover,
   'warm-up': warmUp,
   'position-valuation': positionValuation,
+  'alert-range': alertRange,
   fx,
   sanctions,
   'idempotency-purge': idempotencyPurge,

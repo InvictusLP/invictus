@@ -22,7 +22,7 @@ const TABLES: Record<string, number> = {
   portfolio: 9,
   social: 6,
   execution: 14,
-  alert: 3,
+  alert: 4,
   reward: 12,
   compliance: 3,
   system: 9,
