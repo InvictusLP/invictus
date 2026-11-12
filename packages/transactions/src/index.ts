@@ -47,6 +47,7 @@ export {
   computeBudgetProgram,
   meteoraDammProgram,
   meteoraDlmmProgram,
+  raydiumClmmProgram,
   raydiumCpmmProgram,
   systemProgram,
   tokenProgram,

@@ -11,8 +11,8 @@ Uniswap v3 style position manager); `src/intent/` reads decoded leaves back as t
 check of a simulation against them (`verify.ts`, through a `SimulationPort` the caller supplies);
 `src/solana/` reads a Solana transaction's bytes down to its instructions against a registry of the programs INVICTUS
 may call (`decode.ts`, and `programs.ts` for System transfer, SPL Token `transferChecked`, the compute budget,
-Raydium CPMM `swapBaseInput`, Meteora DLMM `swap2` and DAMM v2 `swap`; each swap's discriminator and account order
-were read from a mainnet instruction of the protocol's fixture);
+Raydium CPMM `swapBaseInput`, Raydium CLMM `swapV2`, Meteora DLMM `swap2` and DAMM v2 `swap`; each swap's
+discriminator and account order were read from a mainnet instruction of the protocol's fixture);
 `src/index.ts` is the public API.
 
 ## Commands
