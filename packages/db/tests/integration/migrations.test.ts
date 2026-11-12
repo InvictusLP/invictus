@@ -87,7 +87,7 @@ INSERT INTO market.pools (pool_id, chain_no, variant_id, family, pool_model, dep
   VALUES (1, 1, 1, 'tick', 'contract', 1, decode(repeat('03', 20), 'hex'), 1, 1, 2, 'fixed', 3000000, 60);
 INSERT INTO market.positions (position_id, chain_no, variant_id, position_model, pool_id, position_ref, owner, status,
   block_number) OVERRIDING SYSTEM VALUE VALUES (1, 1, 1, 'nft', 1, '\\x01', decode(repeat('04', 20), 'hex'), 'open', 1);
-INSERT INTO console.maintainers (id, name, tailnet_login) VALUES ('${ALICE}', 'Ops', 'ops@example');
+INSERT INTO console.maintainers (id, name, login, role) VALUES ('${ALICE}', 'Ops', 'ops@example', 'admin');
 INSERT INTO users.principals (id) VALUES ('${ALICE}');
 INSERT INTO wallet.wallets (id, principal_id, vm, address, kind, origin)
   VALUES ('${ALICE}', '${ALICE}', 'evm', decode(repeat('04', 20), 'hex'), 'embedded', 'created');
