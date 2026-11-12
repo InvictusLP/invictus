@@ -89,6 +89,10 @@ pnpm --filter @invictus/api test
   with an amount the ledger could not value is `unavailable` with that reason, never 0; a figure's time is the rollup's
   `as_of` (or the holding's close). A position is named `chain:protocol:variant:deployment:poolKey:ref`, the ref being
   an EVM position token's number in decimal or a Solana account in base58.
+- The leaderboard (`procedures/rewards/leaderboard.ts`) is the latest stored snapshot read through `reward.leaderboard`,
+  which holds no account id, by pseudonymous id, 50 to a page. The account's own place is found by its own pseudonym;
+  an account outside the ranking is `listed: false` with no rank. With no snapshot stored the answer is 503, never an
+  empty page with a made-up time.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
