@@ -29,6 +29,7 @@ import { searchPools } from './handlers/search.ts';
 import { createSessions } from './handlers/sessions.ts';
 import { createSettings } from './handlers/settings.ts';
 import { finishStepUp, startStepUp } from './handlers/step-up.ts';
+import { createTelegram } from './handlers/telegram.ts';
 import { tokenList, tokenLookup } from './handlers/tokens.ts';
 import { createWallets } from './handlers/wallets.ts';
 
@@ -44,6 +45,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
   const handles = createHandles(scenario);
   const wallets = createWallets(scenario);
   const sessions = createSessions(scenario, Math.floor(epoch));
+  const telegram = createTelegram(scenario);
   const settings = createSettings(scenario);
   const claims = createClaims(scenario);
   const manifest = () => ({
@@ -76,6 +78,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
     const stepUp = /^\/v1\/me\/step-up\/([\w-]{1,64})$/.exec(url.pathname);
     if (stepUp?.[1] && method === 'POST') return finishStepUp(stepUp[1], init.body, Math.floor(at));
     if (url.pathname === '/v1/me/settings' && method === 'PATCH') return settings.change(init.body, seconds);
+    if (url.pathname === '/v1/me/telegram/link-code' && method === 'POST') return telegram.createCode(seconds);
     if (url.pathname === '/v1/me/sessions' && method === 'DELETE') return sessions.endOthers();
     const session = /^\/v1\/me\/sessions\/([\w-]{8,64})$/.exec(url.pathname);
     if (session?.[1] && method === 'DELETE') return sessions.revoke(session[1]);
