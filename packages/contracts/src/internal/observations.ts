@@ -14,6 +14,7 @@ export const PROVIDER_IDS = [
   'honeypot',
   'jupiter',
   'token-lists',
+  'trust-wallet',
   'exchangerate-api',
   'frankfurter',
   'exchange-api',
