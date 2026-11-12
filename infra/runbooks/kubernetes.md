@@ -49,3 +49,14 @@ Apply the database migrations first, as for Compose. A rollback is `helm rollbac
 
 `pnpm run check:helm` renders each environment's values with stand-in digests, then runs `helm lint --strict`,
 `kubeconform -strict` and `kube-linter`. No cluster is used.
+
+## Migrations and network policy
+
+A pre-install and pre-upgrade Job (`<release>-migrations`) runs `packages/db/src/migrate.ts latest` from the api
+image as the migrator role; its Secret `invictus-migrator` holds `database_url`. A failed Job stops the release before
+any app rolls (`backoffLimit: 0`, 10 minute deadline).
+
+Every pod is denied all traffic, then each component is allowed DNS, the stores it uses (the Compose network split:
+api db and cache; queue workers db and queue; loop and history workers also cache; indexers db and cache; web none)
+and port 443 to public addresses. Set `networkPolicy.stores.<db|queue|cache>.cidr` to each store's address; the
+edge proxy's namespace is `networkPolicy.edge`. The console is not in this chart, so nothing here exposes it.
