@@ -29,7 +29,10 @@ const int32BE = (value: number) => {
   return out;
 };
 
-async function derive(program: string, seeds: readonly Uint8Array[]): Promise<string> {
+async function derive(
+  program: string,
+  seeds: Parameters<typeof getProgramDerivedAddress>[0]['seeds'],
+): Promise<string> {
   const [key] = await getProgramDerivedAddress({
     programAddress: program as Parameters<typeof getProgramDerivedAddress>[0]['programAddress'],
     seeds,
@@ -61,7 +64,7 @@ export function createDepthRefresh(deps: DepthDeps) {
     const program = target.account.owner;
     const pool = raydium.decodeClmmPool(target.account, program);
     if (!pool.ok) return unavailable(pool.error.reason);
-    const poolKey = address.encode(target.key as Parameters<typeof address.encode>[0]);
+    const poolKey = new Uint8Array(address.encode(target.key as Parameters<typeof address.encode>[0]));
     const extensionKey = await derive(program, [text.encode('pool_tick_array_bitmap_extension'), poolKey]);
     const [extension] = await deps.read([extensionKey]);
     if (!extension) return unavailable('extension-missing');
