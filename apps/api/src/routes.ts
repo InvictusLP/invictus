@@ -8,6 +8,7 @@ import { deleteSession, endOtherSessions, listSessions, revokeSession } from './
 import { getSettings, updateSettings } from './procedures/account/settings.ts';
 import { createSession } from './procedures/account/sign-in.ts';
 import { finishStepUp, startStepUp } from './procedures/account/step-up.ts';
+import { createTelegramLink, createTelegramLinkCode } from './procedures/account/telegram.ts';
 import { listInbox, markInboxRead } from './procedures/alerts/inbox.ts';
 import { createAlertRule, deleteAlertRule, listAlertRules, updateAlertRule } from './procedures/alerts/rules.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
@@ -74,6 +75,8 @@ export const built = {
   finishStepUp,
   listWallets,
   createWallet,
+  createTelegramLinkCode,
+  createTelegramLink,
 } satisfies {
   [Id in OperationId]?: Bound<Id>;
 };
