@@ -7,6 +7,7 @@ import {
   advanceSignCount,
   changeRole,
   changeSetting,
+  checkMismatches,
   createAnnouncement,
   createBanner,
   createInvitation,
@@ -17,6 +18,7 @@ import {
   findPasskey,
   invitationHolds,
   inviteMaintainer,
+  latestChecks,
   listAccessRules,
   listAnnouncements,
   listBanners,
@@ -69,6 +71,7 @@ import { registerExplorers } from './explorers.ts';
 import { registerFlags } from './flags.ts';
 import { registerHealth } from './health.ts';
 import { registerHooks } from './hooks.ts';
+import { registerIntegrity } from './integrity.ts';
 import { registerMaintainers } from './maintainers.ts';
 import { registerOverview } from './overview.ts';
 import { registerSanctions } from './sanctions.ts';
@@ -215,6 +218,9 @@ try {
           list: (review, limit) => listHooks(db, review, limit),
           review: (actor, change) => reviewHook(db, actor, change),
         },
+      });
+      registerIntegrity(instance, {
+        store: { latest: () => latestChecks(db), mismatches: (id, limit) => checkMismatches(db, id, limit) },
       });
       registerExplorers(instance, gate, {
         store: { list: () => listExplorers(db), set: (actor, change) => setExplorer(db, actor, change) },
