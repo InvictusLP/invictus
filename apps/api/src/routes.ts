@@ -26,6 +26,7 @@ import { estimatePoolRange } from './procedures/pools/range-estimate.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
 import { quoteSwap } from './procedures/pools/swap-quote.ts';
 import { getPortfolioCalendar } from './procedures/portfolio/calendar.ts';
+import { ackDelivery, listDeliveries } from './procedures/telegram/deliveries.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
 import { listWallets } from './procedures/wallets/list.ts';
@@ -77,6 +78,8 @@ export const built = {
   createWallet,
   createTelegramLinkCode,
   createTelegramLink,
+  listDeliveries,
+  ackDelivery,
 } satisfies {
   [Id in OperationId]?: Bound<Id>;
 };
@@ -102,8 +105,6 @@ export const NOT_IMPLEMENTED = [
   'confirmOperation',
   'submitTransaction',
   'replaceTransaction',
-  'listDeliveries',
-  'ackDelivery',
 ] as const satisfies readonly Exclude<OperationId, keyof typeof built>[];
 
 /** The operations answered by a WebSocket upgrade of their own route, not by a handler. */
