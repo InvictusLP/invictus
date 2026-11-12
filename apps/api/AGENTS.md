@@ -63,9 +63,10 @@ pnpm --filter @invictus/api test
 - `getPool` answers from the stored tables: an action is offered only when `execution.action_flags` turns it on for the
   pool's deployment, a price comes from the stored state of a tick or reserve pool and is otherwise `unavailable`, and
   viewing a pool asks for its figures again only through the bounded Redis mark (no outbox row).
-- A swap quote is the Uniswap tick family's math, so a Solana pool is refused (`NoQuote`, 503) even when a
-  distribution is stored: Raydium's concentrated pool has its own rounding, fee and tick range, and a quote with its own
-  math comes first.
+- A swap quote is the pool's own math over its stored state: the Uniswap tick family's for a tick pool, and for a
+  Raydium constant-product pool the program's `swap_base_input` over the stored reserves with the fee rates the
+  indexer kept in the state row. Any other Solana pool is refused (`NoQuote`, 503): a Raydium concentrated pool has its
+  own rounding, fee and tick range, so it is never quoted with the tick family's math.
 - `estimatePoolRange` replays the pool's stored swaps (`market.swaps`) over the lookback with `replayRange` from `data`:
   a notional deposit of one whole token1 at the window's start price, each swap inside the range earning its fee share
   of the liquidity stored beside it. A window past `api.market.swapDays`, with no swap before it, over the bound of

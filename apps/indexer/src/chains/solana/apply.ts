@@ -127,7 +127,11 @@ export function createApply(deps: ApplyDeps) {
     }
     const out = new Map<
       string,
-      { vaults: readonly [SolanaAccount | null, SolanaAccount | null]; fees: NonNullable<FollowedPool['fees']> }
+      {
+        vaults: readonly [SolanaAccount | null, SolanaAccount | null];
+        fees: NonNullable<FollowedPool['fees']>;
+        rates: { tradeFeeRate: bigint; creatorFeeRate: bigint };
+      }
     >();
     if (found.size === 0) return out;
     const keys = [...new Set([...found.values()].flatMap((entry) => [...entry.vaultKeys, entry.config]))];
@@ -145,6 +149,7 @@ export function createApply(deps: ApplyDeps) {
       out.set(pool, {
         vaults: [accounts.get(entry.vaultKeys[0]) ?? null, accounts.get(entry.vaultKeys[1]) ?? null],
         fees: { protocolFeeRate: decoded.value.protocolFeeRate, fundFeeRate: decoded.value.fundFeeRate },
+        rates: { tradeFeeRate: decoded.value.tradeFeeRate, creatorFeeRate: decoded.value.creatorFeeRate },
       });
     }
     return out;
@@ -164,7 +169,7 @@ export function createApply(deps: ApplyDeps) {
         slot: change.slot,
         observedAt: new Date(deps.now()),
         pool: change.account,
-        ...(more && { vaults: more.vaults }),
+        ...(more && { vaults: more.vaults, rates: more.rates }),
       });
       if (!state.ok) throw new Error(`pool ${pool.key}: ${state.reason}`);
       states.push(state.row);

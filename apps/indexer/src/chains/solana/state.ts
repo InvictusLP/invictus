@@ -18,6 +18,8 @@ export type PoolRead = Readonly<{
   observedAt: Date;
   pool: SolanaAccount;
   vaults?: readonly [SolanaAccount | null, SolanaAccount | null];
+  /** A constant-product pool's trade and creator fee rates (parts per million), from its config account. */
+  rates?: Readonly<{ tradeFeeRate: bigint; creatorFeeRate: bigint }>;
 }>;
 
 const program = (variant: 'cpmm' | 'clmm') =>
@@ -79,7 +81,28 @@ export function poolState(read: PoolRead): StateResult {
     const held0 = p.protocolFees0 + p.fundFees0 + p.creatorFees0;
     const held1 = p.protocolFees1 + p.fundFees1 + p.creatorFees1;
     if (amount0 < held0 || amount1 < held1) return { ok: false, reason: 'vaults-inconsistent' };
-    return { ok: true, row: { ...base, reserve0: amount0 - held0, reserve1: amount1 - held1 } };
+    // What a quote needs besides the reserves; without the config's rates there is no fee, and no quote.
+    const { rates } = read;
+    return {
+      ok: true,
+      row: {
+        ...base,
+        reserve0: amount0 - held0,
+        reserve1: amount1 - held1,
+        ...(rates && { fee_ppb: rates.tradeFeeRate * 1_000n }),
+        extra: {
+          status: p.status,
+          openTime: p.openTime.toString(),
+          token0Program: p.token0Program,
+          token1Program: p.token1Program,
+          ...(rates && {
+            creatorFeeRate: rates.creatorFeeRate.toString(),
+            enableCreatorFee: p.enableCreatorFee,
+            creatorFeeOn: p.creatorFeeOn,
+          }),
+        },
+      },
+    };
   }
   return { ok: false, reason: 'unknown-program' };
 }
