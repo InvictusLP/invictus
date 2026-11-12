@@ -113,7 +113,7 @@ roles own nothing and get only the grants their writes need.
   `tooling/scripts/restore-drill.sh` rehearses the restore into a throwaway Postgres. See
   `infra/runbooks/backup-and-restore.md`.
 - **Images:** one per app that has code (`apps/<app>/Dockerfile`, built from the repository root). CI builds, scans
-  and, on `main`, pushes each to GHCR and prints its digest; production runs it by that digest
+  and, on a `v*` tag, pushes each to GHCR and prints its digest; production runs it by that digest
   (`INVICTUS_<APP>_DIGEST`). The apps sit behind profiles: `apps` starts all of them
   (`pnpm stack --profile apps up -d --wait`); each service has a profile of its own name (`api`, `worker`, `indexer`,
   `web`) that starts it with its stores only.
@@ -162,8 +162,9 @@ Turborepo follows its installed version: read `node_modules/turbo/docs` before c
    ```
 
 - Branch from `main`; `main` takes squash-merged pull requests that pass their Done-when, the maintainer's own run of
-  it and review. GitHub Actions does not run per pull request: it checks each push to `main` (what changed, and those
-  apps' images), every package weekly, and a branch on demand (`gh workflow run ci --ref <branch>`).
+  it and review. GitHub Actions does not run per pull request: a nightly run checks what
+  changed since the last green run, a Monday run checks every package and builds and scans every image, a `v*` tag
+  pushes the images, and a branch can be checked on demand (`gh workflow run ci --ref <branch>`).
 - Commits and pull request titles: `type(scope): outcome`; the scope is an app or package name, `deps` or `ci`, or
   none.
 - A pull request stays near 400 changed lines, closes its issue and follows `.github/pull_request_template.md`. One

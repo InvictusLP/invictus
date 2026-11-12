@@ -1,12 +1,15 @@
-# No run per pull request: a pull request is gated by its Done-when run locally and the maintainer's verification.
-# Each push to main checks what changed since the previous main commit and builds, scans and pushes those apps' images;
-# the weekly run and a manual run (`gh workflow run ci --ref <branch>`) check every package and every image.
+# No run per pull request and none per push: a pull request is gated by its Done-when run locally and the maintainer's
+# verification, so a run in the cloud only proves a clean environment. A nightly run checks what changed since the last
+# green run (every package on Mondays), the weekly run also builds and scans every image, and a `v*` tag or a manual run
+# (`gh workflow run ci --ref <branch>`) checks everything; only a tag pushes the images to the registry.
 name: ci
 on:
-  push:
-    branches: [main]
   schedule:
-    - cron: '0 3 * * 1'
+    # 03:00 in Jakarta: Mondays check everything, the other days what changed since the last green run.
+    - cron: '0 20 * * 1'
+    - cron: '0 20 * * 0,2-6'
+  push:
+    tags: ['v*']
   workflow_dispatch:
 
 # Every run finishes: each one proves one commit.
@@ -19,13 +22,16 @@ permissions:
 
 jobs:
   ci:
+    needs: plan
+    # Nothing landed since the last green run: nothing to prove.
+    if: ${{ needs.plan.outputs.skip != 'true' }}
     # A repository variable moves the job to a self-hosted runner (its label) while hosted minutes run out.
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 10
+    timeout-minutes: 25
     env:
-      # What changed since this commit decides the steps and the packages checked: main before the push, or nothing on
-      # a weekly or manual run, so all of them run.
-      TURBO_SCM_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
+      # What changed since the last green run decides the steps and the packages checked; empty on a weekly, tag or
+      # manual run, so all of them run.
+      TURBO_SCM_BASE: ${{ needs.plan.outputs.base }}
     steps:
       - name: Checkout with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,7 +41,7 @@ jobs:
         id: changes
         run: tooling/scripts/changes.sh "$TURBO_SCM_BASE" >> "$GITHUB_OUTPUT"
       - name: Secrets in the pushed commits
-        if: github.event_name == 'push'
+        if: env.TURBO_SCM_BASE != ''
         run: tooling/scripts/gitleaks.sh git --redact --no-banner --log-opts="--diff-merges=first-parent $TURBO_SCM_BASE..HEAD"
       # Without code to check, only root devDependencies (commitlint, markdownlint) are needed.
       - name: Setup
@@ -112,22 +118,45 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         run: pnpm exec turbo run test --concurrency=2 ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
 
-  # Which apps' images this change can alter, as a matrix for `images`.
+  # What this run must prove: the commit the last green run covered (none on a weekly, tag or manual run, which check
+  # everything), and which apps' images to build, as a matrix for `images`.
   plan:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
-      images: ${{ steps.changes.outputs.images }}
+      base: ${{ steps.base.outputs.base }}
+      skip: ${{ steps.base.outputs.skip }}
+      images: ${{ steps.images.outputs.images }}
     steps:
       - name: Checkout with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Changes
-        id: changes
-        run: tooling/scripts/changes.sh "${{ github.event_name == 'push' && github.event.before || '' }}" | grep '^images=' >> "$GITHUB_OUTPUT"
+      - name: Last green run
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY: ${{ github.event_name == 'schedule' && github.event.schedule != '0 20 * * 1' }}
+        run: |
+          base=
+          if [ "$NIGHTLY" = true ]; then
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?status=success&branch=main&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+            git cat-file -e "$base^{commit}" 2>/dev/null || base=
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "skip=$([ -n "$base" ] && [ "$base" = "$GITHUB_SHA" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      # Images are checked weekly and published on a tag; a manual run checks them on its branch.
+      - name: Images
+        id: images
+        env:
+          WANTED: ${{ github.event_name != 'schedule' || github.event.schedule == '0 20 * * 1' }}
+        run: |
+          if [ "$WANTED" = true ]; then tooling/scripts/changes.sh "" | grep '^images=' >> "$GITHUB_OUTPUT"; else echo 'images=[]' >> "$GITHUB_OUTPUT"; fi
 
-  # One image per changed app (every app on a weekly or manual run): built, scanned, and on a push to main pushed to GHCR. The digest it prints is what the deploy
+  # One image per app: built and scanned on the weekly and manual runs, and on a `v*` tag also pushed to GHCR. The digest it prints is what the deploy
   # promotes. The scan fails on a HIGH or CRITICAL finding that has a fix.
   images:
     needs: plan
@@ -151,7 +180,7 @@ jobs:
       # And the API's origin, which the web calls and names in its CSP: the production origin unless the variable says
       # otherwise.
       API_ORIGIN: ${{ vars.API_ORIGIN || 'https://api.lpinvictus.com' }}
-      PUBLISH: ${{ github.event_name == 'push' && (matrix.app != 'web' || vars.SITE_ORIGIN != '') }}
+      PUBLISH: ${{ github.ref_type == 'tag' && (matrix.app != 'web' || vars.SITE_ORIGIN != '') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -178,7 +207,7 @@ jobs:
           aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c
           image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE:$GITHUB_SHA"
       - name: Not published
-        if: github.event_name == 'push' && env.PUBLISH != 'true'
+        if: github.ref_type == 'tag' && env.PUBLISH != 'true'
         run: >-
           echo "::warning::$IMAGE was built and scanned, not pushed; set the SITE_ORIGIN repository variable to publish it."
       - name: Registry login
