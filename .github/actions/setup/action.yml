@@ -10,12 +10,12 @@ runs:
     # Reads the pnpm version from packageManager in package.json.
     - name: pnpm
       uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-    # A self-hosted runner keeps its pnpm store on disk; only a hosted one restores and saves it as a cache.
-    - name: Node, with the pnpm cache on a hosted runner
+    # Blacksmith serves the pnpm cache from its own colocated cache.
+    - name: Node, with the pnpm cache
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version-file: .nvmrc
-        cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+        cache: pnpm
     - name: Install
       shell: bash
       env:
