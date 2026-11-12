@@ -1,7 +1,16 @@
 import type { Measured, PortfolioCalendar } from '@invictus/contracts';
-import { createRatio, divideRatios, formatRatio, multiplyRatios, parseRatio } from '@invictus/core';
+import {
+  CHAIN_SLUGS,
+  type ChainSlug,
+  chainIdOf,
+  createRatio,
+  divideRatios,
+  formatRatio,
+  multiplyRatios,
+  parseRatio,
+} from '@invictus/core';
 import type { PrivateClient } from '../auth/db.ts';
-import { addressText } from './address.ts';
+import { addressText, fromBase58 } from './address.ts';
 import { wireChain } from './chain.ts';
 import { CARD_COLUMNS, CARD_JOINS, WINDOW_COLUMNS } from './discover.ts';
 import type { Freshness } from './figure.ts';
@@ -137,5 +146,43 @@ export function closedResult(row: ClosedRow, pool: Pool): ResultRow {
     closed: 1,
     wins: net !== null && net.numerator > 0n ? 1 : 0,
     partial: row.partial,
+  };
+}
+
+/** What a wire position id names, as the stored rows hold it; undefined for text that is no position id. */
+export type PositionRef = Readonly<{
+  caip2: string;
+  protocol: string;
+  variant: string;
+  deployment: string;
+  poolRef: Buffer;
+  positionRef: Buffer;
+}>;
+
+const EVM_POOL = /^0x(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
+
+/** The inverse of `positionIdOf`: six parts, an EVM token number in decimal or a Solana account in base58. */
+export function parsePositionId(id: string): PositionRef | undefined {
+  const parts = id.split(':');
+  if (parts.length !== 6) return undefined;
+  const [chain, protocol = '', variant = '', deployment = '', poolKey = '', ref = ''] = parts;
+  if (!(CHAIN_SLUGS as readonly string[]).includes(chain ?? '')) return undefined;
+  const slug = chain as ChainSlug;
+  if (slug === 'solana') {
+    const pool = fromBase58(poolKey);
+    const position = fromBase58(ref);
+    return pool && position
+      ? { caip2: chainIdOf(slug), protocol, variant, deployment, poolRef: pool, positionRef: position }
+      : undefined;
+  }
+  if (!EVM_POOL.test(poolKey) || !/^\d{1,78}$/.test(ref)) return undefined;
+  const hex = BigInt(ref).toString(16);
+  return {
+    caip2: chainIdOf(slug),
+    protocol,
+    variant,
+    deployment,
+    poolRef: Buffer.from(poolKey.slice(2), 'hex'),
+    positionRef: Buffer.from(hex.length % 2 === 0 ? hex : `0${hex}`, 'hex'),
   };
 }

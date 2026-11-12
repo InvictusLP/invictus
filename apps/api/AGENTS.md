@@ -89,6 +89,9 @@ pnpm --filter @invictus/api test
   with an amount the ledger could not value is `unavailable` with that reason, never 0; a figure's time is the rollup's
   `as_of` (or the holding's close). A position is named `chain:protocol:variant:deployment:poolKey:ref`, the ref being
   an EVM position token's number in decimal or a Solana account in base58.
+  A closed position's replay is the one the worker stored at its close (`portfolio.replays`, its candles as
+  `{ "candles": [...] }`): the api adds nothing to it, places the exactly valued adds and claims of the ledger on the
+  candle that holds them, and answers 404 for a position with no stored replay.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
