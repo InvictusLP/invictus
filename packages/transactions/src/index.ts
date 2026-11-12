@@ -45,6 +45,14 @@ export {
 } from './solana/decode.ts';
 export { type SolanaIntent, type SolanaIntentRefusalReason, type SwapIntent, swapIntent } from './solana/intent.ts';
 export {
+  type LiquidityIntent,
+  type LiquidityIntentRefusalReason,
+  type LiquidityIntentResult,
+  type LiquidityVerified,
+  liquidityIntent,
+  verifyLiquiditySimulation,
+} from './solana/liquidity.ts';
+export {
   createSolanaSimulationPort,
   type RawAccount,
   type SimulationReads,
