@@ -10,7 +10,7 @@ const READ_BATCH = 100;
 const text = new TextEncoder();
 const address = getAddressEncoder();
 
-export type DepthSettings = () => Readonly<{ depthMaxArrays: number; depthRefreshMs: number }>;
+type DepthSettings = () => Readonly<{ depthMaxArrays: number; depthRefreshMs: number }>;
 
 export type DepthDeps = Readonly<{
   db: Kysely<DB>;
