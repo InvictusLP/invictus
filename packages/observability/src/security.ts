@@ -1,7 +1,14 @@
 import { pseudonym } from './pseudonym.ts';
 
 /** The security events that are logged. A new one is added here, with the fields it may carry. */
-export const SECURITY_EVENTS = ['sign_in', 'step_up', 'export_intent', 'confirm_refused', 'csp_violation'] as const;
+export const SECURITY_EVENTS = [
+  'sign_in',
+  'step_up',
+  'export_intent',
+  'confirm_refused',
+  'csp_violation',
+  'console_access',
+] as const;
 export type SecurityEvent = (typeof SECURITY_EVENTS)[number];
 
 /**
