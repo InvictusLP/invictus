@@ -1,7 +1,7 @@
 #!/bin/sh
 # deploy.sh [--dry-run] <digests-file> | deploy.sh [--dry-run] --rollback
 # Promotes images to this server's Compose stack by digest. The file holds lines `INVICTUS_<APP>_DIGEST=sha256:<hex>`
-# (api, worker, indexer, web), as CI prints them. Every digest must carry the signature CI's `main` workflow made
+# (api, worker, indexer, telegram, web), as CI prints them. Every digest must carry the signature CI's `main` workflow made
 # (cosign, keyless); an unsigned or foreign one stops the deploy before anything changes. The digests it replaces are kept
 # in .deploy-previous (mode 600), so `--rollback` returns to them after the same check. `--dry-run` verifies and shows
 # the change, and writes nothing. Run from any directory; .env belongs to the repository root.
@@ -38,15 +38,15 @@ env_file=.env
 previous=.deploy-previous
 [ -f "$env_file" ] || { echo "$env_file is missing: the server's configuration" >&2; exit 1; }
 
-# Only the four digest variables, each a full sha256: nothing else of the file is read as a digest.
-digests_of() { grep -E '^INVICTUS_(API|WORKER|INDEXER|WEB)_DIGEST=sha256:[0-9a-f]{64}$' "$1" || true; }
+# Only the five digest variables, each a full sha256: nothing else of the file is read as a digest.
+digests_of() { grep -E '^INVICTUS_(API|WORKER|INDEXER|TELEGRAM|WEB)_DIGEST=sha256:[0-9a-f]{64}$' "$1" || true; }
 if [ "$rollback" = true ]; then
   [ -f "$previous" ] || { echo "nothing to roll back to: $previous does not exist" >&2; exit 1; }
   source=$previous
 fi
 new=$(digests_of "$source")
 if [ -z "$new" ] || [ "$(grep -Ec '^[^#[:space:]]' "$source")" != "$(printf '%s\n' "$new" | wc -l)" ]; then
-  echo "$source must hold only INVICTUS_{API,WORKER,INDEXER,WEB}_DIGEST=sha256:<64 hex> lines, at least one" >&2
+  echo "$source must hold only INVICTUS_{API,WORKER,INDEXER,TELEGRAM,WEB}_DIGEST=sha256:<64 hex> lines, at least one" >&2
   exit 1
 fi
 # A digests file names each app once: Compose runs one image per app, so two digests for one would misreport the deploy.

@@ -106,7 +106,7 @@ describe('deploy.sh', () => {
     const before = file('.env');
     const previous = `${line('API', '0')}\n`;
     writeFileSync(join(dir, '.deploy-previous'), previous);
-    for (const app of ['API', 'WORKER', 'INDEXER', 'WEB']) {
+    for (const app of ['API', 'WORKER', 'INDEXER', 'TELEGRAM', 'WEB']) {
       for (const options of [[], ['--dry-run']]) {
         const result = run(...options, digests([line(app, '2'), line('API', '2'), line(app, '3')]));
         assert.notEqual(result.status, 0);
