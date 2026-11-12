@@ -2,6 +2,7 @@ import type { Address } from 'viem';
 import type { Hex, Leaf } from '../decode/call.ts';
 import type { ApproveCall } from '../decode/erc20.ts';
 import type { SwapCall } from '../decode/swap-router.ts';
+import { type Bounds, boundsFrom } from '../simulate/bounds.ts';
 
 /** One swap, read back from the calls that make it. Amounts are base units. */
 export type SwapStep = Readonly<{
@@ -91,4 +92,23 @@ export function swapIntent(
   }
   if (approval) return refuse('approval', approval.leaf);
   return { ok: true, steps };
+}
+
+/**
+ * The bounds the wallet may be held to for these swaps, from the worst the calls allow: each spends at most its
+ * input maximum and brings at least its output minimum. Amounts of one token net across steps, since only the net
+ * reaches the wallet. O(n).
+ */
+export function swapBounds(steps: readonly SwapStep[]): Bounds {
+  return boundsFrom(
+    steps.flatMap((step) => {
+      const maxIn = step.mode === 'exact-in' ? step.amount : step.bound;
+      const minOut = step.mode === 'exact-in' ? step.bound : step.amount;
+      return [
+        { asset: step.tokenIn.toLowerCase() as Hex, delta: -maxIn },
+        { asset: step.tokenOut.toLowerCase() as Hex, delta: minOut },
+      ];
+    }),
+    0n,
+  );
 }

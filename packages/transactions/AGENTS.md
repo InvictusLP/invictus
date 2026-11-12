@@ -37,7 +37,8 @@ pnpm --filter @invictus/transactions test
   periphery router (the shape with a `deadline`) are decoded; the router02 shape and multi-hop paths are refused as
   unknown. Each swap is preceded by exactly one approval of its input token to its router, for the most it may spend
   (the amount of an exact-in swap, the maximum of an exact-out one); an approval left over, looser, tighter or for
-  another token or spender is refused, and so is native value.
+  another token or spender is refused, and so is native value. The balance-change bounds of swaps are the worst the
+  calls allow (`swapBounds`): at most the input maximum out, at least the output minimum in, netted per token.
 - Every transaction is decoded in full (chain, assets, amounts, recipients, allowances), simulated from its exact
   bytes, and its balance changes checked; a payload that cannot be decoded is refused.
 - Amounts, minimums and slippage bounds come from a fresh simulation at the latest block right before sending, never

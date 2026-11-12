@@ -5,7 +5,8 @@ import { erc20 } from '../decode/erc20.ts';
 import { createRegistry } from '../decode/registry.ts';
 import { swapRouter } from '../decode/swap-router.ts';
 import { decodeCalls } from '../decode/tree.ts';
-import { type SwapRole, swapIntent } from './swap.ts';
+import { checkBounds } from '../simulate/bounds.ts';
+import { type SwapRole, swapBounds, swapIntent } from './swap.ts';
 
 const CHAIN = 'eip155:8453';
 const ROUTER = '0x00000000000000000000000000000000000000a1' as Hex;
@@ -134,5 +135,48 @@ describe('swapIntent', () => {
   it('reads two swaps in a row, each with its own approval', () => {
     const result = intent([approve(IN, 1000n), exactIn(), approve(IN, 1100n), exactOut()]);
     expect(result.ok && result.steps.map((step) => step.mode)).toEqual(['exact-in', 'exact-out']);
+  });
+});
+
+describe('swapBounds', () => {
+  const steps = (calls: readonly Call[]) => {
+    const result = intent(calls);
+    if (!result.ok) throw new Error('refused');
+    return result.steps;
+  };
+  const inAsset = IN.toLowerCase() as Hex;
+  const outAsset = OUT.toLowerCase() as Hex;
+
+  it('allows the most in the input and asks the least of the output', () => {
+    expect(swapBounds(steps([approve(IN, 1000n), exactIn()]))).toEqual([
+      { asset: inAsset, maxOut: 1000n, minIn: 0n },
+      { asset: outAsset, maxOut: 0n, minIn: 900n },
+    ]);
+    expect(swapBounds(steps([approve(IN, 1100n), exactOut()]))).toEqual([
+      { asset: inAsset, maxOut: 1100n, minIn: 0n },
+      { asset: outAsset, maxOut: 0n, minIn: 900n },
+    ]);
+  });
+
+  it('holds a simulation to them', () => {
+    const bounds = swapBounds(steps([approve(IN, 1000n), exactIn()]));
+    expect(
+      checkBounds(bounds, [
+        { asset: inAsset, delta: -1000n },
+        { asset: outAsset, delta: 950n },
+      ]),
+    ).toBeUndefined();
+    expect(
+      checkBounds(bounds, [
+        { asset: inAsset, delta: -1001n },
+        { asset: outAsset, delta: 950n },
+      ])?.reason,
+    ).toBe('outflow-over-bound');
+    expect(
+      checkBounds(bounds, [
+        { asset: inAsset, delta: -1000n },
+        { asset: outAsset, delta: 899n },
+      ])?.reason,
+    ).toBe('inflow-under-bound');
   });
 });

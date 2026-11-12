@@ -27,6 +27,7 @@ export {
   type SwapRefusalReason,
   type SwapRole,
   type SwapStep,
+  swapBounds,
   swapIntent,
 } from './intent/swap.ts';
 export {
