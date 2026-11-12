@@ -92,6 +92,11 @@ jobs:
           docker compose -f infra/compose/base.yaml -f infra/compose/production.yaml config -q
           docker compose -f infra/compose/base.yaml -f infra/compose/production.yaml -f infra/compose/staging.yaml config -q
           pnpm run check:compose
+      - name: Helm chart lints and validates
+        if: steps.changes.outputs.helm == 'true'
+        run: |
+          tooling/scripts/install-helm-tools.sh "$RUNNER_TEMP/bin"
+          PATH="$RUNNER_TEMP/bin:$PATH" pnpm run check:helm
       - name: Ignored advisories within their review dates
         if: steps.changes.outputs.deps == 'true'
         run: pnpm run check:audit-ignores
