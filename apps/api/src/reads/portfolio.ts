@@ -1,6 +1,15 @@
 import type { Measured, PortfolioCalendar } from '@invictus/contracts';
-import { createRatio, divideRatios, formatRatio, multiplyRatios, parseRatio } from '@invictus/core';
+import {
+  type ChainSlug,
+  chainIdOf,
+  createRatio,
+  divideRatios,
+  formatRatio,
+  multiplyRatios,
+  parseRatio,
+} from '@invictus/core';
 import type { PrivateClient } from '../auth/db.ts';
+import { AppError } from '../http/problem.ts';
 import { addressText } from './address.ts';
 import { wireChain } from './chain.ts';
 import { CARD_COLUMNS, CARD_JOINS, WINDOW_COLUMNS } from './discover.ts';
@@ -138,4 +147,31 @@ export function closedResult(row: ClosedRow, pool: Pool): ResultRow {
     wins: net !== null && net.numerator > 0n ? 1 : 0,
     partial: row.partial,
   };
+}
+
+const DAY_S = 86_400;
+
+/** The UTC days of a period ending with today: `from` is the start of its first day, `to` the start of tomorrow. */
+export function periodOf(days: number, nowSeconds: number): { from: Date; to: Date } {
+  const to = (Math.floor(nowSeconds / DAY_S) + 1) * DAY_S;
+  return { from: new Date((to - days * DAY_S) * 1000), to: new Date(to * 1000) };
+}
+
+/** The stored number of an enabled chain by its wire slug, null for every chain; an unknown chain is a 404. */
+export async function chainNoOf(client: PrivateClient, chain: ChainSlug | undefined): Promise<number | null> {
+  if (chain === undefined) return null;
+  const { rows } = await client.query<{ chain_no: number }>(
+    'SELECT chain_no FROM network.chains WHERE caip2 = $1 AND enabled',
+    [chainIdOf(chain)],
+  );
+  if (rows[0] === undefined) throw new AppError(404, 'not_found', 'No such chain');
+  return rows[0].chain_no;
+}
+
+/** `total` over `count` to six places toward zero; unavailable without a total or with nothing to average. */
+export function averageOf(total: string | null, count: number, at: number): Measured<string> {
+  if (total === null || count === 0)
+    return { status: 'unavailable', reason: 'no valued position closed in the period' };
+  const mean = divideRatios(parseRatio(total), createRatio(BigInt(count), 1n));
+  return { status: 'exact', value: formatRatio(mean, 6, 'toward-zero'), observedAt: at };
 }
