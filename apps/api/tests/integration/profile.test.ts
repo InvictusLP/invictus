@@ -72,6 +72,14 @@ describe('acceptConsent', () => {
       expect(account.requiredConsents.map((c) => c.kind)).toEqual(['risk']);
     }
     expect(await rows('SELECT 1 FROM users.consents WHERE principal_id = $1', a.principal)).toHaveLength(1);
+    // The repeat wrote no row, so one acceptance leaves one record, with the address.
+    expect(
+      await rows(
+        `SELECT l.action, l.subject, l.details, i.audit_id IS NOT NULL AS has_ip
+         FROM audit.log l LEFT JOIN audit.ips i ON i.audit_id = l.id WHERE l.actor_id = $1`,
+        a.principal,
+      ),
+    ).toEqual([{ action: 'consent_accept', subject: 'terms', details: { version: '2' }, has_ip: true }]);
   });
 
   it('records concurrent acceptances of the same text once', async () => {

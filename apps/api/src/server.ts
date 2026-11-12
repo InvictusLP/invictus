@@ -4,6 +4,7 @@ import { livePort } from '@invictus/data';
 import { systemClock } from '@invictus/observability';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
 import { privateDb } from './auth/db.ts';
+import type { IdentityDirectory } from './auth/identity-directory.ts';
 import { openSession } from './auth/open-session.ts';
 import type { SignInChecks } from './auth/sign-in.ts';
 import { registerTouch } from './auth/touch.ts';
@@ -48,6 +49,8 @@ export type ServerOptions = {
   readonly signIn?: SignInChecks;
   /** The vendor's wallets of a user; absent refuses registering a wallet. */
   readonly walletDirectory?: WalletDirectory;
+  /** The vendor's linked logins of a user; absent refuses the sync of identities. */
+  readonly identityDirectory?: IdentityDirectory;
 };
 
 /** One Fastify instance per listener, both built from the same route table. */
@@ -64,6 +67,7 @@ export async function buildServer({
   trustProxy,
   signIn,
   walletDirectory,
+  identityDirectory,
 }: ServerOptions): Promise<FastifyInstance> {
   const app = Fastify({
     loggerInstance: log,
@@ -125,6 +129,7 @@ export async function buildServer({
         bound,
         {
           services,
+          webOrigin,
           log,
           settings,
           clock: systemClock,
@@ -137,6 +142,7 @@ export async function buildServer({
             },
           }),
           ...(walletDirectory && { walletDirectory }),
+          ...(identityDirectory && { identityDirectory }),
         },
         cache,
       );

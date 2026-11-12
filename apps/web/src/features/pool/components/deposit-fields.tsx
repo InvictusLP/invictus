@@ -216,7 +216,7 @@ export function AmountRow({
           {error ? (
             <span className="text-neg">{error}</span>
           ) : (
-            <span className="num">{formatUsdCents((worth ?? 0).toFixed(2)) ?? '$0.00'}</span>
+            <span className="num">{(worth === null ? null : formatUsdCents(worth.toFixed(2))) ?? '—'}</span>
           )}
         </FieldFoot>
       </div>
