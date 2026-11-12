@@ -6,6 +6,7 @@ import {
   endpointsFromEnv,
   evmChains,
   multicall,
+  solanaChain,
 } from '@invictus/chains';
 import { EnvError } from '@invictus/config';
 import { livePort } from '@invictus/data';
@@ -14,6 +15,8 @@ import type { createLogger } from '@invictus/observability';
 import { Redis } from 'ioredis';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
+import { createSolanaChain } from './chains/solana/chain.ts';
+import type { SolanaEvent } from './chains/solana/runner.ts';
 import { auditReads } from './engine/follow/evm/audit-reads.ts';
 import { chainReads } from './engine/follow/evm/reads.ts';
 import { type Engine, start } from './engine/index.ts';
@@ -51,8 +54,11 @@ export async function startIndexer(options: {
   registry: Registry;
   log: ReturnType<typeof createLogger>;
   onEvent: (chain: string, event: RunnerEvent) => void;
+  /** Follow Solana as well (its chain id was named in `INDEXER_CHAINS`). */
+  solana?: { onEvent: (event: SolanaEvent) => void };
 }): Promise<Running> {
   const { env, registry, log, onEvent } = options;
+  const solana = options.solana;
   if (env.DATABASE_URL === undefined || env.CACHE_REDIS_URL === undefined)
     throw new EnvError(['DATABASE_URL', 'CACHE_REDIS_URL'], 'the indexer needs DATABASE_URL and CACHE_REDIS_URL');
   const onError = (error: unknown, context = 'indexer') => log.error({ err: error, context }, 'failed');
@@ -185,13 +191,60 @@ export async function startIndexer(options: {
         }),
       );
     }
+    if (solana !== undefined) {
+      const endpoints = endpointsFromEnv(solanaChain, urls);
+      if (endpoints.length === 0) throw new EnvError([], `no RPC endpoint is configured for ${solanaChain.id}`);
+      const found = await sql<{
+        chain_no: number;
+      }>`SELECT chain_no FROM network.chains WHERE caip2 = ${solanaChain.id}`.execute(db);
+      const chainNo = found.rows[0]?.chain_no;
+      if (chainNo === undefined) throw new Error(`${solanaChain.id} is not in network.chains`);
+      const solanaLease = databaseLease(db, { kind: 'indexer', scope: solanaChain.slug.toLowerCase(), holder });
+      runners.set(
+        solanaChain.id,
+        createSolanaChain({
+          db,
+          chainNo,
+          transport: createTransport({
+            spec: solanaChain,
+            endpoints,
+            settings: defaultTransportSettings,
+            clock: { now: wallClock.now },
+            fetch,
+            log: { warn: (fields, message) => log.warn(fields, message) },
+          }),
+          lease: {
+            ...solanaLease,
+            acquire: async (ttlMs) => {
+              try {
+                const acquired = await solanaLease.acquire(ttlMs);
+                started.add(solanaChain.id);
+                return acquired;
+              } catch (error) {
+                started.delete(solanaChain.id);
+                throw error;
+              }
+            },
+          },
+          clock: wallClock,
+          settings: {
+            runtime: () => current()['indexer.runtime'],
+            solana: () => current()['indexer.solana'],
+            refreshMs: () => current()['indexer.engine'].directoryRefreshMs,
+          },
+          report: solana.onEvent,
+        }),
+      );
+    }
   } catch (error) {
     await undo();
     throw error;
   }
 
+  const chains = solana === undefined ? registry.chains : [...registry.chains, { id: solanaChain.id }];
+  const chainIds = chains.map((chain) => chain.id);
   const running = start({
-    registry,
+    chains,
     run: async (chain, signal) => {
       started.delete(chain);
       try {
@@ -213,7 +266,7 @@ export async function startIndexer(options: {
     engine: running,
     db,
     ready: async () => {
-      const chainsReady = () => halted.size === 0 && registry.chains.every((chain) => started.has(chain.id));
+      const chainsReady = () => halted.size === 0 && chainIds.every((id) => started.has(id));
       if (!chainsReady()) return false;
       await Promise.all([sql`SELECT 1`.execute(db), redis.ping()]);
       return chainsReady();
