@@ -89,6 +89,12 @@ pnpm --filter @invictus/api test
   with an amount the ledger could not value is `unavailable` with that reason, never 0; a figure's time is the rollup's
   `as_of` (or the holding's close). A position is named `chain:protocol:variant:deployment:poolKey:ref`, the ref being
   an EVM position token's number in decimal or a Solana account in base58.
+- Open positions (`procedures/portfolio/positions.ts`) are read from the worker's stored valuation
+  (`portfolio.valuations`), the largest deposit first, up to 100; a holding not valued yet is not listed. A value is
+  present only when every held token had a price, the range ends are USD per base token from the ticks and the quote's
+  price, `state` is `near-edge` within `api.portfolio.nearEdgePercent` of the range width from an end, and
+  `changePercent` is the value against the deposit. Unclaimed fees, APR and liquidity bars are `unavailable` with their
+  reason until stored, never 0.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned

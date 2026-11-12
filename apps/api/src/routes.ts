@@ -25,6 +25,7 @@ import { estimatePoolRange } from './procedures/pools/range-estimate.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
 import { quoteSwap } from './procedures/pools/swap-quote.ts';
 import { getPortfolioCalendar } from './procedures/portfolio/calendar.ts';
+import { listPositions } from './procedures/portfolio/positions.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
 import { listWallets } from './procedures/wallets/list.ts';
@@ -55,6 +56,7 @@ export const built = {
   createSession,
   acceptConsent,
   getPortfolioCalendar,
+  listPositions,
   syncIdentities,
   listAlertRules,
   listInbox,
@@ -81,7 +83,6 @@ export const built = {
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
   'quoteZap',
-  'listPositions',
   'getPositionReplay',
   'getPortfolioSummary',
   'getPortfolioPerformance',
