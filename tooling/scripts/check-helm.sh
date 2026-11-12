@@ -15,6 +15,6 @@ for environment in values.yaml values-staging.yaml values-production.yaml; do
   echo "== $environment"
   helm lint "$chart" -f "$chart/$environment" -f "$chart/ci/lint-values.yaml" --strict
   helm template check "$chart" -f "$chart/$environment" -f "$chart/ci/lint-values.yaml" > "$out"
-  kubeconform -strict -summary -kubernetes-version "$kubernetes_version" "$out"
+  kubeconform -strict -summary -schema-location default -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" -kubernetes-version "$kubernetes_version" "$out"
   kube-linter lint "$out"
 done

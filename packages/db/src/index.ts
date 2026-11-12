@@ -51,6 +51,7 @@ export {
   addPasskey,
   advanceSignCount,
   findPasskey,
+  listPasskeyIds,
   openConsoleSession,
   type PasskeyOwner,
   readMaintainer,
@@ -60,6 +61,7 @@ export {
   type ConsoleMaintainer,
   type ConsoleRole,
   endSession,
+  requireRole,
   seedFirstMaintainer,
   touchSession,
 } from './queries/console/sessions.ts';

@@ -46,3 +46,11 @@ export const seedFirstMaintainer = async (db: Kysely<DB>, login: string): Promis
     SELECT ${login}, ${login}, 'admin' WHERE NOT EXISTS (SELECT 1 FROM console.maintainers)`.execute(db);
   return numAffectedRows === 1n;
 };
+
+/**
+ * Fails with `insufficient_privilege` unless the maintainer holds `needed` or a higher role. A write calls it first in
+ * its own transaction, so the role is checked where the data is and not only in the route.
+ */
+export const requireRole = async (db: Kysely<DB>, maintainerId: string, needed: ConsoleRole): Promise<void> => {
+  await sql`SELECT console.require_role(${maintainerId}, ${needed})`.execute(db);
+};

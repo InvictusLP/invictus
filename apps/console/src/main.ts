@@ -5,8 +5,10 @@ import {
   type DB,
   endSession,
   findPasskey,
+  listPasskeyIds,
   openConsoleSession,
   readMaintainer,
+  recordMaintainerAudit,
   seedFirstMaintainer,
   touchSession,
 } from '@invictus/db';
@@ -17,6 +19,7 @@ import { loadEnv } from './env.ts';
 import { buildServer } from './server.ts';
 import { accessSchema, defaultAccess } from './settings.ts';
 import { registerSignIn } from './sign-in.ts';
+import { registerStepUp } from './step-up.ts';
 
 const SETTINGS_REFRESH_MS = 30_000;
 
@@ -60,6 +63,17 @@ try {
         () => false,
       ),
     log,
+    stepUp: (instance) =>
+      registerStepUp(instance, {
+        origin: env.CONSOLE_ORIGIN,
+        now: () => new Date(),
+        store: {
+          findPasskey: (id) => findPasskey(db, id),
+          advanceSignCount: (id, count) => advanceSignCount(db, id, count),
+          listPasskeyIds: (maintainerId) => listPasskeyIds(db, maintainerId),
+          audit: (entry) => recordMaintainerAudit(db, entry),
+        },
+      }),
     signIn: (instance) =>
       registerSignIn(instance, {
         origin: env.CONSOLE_ORIGIN,

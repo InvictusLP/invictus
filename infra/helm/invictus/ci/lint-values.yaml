@@ -9,3 +9,12 @@ components:
 api:
   env:
     WEB_ORIGIN: https://app.example.test
+networkPolicy:
+  stores:
+    db: { cidr: 192.0.2.10/32 }
+    queue: { cidr: 192.0.2.11/32 }
+    cache: { cidr: 192.0.2.12/32 }
+edge:
+  enabled: true
+  gateway: { name: edge, namespace: ingress }
+  hosts: { api: api.example.test, web: app.example.test }
