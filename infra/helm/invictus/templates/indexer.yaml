@@ -1,0 +1,7 @@
+{{- range .Values.indexer.chains }}
+{{- $port := dict "name" "health" "number" 8081 "serve" false -}}
+{{- $probe := dict "port" 8081 "live" "/livez" "ready" "/readyz" -}}
+{{- $rpc := default (printf "invictus-indexer-rpc-%s" .name) .rpcSecret -}}
+---
+{{ include "invictus.workload" (dict "root" $ "name" (printf "indexer-%s" .name) "app" "indexer" "spec" $.Values.indexer "env" (dict "INDEXER_CHAINS" .id) "secrets" (list $.Values.indexer.secretName $rpc) "port" $port "probe" $probe) }}{{ "\n" }}
+{{- end }}

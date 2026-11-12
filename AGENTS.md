@@ -102,8 +102,20 @@ roles own nothing and get only the grants their writes need.
   stores it uses (api: db, cache; worker groups: db, queue, and cache for the loops; indexer: db, cache; web and
   collector: none; the Node apps except web also keep the default network for outbound calls). The Node apps run
   under Compose's `init`, since their images' entrypoint `exec`s Node as PID 1. `pnpm run check:compose` holds both.
+- **Health:** the api, the worker and the indexer answer `/livez` (the process runs) and `/readyz` (its stores answer,
+  it is started, not draining, and no chain has halted) on a private port, 8081, which Compose never publishes; their
+  Compose healthchecks call `/readyz`. The worker and the indexer read `HEALTH_HOST`, `HEALTH_PORT` and
+  `HEALTH_TIMEOUT_MS` (a check slower than that counts as not ready).
+- **Deploy:** `tooling/scripts/deploy.sh <digests-file>` promotes images by digest after `cosign` verifies CI's
+  signature, and `--rollback` returns to the digests it replaced; CI also attaches each image's SBOM. The steps are in
+  `infra/runbooks/` (deploy, scale, rotate a secret).
+- **Backups:** `tooling/scripts/backup.sh` (run daily by `infra/backup/invictus-backup.timer`) dumps Postgres, checks the
+  archive, writes its checksum and copies both, encrypted, to an S3-compatible bucket (`BACKUP_S3_ENDPOINT`,
+  `BACKUP_S3_BUCKET`, credentials as secret files) with 7 daily and 4 weekly copies;
+  `tooling/scripts/restore-drill.sh` rehearses the restore into a throwaway Postgres. See
+  `infra/runbooks/backup-and-restore.md`.
 - **Images:** one per app that has code (`apps/<app>/Dockerfile`, built from the repository root). CI builds, scans
-  and, on `main`, pushes each to GHCR and prints its digest; production runs it by that digest
+  and, on a `v*` tag, pushes each to GHCR and prints its digest; production runs it by that digest
   (`INVICTUS_<APP>_DIGEST`). The apps sit behind profiles: `apps` starts all of them
   (`pnpm stack --profile apps up -d --wait`); each service has a profile of its own name (`api`, `worker`, `indexer`,
   `web`) that starts it with its stores only.
@@ -130,6 +142,7 @@ pnpm run check:lint-rules        # the security lint plugins still catch their f
 pnpm run check:neutral           # no ADR, spec or other-repository citations in tracked files
 pnpm run check:names             # no file named after its folder
 pnpm run check:fetch             # server code reaches the network only through the guarded fetch
+pnpm run check:deploy            # deploy refuses a digest a stubbed verifier rejects, and rolls back
 pnpm run check:compose           # the Compose files keep their network, init and limit rules
 ```
 
@@ -151,8 +164,10 @@ Turborepo follows its installed version: read `node_modules/turbo/docs` before c
    ```
 
 - Branch from `main`; `main` takes squash-merged pull requests that pass their Done-when, the maintainer's own run of
-  it and review. GitHub Actions does not run per pull request: it checks each push to `main` (what changed, and those
-  apps' images), every package weekly, and a branch on demand (`gh workflow run ci --ref <branch>`).
+  it. GitHub Actions does not run per pull request: each merge to `main` is checked once, incrementally
+  (what changed since the last green run, a burst of merges cancelling the runs it overtakes), a Monday run checks every
+  package and builds and scans every image, a `v*` tag pushes the images, and a branch can be checked on demand
+  (`gh workflow run ci --ref <branch>`).
 - Commits and pull request titles: `type(scope): outcome`; the scope is an app or package name, `deps` or `ci`, or
   none.
 - A pull request stays near 400 changed lines, closes its issue and follows `.github/pull_request_template.md`. One

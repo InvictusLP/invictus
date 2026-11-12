@@ -29,6 +29,11 @@ pnpm --filter @invictus/providers test
   answer names the pool's two tokens, matched to the registry's token0 and token1 (asked again for the other token
   when the order is reversed, refused when the addresses are not the pool's). A bar with a null price is listed as
   unpriced, never written as zero.
+  Its traders are unique buyers and unique sellers counted apart, so no unique-trader total comes from it.
+- Trust Wallet (`adapters/trust-wallet.ts`) reads one `info.json` from its public assets repository on the chains it
+  covers (Ethereum, BNB Chain, Base, Solana). An EVM token is named there by its checksummed address, so the address
+  is checksummed first. The file is served as plain text, so the call accepts that type. Only https links are kept;
+  a token not listed (404) is `unavailable`, not an error to retry.
 - Images are decoded with a pixel cap off the main thread and re-encoded. Keys never reach a log or an error.
 
 ## Lessons learned

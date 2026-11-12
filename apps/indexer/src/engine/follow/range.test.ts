@@ -30,6 +30,7 @@ type Fake = {
   limit?: number;
   calls: LogsQuery[];
   headerReads: number[];
+  parentHashes?: Map<number, string>;
 };
 
 function fakeChain(fake: Fake): ChainReads {
@@ -37,7 +38,7 @@ function fakeChain(fake: Fake): ChainReads {
     number,
     hash: hash(number),
     timestamp: 1000 + number,
-    parentHash: hash(number - 1),
+    parentHash: fake.parentHashes?.get(number) ?? hash(number - 1),
     logsBloom: bloomOf(fake.logsAt.has(number) || fake.falseHits.has(number)),
   });
   const logsOf = (block: number): RawLog[] =>
@@ -136,6 +137,30 @@ describe('range follower', () => {
     const f = fake();
     await follower(f).next(0);
     expect(f.headerReads).toEqual(Array.from({ length: 19 }, (_, i) => i + 1));
+  });
+
+  it.each([2, 10, 20])('rejects a broken link at block %i before reading logs and rereads on retry', async (block) => {
+    const parentHashes = new Map([[block, hash(999)]]);
+    const f = fake({ logsAt: new Map([[3, 1]]), parentHashes });
+    const run = follower(f);
+    await expect(run.next(0)).rejects.toMatchObject({ kind: 'invalid' });
+    expect(f.calls).toHaveLength(0);
+    parentHashes.clear();
+    f.headerReads.length = 0;
+    const batch = await run.next(0);
+    expect(f.headerReads).toEqual(Array.from({ length: 19 }, (_, i) => i + 1));
+    expect(blocks(batch?.logs ?? [])).toEqual(['3:0']);
+  });
+
+  it('rejects a broken link even when every bloom is empty', async () => {
+    const f = fake({ parentHashes: new Map([[10, hash(999)]]) });
+    await expect(follower(f).next(0)).rejects.toMatchObject({ kind: 'invalid' });
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it('compares parent hashes without regard to hex case', async () => {
+    const f = fake({ parentHashes: new Map([[12, hash(11).toUpperCase()]]) });
+    expect(await follower(f).next(0)).toMatchObject({ range: { from: 1, to: 20 } });
   });
 
   it('splits a range the provider calls too large and shrinks the span', async () => {

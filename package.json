@@ -19,6 +19,8 @@
     "check:neutral": "node tooling/scripts/check-neutral.mjs",
     "check:names": "node tooling/scripts/check-names.mjs",
     "check:compose": "node tooling/scripts/check-compose.mjs",
+    "check:helm": "sh tooling/scripts/check-helm.sh",
+    "check:deploy": "node --test tooling/scripts/deploy.test.mjs",
     "check:fetch": "node tooling/scripts/check-fetch.mjs",
     "stack": "docker compose -f infra/compose/base.yaml -f infra/compose/local.yaml"
   },

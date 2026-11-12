@@ -267,7 +267,7 @@ export function LimitPanel({
                   receives === null ? 'text-fg-faint' : 'text-white',
                 )}
               >
-                {receives !== null ? (formatTokenAmount(receives) ?? receives) : '0.0'}
+                {receives !== null ? (formatTokenAmount(receives) ?? receives) : '—'}
               </span>
               <TokenBadge token={gets} />
             </div>

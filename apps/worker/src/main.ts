@@ -9,8 +9,8 @@ import {
 import { EnvError } from '@invictus/config';
 import { livePort } from '@invictus/data';
 import { type DB, readEnabledChains } from '@invictus/db';
-import { createLogger, systemClock } from '@invictus/observability';
-import { guardedFetch, SECURITY_PROVIDERS } from '@invictus/providers';
+import { createLogger, serveProbes, systemClock } from '@invictus/observability';
+import { codexBars, guardedFetch, SECURITY_PROVIDERS } from '@invictus/providers';
 import { Redis } from 'ioredis';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
@@ -21,10 +21,13 @@ import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
 import { createCandleRepair } from './jobs/candle-repair/index.ts';
+import { createEnrich } from './jobs/enrich/job.ts';
 import { createFx } from './jobs/fx.ts';
 import { createIdempotencyPurge } from './jobs/idempotency-purge.ts';
 import { createPoolHistory } from './jobs/pool-history/index.ts';
 import { createSanctions } from './jobs/sanctions.ts';
+import { createWalletBackfill } from './jobs/wallet-backfill/index.ts';
+import { managerSources } from './jobs/wallet-backfill/sources.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
 import { createAttentionTrim } from './loops/attention-trim/job.ts';
 import { createDiscover } from './loops/discover/job.ts';
@@ -89,6 +92,12 @@ async function main(): Promise<void> {
     handlers.fx = fx.handler;
     scheduled.push(fx.schedule);
   }
+  if (env.WORKER_ROLES.includes('enrich'))
+    handlers.enrich = createEnrich({
+      db,
+      fetchDeps: { fetch: guardedFetch, now: () => Math.floor(systemClock.now() / 1000) },
+      onReport: (report) => log.info(report, 'token enriched'),
+    }).handler;
   // One transport per chain the process has an endpoint for; it opens no connection until a call is made.
   const endpointUrls = Object.fromEntries(
     Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
@@ -112,16 +121,11 @@ async function main(): Promise<void> {
           ] as const,
       ),
   );
-  if (env.WORKER_ROLES.includes('pool-history'))
-    handlers['pool-history'] = createPoolHistory({
+  if (env.WORKER_ROLES.includes('wallet-backfill'))
+    handlers['wallet-backfill'] = createWalletBackfill({
       db,
-      chain: (chain) => {
-        const transport = transports.get(chain);
-        return transport && chainLogs(transport, () => settings.current()['worker.pool_history'].header_concurrency);
-      },
-      settings: () => settings.current()['worker.pool_history'],
-      now: () => Math.floor(systemClock.now() / 1000),
-      onReport: (report) => log.info(report, 'pool history filled'),
+      sources: () => managerSources({ db, transports, settings: () => settings.current()['worker.wallet_backfill'] }),
+      onReport: (report) => log.info(report, 'wallet history filled'),
     }).handler;
   if (env.WORKER_ROLES.includes('candle-repair'))
     handlers['candle-repair'] = createCandleRepair({
@@ -156,28 +160,76 @@ async function main(): Promise<void> {
     scheduled.push(purge.schedule);
   }
   let cache: Redis | undefined;
-  const needsCache = ['refresh', 'anti-entropy', 'provider-refresh', 'attention-trim', 'discover', 'warm-up'] as const;
+  const needsCache = [
+    'refresh',
+    'anti-entropy',
+    'provider-refresh',
+    'pool-history',
+    'attention-trim',
+    'discover',
+    'warm-up',
+  ] as const;
   if (needsCache.some((role) => env.WORKER_ROLES.includes(role))) {
     if (!env.CACHE_REDIS_URL)
       throw new EnvError(
         ['CACHE_REDIS_URL'],
-        'CACHE_REDIS_URL is required by the refresh, anti-entropy, provider-refresh, attention-trim, discover and warm-up roles',
+        'CACHE_REDIS_URL is required by the refresh, anti-entropy, provider-refresh, pool-history, attention-trim, discover and warm-up roles',
       );
     const connection = new Redis(env.CACHE_REDIS_URL);
     cache = connection;
-    if (env.WORKER_ROLES.includes('provider-refresh')) {
-      const budget = createBudget({
-        env: env.INVICTUS_ENV,
-        now: systemClock.now,
-        limits: (provider) => settings.current()['worker.provider_budget'][provider],
-        counters: {
-          add: async (key, amount) => {
-            await connection.incrbyfloat(key, amount);
-            await connection.expire(key, BUDGET_KEY_TTL_S);
-          },
-          read: async (keys) => (await connection.mget([...keys])).map((value) => Number(value ?? 0)),
+    const budget = createBudget({
+      env: env.INVICTUS_ENV,
+      now: systemClock.now,
+      limits: (provider) => settings.current()['worker.provider_budget'][provider],
+      counters: {
+        compareAndAdd: async (keys, expected, amount) =>
+          Number(
+            await connection.eval(
+              `
+          for i, key in ipairs(KEYS) do
+            if tonumber(redis.call('GET', key) or '0') ~= tonumber(ARGV[i]) then return 0 end
+          end
+          redis.call('INCRBYFLOAT', KEYS[#KEYS], ARGV[#KEYS + 1])
+          redis.call('EXPIRE', KEYS[#KEYS], ARGV[#KEYS + 2])
+          return 1
+        `,
+              keys.length,
+              ...keys,
+              ...expected,
+              amount,
+              BUDGET_KEY_TTL_S,
+            ),
+          ) === 1,
+        add: async (key, amount) => {
+          await connection.incrbyfloat(key, amount);
+          await connection.expire(key, BUDGET_KEY_TTL_S);
         },
-      });
+        read: async (keys) => (await connection.mget([...keys])).map((value) => Number(value ?? 0)),
+      },
+    });
+    if (env.WORKER_ROLES.includes('pool-history')) {
+      const fetchDeps = { fetch: guardedFetch, now: () => Math.floor(systemClock.now() / 1000) };
+      const codexKey = env.CODEX_API_KEY;
+      handlers['pool-history'] = createPoolHistory({
+        db,
+        chain: (chain) => {
+          const transport = transports.get(chain);
+          return transport && chainLogs(transport, () => settings.current()['worker.pool_history'].header_concurrency);
+        },
+        settings: () => settings.current()['worker.pool_history'],
+        provider: codexKey
+          ? {
+              bars: (pool) => (window) => codexBars(fetchDeps, codexKey, { ...pool, ...window }),
+              budget: {
+                reserve: (cost) => budget.reserve('codex', cost),
+              },
+            }
+          : undefined,
+        now: () => Math.floor(systemClock.now() / 1000),
+        onReport: (report) => log.info(report, 'pool history filled'),
+      }).handler;
+    }
+    if (env.WORKER_ROLES.includes('provider-refresh')) {
       const providerRefresh = createProviderRefresh({
         db,
         queues,
@@ -287,18 +339,35 @@ async function main(): Promise<void> {
     if (env.WORKER_ROLES.includes('attention-trim')) scheduled.push(attentionTrim.schedule);
   }
 
+  // Alive from the start, ready once the epoch is checked and the schedules are set, while Postgres, the queue Redis and,
+  // where roles use it, the cache Redis answer.
+  const lifecycle = { draining: false };
+  let started = false;
+  const probes = await serveProbes({
+    host: env.HEALTH_HOST,
+    port: env.HEALTH_PORT,
+    timeoutMs: env.HEALTH_TIMEOUT_MS,
+    lifecycle,
+    ready: async () => {
+      await Promise.all([sql`SELECT 1`.execute(db), redis.ping(), cache?.ping()]);
+      return started;
+    },
+  });
   const epoch = await ensureEpoch({ db, redis, prefix, rebuild: outbox.rebuild });
   log.info({ epoch }, 'queue epoch checked');
   queues.start(env.WORKER_ROLES, handlers);
   if (env.WORKER_ROLES.includes('outbox-dispatch')) await outbox.schedule();
   for (const schedule of scheduled) await schedule();
+  started = true;
 
   const stop = async () => {
+    lifecycle.draining = true;
     settings.stop();
     await queues.close();
     redis.disconnect();
     cache?.disconnect();
     await db.destroy();
+    await probes.close();
   };
   for (const signal of ['SIGINT', 'SIGTERM'] as const)
     process.once(

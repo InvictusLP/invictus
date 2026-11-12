@@ -87,8 +87,8 @@ export async function registerCreated(
       refused.push({ pool: key, reason: 'unknown_emitter' });
       continue;
     }
-    if (deployment.family !== 'tick' && deployment.family !== 'reserve' && deployment.family !== 'bin') {
-      // Registration here is the tick, reserve and bin families'; other grids register through their own variant.
+    if (!['tick', 'reserve', 'bin', 'oracle'].includes(deployment.family)) {
+      // Registration here is the tick, reserve, bin and oracle families'; other grids register through their own variant.
       refused.push({ pool: key, reason: 'unsupported_family' });
       continue;
     }
@@ -141,6 +141,8 @@ export async function registerCreated(
       ref: bytes(identity.poolKey.value),
       token0: addressOf(info.token0),
       token1: addressOf(info.token1),
+      standard0: info.token0.kind === 'native' ? null : 'erc20',
+      standard1: info.token1.kind === 'native' ? null : 'erc20',
       feePpb: info.feePpb === null ? null : info.feePpb.toString(),
       tickSpacing: info.tickSpacing,
       binStep: info.binStep ?? null,
