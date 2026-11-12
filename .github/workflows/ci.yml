@@ -1,21 +1,22 @@
-# No run per pull request and none per push: a pull request is gated by its Done-when run locally and the maintainer's
-# verification, so a run in the cloud only proves a clean environment. A nightly run checks what changed since the last
-# green run (every package on Mondays), the weekly run also builds and scans every image, and a `v*` tag or a manual run
-# (`gh workflow run ci --ref <branch>`) checks everything; only a tag pushes the images to the registry.
+# No run per pull request: a pull request is gated by its Done-when run locally and the maintainer's verification.
+# Every merge to main is checked once, cheaply: a burst of merges cancels the runs it overtakes, and the run that stays
+# checks everything that changed since the last green run (so no commit is skipped), only for the packages and the apps'
+# images that change touches. Mondays check every package and build and scan every image; a `v*` tag does the same and
+# pushes the images; a manual run (`gh workflow run ci --ref <branch>`) checks everything on its branch.
 name: ci
 on:
-  schedule:
-    # 03:00 in Jakarta: Mondays check everything, the other days what changed since the last green run.
-    - cron: '0 20 * * 1'
-    - cron: '0 20 * * 0,2-6'
   push:
+    branches: [main]
     tags: ['v*']
+    paths-ignore: ['**/*.md', '.github/ISSUE_TEMPLATE/**']
+  schedule:
+    - cron: '0 3 * * 1'
   workflow_dispatch:
 
-# Every run finishes: each one proves one commit.
+# Only the newest push to main matters; the base of its diff is the last green run, never the previous push.
 concurrency:
-  group: ci-${{ github.sha }}-${{ github.event_name }}
-  cancel-in-progress: false
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
 
 permissions:
   contents: read
@@ -139,24 +140,23 @@ jobs:
         id: base
         env:
           GH_TOKEN: ${{ github.token }}
-          NIGHTLY: ${{ github.event_name == 'schedule' && github.event.schedule != '0 20 * * 1' }}
+          INCREMENTAL: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
         run: |
           base=
-          if [ "$NIGHTLY" = true ]; then
+          if [ "$INCREMENTAL" = true ]; then
             base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?status=success&branch=main&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
             git cat-file -e "$base^{commit}" 2>/dev/null || base=
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "skip=$([ -n "$base" ] && [ "$base" = "$GITHUB_SHA" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      # Images are checked weekly and published on a tag; a manual run checks them on its branch.
+      # The images the change since the last green run can alter; every image on a weekly, tag or manual run.
       - name: Images
         id: images
         env:
-          WANTED: ${{ github.event_name != 'schedule' || github.event.schedule == '0 20 * * 1' }}
-        run: |
-          if [ "$WANTED" = true ]; then tooling/scripts/changes.sh "" | grep '^images=' >> "$GITHUB_OUTPUT"; else echo 'images=[]' >> "$GITHUB_OUTPUT"; fi
+          BASE: ${{ steps.base.outputs.base }}
+        run: tooling/scripts/changes.sh "$BASE" | grep '^images=' >> "$GITHUB_OUTPUT"
 
-  # One image per app: built and scanned on the weekly and manual runs, and on a `v*` tag also pushed to GHCR. The digest it prints is what the deploy
+  # One image per changed app (every app on a weekly, tag or manual run): built, scanned, and on a push to main or a tag pushed to GHCR. The digest it prints is what the deploy
   # promotes. The scan fails on a HIGH or CRITICAL finding that has a fix.
   images:
     needs: plan
@@ -180,7 +180,7 @@ jobs:
       # And the API's origin, which the web calls and names in its CSP: the production origin unless the variable says
       # otherwise.
       API_ORIGIN: ${{ vars.API_ORIGIN || 'https://api.lpinvictus.com' }}
-      PUBLISH: ${{ github.ref_type == 'tag' && (matrix.app != 'web' || vars.SITE_ORIGIN != '') }}
+      PUBLISH: ${{ github.event_name == 'push' && (matrix.app != 'web' || vars.SITE_ORIGIN != '') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -207,7 +207,7 @@ jobs:
           aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c
           image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE:$GITHUB_SHA"
       - name: Not published
-        if: github.ref_type == 'tag' && env.PUBLISH != 'true'
+        if: github.event_name == 'push' && env.PUBLISH != 'true'
         run: >-
           echo "::warning::$IMAGE was built and scanned, not pushed; set the SITE_ORIGIN repository variable to publish it."
       - name: Registry login
