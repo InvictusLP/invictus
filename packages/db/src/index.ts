@@ -107,6 +107,13 @@ export {
   TokenListError,
   type TokenListName,
 } from './queries/console/token-lists.ts';
+export {
+  listTraders,
+  setTraderStatus,
+  TraderError,
+  type TraderRow,
+  type TraderStatus,
+} from './queries/console/traders.ts';
 export { lockPoolCandles, upsertCandles } from './queries/market/candles.ts';
 export { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts';
 export { type DiscoverFigures, readDiscoverFigures } from './queries/market/discover-figures.ts';
