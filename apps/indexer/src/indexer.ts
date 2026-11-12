@@ -39,6 +39,8 @@ const SETTINGS_REFRESH_MS = 30_000;
 export type Running = Readonly<{
   engine: Engine;
   db: Kysely<DB>;
+  /** True once every chain has started or is on lease standby, while stores answer and no chain has halted. */
+  ready(): Promise<boolean>;
   /** Stops every chain, then closes Postgres and Redis. */
   stop(): Promise<{ drained: boolean }>;
 }>;
@@ -68,6 +70,8 @@ export async function startIndexer(options: {
   let settings: Awaited<ReturnType<typeof loadIndexerSettings>> | undefined;
   const current = () => (settings as NonNullable<typeof settings>).current();
   const runners = new Map<string, Runner>();
+  const halted = new Set<string>();
+  const started = new Set<string>();
   // A failure while the chains are being set up must not leave the pool, Redis or the settings timer running.
   const undo = async () => {
     settings?.stop();
@@ -127,6 +131,7 @@ export async function startIndexer(options: {
         queue: engine.verifyQueue,
         now: wallClock.now,
       });
+      const lease = databaseLease(db, { kind: 'indexer', scope: spec.slug.toLowerCase(), holder });
       runners.set(
         module.id,
         createRunner({
@@ -134,7 +139,28 @@ export async function startIndexer(options: {
           module,
           pairs,
           db,
-          lease: databaseLease(db, { kind: 'indexer', scope: spec.slug.toLowerCase(), holder }),
+          lease: {
+            ...lease,
+            acquire: async (ttlMs) => {
+              const waiting = new AbortController();
+              // Keep confirmed standby through ordinary retries, but stop trusting a stalled acquisition.
+              const expired = wallClock.sleep(current()['indexer.runtime'].leaseStopMs, waiting.signal).then(() => {
+                if (!waiting.signal.aborted) started.delete(module.id);
+              });
+              try {
+                const acquired = await lease.acquire(ttlMs);
+                if (acquired) started.delete(module.id);
+                else started.add(module.id);
+                return acquired;
+              } catch (error) {
+                started.delete(module.id);
+                throw error;
+              } finally {
+                waiting.abort();
+                await expired;
+              }
+            },
+          },
           read: (members) => multicall(transport, 'live', members, current()['indexer.engine'].multicall),
           reads: chainReads(transport, ring),
           ring,
@@ -157,7 +183,11 @@ export async function startIndexer(options: {
             directoryRefreshMs: () => current()['indexer.engine'].directoryRefreshMs,
           },
           clock: wallClock,
-          report: (event) => onEvent(module.id, event),
+          report: (event) => {
+            if (event.type === 'state' && event.from.kind === 'booting' && event.to.kind === 'catching-up')
+              started.add(module.id);
+            onEvent(module.id, event);
+          },
         }),
       );
     }
@@ -169,6 +199,7 @@ export async function startIndexer(options: {
       }>`SELECT chain_no FROM network.chains WHERE caip2 = ${solanaChain.id}`.execute(db);
       const chainNo = found.rows[0]?.chain_no;
       if (chainNo === undefined) throw new Error(`${solanaChain.id} is not in network.chains`);
+      const solanaLease = databaseLease(db, { kind: 'indexer', scope: solanaChain.slug.toLowerCase(), holder });
       runners.set(
         solanaChain.id,
         createSolanaChain({
@@ -182,7 +213,19 @@ export async function startIndexer(options: {
             fetch,
             log: { warn: (fields, message) => log.warn(fields, message) },
           }),
-          lease: databaseLease(db, { kind: 'indexer', scope: solanaChain.slug.toLowerCase(), holder }),
+          lease: {
+            ...solanaLease,
+            acquire: async (ttlMs) => {
+              try {
+                const acquired = await solanaLease.acquire(ttlMs);
+                started.add(solanaChain.id);
+                return acquired;
+              } catch (error) {
+                started.delete(solanaChain.id);
+                throw error;
+              }
+            },
+          },
           clock: wallClock,
           settings: {
             runtime: () => current()['indexer.runtime'],
@@ -198,18 +241,36 @@ export async function startIndexer(options: {
     throw error;
   }
 
+  const chains = solana === undefined ? registry.chains : [...registry.chains, { id: solanaChain.id }];
+  const chainIds = chains.map((chain) => chain.id);
   const running = start({
-    chains: solana === undefined ? registry.chains : [...registry.chains, { id: solanaChain.id }],
-    run: (chain, signal) => (runners.get(chain) as Runner)(chain, signal),
+    chains,
+    run: async (chain, signal) => {
+      started.delete(chain);
+      try {
+        await (runners.get(chain) as Runner)(chain, signal);
+      } finally {
+        started.delete(chain);
+      }
+    },
     clock: wallClock,
     settings: () => current()['indexer.runtime'],
     onCrash: (event) =>
       log.warn({ chain: event.chain, err: event.error, restartInMs: event.restartInMs }, 'runner crashed'),
-    onHalt: (event) => log.error({ chain: event.chain, err: event.error }, 'chain halted: crash loop'),
+    onHalt: (event) => {
+      halted.add(event.chain);
+      log.error({ chain: event.chain, err: event.error }, 'chain halted: crash loop');
+    },
   });
   return {
     engine: running,
     db,
+    ready: async () => {
+      const chainsReady = () => halted.size === 0 && chainIds.every((id) => started.has(id));
+      if (!chainsReady()) return false;
+      await Promise.all([sql`SELECT 1`.execute(db), redis.ping()]);
+      return chainsReady();
+    },
     stop: async () => {
       const { drained, failures } = await running.stop();
       for (const failure of failures) onError(failure.error, `supervisor ${failure.chain}`);

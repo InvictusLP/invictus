@@ -9,7 +9,7 @@ export type SwapReads = Readonly<{
     options: { limit: number; before?: string; until?: string; minContextSlot?: number },
   ) => Promise<readonly SignatureInfo[]>;
   /** `null` when the node does not have the transaction yet. */
-  transaction: (signature: string) => Promise<SolanaTransaction | null>;
+  transaction: (signature: string, requiredData: 'logs' | 'inner') => Promise<SolanaTransaction | null>;
   block: (slot: number) => Promise<Readonly<{ hash: Uint8Array; blockTime: number | null }> | null>;
 }>;
 
@@ -91,7 +91,13 @@ export function createPollingSwapSource(options: PollingOptions): SwapSource {
     const wanted = ordered.filter((row) => !row.failed);
     const fetched = await mapLimited(wanted, swapConcurrency, async (row) => {
       calls++;
-      return { row, tx: await reads.transaction(row.signature) };
+      return {
+        row,
+        tx: await reads.transaction(
+          row.signature,
+          pool.variant === 'dlmm' || pool.variant === 'damm' ? 'inner' : 'logs',
+        ),
+      };
     });
     const txs = new Map<string, SolanaTransaction>();
     let stopAt: string | undefined;

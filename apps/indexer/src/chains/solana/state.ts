@@ -50,8 +50,12 @@ export function poolState(read: PoolRead): StateResult {
   if (pool.owner === meteora.dammV2Program.address) {
     const decoded = meteora.decodeDammPool(pool, meteora.dammV2Program.address);
     if (!decoded.ok) return { ok: false, reason: 'undecodable' };
+    const { collectFeeMode } = decoded.pool;
+    if (collectFeeMode !== 0 && collectFeeMode !== 1 && collectFeeMode !== COMPOUNDING) {
+      return { ok: false, reason: 'undecodable' };
+    }
     // A compounding pool is constant product with no price range: its square-root price is not its state.
-    if (decoded.pool.collectFeeMode === COMPOUNDING) return { ok: false, reason: 'unsupported' };
+    if (collectFeeMode === COMPOUNDING) return { ok: false, reason: 'unsupported' };
     const { sqrtPrice, liquidity } = decoded.pool;
     return { ok: true, row: { ...base, sqrt_price: sqrtPrice << Q64_TO_Q96, liquidity } };
   }

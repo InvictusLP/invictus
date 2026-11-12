@@ -29,6 +29,7 @@ pnpm --filter @invictus/providers test
   answer names the pool's two tokens, matched to the registry's token0 and token1 (asked again for the other token
   when the order is reversed, refused when the addresses are not the pool's). A bar with a null price is listed as
   unpriced, never written as zero.
+  Its traders are unique buyers and unique sellers counted apart, so no unique-trader total comes from it.
 - Images are decoded with a pixel cap off the main thread and re-encoded. Keys never reach a log or an error.
 
 ## Lessons learned

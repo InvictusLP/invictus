@@ -1,6 +1,6 @@
 import type { SignatureInfo, SolanaTransaction } from '@invictus/chains';
 import { raydiumCpmm } from '@invictus/protocols/tests';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import recorded from '../../../tests/fixtures/solana-transactions.json' with { type: 'json' };
 import { createPollingSwapSource, type SwapReads } from './source.ts';
 import type { SolanaPool } from './swaps.ts';
@@ -65,6 +65,21 @@ function chain(history: readonly { signature: string; tx: SolanaTransaction | nu
 const settings = () => ({ swapPage: 100, swapPages: 3, swapConcurrency: 2 });
 
 describe('createPollingSwapSource', () => {
+  it.each(['dlmm', 'damm', 'cpmm', 'clmm'] as const)('requests the event source needed by %s', async (variant) => {
+    const row = txOf('cpmm', 0);
+    const { reads } = chain([row]);
+    const transaction = vi.fn(reads.transaction);
+    const source = createPollingSwapSource({
+      reads: { ...reads, transaction },
+      settings: () => ({ swapPage: 10, swapPages: 1, swapConcurrency: 1 }),
+    });
+    await source({ ...pool, variant }, undefined);
+    expect(transaction).toHaveBeenCalledWith(
+      row.signature,
+      variant === 'dlmm' || variant === 'damm' ? 'inner' : 'logs',
+    );
+  });
+
   const history = [
     { signature: other.signature, tx: other.tx },
     { signature: failedSignature, tx: null, failed: true },

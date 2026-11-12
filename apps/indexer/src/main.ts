@@ -1,13 +1,13 @@
 import { solanaChain } from '@invictus/chains';
 import { EnvError } from '@invictus/config';
-import { createLogger } from '@invictus/observability';
+import { createLogger, serveProbes } from '@invictus/observability';
 import config from '../config.ts';
 import pkg from '../package.json' with { type: 'json' };
 import type { SolanaEvent } from './chains/solana/runner.ts';
 import { buildRegistry, ConfigError, selectChains } from './engine/registry.ts';
 import type { RunnerEvent } from './engine/runner.ts';
 import { loadEnv } from './env.ts';
-import { startIndexer } from './indexer.ts';
+import { type Running, startIndexer } from './indexer.ts';
 
 /** One line for what a chain reports: state changes, reorgs, audits and a batch summary at debug level. */
 function describe(
@@ -71,6 +71,8 @@ function describeSolana(
   }
 }
 
+// Opened before the chains start, so a start that fails must close it or the process would not exit.
+let probes: Awaited<ReturnType<typeof serveProbes>> | undefined;
 try {
   const env = loadEnv();
   // Solana is not an EVM module of the registry: it runs when its chain id is named.
@@ -87,6 +89,16 @@ try {
     secrets: Object.values(env).filter((value): value is string => typeof value === 'string'),
   });
   log.info({ chains: chainIds.length, pairs: registry.pairs.length }, 'indexer starting');
+  // Alive from the start, ready once the chains run and while their stores answer and none has halted.
+  const lifecycle = { draining: false };
+  let started: Running | undefined;
+  probes = await serveProbes({
+    host: env.HEALTH_HOST,
+    port: env.HEALTH_PORT,
+    timeoutMs: env.HEALTH_TIMEOUT_MS,
+    lifecycle,
+    ready: async () => (await started?.ready()) ?? false,
+  });
   const running = await startIndexer({
     env,
     registry,
@@ -104,8 +116,11 @@ try {
       log[level]({ chain, ...fields }, message);
     },
   });
+  started = running;
   const stop = async () => {
+    lifecycle.draining = true;
     const { drained } = await running.stop();
+    await probes?.close();
     log.info({ drained }, 'indexer stopped');
     process.exit(drained ? 0 : 1);
   };
@@ -117,6 +132,7 @@ try {
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
 } catch (error) {
+  await probes?.close();
   // A bad configuration stops the process at start with its reason, not a stack.
   if (!(error instanceof ConfigError || error instanceof EnvError)) throw error;
   process.stderr.write(`${error.message}\n`);

@@ -103,6 +103,7 @@ services:
       - { source: api_redis_url, target: redis_url }
       - service_token
       - turnstile_secret
+      - privy_app_secret
       - sentry_dsn
     mem_limit: 1g
     cpus: 2
@@ -127,6 +128,11 @@ services:
 
   worker-history:
     <<: *worker-production
+    secrets:
+      - { source: worker_database_url, target: database_url }
+      - { source: worker_queue_redis_url, target: queue_redis_url }
+      - { source: worker_cache_redis_url, target: cache_redis_url }
+      - { source: worker_codex_api_key, target: codex_api_key }
     mem_limit: 1g
     cpus: 2
     pids_limit: 512
@@ -191,6 +197,8 @@ secrets:
     file: ../../.secrets/service_token
   turnstile_secret:
     file: ../../.secrets/turnstile_secret
+  privy_app_secret:
+    file: ../../.secrets/privy_app_secret
   # File-backed secrets preserve host permissions. production-up.sh creates this file mode 644 when absent
   # inside the mode-700 .secrets directory: readable by the container node user, protected from other host users.
   sentry_dsn:
@@ -201,6 +209,10 @@ secrets:
     file: ../../.secrets/worker_queue_redis_url
   worker_cache_redis_url:
     file: ../../.secrets/worker_cache_redis_url
+  # Optional: production-up.sh selects the conventional file when present; direct Compose may set an absolute path.
+  # An empty file leaves provider history disabled while candle repair still runs.
+  worker_codex_api_key:
+    file: ${WORKER_CODEX_API_KEY_FILE:-/dev/null}
   indexer_database_url:
     file: ../../.secrets/indexer_database_url
   indexer_cache_redis_url:

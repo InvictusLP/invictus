@@ -2,13 +2,22 @@ import { solanaChain } from '@invictus/chains';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  env: { INDEXER_CHAINS: [] as string[], INVICTUS_ENV: 'local' },
+  env: {
+    INDEXER_CHAINS: [] as string[],
+    INVICTUS_ENV: 'local',
+    HEALTH_HOST: '127.0.0.1',
+    HEALTH_PORT: 0,
+    HEALTH_TIMEOUT_MS: 1000,
+  },
   info: vi.fn(),
   logger: vi.fn(),
   start: vi.fn(async () => ({ stop: vi.fn() })),
 }));
 vi.mock('./env.ts', () => ({ loadEnv: () => mocks.env }));
-vi.mock('@invictus/observability', () => ({ createLogger: mocks.logger }));
+vi.mock('@invictus/observability', () => ({
+  createLogger: mocks.logger,
+  serveProbes: async () => ({ close: async () => {} }),
+}));
 vi.mock('./indexer.ts', () => ({ startIndexer: mocks.start }));
 
 beforeEach(() => {
