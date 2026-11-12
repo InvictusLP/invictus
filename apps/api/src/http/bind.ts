@@ -4,6 +4,7 @@ import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest }
 import type { z } from 'zod';
 import type { Db } from '../auth/db.ts';
 import { privateDb } from '../auth/db.ts';
+import type { IdentityDirectory } from '../auth/identity-directory.ts';
 import type { SignIn } from '../auth/sign-in.ts';
 import type { WalletDirectory } from '../auth/wallet-directory.ts';
 import type { ResponseCache } from '../cache/store.ts';
@@ -31,6 +32,8 @@ export type Shared = {
   readonly signIn?: SignIn;
   /** What a wallet is registered against; absent while the vendor's server side is not configured, which refuses it. */
   readonly walletDirectory?: WalletDirectory;
+  /** What linked logins are re-read from; absent while the vendor's app secret is not set, which refuses the sync. */
+  readonly identityDirectory?: IdentityDirectory;
 };
 
 /** What a handler reaches: the shared parts and who is calling. */
