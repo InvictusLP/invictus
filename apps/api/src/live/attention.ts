@@ -68,10 +68,11 @@ export function createAttention({ port, env, now, settings }: AttentionOptions) 
     ];
     if (stale.length === 0) return [];
     // Claim first, so a pool another search already asked for costs the user nothing; give back what the budget refuses.
-    const claimed: ShownPool[] = [];
-    for (const one of stale)
-      if ((await port.command(['SET', searchMarkKey(env, one.pool), '1', 'NX', 'PX', String(suppressMs)])) === 'OK')
-        claimed.push(one);
+    // One round trip for the claims of every shown pool.
+    const answers = await port.pipeline(
+      stale.map((one) => ({ words: ['SET', searchMarkKey(env, one.pool), '1', 'NX', 'PX', String(suppressMs)] })),
+    );
+    const claimed = stale.filter((_, i) => answers[i] === 'OK');
     if (claimed.length === 0) return [];
     const granted = Number(
       await port.run(
