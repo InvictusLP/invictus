@@ -105,6 +105,12 @@ export {
   recordMaintainerAudit,
 } from './queries/console/passkeys.ts';
 export {
+  type OutboxBacklog,
+  readOutboxBacklog,
+  readWebhookBacklog,
+  type WebhookBacklog,
+} from './queries/console/queues.ts';
+export {
   lookupSanction,
   type SanctionHit,
   sanctionsSummary,
