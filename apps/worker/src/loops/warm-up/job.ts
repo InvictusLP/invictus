@@ -15,6 +15,7 @@ const REFILLING_MS = 5 * 60_000;
 const fieldsOf = (pool: WarmPool): Record<string, string> => ({
   ...(pool.sqrt_price !== null && { sqrtPrice: pool.sqrt_price }),
   ...(pool.tick !== null && { tick: String(pool.tick) }),
+  ...(pool.active_bin_id !== null && { activeBinId: String(pool.active_bin_id) }),
   ...(pool.liquidity !== null && { liquidity: pool.liquidity }),
   ...(pool.fee_ppb !== null && { feePpb: pool.fee_ppb }),
 });

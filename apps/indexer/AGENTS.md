@@ -54,6 +54,11 @@ calls no other third party and serves no client.
   swap stream above the fork point. A failure there is not repeated by following the chain, so at start the runner
   publishes again what Postgres committed for the pools that changed in the last fork-bound blocks and drops live data
   above it (`publish/reconcile.ts`); every write is revision- or id-guarded, so running it twice changes nothing.
+  A rollback and an audit deletion also write `market.pool_invalidations` in their own transaction (a pool and the
+  earliest block its live data is wrong from; a null block is a rebuild of the whole stream, and wins over a block).
+  `reconcileLive` drains the table for every pool whatever its age or whether it still exists, in one read and
+  pipelined Redis commands, publishes a reset per pool and clears each debt only as it was read, so a Redis failure
+  repeats the repair at the next start and a debt that grew meanwhile stays.
 - The indexer records where it has seen a pool's swaps whole in `market.candle_coverage` (source `indexer`, basis
   `swap`), in the flush that stores them: per pool and resolution one row that starts at the first bucket after the
   pool's oldest stored swap and grows to the bucket of the last (`candles/coverage.ts`). The worker's history and
@@ -85,6 +90,18 @@ calls no other third party and serves no client.
   `sqrt_price` as Q96 (Q64.64 shifted left 32 bits, exact), a bin pool its `active_bin_id` with the step in `extra`, a
   constant-product pool its vaults less the fees it holds. What a protocol has no figure for stays null, and a
   compounding DAMM v2 pool or one whose accounts cannot be decoded gives a reason, never a row.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a1279f5b69443b14e48f0307e43e12959a4e4d36358faa65d62064dbbdbf755c -->
+
+- `src/chains/solana/store.ts` stores swaps with the checkpoint in one transaction (`chainTx`) with the pool's
+  checkpoint (scope the pool account, hash the cursor signature): the signature and the ordinal key a row, a replay
+  inserts nothing, and the sender and fee the event did not state stay null. A stated square-root price is stored as
+  Q96; a missing square-root price stays null. Bin-swap candle pricing is derived from the active bin ID and the pool's
+  bin step. A swap with no price, and a swap of an unregistered pool, are refused before any write: one unpriced
+  row would stop the candles of its minute.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands
@@ -115,6 +132,10 @@ DATABASE_URL=… RPC_ROBINHOOD_SECONDARY=… pnpm --filter @invictus/indexer ver
 
 ## Rules here
 
+- `/livez` and `/readyz` are served on `HEALTH_PORT` (`probeEnv` in `@invictus/config`, `serveProbes` in
+  `@invictus/observability`): ready once each chain has started or has a confirmed standby lease response, while Postgres
+  and the cache Redis answer and no chain has halted in a crash loop. Readiness does not prove this replica is actively
+  indexing.
 - Handlers are synchronous and deterministic and never read the chain: the engine loads each touched pool once per
   batch and the handlers change it in memory.
 - A pool counts only once its factory verifies it.

@@ -179,6 +179,13 @@ export interface Prices {
   revision: ExactGenerated;
 }
 
+/** Live-cache cleanup the indexer owes a pool; a null block is a full rebuild. */
+export interface PoolInvalidations {
+  chain_no: number;
+  pool_id: Exact;
+  block_number: Exact | null;
+}
+
 export interface PoolReserves {
   pool_id: string;
   chain_no: number;
@@ -196,6 +203,7 @@ export interface DB {
   'system.outbox': Outbox;
   'system.processed_events': ProcessedEvents;
   'market.swaps': Swaps;
+  'market.pool_invalidations': PoolInvalidations;
   'market.pool_reserves': PoolReserves;
   'market.pool_state': PoolState;
   'market.pool_depth': PoolDepth;

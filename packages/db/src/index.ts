@@ -2,8 +2,12 @@ import type { Kysely } from 'kysely';
 import { Migrator } from 'kysely/migration';
 import { migrations } from './migrations/index.ts';
 
-/** Migrations that build an index concurrently and so run outside a transaction. */
-const OUTSIDE_TRANSACTION = new Set(['0035_live_consents', '0040_operations_recover_index']);
+/** Migrations that build an index CONCURRENTLY and so run outside a transaction. */
+const OUTSIDE_TRANSACTION: ReadonlySet<string> = new Set([
+  '0035_live_consents',
+  '0040_operations_recover_index',
+  '0046_pool_cards_tvl_order',
+]);
 
 /** A migrator over the static list of migrations, so nothing is read from disk at run time. */
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
@@ -41,6 +45,12 @@ export { lockPoolCandles, upsertCandles } from './queries/market/candles.ts';
 export { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts';
 export { type DiscoverFigures, readDiscoverFigures } from './queries/market/discover-figures.ts';
 export { writeHistory } from './queries/market/history.ts';
+export {
+  clearInvalidations,
+  type Invalidation,
+  readInvalidations,
+  recordInvalidations,
+} from './queries/market/invalidations.ts';
 export {
   type DepthChangeRow,
   deleteDepthChangesAbove,
