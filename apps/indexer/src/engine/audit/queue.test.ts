@@ -91,6 +91,37 @@ describe('createAuditQueue', () => {
     expect(queue.takeRecheck(1000)).toEqual(range(1, 60));
   });
 
+  it('names the first block of the oldest range still owed, waiting or in the re-check', () => {
+    const queue = createAuditQueue(3);
+    expect(queue.oldest()).toBeUndefined();
+    queue.restore(range(50, 60));
+    queue.restore(range(10, 20));
+    expect(queue.oldest()).toBe(10);
+    queue.takeRecheck(1000);
+    expect(queue.oldest()).toBe(50);
+    queue.push(range(70, 80));
+    expect(queue.oldest()).toBe(50);
+    queue.takeRecheck(1000);
+    expect(queue.oldest()).toBe(70);
+  });
+
+  it('tracks the oldest waiting block through lag, partial reads and overflow', () => {
+    const queue = createAuditQueue(2);
+    expect(queue.oldest()).toBeUndefined();
+    queue.push(range(1, 100));
+    expect(queue.take({ auditorHead: 100, lag: 3, span: 20 })).toBeNull();
+    expect(queue.oldest()).toBe(1);
+    expect(queue.take({ ...due, span: 20 })).toEqual(range(1, 20));
+    expect(queue.oldest()).toBe(21);
+    queue.push(range(101, 110));
+    queue.push(range(111, 120));
+    expect(queue.oldest()).toBe(21);
+    expect(queue.takeRecheck(1000)).toEqual(range(21, 100));
+    expect(queue.oldest()).toBe(101);
+    queue.take(due);
+    expect(queue.oldest()).toBeUndefined();
+  });
+
   it('rejects a capacity that is not a positive integer', () => {
     expect(() => createAuditQueue(0)).toThrow(RangeError);
   });

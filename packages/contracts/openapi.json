@@ -1961,6 +1961,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Not available yet: the figures it needs are not stored; the problem says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         }
       }
@@ -2466,6 +2476,16 @@
           },
           "500": {
             "description": "Server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not available yet: the figures it needs are not stored; the problem says why.",
             "content": {
               "application/problem+json": {
                 "schema": {

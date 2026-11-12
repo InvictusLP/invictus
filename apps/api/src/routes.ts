@@ -1,12 +1,15 @@
 import { type ContractOperation, type OperationId, operations } from '@invictus/contracts';
 import type { Bound, Erased } from './http/bind.ts';
 import { acceptConsent } from './procedures/account/consents.ts';
+import { syncIdentities } from './procedures/account/identities.ts';
 import { getMe } from './procedures/account/me.ts';
 import { checkHandle, claimUsername, getProfile } from './procedures/account/profile.ts';
 import { deleteSession, endOtherSessions, listSessions, revokeSession } from './procedures/account/sessions.ts';
 import { getSettings, updateSettings } from './procedures/account/settings.ts';
 import { createSession } from './procedures/account/sign-in.ts';
 import { finishStepUp, startStepUp } from './procedures/account/step-up.ts';
+import { listInbox, markInboxRead } from './procedures/alerts/inbox.ts';
+import { createAlertRule, deleteAlertRule, listAlertRules, updateAlertRule } from './procedures/alerts/rules.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
 import { getNetworkStatus } from './procedures/market/network.ts';
 import { getPoolFacets, listPools } from './procedures/market/pools.ts';
@@ -18,7 +21,10 @@ import { getPoolAnalytics } from './procedures/pools/analytics.ts';
 import { listPoolCandles } from './procedures/pools/candles.ts';
 import { getPoolDepth } from './procedures/pools/depth.ts';
 import { getPool } from './procedures/pools/detail.ts';
+import { estimatePoolRange } from './procedures/pools/range-estimate.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
+import { quoteSwap } from './procedures/pools/swap-quote.ts';
+import { getPortfolioCalendar } from './procedures/portfolio/calendar.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
 import { listWallets } from './procedures/wallets/list.ts';
@@ -34,6 +40,8 @@ export const built = {
   getPoolStats,
   getPool,
   getPoolDepth,
+  quoteSwap,
+  estimatePoolRange,
   getPoolAnalytics,
   listPoolCandles,
   listTokens,
@@ -46,6 +54,14 @@ export const built = {
   getMe,
   createSession,
   acceptConsent,
+  getPortfolioCalendar,
+  syncIdentities,
+  listAlertRules,
+  listInbox,
+  markInboxRead,
+  createAlertRule,
+  updateAlertRule,
+  deleteAlertRule,
   getProfile,
   checkHandle,
   claimUsername,
@@ -64,16 +80,12 @@ export const built = {
 
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
-  'estimatePoolRange',
   'quoteZap',
-  'quoteSwap',
-  'syncIdentities',
   'listPositions',
   'getPositionReplay',
   'getPortfolioSummary',
   'getPortfolioPerformance',
   'listPortfolioHistory',
-  'getPortfolioCalendar',
   'getRewards',
   'listReferred',
   'listClaims',
@@ -87,12 +99,6 @@ export const NOT_IMPLEMENTED = [
   'confirmOperation',
   'submitTransaction',
   'replaceTransaction',
-  'listAlertRules',
-  'createAlertRule',
-  'updateAlertRule',
-  'deleteAlertRule',
-  'listInbox',
-  'markInboxRead',
   'listDeliveries',
   'ackDelivery',
 ] as const satisfies readonly Exclude<OperationId, keyof typeof built>[];

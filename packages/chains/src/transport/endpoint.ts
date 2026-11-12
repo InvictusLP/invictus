@@ -53,6 +53,7 @@ export type Endpoint = {
     method: string,
     params: readonly unknown[],
     validate?: (result: unknown) => void,
+    isNullError?: (code: number, message: string) => boolean,
   ) => Promise<unknown>;
   readonly stats: () => Readonly<EndpointStats>;
 };
@@ -195,6 +196,7 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
     method: string,
     params: readonly unknown[],
     validate?: (result: unknown) => void,
+    isNullError?: (code: number, message: string) => boolean,
   ): Promise<unknown> {
     stats.calls += 1;
     let response: Awaited<ReturnType<Fetch>>;
@@ -234,7 +236,13 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
     } catch {
       return fail(methodClass, 'provider', 'malformed answer');
     }
+    if (body.error && isNullError?.(body.error.code, body.error.message)) {
+      body = { result: null };
+    }
     if (body.error) {
+      // A minimum-context lag is specific to this read: try another node without faulting the logs breaker.
+      if (method === 'getSignaturesForAddress' && body.error.code === -32016)
+        return fail(methodClass, 'unavailable', 'minimum context slot not reached');
       const kind = classifyRpcError(body.error.code, body.error.message);
       return fail(methodClass, kind, `rpc error ${body.error.code}`);
     }
@@ -256,7 +264,7 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
     id,
     tier,
     serves: (methodClass) => config.classes === undefined || config.classes.includes(methodClass),
-    async call(methodClass, method, params, validate) {
+    async call(methodClass, method, params, validate, isNullError) {
       // Checked on entry and again when the attempt starts: a call that waited behind a half-open trial must not reach
       // the endpoint if that trial shut it (a fatal answer) or its class (a rate limit, a missing method).
       const shut = () => clock.now() < disabledUntil || clock.now() < (shedUntil.get(methodClass) ?? 0);
@@ -265,7 +273,7 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
       const attempt = async (): Promise<Attempt> => {
         if (shut()) throw refuse();
         try {
-          return { result: await run(methodClass, method, params, validate) };
+          return { result: await run(methodClass, method, params, validate, isNullError) };
         } catch (error) {
           if (error instanceof Refusal) return { refused: error.error };
           throw error;

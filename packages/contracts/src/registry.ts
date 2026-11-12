@@ -542,7 +542,7 @@ export const operations = [
     rangeEstimateSchema,
     {
       request: { ...poolPath, query: rangeEstimateQuerySchema },
-      errors: notFound,
+      errors: { ...notFound, 503: p },
     },
   ),
   get(
@@ -570,7 +570,7 @@ export const operations = [
     swapQuoteSchema,
     {
       request: { ...poolPath, query: swapQuoteQuerySchema },
-      errors: notFound,
+      errors: { ...notFound, 503: p },
     },
   ),
   get(
