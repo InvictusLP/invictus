@@ -328,6 +328,41 @@ describe('decodeSolanaTransaction', () => {
     });
   });
 
+  it('reads a Raydium CLMM increase and decrease liquidity v2 as the vendor IDL lays them out', () => {
+    const key = (i: number) => address(`${'1'.repeat(31)}${'123456789ABCDEFGHJKLMNPQRSTUVWXYZ'[i]}`);
+    const instruction = (disc: string, count: number, tail: number[]): Instruction => ({
+      programAddress: raydiumClmmProgram.address as never,
+      accounts: Array.from({ length: count }, (_, i) => ({
+        address: key(i),
+        role: i === 0 ? AccountRole.WRITABLE_SIGNER : AccountRole.WRITABLE,
+      })),
+      data: new Uint8Array([...Buffer.from(disc, 'hex'), ...u64(7n), ...u64(1n), ...u64(5n), ...u64(6n), ...tail]),
+    });
+    const increased = decodeSolanaTransaction(wire([instruction('851d59df45eeb00a', 15, [1, 1])]), registry);
+    expect(increased.ok && increased.leaves[0]).toMatchObject({
+      name: 'increaseLiquidityV2',
+      args: {
+        owner: key(0),
+        pool: key(2),
+        mint0: key(13),
+        mint1: key(14),
+        liquidity: 7n + (1n << 64n),
+        amount0Max: 5n,
+      },
+    });
+    const decreased = decodeSolanaTransaction(wire([instruction('3a7fbc3e4f52c460', 17, [])]), registry);
+    expect(decreased.ok && decreased.leaves[0]).toMatchObject({
+      name: 'decreaseLiquidityV2',
+      args: { owner: key(0), pool: key(3), mint0: key(14), mint1: key(15), amount1Min: 6n },
+    });
+    expect(decodeSolanaTransaction(wire([instruction('851d59df45eeb00a', 15, [2])]), registry)).toMatchObject({
+      refusal: { reason: 'undecodable' },
+    });
+    expect(decodeSolanaTransaction(wire([instruction('3a7fbc3e4f52c460', 15, [])]), registry)).toMatchObject({
+      refusal: { reason: 'undecodable' },
+    });
+  });
+
   it('reads a Meteora DLMM add by strategy and remove by range as the pinned IDL lays them out', () => {
     const key = (i: number) => address(`${'1'.repeat(31)}${'123456789ABCDEFGHJKLMNPQRSTUVWXYZ'[i]}`);
     const keys = Array.from({ length: 17 }, (_, i) => key(i));

@@ -273,10 +273,60 @@ const clmmSwapV2: InstructionDecoder = (accounts, data) => {
   };
 };
 
-/** Raydium CLMM: `swap_v2`, its layout read from a mainnet instruction of the protocol's fixture. */
+const clmmIncreaseV2: InstructionDecoder = (accounts, data) => {
+  // `increase_liquidity_v2`: the discriminator, liquidity (u128), amount_0_max and amount_1_max (u64), and base_flag
+  // (an optional bool: a tag byte, then the bool when the tag is 1); 15 named accounts, then the bitmap extension.
+  if (data.length !== 41 && data.length !== 42) throw new RangeError('wrong length');
+  const tag = data[40] as number;
+  if (tag > 1 || data.length !== 41 + tag || (tag === 1 && (data[41] as number) > 1)) throw new RangeError('flag');
+  if (accounts.length < 15) throw new RangeError('wrong accounts');
+  const v = view(data);
+  return {
+    owner: accounts[0],
+    pool: accounts[2],
+    personalPosition: accounts[4],
+    tokenAccount0: accounts[7],
+    tokenAccount1: accounts[8],
+    mint0: accounts[13],
+    mint1: accounts[14],
+    liquidity: u128At(v, 8),
+    amount0Max: v.getBigUint64(24, true),
+    amount1Max: v.getBigUint64(32, true),
+  };
+};
+
+const clmmDecreaseV2: InstructionDecoder = (accounts, data) => {
+  // `decrease_liquidity_v2`: the discriminator, liquidity (u128), amount_0_min and amount_1_min (u64); 16 named
+  // accounts, then the bitmap extension.
+  exact(data, 40);
+  if (accounts.length < 16) throw new RangeError('wrong accounts');
+  const v = view(data);
+  return {
+    owner: accounts[0],
+    pool: accounts[3],
+    personalPosition: accounts[2],
+    recipientAccount0: accounts[9],
+    recipientAccount1: accounts[10],
+    mint0: accounts[14],
+    mint1: accounts[15],
+    liquidity: u128At(v, 8),
+    amount0Min: v.getBigUint64(24, true),
+    amount1Min: v.getBigUint64(32, true),
+  };
+};
+
+/**
+ * Raydium CLMM: `swap_v2` (layout read from a mainnet instruction of the protocol's fixture), and
+ * `increase_liquidity_v2` and `decrease_liquidity_v2` (layout from the vendor IDL, `raydium-io/raydium-idl`
+ * `raydium_clmm/raydium_clmm.json`, sha256 040a8c4866317fa028be8a81db54325ce6d9b92aeb10582d89992855bbbce5c1).
+ */
 export const raydiumClmmProgram: ProgramEntry = {
   address: raydiumAddress('clmm'),
   name: 'raydium-clmm',
   discriminator: 8,
-  instructions: { '2b04ed0b1ac91e62': { name: 'swapV2', decode: clmmSwapV2 } },
+  instructions: {
+    '2b04ed0b1ac91e62': { name: 'swapV2', decode: clmmSwapV2 },
+    '851d59df45eeb00a': { name: 'increaseLiquidityV2', decode: clmmIncreaseV2 },
+    '3a7fbc3e4f52c460': { name: 'decreaseLiquidityV2', decode: clmmDecreaseV2 },
+  },
 };

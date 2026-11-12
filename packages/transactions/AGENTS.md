@@ -10,11 +10,11 @@ Uniswap v3 style position manager); `src/intent/` reads decoded leaves back as t
 `src/simulate/` holds the bounds a review confirms (`bounds.ts`: out at most, in at least, nothing else out) and the
 check of a simulation against them (`verify.ts`, through a `SimulationPort` the caller supplies);
 `src/solana/` reads a Solana transaction's bytes down to its instructions against a registry of the programs INVICTUS
-may call (`decode.ts`, and `programs.ts` for System transfer, SPL Token `transferChecked`, the compute budget,
-Raydium CPMM `swapBaseInput`, Raydium CLMM `swapV2`, Meteora DLMM `swap2`, `addLiquidityByStrategy2` and
-`removeLiquidityByRange2`, and DAMM v2 `swap`, `addLiquidity` and `removeLiquidity`; each swap's discriminator and
-account order were read from a mainnet instruction of the protocol's fixture, the liquidity instructions' from the DLMM
-pinned IDL and the DAMM v2 IDL bundled in its SDK);
+may call (`decode.ts`, and `programs.ts` for System transfer, SPL Token `transferChecked`, the compute budget, Raydium
+CPMM `swapBaseInput`, Raydium CLMM `swapV2`, `increaseLiquidityV2` and `decreaseLiquidityV2`, Meteora DLMM `swap2`,
+`addLiquidityByStrategy2` and `removeLiquidityByRange2`, and DAMM v2 `swap`, `addLiquidity` and `removeLiquidity`; each
+swap's discriminator and account order were read from a mainnet instruction of the protocol's fixture, the liquidity
+instructions' from the DLMM pinned IDL, the DAMM v2 IDL bundled in its SDK and Raydium's published CLMM IDL);
 `src/index.ts` is the public API.
 
 ## Commands
