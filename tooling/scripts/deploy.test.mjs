@@ -102,7 +102,7 @@ describe('deploy.sh', () => {
     assert.equal(file('up.log'), undefined);
   });
 
-  it('refuses conflicting digests before verification or writes, including on dry runs', () => {
+  it('refuses an app named twice before verification or writes, including on dry runs', () => {
     const before = file('.env');
     const previous = `${line('API', '0')}\n`;
     writeFileSync(join(dir, '.deploy-previous'), previous);
@@ -110,7 +110,7 @@ describe('deploy.sh', () => {
       for (const options of [[], ['--dry-run']]) {
         const result = run(...options, digests([line(app, '2'), line('API', '2'), line(app, '3')]));
         assert.notEqual(result.status, 0);
-        assert.match(result.stderr, /conflicting digests/);
+        assert.match(result.stderr, /names an app twice/);
         assert.equal(file('.env'), before);
         assert.equal(file('.deploy-previous'), previous);
         assert.equal(file('cosign.log'), undefined);
@@ -119,12 +119,11 @@ describe('deploy.sh', () => {
     }
   });
 
-  it('allows identical duplicate digests in deployment files', () => {
+  it('refuses identical duplicate digests too: one digest per app', () => {
     const result = run(digests([line('API', '2'), line('WEB', '3'), line('API', '2')]));
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(file('.env'), new RegExp(line('API', '2')));
-    assert.match(file('.env'), new RegExp(line('WEB', '3')));
-    assert.equal(file('up.log'), 'up\n');
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /names an app twice/);
+    assert.equal(file('up.log'), undefined);
   });
 
   it('still verifies and restores existing rollback points with conflicting digests', () => {
