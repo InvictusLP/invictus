@@ -30,6 +30,7 @@ function harness(source: SwapSource, controller = new AbortController()) {
     chainNo: 8,
     pools: () => [pool],
     source,
+    read: async () => [],
     now: () => 0,
     refused: vi.fn(),
     gap: vi.fn(),
