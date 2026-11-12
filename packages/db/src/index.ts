@@ -10,6 +10,7 @@ const OUTSIDE_TRANSACTION = new Set([
   '0054_console_read_indexes',
   '0056_deliveries_failed_index',
   '0058_principals_created_index',
+  '0060_shares_newest_index',
 ]);
 
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
@@ -144,6 +145,7 @@ export {
   settingAt,
   settingHistory,
 } from './queries/console/settings.ts';
+export { listShares, revokeShare, ShareError, type ShareRow } from './queries/console/shares.ts';
 export { readSignups, type Signups } from './queries/console/signups.ts';
 export {
   decideSuspension,
