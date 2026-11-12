@@ -6,7 +6,7 @@ export type SwapReads = Readonly<{
   /** Newest first; `before` starts after that signature and `until` stops at it, excluded. */
   signatures: (
     address: string,
-    options: { limit: number; before?: string; until?: string },
+    options: { limit: number; before?: string; until?: string; minContextSlot?: number },
   ) => Promise<readonly SignatureInfo[]>;
   /** `null` when the node does not have the transaction yet. */
   transaction: (signature: string, requiredData: 'logs' | 'inner') => Promise<SolanaTransaction | null>;
@@ -29,13 +29,15 @@ type Polled = Readonly<{
   gap: boolean;
   /** RPC calls this poll made, for the cost of a pool. */
   calls: number;
+  /** A transaction is not available yet; keep this pool eligible for another read. */
+  pending?: boolean;
 }>;
 
 /**
  * Where a pool's swaps come from. This one polls `getSignaturesForAddress` and reads each new transaction; a stream
  * can replace it by implementing the same function.
  */
-export type SwapSource = (pool: SolanaPool, cursor: string | undefined) => Promise<Polled>;
+export type SwapSource = (pool: SolanaPool, cursor: string | undefined, minContextSlot?: number) => Promise<Polled>;
 
 export type PollingOptions = Readonly<{
   reads: SwapReads;
@@ -63,7 +65,7 @@ async function mapLimited<T, R>(items: readonly T[], limit: number, task: (item:
  */
 export function createPollingSwapSource(options: PollingOptions): SwapSource {
   const { reads, settings } = options;
-  return async (pool, cursor) => {
+  return async (pool, cursor, minContextSlot) => {
     const { swapPage, swapPages, swapConcurrency } = settings();
     let calls = 0;
     const found: SignatureInfo[] = [];
@@ -75,6 +77,7 @@ export function createPollingSwapSource(options: PollingOptions): SwapSource {
       calls++;
       const rows = await reads.signatures(pool.key, {
         limit: swapPage,
+        ...(minContextSlot !== undefined && { minContextSlot }),
         ...(before !== undefined && { before }),
         ...(cursor !== undefined && { until: cursor }),
       });
@@ -136,6 +139,6 @@ export function createPollingSwapSource(options: PollingOptions): SwapSource {
         }
         swaps.push({ ...swap, blockHash: block.hash, timeMs: seconds * 1000 });
       }
-    return { swaps, refused, cursor: handled.at(-1)?.signature ?? cursor, gap, calls };
+    return { swaps, refused, cursor: handled.at(-1)?.signature ?? cursor, gap, calls, pending: stopAt !== undefined };
   };
 }

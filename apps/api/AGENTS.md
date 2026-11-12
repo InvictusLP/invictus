@@ -84,6 +84,11 @@ pnpm --filter @invictus/api test
 - The inbox (`procedures/alerts/inbox.ts`) serves a notification's link only when it is a path of the web's own origin
   (`/…`, not `//…`, no scheme); any other link, or none, becomes `/alerts`. Marking read is idempotent and answers the
   unread count.
+- Portfolio reads (`procedures/portfolio/`, `reads/portfolio.ts`) are of the stored rollups (`portfolio.days`,
+  `totals`, closed `holdings`) under the account's row-level security, never recomputed per request. A day or holding
+  with an amount the ledger could not value is `unavailable` with that reason, never 0; a figure's time is the rollup's
+  `as_of` (or the holding's close). A position is named `chain:protocol:variant:deployment:poolKey:ref`, the ref being
+  an EVM position token's number in decimal or a Solana account in base58.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
