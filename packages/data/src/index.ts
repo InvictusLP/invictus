@@ -33,6 +33,7 @@ export { priceText, type SwapCandleRecord, swapCandleRecord } from './candles/re
 export { RevisionOverflow, revisionOf } from './candles/revision.ts';
 export { secondCandles } from './candles/seconds.ts';
 export { type UsdPrices, usdPrices } from './candles/usd-sides.ts';
+export { type BinPoint, binPointsSchema } from './depth/bin-points.ts';
 export { type TickBin, type TickBins, tickDepthBins } from './depth/bins.ts';
 export {
   type DepthChange,

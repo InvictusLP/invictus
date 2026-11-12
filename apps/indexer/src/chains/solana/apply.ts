@@ -71,7 +71,7 @@ export type ApplyDeps = Readonly<{
   source: SwapSource;
   /** Reads accounts in one call; a constant-product pool's vaults and config are read when its account changed. */
   read: (keys: readonly string[]) => Promise<readonly (SolanaAccount | null)[]>;
-  /** Stores the depth of changed CLMM pools; its failure is reported, never allowed to stop the state and swaps. */
+  /** Stores the depth of changed CLMM and DLMM pools; its failure is reported, never allowed to stop the state and swaps. */
   depth?: (targets: readonly DepthTarget[]) => Promise<void>;
   /** A depth refresh that threw. */
   depthFailed?: (error: unknown) => void;
@@ -175,8 +175,10 @@ export function createApply(deps: ApplyDeps) {
     if (deps.depth) {
       const targets = changes.flatMap((change): DepthTarget[] => {
         const pool = byKey.get(change.key);
-        if (pool?.variant !== 'clmm' || change.account === null) return [];
-        return [{ key: pool.key, poolId: pool.poolId, slot: change.slot, account: change.account }];
+        if ((pool?.variant !== 'clmm' && pool?.variant !== 'dlmm') || change.account === null) return [];
+        return [
+          { variant: pool.variant, key: pool.key, poolId: pool.poolId, slot: change.slot, account: change.account },
+        ];
       });
       if (targets.length > 0)
         await deps.depth(targets).catch((error: unknown) => {
