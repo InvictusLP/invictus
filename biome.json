@@ -12,6 +12,7 @@
       "!**/pnpm-lock.yaml",
       "!**/public",
       "!packages/contracts/openapi.json",
+      "!infra/helm/*/templates",
       "!tooling/biome/fixtures"
     ]
   },

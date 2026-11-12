@@ -1,11 +1,22 @@
 import { EnvError, loadSettings, type SettingsRow } from '@invictus/config';
-import { type DB, endSession, seedFirstMaintainer, touchSession } from '@invictus/db';
+import {
+  addPasskey,
+  advanceSignCount,
+  type DB,
+  endSession,
+  findPasskey,
+  openConsoleSession,
+  readMaintainer,
+  seedFirstMaintainer,
+  touchSession,
+} from '@invictus/db';
 import { createLogger } from '@invictus/observability';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { loadEnv } from './env.ts';
 import { buildServer } from './server.ts';
 import { accessSchema, defaultAccess } from './settings.ts';
+import { registerSignIn } from './sign-in.ts';
 
 const SETTINGS_REFRESH_MS = 30_000;
 
@@ -49,6 +60,21 @@ try {
         () => false,
       ),
     log,
+    signIn: (instance) =>
+      registerSignIn(instance, {
+        origin: env.CONSOLE_ORIGIN,
+        enrolmentCode: env.CONSOLE_ENROLMENT_CODE,
+        settings: () => settings.current()['console.access'],
+        now: () => new Date(),
+        log,
+        store: {
+          maintainer: (login) => readMaintainer(db, login),
+          addPasskey: (key) => addPasskey(db, key),
+          findPasskey: (id) => findPasskey(db, id),
+          advanceSignCount: (id, count) => advanceSignCount(db, id, count),
+          openSession: (session) => openConsoleSession(db, session),
+        },
+      }),
   });
   await app.listen({ host: env.CONSOLE_HOST, port: env.CONSOLE_PORT });
   const stop = async () => {
