@@ -37,10 +37,32 @@ export const createMigrator = (db: Kysely<unknown>): Migrator =>
     },
   });
 export { type ChainBatch, chainTx, type DepthBatch, type Folded } from './chain-tx.ts';
+export {
+  type EnrichTarget,
+  readTokenByAddress,
+  type TokenEnrichment,
+  writeTokenEnrichment,
+} from './queries/asset/enrichment.ts';
 export { type FiatRateRow, upsertFiatRates } from './queries/asset/fiat-rates.ts';
 export { upsertPrices } from './queries/asset/prices.ts';
 export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
+export {
+  addPasskey,
+  advanceSignCount,
+  findPasskey,
+  openConsoleSession,
+  type PasskeyOwner,
+  readMaintainer,
+  recordMaintainerAudit,
+} from './queries/console/passkeys.ts';
+export {
+  type ConsoleMaintainer,
+  type ConsoleRole,
+  endSession,
+  seedFirstMaintainer,
+  touchSession,
+} from './queries/console/sessions.ts';
 export { lockPoolCandles, upsertCandles } from './queries/market/candles.ts';
 export { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts';
 export { type DiscoverFigures, readDiscoverFigures } from './queries/market/discover-figures.ts';
