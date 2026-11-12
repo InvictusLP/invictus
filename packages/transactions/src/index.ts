@@ -43,4 +43,4 @@ export {
   type SolanaRefusalReason,
   type SolanaRegistry,
 } from './solana/decode.ts';
-export { computeBudgetProgram, systemProgram, tokenProgram } from './solana/programs.ts';
+export { computeBudgetProgram, raydiumCpmmProgram, systemProgram, tokenProgram } from './solana/programs.ts';

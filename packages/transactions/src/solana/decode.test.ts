@@ -12,9 +12,9 @@ import {
 } from '@solana/kit';
 import { describe, expect, it } from 'vitest';
 import { createSolanaRegistry, decodeSolanaTransaction } from './decode.ts';
-import { computeBudgetProgram, systemProgram, tokenProgram } from './programs.ts';
+import { computeBudgetProgram, raydiumCpmmProgram, systemProgram, tokenProgram } from './programs.ts';
 
-const registry = createSolanaRegistry([systemProgram, tokenProgram, computeBudgetProgram]);
+const registry = createSolanaRegistry([systemProgram, tokenProgram, computeBudgetProgram, raydiumCpmmProgram]);
 const A = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T');
 const B = address('8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR');
 const MINT = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v');
@@ -99,5 +99,46 @@ describe('decodeSolanaTransaction', () => {
       refusal: { reason: 'malformed', index: null },
     });
     expect(() => createSolanaRegistry([systemProgram, systemProgram])).toThrow('registered twice');
+  });
+
+  it('reads a Raydium CPMM exact-in swap as read from mainnet, and refuses a swap it does not list', () => {
+    // The instruction of mainnet transaction 5caH3tNS9E… (the first of the CPMM swap fixture): accounts and amounts.
+    const keys = [
+      '4doLPpDZn8rvwDDxsvuAjXhtUAZE967r5tqhfaWv761t',
+      'GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL',
+      '9UQpPzgjju8DhHGcdnGDuXck4VGnHzGhRxT2NmEr6aS8',
+      'B5oZhRDmdazrJoDSJSL9EQw6Fe9M46aG98bvXH3h1QNi',
+      'D8VHvLJeBZJKZrpTGZLU44N9CgZenzkUzWrdz7zmiX9a',
+      '9b6YxrQd2sNTFteBX5BAtDNQoVf8Q9gMrWNDe45NPB4i',
+      '23chKG4iPjWdkQWLuaWyH9KtrHzAtxrR76EJxZyTzePq',
+      '7yPuoR4WWrsy9A38hZvcs8Aj7ugRx4XbYTR53qyeB1nB',
+      'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+      'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+      'CzwzQw6eGr9RjF3ZLmEPxcxspSk6csRg9Gpvsnycz5eD',
+      'So11111111111111111111111111111111111111112',
+      'JAPSiUiJSEe51h6jx4f2wy8Msf9mQTjhvhmCu42oRu5h',
+    ].map((a) => address(a));
+    const swap = (disc: string): Instruction => ({
+      programAddress: raydiumCpmmProgram.address as never,
+      accounts: keys.map((a, i) => ({
+        address: a,
+        role: i === 0 ? AccountRole.WRITABLE_SIGNER : AccountRole.WRITABLE,
+      })),
+      data: new Uint8Array([...Buffer.from(disc, 'hex'), ...u64(64_050_370_989n), ...u64(0n)]),
+    });
+    const decoded = decodeSolanaTransaction(wire([swap('8fbe5adac41e33de')]), registry);
+    expect(decoded.ok && decoded.leaves[0]).toMatchObject({
+      name: 'swapBaseInput',
+      args: {
+        pool: keys[3],
+        inputMint: keys[10],
+        outputMint: keys[11],
+        amountIn: 64_050_370_989n,
+        minimumAmountOut: 0n,
+      },
+    });
+    expect(decodeSolanaTransaction(wire([swap('37d96256a34ab4ad')]), registry)).toMatchObject({
+      refusal: { reason: 'unknown-instruction' },
+    });
   });
 });

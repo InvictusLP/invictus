@@ -10,7 +10,8 @@ Uniswap v3 style position manager); `src/intent/` reads decoded leaves back as t
 `src/simulate/` holds the bounds a review confirms (`bounds.ts`: out at most, in at least, nothing else out) and the
 check of a simulation against them (`verify.ts`, through a `SimulationPort` the caller supplies);
 `src/solana/` reads a Solana transaction's bytes down to its instructions against a registry of the programs INVICTUS
-may call (`decode.ts`, and `programs.ts` for System transfer, SPL Token `transferChecked` and the compute budget);
+may call (`decode.ts`, and `programs.ts` for System transfer, SPL Token `transferChecked`, the compute budget and
+Raydium CPMM `swapBaseInput`);
 `src/index.ts` is the public API.
 
 ## Commands

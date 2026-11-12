@@ -1,3 +1,4 @@
+import { raydium } from '@invictus/protocols';
 import type { InstructionDecoder, ProgramEntry } from './decode.ts';
 
 const view = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -16,11 +17,12 @@ const systemTransfer: InstructionDecoder = (accounts, data) => {
   return { from: accounts[0], to: accounts[1], lamports: v.getBigUint64(4, true) };
 };
 
-/** The system program: a transfer of SOL, its data `u32 2` then the lamports. Matched by the first byte `2`. */
+/** The system program: a transfer of SOL, its data `u32 2` then the lamports.  */
 export const systemProgram: ProgramEntry = {
   address: '11111111111111111111111111111111',
   name: 'system',
-  instructions: { 2: { name: 'transfer', decode: systemTransfer } },
+  discriminator: 4,
+  instructions: { '02000000': { name: 'transfer', decode: systemTransfer } },
 };
 
 const transferChecked: InstructionDecoder = (accounts, data) => {
@@ -41,22 +43,24 @@ const transferChecked: InstructionDecoder = (accounts, data) => {
 export const tokenProgram: ProgramEntry = {
   address: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
   name: 'token',
-  instructions: { 12: { name: 'transferChecked', decode: transferChecked } },
+  discriminator: 1,
+  instructions: { '0c': { name: 'transferChecked', decode: transferChecked } },
 };
 
 /** The compute budget program's two instructions: a unit limit (u32) and a price in micro-lamports (u64). */
 export const computeBudgetProgram: ProgramEntry = {
   address: 'ComputeBudget111111111111111111111111111111',
   name: 'compute-budget',
+  discriminator: 1,
   instructions: {
-    2: {
+    '02': {
       name: 'setComputeUnitLimit',
       decode: (_a, data) => {
         exact(data, 5);
         return { units: view(data).getUint32(1, true) };
       },
     },
-    3: {
+    '03': {
       name: 'setComputeUnitPrice',
       decode: (_a, data) => {
         exact(data, 9);
@@ -64,4 +68,36 @@ export const computeBudgetProgram: ProgramEntry = {
       },
     },
   },
+};
+
+const cpmmAddress = raydium.raydiumPrograms.find((p) => p.variant === 'cpmm')?.address;
+if (cpmmAddress === undefined) throw new Error('the Raydium CPMM program is not registered');
+
+const cpmmSwapBaseInput: InstructionDecoder = (accounts, data) => {
+  // `swap_base_input`: the Anchor discriminator, amount_in (u64) and minimum_amount_out (u64); 13 accounts.
+  exact(data, 24);
+  if (accounts.length !== 13) throw new RangeError('wrong accounts');
+  const v = view(data);
+  return {
+    payer: accounts[0],
+    pool: accounts[3],
+    inputAccount: accounts[4],
+    outputAccount: accounts[5],
+    inputMint: accounts[10],
+    outputMint: accounts[11],
+    amountIn: v.getBigUint64(8, true),
+    minimumAmountOut: v.getBigUint64(16, true),
+  };
+};
+
+/**
+ * Raydium CPMM: an exact-in swap. The discriminator and the account order were read from a mainnet instruction
+ * (a swap of the protocol's own fixture, the payer a signer, the pool, mints and amounts equal to the fixture's).
+ * `swap_base_output` is not listed: its layout has not been read from a real instruction.
+ */
+export const raydiumCpmmProgram: ProgramEntry = {
+  address: cpmmAddress,
+  name: 'raydium-cpmm',
+  discriminator: 8,
+  instructions: { '8fbe5adac41e33de': { name: 'swapBaseInput', decode: cpmmSwapBaseInput } },
 };

@@ -28,11 +28,15 @@ export type SolanaDecoded = { ok: true; leaves: readonly SolanaLeaf[] } | { ok: 
 /** One instruction of a program: decoded from its account addresses and data, or the decoder throws. */
 export type InstructionDecoder = (accounts: readonly string[], data: Uint8Array) => unknown;
 
-/** A program INVICTUS may call and the instructions it may call, by the leading byte of their data. */
+/**
+ * A program INVICTUS may call and the instructions it may call, by the lower case hex of the first `discriminator`
+ * bytes of their data (1 for the token program, 4 for the system program, 8 for an Anchor program).
+ */
 export type ProgramEntry = Readonly<{
   address: string;
   name: string;
-  instructions: Readonly<Record<number, Readonly<{ name: string; decode: InstructionDecoder }>>>;
+  discriminator: number;
+  instructions: Readonly<Record<string, Readonly<{ name: string; decode: InstructionDecoder }>>>;
 }>;
 
 export type SolanaRegistry = Readonly<{ program: (address: string) => ProgramEntry | undefined }>;
@@ -49,6 +53,8 @@ export function createSolanaRegistry(entries: readonly ProgramEntry[]): SolanaRe
 
 /** A legacy or v0 transaction is at most 1,232 bytes; an instruction costs at least 3. */
 export const MAX_SOLANA_INSTRUCTIONS = 64;
+
+const toHex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
 const refuse = (reason: SolanaRefusalReason, index: number | null = null): SolanaDecoded => ({
   ok: false,
@@ -81,7 +87,7 @@ export function decodeSolanaTransaction(wire: Uint8Array, registry: SolanaRegist
     const entry = registry.program(program);
     if (entry === undefined) return refuse('unknown-program', index);
     const data = new Uint8Array(instruction.data ?? []);
-    const known = data.length === 0 ? undefined : entry.instructions[data[0] as number];
+    const known = entry.instructions[toHex(data.subarray(0, entry.discriminator))];
     if (known === undefined) return refuse('unknown-instruction', index);
     try {
       leaves.push({ program, name: known.name, args: known.decode(accounts as string[], data), index });

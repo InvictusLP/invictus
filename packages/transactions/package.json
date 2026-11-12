@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@invictus/protocols": "workspace:*",
     "@solana/kit": "8.6.0",
     "viem": "2.57.13"
   },
