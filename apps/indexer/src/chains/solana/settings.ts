@@ -15,6 +15,10 @@ export const solanaSettingsSchema = z
     swapPage: z.int().min(1).max(1_000),
     /** Pages read for one pool in one poll; a pool with more new swaps than this reports a gap. */
     swapPages: z.int().min(1).max(20),
+    /** Attempts to read finalized swaps for a confirmed account change. */
+    swapAttempts: z.int().min(1).max(20).default(6),
+    /** Initial retry delay; doubled on each retry and capped at 60 seconds. */
+    swapRetryMs: z.int().min(200).max(60_000).default(1_000),
     /** Transactions read at once for one pool. */
     swapConcurrency: z.int().min(1).max(16),
   })
@@ -31,4 +35,6 @@ export const defaultSolanaSettings: SolanaSettings = {
   swapPage: 100,
   swapPages: 3,
   swapConcurrency: 4,
+  swapAttempts: 6,
+  swapRetryMs: 1_000,
 };

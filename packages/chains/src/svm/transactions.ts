@@ -47,9 +47,13 @@ export async function getSignatures(
     readonly limit: number;
     readonly before?: string;
     readonly until?: string;
+    /** Refuse a node whose context at this commitment has not reached this slot. */
+    readonly minContextSlot?: number;
   },
 ): Promise<readonly SignatureInfo[]> {
-  const { commitment, limit, before, until } = options;
+  const { commitment, limit, before, until, minContextSlot } = options;
+  if (minContextSlot !== undefined && !slot.safeParse(minContextSlot).success)
+    throw new ChainError('request', 'signatures: malformed minimum context slot');
   if (!BASE58_KEY.test(address)) throw new ChainError('request', 'signatures: malformed address');
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_SIGNATURES)
     throw new ChainError('request', `signatures: limit is 1 to ${MAX_SIGNATURES}`);
@@ -75,7 +79,13 @@ export async function getSignatures(
       method: 'getSignaturesForAddress',
       params: [
         address,
-        { commitment, limit, ...(before !== undefined && { before }), ...(until !== undefined && { until }) },
+        {
+          commitment,
+          limit,
+          ...(before !== undefined && { before }),
+          ...(until !== undefined && { until }),
+          ...(minContextSlot !== undefined && { minContextSlot }),
+        },
       ],
       validate: (answer) => void parse(answer),
     }),
