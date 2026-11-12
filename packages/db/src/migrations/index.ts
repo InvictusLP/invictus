@@ -44,6 +44,8 @@ import poolReserves from './0043_pool_reserves.ts';
 import consoleIntegrityRead from './0049_console_integrity_read.ts';
 import consoleQueuesRead from './0050_console_queues_read.ts';
 import consoleScreeningsRead from './0051_console_screenings_read.ts';
+import consoleOperationsRead from './0052_console_operations_read.ts';
+import operationsWaitingIndex from './0053_operations_waiting_index.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -92,4 +94,6 @@ export const migrations: Record<string, Migration> = {
   '0049_console_integrity_read': consoleIntegrityRead,
   '0050_console_queues_read': consoleQueuesRead,
   '0051_console_screenings_read': consoleScreeningsRead,
+  '0052_console_operations_read': consoleOperationsRead,
+  '0053_operations_waiting_index': operationsWaitingIndex,
 };

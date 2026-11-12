@@ -3,6 +3,9 @@ import { Migrator } from 'kysely/migration';
 import { migrations } from './migrations/index.ts';
 
 /** A migrator over the static list of migrations, so nothing is read from disk at run time. */
+/** Migrations that build an index CONCURRENTLY: PostgreSQL runs that outside a transaction. */
+const OUTSIDE_TRANSACTION = new Set(['0035_live_consents', '0053_operations_waiting_index']);
+
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
   new Migrator({
     db,
@@ -15,7 +18,7 @@ export const createMigrator = (db: Kysely<unknown>): Migrator =>
         Object.fromEntries(
           Object.entries(migrations).map(([name, migration]) => [
             name,
-            name === '0035_live_consents'
+            OUTSIDE_TRANSACTION.has(name)
               ? migration
               : {
                   up: (connection: Kysely<unknown>) =>
@@ -93,6 +96,7 @@ export {
   type MaintainerRow,
   removeMaintainer,
 } from './queries/console/maintainers.ts';
+export { listStuckOperations, type StuckOperation } from './queries/console/operations.ts';
 export { type OverviewCounts, readOverviewCounts } from './queries/console/overview.ts';
 export {
   addPasskey,
