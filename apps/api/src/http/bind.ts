@@ -6,6 +6,7 @@ import type { Db } from '../auth/db.ts';
 import { privateDb } from '../auth/db.ts';
 import type { IdentityDirectory } from '../auth/identity-directory.ts';
 import type { SignIn } from '../auth/sign-in.ts';
+import type { TelegramKeys } from '../auth/telegram-keys.ts';
 import type { WalletDirectory } from '../auth/wallet-directory.ts';
 import type { ResponseCache } from '../cache/store.ts';
 import type { Attention } from '../live/attention.ts';
@@ -34,6 +35,8 @@ export type Shared = {
   readonly walletDirectory?: WalletDirectory;
   /** What linked logins are re-read from; absent while the vendor's app secret is not set, which refuses the sync. */
   readonly identityDirectory?: IdentityDirectory;
+  /** The keys a Telegram link is stored under; absent while the environment has none, which refuses linking. */
+  readonly telegramKeys?: TelegramKeys;
 };
 
 /** What a handler reaches: the shared parts and who is calling. */

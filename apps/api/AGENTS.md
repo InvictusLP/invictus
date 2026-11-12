@@ -89,6 +89,9 @@ pnpm --filter @invictus/api test
   with an amount the ledger could not value is `unavailable` with that reason, never 0; a figure's time is the rollup's
   `as_of` (or the holding's close). A position is named `chain:protocol:variant:deployment:poolKey:ref`, the ref being
   an EVM position token's number in decimal or a Solana account in base58.
+  Performance and history read the closed holdings of a period (7, 14 or 30 UTC days, 30 without one) grouped by
+  position, pool, pair or token (a position counts under each of its two tokens); a sum is given only when every
+  holding of the group has the figure, and best and worst day are compared exactly in SQL, never as floats.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
