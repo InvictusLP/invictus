@@ -107,11 +107,13 @@ calls no other third party and serves no client.
   once for the changed pools, not tailed: its state is the vaults less held fees, and its swap carries the reserves it
   left, derived from the event (`reservesAfterSwap`) and checked to the unit against the next swap of the pool. An
   output-fixed swap, or one with a token transfer fee, is refused, never priced by a guess.
-- `src/chains/solana/depth.ts` stores a changed Raydium CLMM pool's distribution in `market.pool_depth` (grid `ticks`,
-  revision slot × 2^32), at most once per `depthRefreshMs` per pool. The pool's bitmap and its extension account give
-  the tick arrays that exist; their addresses are derived (`@solana/kit`), read in batches of 100 and folded into
-  points of net liquidity. A pool with more arrays than `depthMaxArrays`, a missing or undecodable account, a tick with
-  limit orders, or points over the stored size is stored `unavailable` with its reason, never a partial list.
+- `src/chains/solana/depth.ts` stores a changed Raydium CLMM or Meteora DLMM pool's distribution in `market.pool_depth`
+  (grid `ticks` or `bins`, revision slot × 2^32), at most once per `depthRefreshMs` per pool. The pool's bitmap and its
+  extension account give the arrays that exist; their addresses are derived (`@solana/kit`), read in batches of 100 and
+  folded into points: net liquidity per initialised tick, or the amounts of X and Y in each non-empty bin (with the
+  active bin id). A pool with more arrays than `depthMaxArrays`, a missing or undecodable account, a tick or bin with
+  limit orders, points over the stored size, or (DLMM) arrays beyond the pool's own bitmap, whose extension layout is
+  not verified, is stored `unavailable` with its reason, never a partial list.
 - `src/chains/solana/chain.ts` composes the Solana chain for the supervisor, and `indexer.ts` runs it when
   `INDEXER_CHAINS` names the Solana chain id (it is not an EVM module of the registry, so no other setting selects it):
   pools followed at `confirmed`, swaps read at `finalized`, one lease for the chain.
