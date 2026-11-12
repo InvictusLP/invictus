@@ -35,7 +35,9 @@ services:
       <<: *worker-local
       CACHE_REDIS_URL: redis://cache:6379
   worker-history:
-    environment: *worker-local
+    environment:
+      <<: *worker-local
+      CACHE_REDIS_URL: redis://cache:6379
   indexer:
     environment:
       INVICTUS_ENV: local

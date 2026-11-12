@@ -18,6 +18,8 @@ vi.mock('react', async (original) => ({
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
 }));
 const client = {
+  fetchQuery: vi.fn(async () => state.document),
+  cancelQueries: vi.fn(),
   getQueryData: () => state.document,
   setQueryData: (_key: unknown, value: SettingsDocument) => {
     state.document = value;
@@ -25,6 +27,7 @@ const client = {
   invalidateQueries: vi.fn(),
 };
 vi.mock('@tanstack/react-query', () => ({
+  queryOptions: (options: unknown) => options,
   useQuery: () => ({ data: state.document }),
   useQueryClient: () => client,
 }));
@@ -53,6 +56,8 @@ beforeEach(() => {
   state.account = 'acct-1';
   state.patch.mockReset();
   client.invalidateQueries.mockClear();
+  client.cancelQueries.mockClear();
+  client.fetchQuery.mockReset().mockImplementation(async () => state.document);
   state.document = settingsDocumentSchema.parse(createSettings('healthy').read(1).body);
   vi.stubGlobal('document', { documentElement: { dataset: {} } });
 });
@@ -106,4 +111,67 @@ it('refetches and restores API values when a reset is refused', async () => {
   await vi.waitFor(() => expect(client.invalidateQueries).toHaveBeenCalled());
   show();
   expect(preferences.maxGasUsd).toBe(authoritative.settings.maxGasUsd);
+});
+
+it('discards queued writes when the session ends before they start', async () => {
+  show();
+  preferences.set({ slippagePercent: '4' });
+  for (const cleanup of state.cleanups.splice(0)) cleanup();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  expect(client.fetchQuery).not.toHaveBeenCalled();
+  expect(state.patch).not.toHaveBeenCalled();
+  expect(client.cancelQueries).toHaveBeenCalled();
+});
+
+it('discards an old session read before writing or restoring preferences', async () => {
+  let finish!: (value: SettingsDocument) => void;
+  client.fetchQuery.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  show();
+  const initial = state.document;
+  preferences.set({ slippagePercent: '4' });
+  preferences.reset();
+  await vi.waitFor(() => expect(client.fetchQuery).toHaveBeenCalledOnce());
+  for (const cleanup of state.cleanups.splice(0)) cleanup();
+  preferences.set({ slippagePercent: '3' });
+  finish(settingsDocumentSchema.parse(initial));
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  expect(state.patch).not.toHaveBeenCalled();
+  expect(client.invalidateQueries).not.toHaveBeenCalled();
+  expect(state.document).toBe(initial);
+  renderToStaticMarkup(
+    <PreferencesProvider>
+      <Capture />
+    </PreferencesProvider>,
+  );
+  expect(preferences.slippagePercent).toBe('3');
+});
+
+it('ignores a write response from a session that ended', async () => {
+  let finish!: (value: SettingsDocument) => void;
+  state.patch.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  show();
+  const initial = state.document;
+  preferences.set({ slippagePercent: '4' });
+  await vi.waitFor(() => expect(state.patch).toHaveBeenCalledOnce());
+  for (const cleanup of state.cleanups.splice(0)) cleanup();
+  preferences.set({ slippagePercent: '3' });
+  finish({ ...settingsDocumentSchema.parse(initial), revision: 99 });
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  expect(state.document).toBe(initial);
+  renderToStaticMarkup(
+    <PreferencesProvider>
+      <Capture />
+    </PreferencesProvider>,
+  );
+  expect(preferences.slippagePercent).toBe('3');
 });

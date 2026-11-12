@@ -90,6 +90,25 @@ calls no other third party and serves no client.
   `sqrt_price` as Q96 (Q64.64 shifted left 32 bits, exact), a bin pool its `active_bin_id` with the step in `extra`, a
   constant-product pool its vaults less the fees it holds. What a protocol has no figure for stays null, and a
   compounding DAMM v2 pool or one whose accounts cannot be decoded gives a reason, never a row.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a1279f5b69443b14e48f0307e43e12959a4e4d36358faa65d62064dbbdbf755c -->
+
+- `src/chains/solana/store.ts` stores swaps with the checkpoint in one transaction (`chainTx`) with the pool's
+  checkpoint (scope the pool account, hash the cursor signature): the signature and the ordinal key a row, a replay
+  inserts nothing, and the sender and fee the event did not state stay null. A stated square-root price is stored as
+  Q96; a missing square-root price stays null. Bin-swap candle pricing is derived from the active bin ID and the pool's
+  bin step. A swap with no price, and a swap of an unregistered pool, are refused before any write: one unpriced
+  row would stop the candles of its minute.
+- `src/chains/solana/apply.ts` is what the account tail's `apply` does: a changed pool account gives its latest state
+  (one statement) and a read of that pool's new swaps from the cursor held in its checkpoint, so calls grow with
+  activity and not with the pools followed. It follows Raydium CLMM and Meteora DLMM and DAMM v2 pools; a
+  constant-product pool needs its vaults followed too and is left out until they are.
+- `src/chains/solana/chain.ts` composes the Solana chain for the supervisor, and `indexer.ts` runs it when
+  `INDEXER_CHAINS` names the Solana chain id (it is not an EVM module of the registry, so no other setting selects it):
+  pools followed at `confirmed`, swaps read at `finalized`, one lease for the chain.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Unit tests sit beside their source; a test that does real I/O goes in `tests/integration/`.
 
 ## Commands

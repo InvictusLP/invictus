@@ -44,6 +44,8 @@ const apiEnv = {
   ),
   /** The wallet vendor's app id, which a sign-in token must name as its audience. Sign-in is refused while unset. */
   PRIVY_APP_ID: optional(z.string().min(1).max(128)),
+  /** The wallet vendor's app secret, a secret: it reads a user's linked logins. The sync of identities is refused while unset. */
+  PRIVY_APP_SECRET: optional(z.string().min(1).max(256)),
   /** Where the vendor publishes the keys its tokens are signed with. */
   PRIVY_JWKS_URL: optional(z.url({ protocol: /^https$/ })),
   /** The secret that checks a sign-in form's challenge answer. Sign-in is refused while unset. */
