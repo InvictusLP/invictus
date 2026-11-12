@@ -31,7 +31,7 @@ describe('start', () => {
     };
     const aborted: string[] = [];
     const engine = start({
-      registry,
+      chains: registry.chains,
       clock,
       settings: () => defaultRuntimeSettings,
       run: (chain, signal) =>
@@ -56,7 +56,7 @@ describe('start', () => {
     };
     const fault = new Error('reporter down');
     const engine = start({
-      registry,
+      chains: registry.chains,
       clock,
       settings: () => ({ ...defaultRuntimeSettings, crashLimit: 2 }),
       run: () => Promise.reject(new Error('boom')),
