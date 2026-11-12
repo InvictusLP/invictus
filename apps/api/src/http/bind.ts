@@ -6,6 +6,7 @@ import type { Db } from '../auth/db.ts';
 import { privateDb } from '../auth/db.ts';
 import type { IdentityDirectory } from '../auth/identity-directory.ts';
 import type { SignIn } from '../auth/sign-in.ts';
+import type { TelegramKeys } from '../auth/telegram-keys.ts';
 import type { WalletDirectory } from '../auth/wallet-directory.ts';
 import type { ResponseCache } from '../cache/store.ts';
 import type { Attention } from '../live/attention.ts';
@@ -34,6 +35,8 @@ export type Shared = {
   readonly walletDirectory?: WalletDirectory;
   /** What linked logins are re-read from; absent while the vendor's app secret is not set, which refuses the sync. */
   readonly identityDirectory?: IdentityDirectory;
+  /** The keys a Telegram link is stored under; absent while the environment has none, which refuses linking. */
+  readonly telegramKeys?: TelegramKeys;
 };
 
 /** What a handler reaches: the shared parts and who is calling. */
@@ -160,8 +163,10 @@ export function bind(
         });
       }
       const output = parseOutput(operation, await bound.run(ctx, input, call));
-      if (status === 204) return reply.code(204).header('cache-control', 'no-store').send();
-      return reply.code(status).header('cache-control', 'no-store').send(output);
+      // An account's answer is never kept by a shared cache either; only an answer open to anyone is cacheable at all.
+      const control = operation.auth === 'none' ? 'no-store' : 'private, no-store';
+      if (status === 204) return reply.code(204).header('cache-control', control).send();
+      return reply.code(status).header('cache-control', control).send(output);
     },
   });
 }

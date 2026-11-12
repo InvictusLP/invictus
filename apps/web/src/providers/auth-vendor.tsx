@@ -48,7 +48,7 @@ const METHOD: Record<string, string> = {
  * The account to show for a vendor user. The first account that has a picture and a name wins, in the order a person
  * is most recognisable by: X, Telegram, Discord, Google, Apple, then an email, then a wallet.
  */
-export function accountOf(user: User): Account {
+function accountOf(user: User): Account {
   const handle =
     (user.twitter?.username && `@${user.twitter.username}`) ||
     (user.telegram?.username && `@${user.telegram.username}`) ||
