@@ -53,6 +53,7 @@ export {
   verifyAuditChain,
 } from './queries/console/audit.ts';
 export { type DeploymentFlag, listFlags, setFlag, stopAllFlags } from './queries/console/flags.ts';
+export { HookError, type HookReview, type HookRow, listHooks, reviewHook } from './queries/console/hooks.ts';
 export {
   acceptInvitations,
   changeRole,
