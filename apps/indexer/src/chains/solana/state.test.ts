@@ -43,6 +43,21 @@ describe('poolState', () => {
     expect(result.row.tick).toBeUndefined();
   });
 
+  it('keeps what a DAMM v2 quote needs: the base fee and the range, activation and flags', () => {
+    const [first] = meteoraDammPools.accounts;
+    if (first === undefined) throw new Error('no fixture');
+    const result = poolState({ ...read, pool: account(first) });
+    if (!result.ok) throw new Error('did not decode');
+    expect(result.row.fee_ppb).toBeTypeOf('bigint');
+    expect(result.row.extra).toMatchObject({
+      poolStatus: 0,
+      collectFeeMode: expect.any(Number),
+      sqrtMinPrice: expect.stringMatching(/^[0-9]+$/),
+      sqrtMaxPrice: expect.stringMatching(/^[0-9]+$/),
+      dynamicFee: expect.any(Boolean),
+    });
+  });
+
   it('refuses a compounding DAMM v2 pool', () => {
     const [first] = meteoraDammPools.accounts;
     if (first === undefined) throw new Error('no fixture');

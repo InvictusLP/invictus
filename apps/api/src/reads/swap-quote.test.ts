@@ -1,6 +1,6 @@
 import type { SwapQuoteQuery } from '@invictus/contracts';
-import { quoteSwap, raydium } from '@invictus/protocols';
-import { raydiumCpmm } from '@invictus/protocols/tests';
+import { meteora, quoteSwap, raydium } from '@invictus/protocols';
+import { meteoraDammSwaps, raydiumCpmm } from '@invictus/protocols/tests';
 import { describe, expect, it } from 'vitest';
 import { NoQuote, type SwapQuoteRow, swapQuote } from './swap-quote.ts';
 
@@ -21,6 +21,7 @@ const row: SwapQuoteRow = {
   liquidity: '1000000000000000000',
   reserve0: null,
   reserve1: null,
+  state_block: null,
   extra: {},
   state_at: String(NOW - 2),
   base_is_token0: true,
@@ -216,5 +217,85 @@ describe('swapQuote of a Raydium constant-product pool', () => {
     expect(ask({ reserve0: null })).toThrow('state');
     expect(ask({}, { ...later, fresh: { now: Number(p.openTime) - 10, staleAfter: 60 } })).toThrow('inactive');
     expect(ask({ protocol: 'meteora', variant: 'dlmm' })).toThrow('Solana pools');
+  });
+});
+
+describe('swapQuote of a Meteora DAMM v2 pool', () => {
+  const rowOf = (swap: (typeof meteoraDammSwaps.swaps)[number]) => {
+    const decoded = meteora.decodeDammPool(swap.pool, swap.pool.owner);
+    if (!decoded.ok) throw new Error('fixture does not decode');
+    const p = decoded.pool;
+    const at = Number(swap.blockTime);
+    const damm: SwapQuoteRow = {
+      ...row,
+      family: 'tick',
+      caip2: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+      protocol: 'meteora',
+      variant: 'damm-v2',
+      base_address: Buffer.alloc(32, 1),
+      quote_address: Buffer.alloc(32, 2),
+      base_decimals: 9,
+      quote_decimals: 6,
+      fee_ppb: p.fee.cliffFeeNumerator.toString(),
+      sqrt_price: (p.sqrtPrice << 32n).toString(),
+      tick: null,
+      liquidity: p.liquidity.toString(),
+      depth_state: null,
+      state_block: String(swap.slot),
+      state_at: String(Number(swap.blockTime) - 2),
+      extra: {
+        sqrtMinPrice: p.sqrtMinPrice.toString(),
+        sqrtMaxPrice: p.sqrtMaxPrice.toString(),
+        activationPoint: p.activationPoint.toString(),
+        activationType: p.activationType,
+        poolStatus: p.poolStatus,
+        tokenAFlag: p.tokenAFlag,
+        tokenBFlag: p.tokenBFlag,
+        collectFeeMode: p.collectFeeMode,
+        feeVersion: p.feeVersion,
+        dynamicFee: p.fee.dynamicFee,
+        numberOfPeriod: p.fee.numberOfPeriod,
+        protocolFeePercent: p.fee.protocolFeePercent,
+      },
+    };
+    return { damm, at: Number(swap.blockTime) };
+  };
+
+  it.each(meteoraDammSwaps.swaps.map((s) => [s.signature.slice(0, 8), s] as const))(
+    "gives the program's output of the real swap %s (golden: the vault paid it, less the referral fee)",
+    (_name, swap) => {
+      const { damm, at } = rowOf(swap);
+      const answer = swapQuote(
+        damm,
+        { ...query, sell: swap.aToB ? 'base' : 'quote', amount: swap.amountIn.toString() },
+        ['pool'],
+        { ...settings, fresh: { now: at, staleAfter: 60 } },
+      );
+      const decoded = meteora.decodeDammPool(swap.pool, swap.pool.owner);
+      if (!decoded.ok) throw new Error('fixture does not decode');
+      const oracle = meteora.quoteDammExactIn({
+        pool: decoded.pool,
+        amountIn: swap.amountIn,
+        aToB: swap.aToB,
+        hasReferral: swap.hasReferral,
+        currentPoint: decoded.pool.activationType === 0 ? swap.slot : swap.blockTime,
+      });
+      if (!oracle.ok) throw new Error(oracle.reason);
+      expect(answer.receives.units).toBe(oracle.quote.amountOut.toString());
+      expect(BigInt(answer.receives.units) + oracle.quote.referralFee).toBe(swap.vaultOut);
+    },
+  );
+
+  it('refuses a pool whose settings were not stored and one with a dynamic fee', () => {
+    const [swap] = meteoraDammSwaps.swaps;
+    if (!swap) throw new Error('no fixture');
+    const { damm, at } = rowOf(swap);
+    const ask = (over: Partial<SwapQuoteRow>) => () =>
+      swapQuote({ ...damm, ...over }, { ...query, amount: '10000' }, ['pool'], {
+        ...settings,
+        fresh: { now: at, staleAfter: 60 },
+      });
+    expect(ask({ extra: {} })).toThrow('fee settings');
+    expect(ask({ extra: { ...(damm.extra as object), dynamicFee: true } })).toThrow('unsupported');
   });
 });

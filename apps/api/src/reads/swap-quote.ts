@@ -1,7 +1,7 @@
 import type { Measured, SwapQuote, SwapQuoteQuery } from '@invictus/contracts';
 import { createAmount, createRatio, formatRatio, multiplyRatios, parseRatio, type Ratio } from '@invictus/core';
 import { tickPointsSchema, usdFigure } from '@invictus/data';
-import { type InitialisedTick, MAX_SQRT_PRICE, MIN_SQRT_PRICE, quoteSwap, raydium } from '@invictus/protocols';
+import { type InitialisedTick, MAX_SQRT_PRICE, MIN_SQRT_PRICE, meteora, quoteSwap, raydium } from '@invictus/protocols';
 import { z } from 'zod';
 import { addressText } from './address.ts';
 import { wireChain } from './chain.ts';
@@ -22,6 +22,8 @@ export type SwapQuoteRow = {
   liquidity: Maybe<string>;
   reserve0: Maybe<string>;
   reserve1: Maybe<string>;
+  /** The slot of the stored state. */
+  state_block: Maybe<string>;
   /** What a protocol keeps beside the columns: a constant-product pool's status, open time and fee settings. */
   extra: unknown;
   state_at: Maybe<string>;
@@ -98,8 +100,9 @@ export function swapQuote(
   // The tick math below is the Uniswap tick family's: Raydium's concentrated pool has its own rounding, fee and tick
   // range, so a Solana pool is quoted only where its own math is ported (the constant-product pool), never with this.
   const solana = row.caip2.startsWith('solana:');
-  if (solana && !(row.protocol === 'raydium' && row.variant === 'cpmm'))
-    throw new NoQuote('data', 'Solana pools are not quoted here yet');
+  const cpmm = solana && row.protocol === 'raydium' && row.variant === 'cpmm';
+  const damm = solana && row.protocol === 'meteora' && row.variant === 'damm-v2';
+  if (solana && !cpmm && !damm) throw new NoQuote('data', 'Solana pools are not quoted here yet');
   if (!solana && row.family !== 'tick')
     throw new NoQuote('data', 'This pool has no tick grid; its swap is not quoted yet');
   const { state_at: stateAt, base_is_token0: baseIs0 } = row;
@@ -125,7 +128,11 @@ export function swapQuote(
 
   const amountIn = BigInt(query.amount);
   if (amountIn <= 0n) throw new NoQuote('request', 'The amount must be above zero');
-  const math = solana ? cpmmMath(row, zeroForOne, amountIn, BigInt(now)) : tickMath(row, zeroForOne, amountIn);
+  const math = cpmm
+    ? cpmmMath(row, zeroForOne, amountIn, BigInt(now))
+    : damm
+      ? dammMath(row, zeroForOne, amountIn, BigInt(now))
+      : tickMath(row, zeroForOne, amountIn);
   const out = math.out;
   if (math.taken < amountIn) throw new NoQuote('data', "The amount is more than the pool's stored liquidity can take");
   if (out <= 0n) throw new NoQuote('request', 'The amount is too small to receive anything');
@@ -218,8 +225,8 @@ export function swapQuote(
     fees: {
       networkUsd: missing('no network fee is stored yet'),
       swapFeePercent: feePercent,
-      swapFeeUsd: wireUsd(feeUnits, sold),
-      swapFeeSymbol: soldToken.symbol.slice(0, 16),
+      swapFeeUsd: wireUsd(feeUnits, math.feeIn === 'sold' ? sold : bought),
+      swapFeeSymbol: (math.feeIn === 'sold' ? soldToken : boughtToken).symbol.slice(0, 16),
     },
     warnings: [],
     expiresAt: now + settings.ttlSeconds,
@@ -254,8 +261,10 @@ type PoolMath = {
   moved: Ratio;
   /** The fee taken from the input, in input units. */
   feeUnits: bigint;
-  /** The fee as a percent of the input. */
+  /** The fee as a percent of the amount it is taken from. */
   feeRatio: Ratio;
+  /** The token the fee is taken in: the one sold, or the one received. */
+  feeIn: 'sold' | 'received';
 };
 
 /** The Uniswap tick family: the stored state and distribution walked tick by tick. */
@@ -293,6 +302,7 @@ function tickMath(row: SwapQuoteRow, zeroForOne: boolean, amountIn: bigint): Poo
     moved: createRatio(result.sqrtPrice * result.sqrtPrice, before * before),
     feeUnits: (amountIn * (feePpb / PIPS_PER_PPB)) / 1_000_000n,
     feeRatio: createRatio(feePpb, 10_000_000n),
+    feeIn: 'sold',
   };
 }
 
@@ -371,5 +381,91 @@ function cpmmMath(row: SwapQuoteRow, zeroForOne: boolean, amountIn: bigint, now:
     moved: createRatio(after1 * r0, after0 * r1),
     feeUnits,
     feeRatio: createRatio(feeUnits * 100n, amountIn),
+    feeIn: 'sold',
+  };
+}
+
+const dammExtra = z.strictObject({
+  sqrtMinPrice: z.string().regex(/^[0-9]{1,40}$/),
+  sqrtMaxPrice: z.string().regex(/^[0-9]{1,40}$/),
+  activationPoint: z.string().regex(/^[0-9]{1,20}$/),
+  activationType: z.int().min(0).max(1),
+  poolStatus: z.int().min(0).max(255),
+  tokenAFlag: z.int().min(0).max(255),
+  tokenBFlag: z.int().min(0).max(255),
+  collectFeeMode: z.int().min(0).max(255),
+  feeVersion: z.int().min(0).max(255),
+  dynamicFee: z.boolean(),
+  numberOfPeriod: z.int().min(0),
+  protocolFeePercent: z.int().min(0).max(100),
+});
+
+/**
+ * A Meteora DAMM v2 pool: its own `get_swap_result_from_exact_input` over the stored price, liquidity and range, with
+ * the base fee the indexer kept. A pool with a scheduled or dynamic fee, a compounding pool, a token program with
+ * rules this does not model, or one not yet active is refused, never estimated.
+ */
+function dammMath(row: SwapQuoteRow, zeroForOne: boolean, amountIn: bigint, now: bigint): PoolMath {
+  const { sqrt_price: sqrt, liquidity, fee_ppb: feePpb } = row;
+  if (sqrt === null || liquidity === null) throw new NoQuote('data', 'The pool state is not stored yet');
+  const extra = dammExtra.safeParse(row.extra);
+  if (!extra.success || feePpb === null) throw new NoQuote('data', "The pool's fee settings are not stored yet");
+  const e = extra.data;
+  const stored = BigInt(sqrt);
+  // The state keeps the square-root price shifted to Q96, exactly; the pool's is Q64.64.
+  if ((stored & 0xffff_ffffn) !== 0n) throw new NoQuote('data', 'The stored pool price is not readable');
+  // An activation by slot is compared with the slot of the stored state; one by time with the clock.
+  const currentPoint = e.activationType === 0 ? BigInt(row.state_block ?? '0') : now;
+  const result = meteora.quoteDammExactIn({
+    pool: {
+      tokenAMint: '',
+      tokenBMint: '',
+      tokenAVault: '',
+      tokenBVault: '',
+      liquidity: BigInt(liquidity),
+      permanentLockLiquidity: 0n,
+      sqrtMinPrice: BigInt(e.sqrtMinPrice),
+      sqrtMaxPrice: BigInt(e.sqrtMaxPrice),
+      sqrtPrice: stored >> 32n,
+      activationPoint: BigInt(e.activationPoint),
+      activationType: e.activationType,
+      poolStatus: e.poolStatus,
+      tokenAFlag: e.tokenAFlag,
+      tokenBFlag: e.tokenBFlag,
+      collectFeeMode: e.collectFeeMode,
+      poolType: 0,
+      feeVersion: e.feeVersion,
+      tokenAAmount: 0n,
+      tokenBAmount: 0n,
+      layoutVersion: 0,
+      protocolAFee: 0n,
+      protocolBFee: 0n,
+      fee: {
+        cliffFeeNumerator: BigInt(feePpb),
+        baseFeeMode: 0,
+        numberOfPeriod: e.numberOfPeriod,
+        periodFrequency: 0n,
+        reductionFactor: 0n,
+        protocolFeePercent: e.protocolFeePercent,
+        referralFeePercent: 0,
+        compoundingFeeBps: 0,
+        dynamicFee: e.dynamicFee,
+      },
+    },
+    amountIn,
+    aToB: zeroForOne,
+    currentPoint,
+  });
+  if (!result.ok) throw new NoQuote('data', `This pool cannot be quoted: ${result.reason}`);
+  const { quote } = result;
+  const feeOnInput = e.collectFeeMode === 1 && !zeroForOne;
+  return {
+    out: quote.amountOut,
+    taken: quote.amountIn,
+    // Prices are the square of the root, so the move is the square of the root's.
+    moved: createRatio(quote.sqrtPrice * quote.sqrtPrice, (stored >> 32n) * (stored >> 32n)),
+    feeUnits: quote.fee,
+    feeRatio: createRatio(BigInt(feePpb), 10_000_000n),
+    feeIn: feeOnInput ? 'sold' : 'received',
   };
 }
