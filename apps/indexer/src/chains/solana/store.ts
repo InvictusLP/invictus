@@ -37,8 +37,7 @@ const bytes = (text: string, length: number): Buffer => {
 /**
  * Stores one pool's swaps in one transaction with the pool's checkpoint (its cursor signature): a swap is keyed by its signature and ordinal, so
  * a replay inserts nothing, and only the swaps that were new are folded into candles. A figure the event did not carry
- * stays null. A swap that names no price (a constant-product swap: its event states the reserves it ran against, not
- * those it left) is refused, since one unpriced row stops the candles of its minute: nothing is priced by a guess. A swap
+ * stays null. A swap that names no price (no square-root price, no active bin and no reserves left) is refused, since one unpriced row stops the candles of its minute: nothing is priced by a guess. A swap
  * of a pool with no row is refused too. Both refuse before anything is written, so the checkpoint never passes them.
  */
 export async function writeSolanaSwaps(input: WriteSwapsInput): Promise<number> {
@@ -53,7 +52,7 @@ export async function writeSolanaSwaps(input: WriteSwapsInput): Promise<number> 
       unregistered.add(swap.pool);
       continue;
     }
-    if (swap.sqrtPrice === null && !(swap.activeBinId !== null && record.binStep != null))
+    if (swap.sqrtPrice === null && swap.reserve0 === null && !(swap.activeBinId !== null && record.binStep != null))
       unpriced.push(`${swap.signature}/${swap.ordinal}`);
     rows.push({
       chain_no: chainNo,
@@ -71,8 +70,8 @@ export async function writeSolanaSwaps(input: WriteSwapsInput): Promise<number> 
       tick: swap.tick,
       liquidity: swap.liquidity === null ? null : swap.liquidity.toString(),
       active_bin_id: swap.activeBinId,
-      reserve0: null,
-      reserve1: null,
+      reserve0: swap.reserve0 === null ? null : swap.reserve0.toString(),
+      reserve1: swap.reserve1 === null ? null : swap.reserve1.toString(),
       fee_ppb: swap.feePpb === null ? null : swap.feePpb.toString(),
       sender: swap.sender === null ? null : bytes(swap.sender, 32),
       decoder_rev: DECODER_REV,

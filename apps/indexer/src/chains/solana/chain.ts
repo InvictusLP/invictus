@@ -45,6 +45,7 @@ export function createSolanaChain(deps: SolanaChainDeps): Runner {
     chainNo,
     pools: () => followed,
     source,
+    read: async (keys) => (await getAccounts(transport, 'live', keys, { commitment: 'confirmed' })).accounts,
     now: clock.now,
     retry: {
       clock,
