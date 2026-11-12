@@ -6,10 +6,13 @@
   "type": "module",
   "scripts": {
     "check-types": "tsc --noEmit -p .",
+    "start": "node ./src/main.ts",
     "test": "vitest run"
   },
   "dependencies": {
+    "@invictus/config": "workspace:*",
     "@invictus/contracts": "workspace:*",
+    "@invictus/observability": "workspace:*",
     "fastify": "5.12.7",
     "zod": "4.6.7"
   },

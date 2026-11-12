@@ -3,9 +3,10 @@
 `@invictus/telegram`: the Telegram bot. A client of the api with no keys and no business logic: commands, webhook
 intake and delivery of alerts and digests.
 
-Built so far: the webhook intake (`src/server.ts`) and the `/start <code>` link command (`src/commands/`). Not yet: the
-environment, the HTTP client to the api (the guarded-fetch rule decides where it lives), the entrypoint and the delivery
-loop.
+Built so far: the webhook intake (`src/server.ts`), the `/start <code>` link command (`src/commands/`), the api client
+(`src/api/client.ts`) and the entrypoint. The client is the one file that reaches the network; `check:fetch` allows it
+because its origin is the operator's own internal listener. Not yet: the delivery loop, the image and its Compose
+service.
 
 ## Commands
 
