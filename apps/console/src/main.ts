@@ -28,6 +28,7 @@ import {
   listInvitations,
   listMaintainers,
   listPasskeyIds,
+  listScreeningHits,
   listSettings,
   listSuspensions,
   listTokenEntries,
@@ -78,6 +79,7 @@ import { registerMaintainers } from './maintainers.ts';
 import { registerOverview } from './overview.ts';
 import { registerQueues } from './queues.ts';
 import { registerSanctions } from './sanctions.ts';
+import { registerScreenings } from './screenings.ts';
 import { buildServer } from './server.ts';
 import { accessSchema, defaultAccess, defaultHealth, healthSchema } from './settings.ts';
 import { registerSignIn } from './sign-in.ts';
@@ -222,6 +224,7 @@ try {
           review: (actor, change) => reviewHook(db, actor, change),
         },
       });
+      registerScreenings(instance, { store: { hits: (query) => listScreeningHits(db, query) } });
       registerQueues(instance, {
         now: () => new Date(),
         store: { outbox: () => readOutboxBacklog(db), webhooks: () => readWebhookBacklog(db) },

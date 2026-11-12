@@ -43,6 +43,7 @@ import slippageSeedReplaced from './0042_slippage_seed_replaced.ts';
 import poolReserves from './0043_pool_reserves.ts';
 import consoleIntegrityRead from './0049_console_integrity_read.ts';
 import consoleQueuesRead from './0050_console_queues_read.ts';
+import consoleScreeningsRead from './0051_console_screenings_read.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -90,4 +91,5 @@ export const migrations: Record<string, Migration> = {
   '0043_pool_reserves': poolReserves,
   '0049_console_integrity_read': consoleIntegrityRead,
   '0050_console_queues_read': consoleQueuesRead,
+  '0051_console_screenings_read': consoleScreeningsRead,
 };
