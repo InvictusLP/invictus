@@ -1,8 +1,8 @@
 import type { SolanaAccount } from '@invictus/chains';
 import type { DB } from '@invictus/db';
 import { upsertPoolDepths } from '@invictus/db';
-import { raydium } from '@invictus/protocols';
-import { raydiumClmmExtension, raydiumClmmPool } from '@invictus/protocols/tests';
+import { meteora, raydium } from '@invictus/protocols';
+import { meteoraLbPair, raydiumClmmExtension, raydiumClmmPool } from '@invictus/protocols/tests';
 import { getAddressEncoder, getProgramDerivedAddress } from '@solana/kit';
 import type { Kysely } from 'kysely';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,7 +46,13 @@ function tickArray(start: number, options: { net?: bigint; orders?: boolean; poo
   return { owner: program, data, lamports: 1n };
 }
 
-const target = { key: poolKey, poolId: '7', slot: 123, account: { ...raydiumClmmPool, lamports: 1n } };
+const target = {
+  variant: 'clmm' as const,
+  key: poolKey,
+  poolId: '7',
+  slot: 123,
+  account: { ...raydiumClmmPool, lamports: 1n },
+};
 const settings = { depthMaxArrays: 1_000, depthRefreshMs: 60_000 };
 
 function harness(arrays: (start: number) => SolanaAccount | null = (start) => tickArray(start)) {
@@ -130,5 +136,75 @@ describe('createDepthRefresh', () => {
     settings.depthMaxArrays = 1_000;
     expect(stored()).toEqual([expect.objectContaining({ state: 'unavailable', reason: 'too-many-arrays' })]);
     expect(h.reads).toEqual([1]);
+  });
+});
+
+const lbKey = 'BGm1tav58oGcsQJehL9WXBFXF7D27vZsKefj4xJKD5Y';
+const lbProgram = meteoraLbPair.owner;
+const lbDecoded = meteora.decodeLbPair(meteoraLbPair, lbProgram);
+if (!lbDecoded.ok) throw new Error('fixture does not decode');
+const binList = meteora.binArrayIndexes(lbDecoded.pair, lbKey, null, lbProgram);
+if (!binList.ok) throw new Error('fixture lists no arrays');
+const lb = { variant: 'dlmm' as const, key: lbKey, poolId: '9', slot: 55, account: { ...meteoraLbPair, lamports: 1n } };
+const binKeys = new Map<string, number>();
+const lbBytes = getAddressEncoder().encode(lbKey as never);
+for (const index of binList.indexes) {
+  const raw = new Uint8Array(8);
+  new DataView(raw.buffer).setBigInt64(0, BigInt(index), true);
+  const [key] = await getProgramDerivedAddress({
+    programAddress: lbProgram as never,
+    seeds: [new TextEncoder().encode('bin_array'), lbBytes, raw],
+  });
+  binKeys.set(key, index);
+}
+
+describe('createDepthRefresh for a DLMM pool', () => {
+  // One bin per array, the first, holding 7 of X and 9 of Y; `orders` rests an order on it.
+  function binArrayOf(index: number, options: { orders?: boolean; index?: number } = {}): SolanaAccount {
+    const data = new Uint8Array(56 + 70 * 144);
+    data.set([92, 142, 92, 220, 5, 148, 70, 181]);
+    const v = new DataView(data.buffer);
+    v.setBigInt64(8, BigInt(options.index ?? index), true);
+    data.set(lbBytes, 24);
+    v.setBigUint64(56, 7n, true);
+    v.setBigUint64(64, 9n, true);
+    if (options.orders) v.setBigUint64(56 + 112, 1n, true);
+    return { owner: lbProgram, data, lamports: 1n };
+  }
+
+  function run(arrays: (index: number) => SolanaAccount | null) {
+    const refresh = createDepthRefresh({
+      db: {} as Kysely<DB>,
+      read: async (keys) =>
+        keys.map((key) => {
+          const index = binKeys.get(key);
+          return index === undefined ? null : arrays(index);
+        }),
+      settings: () => settings,
+      now: () => 0,
+      report: vi.fn(),
+    });
+    return refresh([lb]);
+  }
+
+  it('stores the non-empty bins of the arrays the pool bitmap lists, with the active bin', async () => {
+    await run((index) => binArrayOf(index));
+    const [row] = stored();
+    expect(row).toMatchObject({
+      grid: 'bins',
+      state: 'exact',
+      active_id: lbDecoded.pair.activeId,
+      revision: (55n << 32n).toString(),
+    });
+    expect(row?.points).toEqual(binList.indexes.map((index) => ({ bin: index * 70, x: '7', y: '9' })));
+  });
+
+  it.each([
+    ['a missing array', () => null, 'array-missing'],
+    ['an order resting in a bin', (index: number) => binArrayOf(index, { orders: true }), 'limit-orders'],
+    ['an array of another index', (index: number) => binArrayOf(index, { index: index + 1 }), 'array-mismatch'],
+  ])('stores unavailable for %s', async (_name, arrays, reason) => {
+    await run(arrays);
+    expect(stored()).toEqual([expect.objectContaining({ grid: 'bins', state: 'unavailable', reason, points: [] })]);
   });
 });
