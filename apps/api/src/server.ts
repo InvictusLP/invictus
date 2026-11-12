@@ -7,6 +7,7 @@ import { privateDb } from './auth/db.ts';
 import type { IdentityDirectory } from './auth/identity-directory.ts';
 import { openSession } from './auth/open-session.ts';
 import type { SignInChecks } from './auth/sign-in.ts';
+import type { TelegramKeys } from './auth/telegram-keys.ts';
 import { registerTouch } from './auth/touch.ts';
 import type { WalletDirectory } from './auth/wallet-directory.ts';
 import { createResponseCache } from './cache/store.ts';
@@ -51,6 +52,8 @@ export type ServerOptions = {
   readonly walletDirectory?: WalletDirectory;
   /** The vendor's linked logins of a user; absent refuses the sync of identities. */
   readonly identityDirectory?: IdentityDirectory;
+  /** The keys a Telegram user and chat are stored under; absent refuses linking a chat. */
+  readonly telegramKeys?: TelegramKeys;
 };
 
 /** One Fastify instance per listener, both built from the same route table. */
@@ -68,6 +71,7 @@ export async function buildServer({
   signIn,
   walletDirectory,
   identityDirectory,
+  telegramKeys,
 }: ServerOptions): Promise<FastifyInstance> {
   const app = Fastify({
     loggerInstance: log,
@@ -143,6 +147,7 @@ export async function buildServer({
           }),
           ...(walletDirectory && { walletDirectory }),
           ...(identityDirectory && { identityDirectory }),
+          ...(telegramKeys && { telegramKeys }),
         },
         cache,
       );

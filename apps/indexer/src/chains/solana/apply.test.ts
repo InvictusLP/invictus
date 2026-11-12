@@ -1,5 +1,7 @@
 import type { DB } from '@invictus/db';
-import { raydiumClmmPool } from '@invictus/protocols/tests';
+import { upsertPoolStates } from '@invictus/db';
+import { raydium } from '@invictus/protocols';
+import { raydiumClmmPool, raydiumCpmm } from '@invictus/protocols/tests';
 import type { Kysely } from 'kysely';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApply, type FollowedPool } from './apply.ts';
@@ -30,6 +32,7 @@ function harness(source: SwapSource, controller = new AbortController()) {
     chainNo: 8,
     pools: () => [pool],
     source,
+    read: async () => [],
     now: () => 0,
     refused: vi.fn(),
     gap: vi.fn(),
@@ -85,5 +88,36 @@ describe('finalized swap retries', () => {
     await h.apply();
     expect(source).toHaveBeenCalledTimes(1);
     expect(h.exhausted).not.toHaveBeenCalled();
+  });
+});
+
+describe('a constant-product pool', () => {
+  it('reads its vaults and config once and states its reserves and the fee shares for its swaps', async () => {
+    const cpmm: FollowedPool = { ...pool, key: raydiumCpmm.key, variant: 'cpmm' };
+    const decoded = raydium.decodeCpmmPool(raydiumCpmm.pool, raydiumCpmm.pool.owner);
+    if (!decoded.ok) throw new Error('fixture does not decode');
+    const accounts = new Map([
+      [decoded.value.token0Vault, raydiumCpmm.vault0],
+      [decoded.value.token1Vault, raydiumCpmm.vault1],
+      [decoded.value.ammConfig, raydiumCpmm.config],
+    ]);
+    const read = vi.fn(async (keys: readonly string[]) =>
+      keys.map((key) => ({ ...(accounts.get(key) as NonNullable<ReturnType<typeof accounts.get>>), lamports: 1n })),
+    );
+    const source = vi.fn<SwapSource>().mockResolvedValue(empty);
+    await createApply({
+      db: {} as Kysely<DB>,
+      chainNo: 8,
+      pools: () => [cpmm],
+      source,
+      read,
+      now: () => 0,
+      refused: vi.fn(),
+      gap: vi.fn(),
+    })([{ key: cpmm.key, slot: 100, account: { ...raydiumCpmm.pool, lamports: 1n } }]);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(new Set(read.mock.calls[0]?.[0])).toEqual(new Set(accounts.keys()));
+    expect(vi.mocked(upsertPoolStates).mock.calls[0]?.[1]).toHaveLength(1);
+    expect(source.mock.calls[0]?.[0].fees).toEqual({ protocolFeeRate: 120_000n, fundFeeRate: 40_000n });
   });
 });
