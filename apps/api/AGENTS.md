@@ -63,6 +63,9 @@ pnpm --filter @invictus/api test
 - `getPool` answers from the stored tables: an action is offered only when `execution.action_flags` turns it on for the
   pool's deployment, a price comes from the stored state of a tick or reserve pool and is otherwise `unavailable`, and
   viewing a pool asks for its figures again only through the bounded Redis mark (no outbox row).
+- `getPoolDepth` bins a tick pool's stored distribution; a constant-product pool is shown as one position over the whole
+  range holding `⌊√(r0·r1)⌋` at its exact `r1 / r0`. Any other grid, missing reserves or a price outside the tick range
+  answers 503.
 - `estimatePoolRange` replays the pool's stored swaps (`market.swaps`) over the lookback with `replayRange` from `data`:
   a notional deposit of one whole token1 at the window's start price, each swap inside the range earning its fee share
   of the liquidity stored beside it. A window past `api.market.swapDays`, with no swap before it, over the bound of
