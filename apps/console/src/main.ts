@@ -3,6 +3,7 @@ import {
   acceptInvitations,
   addAccessRule,
   addPasskey,
+  addTokenEntry,
   advanceSignCount,
   changeRole,
   changeSetting,
@@ -19,12 +20,14 @@ import {
   listMaintainers,
   listPasskeyIds,
   listSettings,
+  listTokenEntries,
   openConsoleSession,
   readAudit,
   readMaintainer,
   recordAuditExport,
   recordMaintainerAudit,
   removeMaintainer,
+  removeTokenEntry,
   reviewHook,
   revokeAccessRule,
   revokeInvitation,
@@ -50,6 +53,7 @@ import { buildServer } from './server.ts';
 import { accessSchema, defaultAccess } from './settings.ts';
 import { registerSignIn } from './sign-in.ts';
 import { registerStepUp } from './step-up.ts';
+import { registerTokenLists } from './token-lists.ts';
 
 const SETTINGS_REFRESH_MS = 30_000;
 
@@ -143,6 +147,13 @@ try {
         store: {
           list: (review, limit) => listHooks(db, review, limit),
           review: (actor, change) => reviewHook(db, actor, change),
+        },
+      });
+      registerTokenLists(instance, gate, {
+        store: {
+          list: (list, limit) => listTokenEntries(db, list, limit),
+          add: (actor, change) => addTokenEntry(db, actor, change),
+          remove: (actor, change) => removeTokenEntry(db, actor, change),
         },
       });
       registerMaintainers(instance, gate, {
