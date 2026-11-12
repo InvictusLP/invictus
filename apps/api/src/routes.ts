@@ -1,6 +1,7 @@
 import { type ContractOperation, type OperationId, operations } from '@invictus/contracts';
 import type { Bound, Erased } from './http/bind.ts';
 import { acceptConsent } from './procedures/account/consents.ts';
+import { syncIdentities } from './procedures/account/identities.ts';
 import { getMe } from './procedures/account/me.ts';
 import { checkHandle, claimUsername, getProfile } from './procedures/account/profile.ts';
 import { deleteSession, endOtherSessions, listSessions, revokeSession } from './procedures/account/sessions.ts';
@@ -23,6 +24,7 @@ import { getPool } from './procedures/pools/detail.ts';
 import { estimatePoolRange } from './procedures/pools/range-estimate.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
 import { quoteSwap } from './procedures/pools/swap-quote.ts';
+import { getPortfolioCalendar } from './procedures/portfolio/calendar.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
 import { listWallets } from './procedures/wallets/list.ts';
@@ -52,6 +54,8 @@ export const built = {
   getMe,
   createSession,
   acceptConsent,
+  getPortfolioCalendar,
+  syncIdentities,
   listAlertRules,
   listInbox,
   markInboxRead,
@@ -77,13 +81,11 @@ export const built = {
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
   'quoteZap',
-  'syncIdentities',
   'listPositions',
   'getPositionReplay',
   'getPortfolioSummary',
   'getPortfolioPerformance',
   'listPortfolioHistory',
-  'getPortfolioCalendar',
   'getRewards',
   'listReferred',
   'listClaims',
