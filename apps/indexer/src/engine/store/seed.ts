@@ -78,3 +78,20 @@ export async function seedRegistry(db: Kysely<DB>, registry: Registry): Promise<
     }
   });
 }
+
+/**
+ * Marks `retired` every EVM deployment the registry no longer enables; nothing is deleted, so its pools and history
+ * stay. Call it with the whole configuration, never with a subset of its chains. Returns how many it retired.
+ */
+export async function retireRemoved(db: Kysely<DB>, registry: Registry): Promise<number> {
+  const chains = registry.pairs.map((pair) => pair.chain.id);
+  const slugs = registry.pairs.map((pair) => `${pair.protocol}-${pair.variant.name}`);
+  const { numAffectedRows } = await sql`
+    UPDATE dex.deployments d SET status = 'retired'
+    FROM network.chains c
+    WHERE c.chain_no = d.chain_no AND d.vm = 'evm' AND d.status <> 'retired'
+      AND NOT EXISTS (
+        SELECT 1 FROM unnest(${chains}::text[], ${slugs}::text[]) AS enabled(caip2, slug)
+        WHERE enabled.caip2 = c.caip2 AND enabled.slug = d.slug)`.execute(db);
+  return Number(numAffectedRows);
+}

@@ -2,7 +2,7 @@ name: Debt
 description: A shortcut taken on purpose, with its reason and the trigger to pay it.
 title: "debt: "
 labels: [debt]
-projects: ["frzxw/5"]
+projects: ["InvictusLP/2"]
 body:
   - type: textarea
     id: what

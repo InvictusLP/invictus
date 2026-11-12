@@ -1,7 +1,16 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { endSession, seedFirstMaintainer, touchSession } from '../../src/index.ts';
+import {
+  addPasskey,
+  advanceSignCount,
+  endSession,
+  findPasskey,
+  openConsoleSession,
+  readMaintainer,
+  seedFirstMaintainer,
+  touchSession,
+} from '../../src/index.ts';
 import { createTestDatabase, type TestDatabase } from '../index.ts';
 
 const sha = (text: string) => createHash('sha256').update(text).digest();
@@ -67,5 +76,44 @@ describe('console sessions', () => {
     } finally {
       await own.drop();
     }
+  });
+});
+
+describe('console passkeys', () => {
+  const login = `${randomUUID()}@example.org`;
+  const credentialId = Buffer.from(randomUUID());
+  it('stores a passkey once, finds it with its maintainer and refuses a replayed counter', async () => {
+    const { rows } = await sql<{ id: string }>`
+      INSERT INTO console.maintainers (name, login, role) VALUES ('P', ${login}, 'admin') RETURNING id`.execute(db);
+    const maintainerId = rows[0]?.id ?? '';
+    expect(await readMaintainer(db, login)).toEqual({ id: maintainerId, name: 'P', passkeys: 0 });
+    const key = { maintainerId, credentialId, publicKey: Buffer.from('key'), signCount: 0n };
+    expect(await addPasskey(db, key)).toBe(true);
+    expect(await addPasskey(db, key)).toBe(false);
+    expect((await readMaintainer(db, login))?.passkeys).toBe(1);
+    const found = await findPasskey(db, credentialId);
+    expect(found).toMatchObject({ maintainerId, role: 'admin', signCount: 0n });
+    const id = found?.passkeyId ?? '';
+    expect(await advanceSignCount(db, id, 0n)).toBe(true); // an authenticator that never counts
+    expect(await advanceSignCount(db, id, 5n)).toBe(true);
+    expect(await advanceSignCount(db, id, 5n)).toBe(false);
+    expect(await advanceSignCount(db, id, 3n)).toBe(false);
+    expect(await advanceSignCount(db, id, 0n)).toBe(false); // a counter that fell back to 0
+  });
+
+  it('opens a session with its sign-in audit record', async () => {
+    const maintainerId = (await readMaintainer(db, login))?.id ?? '';
+    const sessionId = await openConsoleSession(db, {
+      maintainerId,
+      tokenHash: sha('fresh'),
+      deviceHash: sha('device'),
+      now: NOW,
+      ip: '203.0.113.9',
+      method: 'passkey',
+    });
+    const { rows } = await sql<{ action: string; subject: string; actor_kind: string }>`
+      SELECT action, subject, actor_kind FROM audit.log WHERE actor_id = ${maintainerId}`.execute(db);
+    expect(rows).toEqual([{ action: 'sign_in', subject: sessionId, actor_kind: 'maintainer' }]);
+    expect(await touch('fresh')).toMatchObject({ id: maintainerId });
   });
 });
