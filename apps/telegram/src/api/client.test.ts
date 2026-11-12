@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { apiClient } from './client.ts';
+import { apiClient, deliveryClient } from './client.ts';
 
 const TOKEN = 't'.repeat(40);
 const request = { code: '23456789', telegramUser: '7', chatId: '7' };
@@ -45,5 +45,45 @@ describe('apiClient.link', () => {
       },
     });
     await expect(api.link(request, 'k')).rejects.toThrow('fetch failed');
+  });
+});
+
+describe('deliveryClient', () => {
+  const page = {
+    items: [{ id: 'delivery-1', telegramUser: '7', kind: 'alert', text: 'hi', href: null, createdAt: 1_800_000_000 }],
+    nextCursor: null,
+  };
+  const make = (send: typeof fetch) =>
+    deliveryClient({ origin: 'http://api:8081', token: TOKEN, timeoutMs: 1000, send });
+
+  it('pulls a page with the bearer, and parses it against the contract', async () => {
+    const send = vi.fn(async () => new Response(JSON.stringify(page), { status: 200 }));
+    expect(await make(send as never).pending(20)).toEqual(page.items);
+    const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://api:8081/v1/telegram/deliveries?limit=20');
+    expect(init).toMatchObject({ method: 'GET', redirect: 'error', headers: { authorization: `Bearer ${TOKEN}` } });
+  });
+
+  it('fails a pull on a bad status or a page the contract refuses', async () => {
+    await expect(make((async () => new Response('', { status: 500 })) as never).pending(20)).rejects.toThrow();
+    await expect(
+      make((async () => new Response(JSON.stringify({ items: [{ id: 'd1' }], nextCursor: null }))) as never).pending(
+        20,
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('acknowledges: 204 and an id already gone count, anything else does not', async () => {
+    for (const [status, ok] of [
+      [204, true],
+      [404, true],
+      [500, false],
+    ] as const)
+      expect(await make((async () => new Response(null, { status })) as never).ack('d/1')).toBe(ok);
+    const send = vi.fn(async () => new Response(null, { status: 204 }));
+    await make(send as never).ack('d/1');
+    expect((send.mock.calls[0] as unknown as [string])[0]).toBe(
+      `${'http://api:8081'}/v1/telegram/deliveries/${encodeURIComponent('d/1')}/ack`,
+    );
   });
 });

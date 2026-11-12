@@ -8,7 +8,12 @@ Built so far: the webhook intake (`src/server.ts`), the `/start <code>` link com
 because its origin is the operator's own internal listener. The image (`Dockerfile`) and the `telegram` Compose
 service, which sits in its own profile (`pnpm stack --profile telegram up -d`), not in `apps`; `/livez` is its health
 check. In production its digest defaults to one no registry holds, so the bot starts only once the deployment sets
-`INVICTUS_TELEGRAM_DIGEST`, and the edge route to `/telegram/webhook` is the deployment's own. Not yet: the delivery loop.
+`INVICTUS_TELEGRAM_DIGEST`, and the edge route to `/telegram/webhook` is the deployment's own. The delivery loop
+(`src/delivery/`) pulls pending messages, sends each with `sendMessage` (`telegram.ts`, the one file that calls the
+Bot API, at its fixed origin) and acknowledges it; it runs only with `TELEGRAM_BOT_TOKEN`, so without the token every
+message stays pending. At least once across a crash between send and acknowledgement. Quiet hours and the digest are
+decided where the delivery is stored, not here. Not yet: the bot's commands for a linked account, which need api reads
+for a linked chat.
 
 ## Commands
 

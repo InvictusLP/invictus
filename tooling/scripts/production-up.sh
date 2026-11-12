@@ -12,6 +12,10 @@ umask 077
 if [ -w .secrets ] && [ ! -e .secrets/sentry_dsn ]; then
   (umask 022; set -C; : > .secrets/sentry_dsn)
 fi
+# The Telegram bot token is optional the same way: without it the bot app takes the webhook and sends nothing.
+if [ -w .secrets ] && [ ! -e .secrets/telegram_bot_token ]; then
+  (umask 022; set -C; : > .secrets/telegram_bot_token)
+fi
 # Preserve the conventional key file when configured; otherwise mount an empty optional key.
 if [ -z "${WORKER_CODEX_API_KEY_FILE:-}" ] && [ -f .secrets/worker_codex_api_key ]; then
   WORKER_CODEX_API_KEY_FILE="$(pwd)/.secrets/worker_codex_api_key"

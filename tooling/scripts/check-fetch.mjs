@@ -9,6 +9,7 @@ const ALLOWED = new Set([
   'packages/providers/src/http/guarded-fetch.ts',
   'packages/chains/src/transport/endpoint.ts',
   'apps/telegram/src/api/client.ts', // the api's internal listener, the operator's own configuration on the private network
+  'apps/telegram/src/delivery/telegram.ts', // Telegram's Bot API at its fixed origin; the token never reaches a log
   'packages/chains/scripts/probe.ts', // a hand-run probe of the operator's own endpoints
   'packages/providers/src/http/ip-ranges.ts', // `node:net` for address ranges only; it opens no connection
   'packages/observability/src/probes.ts', // `node:http` for the probe server only; it opens no outbound connection
