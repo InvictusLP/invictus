@@ -1137,11 +1137,11 @@ export const operations = [
       'Telegram',
       [
         'Link a Telegram chat with a code.',
-        'Creates the link of a chat to an account by redeeming a code for the chat that sent it. A wrong, expired or used code is the same 404.',
+        'Creates the link of a chat to an account by redeeming a code for the chat that sent it. A wrong, expired or used code is the same 404; a Telegram user linked to another account is 409 `telegram_taken`.',
       ],
       { body: telegramLinkSchema },
       { status: 204, schema: null },
-      notFound,
+      { 404: p, 409: p },
     ),
     auth: 'service',
     callers: ['service'],
