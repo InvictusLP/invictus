@@ -106,6 +106,12 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   whose position is not stored is counted and left out, and a move has no USD value (`unavailable`, the holding
   `partial`) until a price at its block can be vouched for. Each chain is written in one transaction keyed so a repeat
   writes the same rows (`writeBackfill`); a wallet with no history writes nothing.
+- The `position-valuation` job, every `tick_s` seconds, values the open holdings of Uniswap-style tick positions
+  (`family tick`, EVM, NFT positions) in pages by id from the stored pool state, the position's range and liquidity and
+  `asset.prices` (`positionAmounts`, exact bigint: below the range all token0, above it all token1) into
+  `portfolio.valuations`, one row per holding. Only an amount that is held needs a price: a stale price makes the
+  value `stale`, a missing, disputed or decimal-less one `unavailable` with no value, never 0. Unclaimed fees are not
+  in it. The rows of closed holdings are deleted; a holding of another model has no row.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 
 ## Lessons learned

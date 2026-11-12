@@ -165,6 +165,16 @@ export const idempotencyPurge = /* @__PURE__ */ defineJob({
   timeoutMs: 120_000,
   deadLetter: dead('idempotency-purge'),
 });
+export const positionValuation = /* @__PURE__ */ defineJob({
+  queue: 'position-valuation',
+  payload: z.strictObject({ tick }),
+  jobId: ({ tick }) => String(tick),
+  attempts: 1,
+  backoff: noBackoff,
+  concurrency: 1,
+  timeoutMs: 120_000,
+  deadLetter: dead('position-valuation'),
+});
 export const warmUp = /* @__PURE__ */ defineJob({
   queue: 'warm-up',
   payload: z.strictObject({ tick }),
@@ -199,6 +209,7 @@ export const JOBS = {
   'attention-trim': attentionTrim,
   discover,
   'warm-up': warmUp,
+  'position-valuation': positionValuation,
   fx,
   sanctions,
   'idempotency-purge': idempotencyPurge,
