@@ -2,7 +2,7 @@ import type { Kysely } from 'kysely';
 import type { Migration } from 'kysely/migration';
 import { asMigrator } from './as-migrator.ts';
 
-// Maintainers, their passkeys and sessions: not user accounts, reachable only on the tailnet.
+// Maintainers, their passkeys and sessions: not user accounts, on an origin of their own, with passkeys only.
 async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
@@ -10,7 +10,8 @@ async function up(db: Kysely<unknown>): Promise<void> {
 CREATE TABLE console.maintainers (                              -- the first from configuration
   id            uuid PRIMARY KEY DEFAULT uuidv7(),
   name          text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 64),
-  tailnet_login text NOT NULL UNIQUE,
+  login         text NOT NULL UNIQUE CHECK (login = lower(login) AND char_length(login) BETWEEN 3 AND 254),
+  role          text NOT NULL DEFAULT 'viewer' CHECK (role IN ('viewer', 'operator', 'admin')),
   added_by      uuid REFERENCES console.maintainers,
   added_at      timestamptz NOT NULL DEFAULT now(),
   removed_at    timestamptz
@@ -30,6 +31,8 @@ CREATE INDEX ON console.passkeys (maintainer_id);
 CREATE TABLE console.sessions (
   id             uuid PRIMARY KEY DEFAULT uuidv7(),
   maintainer_id  uuid NOT NULL REFERENCES console.maintainers,
+  token_hash     bytea NOT NULL UNIQUE,                         -- sha256 of the cookie's secret, never the secret
+  device_hash    bytea NOT NULL,                                -- what the session was opened from; another device is refused
   started_at     timestamptz NOT NULL DEFAULT now(),
   last_active_at timestamptz NOT NULL DEFAULT now(),
   ended_at       timestamptz
