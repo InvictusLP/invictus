@@ -1,0 +1,7 @@
+# Production on one 8 vCPU / 32 GB k3s node: the defaults of values.yaml are sized for it. The release supplies what
+# the repository cannot know: the three digests (sha256:…), api.env.WEB_ORIGIN and, once the ingress controller's
+# address is known, api.env.API_TRUST_PROXY.
+environment: production
+api:
+  env:
+    API_PUBLIC_ORIGIN: https://api.lpinvictus.com

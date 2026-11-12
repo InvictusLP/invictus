@@ -40,6 +40,7 @@ const make = async (
     endSession: async () => true,
     ping: async () => true,
     log: quiet,
+    signIn: () => undefined,
     ...overrides,
   });
   open.push(app);
