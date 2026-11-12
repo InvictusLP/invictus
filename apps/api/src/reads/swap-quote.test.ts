@@ -125,6 +125,9 @@ describe('swapQuote', () => {
     expect(request({ amount: '0' })).toThrow('above zero');
     expect(request({ amount: '1' })).toThrow('too small');
     expect(() => quote({ family: 'reserve' })).toThrow('no tick grid');
+    expect(() =>
+      quote({ caip2: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', protocol: 'raydium', variant: 'clmm' }),
+    ).toThrow('Solana pools');
     expect(() => quote({ base_category: null })).toThrow('category');
     expect(() => quote({ state_at: null })).toThrow('state');
     expect(() => quote({ depth_state: 'unavailable', depth_reason: 'too-many-points' })).toThrow('too-many-points');

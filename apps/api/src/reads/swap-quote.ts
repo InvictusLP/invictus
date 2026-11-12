@@ -91,6 +91,9 @@ export function swapQuote(
     throw new NoQuote('request', "Only a swap of the pool's own two tokens is quoted here");
   if (!sources.includes('pool')) throw new NoQuote('request', 'Only the pool source is quoted here');
   if (row.family !== 'tick') throw new NoQuote('data', 'This pool has no tick grid; its swap is not quoted yet');
+  // The math below is the Uniswap tick family's: Raydium's concentrated pool has its own rounding, fee and tick range,
+  // so a Solana pool is not quoted with it, even with a stored distribution.
+  if (row.caip2.startsWith('solana:')) throw new NoQuote('data', 'Solana pools are not quoted here yet');
   const { sqrt_price: sqrtText, tick, liquidity, state_at: stateAt, base_is_token0: baseIs0 } = row;
   if (sqrtText === null || tick === null || liquidity === null || stateAt === null || baseIs0 === null)
     throw new NoQuote('data', 'The pool state is not stored yet');
