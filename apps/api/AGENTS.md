@@ -99,6 +99,9 @@ pnpm --filter @invictus/api test
   state in SQL; a total is present only while no position in it is unvalued. Realized results are the daily rollup's
   over the period. Wallet balances, unclaimed fees, any change over time, token allocation and per-pool results are
   `unavailable` (or empty) until stored, never 0.
+- A referral code (`procedures/rewards/code.ts`) is claimed first come, first served under the same cooldown and kept
+  names as a username: 409 `reserved`, `taken` or `change_cooldown`, and the held code claimed again (in any letter
+  case) answers unchanged. Its link is the web's own origin and `/@code`.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
