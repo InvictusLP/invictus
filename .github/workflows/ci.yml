@@ -1,31 +1,38 @@
 # No run per pull request: a pull request is gated by its Done-when run locally and the maintainer's verification.
-# Each push to main checks what changed since the previous main commit and builds, scans and pushes those apps' images;
-# the weekly run and a manual run (`gh workflow run ci --ref <branch>`) check every package and every image.
+# Every merge to main is checked once, cheaply: a burst of merges cancels the runs it overtakes, and the run that stays
+# checks everything that changed since the last green run (so no commit is skipped), only for the packages and the apps'
+# images that change touches. Mondays check every package and build and scan every image; a `v*` tag does the same and
+# pushes the images; a manual run (`gh workflow run ci --ref <branch>`) checks everything on its branch.
 name: ci
 on:
   push:
     branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**/*.md', '.github/ISSUE_TEMPLATE/**']
   schedule:
     - cron: '0 3 * * 1'
   workflow_dispatch:
 
-# Every run finishes: each one proves one commit.
+# Only the newest push to main matters; the base of its diff is the last green run, never the previous push.
 concurrency:
-  group: ci-${{ github.sha }}-${{ github.event_name }}
-  cancel-in-progress: false
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
 
 permissions:
   contents: read
 
 jobs:
   ci:
-    # A repository variable moves the job to a self-hosted runner (its label) while hosted minutes run out.
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 10
+    needs: plan
+    # Nothing landed since the last green run: nothing to prove.
+    if: ${{ needs.plan.outputs.skip != 'true' }}
+    # Blacksmith runners (the app must be installed on the organisation); a repository variable can name another label.
+    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
+    timeout-minutes: 25
     env:
-      # What changed since this commit decides the steps and the packages checked: main before the push, or nothing on
-      # a weekly or manual run, so all of them run.
-      TURBO_SCM_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
+      # What changed since the last green run decides the steps and the packages checked; empty on a weekly, tag or
+      # manual run, so all of them run.
+      TURBO_SCM_BASE: ${{ needs.plan.outputs.base }}
     steps:
       - name: Checkout with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,7 +42,7 @@ jobs:
         id: changes
         run: tooling/scripts/changes.sh "$TURBO_SCM_BASE" >> "$GITHUB_OUTPUT"
       - name: Secrets in the pushed commits
-        if: github.event_name == 'push'
+        if: env.TURBO_SCM_BASE != ''
         run: tooling/scripts/gitleaks.sh git --redact --no-banner --log-opts="--diff-merges=first-parent $TURBO_SCM_BASE..HEAD"
       # Without code to check, only root devDependencies (commitlint, markdownlint) are needed.
       - name: Setup
@@ -94,9 +101,9 @@ jobs:
       - name: Advisories in shipped code
         if: steps.changes.outputs.deps == 'true'
         run: pnpm audit --prod --audit-level high
-      # Hosted runners only, like the pnpm cache.
+      # Blacksmith serves actions/cache from its own colocated cache.
       - name: Turbo cache
-        if: steps.changes.outputs.code == 'true' && runner.environment == 'github-hosted'
+        if: steps.changes.outputs.code == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
@@ -112,27 +119,49 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         run: pnpm exec turbo run test --concurrency=2 ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
 
-  # Which apps' images this change can alter, as a matrix for `images`.
+  # What this run must prove: the commit the last green run covered (none on a weekly, tag or manual run, which check
+  # everything), and which apps' images to build, as a matrix for `images`.
   plan:
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
-      images: ${{ steps.changes.outputs.images }}
+      base: ${{ steps.base.outputs.base }}
+      skip: ${{ steps.base.outputs.skip }}
+      images: ${{ steps.images.outputs.images }}
     steps:
       - name: Checkout with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Changes
-        id: changes
-        run: tooling/scripts/changes.sh "${{ github.event_name == 'push' && github.event.before || '' }}" | grep '^images=' >> "$GITHUB_OUTPUT"
+      - name: Last green run
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INCREMENTAL: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+        run: |
+          base=
+          if [ "$INCREMENTAL" = true ]; then
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?status=success&branch=main&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+            git cat-file -e "$base^{commit}" 2>/dev/null || base=
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "skip=$([ -n "$base" ] && [ "$base" = "$GITHUB_SHA" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      # The images the change since the last green run can alter; every image on a weekly, tag or manual run.
+      - name: Images
+        id: images
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: tooling/scripts/changes.sh "$BASE" | grep '^images=' >> "$GITHUB_OUTPUT"
 
-  # One image per changed app (every app on a weekly or manual run): built, scanned, and on a push to main pushed to GHCR. The digest it prints is what the deploy
+  # One image per changed app (every app on a weekly, tag or manual run): built, scanned, and on a push to main or a tag pushed to GHCR. The digest it prints is what the deploy
   # promotes. The scan fails on a HIGH or CRITICAL finding that has a fix.
   images:
     needs: plan
     if: ${{ needs.plan.outputs.images != '[]' }}
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -155,10 +184,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Docker builder with layer cache
+        uses: useblacksmith/setup-docker-builder@06dd9c83a5d541274d2e3ac67625560979275267 # v2.3.0
+        with:
+          cache-key: ${{ matrix.app }}
       - name: Build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: useblacksmith/build-push-action@9b0579bbec7a6cad2f171596c57e7ac1e7658850 # v2.3.0
         with:
           context: .
           file: apps/${{ matrix.app }}/Dockerfile
@@ -169,8 +200,6 @@ jobs:
           build-args: |
             NEXT_PUBLIC_SITE_ORIGIN=${{ env.SITE_ORIGIN }}
             NEXT_PUBLIC_API_ORIGIN=${{ env.API_ORIGIN }}
-          cache-from: type=gha,scope=${{ matrix.app }}
-          cache-to: type=gha,scope=${{ matrix.app }},mode=max
       # The scanner's image, not its action: the action installs a binary, and that download fails on the runner.
       - name: Scan
         run: >-
@@ -192,7 +221,7 @@ jobs:
       - name: Push
         id: push
         if: env.PUBLISH == 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: useblacksmith/build-push-action@9b0579bbec7a6cad2f171596c57e7ac1e7658850 # v2.3.0
         with:
           context: .
           file: apps/${{ matrix.app }}/Dockerfile
@@ -203,7 +232,6 @@ jobs:
           build-args: |
             NEXT_PUBLIC_SITE_ORIGIN=${{ env.SITE_ORIGIN }}
             NEXT_PUBLIC_API_ORIGIN=${{ env.API_ORIGIN }}
-          cache-from: type=gha,scope=${{ matrix.app }}
       - name: Digest
         if: env.PUBLISH == 'true'
         env:

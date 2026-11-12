@@ -21,6 +21,7 @@ import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
 import { createCandleRepair } from './jobs/candle-repair/index.ts';
+import { createEnrich } from './jobs/enrich/job.ts';
 import { createFx } from './jobs/fx.ts';
 import { createIdempotencyPurge } from './jobs/idempotency-purge.ts';
 import { createPoolHistory } from './jobs/pool-history/index.ts';
@@ -91,6 +92,12 @@ async function main(): Promise<void> {
     handlers.fx = fx.handler;
     scheduled.push(fx.schedule);
   }
+  if (env.WORKER_ROLES.includes('enrich'))
+    handlers.enrich = createEnrich({
+      db,
+      fetchDeps: { fetch: guardedFetch, now: () => Math.floor(systemClock.now() / 1000) },
+      onReport: (report) => log.info(report, 'token enriched'),
+    }).handler;
   // One transport per chain the process has an endpoint for; it opens no connection until a call is made.
   const endpointUrls = Object.fromEntries(
     Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
