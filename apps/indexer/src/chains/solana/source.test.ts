@@ -87,6 +87,24 @@ describe('createPollingSwapSource', () => {
     { signature: second.signature, tx: second.tx },
   ];
 
+  it('passes the observed slot to every finalized signatures page', async () => {
+    const asked: unknown[] = [];
+    const { reads } = chain(history);
+    const signatures = reads.signatures;
+    const source = createPollingSwapSource({
+      settings,
+      reads: {
+        ...reads,
+        signatures: async (address, options) => {
+          asked.push(options);
+          return signatures(address, options);
+        },
+      },
+    });
+    await source(pool, undefined, 123);
+    expect(asked).toEqual([expect.objectContaining({ minContextSlot: 123 })]);
+  });
+
   it('reads the swaps oldest first, skips the failed and the unrelated, and moves the cursor to the newest', async () => {
     const { reads, calls } = chain(history);
     const polled = await createPollingSwapSource({ reads, settings })(pool, undefined);
@@ -132,8 +150,10 @@ describe('createPollingSwapSource', () => {
     const polled = await createPollingSwapSource({ reads: chain(lagging).reads, settings })(pool, undefined);
     expect(polled.swaps.map((s) => s.signature)).toEqual([first.signature]);
     expect(polled.cursor).toBe(first.signature);
+    expect(polled.pending).toBe(true);
     const caught = await createPollingSwapSource({ reads: chain(history).reads, settings })(pool, polled.cursor);
     expect(caught.swaps.map((s) => s.signature)).toEqual([second.signature]);
+    expect(caught.pending).toBe(false);
   });
 
   it('reports a gap when more is new than the pages allow, and reads no more than the pages', async () => {
