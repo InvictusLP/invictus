@@ -11,6 +11,9 @@ describe('solanaSettingsSchema', () => {
     ['a page past what the RPC answers', { swapPage: 1_001 }],
     ['no page', { swapPages: 0 }],
     ['an unbounded number of pages', { swapPages: 21 }],
+    ['no retry attempts', { swapAttempts: 0 }],
+    ['unbounded retry attempts', { swapAttempts: 21 }],
+    ['no retry delay', { swapRetryMs: 0 }],
     ['no concurrency', { swapConcurrency: 0 }],
     ['an unknown key', { swapRate: 1 }],
   ])('refuses %s', (_name, change) => {
