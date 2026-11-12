@@ -6,14 +6,25 @@ import { describe, expect, it } from 'vitest';
 // a local `apps/api` (for example `http://127.0.0.1:3001`) and run `pnpm --filter @invictus/web test`. Without it the
 // suite is skipped. With `INVICTUS_API_SESSION` also set (the `__Host-invictus_session` cookie value of a local
 // sign-in; never commit or print it) the signed-in reads run too, with the wallet and position ids the API itself
-// lists for that account. A route the API does not serve yet is listed in `UNSERVED` and is skipped only while it answers 501,
-// so the list shrinks as routes arrive and any other 501 fails. Only reads that need no sign-in run here.
+// lists for that account. A read the API does not serve yet is listed in `UNSERVED` and is skipped only while it
+// answers 501, so the list shrinks as routes arrive and any other 501 fails.
 const origin = process.env.INVICTUS_API_ORIGIN?.replace(/\/$/, '');
 const session = process.env.INVICTUS_API_SESSION;
 const cookie = session ? { cookie: `__Host-invictus_session=${session}` } : undefined;
 
-/** The sign-in-free reads `apps/api` still answers with 501 (`NOT_IMPLEMENTED` in its routes); each one is removed here when the API serves it. */
-const UNSERVED = new Set(['searchPools', 'getToken', 'getPool', 'getPoolDepth', 'estimatePoolRange']);
+/** The reads `apps/api` still answers with 501 (`NOT_IMPLEMENTED` in its routes); each one is removed here when the API serves it. */
+const UNSERVED = new Set([
+  'listPositions',
+  'getPositionReplay',
+  'getPortfolioSummary',
+  'getPortfolioPerformance',
+  'listPortfolioHistory',
+  'getPortfolioCalendar',
+  'getRewards',
+  'listReferred',
+  'listClaims',
+  'listLeaderboard',
+]);
 
 /** The signed-in reads whose answer needs state the account may not have; each is skipped on 404 only when listed. */
 const NEEDS_A_RECORD = new Set(['getPositionReplay']);
@@ -61,8 +72,8 @@ describe.skipIf(!origin)('the real API against the contract', async () => {
       headers: { accept: 'application/json', ...(entry.caller === 'session' ? cookie : undefined) },
       redirect: 'error',
     });
-    if (NEEDS_A_RECORD.has(entry.operationId) && response.status === 404) skip('the account has no such record');
     if (UNSERVED.has(entry.operationId) && response.status === 501) skip('not served by the API yet');
+    if (NEEDS_A_RECORD.has(entry.operationId) && response.status === 404) skip('the account has no such record');
     expect(response.status).toBe(entry.status);
     expect(entry.schema.safeParse(await response.json()).error?.issues ?? []).toEqual([]);
   });
