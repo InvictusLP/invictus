@@ -72,7 +72,8 @@ export async function flush(input: FlushInput): Promise<Flushed> {
       block_time: new Date(event.timeMs),
       block_hash: bytes(event.blockHash),
       tx_hash: bytes(event.txHash),
-      event_ordinal: 0,
+      // Reserve zero for rows written before log identities were preserved.
+      event_ordinal: event.logIndex + 1,
       block_number: String(event.block),
       tx_index: event.txIndex,
       event_index: event.logIndex,

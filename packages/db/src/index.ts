@@ -2,10 +2,11 @@ import type { Kysely } from 'kysely';
 import { Migrator } from 'kysely/migration';
 import { migrations } from './migrations/index.ts';
 
-/** A migrator over the static list of migrations, so nothing is read from disk at run time. */
-/** Migrations that build an index CONCURRENTLY: PostgreSQL runs that outside a transaction. */
-const OUTSIDE_TRANSACTION = new Set([
+/** Migrations that build an index CONCURRENTLY and so run outside a transaction. */
+const OUTSIDE_TRANSACTION: ReadonlySet<string> = new Set([
   '0035_live_consents',
+  '0040_operations_recover_index',
+  '0046_pool_cards_tvl_order',
   '0053_operations_waiting_index',
   '0054_console_read_indexes',
   '0056_deliveries_failed_index',
@@ -13,6 +14,7 @@ const OUTSIDE_TRANSACTION = new Set([
   '0060_shares_newest_index',
 ]);
 
+/** A migrator over the static list of migrations, so nothing is read from disk at run time. */
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
   new Migrator({
     db,
@@ -174,6 +176,12 @@ export { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts'
 export { type DiscoverFigures, readDiscoverFigures } from './queries/market/discover-figures.ts';
 export { writeHistory } from './queries/market/history.ts';
 export {
+  clearInvalidations,
+  type Invalidation,
+  readInvalidations,
+  recordInvalidations,
+} from './queries/market/invalidations.ts';
+export {
   type DepthChangeRow,
   deleteDepthChangesAbove,
   insertDepthChanges,
@@ -193,7 +201,7 @@ export {
 } from './queries/market/pool-risks.ts';
 export { upsertPoolStates } from './queries/market/pool-state.ts';
 export { type PoolTarget, readPoolTargets } from './queries/market/pool-targets.ts';
-export { deletePoolsAbove, type NewPool, registerPools } from './queries/market/pools.ts';
+export { deletePoolsAbove, type NewPool, registerPools, type TokenStandard } from './queries/market/pools.ts';
 export { type ProviderCandleRow, writeProviderCandles } from './queries/market/provider-candles.ts';
 export {
   addLiquidityAfterSwap,
@@ -218,6 +226,7 @@ export {
 } from './queries/network/checkpoints.ts';
 export { acquireLease, type LeaseKey, releaseLease, renewLease } from './queries/network/lease.ts';
 export { quarantineEvents } from './queries/network/quarantine.ts';
+export { type BackfillHolding, type BackfillMove, writeBackfill } from './queries/portfolio/backfill.ts';
 export { insertCheck, type Mismatch } from './queries/system/checks.ts';
 export { insertOutbox } from './queries/system/outbox.ts';
 export { claimOutbox, listDispatched, markDispatched, type OutboxRow } from './queries/system/outbox-dispatch.ts';
