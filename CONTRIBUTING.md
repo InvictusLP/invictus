@@ -4,7 +4,7 @@ The rules that bind every change are in [AGENTS.md](AGENTS.md); this page is the
 
 ## Before you start
 
-- Every change has an issue. Find it in the [project](https://github.com/users/frzxw/projects/5) or open one with a
+- Every change has an issue. Find it in the [project](https://github.com/orgs/InvictusLP/projects/2) or open one with a
   template; give it the milestone it belongs to.
 - Read the `AGENTS.md` nearest to the code you change, then the owner of the concept (its code, exports and tests).
 
