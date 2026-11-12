@@ -95,6 +95,10 @@ pnpm --filter @invictus/api test
   price, `state` is `near-edge` within `api.portfolio.nearEdgePercent` of the range width from an end, and
   `changePercent` is the value against the deposit. Unclaimed fees, APR and liquidity bars are `unavailable` with their
   reason until stored, never 0.
+- The portfolio summary (`procedures/portfolio/summary.ts`) adds the open valuations by chain, protocol and range
+  state in SQL; a total is present only while no position in it is unvalued. Realized results are the daily rollup's
+  over the period. Wallet balances, unclaimed fees, any change over time, token allocation and per-pool results are
+  `unavailable` (or empty) until stored, never 0.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
