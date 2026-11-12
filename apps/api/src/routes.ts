@@ -28,6 +28,7 @@ import { getPortfolioCalendar } from './procedures/portfolio/calendar.ts';
 import { listPositions } from './procedures/portfolio/positions.ts';
 import { getPortfolioSummary } from './procedures/portfolio/summary.ts';
 import { claimReferralCode } from './procedures/rewards/code.ts';
+import { listReferred } from './procedures/rewards/referred.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
 import { listWallets } from './procedures/wallets/list.ts';
@@ -61,6 +62,7 @@ export const built = {
   listPositions,
   getPortfolioSummary,
   claimReferralCode,
+  listReferred,
   syncIdentities,
   listAlertRules,
   listInbox,
@@ -91,7 +93,6 @@ export const NOT_IMPLEMENTED = [
   'getPortfolioPerformance',
   'listPortfolioHistory',
   'getRewards',
-  'listReferred',
   'listClaims',
   'createClaim',
   'listLeaderboard',

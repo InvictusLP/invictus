@@ -102,6 +102,9 @@ pnpm --filter @invictus/api test
 - A referral code (`procedures/rewards/code.ts`) is claimed first come, first served under the same cooldown and kept
   names as a username: 409 `reserved`, `taken` or `change_cooldown`, and the held code claimed again (in any letter
   case) answers unchanged. Its link is the web's own origin and `/@code`.
+- The referred list (`procedures/rewards/referred.ts`) reads `reward.referred_page`, a definer function that answers for
+  the request's own account only and returns the pseudonym, the username of an active user, the join time, the depth
+  and the worker's stored points and USD; a closed, suspended or erased user has no handle. Pages of 50, offset cursor.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
