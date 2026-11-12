@@ -43,6 +43,7 @@ export {
   type SolanaRefusalReason,
   type SolanaRegistry,
 } from './solana/decode.ts';
+export { type SolanaIntent, type SolanaIntentRefusalReason, type SwapIntent, swapIntent } from './solana/intent.ts';
 export {
   computeBudgetProgram,
   meteoraDammProgram,
