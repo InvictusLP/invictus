@@ -46,6 +46,14 @@ export {
   revokeInvitation,
 } from './queries/console/access.ts';
 export {
+  AnnouncementError,
+  type AnnouncementRow,
+  createAnnouncement,
+  listAnnouncements,
+  type Slide,
+  setAnnouncementPublished,
+} from './queries/console/announcements.ts';
+export {
   type AuditFilter,
   type AuditRow,
   readAudit,

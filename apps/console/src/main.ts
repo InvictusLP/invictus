@@ -7,6 +7,7 @@ import {
   advanceSignCount,
   changeRole,
   changeSetting,
+  createAnnouncement,
   createInvitation,
   type DB,
   decideSuspension,
@@ -15,6 +16,7 @@ import {
   invitationHolds,
   inviteMaintainer,
   listAccessRules,
+  listAnnouncements,
   listFlags,
   listHooks,
   listInvitations,
@@ -39,6 +41,7 @@ import {
   revokeInvitation,
   sanctionsSummary,
   seedFirstMaintainer,
+  setAnnouncementPublished,
   setFlag,
   setTraderStatus,
   settingAt,
@@ -51,6 +54,7 @@ import { createLogger } from '@invictus/observability';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { registerAccess } from './access.ts';
+import { registerAnnouncements } from './announcements.ts';
 import { registerAuditLog } from './audit-log.ts';
 import { registerConfiguration } from './configuration.ts';
 import { loadEnv } from './env.ts';
@@ -179,6 +183,13 @@ try {
         store: {
           lookup: (vm, address) => lookupSanction(db, vm, address),
           summary: () => sanctionsSummary(db),
+        },
+      });
+      registerAnnouncements(instance, gate, {
+        store: {
+          list: (limit) => listAnnouncements(db, limit),
+          create: (actor, draft) => createAnnouncement(db, actor, draft),
+          setPublished: (actor, change) => setAnnouncementPublished(db, actor, change),
         },
       });
       registerHooks(instance, gate, {
