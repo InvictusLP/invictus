@@ -29,7 +29,7 @@ export const callJson = async <T>(
   deps: Deps,
   url: string,
   schema: z.ZodType<T>,
-  options: Pick<FetchOptions, 'headers' | 'body' | 'method'> & {
+  options: Pick<FetchOptions, 'headers' | 'body' | 'method' | 'maxBytes'> & {
     /** Numbers reach the schema as the text the source wrote (`"0.5"`), never as binary floats. */
     numbersAsText?: boolean;
   } = {},

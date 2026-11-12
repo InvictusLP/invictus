@@ -35,3 +35,5 @@ packages/protocols/tests/fixtures/raydium-clmm-swaps.json:generic-api-key:5
 packages/protocols/tests/fixtures/raydium-clmm-swaps.json:generic-api-key:10
 packages/protocols/tests/fixtures/raydium-clmm-swaps.json:generic-api-key:14
 packages/protocols/tests/fixtures/raydium-clmm-swaps.json:generic-api-key:18
+# A bridged token address in the recorded Uniswap token list, not a secret.
+packages/providers/tests/fixtures/token-list-uniswap-default.json:generic-api-key:43

@@ -13,6 +13,7 @@ export const PROVIDER_IDS = [
   'rugcheck',
   'honeypot',
   'jupiter',
+  'token-lists',
   'exchangerate-api',
   'frankfurter',
   'exchange-api',
