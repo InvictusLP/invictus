@@ -72,11 +72,12 @@ export const refreshPoolLocks = async (deps: PoolLocksDeps): Promise<PoolLocksRe
         ),
       })),
     );
+    // One spend count for the group, not one per answer.
+    await deps.budget.record(answers.reduce((sum, { answered }) => sum + answered.cost, 0));
     const rows: PoolRiskRow[] = [];
     for (const { target, answered } of answers) {
       state.usedToday += answered.cost;
       report.cost += answered.cost;
-      await deps.budget.record(answered.cost);
       const { reading } = answered;
       if ('unavailable' in reading && reading.unavailable === 'rate limited') {
         // A limit says nothing about the pool: the pass ends and nothing is written for it.

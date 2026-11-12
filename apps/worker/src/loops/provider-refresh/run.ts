@@ -98,11 +98,12 @@ export const refreshProvider = async (deps: ProviderRefreshDeps): Promise<Provid
         };
       }),
     );
+    // One spend count for the group, not one per answer.
+    await deps.budget.record(answers.reduce((sum, { answered }) => sum + answered.cost, 0));
     const rows: RiskRow[] = [];
     for (const { target, answered } of answers) {
       state.usedToday += answered.cost;
       report.cost += answered.cost;
-      await deps.budget.record(answered.cost);
       const { reading } = answered;
       const checkedAt = new Date(deps.now());
       if ('unavailable' in reading) {
