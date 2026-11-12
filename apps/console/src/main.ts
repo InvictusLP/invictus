@@ -23,7 +23,9 @@ import {
   listTokenEntries,
   openConsoleSession,
   readAudit,
+  readChainHealth,
   readMaintainer,
+  readRpcHealth,
   recordAuditExport,
   recordMaintainerAudit,
   removeMaintainer,
@@ -47,10 +49,11 @@ import { registerAuditLog } from './audit-log.ts';
 import { registerConfiguration } from './configuration.ts';
 import { loadEnv } from './env.ts';
 import { registerFlags } from './flags.ts';
+import { registerHealth } from './health.ts';
 import { registerHooks } from './hooks.ts';
 import { registerMaintainers } from './maintainers.ts';
 import { buildServer } from './server.ts';
-import { accessSchema, defaultAccess } from './settings.ts';
+import { accessSchema, defaultAccess, defaultHealth, healthSchema } from './settings.ts';
 import { registerSignIn } from './sign-in.ts';
 import { registerStepUp } from './step-up.ts';
 import { registerTokenLists } from './token-lists.ts';
@@ -78,8 +81,8 @@ try {
   if (env.CONSOLE_FIRST_MAINTAINER && (await seedFirstMaintainer(db, env.CONSOLE_FIRST_MAINTAINER)))
     log.info('the first maintainer was listed');
   const settings = await loadSettings({
-    schemas: { 'console.access': accessSchema },
-    defaults: { 'console.access': defaultAccess },
+    schemas: { 'console.access': accessSchema, 'console.health': healthSchema },
+    defaults: { 'console.access': defaultAccess, 'console.health': defaultHealth },
     read: async () => (await pool.query<SettingsRow>('select key, value from system.settings')).rows,
     onInvalid: (key) => log.warn({ key }, 'setting missing or invalid, default used'),
     onError: (error) => log.error({ err: error }, 'settings refresh failed'),
@@ -141,6 +144,14 @@ try {
           rules: (limit) => listAccessRules(db, limit),
           addRule: (actor, rule) => addAccessRule(db, actor, rule),
           revokeRule: (actor, id, reason) => revokeAccessRule(db, actor, id, reason),
+        },
+      });
+      registerHealth(instance, {
+        now: () => new Date(),
+        settings: () => settings.current()['console.health'],
+        store: {
+          chains: () => readChainHealth(db),
+          rpc: (now, windowHours) => readRpcHealth(db, now, windowHours),
         },
       });
       registerHooks(instance, gate, {
