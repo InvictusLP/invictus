@@ -1,0 +1,21 @@
+{
+  "name": "@invictus/telegram",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "check-types": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@invictus/contracts": "workspace:*",
+    "fastify": "5.12.7",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@invictus/typescript-config": "workspace:*",
+    "@types/node": "26.6.6",
+    "vitest": "5.0.5"
+  }
+}
