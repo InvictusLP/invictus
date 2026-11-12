@@ -53,7 +53,7 @@ type Listener = () => void;
  * A page of this app, or null: an alert opens only a path on this origin, never `//host`, `/\host` or a URL, so a
  * link that came from elsewhere cannot lead out of the terminal.
  */
-export const internalPath = (href: string | null) => (href !== null && /^\/(?![/\\])/.test(href) ? href : null);
+const internalPath = (href: string | null) => (href !== null && /^\/(?![/\\])/.test(href) ? href : null);
 
 const createInbox = (now: () => number = Date.now) => {
   let alerts: readonly Alert[] = [];
