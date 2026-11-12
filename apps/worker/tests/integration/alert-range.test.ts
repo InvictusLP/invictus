@@ -1,7 +1,7 @@
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { inQuietHours } from '../../src/jobs/alert-notify.ts';
-import { evaluateRangeAlerts, parsePositionSubject } from '../../src/jobs/alert-range.ts';
+import { evaluateRangeAlerts, parsePoolSubject, parsePositionSubject } from '../../src/jobs/alert-range.ts';
 import { openStack, type Stack } from '../fakes/stack.ts';
 
 const P = '01900000-0000-7000-8000-00000000000a';
@@ -13,7 +13,7 @@ const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
 describe('range alerts', () => {
   let stack: Stack;
   let n = 0;
-  const run = (now: Date) => evaluateRangeAlerts(stack.as('worker'), now, 1);
+  const run = (now: Date) => evaluateRangeAlerts(stack.as('worker'), now, 1, 300);
   const setRange = (inRange: boolean) =>
     sql`UPDATE portfolio.valuations SET in_range = ${inRange} WHERE holding_id = ${H}`.execute(stack.owner);
   const rule = async (
@@ -161,6 +161,32 @@ describe('range alerts', () => {
     expect(await run(at(640))).toMatchObject({ notified: 0 });
     await setTick(0);
     await setRange(true);
+  });
+
+  it('reads a pool subject, and fires a source-stale rule once when its chain head goes stale', async () => {
+    expect(parsePoolSubject(`pool:base:uniswap:v3:base:0x${'00'.repeat(19)}01`)).toMatchObject({
+      caip2: 'eip155:8453',
+    });
+    expect(parsePoolSubject('pool:base:uniswap:v3:base:01')).toBeUndefined();
+    await sql
+      .raw(
+        'DELETE FROM alert.deliveries; DELETE FROM alert.notifications; DELETE FROM alert.range_state; DELETE FROM alert.rules',
+      )
+      .execute(stack.owner);
+    await sql`INSERT INTO network.heads (chain_no, latest_block, updated_at) VALUES (1, 1, ${at(0)})
+      ON CONFLICT (chain_no) DO UPDATE SET updated_at = excluded.updated_at`.execute(stack.owner);
+    const id = '01900000-0000-7000-8000-000000000199';
+    await sql`INSERT INTO alert.rules (id, principal_id, kind, subject, condition, delivery, schema_version)
+      VALUES (${id}, ${P}, 'source-stale', ${`pool:base:uniswap:v3:base:0x${'00'.repeat(19)}01`}, '{}',
+        '{"channels":["inbox"],"cooldownSeconds":0,"quietHours":null,"digest":"off"}', 1)`.execute(stack.owner);
+    expect(await run(at(100))).toMatchObject({ rules: 1, notified: 0 }); // fresh: baseline
+    expect(await run(at(200))).toMatchObject({ notified: 0 });
+    expect(await run(at(400))).toMatchObject({ crossings: 1, notified: 1 }); // 400 s old, past 300
+    expect(await run(at(460))).toMatchObject({ crossings: 0, notified: 0 });
+    await sql`UPDATE network.heads SET updated_at = ${at(470)} WHERE chain_no = 1`.execute(stack.owner);
+    expect(await run(at(480))).toMatchObject({ notified: 0 }); // fresh again, re-armed
+    const kinds = await sql<{ kind: string }>`SELECT kind FROM alert.notifications`.execute(stack.owner);
+    expect(kinds.rows).toEqual([{ kind: 'source-stale' }]);
   });
 
   it('leaves a rule whose position has no valuation alone, and is silent for a subject it cannot read', async () => {
