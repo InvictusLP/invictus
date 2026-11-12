@@ -19,7 +19,7 @@ export {
 } from './adapters/geckoterminal.ts';
 export { goplusSecurity } from './adapters/goplus.ts';
 export { honeypotSecurity } from './adapters/honeypot.ts';
-export { type JupiterToken, jupiterToken } from './adapters/jupiter.ts';
+export { type JupiterToken, jupiterPrice, jupiterToken } from './adapters/jupiter.ts';
 export { ofacAddresses, type SanctionedAddress } from './adapters/ofac.ts';
 export type { SecurityAnswer } from './adapters/security.ts';
 export { ALLOCATION, DISABLED_BY_DEFAULT, type ProviderId, type Rule, type Source, sourcesFor } from './allocation.ts';
