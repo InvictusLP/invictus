@@ -55,6 +55,11 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   level's pools in one Multicall pinned to the indexer's watermark block and compares them with the stored fields. A
   difference repairs the pool with the read fields and is recorded in `system.checks` with its mismatches; the pass
   is dropped, writing nothing, when the watermark is missing or moves meanwhile. Mismatches are counted per protocol.
+- The `token-metadata` job, a tick per chain, reads the decimals, symbol and name of the next ERC-20 tokens with no
+  stored decimals from their own contracts (one Multicall per `maxMembers / 3` tokens, one write per pass) and stores
+  each token that answered; the indexer registers a pool's tokens by address only. A symbol or name fills an empty field
+  only, text that is not clean (control characters, over the column) is refused, and a token with no valid decimals
+  stays without them until it has failed `max_attempts` times in this process. Read path: `tokens_without_decimals_idx`.
 - The `provider-refresh` job, a tick per security provider under the provider's lease, takes the tokens on the chains
   where the provider owns a security field that have no check from it or the stalest, reads them within the batch,
   concurrency and budget, and writes one `asset.risks` row per token and source, cut to the fields the provider owns.

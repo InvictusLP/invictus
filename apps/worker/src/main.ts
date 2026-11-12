@@ -32,6 +32,7 @@ import { createAttentionTrim } from './loops/attention-trim/job.ts';
 import { createDiscover } from './loops/discover/job.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
+import { createTokenMetadata } from './loops/token-metadata/job.ts';
 import { createWarmUp } from './loops/warm-up/job.ts';
 import { createOutbox } from './outbox/dispatcher.ts';
 import { createQueues, type Handlers } from './queues.ts';
@@ -114,6 +115,25 @@ async function main(): Promise<void> {
           ] as const,
       ),
   );
+  if (env.WORKER_ROLES.includes('token-metadata')) {
+    const tokenMetadata = createTokenMetadata({
+      db,
+      queues,
+      reads: new Map(
+        [...transports].map(([chain, transport]) => [
+          chain,
+          chainReads(transport, () => settings.current()['worker.refresh'].multicall),
+        ]),
+      ),
+      settings: () => ({
+        ...settings.current()['worker.token_metadata'],
+        max_members: settings.current()['worker.refresh'].multicall.maxMembers,
+      }),
+      onReport: (report) => log.info(report, 'token metadata read'),
+    });
+    handlers['token-metadata'] = tokenMetadata.handler;
+    scheduled.push(tokenMetadata.schedule);
+  }
   if (env.WORKER_ROLES.includes('wallet-backfill'))
     handlers['wallet-backfill'] = createWalletBackfill({
       db,

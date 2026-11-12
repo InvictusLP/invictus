@@ -516,6 +516,18 @@ describe('migrations', () => {
     expect(plan).not.toContain('Sort');
   });
 
+  it('pages the ERC-20 tokens without decimals from an index, not a sort', async () => {
+    const plan = await inTransaction(async (c) => {
+      await c.query('SET LOCAL enable_seqscan = off');
+      const { rows } = await c.query<{ 'QUERY PLAN': string }>(
+        "EXPLAIN SELECT token_id FROM asset.tokens WHERE chain_no = 1 AND standard = 'erc20' AND decimals IS NULL AND token_id > 0 ORDER BY token_id LIMIT 60",
+      );
+      return rows.map((row) => row['QUERY PLAN']).join('\n');
+    });
+    expect(plan).toContain('tokens_without_decimals_idx');
+    expect(plan).not.toContain('Sort');
+  });
+
   it(
     'migrates down to empty and up again',
     async () => {
