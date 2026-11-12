@@ -22,7 +22,9 @@ Changing one of these is the maintainers' decision, never a side effect of a cha
 - **One way out.** The browser calls only INVICTUS's own API, never an RPC endpoint or a third party. Every URL INVICTUS
   does not control is fetched through the guarded fetch (scheme, resolved address, redirects, size, type, timeout).
 - **User data is kept.** Only the user's own erasure request removes personal data.
-- **The console is private.** It is reachable only on the private network; maintainers are not user accounts.
+- **The console is a separate system.** It has its own origin and maintainer accounts, never user accounts; sign-in is
+  by passkey only, a role (viewer, operator, admin) is checked at the data layer, every change needs a fresh passkey
+  assertion and lands in the append-only audit log, and it is rate limited, with an optional address allowlist.
 - **Libraries where they earn it.** A package comes in where the mechanism is hard to get right or security-sensitive
   (vendor and chain SDKs, crypto, parsers of untrusted formats, HTTP plugins such as cookies, CORS and security headers,
   retries, queues). Plain code or a platform API wins over a package for a few lines or a single call. A pull request
