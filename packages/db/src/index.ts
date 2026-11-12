@@ -4,7 +4,11 @@ import { migrations } from './migrations/index.ts';
 
 /** A migrator over the static list of migrations, so nothing is read from disk at run time. */
 /** Migrations that build an index CONCURRENTLY: PostgreSQL runs that outside a transaction. */
-const OUTSIDE_TRANSACTION = new Set(['0035_live_consents', '0053_operations_waiting_index']);
+const OUTSIDE_TRANSACTION = new Set([
+  '0035_live_consents',
+  '0053_operations_waiting_index',
+  '0054_console_read_indexes',
+]);
 
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
   new Migrator({
