@@ -53,3 +53,10 @@ export {
   systemProgram,
   tokenProgram,
 } from './solana/programs.ts';
+export {
+  type SolanaSimulation,
+  type SolanaSimulationPort,
+  type SolanaVerified,
+  type TokenAccountState,
+  verifySwapSimulation,
+} from './solana/verify.ts';
