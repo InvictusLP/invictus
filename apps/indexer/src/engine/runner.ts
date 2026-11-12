@@ -1,15 +1,16 @@
 import type { HeaderRing, RawLog } from '@invictus/chains';
-import { CANDLE_INTERVALS } from '@invictus/contracts';
-import { candleKey, type InvictusEnv, poolKey } from '@invictus/contracts/internal';
-import { type LivePort, rollbackSwaps, type SwapStreamBounds } from '@invictus/data';
+import type { InvictusEnv } from '@invictus/contracts/internal';
+import type { LivePort, SwapStreamBounds } from '@invictus/data';
 import { type DB, moveCheckpoint, startCheckpoint } from '@invictus/db';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
 import { identityOf, type StoredEvent } from './audit/compare.ts';
+import { repairTimes } from './audit/headers.ts';
+import { openOwed } from './audit/owed.ts';
 import { type AuditRange, createAuditQueue } from './audit/queue.ts';
 import { auditRange, type RangeAudit } from './audit/range.ts';
 import type { AuditSettings } from './audit/settings.ts';
-import { type ChainModule, emptyDraft, type PoolDraft } from './define.ts';
+import { type ChainModule, type ChainRead, emptyDraft, type PoolDraft } from './define.ts';
 import { type ChainReads, createRangeFollower } from './follow/range.ts';
 import type { FollowSettings } from './follow/settings.ts';
 import { indexBatch } from './indexing/batch.ts';
@@ -76,6 +77,7 @@ export type RunnerDeps = Readonly<{
   db: Kysely<DB>;
   lease: LeasePort;
   reads: ChainReads;
+  read?: ChainRead;
   ring: HeaderRing;
   /** The ring size; a range must fit in it. */
   ringSize: number;
@@ -119,7 +121,10 @@ function scoped(output: Scoped['output'], directory: PoolDirectory): Scoped {
   const swaps = output.swaps.filter((swap) => directory.has(swap.pool));
   const touched = new Map([...output.touched].filter(([pool]) => directory.has(pool)));
   const liquidity = output.liquidity.filter((change) => directory.has(change.pool));
-  return { output: { ...output, swaps, liquidity, touched }, skipped: output.swaps.length - swaps.length };
+  return {
+    output: { ...output, swaps, liquidity, touched },
+    skipped: (output.skippedSwaps ?? 0) + output.swaps.length - swaps.length,
+  };
 }
 
 /**
@@ -187,6 +192,11 @@ export function createRunner(deps: RunnerDeps): Runner {
       });
       const queue = createAuditQueue(settings.audit().queueCapacity);
       queue.push({ from: Math.max(1, Number(cp.block) - forkBound), to: Number(cp.block), mode: 'recheck' });
+      // What a run left owed (a swap held inside the reorg window, or a range the other operator could not be read for)
+      // is read again from its first block, however far the chain has moved since.
+      const owed = await openOwed(db, chainNo);
+      if (owed.block !== null && owed.block <= Number(cp.block))
+        queue.restore({ from: Math.max(1, owed.block), to: Number(cp.block), mode: 'recheck' });
       let directory: PoolDirectory = new Map();
       let directoryAt = clock.now();
       /** Pools whose candles are owed: their swaps were stored while a token's decimals were unknown. */
@@ -206,18 +216,21 @@ export function createRunner(deps: RunnerDeps): Runner {
       const deployments = await loadDeployments(db, chainNo);
       /** The state of every pool of the directory, kept between batches: the handlers change these drafts in place. */
       const memory = await loadDrafts(db, directory);
-      // A publish or a rollback cleanup that failed after the commit is not repeated by following: do it again here.
-      await reconcileLive({
-        db,
-        port: live,
-        env,
-        chainNo,
-        directory,
-        tip: cp.block,
-        window: forkBound,
-        bounds: deps.settings.swapStream(),
-        concurrency: deps.settings.publishConcurrency(),
-      });
+      /** Brings Redis in line with the database: the recent pools and every cleanup the database still owes. */
+      const repairLive = (tip: bigint) =>
+        reconcileLive({
+          db,
+          port: live,
+          env,
+          chainNo,
+          directory,
+          tip,
+          window: forkBound,
+          bounds: deps.settings.swapStream(),
+          concurrency: deps.settings.publishConcurrency(),
+        });
+      // A publish or a cleanup that failed after the commit is not repeated by following: do it again here.
+      await repairLive(cp.block);
       feed({ type: 'loaded' });
 
       const refreshDirectory = async () => {
@@ -277,15 +290,10 @@ export function createRunner(deps: RunnerDeps): Runner {
           to: { block: BigInt(block.height), hash: hex(block.hash) },
           directory,
         });
-        // The stored state is back at the fork point: drop the live fields of the pools it changed so the next event
-        // writes them again under their revision, and the headers read after the fork.
-        const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
-        for (const pool of pools) {
-          if (!byId.has(pool)) continue;
-          await live.command(['DEL', poolKey(env, pool), ...CANDLE_INTERVALS.map((i) => candleKey(env, pool, i))]);
-          await rollbackSwaps(live, env, pool, block.height, settings.swapStream());
-        }
+        // The stored state is back at the fork point and the cleanup of Redis is owed in the database: the pools'
+        // live fields are dropped so the next event writes them again, and the headers are read after the fork.
         await readDirectory();
+        await repairLive(BigInt(block.height));
         for (const pool of memory.keys()) if (!directory.has(pool)) memory.delete(pool);
         const changed = [...directory].filter(([, record]) => pools.includes(record.poolId)).map(([pool]) => pool);
         for (const [pool, draft] of await loadDrafts(db, directory, changed)) memory.set(pool, draft);
@@ -302,6 +310,7 @@ export function createRunner(deps: RunnerDeps): Runner {
       };
 
       let auditRetryAt = 0;
+      let preferRecheck = false;
       /**
        * Ranges that held a swap the other operator lacks but that was still inside the reorg window, each with the
        * block the chain must reach before it can be removed. They go back to the re-check then, not before, so a range
@@ -325,6 +334,13 @@ export function createRunner(deps: RunnerDeps): Runner {
       };
       const auditStep = async () => {
         if (deps.audit === undefined) return;
+        await auditOnce();
+        // Saved after a step that ended, never from a failed one: a range a failed step had taken is then still owed.
+        const oldest = Math.min(...held.map((entry) => entry.range.from), queue.oldest() ?? Infinity);
+        await owed.save(Number.isFinite(oldest) ? oldest : null);
+      };
+      const auditOnce = async () => {
+        if (deps.audit === undefined) return;
         if (clock.now() < auditRetryAt) return;
         for (let i = held.length - 1; i >= 0; i--) {
           const entry = held[i] as (typeof held)[number];
@@ -333,9 +349,13 @@ export function createRunner(deps: RunnerDeps): Runner {
           held.splice(i, 1);
         }
         const { span, receiptConcurrency, retryMs } = settings.audit();
-        const due = queue.take({ auditorHead: ring.head() ?? 0, lag: module.audit.lag, span });
-        const range = due ?? queue.takeRecheck(span);
+        // Alternate while both queues have work, so sustained catch-up cannot starve restored ranges.
+        const takeWaiting = () => queue.take({ auditorHead: ring.head() ?? 0, lag: module.audit.lag, span });
+        const range = preferRecheck
+          ? (queue.takeRecheck(span) ?? takeWaiting())
+          : (takeWaiting() ?? queue.takeRecheck(span));
         if (range === null) return;
+        preferRecheck = !preferRecheck;
         const to = Math.min(range.to, Number(cp.block));
         if (range.from > to) return;
         const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
@@ -343,6 +363,7 @@ export function createRunner(deps: RunnerDeps): Runner {
         /** The height of each stored event the audit read, to tell which removals are past the reorg window. */
         const heights = new Map<string, number>();
         let found: Awaited<ReturnType<typeof auditRange>>;
+        let repairTimesOf: ReadonlyMap<number, number> = new Map();
         try {
           found = await auditRange({
             ...deps.audit,
@@ -368,6 +389,14 @@ export function createRunner(deps: RunnerDeps): Runner {
                   return { blockHash, logIndex: swap.event_index, txHash: `0x${swap.tx_hash.toString('hex')}` };
                 }),
           });
+          if (found.repair.length > 0)
+            repairTimesOf = await repairTimes({
+              logs: found.repair,
+              range: { from: range.from, to },
+              checkpoint: { number: Number(cp.block), hash: `0x${cp.hash?.toString('hex')}` },
+              header: reads.header,
+              concurrency: settings.audit().headerConcurrency,
+            });
         } catch {
           // The audit is optional and runs after the commit: a failed read of the other operator must not stop the
           // chain. The range goes back to be read again once the wait is over.
@@ -398,7 +427,7 @@ export function createRunner(deps: RunnerDeps): Runner {
           held: found.remove.length - removable.length,
           unsettled: found.unsettled,
         });
-        if (found.repair.length > 0) await repair(found.repair);
+        if (found.repair.length > 0) await repair(found.repair, repairTimesOf);
         if (removable.length > 0) await remove(removable, range.from, to);
       };
 
@@ -418,12 +447,7 @@ export function createRunner(deps: RunnerDeps): Runner {
         });
         cp = { ...cp, revision: cp.revision + 1n };
         const changed = [...directory].filter(([, record]) => pools.includes(record.poolId));
-        for (const [, record] of changed)
-          await live.command([
-            'DEL',
-            poolKey(env, record.poolId),
-            ...CANDLE_INTERVALS.map((i) => candleKey(env, record.poolId, i)),
-          ]);
+        await repairLive(cp.block);
         for (const [pool, draft] of await loadDrafts(
           db,
           directory,
@@ -437,12 +461,22 @@ export function createRunner(deps: RunnerDeps): Runner {
        * state is never moved back, and through the flush at the current tip: the pool state keeps its higher revision and
        * the candles are folded again from the stored swaps.
        */
-      const repair = async (logs: readonly RawLog[]) => {
-        const blocks = [...new Set(logs.map((log) => Number(BigInt(log.blockNumber))))];
-        for (const block of blocks) if (ring.get(block) === undefined) await reads.header(block);
+      const repair = async (logs: readonly RawLog[], times: ReadonlyMap<number, number>) => {
         const copies = new Map([...memory].map(([pool, draft]) => [pool, { ...draft, extra: { ...draft.extra } }]));
         const context = batchContext(copies, logs);
-        await indexBatch({ pairs, snapshot, sources, batch: context, logs, timeMsOf });
+        await indexBatch({
+          ...(deps.read && { read: deps.read }),
+          pairs,
+          snapshot,
+          sources,
+          batch: context,
+          logs,
+          timeMsOf: (block) => {
+            const time = times.get(block);
+            if (time === undefined) throw new Error(`repair header ${block} is not verified`);
+            return time;
+          },
+        });
         await register(context.output().registered);
         const { output } = scoped(context.output(), directory);
         await flush({
@@ -485,7 +519,15 @@ export function createRunner(deps: RunnerDeps): Runner {
 
         const started = clock.now();
         const context = batchContext(memory, batch.logs);
-        const quarantined = await indexBatch({ pairs, snapshot, sources, batch: context, logs: batch.logs, timeMsOf });
+        const quarantined = await indexBatch({
+          ...(deps.read && { read: deps.read }),
+          pairs,
+          snapshot,
+          sources,
+          batch: context,
+          logs: batch.logs,
+          timeMsOf,
+        });
 
         const refused = await register(context.output().registered);
         const settled = scoped(context.output(), directory);
@@ -493,6 +535,13 @@ export function createRunner(deps: RunnerDeps): Runner {
           await refreshDirectory();
         }
         const tip = { block: BigInt(batch.tip.number), hash: hex(batch.tip.hash) };
+        if (deps.audit !== undefined) {
+          // Persist before advancing the follow checkpoint: even a failed repair/removal must leave the whole
+          // waiting suffix discoverable after restart, including this batch if its commit or publication fails.
+          await owed.save(
+            Math.min(batch.range.from, queue.oldest() ?? Infinity, ...held.map((entry) => entry.range.from)),
+          );
+        }
         const flushed = await flush({
           db,
           chainNo,

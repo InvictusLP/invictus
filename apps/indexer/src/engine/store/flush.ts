@@ -72,7 +72,8 @@ export async function flush(input: FlushInput): Promise<Flushed> {
       block_time: new Date(event.timeMs),
       block_hash: bytes(event.blockHash),
       tx_hash: bytes(event.txHash),
-      event_ordinal: 0,
+      // Reserve zero for rows written before log identities were preserved.
+      event_ordinal: event.logIndex + 1,
       block_number: String(event.block),
       tx_index: event.txIndex,
       event_index: event.logIndex,
@@ -146,18 +147,20 @@ export async function flush(input: FlushInput): Promise<Flushed> {
     poolStates,
     depth: { changes, keepFrom, fold: (inserted, trx) => foldDepth(trx, inserted) },
     fold: async (inserted, trx) => {
-      const reserves = (output.reserves ?? []).map(({ pool, event, reserve0, reserve1 }) => {
+      const reserves = (output.reserves ?? []).flatMap(({ pool, event, reserve0, reserve1 }) => {
         const record = directory.get(pool);
-        if (record === undefined) throw new Error(`pool without a row: ${pool}`);
-        return {
-          pool_id: record.poolId,
-          chain_no: chainNo,
-          block_number: String(event.block),
-          event_index: event.logIndex,
-          block_time: new Date(event.timeMs),
-          reserve0: reserve0.toString(),
-          reserve1: reserve1.toString(),
-        };
+        if (record === undefined) return [];
+        return [
+          {
+            pool_id: record.poolId,
+            chain_no: chainNo,
+            block_number: String(event.block),
+            event_index: event.logIndex,
+            block_time: new Date(event.timeMs),
+            reserve0: reserve0.toString(),
+            reserve1: reserve1.toString(),
+          },
+        ];
       });
       if (reserves.length > 0)
         await trx

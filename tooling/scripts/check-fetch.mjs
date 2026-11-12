@@ -10,6 +10,7 @@ const ALLOWED = new Set([
   'packages/chains/src/transport/endpoint.ts',
   'packages/chains/scripts/probe.ts', // a hand-run probe of the operator's own endpoints
   'packages/providers/src/http/ip-ranges.ts', // `node:net` for address ranges only; it opens no connection
+  'packages/observability/src/probes.ts', // `node:http` for the probe server only; it opens no outbound connection
 ]);
 const CLIENTS = 'undici|axios|got|ky|node-fetch|cross-fetch|superagent|request|http2|net|tls';
 // Each pattern runs over the whole text, so a call or an import split over lines is found too. `code` has comments and

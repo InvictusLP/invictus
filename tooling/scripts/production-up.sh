@@ -12,6 +12,11 @@ umask 077
 if [ -w .secrets ] && [ ! -e .secrets/sentry_dsn ]; then
   (umask 022; set -C; : > .secrets/sentry_dsn)
 fi
+# Preserve the conventional key file when configured; otherwise mount an empty optional key.
+if [ -z "${WORKER_CODEX_API_KEY_FILE:-}" ] && [ -f .secrets/worker_codex_api_key ]; then
+  WORKER_CODEX_API_KEY_FILE="$(pwd)/.secrets/worker_codex_api_key"
+  export WORKER_CODEX_API_KEY_FILE
+fi
 # An optional deployment overlay supplies chain-specific RPC secret mounts (see production.yaml).
 # Relative overlay paths are from the repository root; Compose resource paths remain relative to base.yaml.
 set -- --profile apps up -d --wait "$@"

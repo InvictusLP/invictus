@@ -53,7 +53,8 @@ pnpm --filter @invictus/api test
   next touch (at most once a minute per session), through the same tombstone and revoke as any ended session.
 - Ending a session records `revoked_at`, tombstones its cache key for the gate and publishes its hash, so sockets close.
 - The api writes no `market`, `asset` or `network` table (bar its own RPC usage counts), calls no third party per
-  request, never signs or broadcasts, and never imports the signing entry of `wallets`.
+  request (the one exception is `syncIdentities`, below), never signs or broadcasts, and never imports the signing
+  entry of `wallets`.
 - A live socket is bounded by `api.live`: sockets per caller, frame size and rate, send buffer, life and ping. A frame
   over a bound is never read, and a peer that cannot keep up is closed, never buffered.
 - `getToken` answers only from the stored tables: a token's security is what the checkers stored (a check no checker
@@ -62,10 +63,27 @@ pnpm --filter @invictus/api test
 - `getPool` answers from the stored tables: an action is offered only when `execution.action_flags` turns it on for the
   pool's deployment, a price comes from the stored state of a tick or reserve pool and is otherwise `unavailable`, and
   viewing a pool asks for its figures again only through the bounded Redis mark (no outbox row).
-- Sensitive actions (sign-in allowed and refused, session revoke, wallet remove) append to `audit.log` through
-  `recordAudit` (`audit.append`, the only write path: it chains each row to the one before and records the address in
-  `audit.ips`), on the client of the transaction the action runs in; a record holds ids, codes and counts only, never a
-  secret. A refused sign-in is recorded after its transaction rolls back.
+- `estimatePoolRange` replays the pool's stored swaps (`market.swaps`) over the lookback with `replayRange` from `data`:
+  a notional deposit of one whole token1 at the window's start price, each swap inside the range earning its fee share
+  of the liquidity stored beside it. A window past `api.market.swapDays`, with no swap before it, over the bound of
+  swaps one read holds, or with a swap lacking its stored tick or liquidity, is `unavailable` with the reason, never
+  interpolated; a pool with no tick grid answers 503 and a range its prices cannot hold 400.
+- Sensitive actions (sign-in allowed and refused, session revoke, wallet remove, identity link and unlink, a new
+  consent) append to `audit.log` through `recordAudit` (`audit.append`, the only write path: it chains each row to the
+  one before and records the address in `audit.ips`), on the client of the transaction the action runs in; a record
+  holds ids, codes and counts only, never a secret. A refused sign-in is recorded after its transaction rolls back.
+- `syncIdentities` is the one operation that calls a third party per request, by the user's own act of linking or
+  unlinking a login: it re-reads the account's logins from the wallet vendor's REST API (`auth/identity-directory.ts`,
+  the app secret in `PRIVY_APP_SECRET`, the guarded fetch, one call, bounded size and time). The token must be the
+  session's own user's; a Google or external-wallet login the vendor lists is linked, one it dropped is unlinked, each
+  with an audit record. Telegram links are the bot's and are never touched. Without the secret the operation is 503.
+- Alert rules (`procedures/alerts/`): each kind names what it is about and the condition fields it needs, exactly
+  (`kinds.ts`); a rule of another subject or condition is 400. An account keeps at most `api.alerts.maxRules` live rules
+  (the account row is locked while counting). A change carries the revision it was made on; another is 409. A delete
+  marks the rule (`deleted_at`) and switches it off, since its notifications keep a foreign key to it.
+- The inbox (`procedures/alerts/inbox.ts`) serves a notification's link only when it is a path of the web's own origin
+  (`/…`, not `//…`, no scheme); any other link, or none, becomes `/alerts`. Marking read is idempotent and answers the
+  unread count.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned

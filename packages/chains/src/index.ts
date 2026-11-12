@@ -3,6 +3,7 @@
 
 export { ChainError, type ErrorKind } from './errors.ts';
 export { bloomBits, bloomHas } from './evm/bloom.ts';
+export { FEE_PERCENTILES, type GasFees, readGasFees } from './evm/fees.ts';
 export { readHead, readHeaderAt, readSafe } from './evm/head.ts';
 export { createHeaderRing, type Header, type HeaderRing } from './evm/headers.ts';
 export { getLogs, getLogsWithHeaders, type LogsQuery, type RawLog, validateLogs } from './evm/logs.ts';
@@ -10,6 +11,13 @@ export { type Member, type MemberResult, MULTICALL3, type MulticallLimits, multi
 export { type ChainSpec, chainsEnv, endpointsFromEnv, evmChains, solanaChain } from './registry/index.ts';
 export { getAccounts, type SolanaAccount } from './svm/accounts.ts';
 export { readSlot } from './svm/slot.ts';
+export {
+  getBlockHash,
+  getSignatures,
+  getTransaction,
+  type SignatureInfo,
+  type SolanaTransaction,
+} from './svm/transactions.ts';
 export { type Channel, channels } from './transport/channels.ts';
 export type { EndpointConfig, EndpointStats, Fetch, Log } from './transport/endpoint.ts';
 export { type CallRequest, createTransport, type Transport, type TransportOptions } from './transport/index.ts';

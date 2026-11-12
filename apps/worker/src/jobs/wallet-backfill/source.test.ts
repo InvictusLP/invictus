@@ -30,6 +30,34 @@ describe('managerSource', () => {
     expect(asked).toEqual([0, 40, 80, 0, 40, 80]);
   });
 
+  it.each([0, 1, 4, 7, 10])('stops issuing page requests when aborted after %s reads', async (abortAfter) => {
+    const transfer = logs.find((log) => log.topics.length === 4);
+    if (!transfer) throw new Error('no recorded transfer');
+    const controller = new AbortController();
+    const reason = new Error('backfill cancelled');
+    let reads = 0;
+    if (abortAfter === 0) controller.abort(reason);
+    const first = Number(BigInt(transfer.blockNumber));
+    const source = managerSource({
+      chainNo: 1,
+      chain: {
+        head: async () => first + 2,
+        logs: async () => {
+          reads += 1;
+          if (reads === abortAfter) controller.abort(reason);
+          return [transfer];
+        },
+      },
+      startBlock: first,
+      blocksPerRead: 1,
+      tokensPerQuery: 32,
+      position: async () => undefined,
+      timeOf: async () => new Date(0),
+    });
+    await expect(source.managerLogs(WALLET, controller.signal)).rejects.toBe(reason);
+    expect(reads).toBe(abortAfter);
+  });
+
   it('names the tokens the wallet touched, then reads their events and transfers in one filter', async () => {
     const transfer = logs.find((log) => log.topics.length === 4);
     if (!transfer) throw new Error('no recorded transfer');

@@ -2,7 +2,7 @@ import { operations } from '@invictus/contracts';
 import { systemClock } from '@invictus/observability';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { fakeServices, serverBase, silentLog } from '../tests/fakes/services.ts';
+import { fakeServices, serverBase, silentLog, webOrigin } from '../tests/fakes/services.ts';
 import { createResponseCache } from './cache/store.ts';
 import { bind, handler } from './http/bind.ts';
 import type { Attention } from './live/attention.ts';
@@ -50,7 +50,7 @@ describe('listeners', () => {
   it('answers an unbuilt operation with a 501 problem that is never cached', async () => {
     const res = await get(
       'public',
-      '/v1/pools/base/uniswap/v3/main/0x0000000000000000000000000000000000000001/range-estimate',
+      '/v1/pools/base/uniswap/v3/main/0x0000000000000000000000000000000000000001/zap-quote',
     );
     expect(res.statusCode).toBe(501);
     expect(res.headers['content-type']).toContain('application/problem+json');
@@ -64,7 +64,7 @@ describe('listeners', () => {
   });
 
   it('converts path templates to route parameters', async () => {
-    expect((await get('public', '/v1/pools/ethereum/uniswap/v3/main/0xabc/range-estimate')).statusCode).toBe(501);
+    expect((await get('public', '/v1/pools/ethereum/uniswap/v3/main/0xabc/zap-quote')).statusCode).toBe(501);
   });
 });
 
@@ -86,6 +86,7 @@ describe('bind', () => {
       {
         services,
         log: silentLog,
+        webOrigin,
         settings: () => defaultSettings,
         clock: systemClock,
         attention: {} as Attention,

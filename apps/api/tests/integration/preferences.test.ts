@@ -7,7 +7,7 @@ import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
-import { defaultSettings } from '../../src/settings.ts';
+import { type ApiSettings, defaultSettings, settingsSchemas } from '../../src/settings.ts';
 import { serverBase, silentLog, webOrigin } from '../fakes/services.ts';
 import { type Opened, openSession } from '../fakes/session.ts';
 
@@ -16,6 +16,7 @@ let owner: pg.Pool;
 let reader: pg.Pool;
 let redis: Redis;
 let app: FastifyInstance;
+let preferences: ApiSettings['api.preferences'] = defaultSettings['api.preferences'];
 
 const { defaults } = defaultSettings['api.preferences'];
 
@@ -46,6 +47,7 @@ beforeAll(async () => {
   redis = new Redis(inject('redisUrl'));
   app = await buildServer({
     ...serverBase,
+    settings: () => ({ ...serverBase.settings(), 'api.preferences': preferences }),
     kind: 'public',
     services: { pool: reader, redis, ping: async () => true } as unknown as Services,
     log: silentLog,
@@ -79,6 +81,64 @@ describe('getSettings', () => {
 });
 
 describe('updateSettings', () => {
+  it('enforces configured options before any write, including special values and resets', async () => {
+    const a = await openSession(reader, redis, 'did:privy:settings-options');
+    preferences = settingsSchemas['api.preferences'].parse({
+      defaults,
+      bounds: {
+        ...defaultSettings['api.preferences'].bounds,
+        priority: { options: ['standard', 'fast'] },
+        deadlineSeconds: { options: ['60', '120'] },
+        exitAsset: { options: ['auto', 'native'] },
+        displayCurrency: { options: ['USD'] },
+        slippagePercent: { options: ['auto', '1'] },
+        maxGasUsd: { options: [defaults.maxGasUsd] },
+      },
+    });
+    try {
+      for (const changes of [
+        { priority: 'turbo' },
+        { deadlineSeconds: 30 },
+        { exitAsset: 'stable' },
+        { displayCurrency: 'EUR' },
+        { slippagePercent: '2' },
+        { maxGasUsd: 'off' },
+        { priority: 'fast', deadlineSeconds: 300 },
+      ]) {
+        const res = await patch(a, 0, changes);
+        expect([res.statusCode, res.json().code]).toEqual([400, 'out_of_bounds']);
+        for (const error of res.json().errors) expect(error.field).toMatch(/^body\.changes\./);
+        expect(await stored(a.principal)).toBeUndefined();
+      }
+      expect((await patch(a, 0, { priority: 'fast', deadlineSeconds: 120, slippagePercent: '1' })).statusCode).toBe(
+        200,
+      );
+      const before = await stored(a.principal);
+      expect((await patch(a, 1, { priority: 'turbo' })).statusCode).toBe(400);
+      expect(await stored(a.principal)).toEqual(before);
+      expect((await patch(a, 1, { priority: null, deadlineSeconds: null, slippagePercent: null })).statusCode).toBe(
+        200,
+      );
+      expect((await stored(a.principal)).data).toEqual({});
+      expect(settingsDocumentSchema.parse((await get(a)).json()).settings).toEqual(defaults);
+    } finally {
+      preferences = defaultSettings['api.preferences'];
+    }
+  });
+
+  it('persists no gas limit separately from a reset to the default', async () => {
+    const a = await openSession(reader, redis, 'did:privy:settings-no-gas-limit');
+    const res = await patch(a, 0, { maxGasUsd: 'off' });
+    expect(res.statusCode).toBe(200);
+    expect(settingsDocumentSchema.parse(res.json()).settings.maxGasUsd).toBeNull();
+    expect((await stored(a.principal)).data).toEqual({ maxGasUsd: null });
+    const read = settingsDocumentSchema.parse((await get(a)).json());
+    expect(read.settings.maxGasUsd).toBeNull();
+    expect((await patch(a, read.revision, { maxGasUsd: null })).statusCode).toBe(200);
+    expect((await stored(a.principal)).data).toEqual({});
+    expect(settingsDocumentSchema.parse((await get(a)).json()).settings.maxGasUsd).toBe(defaults.maxGasUsd);
+  });
+
   it('changes some settings, stores only those, and lifts the revision by one', async () => {
     const a = await openSession(reader, redis, 'did:privy:settings-change');
     const alerts = { ...defaults.alerts, feesReady: true };

@@ -25,6 +25,7 @@ export default defineConfig({
   chains: [ethereum, bsc, base, robinhood, arc, hyperevm],
   protocols: [uniswap, pancake, aerodrome, ramses],
   enabled: [
+    { chain: chains.ethereum, protocol: 'uniswap', variant: 'v2' },
     { chain: chains.ethereum, protocol: 'uniswap', variant: 'v3' },
     { chain: chains.ethereum, protocol: 'uniswap', variant: 'v4' },
     { chain: chains.bsc, protocol: 'uniswap', variant: 'v3' },
@@ -45,8 +46,10 @@ export default defineConfig({
     { chain: chains.base, protocol: 'pancake', variant: 'infinity-cl' },
     { chain: chains.robinhood, protocol: 'pancake', variant: 'infinity-cl' },
     { chain: chains.arc, protocol: 'pancake', variant: 'infinity-cl' },
+    { chain: chains.bsc, protocol: 'pancake', variant: 'infinity-bin' },
     { chain: chains.robinhood, protocol: 'ramses', variant: 'v3' },
     { chain: chains.hyperevm, protocol: 'ramses', variant: 'v2' },
     { chain: chains.hyperevm, protocol: 'ramses', variant: 'v3' },
+    { chain: chains.robinhood, protocol: 'ramses', variant: 'dlmm' },
   ],
 });

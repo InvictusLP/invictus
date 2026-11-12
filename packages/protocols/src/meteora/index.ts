@@ -5,6 +5,7 @@ export {
   type DammQuoteResult,
   quoteExactIn as quoteDammExactIn,
 } from './damm/swap.ts';
+export { type DammSwap, decodeDammSwap } from './damm/swap-event.ts';
 export { dammV2Program, dlmmProgram } from './deployments.ts';
 export { BINS_PER_ARRAY, type Bin, type BinArray, type BinArrayResult, decodeBinArray } from './dlmm/bins.ts';
 export {
