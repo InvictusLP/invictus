@@ -160,8 +160,10 @@ export function bind(
         });
       }
       const output = parseOutput(operation, await bound.run(ctx, input, call));
-      if (status === 204) return reply.code(204).header('cache-control', 'no-store').send();
-      return reply.code(status).header('cache-control', 'no-store').send(output);
+      // An account's answer is never kept by a shared cache either; only an answer open to anyone is cacheable at all.
+      const control = operation.auth === 'none' ? 'no-store' : 'private, no-store';
+      if (status === 204) return reply.code(204).header('cache-control', control).send();
+      return reply.code(status).header('cache-control', control).send(output);
     },
   });
 }
