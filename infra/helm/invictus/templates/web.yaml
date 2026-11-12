@@ -1,0 +1,3 @@
+{{- $port := dict "name" "http" "number" 3000 "serve" true -}}
+{{- $probe := dict "port" 3000 "live" "/" "ready" "/" -}}
+{{ include "invictus.workload" (dict "root" . "name" "web" "app" "web" "spec" .Values.web "env" (dict) "secrets" (list) "port" $port "probe" $probe) }}{{ "\n" }}

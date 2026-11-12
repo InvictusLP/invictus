@@ -94,6 +94,7 @@ CREATE TABLE market.pools (                                     -- indexer, from
     WHEN 'tick'    THEN tick_spacing IS NOT NULL AND bin_step IS NULL
     WHEN 'bin'     THEN bin_step IS NOT NULL AND tick_spacing IS NULL
     WHEN 'ranged'  THEN tick_spacing IS NULL AND bin_step IS NULL
+    WHEN 'oracle'  THEN tick_spacing IS NULL AND bin_step IS NULL
   END),
   CHECK (fee_kind = 'dynamic' OR fee_ppb IS NOT NULL),
   CHECK (num_nonnulls(trading_starts_at, trading_starts_block) <= 1),
