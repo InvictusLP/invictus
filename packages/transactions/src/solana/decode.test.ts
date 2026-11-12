@@ -12,9 +12,23 @@ import {
 } from '@solana/kit';
 import { describe, expect, it } from 'vitest';
 import { createSolanaRegistry, decodeSolanaTransaction } from './decode.ts';
-import { computeBudgetProgram, raydiumCpmmProgram, systemProgram, tokenProgram } from './programs.ts';
+import {
+  computeBudgetProgram,
+  meteoraDammProgram,
+  meteoraDlmmProgram,
+  raydiumCpmmProgram,
+  systemProgram,
+  tokenProgram,
+} from './programs.ts';
 
-const registry = createSolanaRegistry([systemProgram, tokenProgram, computeBudgetProgram, raydiumCpmmProgram]);
+const registry = createSolanaRegistry([
+  systemProgram,
+  tokenProgram,
+  computeBudgetProgram,
+  raydiumCpmmProgram,
+  meteoraDlmmProgram,
+  meteoraDammProgram,
+]);
 const A = address('4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T');
 const B = address('8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR');
 const MINT = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v');
@@ -139,6 +153,84 @@ describe('decodeSolanaTransaction', () => {
     });
     expect(decodeSolanaTransaction(wire([swap('37d96256a34ab4ad')]), registry)).toMatchObject({
       refusal: { reason: 'unknown-instruction' },
+    });
+  });
+
+  it('reads a Meteora DLMM swap2 and a DAMM v2 swap with the data of real mainnet instructions', () => {
+    const accountsOf = (keys: string[], signer: number) =>
+      keys.map((a, i) => ({
+        address: address(a),
+        role:
+          i === signer
+            ? AccountRole.WRITABLE_SIGNER
+            : (a.length === 43 && a.startsWith('LBUZ')) || a.startsWith('cpam')
+              ? AccountRole.READONLY
+              : AccountRole.WRITABLE,
+      }));
+    const hex = (h: string) => new Uint8Array(Buffer.from(h, 'hex'));
+    const dlmmKeys = [
+      'HTvjzsfX3yU6BUodCjZ5vZkUrAxMDTrBs3CJaq43ashR',
+      '9HcJeBEsq5px2bYZbdo7vzQWVsPK3SHTkchy42hBn7HC',
+      'H7j5NPopj3tQvDg4N8CxwtYciTn3e8AEV6wSVrxpyDUc',
+      'HbYjRzx7teCxqW3unpXBEcNHhfVZvW2vW9MQ99TkizWt',
+      '9fHxAXAp3DvvHR72Ns5JwLp87cuaQ9NwsfiprrtXUYvV',
+      'FUUdKYcikaWFes83Vkd8R9hQXpTGUz4dc89EpKVJrSG5',
+      'So11111111111111111111111111111111111111112',
+      'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+      'EgEYXef2FCoEYLHJJW74dMbom1atLXo6KwPuA6mSATYA',
+      'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo',
+      'DDyDDYFniwBYKfMzoL61Yyc53Xa5N5znNWKGLjxyAh69',
+      'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+      'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+      'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr',
+      'D1ZN9Wj1fRSUQfCjhvnu1hqDMT7hzjzBBpi12nVniYD6',
+      'LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo',
+      'CW5EJ1auunDncHq5EBamDTLBCvEm5JfamuBDdYRMouwR',
+    ];
+    const dlmm: Instruction = {
+      programAddress: meteoraDlmmProgram.address as never,
+      accounts: accountsOf(dlmmKeys, 10),
+      data: hex('414b3f4ceb5b5b88' + '0a5cdb0000000000' + '0000000000000000' + '00000000'),
+    };
+    const decoded = decodeSolanaTransaction(wire([dlmm]), registry);
+    expect(decoded.ok && decoded.leaves[0]).toMatchObject({
+      name: 'swap2',
+      args: { pool: dlmmKeys[0], user: dlmmKeys[10], amountIn: 14_375_946n, minimumAmountOut: 0n },
+    });
+    const withHook = { ...dlmm, data: hex('414b3f4ceb5b5b88' + '0a5cdb0000000000' + '0000000000000000' + '01000000') };
+    expect(decodeSolanaTransaction(wire([withHook]), registry)).toMatchObject({ refusal: { reason: 'undecodable' } });
+
+    const dammKeys = [
+      'HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC',
+      'KNN22zutuTfb5vnytFnJMBeg8GGdz6KZBtzXVMymGEA',
+      '8DDH1qXNeyjKcYuQFHw81mzxcQLPw4ETuoK2jno25f3G',
+      'BjgEsPZztwqqjCEzyFc2RAKzPavBjxiQGgXoGxFkGK1B',
+      'CCC6Hm5hfyDJMHDZqUVMgyuV5iKkM5LAPvXPyB2sRn4h',
+      'aJBRcixU96XLPDHbsFYoEqaS8u9TK61oXpDDqQ2f3oy',
+      '8wK3iNW5BCLdFsQLvKKHBHfBhKLEphcfWXjbZHz1Bhsd',
+      'So11111111111111111111111111111111111111112',
+      '9fmHvjNftefxdFHy84DX8bGbaGccdGJTS1ordSwHf939',
+      'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+      'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+      'BjgEsPZztwqqjCEzyFc2RAKzPavBjxiQGgXoGxFkGK1B',
+      '3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet',
+      'cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG',
+    ];
+    const damm: Instruction = {
+      programAddress: meteoraDammProgram.address as never,
+      accounts: accountsOf(dammKeys, 8),
+      data: hex('f8c69e91e17587c8' + '51fa1afd09000000' + '0200000000000000'),
+    };
+    const dammDecoded = decodeSolanaTransaction(wire([damm]), registry);
+    expect(dammDecoded.ok && dammDecoded.leaves[0]).toMatchObject({
+      name: 'swap',
+      args: {
+        pool: dammKeys[1],
+        payer: dammKeys[8],
+        referralAccount: dammKeys[11],
+        amountIn: 42_901_109_329n,
+        minimumAmountOut: 2n,
+      },
     });
   });
 });

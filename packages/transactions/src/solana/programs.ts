@@ -1,4 +1,4 @@
-import { raydium } from '@invictus/protocols';
+import { meteora, raydium } from '@invictus/protocols';
 import type { InstructionDecoder, ProgramEntry } from './decode.ts';
 
 const view = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -100,4 +100,58 @@ export const raydiumCpmmProgram: ProgramEntry = {
   name: 'raydium-cpmm',
   discriminator: 8,
   instructions: { '8fbe5adac41e33de': { name: 'swapBaseInput', decode: cpmmSwapBaseInput } },
+};
+
+const dlmmSwap2: InstructionDecoder = (accounts, data) => {
+  // `swap2`: the discriminator, amount_in (u64), min_amount_out (u64) and an empty remaining-accounts-info (u32 0);
+  // 16 named accounts, then the bin arrays the swap crosses (at least one). Slices for transfer hooks are refused.
+  exact(data, 28);
+  if (view(data).getUint32(24, true) !== 0) throw new RangeError('remaining accounts info');
+  if (accounts.length < 17) throw new RangeError('wrong accounts');
+  const v = view(data);
+  return {
+    pool: accounts[0],
+    userInAccount: accounts[4],
+    userOutAccount: accounts[5],
+    mintX: accounts[6],
+    mintY: accounts[7],
+    user: accounts[10],
+    amountIn: v.getBigUint64(8, true),
+    minimumAmountOut: v.getBigUint64(16, true),
+  };
+};
+
+/** Meteora DLMM: an exact-in `swap2`, its layout read from a mainnet instruction of the protocol's fixture. */
+export const meteoraDlmmProgram: ProgramEntry = {
+  address: meteora.dlmmProgram.address,
+  name: 'meteora-dlmm',
+  discriminator: 8,
+  instructions: { '414b3f4ceb5b5b88': { name: 'swap2', decode: dlmmSwap2 } },
+};
+
+const dammSwap: InstructionDecoder = (accounts, data) => {
+  // `swap`: the discriminator, amount_in (u64) and minimum_amount_out (u64); 14 accounts, the referral one optional
+  // (the program's own address stands for none).
+  exact(data, 24);
+  if (accounts.length !== 14) throw new RangeError('wrong accounts');
+  const v = view(data);
+  return {
+    pool: accounts[1],
+    inputAccount: accounts[2],
+    outputAccount: accounts[3],
+    mintA: accounts[6],
+    mintB: accounts[7],
+    payer: accounts[8],
+    referralAccount: accounts[11] === meteora.dammV2Program.address ? null : accounts[11],
+    amountIn: v.getBigUint64(8, true),
+    minimumAmountOut: v.getBigUint64(16, true),
+  };
+};
+
+/** Meteora DAMM v2: an exact-in `swap`, its layout read from a mainnet instruction of the protocol's fixture. */
+export const meteoraDammProgram: ProgramEntry = {
+  address: meteora.dammV2Program.address,
+  name: 'meteora-damm-v2',
+  discriminator: 8,
+  instructions: { f8c69e91e17587c8: { name: 'swap', decode: dammSwap } },
 };
