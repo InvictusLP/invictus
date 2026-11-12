@@ -8,6 +8,7 @@ const OUTSIDE_TRANSACTION = new Set([
   '0035_live_consents',
   '0053_operations_waiting_index',
   '0054_console_read_indexes',
+  '0056_deliveries_failed_index',
 ]);
 
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
@@ -75,6 +76,7 @@ export {
   endBanner,
   listBanners,
 } from './queries/console/banners.ts';
+export { type DeliveryBacklog, readDeliveryBacklog } from './queries/console/deliveries.ts';
 export {
   ExplorerError,
   type ExplorerRow,
