@@ -48,6 +48,15 @@ export { upsertPrices } from './queries/asset/prices.ts';
 export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
 export {
+  addPasskey,
+  advanceSignCount,
+  findPasskey,
+  openConsoleSession,
+  type PasskeyOwner,
+  readMaintainer,
+  recordMaintainerAudit,
+} from './queries/console/passkeys.ts';
+export {
   type ConsoleMaintainer,
   type ConsoleRole,
   endSession,
