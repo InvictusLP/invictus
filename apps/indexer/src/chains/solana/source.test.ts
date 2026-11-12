@@ -6,7 +6,12 @@ import { createPollingSwapSource, type SwapReads } from './source.ts';
 import type { SolanaPool } from './swaps.ts';
 
 const SOL = 'So11111111111111111111111111111111111111112';
-const pool: SolanaPool = { key: raydiumCpmm.key, variant: 'cpmm', token0: SOL };
+const pool: SolanaPool = {
+  key: raydiumCpmm.key,
+  variant: 'cpmm',
+  token0: SOL,
+  fees: { protocolFeeRate: 120_000n, fundFeeRate: 40_000n },
+};
 const txOf = (variant: string, at: number): { signature: string; tx: SolanaTransaction } => {
   const row = recorded.filter((r) => r.variant === variant)[at];
   if (!row) throw new Error('no recorded transaction');

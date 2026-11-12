@@ -57,6 +57,8 @@ export {
 export {
   publishCandle,
   publishPoolDelta,
+  publishPoolDeltaCall,
+  publishPoolDeltas,
   publishSwaps,
   rollbackSwaps,
   rollbackSwapsCall,
