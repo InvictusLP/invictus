@@ -8,7 +8,8 @@ type RangeSettings = Readonly<{ tick_s: number; batch: number }>;
 type Rule = {
   id: string;
   principal_id: string;
-  kind: 'out-of-range' | 'back-in-range';
+  kind: 'out-of-range' | 'back-in-range' | 'near-edge';
+  threshold: string | null;
   subject: string;
   delivery: { channels?: readonly string[]; cooldownSeconds?: number; quietHours?: QuietHours | null; digest?: string };
   last_fired: string | null;
@@ -21,6 +22,7 @@ export type AlertRangeReport = Readonly<{ rules: number; unresolved: number; cro
 const TITLE = {
   'out-of-range': 'A position left its range',
   'back-in-range': 'A position is back in its range',
+  'near-edge': 'A position is near the edge of its range',
 } as const;
 const HREF = '/positions';
 
@@ -58,10 +60,11 @@ export function inQuietHours(quiet: QuietHours | null | undefined, now: Date): b
 }
 
 /**
- * One pass over the enabled out-of-range and back-in-range rules, `batch` to a page in the order of their ids, each page
- * in one transaction. The pass reads whether each rule's position is in range from `portfolio.valuations`, keeps that
- * per rule in `alert.range_state` and, when it is the opposite of what the rule last saw, stores the notification the
- * rule's kind asks for (in the inbox, and for Telegram when asked, outside quiet hours and without a daily digest) and
+ * One pass over the enabled out-of-range, back-in-range and near-edge rules, `batch` to a page in the order of their
+ * ids, each page in one transaction. The pass reads from `portfolio.valuations` whether each rule's condition holds
+ * (out of range; in range; in range within `thresholdPercent` of the range's width from an end), keeps that per rule in
+ * `alert.range_state` and, when it turns from not holding to holding, stores the notification
+ * the rule's kind asks for (in the inbox, and for Telegram when asked, outside quiet hours and without a daily digest) and
  * stamps `last_fired_at`. The first look at a rule stores a baseline and says nothing; a rule within its cooldown or
  * muted keeps its baseline moving but says nothing. The state moves in the same statement that finds the crossing, so
  * a repeat of the pass, or a second one at once, notifies once.
@@ -72,11 +75,11 @@ export async function evaluateRangeAlerts(db: Kysely<DB>, now: Date, batch: numb
   for (;;) {
     const page = await db.transaction().execute(async (trx) => {
       const { rows: rules } = await sql<Rule>`
-        SELECT r.id, r.principal_id, r.kind, r.subject, r.delivery,
+        SELECT r.id, r.principal_id, r.kind, r.subject, r.delivery, r.condition->>'thresholdPercent' AS threshold,
           extract(epoch FROM r.last_fired_at)::bigint::text AS last_fired,
           coalesce(r.muted_until > ${now}, false) AS muted
         FROM alert.rules r
-        WHERE r.enabled AND r.deleted_at IS NULL AND r.kind IN ('out-of-range', 'back-in-range')
+        WHERE r.enabled AND r.deleted_at IS NULL AND r.kind IN ('out-of-range', 'back-in-range', 'near-edge')
           AND r.subject LIKE 'position:%' AND r.id > ${after}::uuid
         ORDER BY r.id LIMIT ${batch}`.execute(trx);
       const targets = rules.flatMap((rule) => {
@@ -85,15 +88,23 @@ export async function evaluateRangeAlerts(db: Kysely<DB>, now: Date, batch: numb
       });
       const out = { rules: rules.length, unresolved: rules.length - targets.length, crossings: 0, notified: 0 };
       if (targets.length > 0) {
-        const { rows: moved } = await sql<{ rule_id: string; in_range: boolean }>`
+        const { rows: moved } = await sql<{ rule_id: string }>`
           WITH looked AS (
-            SELECT x.rule_id, x.principal_id, va.in_range
+            SELECT x.rule_id, x.principal_id,
+              CASE x.kind
+                WHEN 'out-of-range' THEN NOT va.in_range
+                WHEN 'back-in-range' THEN va.in_range
+                ELSE va.in_range AND x.threshold IS NOT NULL
+                  AND least(va.pool_tick - p.range_lower, p.range_upper - va.pool_tick)::numeric * 100
+                    <= x.threshold::numeric * (p.range_upper - p.range_lower)
+              END AS holds
             FROM unnest(
               ${targets.map((t) => t.rule.id)}::uuid[], ${targets.map((t) => t.rule.principal_id)}::uuid[],
               ${targets.map((t) => t.caip2)}::text[], ${targets.map((t) => t.protocol)}::text[],
               ${targets.map((t) => t.variant)}::text[], ${targets.map((t) => t.deployment)}::text[],
-              ${targets.map((t) => t.poolHex)}::text[], ${targets.map((t) => t.refHex)}::text[]
-            ) AS x(rule_id, principal_id, caip2, protocol, variant, deployment, pool_hex, ref_hex)
+              ${targets.map((t) => t.poolHex)}::text[], ${targets.map((t) => t.refHex)}::text[],
+              ${targets.map((t) => t.rule.kind)}::text[], ${targets.map((t) => t.rule.threshold)}::text[]
+            ) AS x(rule_id, principal_id, caip2, protocol, variant, deployment, pool_hex, ref_hex, kind, threshold)
             JOIN network.chains ch ON ch.caip2 = x.caip2
             JOIN dex.protocols pr ON pr.slug = x.protocol
             JOIN dex.variants v ON v.protocol_id = pr.protocol_id AND v.slug = x.variant
@@ -105,18 +116,18 @@ export async function evaluateRangeAlerts(db: Kysely<DB>, now: Date, batch: numb
             JOIN portfolio.valuations va ON va.holding_id = h.id
           ),
           upserted AS (
-            INSERT INTO alert.range_state (rule_id, principal_id, in_range, as_of)
-            SELECT rule_id, principal_id, in_range, ${now} FROM looked
-            ON CONFLICT (rule_id) DO UPDATE SET in_range = excluded.in_range, as_of = excluded.as_of
-              WHERE alert.range_state.in_range IS DISTINCT FROM excluded.in_range
-            RETURNING rule_id, in_range, (xmax = 0) AS baseline
+            INSERT INTO alert.range_state (rule_id, principal_id, holds, as_of)
+            SELECT rule_id, principal_id, holds, ${now} FROM looked
+            ON CONFLICT (rule_id) DO UPDATE SET holds = excluded.holds, as_of = excluded.as_of
+              WHERE alert.range_state.holds IS DISTINCT FROM excluded.holds
+            RETURNING rule_id, holds, (xmax = 0) AS baseline
           )
-          SELECT rule_id, in_range FROM upserted WHERE NOT baseline`.execute(trx);
+          SELECT rule_id FROM upserted WHERE holds AND NOT baseline`.execute(trx);
         out.crossings = moved.length;
         const byRule = new Map(targets.map((t) => [t.rule.id, t.rule]));
-        for (const { rule_id, in_range } of moved) {
+        for (const { rule_id } of moved) {
           const rule = byRule.get(rule_id);
-          if (!rule || rule.muted || rule.kind !== (in_range ? 'back-in-range' : 'out-of-range')) continue;
+          if (!rule || rule.muted) continue;
           const cooldown = rule.delivery.cooldownSeconds ?? 0;
           if (rule.last_fired !== null && now.getTime() / 1000 < Number(rule.last_fired) + cooldown) continue;
           const made = await sql<{ id: string }>`

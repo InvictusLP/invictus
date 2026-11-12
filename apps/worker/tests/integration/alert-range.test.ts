@@ -97,10 +97,10 @@ describe('range alerts', () => {
     expect(await run(at(0))).toMatchObject({ rules: 2, crossings: 0, notified: 0 });
     expect(await count('alert.range_state')).toBe(2);
     await setRange(false);
-    expect(await run(at(60))).toMatchObject({ crossings: 2, notified: 1 });
+    expect(await run(at(60))).toMatchObject({ crossings: 1, notified: 1 });
     expect(await run(at(120))).toMatchObject({ crossings: 0, notified: 0 });
     await setRange(true);
-    expect(await run(at(180))).toMatchObject({ crossings: 2, notified: 1 });
+    expect(await run(at(180))).toMatchObject({ crossings: 1, notified: 1 });
     const { rows } = await sql<{ rule_id: string; kind: string; title: string }>`
       SELECT rule_id::text, kind, title FROM alert.notifications ORDER BY created_at`.execute(stack.owner);
     expect(rows).toEqual([
@@ -135,6 +135,31 @@ describe('range alerts', () => {
     await setRange(false);
     expect(await run(at(200))).toMatchObject({ crossings: 2, notified: 0 });
     expect(await count('alert.notifications')).toBe(0);
+  });
+
+  it('fires a near-edge rule when the price comes within its share of the range width of an end, once', async () => {
+    await sql
+      .raw(
+        'DELETE FROM alert.deliveries; DELETE FROM alert.notifications; DELETE FROM alert.range_state; DELETE FROM alert.rules',
+      )
+      .execute(stack.owner);
+    const setTick = (tick: number, inRange = true) =>
+      sql`UPDATE portfolio.valuations SET pool_tick = ${tick}, in_range = ${inRange} WHERE holding_id = ${H}`.execute(
+        stack.owner,
+      );
+    await setTick(0);
+    const near = await rule('near-edge');
+    await sql`UPDATE alert.rules SET condition = '{"thresholdPercent":"10"}' WHERE id = ${near}`.execute(stack.owner);
+    expect(await run(at(400))).toMatchObject({ crossings: 0, notified: 0 });
+    await setTick(40); // 20 ticks from the end of a 120-tick range: 16.7%, farther than 10%
+    expect(await run(at(460))).toMatchObject({ notified: 0 });
+    await setTick(55); // 5 ticks: 4.2%
+    expect(await run(at(520))).toMatchObject({ crossings: 1, notified: 1 });
+    expect(await run(at(580))).toMatchObject({ crossings: 0, notified: 0 });
+    await setTick(100, false); // out of range is not near an edge
+    expect(await run(at(640))).toMatchObject({ notified: 0 });
+    await setTick(0);
+    await setRange(true);
   });
 
   it('leaves a rule whose position has no valuation alone, and is silent for a subject it cannot read', async () => {
