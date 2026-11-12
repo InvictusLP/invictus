@@ -121,3 +121,45 @@ describe('a constant-product pool', () => {
     expect(source.mock.calls[0]?.[0].fees).toEqual({ protocolFeeRate: 120_000n, fundFeeRate: 40_000n });
   });
 });
+
+describe('depth refresh', () => {
+  const build = (depth: () => Promise<void>, depthFailed?: (e: unknown) => void) =>
+    createApply({
+      db: {} as Kysely<DB>,
+      chainNo: 8,
+      pools: () => [pool],
+      source: vi.fn<SwapSource>().mockResolvedValue(empty),
+      read: async () => [],
+      depth: vi.fn(depth),
+      ...(depthFailed && { depthFailed }),
+      now: () => 0,
+      refused: vi.fn(),
+      gap: vi.fn(),
+    });
+
+  it('hands a changed CLMM pool to the refresh, and a failure is reported without stopping the swaps', async () => {
+    const failed = vi.fn();
+    const source = vi.fn<SwapSource>().mockResolvedValue(empty);
+    const apply = createApply({
+      db: {} as Kysely<DB>,
+      chainNo: 8,
+      pools: () => [pool],
+      source,
+      read: async () => [],
+      depth: async () => {
+        throw new Error('rpc down');
+      },
+      depthFailed: failed,
+      now: () => 0,
+      refused: vi.fn(),
+      gap: vi.fn(),
+    });
+    await apply([change]);
+    expect(failed).toHaveBeenCalledOnce();
+    expect(source).toHaveBeenCalledOnce();
+  });
+
+  it('throws a depth failure when nobody reports it', async () => {
+    await expect(build(async () => Promise.reject(new Error('rpc down')))([change])).rejects.toThrow('rpc down');
+  });
+});
