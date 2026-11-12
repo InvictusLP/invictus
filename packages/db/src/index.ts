@@ -35,6 +35,17 @@ export { upsertPrices } from './queries/asset/prices.ts';
 export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
 export {
+  AccessError,
+  type AccessRule,
+  addAccessRule,
+  createInvitation,
+  type InvitationRow,
+  listAccessRules,
+  listInvitations,
+  revokeAccessRule,
+  revokeInvitation,
+} from './queries/console/access.ts';
+export {
   type AuditFilter,
   type AuditRow,
   readAudit,
