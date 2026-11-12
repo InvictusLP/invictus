@@ -31,6 +31,7 @@ export {
   decodeCpmmPool,
   tokenAccountAmount,
 } from './cpmm/pool.ts';
+export { reservesAfterSwap } from './cpmm/reserves.ts';
 export {
   type CpmmFailure,
   type CpmmQuote,
