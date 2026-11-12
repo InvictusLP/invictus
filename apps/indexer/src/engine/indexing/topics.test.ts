@@ -18,6 +18,8 @@ const INFINITY_SWAP = '0x04206ad2b7c0f463bff3dd4f33c5735b0f2957a351e4f79763a4fa9
 const INFINITY_BIN_SWAP = '0x3e8aae37f890eb1f9d63dd4d2062f3f0be757848a0f0760e4f3e53dad556e861';
 // Ramses DLMM's Swap is emitted per bin: Swap(address,address,uint24,bytes32,bytes32,uint24,bytes32,bytes32).
 const DLMM_SWAP = '0xad7d6f97abf51ce18e17a38f4d70e975be9c0708474987bb3e26ad21bd93ca70';
+// Metric's Swap(address,address,uint256,uint256,uint256): one terminal event per swap.
+const METRIC_SWAP = '0x9734819749a91fc3be03ea83205f924ee08479bd3f0da48efc91d94d050cac1e';
 const V4_SWAP = '0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f';
 
 describe('topicsOf', () => {
@@ -32,6 +34,7 @@ describe('topicsOf', () => {
         INFINITY_SWAP,
         INFINITY_BIN_SWAP,
         DLMM_SWAP,
+        METRIC_SWAP,
       ].sort(),
     );
   });
@@ -49,6 +52,7 @@ describe('topicsOf', () => {
         INFINITY_SWAP,
         INFINITY_BIN_SWAP,
         DLMM_SWAP,
+        METRIC_SWAP,
       ]),
     );
     expect(all.length).toBeGreaterThan(2);
