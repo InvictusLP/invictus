@@ -8,13 +8,14 @@ import type { Registry } from '../registry.ts';
 function shape(variant: Variant) {
   const singleton = Object.values(variant.sources).some((source) => source.poolOf !== undefined);
   const hooked = variant.family === 'singleton';
+  const oracle = variant.family === 'oracle';
   const family = hooked ? 'tick' : variant.family;
   return {
     family,
     poolModel: singleton ? 'singleton' : 'contract',
-    positionModel: family === 'reserve' ? 'lp_token' : family === 'bin' ? 'bin_shares' : 'nft',
-    feeKind: hooked ? 'dynamic' : 'fixed',
-    feesAccrue: family === 'reserve' ? 'in_reserves' : family === 'bin' ? 'in_bins' : 'claimable',
+    positionModel: family === 'reserve' ? 'lp_token' : family === 'bin' || oracle ? 'bin_shares' : 'nft',
+    feeKind: hooked || oracle ? 'dynamic' : 'fixed',
+    feesAccrue: family === 'reserve' ? 'in_reserves' : family === 'bin' || oracle ? 'in_bins' : 'claimable',
     hooked,
   };
 }
