@@ -3,11 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, patch, post, queryKeys, remove } from '@/api';
 import { useAccountId } from '@/providers/auth';
 
-/** The account's alert rules (`GET /v1/me/alerts`), the first page: an account keeps a small number of them. */
-export const useAlertRules = () => {
+/** The account's alert rules (`GET /v1/me/alerts`), the first page: an account keeps a small number of them. A bell asks only once opened. */
+export const useAlertRules = (wanted = true) => {
   const account = useAccountId();
   return useQuery({
-    enabled: account !== null,
+    enabled: wanted && account !== null,
     queryKey: queryKeys.alerts(account ?? ''),
     queryFn: ({ signal }) => get('/v1/me/alerts', alertRulePageSchema, { params: { limit: 100 }, signal }),
     staleTime: 15_000,
