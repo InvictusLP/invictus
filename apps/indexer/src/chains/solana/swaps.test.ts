@@ -65,6 +65,8 @@ describe('extractSwaps on recorded transactions', () => {
         tick: null,
         liquidity: null,
         activeBinId: e.endBinId,
+        reserve0: null,
+        reserve1: null,
       },
     ]);
   });
@@ -80,7 +82,12 @@ describe('extractSwaps on recorded transactions', () => {
     const signature = transactions[at]?.signature ?? '';
     const e = raydiumCpmmSwaps.find((swap) => swap.signature === signature);
     if (!e) throw new Error('no event');
-    const pool: SolanaPool = { key: raydiumCpmm.key, variant: 'cpmm', token0: SOL };
+    const pool: SolanaPool = {
+      key: raydiumCpmm.key,
+      variant: 'cpmm',
+      token0: SOL,
+      fees: { protocolFeeRate: 120_000n, fundFeeRate: 40_000n },
+    };
     const { swaps } = extractSwaps(pool, signature, of(signature));
     const zeroForOne = e.inputMint === SOL;
     expect(swaps).toEqual([
@@ -182,7 +189,12 @@ describe('extractSwaps on recorded transactions', () => {
     const withFee = Buffer.from(bytes);
     withFee.writeBigUInt64LE(5n, 72);
     const logs = tx.logs.map((line, i) => (i === at ? `Program data: ${withFee.toString('base64')}` : line));
-    const pool: SolanaPool = { key: raydiumCpmm.key, variant: 'cpmm', token0: SOL };
+    const pool: SolanaPool = {
+      key: raydiumCpmm.key,
+      variant: 'cpmm',
+      token0: SOL,
+      fees: { protocolFeeRate: 120_000n, fundFeeRate: 40_000n },
+    };
     expect(extractSwaps(pool, signature, { ...tx, logs })).toMatchObject({
       swaps: [],
       refused: [{ signature, ordinal: 0, reason: 'a token transfer fee is not modelled' }],

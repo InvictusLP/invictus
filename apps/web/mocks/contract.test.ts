@@ -12,6 +12,7 @@ const NOT_IN_MOCK = new Set<string>([
   'streamLiveEvents',
   'getMe',
   'listInbox',
+  'listAlertRules',
   // Answers only an operation submitted first; covered with the operations domain.
   'getOperation',
   // The Telegram app's, on the internal listener; the browser never calls it.

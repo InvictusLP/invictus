@@ -5,6 +5,7 @@ import { dayNumber, generateLedger } from './data/portfolio.ts';
 import { createAlerts } from './handlers/alerts.ts';
 import { announcements } from './handlers/announcements.ts';
 import { createHandles } from './handlers/handles.ts';
+import { createInbox } from './handlers/inbox.ts';
 import { networkStatus } from './handlers/network.ts';
 import {
   abandonOperation,
@@ -47,6 +48,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
   const sessions = createSessions(scenario, Math.floor(epoch));
   const alerts = createAlerts(scenario, Math.floor(epoch));
   const settings = createSettings(scenario);
+  const inbox = createInbox(scenario, Math.floor(epoch));
   const claims = createClaims(scenario);
   const manifest = () => ({
     seed: MOCK_SEED,
@@ -82,6 +84,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
     const rule = /^\/v1\/me\/alerts\/([\w-]{1,64})$/.exec(url.pathname);
     if (rule?.[1] && method === 'PATCH') return alerts.change(rule[1], init.body);
     if (rule?.[1] && method === 'DELETE') return alerts.remove(rule[1]);
+    if (url.pathname === '/v1/me/inbox' && method === 'PATCH') return inbox.markRead(init.body);
     if (url.pathname === '/v1/me/sessions' && method === 'DELETE') return sessions.endOthers();
     const session = /^\/v1\/me\/sessions\/([\w-]{8,64})$/.exec(url.pathname);
     if (session?.[1] && method === 'DELETE') return sessions.revoke(session[1]);
@@ -132,6 +135,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       '/v1/me/wallets': () => wallets.list(seconds),
       '/v1/me/sessions': () => sessions.list(seconds),
       '/v1/me/alerts': () => alerts.list(url.searchParams, seconds),
+      '/v1/me/inbox': () => inbox.list(seconds),
       '/v1/me/settings': () => settings.read(seconds),
       '/v1/me/rewards': () => rewards(scenario, seconds, handles.code(seconds), claims.claimed()),
       '/v1/me/profile': () => handles.profile(seconds),

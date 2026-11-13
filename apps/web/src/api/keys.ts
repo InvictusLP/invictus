@@ -30,6 +30,7 @@ export const queryKeys = {
   rewards: (account: string, view: string, params: Record<string, string>) =>
     ['me', account, 'rewards', view, params] as const,
   alerts: (account: string) => ['me', account, 'alerts'] as const,
+  inbox: (account: string) => ['me', account, 'inbox'] as const,
   settings: (account: string) => ['me', account, 'settings'] as const,
   sessions: (account: string) => ['me', account, 'sessions'] as const,
   profile: (account: string) => ['me', account, 'profile'] as const,
