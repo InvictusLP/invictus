@@ -30,7 +30,7 @@ export type NewPool = Readonly<{
   binStep: number | null;
   hook: Readonly<{ address: Buffer; permissions: number; returnsDelta: boolean }> | null;
   block: string;
-  /** The hash of that block as the chain writes it; a token first seen here is announced with it. */
+  /** The hash of that block as the chain writes it, when the registration knows one; announced with the token. */
   blockHash?: string;
   time: Date;
 }>;
@@ -45,7 +45,7 @@ export type Announce = Readonly<{ chain: string; keyOf: (address: Buffer) => str
  * `tickSpacing` is the tick family's and `binStep` the bin family's; the reserve family has neither, and a family of
  * another grid registers through its own variant. With `announce`, each token this call inserts (never one already
  * stored, so a retry or a replay adds nothing) gets a `token.discovered` outbox row in the same transaction, which
- * starts the worker's enrich job; a token whose pool gave no block hash is not announced.
+ * starts the worker's enrich job, with the block hash of the pool that showed it when there is one.
  */
 export const registerPools = async (
   db: Kysely<DB>,
@@ -87,7 +87,7 @@ export const registerPools = async (
         trx,
         fresh.rows.flatMap(({ address }) => {
           const pool = first.get(address);
-          if (pool?.blockHash === undefined) return [];
+          if (pool === undefined) return [];
           const token = announce.keyOf(Buffer.from(address, 'hex'));
           return [
             {
@@ -98,7 +98,10 @@ export const registerPools = async (
                 v: 1,
                 chain: announce.chain,
                 token,
-                block: { number: Number(pool.block), hash: pool.blockHash },
+                block: {
+                  number: Number(pool.block),
+                  ...(pool.blockHash === undefined ? {} : { hash: pool.blockHash }),
+                },
               },
             },
           ];
