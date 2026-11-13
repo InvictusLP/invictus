@@ -95,6 +95,9 @@ pnpm --filter @invictus/api test
   Performance and history read the closed holdings of a period (7, 14 or 30 UTC days, 30 without one) grouped by
   position, pool, pair or token (a position counts under each of its two tokens); a sum is given only when every
   holding of the group has the figure, and best and worst day are compared exactly in SQL, never as floats.
+  A closed position's replay is the one the worker stored at its close (`portfolio.replays`, its candles as
+  `{ "candles": [...] }`): the api adds nothing to it, places the exactly valued adds and claims of the ledger on the
+  candle that holds them, and answers 404 for a position with no stored replay.
 - Rewards lists (`procedures/rewards/lists.ts`) are of the account's own stored claims and referral rows under
   row-level security, 50 to a page. A referred user is shown by a masked id (a hash prefix), never the account id, and
   without a handle, since the referred user's profile is not readable by the referrer.

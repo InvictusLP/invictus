@@ -28,6 +28,7 @@ import { quoteSwap } from './procedures/pools/swap-quote.ts';
 import { getPortfolioCalendar } from './procedures/portfolio/calendar.ts';
 import { listPortfolioHistory } from './procedures/portfolio/history.ts';
 import { getPortfolioPerformance } from './procedures/portfolio/performance.ts';
+import { getPositionReplay } from './procedures/portfolio/replay.ts';
 import { listClaims, listReferred } from './procedures/rewards/lists.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
@@ -61,6 +62,7 @@ export const built = {
   listClaims,
   listReferred,
   getPortfolioCalendar,
+  getPositionReplay,
   getPortfolioPerformance,
   listPortfolioHistory,
   syncIdentities,
@@ -92,7 +94,6 @@ export const built = {
 export const NOT_IMPLEMENTED = [
   'quoteZap',
   'listPositions',
-  'getPositionReplay',
   'getPortfolioSummary',
   'getRewards',
   'createClaim',
