@@ -108,6 +108,9 @@ pnpm --filter @invictus/api test
 - The leaderboard (`procedures/rewards/leaderboard.ts`) serves the worker's newest snapshot through `reward.leaderboard`,
   a view with no account id, by rank in pages of 50 (cursor: the last rank). `me` is the account's own entry, or, when
   it is not listed, rank null and its stored total. No snapshot is 503, never an empty ranking dated now.
+- The claims list (`procedures/rewards/claims.ts`) reads the account's own `reward.claims` under row-level security, newest
+  first in pages of 50 (offset cursor), as stored: the payout wallet by its wire reference, the chain by slug, the
+  recorded state and the transaction hash (hex on EVM, base58 on Solana). It writes nothing.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned

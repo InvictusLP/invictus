@@ -27,6 +27,7 @@ import { quoteSwap } from './procedures/pools/swap-quote.ts';
 import { getPortfolioCalendar } from './procedures/portfolio/calendar.ts';
 import { listPositions } from './procedures/portfolio/positions.ts';
 import { getPortfolioSummary } from './procedures/portfolio/summary.ts';
+import { listClaims } from './procedures/rewards/claims.ts';
 import { claimReferralCode } from './procedures/rewards/code.ts';
 import { listLeaderboard } from './procedures/rewards/leaderboard.ts';
 import { listReferred } from './procedures/rewards/referred.ts';
@@ -65,6 +66,7 @@ export const built = {
   claimReferralCode,
   listReferred,
   listLeaderboard,
+  listClaims,
   syncIdentities,
   listAlertRules,
   listInbox,
@@ -95,7 +97,6 @@ export const NOT_IMPLEMENTED = [
   'getPortfolioPerformance',
   'listPortfolioHistory',
   'getRewards',
-  'listClaims',
   'createClaim',
   'submitOperation',
   'listOperations',
