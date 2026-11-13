@@ -95,6 +95,12 @@ pnpm --filter @invictus/api test
   Performance and history read the closed holdings of a period (7, 14 or 30 UTC days, 30 without one) grouped by
   position, pool, pair or token (a position counts under each of its two tokens); a sum is given only when every
   holding of the group has the figure, and best and worst day are compared exactly in SQL, never as floats.
+- Operation reads (`procedures/operations/read.ts`) answer from the stored rows under row-level security, the steps and
+  subjects of a page in two statements. Only what is stored is said: `confirmations` and `detail` are null, `awaiting`
+  is the first step still waiting while the operation is `submitted` or `pending`, `txHash` and `includedAt` come from
+  the latest attempt of the last step that has one, `submittedAt` is the first send. A pool subject also matches the
+  account's positions in it. An operation of kind `limit-order` is a fault until its order is stored in a form that read
+  can state.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
