@@ -105,6 +105,9 @@ pnpm --filter @invictus/api test
 - The referred list (`procedures/rewards/referred.ts`) reads `reward.referred_page`, a definer function that answers for
   the request's own account only and returns the pseudonym, the username of an active user, the join time, the depth
   and the worker's stored points and USD; a closed, suspended or erased user has no handle. Pages of 50, offset cursor.
+- The leaderboard (`procedures/rewards/leaderboard.ts`) serves the worker's newest snapshot through `reward.leaderboard`,
+  a view with no account id, by rank in pages of 50 (cursor: the last rank). `me` is the account's own entry, or, when
+  it is not listed, rank null and its stored total. No snapshot is 503, never an empty ranking dated now.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
