@@ -98,6 +98,9 @@ pnpm --filter @invictus/api test
   A closed position's replay is the one the worker stored at its close (`portfolio.replays`, its candles as
   `{ "candles": [...] }`): the api adds nothing to it, places the exactly valued adds and claims of the ledger on the
   candle that holds them, and answers 404 for a position with no stored replay.
+- Rewards lists (`procedures/rewards/lists.ts`) are of the account's own stored claims and referral rows under
+  row-level security, 50 to a page. A referred user is shown by a masked id (a hash prefix), never the account id, and
+  without a handle, since the referred user's profile is not readable by the referrer.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
