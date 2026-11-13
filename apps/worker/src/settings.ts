@@ -98,6 +98,8 @@ export const settingSchemas = {
   'worker.sanctions': z.strictObject({ tick_s: seconds }),
   /** Expired idempotency keys are deleted each `tick_s` seconds, `batch` rows to a statement. */
   'worker.idempotency_purge': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(100_000) }),
+  /** Open holdings are valued every `tick_s` seconds, `batch` to a page. */
+  'worker.position_valuation': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(5_000) }),
   'worker.provider_refresh': z.strictObject({
     tick_ms: ms,
     /** Tokens one pass reads at most, and how many at once. */
@@ -161,6 +163,7 @@ export const settingDefaults = {
   'worker.sanctions': { tick_s: 86_400 },
   'worker.idempotency_purge': { tick_s: 86_400, batch: 10_000 },
   'worker.warm_up': { tick_ms: 10_000, batch: 500, concurrency: 8, max_pools: 50_000 },
+  'worker.position_valuation': { tick_s: 60, batch: 500 },
   'worker.provider_refresh': {
     tick_ms: 60_000,
     batch: 20,
