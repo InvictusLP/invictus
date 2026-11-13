@@ -1,10 +1,11 @@
 import type { Depth, Measured } from '@invictus/contracts';
 import { createAmount, createRatio, formatRatio, multiplyRatios, parseRatio, type Ratio } from '@invictus/core';
-import { type TickPoint, tickDepthBins, tickPointsSchema, usdFigure } from '@invictus/data';
+import { binPointsSchema, type TickPoint, tickDepthBins, tickPointsSchema, usdFigure } from '@invictus/data';
 import {
   integerSquareRoot,
   MAX_TICK,
   MIN_TICK,
+  meteora,
   reserveLiquidity,
   reservePrice,
   sqrtPriceToPrice,
@@ -16,12 +17,16 @@ import { missing, priceFigure } from './figure.ts';
 /** What one tick pool's depth answer reads, from the stored state, distribution and quote token price. */
 export type DepthRow = {
   family: string;
+  protocol: string;
+  variant: string;
   decimals0: number | null;
   decimals1: number | null;
   /** The pool's price base is token0; else token1. */
   base_is_token0: boolean | null;
   sqrt_price: string | null;
   tick: number | null;
+  bin_step: number | null;
+  active_bin_id: number | null;
   reserve0: string | null;
   reserve1: string | null;
   state_at: string | null;
@@ -42,6 +47,15 @@ export class NoDepth extends Error {}
 
 const inverse = (price: Ratio): Ratio => createRatio(price.denominator, price.numerator);
 const units = (value: bigint): string => value.toString();
+
+/** A distribution as bins, every price token1 per token0 with `low` below `high`, whichever grid the pool has. */
+type Grid = Readonly<{
+  kind: 'ticks' | 'bins';
+  spot: Ratio;
+  bins: readonly Readonly<{ low: Ratio; high: Ratio; amount0: bigint; amount1: bigint }>[];
+  /** Index in `bins` of the bin the price is in. */
+  active: number;
+}>;
 
 type Book = Readonly<{ sqrtPrice: bigint; tick: number; points: readonly TickPoint[]; spot?: Ratio }>;
 
@@ -83,16 +97,41 @@ function reserveBook(row: DepthRow, decimals0: number, decimals1: number): Book 
 }
 
 /**
- * The pool's liquidity in price bins around its price, every price one base token in the quote token. A bin's USD
- * value is both sides at the quote token's USD price and the pool price now, `unavailable` without that price. A pool
- * without its state or distribution, or of a family with no tick grid yet, has no depth: that throws `NoDepth`.
+ * A Meteora DLMM pool's bins: each stored bin is one bin of the grid, priced `(1 + binStep / 10000) ^ id` by the
+ * program's own power (`meteora.binPrice`), token X being the pool's token0. The window is `eachSide` bins either side
+ * of the active one, an unlisted bin holding nothing. Only that variant stores a bin distribution.
  */
-export function depthAnswer(row: DepthRow, now: number, settings: DepthSettings): Depth {
-  if (row.family !== 'tick' && row.family !== 'reserve')
+function binGrid(row: DepthRow, decimals0: number, decimals1: number, eachSide: number): Grid {
+  if (row.protocol !== 'meteora' || row.variant !== 'dlmm')
     throw new NoDepth('This pool has no tick grid or reserves; its depth is not served yet');
-  const { decimals0, decimals1, base_is_token0: baseIs0, state_at: stateAt } = row;
-  if (decimals0 === null || decimals1 === null || baseIs0 === null)
-    throw new NoDepth('The pool state or its token decimals are not stored yet');
+  if (row.bin_step === null || row.active_bin_id === null) throw new NoDepth('The pool state is not stored yet');
+  if (row.depth_state === null) throw new NoDepth('The distribution is not stored yet');
+  if (row.depth_state === 'unavailable') throw new NoDepth(row.depth_reason ?? 'The distribution is unavailable');
+  const points = binPointsSchema.safeParse(row.points);
+  if (!points.success || row.grid !== 'bins') throw new NoDepth('The stored distribution is not readable');
+  const { bin_step: step, active_bin_id: active } = row;
+  const price = (id: number): Ratio => {
+    const raw = meteora.binPrice(id, step);
+    if (raw === undefined) throw new NoDepth('The pool price is outside the range depth is shown for');
+    return createRatio(raw * 10n ** BigInt(decimals0), (1n << 64n) * 10n ** BigInt(decimals1));
+  };
+  const held = new Map(points.data.map((point) => [point.bin, point]));
+  const first = active - eachSide;
+  const bins = Array.from({ length: 2 * eachSide + 1 }, (_, i) => {
+    const id = first + i;
+    const point = held.get(id);
+    return {
+      low: price(id),
+      high: price(id + 1),
+      amount0: BigInt(point?.x ?? 0),
+      amount1: BigInt(point?.y ?? 0),
+    };
+  });
+  return { kind: 'bins', spot: price(active), bins, active: eachSide };
+}
+
+/** A tick or reserve pool's bins, on the tick grid. */
+function tickGrid(row: DepthRow, decimals0: number, decimals1: number, settings: DepthSettings): Grid {
   const {
     sqrtPrice,
     tick,
@@ -100,7 +139,34 @@ export function depthAnswer(row: DepthRow, now: number, settings: DepthSettings)
     spot: exactSpot,
   } = row.family === 'reserve' ? reserveBook(row, decimals0, decimals1) : tickBook(row);
   const { bins, active } = tickDepthBins(points, { sqrtPrice, tick }, settings.binTicks, settings.binsEachSide);
-  const spot = exactSpot ?? sqrtPriceToPrice(sqrtPrice, decimals0, decimals1);
+  return {
+    kind: 'ticks',
+    spot: exactSpot ?? sqrtPriceToPrice(sqrtPrice, decimals0, decimals1),
+    bins: bins.map((bin) => ({
+      low: tickToPrice(bin.tickLower, decimals0, decimals1),
+      high: tickToPrice(bin.tickUpper, decimals0, decimals1),
+      amount0: bin.amount0,
+      amount1: bin.amount1,
+    })),
+    active,
+  };
+}
+
+/**
+ * The pool's liquidity in price bins around its price, every price one base token in the quote token. A bin's USD
+ * value is both sides at the quote token's USD price and the pool price now, `unavailable` without that price. A pool
+ * without its state or distribution, or of a family with no stored distribution, has no depth: that throws `NoDepth`.
+ */
+export function depthAnswer(row: DepthRow, now: number, settings: DepthSettings): Depth {
+  if (row.family !== 'tick' && row.family !== 'reserve' && row.family !== 'bin')
+    throw new NoDepth('This pool has no tick grid or reserves; its depth is not served yet');
+  const { decimals0, decimals1, base_is_token0: baseIs0, state_at: stateAt } = row;
+  if (decimals0 === null || decimals1 === null || baseIs0 === null)
+    throw new NoDepth('The pool state or its token decimals are not stored yet');
+  const { kind, spot, bins, active } =
+    row.family === 'bin'
+      ? binGrid(row, decimals0, decimals1, settings.binsEachSide)
+      : tickGrid(row, decimals0, decimals1, settings);
   const poolPrice = (price01: Ratio): Ratio => (baseIs0 ? price01 : inverse(price01));
   const places = settings.places;
 
@@ -126,11 +192,7 @@ export function depthAnswer(row: DepthRow, now: number, settings: DepthSettings)
   const quoteDecimals = baseIs0 ? decimals1 : decimals0;
 
   const wire = bins.map((bin) => {
-    const [lower, upper] = [
-      tickToPrice(bin.tickLower, decimals0, decimals1),
-      tickToPrice(bin.tickUpper, decimals0, decimals1),
-    ];
-    const [low, high] = baseIs0 ? [lower, upper] : [inverse(upper), inverse(lower)];
+    const [low, high] = baseIs0 ? [bin.low, bin.high] : [inverse(bin.high), inverse(bin.low)];
     const [baseAtoms, quoteAtoms] = baseIs0 ? [bin.amount0, bin.amount1] : [bin.amount1, bin.amount0];
     const worth = usdFigure([
       { amount: createAmount(baseAtoms, baseDecimals), amountObservedAt: observedAt, price: baseUsd },
@@ -154,7 +216,7 @@ export function depthAnswer(row: DepthRow, now: number, settings: DepthSettings)
   // Bins run from the lowest pool price up; a pool priced the other way round has them in reverse tick order.
   const ordered = baseIs0 ? wire : wire.reverse();
   return {
-    grid: 'ticks',
+    grid: kind,
     price: formatRatio(poolPrice(spot), places, 'toward-zero'),
     bins: ordered,
     active: baseIs0 ? active : bins.length - 1 - active,
