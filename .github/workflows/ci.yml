@@ -257,10 +257,17 @@ jobs:
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
           COSIGN: ghcr.io/sigstore/cosign/cosign@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ github.token }}
         run: |
+          # Cosign logs in on its own, into a directory this step owns: the runner's Docker config is not where the
+          # registry login above wrote it on every runner image.
+          mkdir -p "$RUNNER_TEMP/cosign-config"
           cosign() {
-            docker run --rm -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN -e GITHUB_ACTIONS=true \
-              -e DOCKER_CONFIG=/docker-config -v "$HOME/.docker:/docker-config:ro" -v "$RUNNER_TEMP:/work:ro" "$COSIGN" "$@"
+            docker run --rm -i --user "$(id -u):$(id -g)" -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN -e GITHUB_ACTIONS=true \
+              -e DOCKER_CONFIG=/docker-config -v "$RUNNER_TEMP/cosign-config:/docker-config" -v "$RUNNER_TEMP:/work:ro" \
+              "$COSIGN" "$@"
           }
+          printf '%s' "$REGISTRY_TOKEN" | cosign login ghcr.io --username "$REGISTRY_USER" --password-stdin
           cosign sign --yes "$IMAGE@$DIGEST"
           cosign attest --yes --type spdxjson --predicate /work/sbom.spdx.json "$IMAGE@$DIGEST"
