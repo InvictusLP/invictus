@@ -1,0 +1,6 @@
+{{- range $group, $spec := .Values.worker.groups }}
+{{- $port := dict "name" "health" "number" 8081 "serve" false -}}
+{{- $probe := dict "port" 8081 "live" "/livez" "ready" "/readyz" -}}
+---
+{{ include "invictus.workload" (dict "root" $ "name" (printf "worker-%s" $group) "app" "worker" "spec" $spec "env" (dict "WORKER_ROLES" $spec.roles) "secrets" (list $spec.secretName) "port" $port "probe" $probe) }}{{ "\n" }}
+{{- end }}

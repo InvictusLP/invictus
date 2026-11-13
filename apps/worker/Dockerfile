@@ -18,7 +18,7 @@ RUN pnpm install --frozen-lockfile --prod --ignore-scripts
 # The runtime needs only Node: npm, corepack and yarn (with their own dependencies, which the scan would report) go.
 FROM ${NODE_IMAGE} AS runtime
 # Links the GitHub Container Registry package to this repository and describes it there.
-LABEL org.opencontainers.image.source="https://github.com/frzxw/invictus-app" \
+LABEL org.opencontainers.image.source="https://github.com/InvictusLP/invictus-app" \
       org.opencontainers.image.description="INVICTUS worker: queue jobs and leased loops" \
       org.opencontainers.image.licenses="LicenseRef-Proprietary"
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-*

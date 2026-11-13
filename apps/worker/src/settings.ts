@@ -37,6 +37,11 @@ export const settingSchemas = {
       maxMembers: z.int().min(1).max(1_000),
     }),
   }),
+  'worker.token_metadata': z.strictObject({
+    tick_ms: ms,
+    batch: z.int().min(1).max(1_000),
+    max_attempts: z.int().min(1).max(100),
+  }),
   'worker.anti_entropy': z.strictObject({ warm_ms: ms, cooling_ms: ms, batch: z.int().min(1).max(1_000) }),
   /** Each chain's Discover first pages are rebuilt each `tick_ms`: the top `k` of the warm pools, read `batch` at a time. */
   'worker.discover': z.strictObject({ tick_ms: ms, k: z.int().min(1).max(500), batch: z.int().min(1).max(1_000) }),
@@ -138,6 +143,7 @@ export const settingDefaults = {
     done_batch: 100,
     multicall: { gasPerMember: 500_000, maxReturnBytes: 4_096, maxMembers: 200 },
   },
+  'worker.token_metadata': { tick_ms: 5_000, batch: 60, max_attempts: 3 },
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
   'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
   'worker.candle_repair': {

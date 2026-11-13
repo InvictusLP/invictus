@@ -76,11 +76,19 @@ const groups = {
     'alert-account',
     'enrich',
   ],
-  'worker-loops': ['refresh', 'anti-entropy', 'provider-refresh', 'attention-trim', 'discover', 'warm-up'],
+  'worker-loops': [
+    'refresh',
+    'anti-entropy',
+    'provider-refresh',
+    'token-metadata',
+    'attention-trim',
+    'discover',
+    'warm-up',
+  ],
   'worker-history': ['pool-history', 'candle-repair', 'wallet-backfill'],
   signer: ['operation-status'],
 };
-const pending = ['enrich', 'wallet-backfill', 'operation-status'];
+const pending = ['wallet-backfill', 'operation-status'];
 
 const problems = [];
 const fail = (message) => problems.push(message);

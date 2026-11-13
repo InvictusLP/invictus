@@ -8,13 +8,14 @@ import type { Registry } from '../registry.ts';
 function shape(variant: Variant) {
   const singleton = Object.values(variant.sources).some((source) => source.poolOf !== undefined);
   const hooked = variant.family === 'singleton';
+  const oracle = variant.family === 'oracle';
   const family = hooked ? 'tick' : variant.family;
   return {
     family,
     poolModel: singleton ? 'singleton' : 'contract',
-    positionModel: family === 'reserve' ? 'lp_token' : family === 'bin' ? 'bin_shares' : 'nft',
-    feeKind: hooked ? 'dynamic' : 'fixed',
-    feesAccrue: family === 'reserve' ? 'in_reserves' : family === 'bin' ? 'in_bins' : 'claimable',
+    positionModel: family === 'reserve' ? 'lp_token' : family === 'bin' || oracle ? 'bin_shares' : 'nft',
+    feeKind: hooked || oracle ? 'dynamic' : 'fixed',
+    feesAccrue: family === 'reserve' ? 'in_reserves' : family === 'bin' || oracle ? 'in_bins' : 'claimable',
     hooked,
   };
 }
@@ -76,4 +77,21 @@ export async function seedRegistry(db: Kysely<DB>, registry: Registry): Promise<
       }
     }
   });
+}
+
+/**
+ * Marks `retired` every EVM deployment the registry no longer enables; nothing is deleted, so its pools and history
+ * stay. Call it with the whole configuration, never with a subset of its chains. Returns how many it retired.
+ */
+export async function retireRemoved(db: Kysely<DB>, registry: Registry): Promise<number> {
+  const chains = registry.pairs.map((pair) => pair.chain.id);
+  const slugs = registry.pairs.map((pair) => `${pair.protocol}-${pair.variant.name}`);
+  const { numAffectedRows } = await sql`
+    UPDATE dex.deployments d SET status = 'retired'
+    FROM network.chains c
+    WHERE c.chain_no = d.chain_no AND d.vm = 'evm' AND d.status <> 'retired'
+      AND NOT EXISTS (
+        SELECT 1 FROM unnest(${chains}::text[], ${slugs}::text[]) AS enabled(caip2, slug)
+        WHERE enabled.caip2 = c.caip2 AND enabled.slug = d.slug)`.execute(db);
+  return Number(numAffectedRows);
 }
