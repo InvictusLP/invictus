@@ -14,6 +14,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { createSolanaRegistry, decodeSolanaTransaction } from './decode.ts';
 import {
+  associatedTokenProgram,
   computeBudgetProgram,
   meteoraDammProgram,
   meteoraDlmmProgram,
@@ -24,6 +25,7 @@ import {
 } from './programs.ts';
 
 const registry = createSolanaRegistry([
+  associatedTokenProgram,
   systemProgram,
   tokenProgram,
   computeBudgetProgram,
@@ -109,6 +111,34 @@ describe('decodeSolanaTransaction', () => {
     });
     const short: Instruction = { programAddress: computeBudgetProgram.address as never, data: new Uint8Array([3, 1]) };
     expect(decodeSolanaTransaction(wire([short]), registry)).toMatchObject({ refusal: { reason: 'undecodable' } });
+  });
+
+  it('reads a token account creation and a wrapped SOL sync, and refuses them with other data or accounts', () => {
+    const key = (i: number) => address(`${'1'.repeat(31)}${'123456789ABCDEFGHJKLMNPQRSTUVWXYZ'[i]}`);
+    const ix = (program: string, data: number[], count: number): Instruction => ({
+      programAddress: program as never,
+      accounts: Array.from({ length: count }, (_, i) => ({
+        address: key(i),
+        role: i === 0 ? AccountRole.WRITABLE_SIGNER : AccountRole.WRITABLE,
+      })),
+      data: new Uint8Array(data),
+    });
+    const created = decodeSolanaTransaction(wire([ix(associatedTokenProgram.address, [1], 6)]), registry);
+    expect(created.ok && created.leaves[0]).toMatchObject({
+      name: 'createIdempotent',
+      args: { payer: key(0), account: key(1), owner: key(2), mint: key(3) },
+    });
+    const synced = decodeSolanaTransaction(wire([ix(tokenProgram.address, [17], 1)]), registry);
+    expect(synced.ok && synced.leaves[0]).toMatchObject({ name: 'syncNative', args: { account: key(0) } });
+    // `Create` (0), a longer payload, and the wrong account counts are not read.
+    for (const bad of [
+      ix(associatedTokenProgram.address, [0], 6),
+      ix(associatedTokenProgram.address, [1, 0], 6),
+      ix(associatedTokenProgram.address, [1], 5),
+      ix(tokenProgram.address, [17, 0], 1),
+      ix(tokenProgram.address, [17], 2),
+    ])
+      expect(decodeSolanaTransaction(wire([bad]), registry)).toMatchObject({ ok: false });
   });
 
   it('refuses a message that reads accounts through an address lookup table', () => {
