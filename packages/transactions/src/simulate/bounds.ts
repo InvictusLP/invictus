@@ -10,6 +10,41 @@ export type BalanceChange = Readonly<{ asset: Asset; delta: bigint }>;
 export type AssetBound = Readonly<{ asset: Asset; maxOut: bigint; minIn: bigint }>;
 export type Bounds = readonly AssetBound[];
 
+/**
+ * An allowance a transaction grants the wallet's tokens, as the simulation's logs announce it. An ERC-20 grant is a
+ * spender and an amount; `nft` is any approval of a non-fungible token or of every token of a collection, which no
+ * confirmation ever binds.
+ */
+export type Grant =
+  | Readonly<{ kind: 'erc20'; token: Hex; spender: Hex; amount: bigint }>
+  | Readonly<{ kind: 'nft'; token: Hex; operator: Hex }>;
+
+/** An allowance the user confirmed: exactly this spender may move exactly this amount of this token. */
+export type Allowance = Readonly<{ token: Hex; spender: Hex; amount: bigint }>;
+
+export type GrantRefusal = Readonly<{ reason: 'unconfirmed-allowance'; grant: Grant }>;
+
+/**
+ * Holds the grants a simulation made to the allowances the user confirmed: each ERC-20 grant must equal one confirmed
+ * allowance (token, spender and amount, addresses in lower case) and uses it up, so one confirmation covers one grant;
+ * a grant of a non-fungible token never matches. Returns the first grant that is not confirmed, or nothing. A confirmed
+ * allowance the simulation did not grant is fine: the wallet may already hold it. O(grants x allowances).
+ */
+export function checkGrants(allowances: readonly Allowance[], grants: readonly Grant[]): GrantRefusal | undefined {
+  const free = [...allowances];
+  for (const grant of grants) {
+    const at =
+      grant.kind === 'erc20'
+        ? free.findIndex(
+            (one) => one.token === grant.token && one.spender === grant.spender && one.amount === grant.amount,
+          )
+        : -1;
+    if (at < 0) return { reason: 'unconfirmed-allowance', grant };
+    free.splice(at, 1);
+  }
+  return undefined;
+}
+
 export type BoundsRefusal =
   | Readonly<{ reason: 'outflow-over-bound'; asset: Asset; out: bigint; maxOut: bigint }>
   | Readonly<{ reason: 'inflow-under-bound'; asset: Asset; in: bigint; minIn: bigint }>
