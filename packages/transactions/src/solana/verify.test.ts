@@ -11,6 +11,7 @@ const swap: SwapIntent = {
   amountIn: 100n,
   minimumAmountOut: 90n,
   created: {},
+  funded: 0n,
 };
 const state = (mint: string, amount: bigint, owner = 'w') => ({ mint, owner, amount });
 const sim = (over: Partial<SolanaSimulation> = {}): SolanaSimulation => ({
@@ -71,5 +72,16 @@ describe('verifySwapSimulation', () => {
     expect(await run2(fresh, created)).toEqual({ ok: true, spent: 100n, received: 95n, slot: 5n });
     expect(await run2(fresh, swap)).toEqual({ ok: false, reason: 'accounts-unknown' });
     expect(await run2(fresh, { ...swap, created: { out: 'C' } })).toEqual({ ok: false, reason: 'accounts-unknown' });
+  });
+
+  it('counts the wrapped SOL funded in the transaction as held by the input account before the swap', async () => {
+    const wrapped = { ...swap, created: { in: 'A' }, funded: 100n };
+    const fresh = sim({ accounts: { ...sim().accounts, in: { before: null, after: state('A', 0n) } } });
+    const run2 = (answer: SolanaSimulation, intent: SwapIntent) =>
+      verifySwapSimulation(port(answer), { wire: new Uint8Array(), swap: intent, minimumOut: 92n });
+    expect(await run2(fresh, wrapped)).toEqual({ ok: true, spent: 100n, received: 95n, slot: 5n });
+    // Funded with more than the swap spends: the rest stays in the account, so the spend is not the exact amount.
+    const left = sim({ accounts: { ...sim().accounts, in: { before: null, after: state('A', 40n) } } });
+    expect(await run2(left, wrapped)).toEqual({ ok: false, reason: 'wrong-amount-in' });
   });
 });

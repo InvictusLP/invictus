@@ -35,6 +35,7 @@ describe('swapIntent', () => {
         amountIn: 10n,
         minimumAmountOut: 9n,
         created: {},
+        funded: 0n,
       },
     });
   });
@@ -90,8 +91,10 @@ describe('swapIntent', () => {
 
     expect(swapIntent([create(), fund(), sync(), cpmm(W, 4)], W)).toMatchObject({
       ok: true,
-      swap: { created: { out: 'M' } },
+      swap: { created: { out: 'M' }, funded: 10n },
     });
+    // A funding that is never synced adds nothing to what the input account holds.
+    expect(swapIntent([fund(), cpmm(W, 4)], W)).toMatchObject({ ok: true, swap: { funded: 0n } });
     for (const bad of [
       create({ owner: 'x' }),
       create({ payer: 'x' }),
