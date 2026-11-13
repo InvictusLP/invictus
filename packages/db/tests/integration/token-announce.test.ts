@@ -69,10 +69,15 @@ it('announces each token a registration inserts, once, with the block that showe
   expect(await outbox()).toHaveLength(3);
 });
 
-it('announces nothing without `announce`, and not a token whose pool gave no block hash', async () => {
+it('announces nothing without `announce`, and a token whose pool gave no block hash without one', async () => {
   const indexer = db.as('indexer');
   const [d, e] = [4, 5].map((n) => Buffer.alloc(32, n)) as [Buffer, Buffer];
   await registerPools(indexer, 1, 'svm', [pool(20, d, e, '0xddd')]);
-  await registerPools(indexer, 1, 'svm', [pool(21, Buffer.alloc(32, 6), Buffer.alloc(32, 7))], announce);
   expect(await outbox()).toHaveLength(3);
+  await registerPools(indexer, 1, 'svm', [pool(21, Buffer.alloc(32, 6), Buffer.alloc(32, 7))], announce);
+  const rows = await outbox();
+  expect(rows).toHaveLength(5);
+  const last = rows[4]?.payload as { token: string; block: object };
+  expect(last).toMatchObject({ token: 'k07', block: { number: 77 } });
+  expect(last.block).not.toHaveProperty('hash');
 });
