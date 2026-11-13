@@ -29,6 +29,7 @@ export const queryKeys = {
   replay: (account: string, id: string) => ['me', account, 'replay', id] as const,
   rewards: (account: string, view: string, params: Record<string, string>) =>
     ['me', account, 'rewards', view, params] as const,
+  inbox: (account: string) => ['me', account, 'inbox'] as const,
   settings: (account: string) => ['me', account, 'settings'] as const,
   sessions: (account: string) => ['me', account, 'sessions'] as const,
   profile: (account: string) => ['me', account, 'profile'] as const,

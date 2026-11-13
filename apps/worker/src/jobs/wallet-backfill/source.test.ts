@@ -83,4 +83,41 @@ describe('managerSource', () => {
     expect(queries).toEqual(['1:1', '1:any,1', '3:1', '1:any,any,1']);
     expect(read.map((log) => log.event)).toEqual(['Transfer']);
   });
+  it('keeps the calls to the documented bound: 2 x pages to find tokens, 2 x token groups x pages since the first', async () => {
+    const transfer = logs.find((log) => log.topics.length === 4);
+    if (!transfer) throw new Error('no recorded transfer');
+    const tokens = 70;
+    const blocksPerRead = 100;
+    const startBlock = 0;
+    const head = 999;
+    const firstBlock = 100;
+    const touched = Array.from({ length: tokens }, (_, id) => ({
+      ...transfer,
+      blockNumber: `0x${firstBlock.toString(16)}`,
+      topics: [...transfer.topics.slice(0, 3), `0x${id.toString(16).padStart(64, '0')}`],
+    }));
+    let calls = 0;
+    const chain: ManagerChain = {
+      head: async () => head,
+      logs: async ({ fromBlock, indexed }) => {
+        calls += 1;
+        // Only the first page of the sweep for transfers to the wallet names the tokens.
+        return fromBlock === startBlock && indexed.length === 1 ? touched : [];
+      },
+    };
+    const source = managerSource({
+      chainNo: 1,
+      chain,
+      startBlock,
+      blocksPerRead,
+      tokensPerQuery: 32,
+      position: async () => undefined,
+      timeOf: async () => new Date(0),
+    });
+    await source.managerLogs(WALLET, new AbortController().signal);
+    const find = 2 * Math.ceil((head - startBlock + 1) / blocksPerRead);
+    const read = 2 * Math.ceil(tokens / 32) * Math.ceil((head - firstBlock + 1) / blocksPerRead);
+    expect(calls).toBe(find + read);
+    expect(calls).toBe(74);
+  });
 });

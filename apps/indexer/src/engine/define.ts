@@ -65,6 +65,7 @@ export type SwapFields = Readonly<
         reserve1?: never;
         activeBinId?: never;
         priceX128?: never;
+        executionPriceX128?: never;
       }
     // A constant-product pool's swap carries the reserves it left, which are its price.
     | {
@@ -75,11 +76,25 @@ export type SwapFields = Readonly<
         liquidity?: never;
         activeBinId?: never;
         priceX128?: never;
+        executionPriceX128?: never;
       }
     // A bin pool's swap carries the bin it left active and that bin's price (token1 per token0 in base units, 128.128).
     | {
         activeBinId: number;
         priceX128: bigint;
+        sqrtPrice?: never;
+        tick?: never;
+        liquidity?: never;
+        reserve0?: never;
+        reserve1?: never;
+        executionPriceX128?: never;
+      }
+    // An oracle pool leaves no price behind: the swap's own execution price (token1 per token0 in base units,
+    // 128.128, floored) is all it carries, and the stored row's amounts give the same figure.
+    | {
+        executionPriceX128: bigint;
+        activeBinId?: never;
+        priceX128?: never;
         sqrtPrice?: never;
         tick?: never;
         liquidity?: never;
@@ -211,7 +226,7 @@ type VariantDeployment = Readonly<{ chain: ChainId; role: string; address: strin
 
 export type VariantInput<S extends Sources> = Readonly<{
   name: string;
-  family: 'tick' | 'singleton' | 'bin' | 'reserve';
+  family: 'tick' | 'singleton' | 'bin' | 'reserve' | 'oracle';
   sources: S;
   /** Where this variant exists; a pair is enabled only on a chain that has a deployment. */
   deployments: readonly VariantDeployment[];

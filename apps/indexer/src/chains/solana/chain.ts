@@ -5,6 +5,7 @@ import type { LeasePort } from '../../engine/runtime/lease.ts';
 import type { RuntimeSettings } from '../../engine/runtime/settings.ts';
 import type { Clock, Runner } from '../../engine/runtime/supervisor.ts';
 import { createApply, type FollowedPool, loadFollowedPools } from './apply.ts';
+import { createDepthRefresh } from './depth.ts';
 import { createSolanaRunner, type SolanaEvent } from './runner.ts';
 import type { SolanaSettings } from './settings.ts';
 import { createPollingSwapSource } from './source.ts';
@@ -40,11 +41,22 @@ export function createSolanaChain(deps: SolanaChainDeps): Runner {
       block: (slot) => getBlockHash(transport, 'live', slot, 'finalized'),
     },
   });
+  const read = async (keys: readonly string[]) =>
+    (await getAccounts(transport, 'live', keys, { commitment: 'confirmed' })).accounts;
   const apply = createApply({
     db,
     chainNo,
     pools: () => followed,
     source,
+    read,
+    depth: createDepthRefresh({
+      db,
+      read,
+      settings: settings.solana,
+      now: clock.now,
+      report: (pool, reason) => deps.report({ type: 'depth-unavailable', pool, reason }),
+    }),
+    depthFailed: (error) => deps.report({ type: 'depth-failed', error }),
     now: clock.now,
     retry: {
       clock,
