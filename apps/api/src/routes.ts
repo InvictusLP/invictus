@@ -18,6 +18,7 @@ import { getExchangeRates } from './procedures/market/rates.ts';
 import { searchPools } from './procedures/market/search.ts';
 import { getToken } from './procedures/market/token.ts';
 import { listTokens } from './procedures/market/tokens.ts';
+import { abandonOperation } from './procedures/operations/abandon.ts';
 import { getOperation, listOperations } from './procedures/operations/read.ts';
 import { getPoolAnalytics } from './procedures/pools/analytics.ts';
 import { listPoolCandles } from './procedures/pools/candles.ts';
@@ -82,6 +83,7 @@ export const built = {
   createWallet,
   listOperations,
   getOperation,
+  abandonOperation,
   createTelegramLinkCode,
   createTelegramLink,
 } satisfies {
@@ -101,7 +103,6 @@ export const NOT_IMPLEMENTED = [
   'listLeaderboard',
   'claimReferralCode',
   'submitOperation',
-  'abandonOperation',
   'confirmOperation',
   'submitTransaction',
   'replaceTransaction',
