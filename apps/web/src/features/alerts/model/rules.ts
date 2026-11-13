@@ -44,3 +44,64 @@ export const subjectText = (subject: AlertRule['subject']): string =>
 /** Where its notifications go. */
 export const channelsText = (delivery: AlertRule['delivery']): string =>
   delivery.channels.map((channel) => (channel === 'inbox' ? 'Inbox' : 'Telegram')).join(' and ');
+
+/** The kinds a rule about a position or a pool can take, where that thing is shown. */
+export const SUBJECT_KINDS = {
+  position: ['out-of-range', 'back-in-range', 'near-edge', 'fees-ready', 'value-moved', 'closed-elsewhere'],
+  pool: ['price-level', 'price-move', 'pool-metric'],
+} as const satisfies Record<string, readonly AlertRule['kind'][]>;
+
+/** What the user fills in for a kind; a kind not here takes no condition. */
+export type Fields = {
+  thresholdPercent?: true;
+  levelUsd?: true;
+  direction?: true;
+  windowSeconds?: true;
+  metric?: true;
+};
+export const FIELDS: Partial<Record<AlertRule['kind'], Fields>> = {
+  'near-edge': { thresholdPercent: true },
+  'value-moved': { thresholdPercent: true, windowSeconds: true },
+  'price-level': { levelUsd: true, direction: true },
+  'price-move': { thresholdPercent: true, windowSeconds: true },
+  'pool-metric': { metric: true, thresholdPercent: true, windowSeconds: true },
+};
+
+export type Form = {
+  thresholdPercent: string;
+  levelUsd: string;
+  direction: NonNullable<AlertRule['condition']['direction']>;
+  windowSeconds: NonNullable<AlertRule['condition']['windowSeconds']>;
+  metric: NonNullable<AlertRule['condition']['metric']>;
+};
+export const BLANK: Form = {
+  thresholdPercent: '',
+  levelUsd: '',
+  direction: 'either',
+  windowSeconds: 3600,
+  metric: 'fee-apr',
+};
+
+/** A positive decimal as text, with no sign, exponent or separator: what the contract's `decimal` takes. */
+const positive = (text: string): boolean => /^\d+(\.\d+)?$/.test(text) && /[1-9]/.test(text);
+
+/**
+ * The condition a kind takes from the form, or null when a field it needs is not a positive number. Only the fields
+ * of the kind are sent, as the API refuses any other.
+ */
+export function conditionOf(kind: AlertRule['kind'], form: Form): AlertRule['condition'] | null {
+  const needs = FIELDS[kind] ?? {};
+  const condition: AlertRule['condition'] = {};
+  if (needs.thresholdPercent) {
+    if (!positive(form.thresholdPercent)) return null;
+    condition.thresholdPercent = form.thresholdPercent;
+  }
+  if (needs.levelUsd) {
+    if (!positive(form.levelUsd)) return null;
+    condition.levelUsd = form.levelUsd;
+  }
+  if (needs.direction) condition.direction = form.direction;
+  if (needs.windowSeconds) condition.windowSeconds = form.windowSeconds;
+  if (needs.metric) condition.metric = form.metric;
+  return condition;
+}
