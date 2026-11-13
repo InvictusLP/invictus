@@ -87,8 +87,8 @@ export async function registerCreated(
       refused.push({ pool: key, reason: 'unknown_emitter' });
       continue;
     }
-    if (deployment.family !== 'tick' && deployment.family !== 'reserve' && deployment.family !== 'bin') {
-      // Registration here is the tick, reserve and bin families'; other grids register through their own variant.
+    if (!['tick', 'reserve', 'bin', 'oracle'].includes(deployment.family)) {
+      // Registration here is the tick, reserve, bin and oracle families'; other grids register through their own variant.
       refused.push({ pool: key, reason: 'unsupported_family' });
       continue;
     }
