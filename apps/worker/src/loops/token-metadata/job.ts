@@ -1,14 +1,14 @@
+import type { TokenMetadata } from '@invictus/chains';
 import { type DB, readTokensWithoutDecimals, writeTokenFacts } from '@invictus/db';
 import type { Kysely } from 'kysely';
-import type { ChainReads } from '../../chain-read.ts';
 import type { Handlers, Queues } from '../../queues.ts';
 import { readTokenMetadataOnce, type TokenMetadataReport, type TokenMetadataSettings } from './run.ts';
 
 export type TokenMetadataJobOptions = Readonly<{
   db: Kysely<DB>;
   queues: Queues;
-  /** How each chain this process reads is read, by CAIP-2 id. */
-  reads: ReadonlyMap<string, ChainReads>;
+  /** How each chain this process reads has its tokens read, by CAIP-2 id. */
+  readers: ReadonlyMap<string, (addresses: readonly `0x${string}`[]) => Promise<TokenMetadata[]>>;
   settings: () => TokenMetadataSettings & Readonly<{ tick_ms: number }>;
   onReport: (report: TokenMetadataReport) => void;
 }>;
@@ -20,12 +20,12 @@ export type TokenMetadataJobOptions = Readonly<{
  * token's decimals are written once, and a second writer changes nothing.
  */
 export function createTokenMetadata(options: TokenMetadataJobOptions) {
-  const { db, reads, settings } = options;
+  const { db, readers, settings } = options;
   const cursors = new Map<string, string>();
   const failures = new Map<string, number>();
 
   const handler: NonNullable<Handlers['token-metadata']> = async ({ chain }) => {
-    const reader = reads.get(chain);
+    const reader = readers.get(chain);
     if (!reader) return;
     const report = await readTokenMetadataOnce({
       chain,
@@ -33,7 +33,7 @@ export function createTokenMetadata(options: TokenMetadataJobOptions) {
       cursor: cursors.get(chain) ?? '0',
       failures,
       next: (after, limit) => readTokensWithoutDecimals(db, chain, after, limit),
-      read: async (members) => (await reader.head(members)).results,
+      read: reader,
       write: (facts) => writeTokenFacts(db, facts),
     });
     cursors.set(chain, report.cursor);
@@ -43,7 +43,7 @@ export function createTokenMetadata(options: TokenMetadataJobOptions) {
   return {
     handler,
     schedule: async () => {
-      for (const chain of reads.keys())
+      for (const chain of readers.keys())
         await options.queues.schedule('token-metadata', { chain, tick: 0 }, settings().tick_ms);
     },
   };

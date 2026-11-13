@@ -4,6 +4,7 @@ import {
   defaultTransportSettings,
   endpointsFromEnv,
   evmChains,
+  readTokenMetadata,
   type Transport,
 } from '@invictus/chains';
 import { EnvError } from '@invictus/config';
@@ -126,16 +127,14 @@ async function main(): Promise<void> {
     const tokenMetadata = createTokenMetadata({
       db,
       queues,
-      reads: new Map(
+      readers: new Map(
         [...transports].map(([chain, transport]) => [
           chain,
-          chainReads(transport, () => settings.current()['worker.refresh'].multicall),
+          (addresses) =>
+            readTokenMetadata(transport, 'live', addresses, settings.current()['worker.refresh'].multicall),
         ]),
       ),
-      settings: () => ({
-        ...settings.current()['worker.token_metadata'],
-        max_members: settings.current()['worker.refresh'].multicall.maxMembers,
-      }),
+      settings: () => settings.current()['worker.token_metadata'],
       onReport: (report) => log.info(report, 'token metadata read'),
     });
     handlers['token-metadata'] = tokenMetadata.handler;
