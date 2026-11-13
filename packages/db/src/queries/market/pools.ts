@@ -1,6 +1,7 @@
 import { type Kysely, sql } from 'kysely';
 import type { DB } from '../../schema.ts';
 import { toRecords } from '../records.ts';
+import { insertOutbox } from '../system/outbox.ts';
 
 // Write path: the indexer registers each pool from its creation event. The pool's tokens (identity only; the worker
 // fills the rest), its pair (oriented provisionally; the worker orients) and its hook are found or inserted first, then
@@ -29,21 +30,29 @@ export type NewPool = Readonly<{
   binStep: number | null;
   hook: Readonly<{ address: Buffer; permissions: number; returnsDelta: boolean }> | null;
   block: string;
+  /** The hash of that block as the chain writes it; a token first seen here is announced with it. */
+  blockHash?: string;
   time: Date;
 }>;
+
+/** Announces each token a registration inserts for the first time: the chain, and how the chain writes an address. */
+export type Announce = Readonly<{ chain: string; keyOf: (address: Buffer) => string }>;
 
 /**
  * Registers `pools` of one chain in one transaction. A pool already registered is left as it is. Returns the number of
  * new rows and the positions (in `pools`) of the pools it could not pair: two tokens that resolve to one member (the
  * native asset and its wrapper) cannot form a pair, which needs two distinct members, so such a pool stays unregistered.
  * `tickSpacing` is the tick family's and `binStep` the bin family's; the reserve family has neither, and a family of
- * another grid registers through its own variant.
+ * another grid registers through its own variant. With `announce`, each token this call inserts (never one already
+ * stored, so a retry or a replay adds nothing) gets a `token.discovered` outbox row in the same transaction, which
+ * starts the worker's enrich job; a token whose pool gave no block hash is not announced.
  */
 export const registerPools = async (
   db: Kysely<DB>,
   chainNo: number,
   vm: string,
   pools: readonly NewPool[],
+  announce?: Announce,
 ): Promise<Readonly<{ inserted: number; unpairable: readonly number[] }>> => {
   if (pools.length === 0) return { inserted: 0, unpairable: [] };
   return db.transaction().execute(async (trx) => {
@@ -63,11 +72,39 @@ export const registerPools = async (
         listed.set(key, standard);
       }
     const tokens = [...listed.keys()];
-    await sql`
+    const fresh = await sql<{ address: string }>`
       INSERT INTO asset.tokens (chain_no, vm, standard, address)
       SELECT ${chainNo}, ${vm}, s, decode(a, 'hex')
       FROM unnest(${tokens}::text[], ${[...listed.values()]}::text[]) AS t(a, s)
-      ON CONFLICT (chain_no, address) DO NOTHING`.execute(trx);
+      ON CONFLICT (chain_no, address) DO NOTHING
+      RETURNING encode(address, 'hex') AS address`.execute(trx);
+    if (announce !== undefined && fresh.rows.length > 0) {
+      const first = new Map<string, NewPool>();
+      for (const pool of pools)
+        for (const address of [pool.token0, pool.token1])
+          if (address !== null && !first.has(address.toString('hex'))) first.set(address.toString('hex'), pool);
+      await insertOutbox(
+        trx,
+        fresh.rows.flatMap(({ address }) => {
+          const pool = first.get(address);
+          if (pool?.blockHash === undefined) return [];
+          const token = announce.keyOf(Buffer.from(address, 'hex'));
+          return [
+            {
+              topic: 'token.discovered',
+              key: `${announce.chain}/${token}`,
+              payload: {
+                type: 'token.discovered',
+                v: 1,
+                chain: announce.chain,
+                token,
+                block: { number: Number(pool.block), hash: pool.blockHash },
+              },
+            },
+          ];
+        }),
+      );
+    }
     // The native asset is one row per chain with no address.
     if (ends.includes(null))
       await sql`
