@@ -24,6 +24,7 @@ export const samples: { [K in WorkerRole]: Payload<K> } = {
   'attention-trim': { chain: 'eip155:8453', tick: 1 },
   discover: { chain: 'eip155:8453', tick: 1 },
   'warm-up': { tick: 1 },
+  'position-valuation': { tick: 1 },
   fx: { hour: 100 },
   sanctions: { day: 20 },
   'idempotency-purge': { day: 20 },
