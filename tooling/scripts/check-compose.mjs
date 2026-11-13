@@ -79,7 +79,7 @@ const groups = {
   'worker-history': ['pool-history', 'candle-repair', 'wallet-backfill'],
   signer: ['operation-status'],
 };
-const pending = ['enrich', 'wallet-backfill', 'operation-status'];
+const pending = ['wallet-backfill', 'operation-status'];
 
 const problems = [];
 const fail = (message) => problems.push(message);

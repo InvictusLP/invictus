@@ -10,6 +10,7 @@ import { readHead, readHeaderAt, readSafe } from './head.ts';
 import { createHeaderRing, type HeaderRing } from './headers.ts';
 import { getLogs, getLogsWithHeaders, MAX_TOPIC_VALUES, validateLogs } from './logs.ts';
 import { type Member, multicall } from './multicall.ts';
+import { parseTokenMetadata, readTokenMetadata } from './token-metadata.ts';
 
 const h = (c: string) => `0x${c.repeat(64)}`;
 const TOPIC = h('a');
@@ -492,5 +493,61 @@ describe('getLogsWithHeaders', () => {
     );
     expect(answer.logs).toEqual([]);
     expect(reads).toEqual([]);
+  });
+});
+
+describe('token metadata', () => {
+  const str = (value: string) => ({ ok: true as const, data: encodeAbiParameters([{ type: 'string' }], [value]) });
+  const word = (value: bigint) => ({ ok: true as const, data: encodeAbiParameters([{ type: 'uint256' }], [value]) });
+  const bytes32 = (text: string) => ({
+    ok: true as const,
+    data: `0x${Buffer.from(text).toString('hex').padEnd(64, '0')}` as const,
+  });
+  const failed = { ok: false as const };
+
+  it('reads the name and symbol as strings and the decimals as one byte', () => {
+    expect(parseTokenMetadata([str('USD Coin'), str('USDC'), word(6n)])).toEqual({
+      name: 'USD Coin',
+      symbol: 'USDC',
+      decimals: 6,
+    });
+  });
+
+  it('reads the bytes32 an old token answers with, up to its first zero byte', () => {
+    expect(parseTokenMetadata([bytes32('Maker'), bytes32('MKR'), word(18n)])).toEqual({
+      name: 'Maker',
+      symbol: 'MKR',
+      decimals: 18,
+    });
+  });
+
+  it('leaves out what is missing or unreadable, and never makes a zero of it', () => {
+    expect(parseTokenMetadata([failed, failed, failed])).toEqual({});
+    expect(parseTokenMetadata([str(''), str('x'.repeat(41)), word(256n)])).toEqual({});
+    expect(parseTokenMetadata([str('bad\u0007name'), { ok: true, data: '0x1234' }, { ok: true, data: '0x' }])).toEqual(
+      {},
+    );
+    expect(parseTokenMetadata([failed, str('ABC'), word(0n)])).toEqual({ symbol: 'ABC', decimals: 0 });
+  });
+
+  it('asks every token in one call, three members each, and answers in the order given', async () => {
+    const { transport, calls } = setup((c) => {
+      const [{ data }] = c.params as [{ data: `0x${string}` }];
+      const answers = decodeArgs(data).map((_, i) => ({
+        success: true,
+        returnData: [
+          encodeAbiParameters([{ type: 'string' }], [`Token ${Math.floor(i / 3)}`]),
+          encodeAbiParameters([{ type: 'string' }], [`T${Math.floor(i / 3)}`]),
+          encodeAbiParameters([{ type: 'uint256' }], [BigInt(6 + Math.floor(i / 3))]),
+        ][i % 3] as `0x${string}`,
+      }));
+      return result(encodeResults(answers));
+    });
+    const out = await readTokenMetadata(transport, 'live', [`0x${'01'.repeat(20)}`, `0x${'02'.repeat(20)}`], limits);
+    expect(calls.length).toBe(1);
+    expect(out).toEqual([
+      { name: 'Token 0', symbol: 'T0', decimals: 6 },
+      { name: 'Token 1', symbol: 'T1', decimals: 7 },
+    ]);
   });
 });
