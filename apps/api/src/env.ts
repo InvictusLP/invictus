@@ -42,6 +42,10 @@ const apiEnv = {
         message: 'must be exact IP addresses, comma separated',
       }),
   ),
+  /** 32 bytes as 64 hex characters, a secret: the key a Telegram user id is HMACed with. Linking a chat is refused while unset. */
+  TELEGRAM_SUBJECT_KEY: optional(z.string().regex(/^[0-9a-f]{64}$/i)),
+  /** 32 bytes as 64 hex characters, a secret: the AES-256-GCM key a Telegram chat id is stored under. */
+  TELEGRAM_CHAT_KEY: optional(z.string().regex(/^[0-9a-f]{64}$/i)),
   /** The wallet vendor's app id, which a sign-in token must name as its audience. Sign-in is refused while unset. */
   PRIVY_APP_ID: optional(z.string().min(1).max(128)),
   /** The wallet vendor's app secret, a secret: it reads a user's linked logins. The sync of identities is refused while unset. */
