@@ -1,8 +1,10 @@
+import type { SolanaAccount } from '@invictus/chains';
 import { type DB, getCheckpoint, startCheckpoint, upsertPoolStates } from '@invictus/db';
-import { base58 } from '@invictus/protocols';
+import { base58, raydium } from '@invictus/protocols';
 import { type Insertable, type Kysely, sql } from 'kysely';
 import type { Clock } from '../../engine/runtime/supervisor.ts';
 import type { PoolDirectory } from '../../engine/store/flush.ts';
+import type { DepthTarget } from './depth.ts';
 import type { SwapSource } from './source.ts';
 import { poolState } from './state.ts';
 import { writeSolanaSwaps } from './store.ts';
@@ -18,6 +20,7 @@ const VARIANTS = new Map<string, SolanaPool['variant']>([
   ['dlmm', 'dlmm'],
   ['damm-v2', 'damm'],
   ['clmm', 'clmm'],
+  ['cpmm', 'cpmm'],
 ]);
 
 type Row = {
@@ -58,11 +61,20 @@ export async function loadFollowedPools(db: Kysely<DB>, chainNo: number): Promis
   });
 }
 
+/** `getMultipleAccounts` answers at most this many keys. */
+const READ_BATCH = 100;
+
 export type ApplyDeps = Readonly<{
   db: Kysely<DB>;
   chainNo: number;
   pools: () => readonly FollowedPool[];
   source: SwapSource;
+  /** Reads accounts in one call; a constant-product pool's vaults and config are read when its account changed. */
+  read: (keys: readonly string[]) => Promise<readonly (SolanaAccount | null)[]>;
+  /** Stores the depth of changed CLMM and DLMM pools; its failure is reported, never allowed to stop the state and swaps. */
+  depth?: (targets: readonly DepthTarget[]) => Promise<void>;
+  /** A depth refresh that threw. */
+  depthFailed?: (error: unknown) => void;
   now: () => number;
   retry?: Readonly<{
     clock: Clock;
@@ -97,24 +109,83 @@ export function createApply(deps: ApplyDeps) {
     return loaded;
   }
 
+  /**
+   * For each changed constant-product pool, its vaults and the fee shares of its config: one read for all of them
+   * (the configs are few, so the keys are deduplicated). A pool whose accounts cannot be read or decoded is absent,
+   * and its state then fails with its reason.
+   */
+  async function constantProduct(changes: readonly AccountChange[], byKey: ReadonlyMap<string, FollowedPool>) {
+    const found = new Map<string, { vaultKeys: [string, string]; config: string }>();
+    for (const change of changes) {
+      if (byKey.get(change.key)?.variant !== 'cpmm' || change.account === null) continue;
+      const decoded = raydium.decodeCpmmPool(change.account, change.account.owner);
+      if (decoded.ok)
+        found.set(change.key, {
+          vaultKeys: [decoded.value.token0Vault, decoded.value.token1Vault],
+          config: decoded.value.ammConfig,
+        });
+    }
+    const out = new Map<
+      string,
+      { vaults: readonly [SolanaAccount | null, SolanaAccount | null]; fees: NonNullable<FollowedPool['fees']> }
+    >();
+    if (found.size === 0) return out;
+    const keys = [...new Set([...found.values()].flatMap((entry) => [...entry.vaultKeys, entry.config]))];
+    const accounts = new Map(keys.map((key) => [key, null as SolanaAccount | null]));
+    for (let from = 0; from < keys.length; from += READ_BATCH) {
+      const batch = keys.slice(from, from + READ_BATCH);
+      (await deps.read(batch)).forEach((account, at) => {
+        accounts.set(batch[at] as string, account);
+      });
+    }
+    for (const [pool, entry] of found) {
+      const config = accounts.get(entry.config);
+      const decoded = config && raydium.decodeCpmmConfig(config, config.owner);
+      if (!decoded?.ok) continue;
+      out.set(pool, {
+        vaults: [accounts.get(entry.vaultKeys[0]) ?? null, accounts.get(entry.vaultKeys[1]) ?? null],
+        fees: { protocolFeeRate: decoded.value.protocolFeeRate, fundFeeRate: decoded.value.fundFeeRate },
+      });
+    }
+    return out;
+  }
+
   return async function apply(changes: readonly AccountChange[], signal = new AbortController().signal): Promise<void> {
     const byKey = new Map(deps.pools().map((pool) => [pool.key, pool]));
     const states: Insertable<DB['market.pool_state']>[] = [];
     const changed = new Map<string, { pool: FollowedPool; slot: number }>();
+    const extra = await constantProduct(changes, byKey);
     for (const change of changes) {
-      const pool = byKey.get(change.key);
+      let pool = byKey.get(change.key);
       if (pool === undefined || change.account === null) continue;
+      const more = extra.get(pool.key);
       const state = poolState({
         poolId: BigInt(pool.poolId),
         slot: change.slot,
         observedAt: new Date(deps.now()),
         pool: change.account,
+        ...(more && { vaults: more.vaults }),
       });
       if (!state.ok) throw new Error(`pool ${pool.key}: ${state.reason}`);
       states.push(state.row);
+      if (more) pool = { ...pool, fees: more.fees };
       changed.set(pool.key, { pool, slot: Math.max(change.slot, changed.get(pool.key)?.slot ?? 0) });
     }
     await upsertPoolStates(db, states);
+    if (deps.depth) {
+      const targets = changes.flatMap((change): DepthTarget[] => {
+        const pool = byKey.get(change.key);
+        if ((pool?.variant !== 'clmm' && pool?.variant !== 'dlmm') || change.account === null) return [];
+        return [
+          { variant: pool.variant, key: pool.key, poolId: pool.poolId, slot: change.slot, account: change.account },
+        ];
+      });
+      if (targets.length > 0)
+        await deps.depth(targets).catch((error: unknown) => {
+          if (deps.depthFailed === undefined) throw error;
+          deps.depthFailed(error);
+        });
+    }
     const directory: PoolDirectory = new Map(
       deps
         .pools()

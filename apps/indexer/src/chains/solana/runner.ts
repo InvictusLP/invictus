@@ -11,6 +11,8 @@ export type SolanaEvent =
   | Readonly<{ type: 'refused'; pool: string; count: number; reason: string }>
   | Readonly<{ type: 'gap'; pool: string }>
   | Readonly<{ type: 'unresolved'; pool: string; attempts: number }>
+  | Readonly<{ type: 'depth-unavailable'; pool: string; reason: string }>
+  | Readonly<{ type: 'depth-failed'; error: unknown }>
   | Readonly<{ type: 'failed'; error: unknown }>;
 
 export type SolanaRunnerDeps = Readonly<{

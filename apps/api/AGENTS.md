@@ -63,6 +63,9 @@ pnpm --filter @invictus/api test
 - `getPool` answers from the stored tables: an action is offered only when `execution.action_flags` turns it on for the
   pool's deployment, a price comes from the stored state of a tick or reserve pool and is otherwise `unavailable`, and
   viewing a pool asks for its figures again only through the bounded Redis mark (no outbox row).
+- `quoteSwap` computes in process from the stored state: a tick pool crosses its stored ticks, a constant-product pool
+  (Uniswap v2, Aerodrome, Ramses v2) applies the pair's `getAmountOut` to its stored reserves and fee; any other grid, a
+  missing reserve, fee, decimals or symbol answers 503 and an amount too small to pay out answers 400.
 - `getPoolDepth` bins a tick pool's stored distribution; a constant-product pool is shown as one position over the whole
   range holding `⌊√(r0·r1)⌋` at its exact `r1 / r0`. Any other grid, missing reserves or a price outside the tick range
   answers 503.
@@ -92,6 +95,9 @@ pnpm --filter @invictus/api test
   with an amount the ledger could not value is `unavailable` with that reason, never 0; a figure's time is the rollup's
   `as_of` (or the holding's close). A position is named `chain:protocol:variant:deployment:poolKey:ref`, the ref being
   an EVM position token's number in decimal or a Solana account in base58.
+  Performance and history read the closed holdings of a period (7, 14 or 30 UTC days, 30 without one) grouped by
+  position, pool, pair or token (a position counts under each of its two tokens); a sum is given only when every
+  holding of the group has the figure, and best and worst day are compared exactly in SQL, never as floats.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
