@@ -55,6 +55,12 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   level's pools in one Multicall pinned to the indexer's watermark block and compares them with the stored fields. A
   difference repairs the pool with the read fields and is recorded in `system.checks` with its mismatches; the pass
   is dropped, writing nothing, when the watermark is missing or moves meanwhile. Mismatches are counted per protocol.
+- The `token-metadata` job, a tick per chain, reads the decimals, symbol and name of the next ERC-20 tokens with no
+  stored decimals from their own contracts (`readTokenMetadata` of `chains`: as few Multicalls as the limits allow,
+  one write per pass) and stores each token that answered; the indexer registers a pool's tokens by address only. A
+  symbol or name fills an empty field only, text that is not clean (control characters, over the column) is refused,
+  and a token with no valid decimals stays without them until it has failed `max_attempts` times in this process. Read
+  path: `tokens_without_decimals_idx`.
 - The `provider-refresh` job, a tick per security provider under the provider's lease, takes the tokens on the chains
   where the provider owns a security field that have no check from it or the stalest, reads them within the batch,
   concurrency and budget, and writes one `asset.risks` row per token and source, cut to the fields the provider owns.
@@ -107,11 +113,18 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   `partial`) until a price at its block can be vouched for. Each chain is written in one transaction keyed so a repeat
   writes the same rows (`writeBackfill`); a wallet with no history writes nothing.
 - The `enrich` job (`token.discovered`; a `pool.discovered` event is ignored) reads what a token declares about itself
-  from GeckoTerminal (description, https websites, socials) and, for a Solana token, its creation time and launchpad
+  from GeckoTerminal and, on the chains Trust Wallet's assets repository covers, from that file too (description, https
+  websites, socials) and, for a Solana token, its creation time and launchpad
   from Jupiter. Each declarer's answer is its own `asset.metadata` row (untrusted text, an older read never replaces a
   newer one) and the creation time fills `created_on_chain_at` only while empty. A source with no figure writes nothing;
   a rate limit, refusal or server error throws so the queue retries; a token not yet stored is retried the same way.
   The queue group has no cache Redis, so the job is bounded by its queue concurrency, not the provider budget.
+- The `position-valuation` job, every `tick_s` seconds, values the open holdings of Uniswap-style tick positions
+  (`family tick`, EVM, NFT positions) in pages by id from the stored pool state, the position's range and liquidity and
+  `asset.prices` (`positionAmounts`, exact bigint: below the range all token0, above it all token1) into
+  `portfolio.valuations`, one row per holding. Only an amount that is held needs a price: a stale price makes the
+  value `stale`, a missing, disputed or decimal-less one `unavailable` with no value, never 0. Unclaimed fees are not
+  in it. The rows of closed holdings are deleted; a holding of another model has no row.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 
 ## Lessons learned

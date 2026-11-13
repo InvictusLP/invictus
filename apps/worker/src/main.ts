@@ -4,6 +4,7 @@ import {
   defaultTransportSettings,
   endpointsFromEnv,
   evmChains,
+  readTokenMetadata,
   type Transport,
 } from '@invictus/chains';
 import { EnvError } from '@invictus/config';
@@ -25,6 +26,7 @@ import { createEnrich } from './jobs/enrich/job.ts';
 import { createFx } from './jobs/fx.ts';
 import { createIdempotencyPurge } from './jobs/idempotency-purge.ts';
 import { createPoolHistory } from './jobs/pool-history/index.ts';
+import { createPositionValuation } from './jobs/position-valuation.ts';
 import { createSanctions } from './jobs/sanctions.ts';
 import { createWalletBackfill } from './jobs/wallet-backfill/index.ts';
 import { managerSources } from './jobs/wallet-backfill/sources.ts';
@@ -33,6 +35,7 @@ import { createAttentionTrim } from './loops/attention-trim/job.ts';
 import { createDiscover } from './loops/discover/job.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
+import { createTokenMetadata } from './loops/token-metadata/job.ts';
 import { createWarmUp } from './loops/warm-up/job.ts';
 import { createOutbox } from './outbox/dispatcher.ts';
 import { createQueues, type Handlers } from './queues.ts';
@@ -121,6 +124,23 @@ async function main(): Promise<void> {
           ] as const,
       ),
   );
+  if (env.WORKER_ROLES.includes('token-metadata')) {
+    const tokenMetadata = createTokenMetadata({
+      db,
+      queues,
+      readers: new Map(
+        [...transports].map(([chain, transport]) => [
+          chain,
+          (addresses) =>
+            readTokenMetadata(transport, 'live', addresses, settings.current()['worker.refresh'].multicall),
+        ]),
+      ),
+      settings: () => settings.current()['worker.token_metadata'],
+      onReport: (report) => log.info(report, 'token metadata read'),
+    });
+    handlers['token-metadata'] = tokenMetadata.handler;
+    scheduled.push(tokenMetadata.schedule);
+  }
   if (env.WORKER_ROLES.includes('wallet-backfill'))
     handlers['wallet-backfill'] = createWalletBackfill({
       db,
@@ -158,6 +178,17 @@ async function main(): Promise<void> {
     });
     handlers['idempotency-purge'] = purge.handler;
     scheduled.push(purge.schedule);
+  }
+  if (env.WORKER_ROLES.includes('position-valuation')) {
+    const valuation = createPositionValuation({
+      db,
+      queues,
+      settings: () => settings.current()['worker.position_valuation'],
+      now: systemClock.now,
+      onReport: (report) => log.info(report, 'open holdings valued'),
+    });
+    handlers['position-valuation'] = valuation.handler;
+    scheduled.push(valuation.schedule);
   }
   let cache: Redis | undefined;
   const needsCache = [
