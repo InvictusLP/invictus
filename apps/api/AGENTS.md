@@ -66,6 +66,9 @@ pnpm --filter @invictus/api test
 - `quoteSwap` computes in process from the stored state: a tick pool crosses its stored ticks, a constant-product pool
   (Uniswap v2, Aerodrome, Ramses v2) applies the pair's `getAmountOut` to its stored reserves and fee; any other grid, a
   missing reserve, fee, decimals or symbol answers 503 and an amount too small to pay out answers 400.
+- `getPoolDepth` bins a tick pool's stored distribution; a constant-product pool is shown as one position over the whole
+  range holding `⌊√(r0·r1)⌋` at its exact `r1 / r0`. Any other grid, missing reserves or a price outside the tick range
+  answers 503.
 - `estimatePoolRange` replays the pool's stored swaps (`market.swaps`) over the lookback with `replayRange` from `data`:
   a notional deposit of one whole token1 at the window's start price, each swap inside the range earning its fee share
   of the liquidity stored beside it. A window past `api.market.swapDays`, with no swap before it, over the bound of
@@ -98,6 +101,9 @@ pnpm --filter @invictus/api test
   A closed position's replay is the one the worker stored at its close (`portfolio.replays`, its candles as
   `{ "candles": [...] }`): the api adds nothing to it, places the exactly valued adds and claims of the ledger on the
   candle that holds them, and answers 404 for a position with no stored replay.
+- Rewards lists (`procedures/rewards/lists.ts`) are of the account's own stored claims and referral rows under
+  row-level security, 50 to a page. A referred user is shown by a masked id (a hash prefix), never the account id, and
+  without a handle, since the referred user's profile is not readable by the referrer.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
