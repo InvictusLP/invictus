@@ -98,6 +98,12 @@ pnpm --filter @invictus/api test
   A closed position's replay is the one the worker stored at its close (`portfolio.replays`, its candles as
   `{ "candles": [...] }`): the api adds nothing to it, places the exactly valued adds and claims of the ledger on the
   candle that holds them, and answers 404 for a position with no stored replay.
+- Telegram deliveries (`procedures/account/deliveries.ts`) are served on the internal listener to the service
+  credential only, through the two definer functions `alert.pending_telegram` and `alert.ack_telegram` (the app has no
+  session and no account to scope by). A page is the pending deliveries from the id of the cursor, oldest first, listed
+  until acknowledged; `telegramUser` is the chat id opened with the chat key (the user's own id in a private chat). A
+  delivery whose chat or message cannot be read is left out and logged by id, never stopped on. Acknowledging twice is
+  once; an unknown id is 404; without the chat key the list is 503.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned

@@ -59,7 +59,8 @@ describe('listeners', () => {
   });
 
   it('serves a service-only operation on the internal listener and not on the public one', async () => {
-    expect((await get('internal', '/v1/telegram/deliveries', () => true, false, bearer)).statusCode).toBe(501);
+    // Routed on the internal listener: it reaches its handler, which is 503 here since no chat key is configured.
+    expect((await get('internal', '/v1/telegram/deliveries', () => true, false, bearer)).statusCode).toBe(503);
     expect((await get('public', '/v1/telegram/deliveries')).statusCode).toBe(404);
   });
 

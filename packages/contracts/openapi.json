@@ -29358,7 +29358,7 @@
                 "telegramUser": {
                   "type": "string",
                   "pattern": "^\\d{1,20}$",
-                  "description": "The Telegram user id the message is for."
+                  "description": "The Telegram chat the message is sent to; in the private chat the bot serves it is the user's own id."
                 },
                 "kind": {
                   "type": "string",
@@ -29469,7 +29469,7 @@
           },
           "chatId": {
             "type": "string",
-            "pattern": "^-?\\d{1,20}$",
+            "pattern": "^\\d{1,20}$",
             "description": "The chat the bot writes to for that user."
           }
         },

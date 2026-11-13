@@ -1,4 +1,4 @@
-import { createCipheriv, createHmac, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 
 /** The two keys a linked Telegram chat is stored under: its user id as an HMAC, its chat id encrypted. */
 export type TelegramKeys = {
@@ -6,6 +6,8 @@ export type TelegramKeys = {
   readonly subjectOf: (telegramUser: string) => string;
   /** AES-256-GCM of the chat id, bound to its identity's subject: a fresh 12-byte nonce, the ciphertext, the 16-byte tag. */
   readonly sealChat: (chatId: string, subject: string) => Buffer;
+  /** The chat id `sealChat` sealed under this subject; undefined for bytes that do not open (another key, subject or a flipped bit). */
+  readonly openChat: (sealed: Buffer, subject: string) => string | undefined;
 };
 
 /** The keys from the environment, or none while either is unset, which refuses linking a chat. */
@@ -24,6 +26,19 @@ export const telegramKeysOf = (env: {
       cipher.setAAD(Buffer.from(subject));
       const sealed = Buffer.concat([cipher.update(chatId, 'utf8'), cipher.final()]);
       return Buffer.concat([nonce, sealed, cipher.getAuthTag()]);
+    },
+    openChat: (sealed, subject) => {
+      if (sealed.length < 12 + 16) return undefined;
+      try {
+        const decipher = createDecipheriv('aes-256-gcm', chatKey, sealed.subarray(0, 12));
+        decipher.setAAD(Buffer.from(subject));
+        decipher.setAuthTag(sealed.subarray(sealed.length - 16));
+        return Buffer.concat([decipher.update(sealed.subarray(12, sealed.length - 16)), decipher.final()]).toString(
+          'utf8',
+        );
+      } catch {
+        return undefined;
+      }
     },
   };
 };

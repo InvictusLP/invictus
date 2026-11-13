@@ -14,7 +14,10 @@ export const deliverySchema = /* @__PURE__ */ z.strictObject({
   telegramUser: z
     .string()
     .regex(/^\d{1,20}$/)
-    .meta({ description: 'The Telegram user id the message is for.' }),
+    .meta({
+      description:
+        "The Telegram chat the message is sent to; in the private chat the bot serves it is the user's own id.",
+    }),
   kind: z.enum(['alert', 'operation']).meta({ description: 'What it reports: an alert, or a change of an operation.' }),
   text: z.string().min(1).max(4096).meta({ description: 'The message, as text.' }),
   href: z
@@ -52,7 +55,7 @@ export const telegramLinkSchema = /* @__PURE__ */ z
       .meta({ description: 'The Telegram user id that redeems the code.' }),
     chatId: z
       .string()
-      .regex(/^-?\d{1,20}$/)
+      .regex(/^\d{1,20}$/)
       .meta({ description: 'The chat the bot writes to for that user.' }),
   })
   .meta({ description: 'A chat redeeming a link code.' });
