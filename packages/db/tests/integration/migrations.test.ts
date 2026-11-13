@@ -19,7 +19,7 @@ const TABLES: Record<string, number> = {
   users: 10,
   wallet: 2,
   settings: 6,
-  portfolio: 8,
+  portfolio: 9,
   social: 6,
   execution: 14,
   alert: 3,
@@ -557,6 +557,18 @@ describe('migrations', () => {
       return rows.map((row) => row['QUERY PLAN']).join('\n');
     });
     expect(plan).toContain('pool_cards_tvl_order_idx');
+    expect(plan).not.toContain('Sort');
+  });
+
+  it('pages the ERC-20 tokens without decimals from an index, not a sort', async () => {
+    const plan = await inTransaction(async (c) => {
+      await c.query('SET LOCAL enable_seqscan = off');
+      const { rows } = await c.query<{ 'QUERY PLAN': string }>(
+        "EXPLAIN SELECT token_id FROM asset.tokens WHERE chain_no = 1 AND standard = 'erc20' AND decimals IS NULL AND token_id > 0 ORDER BY token_id LIMIT 60",
+      );
+      return rows.map((row) => row['QUERY PLAN']).join('\n');
+    });
+    expect(plan).toContain('tokens_without_decimals_idx');
     expect(plan).not.toContain('Sort');
   });
 
