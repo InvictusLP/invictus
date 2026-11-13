@@ -1,7 +1,0 @@
-apiVersion: v2
-name: invictus
-description: INVICTUS services (api, web, worker groups, one indexer per chain) on any Kubernetes cluster
-type: application
-version: 0.1.0
-# The chart carries no application version: each component runs the image digest its values name.
-appVersion: "0"
