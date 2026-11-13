@@ -265,7 +265,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/cosign-config"
           cosign() {
             docker run --rm -i --user "$(id -u):$(id -g)" -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN -e GITHUB_ACTIONS=true \
-              -e DOCKER_CONFIG=/docker-config -v "$RUNNER_TEMP/cosign-config:/docker-config" -v "$RUNNER_TEMP:/work:ro" \
+              -e HOME=/docker-config -e DOCKER_CONFIG=/docker-config -v "$RUNNER_TEMP/cosign-config:/docker-config" -v "$RUNNER_TEMP:/work:ro" \
               "$COSIGN" "$@"
           }
           printf '%s' "$REGISTRY_TOKEN" | cosign login ghcr.io --username "$REGISTRY_USER" --password-stdin
