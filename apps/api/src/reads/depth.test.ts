@@ -4,6 +4,10 @@ import { type DepthRow, depthAnswer, NoDepth } from './depth.ts';
 const NOW = 1_000_000;
 const reserve: DepthRow = {
   family: 'reserve',
+  protocol: 'uniswap',
+  variant: 'v2',
+  bin_step: null,
+  active_bin_id: null,
   decimals0: 18,
   decimals1: 6,
   base_is_token0: true,
@@ -53,5 +57,66 @@ describe('depth of a constant-product pool', () => {
     expect(() => depthAnswer({ ...reserve, reserve0: '1', reserve1: (10n ** 60n).toString() }, NOW, whole)).toThrow(
       'outside the range',
     );
+  });
+});
+
+describe('depth of a Meteora DLMM pool', () => {
+  const dlmm: DepthRow = {
+    ...reserve,
+    family: 'bin',
+    protocol: 'meteora',
+    variant: 'dlmm',
+    decimals0: 6,
+    decimals1: 6,
+    reserve0: null,
+    reserve1: null,
+    bin_step: 10,
+    active_bin_id: 0,
+    depth_state: 'exact',
+    grid: 'bins',
+    points: [
+      { bin: -1, x: '0', y: '500' },
+      { bin: 0, x: '300', y: '200' },
+      { bin: 2, x: '700', y: '0' },
+    ],
+  };
+  const window = { binTicks: 1, binsEachSide: 3, places: 8, staleAfterSeconds: 60 };
+
+  it("lists the bins around the active one at the program's price, the unlisted ones holding nothing", () => {
+    const answer = depthAnswer(dlmm, NOW, window);
+    expect(answer.grid).toBe('bins');
+    expect(answer.price).toBe('1.00000000');
+    expect(answer.bins).toHaveLength(7);
+    expect(answer.active).toBe(3);
+    expect(answer.bins.map((bin) => [bin.base, bin.quote])).toEqual([
+      ['0', '0'],
+      ['0', '0'],
+      ['0', '500'],
+      ['300', '200'],
+      ['0', '0'],
+      ['700', '0'],
+      ['0', '0'],
+    ]);
+    // Each bin ends where the next begins, and the bin of the active id starts at the pool price.
+    for (const [i, bin] of answer.bins.slice(1).entries()) expect(bin.low).toBe(answer.bins[i]?.high);
+    expect(answer.bins[3]?.low).toBe('1.00000000');
+    expect(Number(answer.bins[3]?.high)).toBeCloseTo(1.001, 6);
+  });
+
+  it('turns the bins round when the pool price base is token1', () => {
+    const answer = depthAnswer({ ...dlmm, base_is_token0: false }, NOW, window);
+    expect(answer.active).toBe(3);
+    expect(answer.bins[3]).toMatchObject({ base: '200', quote: '300' });
+    expect(Number(answer.bins[0]?.low)).toBeLessThan(Number(answer.bins[6]?.low));
+  });
+
+  it('serves no other bin pool, and none whose distribution is missing, unavailable or unreadable', () => {
+    expect(() => depthAnswer({ ...dlmm, protocol: 'pancake', variant: 'infinity-bin' }, NOW, window)).toThrow(NoDepth);
+    expect(() => depthAnswer({ ...dlmm, depth_state: null }, NOW, window)).toThrow('not stored');
+    expect(() =>
+      depthAnswer({ ...dlmm, depth_state: 'unavailable', depth_reason: 'too-many-arrays' }, NOW, window),
+    ).toThrow('too-many-arrays');
+    expect(() => depthAnswer({ ...dlmm, points: [{ bin: 1, x: '-1', y: '0' }] }, NOW, window)).toThrow('not readable');
+    expect(() => depthAnswer({ ...dlmm, active_bin_id: 524_286 }, NOW, window)).toThrow('outside the range');
   });
 });

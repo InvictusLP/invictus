@@ -17,7 +17,6 @@ echo "code=$(any '.' '(\.md$|^\.github/ISSUE_TEMPLATE/)')"
 echo "deps=$(any '(^|/)package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$|^tooling/scripts/check-(licenses|audit-ignores)\.mjs$')"
 echo "contracts=$(any '^packages/contracts/')"
 echo "compose=$(any '^(compose[^/]*|infra/compose/[^/]*)\.ya?ml$')"
-echo "helm=$(any '^infra/helm/')"
 # The apps whose image a change can alter: the app, any package (a workspace package can be any app's dependency), the
 # lockfile and workspace settings, the build context rules and the entrypoint script. A JSON array, for a CI matrix.
 images=

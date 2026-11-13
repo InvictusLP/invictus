@@ -19,7 +19,7 @@ const TABLES: Record<string, number> = {
   users: 10,
   wallet: 2,
   settings: 6,
-  portfolio: 8,
+  portfolio: 9,
   social: 6,
   execution: 14,
   alert: 3,
