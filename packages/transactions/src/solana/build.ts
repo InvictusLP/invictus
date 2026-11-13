@@ -12,7 +12,13 @@ import {
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from '@solana/kit';
-import { associatedTokenProgram, raydiumCpmmProgram, systemProgram, tokenProgram } from './programs.ts';
+import {
+  associatedTokenProgram,
+  meteoraDammProgram,
+  raydiumCpmmProgram,
+  systemProgram,
+  tokenProgram,
+} from './programs.ts';
 
 /** One side of a swap: the wallet's token account, the pool's vault for the token, its mint and its token program. */
 type Side = Readonly<{ account: string; vault: string; mint: string; program: string }>;
@@ -73,6 +79,66 @@ export async function buildCpmmSwapBaseInput(
   };
 }
 
+const DAMM_EVENT_AUTHORITY_SEED = new TextEncoder().encode('__event_authority');
+
+/**
+ * The Meteora DAMM v2 `swap` instruction (exact in, minimum out) by the wallet, with no referral account (the
+ * program's own address stands for none). The pool authority is the fixed address the IDL names and the event authority
+ * is the program's PDA; accounts, roles and the discriminator follow the IDL bundled in `@meteora-ag/cp-amm-sdk` 1.5.1
+ * (program version 0.2.5; tarball sha256 `f1762590d9883a7e569c56653eafb9dbe2bcd641f988826396d6b045da5abeb6`).
+ */
+export async function buildDammSwap(
+  input: Readonly<{
+    wallet: string;
+    pool: string;
+    tokenA: Omit<Side, 'account'>;
+    tokenB: Omit<Side, 'account'>;
+    inputAccount: string;
+    outputAccount: string;
+    amountIn: bigint;
+    minimumAmountOut: bigint;
+  }>,
+): Promise<Instruction> {
+  const { amountIn, minimumAmountOut } = input;
+  const U64_MAX = (1n << 64n) - 1n;
+  if (amountIn <= 0n || amountIn > U64_MAX || minimumAmountOut < 0n || minimumAmountOut > U64_MAX)
+    throw new RangeError('amount out of range');
+  const program = meteoraDammProgram.address;
+  const [eventAuthority] = await getProgramDerivedAddress({
+    programAddress: address(program),
+    seeds: [DAMM_EVENT_AUTHORITY_SEED],
+  });
+  const meta = (key: string, role: AccountRole) => ({ address: address(key), role });
+  const data = new Uint8Array(24);
+  data.set([0xf8, 0xc6, 0x9e, 0x91, 0xe1, 0x75, 0x87, 0xc8]);
+  const view = new DataView(data.buffer);
+  view.setBigUint64(8, amountIn, true);
+  view.setBigUint64(16, minimumAmountOut, true);
+  return {
+    programAddress: address(program),
+    accounts: [
+      meta(DAMM_POOL_AUTHORITY, AccountRole.READONLY),
+      meta(input.pool, AccountRole.WRITABLE),
+      meta(input.inputAccount, AccountRole.WRITABLE),
+      meta(input.outputAccount, AccountRole.WRITABLE),
+      meta(input.tokenA.vault, AccountRole.WRITABLE),
+      meta(input.tokenB.vault, AccountRole.WRITABLE),
+      meta(input.tokenA.mint, AccountRole.READONLY),
+      meta(input.tokenB.mint, AccountRole.READONLY),
+      meta(input.wallet, AccountRole.READONLY_SIGNER),
+      meta(input.tokenA.program, AccountRole.READONLY),
+      meta(input.tokenB.program, AccountRole.READONLY),
+      meta(program, AccountRole.READONLY),
+      meta(eventAuthority, AccountRole.READONLY),
+      meta(program, AccountRole.READONLY),
+    ],
+    data,
+  };
+}
+
+/** The pool authority of every DAMM v2 pool, a fixed address in the IDL. */
+const DAMM_POOL_AUTHORITY = 'HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC';
+
 /** The wallet's associated token account for a mint: the program's PDA of the owner, the token program and the mint. */
 export async function associatedTokenAddress(owner: string, mint: string, program: string): Promise<string> {
   const encode = (key: string) => getAddressEncoder().encode(address(key));
@@ -120,34 +186,27 @@ const sync = (account: string): Instruction => ({
 export const WRAPPED_SOL = 'So11111111111111111111111111111111111111112';
 
 /**
- * An unsigned transaction of one CPMM exact-in swap by `wallet`, as wire bytes with empty signatures. The wallet's
+ * An unsigned transaction of one exact-in swap by `wallet`, as wire bytes with empty signatures. The wallet's
  * associated token accounts are derived, not taken. The output account is created if asked; an input of wrapped SOL
  * is created, funded with exactly `amountIn` of the wallet's SOL and synced. The blockhash is the caller's, taken at
- * confirmation.
+ * confirmation. `swap` builds the protocol's instruction from the two derived accounts.
  */
-export async function composeCpmmSwap(
+async function composeSwap(
   input: Readonly<{
     wallet: string;
-    pool: string;
-    ammConfig: string;
-    observation: string;
-    input: Omit<Side, 'account'>;
-    output: Omit<Side, 'account'>;
+    input: Readonly<{ mint: string; program: string }>;
+    output: Readonly<{ mint: string; program: string }>;
     amountIn: bigint;
-    minimumAmountOut: bigint;
     createOutputAccount: boolean;
     blockhash: string;
     lastValidBlockHeight: bigint;
+    swap: (accounts: Readonly<{ input: string; output: string }>) => Promise<Instruction>;
   }>,
 ): Promise<Uint8Array> {
   const inAccount = await associatedTokenAddress(input.wallet, input.input.mint, input.input.program);
   const outAccount = await associatedTokenAddress(input.wallet, input.output.mint, input.output.program);
   const wraps = input.input.mint === WRAPPED_SOL;
-  const swap = await buildCpmmSwapBaseInput({
-    ...input,
-    input: { ...input.input, account: inAccount },
-    output: { ...input.output, account: outAccount },
-  });
+  const swap = await input.swap({ input: inAccount, output: outAccount });
   const instructions = [
     ...(wraps
       ? [
@@ -170,4 +229,55 @@ export async function composeCpmmSwap(
     (m) => appendTransactionMessageInstructions(instructions, m),
   );
   return new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
+}
+
+type Common = Readonly<{
+  wallet: string;
+  amountIn: bigint;
+  minimumAmountOut: bigint;
+  createOutputAccount: boolean;
+  blockhash: string;
+  lastValidBlockHeight: bigint;
+}>;
+
+/** A Raydium CPMM exact-in swap, composed (see `composeSwap`). */
+export function composeCpmmSwap(
+  input: Common &
+    Readonly<{
+      pool: string;
+      ammConfig: string;
+      observation: string;
+      input: Omit<Side, 'account'>;
+      output: Omit<Side, 'account'>;
+    }>,
+): Promise<Uint8Array> {
+  return composeSwap({
+    ...input,
+    swap: (accounts) =>
+      buildCpmmSwapBaseInput({
+        ...input,
+        input: { ...input.input, account: accounts.input },
+        output: { ...input.output, account: accounts.output },
+      }),
+  });
+}
+
+/** A Meteora DAMM v2 exact-in swap, composed (see `composeSwap`). */
+export function composeDammSwap(
+  input: Common &
+    Readonly<{
+      pool: string;
+      tokenA: Omit<Side, 'account'>;
+      tokenB: Omit<Side, 'account'>;
+      /** Which of the pool's two tokens the wallet pays in. */
+      pays: 'a' | 'b';
+    }>,
+): Promise<Uint8Array> {
+  const [from, to] = input.pays === 'a' ? [input.tokenA, input.tokenB] : [input.tokenB, input.tokenA];
+  return composeSwap({
+    ...input,
+    input: from,
+    output: to,
+    swap: (accounts) => buildDammSwap({ ...input, inputAccount: accounts.input, outputAccount: accounts.output }),
+  });
 }
