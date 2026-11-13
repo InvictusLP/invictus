@@ -107,7 +107,8 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   `partial`) until a price at its block can be vouched for. Each chain is written in one transaction keyed so a repeat
   writes the same rows (`writeBackfill`); a wallet with no history writes nothing.
 - The `enrich` job (`token.discovered`; a `pool.discovered` event is ignored) reads what a token declares about itself
-  from GeckoTerminal (description, https websites, socials) and, for a Solana token, its creation time and launchpad
+  from GeckoTerminal and, on the chains Trust Wallet's assets repository covers, from that file too (description, https
+  websites, socials) and, for a Solana token, its creation time and launchpad
   from Jupiter. Each declarer's answer is its own `asset.metadata` row (untrusted text, an older read never replaces a
   newer one) and the creation time fills `created_on_chain_at` only while empty. A source with no figure writes nothing;
   a rate limit, refusal or server error throws so the queue retries; a token not yet stored is retried the same way.

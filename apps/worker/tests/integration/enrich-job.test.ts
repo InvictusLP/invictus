@@ -81,6 +81,17 @@ describe('enrich job', () => {
     ]);
   });
 
+  it("stores Trust Wallet's file as its own row beside GeckoTerminal's", async () => {
+    const file = JSON.stringify({ description: 'Listed', website: 'https://listed.example', status: 'active' });
+    const handler = job((url) =>
+      url.includes('raw.githubusercontent.com') ? { status: 200, body: file } : { status: 200, body: info },
+    );
+    await handler(event(EVM, evmKey), run);
+    const stored = (await rows()).rows.filter((r) => r.token_id === '1');
+    expect(stored.map((r) => r.source)).toEqual(['geckoterminal', 'trust-wallet']);
+    expect(stored[1]?.extra).toMatchObject({ description: 'Listed' });
+  });
+
   it('keeps a Solana token its own launchpad and creation time, never overwriting the age', async () => {
     const handler = job((url) => (url.includes('jup.ag') ? { status: 200, body: jup } : { status: 404 }));
     await handler(event(SVM, mint), run);
