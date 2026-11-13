@@ -9,6 +9,7 @@ import {
   getTransactionEncoder,
   type Instruction,
   pipe,
+  type ReadonlyUint8Array,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
 } from '@solana/kit';
@@ -16,6 +17,7 @@ import {
   associatedTokenProgram,
   computeBudgetProgram,
   meteoraDammProgram,
+  meteoraDlmmProgram,
   raydiumCpmmProgram,
   systemProgram,
   tokenProgram,
@@ -139,6 +141,84 @@ export async function buildDammSwap(
 
 /** The pool authority of every DAMM v2 pool, a fixed address in the IDL. */
 const DAMM_POOL_AUTHORITY = 'HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC';
+
+/** Anchor passes an optional account that is absent as the program's own address. */
+const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
+
+/**
+ * The Meteora DLMM `swap2` instruction (exact in, minimum out, no remaining-accounts slices) by the wallet. The oracle
+ * and event authority are the program's PDAs (seeds `oracle` + pool and `__event_authority`), each bin array the swap
+ * crosses is the PDA of `bin_array`, the pool and its index (i64); an absent bitmap extension and host fee account are
+ * the program's own address. Accounts, roles and the discriminator follow the IDL pinned in
+ * `packages/protocols/src/meteora/idl/sources.json`. The caller names the bin arrays the swap crosses (at least one);
+ * a swap that needs one that is not named fails in the simulation, and is refused there.
+ */
+export async function buildDlmmSwap2(
+  input: Readonly<{
+    wallet: string;
+    pool: string;
+    reserveX: string;
+    reserveY: string;
+    tokenX: Readonly<{ mint: string; program: string }>;
+    tokenY: Readonly<{ mint: string; program: string }>;
+    inputAccount: string;
+    outputAccount: string;
+    bitmapExtension?: string;
+    binArrayIndexes: readonly number[];
+    amountIn: bigint;
+    minimumAmountOut: bigint;
+  }>,
+): Promise<Instruction> {
+  const { amountIn, minimumAmountOut } = input;
+  const U64_MAX = (1n << 64n) - 1n;
+  if (amountIn <= 0n || amountIn > U64_MAX || minimumAmountOut < 0n || minimumAmountOut > U64_MAX)
+    throw new RangeError('amount out of range');
+  if (input.binArrayIndexes.length === 0 || input.binArrayIndexes.some((i) => !Number.isSafeInteger(i)))
+    throw new RangeError('bin arrays');
+  const program = address(meteoraDlmmProgram.address);
+  const text = (value: string) => new TextEncoder().encode(value);
+  const key = (value: string) => getAddressEncoder().encode(address(value));
+  const pda = async (seeds: ReadonlyUint8Array[]) =>
+    (await getProgramDerivedAddress({ programAddress: program, seeds }))[0];
+  const oracle = await pda([text('oracle'), key(input.pool)]);
+  const eventAuthority = await pda([text('__event_authority')]);
+  const arrays = await Promise.all(
+    input.binArrayIndexes.map((index) => {
+      const bytes = new Uint8Array(8);
+      new DataView(bytes.buffer).setBigInt64(0, BigInt(index), true);
+      return pda([text('bin_array'), key(input.pool), bytes]);
+    }),
+  );
+  const meta = (value: string, role: AccountRole) => ({ address: address(value), role });
+  const data = new Uint8Array(28);
+  data.set([0x41, 0x4b, 0x3f, 0x4c, 0xeb, 0x5b, 0x5b, 0x88]);
+  const view = new DataView(data.buffer);
+  view.setBigUint64(8, amountIn, true);
+  view.setBigUint64(16, minimumAmountOut, true);
+  return {
+    programAddress: program,
+    accounts: [
+      meta(input.pool, AccountRole.WRITABLE),
+      meta(input.bitmapExtension ?? program, input.bitmapExtension ? AccountRole.WRITABLE : AccountRole.READONLY),
+      meta(input.reserveX, AccountRole.WRITABLE),
+      meta(input.reserveY, AccountRole.WRITABLE),
+      meta(input.inputAccount, AccountRole.WRITABLE),
+      meta(input.outputAccount, AccountRole.WRITABLE),
+      meta(input.tokenX.mint, AccountRole.READONLY),
+      meta(input.tokenY.mint, AccountRole.READONLY),
+      meta(oracle, AccountRole.WRITABLE),
+      meta(program, AccountRole.READONLY),
+      meta(input.wallet, AccountRole.READONLY_SIGNER),
+      meta(input.tokenX.program, AccountRole.READONLY),
+      meta(input.tokenY.program, AccountRole.READONLY),
+      meta(MEMO_PROGRAM, AccountRole.READONLY),
+      meta(eventAuthority, AccountRole.READONLY),
+      meta(program, AccountRole.READONLY),
+      ...arrays.map((a) => meta(a, AccountRole.WRITABLE)),
+    ],
+    data,
+  };
+}
 
 /** The wallet's associated token account for a mint: the program's PDA of the owner, the token program and the mint. */
 export async function associatedTokenAddress(owner: string, mint: string, program: string): Promise<string> {
@@ -312,5 +392,29 @@ export function composeDammSwap(
     input: from,
     output: to,
     swap: (accounts) => buildDammSwap({ ...input, inputAccount: accounts.input, outputAccount: accounts.output }),
+  });
+}
+
+/** A Meteora DLMM exact-in swap, composed (see `composeSwap`). */
+export function composeDlmmSwap(
+  input: Common &
+    Readonly<{
+      pool: string;
+      reserveX: string;
+      reserveY: string;
+      tokenX: Readonly<{ mint: string; program: string }>;
+      tokenY: Readonly<{ mint: string; program: string }>;
+      bitmapExtension?: string;
+      binArrayIndexes: readonly number[];
+      /** Which of the pool's two tokens the wallet pays in. */
+      pays: 'x' | 'y';
+    }>,
+): Promise<Uint8Array> {
+  const [from, to] = input.pays === 'x' ? [input.tokenX, input.tokenY] : [input.tokenY, input.tokenX];
+  return composeSwap({
+    ...input,
+    input: from,
+    output: to,
+    swap: (accounts) => buildDlmmSwap2({ ...input, inputAccount: accounts.input, outputAccount: accounts.output }),
   });
 }
