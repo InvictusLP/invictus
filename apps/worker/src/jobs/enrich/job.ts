@@ -1,7 +1,14 @@
 import { type ChainSlug, slugOf } from '@invictus/core';
 import { type DB, readTokenByAddress, type TokenEnrichment, writeTokenEnrichment } from '@invictus/db';
 import { fromBase58 } from '@invictus/protocols';
-import { type Answered, type Deps, geckoterminalTokenDisplay, isTransient, jupiterToken } from '@invictus/providers';
+import {
+  type Answered,
+  type Deps,
+  geckoterminalTokenDisplay,
+  isTransient,
+  jupiterToken,
+  trustWalletDisplay,
+} from '@invictus/providers';
 import type { Kysely } from 'kysely';
 import type { Handlers } from '../../queues.ts';
 
@@ -45,8 +52,9 @@ export function createEnrich(options: EnrichJobOptions) {
     if (found === undefined) throw new Error(`token ${event.token} is not stored yet`);
 
     const chain = slugOf(event.chain) as ChainSlug;
-    const [display, launch] = await Promise.all([
+    const [display, listed, launch] = await Promise.all([
       geckoterminalTokenDisplay(options.fetchDeps, chain, event.token),
+      trustWalletDisplay(options.fetchDeps, chain, event.token),
       found.vm === 'svm' ? jupiterToken(options.fetchDeps, event.token) : undefined,
     ]);
 
@@ -64,6 +72,8 @@ export function createEnrich(options: EnrichJobOptions) {
     };
     const shown = read('geckoterminal', display);
     if (shown) declared.push({ source: 'geckoterminal', fetchedAt: shown.at, extra: shown.value });
+    const trusted = read('trust-wallet', listed);
+    if (trusted) declared.push({ source: 'trust-wallet', fetchedAt: trusted.at, extra: trusted.value });
     const launched = read('jupiter', launch);
     if (launched?.value.launchpad !== undefined)
       declared.push({ source: 'jupiter', fetchedAt: launched.at, extra: { launchpad: launched.value.launchpad } });
