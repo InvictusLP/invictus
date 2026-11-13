@@ -171,6 +171,8 @@ const portfolioSettingsSchema = z
   .object({
     /** A position whose pool price is within this many percent of its range's width from an end is `near-edge`. */
     nearEdgePercent: z.int().min(1).max(50),
+    /** The positions of a page when the caller names no limit, and the most a caller may ask for. */
+    positionsPage: z.object({ default: z.int().min(1).max(100), max: z.int().min(1).max(100) }).strict(),
   })
   .strict();
 
@@ -365,7 +367,7 @@ export const defaultSettings = {
   },
   'api.account': { open: false, consents: [] },
   'api.alerts': { maxRules: 100 },
-  'api.portfolio': { nearEdgePercent: 10 },
+  'api.portfolio': { nearEdgePercent: 10, positionsPage: { default: 20, max: 100 } },
   'api.preferences': {
     defaults: {
       slippagePercent: 'auto',

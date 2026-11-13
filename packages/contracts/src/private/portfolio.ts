@@ -55,6 +55,16 @@ export const portfolioHistoryQuerySchema = /* @__PURE__ */ z.object({
     .meta({ description: 'How results are grouped: by token, pair, pool or position.' }),
   cursor: cursor.meta({ description: 'The cursor of the page to read.' }),
 });
+export const positionListQuerySchema = /* @__PURE__ */ z.object({
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .optional()
+    .meta({ description: "How many positions per page; the server's default when left out, at most its maximum." }),
+  cursor: cursor.optional().meta({ description: 'The nextCursor of the previous page.' }),
+});
 export const cursorQuerySchema = /* @__PURE__ */ z.object({ cursor: cursor.optional() });
 export const positionPathSchema = /* @__PURE__ */ z.object({ id: positionId });
 
@@ -279,9 +289,10 @@ export const positionListSchema = /* @__PURE__ */ z
         }),
       )
       .max(100),
+    nextCursor: cursor.nullable().meta({ description: 'The cursor of the next page; null on the last.' }),
     asOf: unixSeconds,
   })
-  .meta({ description: "The account's open positions, the largest deposit first." });
+  .meta({ description: "A page of the account's open positions, the largest deposit first." });
 
 export type PortfolioSummary = z.infer<typeof portfolioSummarySchema>;
 export type PortfolioPerformance = z.infer<typeof portfolioPerformanceSchema>;

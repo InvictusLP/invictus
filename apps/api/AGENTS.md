@@ -95,6 +95,15 @@ pnpm --filter @invictus/api test
   price, `state` is `near-edge` within `api.portfolio.nearEdgePercent` of the range width from an end, and
   `changePercent` is the value against the deposit. Unclaimed fees, APR and liquidity bars are `unavailable` with their
   reason until stored, never 0.
+- `listPositions` is a page: `limit` (the setting `api.portfolio.positionsPage.default` without one, a 400 past
+  `positionsPage.max`) and a `cursor` that names the last holding of the page; the next page is the open holdings after
+  it in the order of deposit (largest first, unvalued last) and id, and a cursor that is not one of the account's open
+  holdings is 400.
+- The document says what the server does: `CACHED_READS` (contracts) are the public reads with `ETag`, a public
+  `Cache-Control` and a `304`; every other answer and every problem is `Cache-Control: no-store`; a 429 carries
+  `Retry-After` and a 503 does when it knows when. No `RateLimit` header is sent, so none is documented.
+  `tests/integration/headers.test.ts` holds the list to the handlers that declare a cache policy and each header to a
+  real request.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
