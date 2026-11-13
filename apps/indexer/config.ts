@@ -7,6 +7,7 @@ import { hyperevm } from './src/chains/hyperevm/index.ts';
 import { robinhood } from './src/chains/robinhood/index.ts';
 import { defineConfig } from './src/engine/define.ts';
 import { aerodrome } from './src/protocols/aerodrome/index.ts';
+import { metric } from './src/protocols/metric/index.ts';
 import { pancake } from './src/protocols/pancake/index.ts';
 import { ramses } from './src/protocols/ramses/index.ts';
 import { uniswap } from './src/protocols/uniswap/index.ts';
@@ -23,7 +24,7 @@ const chains = {
 
 export default defineConfig({
   chains: [ethereum, bsc, base, robinhood, arc, hyperevm],
-  protocols: [uniswap, pancake, aerodrome, ramses],
+  protocols: [uniswap, pancake, aerodrome, ramses, metric],
   enabled: [
     { chain: chains.ethereum, protocol: 'uniswap', variant: 'v2' },
     { chain: chains.ethereum, protocol: 'uniswap', variant: 'v3' },
@@ -51,5 +52,8 @@ export default defineConfig({
     { chain: chains.hyperevm, protocol: 'ramses', variant: 'v2' },
     { chain: chains.hyperevm, protocol: 'ramses', variant: 'v3' },
     { chain: chains.robinhood, protocol: 'ramses', variant: 'dlmm' },
+    { chain: chains.ethereum, protocol: 'metric', variant: 'omm' },
+    { chain: chains.bsc, protocol: 'metric', variant: 'omm' },
+    { chain: chains.robinhood, protocol: 'metric', variant: 'omm' },
   ],
 });

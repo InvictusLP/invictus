@@ -24,6 +24,8 @@ const swap = (n: number, over: Partial<StoredSwap> = {}): StoredSwap => ({
   tick: 0,
   liquidity: 5n,
   activeBinId: null,
+  reserve0: null,
+  reserve1: null,
   blockHash,
   timeMs: 1_700_000_000_000 + n * 1_000,
   ...over,
