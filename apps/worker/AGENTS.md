@@ -119,6 +119,12 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   newer one) and the creation time fills `created_on_chain_at` only while empty. A source with no figure writes nothing;
   a rate limit, refusal or server error throws so the queue retries; a token not yet stored is retried the same way.
   The queue group has no cache Redis, so the job is bounded by its queue concurrency, not the provider budget.
+- The `position-valuation` job, every `tick_s` seconds, values the open holdings of Uniswap-style tick positions
+  (`family tick`, EVM, NFT positions) in pages by id from the stored pool state, the position's range and liquidity and
+  `asset.prices` (`positionAmounts`, exact bigint: below the range all token0, above it all token1) into
+  `portfolio.valuations`, one row per holding. Only an amount that is held needs a price: a stale price makes the
+  value `stale`, a missing, disputed or decimal-less one `unavailable` with no value, never 0. Unclaimed fees are not
+  in it. The rows of closed holdings are deleted; a holding of another model has no row.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 
 ## Lessons learned
