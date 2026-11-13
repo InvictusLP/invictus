@@ -113,6 +113,9 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   a rate limit, refusal or server error throws so the queue retries; a token not yet stored is retried the same way.
   The queue group has no cache Redis, so the job is bounded by its queue concurrency, not the provider budget.
 - Every outside URL (images, metadata) goes through the guarded fetch.
+- The process starts with `node --import ./src/telemetry.ts` so the instrumentation patches every later import;
+  telemetry goes only to the Collector named by `OTEL_EXPORTER_OTLP_ENDPOINT` (Compose sets `http://collector:4317`,
+  a bare process falls back to `127.0.0.1:4317`) and is flushed at stop.
 
 ## Lessons learned
 
