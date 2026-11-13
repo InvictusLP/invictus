@@ -4,6 +4,7 @@ import { generatePools } from './data/pools.ts';
 import { dayNumber, generateLedger } from './data/portfolio.ts';
 import { announcements } from './handlers/announcements.ts';
 import { createHandles } from './handlers/handles.ts';
+import { createInbox } from './handlers/inbox.ts';
 import { networkStatus } from './handlers/network.ts';
 import {
   abandonOperation,
@@ -45,6 +46,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
   const wallets = createWallets(scenario);
   const sessions = createSessions(scenario, Math.floor(epoch));
   const settings = createSettings(scenario);
+  const inbox = createInbox(scenario, Math.floor(epoch));
   const claims = createClaims(scenario);
   const manifest = () => ({
     seed: MOCK_SEED,
@@ -76,6 +78,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
     const stepUp = /^\/v1\/me\/step-up\/([\w-]{1,64})$/.exec(url.pathname);
     if (stepUp?.[1] && method === 'POST') return finishStepUp(stepUp[1], init.body, Math.floor(at));
     if (url.pathname === '/v1/me/settings' && method === 'PATCH') return settings.change(init.body, seconds);
+    if (url.pathname === '/v1/me/inbox' && method === 'PATCH') return inbox.markRead(init.body);
     if (url.pathname === '/v1/me/sessions' && method === 'DELETE') return sessions.endOthers();
     const session = /^\/v1\/me\/sessions\/([\w-]{8,64})$/.exec(url.pathname);
     if (session?.[1] && method === 'DELETE') return sessions.revoke(session[1]);
@@ -125,6 +128,7 @@ export function createMockRuntime(configuration: MockConfiguration = { scenario:
       '/v1/me/positions': () => positionList(positions(), scenario, seconds),
       '/v1/me/wallets': () => wallets.list(seconds),
       '/v1/me/sessions': () => sessions.list(seconds),
+      '/v1/me/inbox': () => inbox.list(seconds),
       '/v1/me/settings': () => settings.read(seconds),
       '/v1/me/rewards': () => rewards(scenario, seconds, handles.code(seconds), claims.claimed()),
       '/v1/me/profile': () => handles.profile(seconds),

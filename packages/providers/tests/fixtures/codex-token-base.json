@@ -1,0 +1,17 @@
+{
+  "data": {
+    "token": {
+      "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "name": "USDC",
+      "symbol": "USDC",
+      "decimals": 6,
+      "createdAt": 1692383789,
+      "info": {
+        "description": "USDC is a USD-pegged stablecoin issued by Circle. It is used for payments, remittances, and as a primary collateral asset in DeFi. Circle publishes monthly reserve attestations by a Big Four accounting firm, ensuring every token is backed 1:1 by cash and short-dated U.S. Treasuries held in regulated financial institutions.",
+        "imageThumbUrl": "https://token-media.defined.fi/8453_0x833589fcd6edb6e08f4c7c32d4f71b54bda02913_large_small_thumb_0e6ab586-2c7b-4b52-ad10-3e2b06522d26.png"
+      },
+      "launchpad": null
+    },
+    "usageData": { "total": { "computeUnits": "4004400" } }
+  }
+}
