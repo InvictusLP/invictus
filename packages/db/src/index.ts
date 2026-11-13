@@ -7,6 +7,7 @@ const OUTSIDE_TRANSACTION: ReadonlySet<string> = new Set([
   '0035_live_consents',
   '0040_operations_recover_index',
   '0046_pool_cards_tvl_order',
+  '0050_tokens_without_decimals',
 ]);
 
 /** A migrator over the static list of migrations, so nothing is read from disk at run time. */
@@ -46,6 +47,12 @@ export {
 export { type FiatRateRow, upsertFiatRates } from './queries/asset/fiat-rates.ts';
 export { upsertPrices } from './queries/asset/prices.ts';
 export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
+export {
+  readTokensWithoutDecimals,
+  type TokenFacts,
+  type TokenWithoutDecimals,
+  writeTokenFacts,
+} from './queries/asset/token-facts.ts';
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
 export {
   addPasskey,

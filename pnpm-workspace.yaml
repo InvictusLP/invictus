@@ -44,6 +44,8 @@ overrides:
   follow-redirects@<1.16.2: '>=1.16.2'
   # Sentry's bundler plugins (runtime) and Testcontainers' archiver; both call only APIs these majors keep.
   glob@>=9.0.0 <14.0.2: 14.0.2
+  # Pulled in by the web's Privy, x402, wagmi and porto chain; no hono server code runs in INVICTUS.
+  hono@<4.13.16: 4.13.16
   katex@<0.18.2: '>=0.18.2'
   minimatch@<11.0.1: 11.0.1
   node-fetch@<2.6.7: '>=2.6.7'
