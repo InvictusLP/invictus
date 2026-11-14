@@ -74,6 +74,7 @@ const groups = {
     'position-valuation',
     'alert-range',
     'alert-account',
+    'alert-digest',
     'enrich',
   ],
   'worker-loops': [

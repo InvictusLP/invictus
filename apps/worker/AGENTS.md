@@ -131,7 +131,7 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   (near-edge: in range within `thresholdPercent` of the range's width from an end). The first look stores a baseline
   and notifies nothing; a muted rule or one inside its cooldown moves its baseline and notifies nothing. A
   notification goes to the inbox; a Telegram delivery is stored too when the rule asks for Telegram, outside its quiet
-  hours and without a daily digest (the digest job is not built, so such a rule reaches the inbox only). A subject
+  hours and without a daily digest (the `alert-digest` job sends it once a day instead). A subject
   that is not an EVM tick position has no valuation and the rule stays silent. A `source-stale` rule on a `pool:`
   subject holds while its chain's `network.heads` row was last refreshed more than `stale_s` seconds ago.
 - The `alert-account` job, every `tick_s` seconds, checks the last `lookback_s` seconds: each session after the
