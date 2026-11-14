@@ -15,6 +15,7 @@ export const samples: { [K in WorkerRole]: Payload<K> } = {
   refresh: { chain: 'eip155:8453', tick: 1 },
   'provider-refresh': { provider: 'mobula', tick: 1 },
   'token-metadata': { chain: 'eip155:8453', tick: 1 },
+  'pool-fee': { chain: 'eip155:8453', tick: 1 },
   enrich: { event: { type: 'token.discovered', v: 1, chain: 'eip155:8453', token: '0xa', block } },
   'pool-history': { pool },
   'candle-repair': { pool, from: 1_793_836_800, to: 1_793_923_200 },

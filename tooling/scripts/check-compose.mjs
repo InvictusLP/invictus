@@ -81,6 +81,7 @@ const groups = {
     'anti-entropy',
     'provider-refresh',
     'token-metadata',
+    'pool-fee',
     'attention-trim',
     'discover',
     'warm-up',

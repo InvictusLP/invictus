@@ -93,6 +93,7 @@ export {
   rewindPoolDepths,
   upsertPoolDepths,
 } from './queries/market/pool-depth.ts';
+export { type PoolFee, type PoolFeeTarget, readPoolFeeTargets, writePoolFees } from './queries/market/pool-fees.ts';
 export { readUncoveredPools, type UncoveredPool } from './queries/market/pool-history-targets.ts';
 export {
   type PoolRiskRow,

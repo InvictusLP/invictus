@@ -54,6 +54,7 @@ import alertRangeState from './0049_alert_range_state.ts';
 import alertAccountOnce from './0050_alert_account_once.ts';
 import tokensWithoutDecimals from './0050_tokens_without_decimals.ts';
 import poolCurve from './0051_pool_curve.ts';
+import poolFees from './0052_pool_fees.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -112,4 +113,5 @@ export const migrations: Record<string, Migration> = {
   '0050_alert_account_once': alertAccountOnce,
   '0050_tokens_without_decimals': tokensWithoutDecimals,
   '0051_pool_curve': poolCurve,
+  '0052_pool_fees': poolFees,
 };
