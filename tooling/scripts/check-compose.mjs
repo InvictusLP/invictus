@@ -1,7 +1,7 @@
 // Fails when the resolved Compose files break a rule a render alone does not catch: a service on a store network it
-// does not use (or off one it does), a Node app without an init, a worker role in no group or in two or a service running
-// other roles than its group, a production service without its cpu and pid limits,
-// a staging limit above production's, or a store network that is not internal in production.
+// does not use (or off one it does), a Node app without an init or (but the web) without a /readyz healthcheck, a
+// worker role in no group or in two or a service running other roles than its group, a production service without
+// its cpu and pid limits, a staging limit above production's, or a store network that is not internal in production.
 import { spawnSync } from 'node:child_process';
 import { JOBS } from '../../packages/contracts/src/internal/jobs.ts';
 
@@ -51,7 +51,7 @@ const stores = {
   api: ['db', 'cache', 'default'],
   'worker-queue': ['db', 'queue', 'default'],
   'worker-loops': ['db', 'queue', 'cache', 'default'],
-  'worker-history': ['db', 'queue', 'default'],
+  'worker-history': ['db', 'queue', 'cache', 'default'],
   indexer: ['db', 'cache', 'default'],
   // The web and the collector reach no store; each keeps the default network, which production leaves open to the
   // outside (the collector sends to Grafana). API and indexer also use this existing egress path.
@@ -59,17 +59,36 @@ const stores = {
   collector: ['default'],
 };
 const nodeApps = ['api', 'worker-queue', 'worker-loops', 'worker-history', 'indexer', 'web'];
+// The apps that serve `/readyz` on the private port 8081 and are healthy only when it answers.
+const probed = nodeApps.filter((name) => name !== 'web');
 
 // Every job kind is in exactly one group of the worker, and each group is a service with its own roles. `pending` are
 // the kinds without a handler in apps/worker/src/main.ts yet, which a process refuses to start with: they are in
 // their group but in no service until their handler lands (the signer's group has no service until then).
 const groups = {
-  'worker-queue': ['outbox-dispatch', 'fx', 'sanctions', 'idempotency-purge', 'enrich'],
-  'worker-loops': ['refresh', 'anti-entropy', 'provider-refresh', 'attention-trim', 'discover', 'warm-up'],
+  'worker-queue': [
+    'outbox-dispatch',
+    'fx',
+    'sanctions',
+    'idempotency-purge',
+    'position-valuation',
+    'alert-range',
+    'alert-account',
+    'enrich',
+  ],
+  'worker-loops': [
+    'refresh',
+    'anti-entropy',
+    'provider-refresh',
+    'token-metadata',
+    'attention-trim',
+    'discover',
+    'warm-up',
+  ],
   'worker-history': ['pool-history', 'candle-repair', 'wallet-backfill'],
   signer: ['operation-status'],
 };
-const pending = ['enrich', 'wallet-backfill', 'operation-status'];
+const pending = ['wallet-backfill', 'operation-status'];
 
 const problems = [];
 const fail = (message) => problems.push(message);
@@ -91,6 +110,8 @@ for (const [environment, config] of Object.entries(configs)) {
     if (actual.join() !== [...expected].sort().join())
       fail(`${environment}: ${name} is on [${actual}] but uses [${expected}]`);
     if (nodeApps.includes(name) && service.init !== true) fail(`${environment}: ${name} runs without an init`);
+    if (probed.includes(name) && !service.healthcheck?.test?.includes('http://127.0.0.1:8081/readyz'))
+      fail(`${environment}: ${name} has no healthcheck on /readyz`);
   }
 }
 

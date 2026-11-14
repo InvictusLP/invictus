@@ -35,7 +35,8 @@ const snapshot = () => {
   return cached;
 };
 
-type Listener = (change: Partial<Preferences>, after: Preferences) => void;
+// A null change requests server defaults rather than sending browser defaults as values.
+type Listener = (change: Partial<Preferences> | null, after: Preferences) => void;
 const listeners = new Set<Listener>();
 
 /** Tells `listener` of each change the user makes (not of one `applyPreferences` makes); returns how to stop. */
@@ -53,7 +54,7 @@ export const applyPreferences = (change: Partial<Preferences>) => {
 
 type PreferencesContext = Preferences & {
   set: (change: Partial<Preferences>) => void;
-  /** Puts every setting back to what a new browser starts with. */
+  /** Resets browser preferences and requests server defaults for account settings. */
   reset: () => void;
 };
 const Context = createContext<PreferencesContext>({ ...DEFAULTS, set: () => {}, reset: () => {} });
@@ -66,7 +67,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     const after = snapshot();
     for (const listener of listeners) listener(change, after);
   }, []);
-  const reset = useCallback(() => stored.set(null), []);
+  const reset = useCallback(() => {
+    stored.set(null);
+    const after = snapshot();
+    for (const listener of listeners) listener(null, after);
+  }, []);
   // The theme is a mark on the page that the stylesheet reads (`app/themes.css`).
   useEffect(() => {
     document.documentElement.dataset.theme = preferences.theme;
