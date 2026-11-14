@@ -9,6 +9,7 @@
     "start": "node src/main.ts",
     "soak": "node --max-old-space-size=512 scripts/soak.ts",
     "verify-range": "node scripts/verify-range.ts",
+    "seed": "node scripts/seed.ts",
     "solana-failover": "node scripts/solana-failover.ts",
     "test": "vitest run"
   },
