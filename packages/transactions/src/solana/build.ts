@@ -199,7 +199,7 @@ const sync = (account: string): Instruction => ({
 });
 
 /** What the wallet pays to be included sooner: a unit limit (from the simulation) and a price in micro-lamports. */
-export type Priority = Readonly<{ unitLimit: number; microLamports: bigint }>;
+type Priority = Readonly<{ unitLimit: number; microLamports: bigint }>;
 
 /** Wrapped SOL, the mint of the native token. */
 export const WRAPPED_SOL = 'So11111111111111111111111111111111111111112';
