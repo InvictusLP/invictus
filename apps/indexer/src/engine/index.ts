@@ -1,10 +1,11 @@
-import type { Registry } from './registry.ts';
+import type { ChainId } from '@invictus/core';
 import type { RuntimeSettings } from './runtime/settings.ts';
 import { drain } from './runtime/shutdown.ts';
 import { type Clock, type Runner, supervise } from './runtime/supervisor.ts';
 
 export type EngineOptions = Readonly<{
-  registry: Registry;
+  /** The chains to run: those of the registry and any other chain (Solana) the composition root runs. */
+  chains: readonly Readonly<{ id: ChainId }>[];
   run: Runner;
   clock: Clock;
   settings: () => RuntimeSettings;
@@ -22,10 +23,10 @@ export type Engine = Readonly<{ stop(): Promise<{ drained: boolean; failures: re
  * that failed, so no rejection goes unhandled while the engine runs.
  */
 export function start(options: EngineOptions): Engine {
-  const { registry, run, clock, settings, onCrash, onHalt } = options;
+  const { chains, run, clock, settings, onCrash, onHalt } = options;
   const stopping = new AbortController();
   const failures: EngineFailure[] = [];
-  const running = registry.chains.map((chain) =>
+  const running = chains.map((chain) =>
     supervise(
       {
         chain: chain.id,
