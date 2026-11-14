@@ -8729,12 +8729,14 @@
                     "enum": [
                       "tick-spacing",
                       "bin-step"
-                    ]
+                    ],
+                    "description": "A tick spacing (concentrated pools) or a bin step (bin pools)."
                   },
                   "value": {
                     "type": "integer",
                     "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
+                    "maximum": 9007199254740991,
+                    "description": "The spacing in ticks, or the bin step in basis points."
                   }
                 },
                 "required": [
@@ -8756,12 +8758,14 @@
                   "id": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 32
+                    "maxLength": 32,
+                    "description": "The launchpad's slug, as the launchpads filter takes it."
                   },
                   "name": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 64
+                    "maxLength": 64,
+                    "description": "The launchpad's display name."
                   }
                 },
                 "required": [
@@ -8783,7 +8787,8 @@
                   "address": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 64
+                    "maxLength": 64,
+                    "description": "The hook contract's address."
                   }
                 },
                 "required": [
@@ -10340,12 +10345,14 @@
                           "enum": [
                             "tick-spacing",
                             "bin-step"
-                          ]
+                          ],
+                          "description": "A tick spacing (concentrated pools) or a bin step (bin pools)."
                         },
                         "value": {
                           "type": "integer",
                           "exclusiveMinimum": 0,
-                          "maximum": 9007199254740991
+                          "maximum": 9007199254740991,
+                          "description": "The spacing in ticks, or the bin step in basis points."
                         }
                       },
                       "required": [
@@ -10367,12 +10374,14 @@
                         "id": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 32
+                          "maxLength": 32,
+                          "description": "The launchpad's slug, as the launchpads filter takes it."
                         },
                         "name": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 64
+                          "maxLength": 64,
+                          "description": "The launchpad's display name."
                         }
                       },
                       "required": [
@@ -10394,7 +10403,8 @@
                         "address": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 64
+                          "maxLength": 64,
+                          "description": "The hook contract's address."
                         }
                       },
                       "required": [
@@ -10959,7 +10969,8 @@
                     "pair",
                     "pool",
                     "token"
-                  ]
+                  ],
+                  "description": "What the query matched: the pair's symbols, the pool's address or a token's address."
                 }
               },
               "required": [
@@ -10981,13 +10992,14 @@
                 "sources",
                 "matched"
               ]
-            }
+            },
+            "description": "The pools found, the best match first."
           },
           "asOf": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the stored figures were computed, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -11013,7 +11025,7 @@
               "arc",
               "hyperevm"
             ],
-            "description": "A chain by its slug.",
+            "description": "The chain of every token listed.",
             "examples": [
               "base",
               "solana"
@@ -11092,9 +11104,11 @@
                     "native",
                     "stable",
                     "trusted"
-                  ]
+                  ],
+                  "description": "Why the token is listed: the chain's native token, a stablecoin, or a trusted token."
                 },
                 "priceUsd": {
+                  "description": "The token's price in US dollars.",
                   "$ref": "#/components/schemas/UsdValue"
                 }
               },
@@ -11108,13 +11122,14 @@
                 "tier",
                 "priceUsd"
               ]
-            }
+            },
+            "description": "The matching tokens of the registry."
           },
           "asOf": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the registry was read, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -11183,7 +11198,8 @@
                                 "metadata-mutable",
                                 "transfer-fee",
                                 "transfer-hook"
-                              ]
+                              ],
+                              "description": "The property checked, for example honeypot or mint authority."
                             },
                             "risk": {
                               "type": "string",
@@ -11191,7 +11207,8 @@
                                 "none",
                                 "caution",
                                 "danger"
-                              ]
+                              ],
+                              "description": "What the answer means for a holder: none, caution or danger."
                             },
                             "source": {
                               "type": "string",
@@ -11210,7 +11227,8 @@
                             "risk",
                             "source"
                           ]
-                        }
+                        },
+                        "description": "The checks that were answered; a check not answered is left out, never taken as passed."
                       },
                       "buyTaxPercent": {
                         "anyOf": [
@@ -11366,7 +11384,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "How many addresses hold the token, with its source; null when not read."
                       },
                       "topHoldersPercent": {
                         "anyOf": [
@@ -11397,7 +11416,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "The part of supply the largest holders own, as the source counts them, in percent; null when not read."
                       },
                       "lockedLiquidityPercent": {
                         "anyOf": [
@@ -11428,7 +11448,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "The part of the token's liquidity that is locked, in percent; null when not read."
                       }
                     },
                     "required": [
@@ -11489,7 +11510,8 @@
                                 "metadata-mutable",
                                 "transfer-fee",
                                 "transfer-hook"
-                              ]
+                              ],
+                              "description": "The property checked, for example honeypot or mint authority."
                             },
                             "risk": {
                               "type": "string",
@@ -11497,7 +11519,8 @@
                                 "none",
                                 "caution",
                                 "danger"
-                              ]
+                              ],
+                              "description": "What the answer means for a holder: none, caution or danger."
                             },
                             "source": {
                               "type": "string",
@@ -11516,7 +11539,8 @@
                             "risk",
                             "source"
                           ]
-                        }
+                        },
+                        "description": "The checks that were answered; a check not answered is left out, never taken as passed."
                       },
                       "buyTaxPercent": {
                         "anyOf": [
@@ -11672,7 +11696,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "How many addresses hold the token, with its source; null when not read."
                       },
                       "topHoldersPercent": {
                         "anyOf": [
@@ -11703,7 +11728,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "The part of supply the largest holders own, as the source counts them, in percent; null when not read."
                       },
                       "lockedLiquidityPercent": {
                         "anyOf": [
@@ -11734,7 +11760,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "The part of the token's liquidity that is locked, in percent; null when not read."
                       }
                     },
                     "required": [
@@ -11795,7 +11822,8 @@
                                 "metadata-mutable",
                                 "transfer-fee",
                                 "transfer-hook"
-                              ]
+                              ],
+                              "description": "The property checked, for example honeypot or mint authority."
                             },
                             "risk": {
                               "type": "string",
@@ -11803,7 +11831,8 @@
                                 "none",
                                 "caution",
                                 "danger"
-                              ]
+                              ],
+                              "description": "What the answer means for a holder: none, caution or danger."
                             },
                             "source": {
                               "type": "string",
@@ -11822,7 +11851,8 @@
                             "risk",
                             "source"
                           ]
-                        }
+                        },
+                        "description": "The checks that were answered; a check not answered is left out, never taken as passed."
                       },
                       "buyTaxPercent": {
                         "anyOf": [
@@ -11978,7 +12008,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "How many addresses hold the token, with its source; null when not read."
                       },
                       "topHoldersPercent": {
                         "anyOf": [
@@ -12009,7 +12040,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "The part of supply the largest holders own, as the source counts them, in percent; null when not read."
                       },
                       "lockedLiquidityPercent": {
                         "anyOf": [
@@ -12040,7 +12072,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "The part of the token's liquidity that is locked, in percent; null when not read."
                       }
                     },
                     "required": [
@@ -12114,7 +12147,8 @@
                                         "metadata-mutable",
                                         "transfer-fee",
                                         "transfer-hook"
-                                      ]
+                                      ],
+                                      "description": "The property checked, for example honeypot or mint authority."
                                     },
                                     "risk": {
                                       "type": "string",
@@ -12122,7 +12156,8 @@
                                         "none",
                                         "caution",
                                         "danger"
-                                      ]
+                                      ],
+                                      "description": "What the answer means for a holder: none, caution or danger."
                                     },
                                     "source": {
                                       "type": "string",
@@ -12141,7 +12176,8 @@
                                     "risk",
                                     "source"
                                   ]
-                                }
+                                },
+                                "description": "The checks that were answered; a check not answered is left out, never taken as passed."
                               },
                               "buyTaxPercent": {
                                 "anyOf": [
@@ -12297,7 +12333,8 @@
                                   {
                                     "type": "null"
                                   }
-                                ]
+                                ],
+                                "description": "How many addresses hold the token, with its source; null when not read."
                               },
                               "topHoldersPercent": {
                                 "anyOf": [
@@ -12328,7 +12365,8 @@
                                   {
                                     "type": "null"
                                   }
-                                ]
+                                ],
+                                "description": "The part of supply the largest holders own, as the source counts them, in percent; null when not read."
                               },
                               "lockedLiquidityPercent": {
                                 "anyOf": [
@@ -12359,7 +12397,8 @@
                                   {
                                     "type": "null"
                                   }
-                                ]
+                                ],
+                                "description": "The part of the token's liquidity that is locked, in percent; null when not read."
                               }
                             },
                             "required": [
@@ -12411,7 +12450,8 @@
                                         "metadata-mutable",
                                         "transfer-fee",
                                         "transfer-hook"
-                                      ]
+                                      ],
+                                      "description": "The property checked, for example honeypot or mint authority."
                                     },
                                     "risk": {
                                       "type": "string",
@@ -12419,7 +12459,8 @@
                                         "none",
                                         "caution",
                                         "danger"
-                                      ]
+                                      ],
+                                      "description": "What the answer means for a holder: none, caution or danger."
                                     },
                                     "source": {
                                       "type": "string",
@@ -12438,7 +12479,8 @@
                                     "risk",
                                     "source"
                                   ]
-                                }
+                                },
+                                "description": "The checks that were answered; a check not answered is left out, never taken as passed."
                               },
                               "buyTaxPercent": {
                                 "anyOf": [
@@ -12594,7 +12636,8 @@
                                   {
                                     "type": "null"
                                   }
-                                ]
+                                ],
+                                "description": "How many addresses hold the token, with its source; null when not read."
                               },
                               "topHoldersPercent": {
                                 "anyOf": [
@@ -12625,7 +12668,8 @@
                                   {
                                     "type": "null"
                                   }
-                                ]
+                                ],
+                                "description": "The part of supply the largest holders own, as the source counts them, in percent; null when not read."
                               },
                               "lockedLiquidityPercent": {
                                 "anyOf": [
@@ -12656,7 +12700,8 @@
                                   {
                                     "type": "null"
                                   }
-                                ]
+                                ],
+                                "description": "The part of the token's liquidity that is locked, in percent; null when not read."
                               }
                             },
                             "required": [
@@ -14899,7 +14944,8 @@
             "enum": [
               "active",
               "none"
-            ]
+            ],
+            "description": "`none` when the pool holds no liquidity, so it has no price to trade or chart."
           },
           "orientation": {
             "type": "object",
@@ -14940,7 +14986,8 @@
             "required": [
               "base",
               "quote"
-            ]
+            ],
+            "description": "How far each token is trusted: trusted, community_verified, unknown or suspect."
           },
           "security": {
             "oneOf": [
@@ -14976,7 +15023,8 @@
                                 "metadata-mutable",
                                 "transfer-fee",
                                 "transfer-hook"
-                              ]
+                              ],
+                              "description": "The property checked, for example honeypot or mint authority."
                             },
                             "risk": {
                               "type": "string",
@@ -14984,7 +15032,8 @@
                                 "none",
                                 "caution",
                                 "danger"
-                              ]
+                              ],
+                              "description": "What the answer means for a holder: none, caution or danger."
                             },
                             "source": {
                               "type": "string",
@@ -15003,7 +15052,8 @@
                             "risk",
                             "source"
                           ]
-                        }
+                        },
+                        "description": "The checks that were answered; a check not answered is left out, never taken as passed."
                       },
                       "buyTaxPercent": {
                         "anyOf": [
@@ -15159,7 +15209,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "How many addresses hold the token, with its source; null when not read."
                       },
                       "topHoldersPercent": {
                         "anyOf": [
@@ -15190,7 +15241,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "The part of supply the largest holders own, as the source counts them, in percent; null when not read."
                       },
                       "lockedLiquidityPercent": {
                         "anyOf": [
@@ -15221,7 +15273,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "The part of the token's liquidity that is locked, in percent; null when not read."
                       }
                     },
                     "required": [
@@ -15282,7 +15335,8 @@
                                 "metadata-mutable",
                                 "transfer-fee",
                                 "transfer-hook"
-                              ]
+                              ],
+                              "description": "The property checked, for example honeypot or mint authority."
                             },
                             "risk": {
                               "type": "string",
@@ -15290,7 +15344,8 @@
                                 "none",
                                 "caution",
                                 "danger"
-                              ]
+                              ],
+                              "description": "What the answer means for a holder: none, caution or danger."
                             },
                             "source": {
                               "type": "string",
@@ -15309,7 +15364,8 @@
                             "risk",
                             "source"
                           ]
-                        }
+                        },
+                        "description": "The checks that were answered; a check not answered is left out, never taken as passed."
                       },
                       "buyTaxPercent": {
                         "anyOf": [
@@ -15465,7 +15521,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "How many addresses hold the token, with its source; null when not read."
                       },
                       "topHoldersPercent": {
                         "anyOf": [
@@ -15496,7 +15553,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "The part of supply the largest holders own, as the source counts them, in percent; null when not read."
                       },
                       "lockedLiquidityPercent": {
                         "anyOf": [
@@ -15527,7 +15585,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "The part of the token's liquidity that is locked, in percent; null when not read."
                       }
                     },
                     "required": [
@@ -15588,7 +15647,8 @@
                                 "metadata-mutable",
                                 "transfer-fee",
                                 "transfer-hook"
-                              ]
+                              ],
+                              "description": "The property checked, for example honeypot or mint authority."
                             },
                             "risk": {
                               "type": "string",
@@ -15596,7 +15656,8 @@
                                 "none",
                                 "caution",
                                 "danger"
-                              ]
+                              ],
+                              "description": "What the answer means for a holder: none, caution or danger."
                             },
                             "source": {
                               "type": "string",
@@ -15615,7 +15676,8 @@
                             "risk",
                             "source"
                           ]
-                        }
+                        },
+                        "description": "The checks that were answered; a check not answered is left out, never taken as passed."
                       },
                       "buyTaxPercent": {
                         "anyOf": [
@@ -15771,7 +15833,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "How many addresses hold the token, with its source; null when not read."
                       },
                       "topHoldersPercent": {
                         "anyOf": [
@@ -15802,7 +15865,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "The part of supply the largest holders own, as the source counts them, in percent; null when not read."
                       },
                       "lockedLiquidityPercent": {
                         "anyOf": [
@@ -15833,7 +15897,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "The part of the token's liquidity that is locked, in percent; null when not read."
                       }
                     },
                     "required": [
@@ -15907,7 +15972,8 @@
                                         "metadata-mutable",
                                         "transfer-fee",
                                         "transfer-hook"
-                                      ]
+                                      ],
+                                      "description": "The property checked, for example honeypot or mint authority."
                                     },
                                     "risk": {
                                       "type": "string",
@@ -15915,7 +15981,8 @@
                                         "none",
                                         "caution",
                                         "danger"
-                                      ]
+                                      ],
+                                      "description": "What the answer means for a holder: none, caution or danger."
                                     },
                                     "source": {
                                       "type": "string",
@@ -15934,7 +16001,8 @@
                                     "risk",
                                     "source"
                                   ]
-                                }
+                                },
+                                "description": "The checks that were answered; a check not answered is left out, never taken as passed."
                               },
                               "buyTaxPercent": {
                                 "anyOf": [
@@ -16090,7 +16158,8 @@
                                   {
                                     "type": "null"
                                   }
-                                ]
+                                ],
+                                "description": "How many addresses hold the token, with its source; null when not read."
                               },
                               "topHoldersPercent": {
                                 "anyOf": [
@@ -16121,7 +16190,8 @@
                                   {
                                     "type": "null"
                                   }
-                                ]
+                                ],
+                                "description": "The part of supply the largest holders own, as the source counts them, in percent; null when not read."
                               },
                               "lockedLiquidityPercent": {
                                 "anyOf": [
@@ -16152,7 +16222,8 @@
                                   {
                                     "type": "null"
                                   }
-                                ]
+                                ],
+                                "description": "The part of the token's liquidity that is locked, in percent; null when not read."
                               }
                             },
                             "required": [
@@ -16204,7 +16275,8 @@
                                         "metadata-mutable",
                                         "transfer-fee",
                                         "transfer-hook"
-                                      ]
+                                      ],
+                                      "description": "The property checked, for example honeypot or mint authority."
                                     },
                                     "risk": {
                                       "type": "string",
@@ -16212,7 +16284,8 @@
                                         "none",
                                         "caution",
                                         "danger"
-                                      ]
+                                      ],
+                                      "description": "What the answer means for a holder: none, caution or danger."
                                     },
                                     "source": {
                                       "type": "string",
@@ -16231,7 +16304,8 @@
                                     "risk",
                                     "source"
                                   ]
-                                }
+                                },
+                                "description": "The checks that were answered; a check not answered is left out, never taken as passed."
                               },
                               "buyTaxPercent": {
                                 "anyOf": [
@@ -16387,7 +16461,8 @@
                                   {
                                     "type": "null"
                                   }
-                                ]
+                                ],
+                                "description": "How many addresses hold the token, with its source; null when not read."
                               },
                               "topHoldersPercent": {
                                 "anyOf": [
@@ -16418,7 +16493,8 @@
                                   {
                                     "type": "null"
                                   }
-                                ]
+                                ],
+                                "description": "The part of supply the largest holders own, as the source counts them, in percent; null when not read."
                               },
                               "lockedLiquidityPercent": {
                                 "anyOf": [
@@ -16449,7 +16525,8 @@
                                   {
                                     "type": "null"
                                   }
-                                ]
+                                ],
+                                "description": "The part of the token's liquidity that is locked, in percent; null when not read."
                               }
                             },
                             "required": [
@@ -16519,7 +16596,7 @@
                 "additionalProperties": false
               }
             ],
-            "description": "A value with its state: exact, stale (older than its freshness bound), provisional (one source), disputed (two sources disagree) or unavailable (no value, with a reason)."
+            "description": "The base token's security checks, taxes and holder figures."
           },
           "intervals": {
             "minItems": 1,
@@ -16540,7 +16617,8 @@
                 "4h",
                 "1d"
               ]
-            }
+            },
+            "description": "The candle intervals this pool offers."
           },
           "actions": {
             "type": "object",
@@ -16598,7 +16676,8 @@
               "rebalance",
               "swap",
               "limit-order"
-            ]
+            ],
+            "description": "Each action with whether it can be prepared on this pool now, and why not when it cannot."
           },
           "siblings": {
             "maxItems": 12,
@@ -16647,7 +16726,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the detail was read, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -17877,34 +17956,41 @@
         "type": "object",
         "properties": {
           "low": {
+            "description": "The lower price of the range as asked: one base token in the quote token.",
             "$ref": "#/components/schemas/Decimal"
           },
           "high": {
+            "description": "The upper price of the range as asked: one base token in the quote token.",
             "$ref": "#/components/schemas/Decimal"
           },
           "lookbackDays": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "maximum": 90
+            "maximum": 90,
+            "description": "How many past days the range was replayed over."
           },
           "label": {
             "type": "string",
-            "const": "estimate from past data"
+            "const": "estimate from past data",
+            "description": "Always `estimate from past data`: show it beside the figures, which are not a forecast."
           },
           "inRangePercent": {
+            "description": "The part of the window the price spent inside the range, in percent.",
             "$ref": "#/components/schemas/PercentValue"
           },
           "feeAprPercent": {
+            "description": "The fees a position in the range would have earned, as a yearly rate on its value, in percent.",
             "$ref": "#/components/schemas/PercentValue"
           },
           "versusHoldPercent": {
+            "description": "The result of the position against holding the same tokens over the window, in percent; negative when holding did better.",
             "$ref": "#/components/schemas/PercentValue"
           },
           "asOf": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A point in time: Unix time in whole seconds, UTC.",
+            "description": "When the estimate was computed, in Unix seconds.",
             "examples": [
               1793145600
             ]
@@ -20948,12 +21034,14 @@
                               "enum": [
                                 "tick-spacing",
                                 "bin-step"
-                              ]
+                              ],
+                              "description": "A tick spacing (concentrated pools) or a bin step (bin pools)."
                             },
                             "value": {
                               "type": "integer",
                               "exclusiveMinimum": 0,
-                              "maximum": 9007199254740991
+                              "maximum": 9007199254740991,
+                              "description": "The spacing in ticks, or the bin step in basis points."
                             }
                           },
                           "required": [
@@ -21709,12 +21797,14 @@
                                     "enum": [
                                       "tick-spacing",
                                       "bin-step"
-                                    ]
+                                    ],
+                                    "description": "A tick spacing (concentrated pools) or a bin step (bin pools)."
                                   },
                                   "value": {
                                     "type": "integer",
                                     "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991
+                                    "maximum": 9007199254740991,
+                                    "description": "The spacing in ticks, or the bin step in basis points."
                                   }
                                 },
                                 "required": [
@@ -22013,12 +22103,14 @@
                               "enum": [
                                 "tick-spacing",
                                 "bin-step"
-                              ]
+                              ],
+                              "description": "A tick spacing (concentrated pools) or a bin step (bin pools)."
                             },
                             "value": {
                               "type": "integer",
                               "exclusiveMinimum": 0,
-                              "maximum": 9007199254740991
+                              "maximum": 9007199254740991,
+                              "description": "The spacing in ticks, or the bin step in basis points."
                             }
                           },
                           "required": [
@@ -23006,12 +23098,14 @@
                                       "enum": [
                                         "tick-spacing",
                                         "bin-step"
-                                      ]
+                                      ],
+                                      "description": "A tick spacing (concentrated pools) or a bin step (bin pools)."
                                     },
                                     "value": {
                                       "type": "integer",
                                       "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
+                                      "maximum": 9007199254740991,
+                                      "description": "The spacing in ticks, or the bin step in basis points."
                                     }
                                   },
                                   "required": [
@@ -23082,12 +23176,14 @@
                                       "enum": [
                                         "tick-spacing",
                                         "bin-step"
-                                      ]
+                                      ],
+                                      "description": "A tick spacing (concentrated pools) or a bin step (bin pools)."
                                     },
                                     "value": {
                                       "type": "integer",
                                       "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
+                                      "maximum": 9007199254740991,
+                                      "description": "The spacing in ticks, or the bin step in basis points."
                                     }
                                   },
                                   "required": [
@@ -23400,12 +23496,14 @@
                                       "enum": [
                                         "tick-spacing",
                                         "bin-step"
-                                      ]
+                                      ],
+                                      "description": "A tick spacing (concentrated pools) or a bin step (bin pools)."
                                     },
                                     "value": {
                                       "type": "integer",
                                       "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
+                                      "maximum": 9007199254740991,
+                                      "description": "The spacing in ticks, or the bin step in basis points."
                                     }
                                   },
                                   "required": [
@@ -23476,12 +23574,14 @@
                                       "enum": [
                                         "tick-spacing",
                                         "bin-step"
-                                      ]
+                                      ],
+                                      "description": "A tick spacing (concentrated pools) or a bin step (bin pools)."
                                     },
                                     "value": {
                                       "type": "integer",
                                       "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
+                                      "maximum": 9007199254740991,
+                                      "description": "The spacing in ticks, or the bin step in basis points."
                                     }
                                   },
                                   "required": [
@@ -24102,12 +24202,14 @@
                                       "enum": [
                                         "tick-spacing",
                                         "bin-step"
-                                      ]
+                                      ],
+                                      "description": "A tick spacing (concentrated pools) or a bin step (bin pools)."
                                     },
                                     "value": {
                                       "type": "integer",
                                       "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
+                                      "maximum": 9007199254740991,
+                                      "description": "The spacing in ticks, or the bin step in basis points."
                                     }
                                   },
                                   "required": [
@@ -24178,12 +24280,14 @@
                                       "enum": [
                                         "tick-spacing",
                                         "bin-step"
-                                      ]
+                                      ],
+                                      "description": "A tick spacing (concentrated pools) or a bin step (bin pools)."
                                     },
                                     "value": {
                                       "type": "integer",
                                       "exclusiveMinimum": 0,
-                                      "maximum": 9007199254740991
+                                      "maximum": 9007199254740991,
+                                      "description": "The spacing in ticks, or the bin step in basis points."
                                     }
                                   },
                                   "required": [
