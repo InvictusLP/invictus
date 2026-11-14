@@ -1,7 +1,14 @@
 import type { Measured, SwapQuote, SwapQuoteQuery } from '@invictus/contracts';
 import { createAmount, createRatio, formatRatio, multiplyRatios, parseRatio, type Ratio } from '@invictus/core';
 import { tickPointsSchema, usdFigure } from '@invictus/data';
-import { type InitialisedTick, MAX_SQRT_PRICE, MIN_SQRT_PRICE, quoteSwap, raydium } from '@invictus/protocols';
+import {
+  amountOut,
+  type InitialisedTick,
+  MAX_SQRT_PRICE,
+  MIN_SQRT_PRICE,
+  quoteSwap,
+  raydium,
+} from '@invictus/protocols';
 import { z } from 'zod';
 import { addressText } from './address.ts';
 import { wireChain } from './chain.ts';
@@ -74,17 +81,19 @@ export class NoQuote extends Error {
 
 const LOGO = /^[0-9a-f]{64}$/;
 const PIPS_PER_PPB = 1000n;
+const PPB = 1_000_000_000n;
 const VERIFIED = new Set(['trusted', 'community_verified']);
 const PERCENT = createRatio(100n, 1n);
 
 type Priced = { price: Measured<Ratio>; decimals: number; symbol: string };
 
 /**
- * What a swap of the pool's own two tokens would do now, computed in process from the stored tick state and the pool's
- * own math (exact input, every initialised tick crossed like the pool does). Fails closed: another source, another
- * pair, a family with no tick grid, missing state, distribution, fee, category or a zero output is a `NoQuote`.
+ * What a swap of the pool's own two tokens would do now, computed in process from the stored state and the pool's own
+ * math: a tick pool crosses every initialised tick like the pool does, a constant-product pool applies its pair's
+ * `getAmountOut` to the stored reserves. Fails closed: another source, another pair, a family with neither, missing
+ * state, distribution, fee, category or a zero output is a `NoQuote`.
  * Figures with no stored source (the network cost, what other sources would give) are `unavailable` with the reason.
- * Costs O(log n + crossings) for n stored ticks.
+ * Costs O(log n + crossings) for n stored ticks, O(1) for a constant-product pool.
  */
 export function swapQuote(
   row: SwapQuoteRow,
@@ -95,15 +104,18 @@ export function swapQuote(
   if (query.pay !== undefined || query.receive !== undefined || query.counter !== 'quote')
     throw new NoQuote('request', "Only a swap of the pool's own two tokens is quoted here");
   if (!sources.includes('pool')) throw new NoQuote('request', 'Only the pool source is quoted here');
-  // The tick math below is the Uniswap tick family's: Raydium's concentrated pool has its own rounding, fee and tick
-  // range, so a Solana pool is quoted only where its own math is ported (the constant-product pool), never with this.
-  const solana = row.caip2.startsWith('solana:');
-  if (solana && !(row.protocol === 'raydium' && row.variant === 'cpmm'))
-    throw new NoQuote('data', 'Solana pools are not quoted here yet');
-  if (!solana && row.family !== 'tick')
-    throw new NoQuote('data', 'This pool has no tick grid; its swap is not quoted yet');
+  // The tick and v2 math below is Uniswap's: a Solana pool has its own rounding, fees and ranges, so it is quoted only
+  // where its own math is ported (Raydium's constant-product pool), never with these.
+  const cpmm = row.caip2.startsWith('solana:') && row.protocol === 'raydium' && row.variant === 'cpmm';
+  if (row.caip2.startsWith('solana:') && !cpmm) throw new NoQuote('data', 'Solana pools are not quoted here yet');
+  if (!cpmm && row.family !== 'tick' && row.family !== 'reserve')
+    throw new NoQuote('data', 'This pool has no tick grid or reserves; its swap is not quoted yet');
   const { state_at: stateAt, base_is_token0: baseIs0 } = row;
   if (stateAt === null || baseIs0 === null) throw new NoQuote('data', 'The pool state is not stored yet');
+  const feePpb = row.fee_ppb === null ? undefined : BigInt(row.fee_ppb);
+  // A constant-product pool on Solana checks its own fee settings with the program's math.
+  if (!cpmm && (feePpb === undefined || feePpb % PIPS_PER_PPB !== 0n))
+    throw new NoQuote('data', "The pool's fee is not stored as whole hundredths of a basis point");
   const { base_decimals: baseDecimals, quote_decimals: quoteDecimals, base_category: category } = row;
   if (baseDecimals === null || quoteDecimals === null) throw new NoQuote('data', 'A token decimals is not stored yet');
   if (category === null) throw new NoQuote('data', "The token's fee category is not stored yet");
@@ -119,16 +131,20 @@ export function swapQuote(
   const observedAt = Number(stateAt);
   const sold: Side = query.sell;
   const bought: Side = sold === 'base' ? 'quote' : 'base';
-  const zeroForOne = (sold === 'base') === baseIs0;
   const slippageAuto = query.slippage === 'auto';
   const slippagePercent = query.slippage === 'auto' ? settings.autoSlippagePercent[category] : query.slippage;
 
   const amountIn = BigInt(query.amount);
   if (amountIn <= 0n) throw new NoQuote('request', 'The amount must be above zero');
-  const math = solana ? cpmmMath(row, zeroForOne, amountIn, BigInt(now)) : tickMath(row, zeroForOne, amountIn);
-  const out = math.out;
-  if (math.taken < amountIn) throw new NoQuote('data', "The amount is more than the pool's stored liquidity can take");
-  if (out <= 0n) throw new NoQuote('request', 'The amount is too small to receive anything');
+  const soldIsToken0 = baseIs0 === (sold === 'base');
+  const swapped = cpmm
+    ? cpmmSwap(row, soldIsToken0, amountIn, BigInt(now))
+    : row.family === 'reserve'
+      ? reserveSwap(row, soldIsToken0, amountIn, feePpb as bigint)
+      : tickSwap(row, soldIsToken0, amountIn, feePpb as bigint);
+  const { out, impact } = swapped;
+  const { feeUnits } = swapped;
+  const feePercent = formatRatio(swapped.feeRatio, 4, 'toward-zero');
 
   const price = (side: Side): Measured<Ratio> => {
     const stored = priceFigure(
@@ -167,16 +183,6 @@ export function swapQuote(
 
   const [baseUnits, quoteUnits] = sold === 'base' ? [amountIn, out] : [out, amountIn];
   const executed = createRatio(quoteUnits * 10n ** BigInt(baseDecimals), baseUnits * 10n ** BigInt(quoteDecimals));
-  // Price impact: how far the seller's price moved, the fee apart.
-  const { moved } = math;
-  const shift = createRatio(
-    moved.numerator >= moved.denominator ? moved.numerator - moved.denominator : moved.denominator - moved.numerator,
-    zeroForOne ? moved.denominator : moved.numerator,
-  );
-  const impact = multiplyRatios(shift, PERCENT);
-
-  const { feeUnits } = math;
-  const feePercent = formatRatio(math.feeRatio, 4, 'toward-zero');
   const soldToken = tokens[sold] as NonNullable<(typeof tokens)['base']>;
   const boughtToken = tokens[bought] as NonNullable<(typeof tokens)['base']>;
   const trusted = (side: Side) => VERIFIED.has(row[`${side}_trust`]);
@@ -227,39 +233,14 @@ export function swapQuote(
   };
 }
 
-function tokenOf(row: SwapQuoteRow, side: Side, decimals: number) {
-  const [symbol, name, address, logo] = [
-    row[`${side}_symbol`],
-    row[`${side}_name`],
-    row[`${side}_address`],
-    row[`${side}_logo`],
-  ];
-  if (!symbol || !name) return undefined;
-  return {
-    chain: wireChain(row.caip2),
-    address: address ? addressText(row.caip2, address) : null,
-    symbol,
-    name,
-    logo: logo && LOGO.test(logo) ? logo : null,
-    decimals,
-  };
-}
+/** A tick pool's swap: its stored state and distribution, every initialised tick crossed. */
+/** The fee a stored rate takes from the input, in input units and as a ratio of percent. */
+const feeOf = (amountIn: bigint, feePpb: bigint) => ({
+  feeUnits: (amountIn * (feePpb / PIPS_PER_PPB)) / 1_000_000n,
+  feeRatio: createRatio(feePpb, 10_000_000n),
+});
 
-/** What a quote needs from the pool's own math, whatever the family: all in base units. */
-type PoolMath = {
-  out: bigint;
-  /** The input the pool could take of the amount asked. */
-  taken: bigint;
-  /** The price after over the price before, token 1 per token 0. */
-  moved: Ratio;
-  /** The fee taken from the input, in input units. */
-  feeUnits: bigint;
-  /** The fee as a percent of the input. */
-  feeRatio: Ratio;
-};
-
-/** The Uniswap tick family: the stored state and distribution walked tick by tick. */
-function tickMath(row: SwapQuoteRow, zeroForOne: boolean, amountIn: bigint): PoolMath {
+function tickSwap(row: SwapQuoteRow, zeroForOne: boolean, amountIn: bigint, feePpb: bigint) {
   const { sqrt_price: sqrtText, tick, liquidity } = row;
   if (sqrtText === null || tick === null || liquidity === null)
     throw new NoQuote('data', 'The pool state is not stored yet');
@@ -268,9 +249,6 @@ function tickMath(row: SwapQuoteRow, zeroForOne: boolean, amountIn: bigint): Poo
     throw new NoQuote('data', row.depth_reason ?? 'The distribution is unavailable');
   const points = tickPointsSchema.safeParse(row.points);
   if (!points.success || row.grid !== 'ticks') throw new NoQuote('data', 'The stored distribution is not readable');
-  const feePpb = row.fee_ppb === null ? undefined : BigInt(row.fee_ppb);
-  if (feePpb === undefined || feePpb % PIPS_PER_PPB !== 0n)
-    throw new NoQuote('data', "The pool's fee is not stored as whole hundredths of a basis point");
   const before = BigInt(sqrtText);
   const ticks: InitialisedTick[] = points.data.map(({ tick: at, net }) => ({ tick: at, liquidityNet: BigInt(net) }));
   let result: ReturnType<typeof quoteSwap>;
@@ -287,13 +265,33 @@ function tickMath(row: SwapQuoteRow, zeroForOne: boolean, amountIn: bigint): Poo
     if (error instanceof RangeError) throw new NoQuote('data', 'The stored pool state cannot be swapped against');
     throw error;
   }
-  return {
-    out: result.amountOut,
-    taken: result.amountIn,
-    moved: createRatio(result.sqrtPrice * result.sqrtPrice, before * before),
-    feeUnits: (amountIn * (feePpb / PIPS_PER_PPB)) / 1_000_000n,
-    feeRatio: createRatio(feePpb, 10_000_000n),
-  };
+  if (result.amountIn < amountIn)
+    throw new NoQuote('data', "The amount is more than the pool's stored liquidity can take");
+  if (result.amountOut <= 0n) throw new NoQuote('request', 'The amount is too small to receive anything');
+  // Price impact: how far the seller's price moved, the fee apart.
+  const moved = createRatio(result.sqrtPrice * result.sqrtPrice, before * before);
+  const shift = createRatio(
+    moved.numerator >= moved.denominator ? moved.numerator - moved.denominator : moved.denominator - moved.numerator,
+    zeroForOne ? moved.denominator : moved.numerator,
+  );
+  return { out: result.amountOut, impact: multiplyRatios(shift, PERCENT), ...feeOf(amountIn, feePpb) };
+}
+
+/**
+ * A constant-product pool's swap: the pair's own `getAmountOut` on the stored reserves. The price impact is how far the
+ * pool's spot price moves once the input less the fee is in, `1 − ((rOut − out)·rIn) / ((rIn + kept)·rOut)`.
+ */
+function reserveSwap(row: SwapQuoteRow, soldIsToken0: boolean, amountIn: bigint, feePpb: bigint) {
+  if (row.reserve0 === null || row.reserve1 === null) throw new NoQuote('data', 'The pool reserves are not stored yet');
+  const [reserve0, reserve1] = [BigInt(row.reserve0), BigInt(row.reserve1)];
+  const [reserveIn, reserveOut] = soldIsToken0 ? [reserve0, reserve1] : [reserve1, reserve0];
+  if (reserveIn <= 0n || reserveOut <= 0n) throw new NoQuote('data', 'The pool holds no reserve to swap against');
+  const out = amountOut(amountIn, reserveIn, reserveOut, feePpb);
+  if (out <= 0n) throw new NoQuote('request', 'The amount is too small to receive anything');
+  const kept = amountIn * (PPB - feePpb);
+  const before = reserveOut * (reserveIn * PPB + kept);
+  const shift = createRatio(before - (reserveOut - out) * reserveIn * PPB, before);
+  return { out, impact: multiplyRatios(shift, PERCENT), ...feeOf(amountIn, feePpb) };
 }
 
 const cpmmExtra = z.strictObject({
@@ -311,7 +309,7 @@ const cpmmExtra = z.strictObject({
  * the pool holds), with the trade and creator fee rates the indexer stored from its config. A pool whose settings were
  * not stored, a token program with transfer fees or a closed pool is a data refusal, never an estimate.
  */
-function cpmmMath(row: SwapQuoteRow, zeroForOne: boolean, amountIn: bigint, now: bigint): PoolMath {
+function cpmmSwap(row: SwapQuoteRow, zeroForOne: boolean, amountIn: bigint, now: bigint) {
   const { reserve0, reserve1, fee_ppb: feePpb } = row;
   if (reserve0 === null || reserve1 === null) throw new NoQuote('data', 'The pool state is not stored yet');
   const extra = cpmmExtra.safeParse(row.extra);
@@ -325,6 +323,7 @@ function cpmmMath(row: SwapQuoteRow, zeroForOne: boolean, amountIn: bigint, now:
       token1Vault: '',
       token0Mint: '',
       token1Mint: '',
+      observationKey: '',
       token0Program: extra.data.token0Program,
       token1Program: extra.data.token1Program,
       status: extra.data.status,
@@ -365,11 +364,37 @@ function cpmmMath(row: SwapQuoteRow, zeroForOne: boolean, amountIn: bigint, now:
   const [after0, after1] = zeroForOne
     ? [reserveIn + inLess, reserveOut - grossOut]
     : [reserveOut - grossOut, reserveIn + inLess];
+  if (quote.amountIn < amountIn)
+    throw new NoQuote('data', "The amount is more than the pool's stored liquidity can take");
+  if (quote.amountOut <= 0n) throw new NoQuote('request', 'The amount is too small to receive anything');
+  // Price impact: how far the seller's price moved, the fee apart.
+  const moved = createRatio(after1 * r0, after0 * r1);
+  const shift = createRatio(
+    moved.numerator >= moved.denominator ? moved.numerator - moved.denominator : moved.denominator - moved.numerator,
+    zeroForOne ? moved.denominator : moved.numerator,
+  );
   return {
     out: quote.amountOut,
-    taken: quote.amountIn,
-    moved: createRatio(after1 * r0, after0 * r1),
+    impact: multiplyRatios(shift, PERCENT),
     feeUnits,
     feeRatio: createRatio(feeUnits * 100n, amountIn),
+  };
+}
+
+function tokenOf(row: SwapQuoteRow, side: Side, decimals: number) {
+  const [symbol, name, address, logo] = [
+    row[`${side}_symbol`],
+    row[`${side}_name`],
+    row[`${side}_address`],
+    row[`${side}_logo`],
+  ];
+  if (!symbol || !name) return undefined;
+  return {
+    chain: wireChain(row.caip2),
+    address: address ? addressText(row.caip2, address) : null,
+    symbol,
+    name,
+    logo: logo && LOGO.test(logo) ? logo : null,
+    decimals,
   };
 }

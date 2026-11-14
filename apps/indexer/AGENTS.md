@@ -29,6 +29,9 @@ calls no other third party and serves no client.
   Pools come from `market.pools` (`store/directory.ts`) and their state from `market.pool_state` (`store/load.ts`).
   A creation event registers its pool before the batch is flushed (`store/register.ts`): the registry accepts it only
   from the deployment's own contract, and the pool's tokens, provisional pair and hook are found or inserted with it.
+  Each token the registration inserts for the first time gets a `token.discovered` outbox row in the same transaction
+  (with the block hash of its pool's creation on an EVM chain; a Solana registration reads accounts at a slot and names
+  no hash), which starts the worker's enrich job; a replay or a token already stored adds none.
   A reorg past the creation deletes the pool with its state. A swap of a pool without a row is counted and
   skipped, never stored. A pool whose tokens have no known decimals keeps its swaps without candles; the runner folds
   its candles from those swaps (`store/refold.ts`) when the directory shows the decimals, which only the worker's
@@ -169,6 +172,9 @@ DATABASE_URL=… RPC_ROBINHOOD_SECONDARY=… pnpm --filter @invictus/indexer ver
 - It never reads pool state on a timer, fetches token metadata, tracks attention or signs.
 - One folder per chain under `chains/` and per protocol under `protocols/`; adding one touches only its folder and its
   registration.
+- The process starts with `node --import ./src/telemetry.ts` so the instrumentation patches every later import;
+  telemetry goes only to the Collector named by `OTEL_EXPORTER_OTLP_ENDPOINT` (Compose sets `http://collector:4317`,
+  a bare process falls back to `127.0.0.1:4317`) and is flushed at stop.
 
 ## Lessons learned
 

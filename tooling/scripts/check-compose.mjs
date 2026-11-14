@@ -66,12 +66,29 @@ const probed = nodeApps.filter((name) => name !== 'web');
 // the kinds without a handler in apps/worker/src/main.ts yet, which a process refuses to start with: they are in
 // their group but in no service until their handler lands (the signer's group has no service until then).
 const groups = {
-  'worker-queue': ['outbox-dispatch', 'fx', 'sanctions', 'idempotency-purge', 'enrich'],
-  'worker-loops': ['refresh', 'anti-entropy', 'provider-refresh', 'attention-trim', 'discover', 'warm-up'],
+  'worker-queue': [
+    'outbox-dispatch',
+    'fx',
+    'sanctions',
+    'idempotency-purge',
+    'position-valuation',
+    'alert-range',
+    'alert-account',
+    'enrich',
+  ],
+  'worker-loops': [
+    'refresh',
+    'anti-entropy',
+    'provider-refresh',
+    'token-metadata',
+    'attention-trim',
+    'discover',
+    'warm-up',
+  ],
   'worker-history': ['pool-history', 'candle-repair', 'wallet-backfill'],
   signer: ['operation-status'],
 };
-const pending = ['enrich', 'wallet-backfill', 'operation-status'];
+const pending = ['wallet-backfill', 'operation-status'];
 
 const problems = [];
 const fail = (message) => problems.push(message);
