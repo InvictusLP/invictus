@@ -105,6 +105,13 @@ pnpm --filter @invictus/api test
 - Rewards lists (`procedures/rewards/lists.ts`) are of the account's own stored claims and referral rows under
   row-level security, 50 to a page. A referred user is shown by a masked id (a hash prefix), never the account id, and
   without a handle, since the referred user's profile is not readable by the referrer.
+- An idempotent write of a signed-in account runs once per `Idempotency-Key` (8 to 128 visible characters, the table's
+  bound): the key is claimed in `system.idempotency_keys` before the handler runs, with the route and the hash of the
+  canonical body; a live key with the same route and body answers the stored answer (`Idempotent-Replayed: true`), a live
+  key with another route or body is 422 `idempotency_key_reused` and runs nothing, a claim whose first write is still
+  running is 409 `idempotency_in_progress`, and a write that fails lets its key go. A claim not completed is taken over
+  after `api.idempotency.inFlightSeconds`; an answer is kept for `retainSeconds` and purged by the worker. A caller
+  without a session has no row to hold a key under, so only the header's shape is checked.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned

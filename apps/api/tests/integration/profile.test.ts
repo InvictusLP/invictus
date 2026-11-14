@@ -197,12 +197,13 @@ describe('username', () => {
       await blocker.query('BEGIN');
       await blocker.query('SELECT id FROM users.principals WHERE id = $1 FOR UPDATE', [a.principal]);
       pending = [claim(a, 'race_first'), claim(a, 'race_second')];
-      // Both requests have reached the locked row before either can write.
+      // Both requests have reached the locked row before either can write: a write first claims its idempotency key,
+      // whose foreign key to the principal waits on the same lock.
       await vi.waitFor(async () => {
         const blocked = await rows(
           `SELECT 1 FROM pg_stat_activity
            WHERE datname = current_database() AND wait_event_type = 'Lock'
-             AND query LIKE '%users.principals%'`,
+             AND (query LIKE '%users.principals%' OR query LIKE '%system.idempotency_keys%')`,
         );
         expect(blocked).toHaveLength(2);
       });

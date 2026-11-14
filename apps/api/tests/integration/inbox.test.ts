@@ -26,7 +26,7 @@ describe.each(['api', 'postgres'])('inbox with database role %s', (role) => {
       headers: {
         cookie: `__Host-invictus_session=${session.cookie}`,
         origin: webOrigin,
-        ...(method !== 'GET' && { 'idempotency-key': `inbox-${++keys}` }),
+        ...(method !== 'GET' && { 'idempotency-key': `inbox-key-${++keys}` }),
       },
     });
   const page = async (session: Opened, query = '') =>
