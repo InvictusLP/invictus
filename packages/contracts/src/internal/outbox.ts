@@ -7,7 +7,8 @@ import { caip2, count, walletRef } from '../common.ts';
 
 const blockRef = /* @__PURE__ */ z.strictObject({
   number: count,
-  hash: z.string().min(1).max(128),
+  /** Absent where the event was found by reading accounts at a slot (Solana), which names no block hash. */
+  hash: z.string().min(1).max(128).optional(),
 });
 /** A pool by its five parts, with no key beyond them at any depth; the public `poolIdentitySchema` is not strict. */
 export const strictPoolIdentity = /* @__PURE__ */ z

@@ -113,11 +113,31 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   `partial`) until a price at its block can be vouched for. Each chain is written in one transaction keyed so a repeat
   writes the same rows (`writeBackfill`); a wallet with no history writes nothing.
 - The `enrich` job (`token.discovered`; a `pool.discovered` event is ignored) reads what a token declares about itself
-  from GeckoTerminal (description, https websites, socials) and, for a Solana token, its creation time and launchpad
+  from GeckoTerminal and, on the chains Trust Wallet's assets repository covers, from that file too (description, https
+  websites, socials) and, for a Solana token, its creation time and launchpad
   from Jupiter. Each declarer's answer is its own `asset.metadata` row (untrusted text, an older read never replaces a
   newer one) and the creation time fills `created_on_chain_at` only while empty. A source with no figure writes nothing;
   a rate limit, refusal or server error throws so the queue retries; a token not yet stored is retried the same way.
   The queue group has no cache Redis, so the job is bounded by its queue concurrency, not the provider budget.
+- The `position-valuation` job, every `tick_s` seconds, values the open holdings of Uniswap-style tick positions
+  (`family tick`, EVM, NFT positions) in pages by id from the stored pool state, the position's range and liquidity and
+  `asset.prices` (`positionAmounts`, exact bigint: below the range all token0, above it all token1) into
+  `portfolio.valuations`, one row per holding. Only an amount that is held needs a price: a stale price makes the
+  value `stale`, a missing, disputed or decimal-less one `unavailable` with no value, never 0. Unclaimed fees are not
+  in it. The rows of closed holdings are deleted; a holding of another model has no row.
+- The `alert-range` job, every `tick_s` seconds, evaluates the enabled `out-of-range`, `back-in-range` and `near-edge`
+  rules on `position:` subjects against `portfolio.valuations`. `alert.range_state` keeps whether each rule's
+  condition held and moves in the statement that finds the change, so a rule fires once when its condition begins
+  (near-edge: in range within `thresholdPercent` of the range's width from an end). The first look stores a baseline
+  and notifies nothing; a muted rule or one inside its cooldown moves its baseline and notifies nothing. A
+  notification goes to the inbox; a Telegram delivery is stored too when the rule asks for Telegram, outside its quiet
+  hours and without a daily digest (the digest job is not built, so such a rule reaches the inbox only). A subject
+  that is not an EVM tick position has no valuation and the rule stays silent. A `source-stale` rule on a `pool:`
+  subject holds while its chain's `network.heads` row was last refreshed more than `stale_s` seconds ago.
+- The `alert-account` job, every `tick_s` seconds, checks the last `lookback_s` seconds: each session after the
+  account's first notifies its account's enabled, unmuted `new-login` rules once, and each used `export-key` step-up
+  its `key-export` rules once (the event's public id in the notification's payload and a unique index make a repeat
+  store nothing); a cooldown never holds one back. The inbox and Telegram delivery rules are those of `alert-range`.
 - Every outside URL (images, metadata) goes through the guarded fetch.
 - The process starts with `node --import ./src/telemetry.ts` so the instrumentation patches every later import;
   telemetry goes only to the Collector named by `OTEL_EXPORTER_OTLP_ENDPOINT` (Compose sets `http://collector:4317`,
