@@ -1,0 +1,126 @@
+import { EnvError, loadSettings, type SettingsRow } from '@invictus/config';
+import {
+  acceptInvitations,
+  addPasskey,
+  advanceSignCount,
+  changeRole,
+  type DB,
+  endSession,
+  findPasskey,
+  invitationHolds,
+  inviteMaintainer,
+  listMaintainers,
+  listPasskeyIds,
+  openConsoleSession,
+  readMaintainer,
+  recordMaintainerAudit,
+  removeMaintainer,
+  seedFirstMaintainer,
+  touchSession,
+} from '@invictus/db';
+import { createLogger } from '@invictus/observability';
+import { Kysely, PostgresDialect } from 'kysely';
+import pg from 'pg';
+import { loadEnv } from './env.ts';
+import { registerMaintainers } from './maintainers.ts';
+import { buildServer } from './server.ts';
+import { accessSchema, defaultAccess } from './settings.ts';
+import { registerSignIn } from './sign-in.ts';
+import { registerStepUp } from './step-up.ts';
+
+const SETTINGS_REFRESH_MS = 30_000;
+
+try {
+  const env = loadEnv();
+  const log = createLogger({
+    service: 'console',
+    role: 'console',
+    version: process.env.npm_package_version ?? '0',
+    env: env.INVICTUS_ENV,
+    secrets: [],
+  });
+  const pool = new pg.Pool({
+    connectionString: env.DATABASE_URL,
+    max: 4,
+    statement_timeout: 2000,
+    connectionTimeoutMillis: 2000,
+    query_timeout: 3000,
+  });
+  pool.on('error', (error) => log.error({ err: error }, 'postgres pool error'));
+  const db = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
+  if (env.CONSOLE_FIRST_MAINTAINER && (await seedFirstMaintainer(db, env.CONSOLE_FIRST_MAINTAINER)))
+    log.info('the first maintainer was listed');
+  const settings = await loadSettings({
+    schemas: { 'console.access': accessSchema },
+    defaults: { 'console.access': defaultAccess },
+    read: async () => (await pool.query<SettingsRow>('select key, value from system.settings')).rows,
+    onInvalid: (key) => log.warn({ key }, 'setting missing or invalid, default used'),
+    onError: (error) => log.error({ err: error }, 'settings refresh failed'),
+    refreshMs: SETTINGS_REFRESH_MS,
+  });
+  const app = await buildServer({
+    origin: env.CONSOLE_ORIGIN,
+    settings: () => settings.current()['console.access'],
+    now: () => new Date(),
+    session: (key, limits) => touchSession(db, key, limits),
+    endSession: (id, now) => endSession(db, id, now),
+    ping: () =>
+      pool.query('select 1').then(
+        () => true,
+        () => false,
+      ),
+    log,
+    stepUp: (instance) =>
+      registerStepUp(instance, {
+        origin: env.CONSOLE_ORIGIN,
+        now: () => new Date(),
+        store: {
+          findPasskey: (id) => findPasskey(db, id),
+          advanceSignCount: (id, count) => advanceSignCount(db, id, count),
+          listPasskeyIds: (maintainerId) => listPasskeyIds(db, maintainerId),
+          audit: (entry) => recordMaintainerAudit(db, entry),
+        },
+      }),
+    modules: (instance, gate) => {
+      registerMaintainers(instance, gate, {
+        now: () => new Date(),
+        store: {
+          list: () => listMaintainers(db),
+          invite: (actor, invite) => inviteMaintainer(db, actor, invite),
+          changeRole: (actor, id, role) => changeRole(db, actor, id, role),
+          remove: (actor, id, now) => removeMaintainer(db, actor, id, now),
+        },
+      });
+    },
+    signIn: (instance) =>
+      registerSignIn(instance, {
+        origin: env.CONSOLE_ORIGIN,
+        enrolmentCode: env.CONSOLE_ENROLMENT_CODE,
+        settings: () => settings.current()['console.access'],
+        now: () => new Date(),
+        log,
+        store: {
+          invitation: (hash, id, now) => invitationHolds(db, hash, id, now),
+          acceptInvitations: (id, now) => acceptInvitations(db, id, now),
+          maintainer: (login) => readMaintainer(db, login),
+          addPasskey: (key) => addPasskey(db, key),
+          findPasskey: (id) => findPasskey(db, id),
+          advanceSignCount: (id, count) => advanceSignCount(db, id, count),
+          openSession: (session) => openConsoleSession(db, session),
+        },
+      }),
+  });
+  await app.listen({ host: env.CONSOLE_HOST, port: env.CONSOLE_PORT });
+  const stop = async () => {
+    settings.stop();
+    await app.close();
+    await pool.end();
+    process.exit(0);
+  };
+  process.once('SIGTERM', () => void stop());
+  process.once('SIGINT', () => void stop());
+} catch (error) {
+  // An environment error names variables, never their values.
+  console.error(error instanceof EnvError ? error.message : 'console failed to start');
+  process.exit(1);
+}

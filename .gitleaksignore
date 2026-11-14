@@ -35,3 +35,10 @@ packages/protocols/tests/fixtures/raydium-clmm-swaps.json:generic-api-key:5
 packages/protocols/tests/fixtures/raydium-clmm-swaps.json:generic-api-key:10
 packages/protocols/tests/fixtures/raydium-clmm-swaps.json:generic-api-key:14
 packages/protocols/tests/fixtures/raydium-clmm-swaps.json:generic-api-key:18
+# A bridged token address in the recorded Uniswap token list, not a secret.
+packages/providers/tests/fixtures/token-list-uniswap-default.json:generic-api-key:43
+# Public key of a mainnet Meteora pool, not a secret.
+apps/indexer/src/chains/solana/depth.test.ts:generic-api-key:142
+packages/protocols/src/meteora/dlmm/bin-arrays.test.ts:generic-api-key:11
+# A Solana account address (the pool's observation account) in a recorded fixture, not a secret.
+packages/protocols/tests/fixtures/raydium-cpmm-accounts.json:generic-api-key:34

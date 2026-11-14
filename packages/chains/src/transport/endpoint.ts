@@ -26,7 +26,14 @@ export type EndpointConfig = z.infer<typeof endpointConfigSchema>;
 /** The part of `fetch` the transport uses, so a test supplies its own. */
 export type Fetch = (
   url: string,
-  init: { method: 'POST'; headers: Record<string, string>; body: string; signal: AbortSignal },
+  init: {
+    method: 'POST';
+    headers: Record<string, string>;
+    body: string;
+    signal: AbortSignal;
+    /** A node answers in place: a redirect would send the request, and the secret URL's key, somewhere else. */
+    redirect: 'error';
+  },
 ) => Promise<{
   status: number;
   headers: { get: (name: string) => string | null };
@@ -206,6 +213,7 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 0, method, params }),
         signal: AbortSignal.timeout(settings.timeoutMs),
+        redirect: 'error',
       });
     } catch {
       // The transport's own error would name the URL: keep nothing of it.
@@ -240,6 +248,9 @@ export function createEndpoint(config: EndpointConfig, deps: EndpointDeps): Endp
       body = { result: null };
     }
     if (body.error) {
+      // A minimum-context lag is specific to this read: try another node without faulting the logs breaker.
+      if (method === 'getSignaturesForAddress' && body.error.code === -32016)
+        return fail(methodClass, 'unavailable', 'minimum context slot not reached');
       const kind = classifyRpcError(body.error.code, body.error.message);
       return fail(methodClass, kind, `rpc error ${body.error.code}`);
     }

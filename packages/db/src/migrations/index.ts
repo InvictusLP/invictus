@@ -49,6 +49,11 @@ import poolInvalidations from './0045_pool_invalidations.ts';
 import alertRuleDeleted from './0046_alert_rule_deleted.ts';
 import poolCardsTvlOrder from './0046_pool_cards_tvl_order.ts';
 import feeOverrides from './0047_fee_overrides.ts';
+import telegramLinkCodes from './0047_telegram_link_codes.ts';
+import positionValuations from './0048_position_valuations.ts';
+import alertRangeState from './0049_alert_range_state.ts';
+import alertAccountOnce from './0050_alert_account_once.ts';
+import tokensWithoutDecimals from './0050_tokens_without_decimals.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -102,4 +107,9 @@ export const migrations: Record<string, Migration> = {
   '0046_alert_rule_deleted': alertRuleDeleted,
   '0046_pool_cards_tvl_order': poolCardsTvlOrder,
   '0047_fee_overrides': feeOverrides,
+  '0047_telegram_link_codes': telegramLinkCodes,
+  '0048_position_valuations': positionValuations,
+  '0049_alert_range_state': alertRangeState,
+  '0050_alert_account_once': alertAccountOnce,
+  '0050_tokens_without_decimals': tokensWithoutDecimals,
 };
