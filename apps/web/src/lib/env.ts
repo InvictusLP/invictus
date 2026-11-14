@@ -42,3 +42,12 @@ export const siteOrigin = (() => {
     return null;
   }
 })();
+
+/**
+ * The bot's username (`NEXT_PUBLIC_TELEGRAM_BOT`, public by design), or null when it is not set or not a bot's name:
+ * then the account shows no way to link Telegram, never a link to a name nobody checked.
+ */
+export const telegramBot = (() => {
+  const name = process.env.NEXT_PUBLIC_TELEGRAM_BOT?.trim().replace(/^@/, '') ?? '';
+  return /^[A-Za-z]\w{2,29}[Bb]ot$/.test(name) ? name : null;
+})();
