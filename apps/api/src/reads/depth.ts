@@ -1,7 +1,16 @@
 import type { Depth, Measured } from '@invictus/contracts';
 import { createAmount, createRatio, formatRatio, multiplyRatios, parseRatio, type Ratio } from '@invictus/core';
-import { tickDepthBins, tickPointsSchema, usdFigure } from '@invictus/data';
-import { sqrtPriceToPrice, tickToPrice } from '@invictus/protocols';
+import { type TickPoint, tickDepthBins, tickPointsSchema, usdFigure } from '@invictus/data';
+import {
+  integerSquareRoot,
+  MAX_TICK,
+  MIN_TICK,
+  reserveLiquidity,
+  reservePrice,
+  sqrtPriceToPrice,
+  sqrtPriceToTick,
+  tickToPrice,
+} from '@invictus/protocols';
 import { missing, priceFigure } from './figure.ts';
 
 /** What one tick pool's depth answer reads, from the stored state, distribution and quote token price. */
@@ -13,6 +22,8 @@ export type DepthRow = {
   base_is_token0: boolean | null;
   sqrt_price: string | null;
   tick: number | null;
+  reserve0: string | null;
+  reserve1: string | null;
   state_at: string | null;
   depth_state: 'exact' | 'unavailable' | null;
   depth_reason: string | null;
@@ -32,24 +43,64 @@ export class NoDepth extends Error {}
 const inverse = (price: Ratio): Ratio => createRatio(price.denominator, price.numerator);
 const units = (value: bigint): string => value.toString();
 
+type Book = Readonly<{ sqrtPrice: bigint; tick: number; points: readonly TickPoint[]; spot?: Ratio }>;
+
+/** A tick pool's stored price and distribution. */
+function tickBook(row: DepthRow): Book {
+  if (row.sqrt_price === null || row.tick === null) throw new NoDepth('The pool state is not stored yet');
+  if (row.depth_state === null) throw new NoDepth('The distribution is not stored yet');
+  if (row.depth_state === 'unavailable') throw new NoDepth(row.depth_reason ?? 'The distribution is unavailable');
+  const points = tickPointsSchema.safeParse(row.points);
+  if (!points.success || row.grid !== 'ticks') throw new NoDepth('The stored distribution is not readable');
+  return { sqrtPrice: BigInt(row.sqrt_price), tick: row.tick, points: points.data };
+}
+
+/**
+ * A constant-product pool is one position over the whole price range holding `L = ⌊√(r0·r1)⌋`, priced at `r1 / r0`:
+ * the same bins as a full-range tick position. The price is `⌊√(r1·2^192 / r0)⌋` in Q96; a pool whose reserves put the
+ * price outside the tick range has no depth to show. The price shown is the exact `r1 / r0`, not the rounded root.
+ */
+function reserveBook(row: DepthRow, decimals0: number, decimals1: number): Book {
+  if (row.reserve0 === null || row.reserve1 === null) throw new NoDepth('The pool reserves are not stored yet');
+  const [reserve0, reserve1] = [BigInt(row.reserve0), BigInt(row.reserve1)];
+  if (reserve0 <= 0n || reserve1 <= 0n) throw new NoDepth('The pool holds no reserve');
+  try {
+    const sqrtPrice = integerSquareRoot((reserve1 << 192n) / reserve0);
+    const liquidity = reserveLiquidity(reserve0, reserve1).toString();
+    return {
+      sqrtPrice,
+      tick: sqrtPriceToTick(sqrtPrice),
+      spot: reservePrice(reserve0, reserve1, decimals0, decimals1),
+      points: [
+        { tick: MIN_TICK, net: liquidity },
+        { tick: MAX_TICK, net: `-${liquidity}` },
+      ],
+    };
+  } catch (error) {
+    if (error instanceof RangeError) throw new NoDepth('The pool price is outside the range depth is shown for');
+    throw error;
+  }
+}
+
 /**
  * The pool's liquidity in price bins around its price, every price one base token in the quote token. A bin's USD
  * value is both sides at the quote token's USD price and the pool price now, `unavailable` without that price. A pool
  * without its state or distribution, or of a family with no tick grid yet, has no depth: that throws `NoDepth`.
  */
 export function depthAnswer(row: DepthRow, now: number, settings: DepthSettings): Depth {
-  if (row.family !== 'tick') throw new NoDepth('This pool has no tick grid; its depth is not served yet');
-  const { decimals0, decimals1, base_is_token0: baseIs0, sqrt_price: sqrtText, tick, state_at: stateAt } = row;
-  if (decimals0 === null || decimals1 === null || baseIs0 === null || sqrtText === null || tick === null)
+  if (row.family !== 'tick' && row.family !== 'reserve')
+    throw new NoDepth('This pool has no tick grid or reserves; its depth is not served yet');
+  const { decimals0, decimals1, base_is_token0: baseIs0, state_at: stateAt } = row;
+  if (decimals0 === null || decimals1 === null || baseIs0 === null)
     throw new NoDepth('The pool state or its token decimals are not stored yet');
-  if (row.depth_state === null) throw new NoDepth('The distribution is not stored yet');
-  if (row.depth_state === 'unavailable') throw new NoDepth(row.depth_reason ?? 'The distribution is unavailable');
-  const points = tickPointsSchema.safeParse(row.points);
-  if (!points.success || row.grid !== 'ticks') throw new NoDepth('The stored distribution is not readable');
-
-  const sqrtPrice = BigInt(sqrtText);
-  const { bins, active } = tickDepthBins(points.data, { sqrtPrice, tick }, settings.binTicks, settings.binsEachSide);
-  const spot = sqrtPriceToPrice(sqrtPrice, decimals0, decimals1);
+  const {
+    sqrtPrice,
+    tick,
+    points,
+    spot: exactSpot,
+  } = row.family === 'reserve' ? reserveBook(row, decimals0, decimals1) : tickBook(row);
+  const { bins, active } = tickDepthBins(points, { sqrtPrice, tick }, settings.binTicks, settings.binsEachSide);
+  const spot = exactSpot ?? sqrtPriceToPrice(sqrtPrice, decimals0, decimals1);
   const poolPrice = (price01: Ratio): Ratio => (baseIs0 ? price01 : inverse(price01));
   const places = settings.places;
 

@@ -7,6 +7,7 @@ export {
 } from './damm/swap.ts';
 export { type DammSwap, decodeDammSwap } from './damm/swap-event.ts';
 export { dammV2Program, dlmmProgram } from './deployments.ts';
+export { type BinArrayIndexesResult, binArrayIndexes } from './dlmm/bin-arrays.ts';
 export { BINS_PER_ARRAY, type Bin, type BinArray, type BinArrayResult, decodeBinArray } from './dlmm/bins.ts';
 export {
   type BinRangeFailure,

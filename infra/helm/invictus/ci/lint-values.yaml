@@ -1,0 +1,20 @@
+# Stand-ins that let `helm lint` and `helm template` render the chart: digests no registry holds, an environment and an
+# origin. A real release passes its own.
+environment: staging
+components:
+  api: { digest: "sha256:0000000000000000000000000000000000000000000000000000000000000001" }
+  web: { digest: "sha256:0000000000000000000000000000000000000000000000000000000000000002" }
+  worker: { digest: "sha256:0000000000000000000000000000000000000000000000000000000000000003" }
+  indexer: { digest: "sha256:0000000000000000000000000000000000000000000000000000000000000004" }
+api:
+  env:
+    WEB_ORIGIN: https://app.example.test
+networkPolicy:
+  stores:
+    db: { cidr: 192.0.2.10/32 }
+    queue: { cidr: 192.0.2.11/32 }
+    cache: { cidr: 192.0.2.12/32 }
+edge:
+  enabled: true
+  gateway: { name: edge, namespace: ingress }
+  hosts: { api: api.example.test, web: app.example.test }

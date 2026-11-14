@@ -7,6 +7,7 @@ const OUTSIDE_TRANSACTION: ReadonlySet<string> = new Set([
   '0035_live_consents',
   '0040_operations_recover_index',
   '0046_pool_cards_tvl_order',
+  '0050_tokens_without_decimals',
 ]);
 
 /** A migrator over the static list of migrations, so nothing is read from disk at run time. */
@@ -37,10 +38,40 @@ export const createMigrator = (db: Kysely<unknown>): Migrator =>
     },
   });
 export { type ChainBatch, chainTx, type DepthBatch, type Folded } from './chain-tx.ts';
+export {
+  type EnrichTarget,
+  readTokenByAddress,
+  type TokenEnrichment,
+  writeTokenEnrichment,
+} from './queries/asset/enrichment.ts';
 export { type FiatRateRow, upsertFiatRates } from './queries/asset/fiat-rates.ts';
 export { upsertPrices } from './queries/asset/prices.ts';
 export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
+export {
+  readTokensWithoutDecimals,
+  type TokenFacts,
+  type TokenWithoutDecimals,
+  writeTokenFacts,
+} from './queries/asset/token-facts.ts';
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
+export {
+  addPasskey,
+  advanceSignCount,
+  findPasskey,
+  listPasskeyIds,
+  openConsoleSession,
+  type PasskeyOwner,
+  readMaintainer,
+  recordMaintainerAudit,
+} from './queries/console/passkeys.ts';
+export {
+  type ConsoleMaintainer,
+  type ConsoleRole,
+  endSession,
+  requireRole,
+  seedFirstMaintainer,
+  touchSession,
+} from './queries/console/sessions.ts';
 export { lockPoolCandles, upsertCandles } from './queries/market/candles.ts';
 export { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts';
 export { type DiscoverFigures, readDiscoverFigures } from './queries/market/discover-figures.ts';

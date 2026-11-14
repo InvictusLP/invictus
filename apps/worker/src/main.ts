@@ -4,6 +4,7 @@ import {
   defaultTransportSettings,
   endpointsFromEnv,
   evmChains,
+  readTokenMetadata,
   type Transport,
 } from '@invictus/chains';
 import { EnvError } from '@invictus/config';
@@ -21,6 +22,7 @@ import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
 import { createCandleRepair } from './jobs/candle-repair/index.ts';
+import { createEnrich } from './jobs/enrich/job.ts';
 import { createFx } from './jobs/fx.ts';
 import { createIdempotencyPurge } from './jobs/idempotency-purge.ts';
 import { createPoolHistory } from './jobs/pool-history/index.ts';
@@ -32,6 +34,7 @@ import { createAttentionTrim } from './loops/attention-trim/job.ts';
 import { createDiscover } from './loops/discover/job.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
+import { createTokenMetadata } from './loops/token-metadata/job.ts';
 import { createWarmUp } from './loops/warm-up/job.ts';
 import { createOutbox } from './outbox/dispatcher.ts';
 import { createQueues, type Handlers } from './queues.ts';
@@ -91,6 +94,12 @@ async function main(): Promise<void> {
     handlers.fx = fx.handler;
     scheduled.push(fx.schedule);
   }
+  if (env.WORKER_ROLES.includes('enrich'))
+    handlers.enrich = createEnrich({
+      db,
+      fetchDeps: { fetch: guardedFetch, now: () => Math.floor(systemClock.now() / 1000) },
+      onReport: (report) => log.info(report, 'token enriched'),
+    }).handler;
   // One transport per chain the process has an endpoint for; it opens no connection until a call is made.
   const endpointUrls = Object.fromEntries(
     Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
@@ -114,6 +123,23 @@ async function main(): Promise<void> {
           ] as const,
       ),
   );
+  if (env.WORKER_ROLES.includes('token-metadata')) {
+    const tokenMetadata = createTokenMetadata({
+      db,
+      queues,
+      readers: new Map(
+        [...transports].map(([chain, transport]) => [
+          chain,
+          (addresses) =>
+            readTokenMetadata(transport, 'live', addresses, settings.current()['worker.refresh'].multicall),
+        ]),
+      ),
+      settings: () => settings.current()['worker.token_metadata'],
+      onReport: (report) => log.info(report, 'token metadata read'),
+    });
+    handlers['token-metadata'] = tokenMetadata.handler;
+    scheduled.push(tokenMetadata.schedule);
+  }
   if (env.WORKER_ROLES.includes('wallet-backfill'))
     handlers['wallet-backfill'] = createWalletBackfill({
       db,
