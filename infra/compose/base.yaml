@@ -23,9 +23,20 @@ x-app: &app
   <<: *hardened
   init: true
 
+# Readiness of the apps that serve probes on the private port 8081 (the api's internal listener; HEALTH_PORT of the
+# worker and indexer), never published. The timeout stays above HEALTH_TIMEOUT_MS (2 s), so a hung store reads as 503.
+# Not the web, whose image checks its own port.
+x-probed: &probed
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/readyz"]
+    interval: 5s
+    timeout: 3s
+    retries: 6
+    start_period: 30s
+
 # The worker's groups share its image and its dependencies; each adds its profiles, networks and roles.
 x-worker: &worker
-  <<: *app
+  <<: [*app, *probed]
   image: invictus-app-worker:local
   build: { context: ../.., dockerfile: apps/worker/Dockerfile }
   depends_on:
@@ -98,10 +109,12 @@ services:
     secrets: [grafana_otlp]
 
   api:
-    <<: *app
+    <<: [*app, *probed]
     profiles: [apps, api]
     build: { context: ../.., dockerfile: apps/api/Dockerfile }
     networks: [db, cache, default]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
     depends_on:
       postgres: { condition: service_healthy }
       cache: { condition: service_healthy }
@@ -118,7 +131,8 @@ services:
     profiles: [apps, worker, worker-queue]
     networks: [db, queue, default]
     environment:
-      WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge
+      WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge,enrich,position-valuation,alert-range,alert-account
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
 
   # Loops that keep the live figures; they alone read the cache Redis.
   worker-loops:
@@ -130,22 +144,31 @@ services:
       queue: { condition: service_healthy }
       cache: { condition: service_healthy }
     environment:
-      WORKER_ROLES: refresh,anti-entropy,provider-refresh,attention-trim,discover,warm-up
+      WORKER_ROLES: refresh,anti-entropy,provider-refresh,token-metadata,attention-trim,discover,warm-up
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
 
-  # Backfill of history and candles: bursts of chain reads, scaled apart from the rest.
+  # Backfill of history and candles: bursts of chain reads, scaled apart from the rest. The cache Redis holds the
+  # spend counters of the provider whose bars fill the oldest days.
   worker-history:
     <<: *worker
     profiles: [apps, worker, worker-history]
-    networks: [db, queue, default]
+    networks: [db, queue, cache, default]
+    depends_on:
+      postgres: { condition: service_healthy }
+      queue: { condition: service_healthy }
+      cache: { condition: service_healthy }
     environment:
       WORKER_ROLES: pool-history,candle-repair
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
 
   # Follows each chain's head and writes what its events carry; the lease keeps one process per chain.
   indexer:
-    <<: *app
+    <<: [*app, *probed]
     profiles: [apps, indexer]
     build: { context: ../.., dockerfile: apps/indexer/Dockerfile }
     networks: [db, cache, default]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
     depends_on:
       postgres: { condition: service_healthy }
       cache: { condition: service_healthy }

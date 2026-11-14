@@ -14,15 +14,15 @@ const TABLES: Record<string, number> = {
   network: 11,
   dex: 5,
   asset: 13,
-  market: 25,
+  market: 26,
   console: 3,
-  users: 9,
+  users: 10,
   wallet: 2,
   settings: 6,
-  portfolio: 8,
+  portfolio: 9,
   social: 6,
   execution: 14,
-  alert: 3,
+  alert: 4,
   reward: 12,
   compliance: 3,
   system: 9,
@@ -87,7 +87,7 @@ INSERT INTO market.pools (pool_id, chain_no, variant_id, family, pool_model, dep
   VALUES (1, 1, 1, 'tick', 'contract', 1, decode(repeat('03', 20), 'hex'), 1, 1, 2, 'fixed', 3000000, 60);
 INSERT INTO market.positions (position_id, chain_no, variant_id, position_model, pool_id, position_ref, owner, status,
   block_number) OVERRIDING SYSTEM VALUE VALUES (1, 1, 1, 'nft', 1, '\\x01', decode(repeat('04', 20), 'hex'), 'open', 1);
-INSERT INTO console.maintainers (id, name, tailnet_login) VALUES ('${ALICE}', 'Ops', 'ops@example');
+INSERT INTO console.maintainers (id, name, login, role) VALUES ('${ALICE}', 'Ops', 'ops@example', 'admin');
 INSERT INTO users.principals (id) VALUES ('${ALICE}');
 INSERT INTO wallet.wallets (id, principal_id, vm, address, kind, origin)
   VALUES ('${ALICE}', '${ALICE}', 'evm', decode(repeat('04', 20), 'hex'), 'embedded', 'created');
@@ -466,6 +466,50 @@ describe('migrations', () => {
     expect(result.unknown.rowCount).toBe(0);
   });
 
+  it('links a Telegram chat once with a live code, keeps the code of a taken user, and refuses a stale one', async () => {
+    const result = await inTransaction(async (c) => {
+      await c.query('SET LOCAL ROLE api');
+      const one = (
+        await c.query<{ principal_id: string }>(
+          "SELECT * FROM users.open_session('did:privy:one', sha256('t1'), NULL, NULL)",
+        )
+      ).rows[0]?.principal_id;
+      const two = (
+        await c.query<{ principal_id: string }>(
+          "SELECT * FROM users.open_session('did:privy:two', sha256('t2'), NULL, NULL)",
+        )
+      ).rows[0]?.principal_id;
+      const code = async (principal: string | undefined, seed: string, ttl: string) => {
+        await c.query("SELECT set_config('app.principal_id', $1, true)", [principal]);
+        await c.query(
+          `INSERT INTO users.telegram_link_codes (principal_id, code_hash, expires_at) VALUES ($1, sha256($2::bytea), now() + $3::interval)
+           ON CONFLICT (principal_id) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at`,
+          [principal, seed, ttl],
+        );
+      };
+      const link = async (seed: string, subject: string) =>
+        (
+          await c.query<{ status: string }>('SELECT status FROM users.link_telegram(sha256($1::bytea), $2, $3)', [
+            seed,
+            subject,
+            Buffer.from('chat'),
+          ])
+        ).rows[0]?.status;
+      await code(one, 'AAAA', '10 minutes');
+      const first = await link('AAAA', 'hmac-1');
+      const again = await link('AAAA', 'hmac-1');
+      await code(two, 'BBBB', '10 minutes');
+      const taken = await link('BBBB', 'hmac-1');
+      const keptCode = await c.query('SELECT 1 FROM users.telegram_link_codes WHERE principal_id = $1', [two]);
+      await code(two, 'CCCC', '-1 minute');
+      const stale = await link('CCCC', 'hmac-2');
+      await c.query("SELECT set_config('app.principal_id', $1, true)", [one]);
+      const live = await c.query("SELECT 1 FROM users.identities WHERE provider = 'telegram' AND unlinked_at IS NULL");
+      return { first, again, taken, kept: keptCode.rowCount, stale, live: live.rowCount };
+    });
+    expect(result).toEqual({ first: 'linked', again: 'invalid', taken: 'taken', kept: 1, stale: 'invalid', live: 1 });
+  });
+
   it.each([['0034_idempotency_purge_identity'], ['0034_handle_taken', '0035_live_consents']])(
     'upgrades the previously shipped history %j without renaming it',
     async (...shipped) => {
@@ -503,6 +547,30 @@ describe('migrations', () => {
     },
     SLOW,
   );
+
+  it('orders every pool by TVL from an index, not a sort', async () => {
+    const plan = await inTransaction(async (c) => {
+      await c.query('SET LOCAL enable_seqscan = off');
+      const { rows } = await c.query<{ 'QUERY PLAN': string }>(
+        'EXPLAIN SELECT pool_id FROM market.pool_cards ORDER BY tvl_usd DESC NULLS LAST, pool_id LIMIT 20',
+      );
+      return rows.map((row) => row['QUERY PLAN']).join('\n');
+    });
+    expect(plan).toContain('pool_cards_tvl_order_idx');
+    expect(plan).not.toContain('Sort');
+  });
+
+  it('pages the ERC-20 tokens without decimals from an index, not a sort', async () => {
+    const plan = await inTransaction(async (c) => {
+      await c.query('SET LOCAL enable_seqscan = off');
+      const { rows } = await c.query<{ 'QUERY PLAN': string }>(
+        "EXPLAIN SELECT token_id FROM asset.tokens WHERE chain_no = 1 AND standard = 'erc20' AND decimals IS NULL AND token_id > 0 ORDER BY token_id LIMIT 60",
+      );
+      return rows.map((row) => row['QUERY PLAN']).join('\n');
+    });
+    expect(plan).toContain('tokens_without_decimals_idx');
+    expect(plan).not.toContain('Sort');
+  });
 
   it(
     'migrates down to empty and up again',

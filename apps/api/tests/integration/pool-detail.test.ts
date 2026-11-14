@@ -3,7 +3,7 @@ import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
@@ -70,7 +70,7 @@ beforeAll(async () => {
     INSERT INTO asset.risks (token_id, source, verdict, findings, checked_at)
       VALUES (1, 'goplus', 'ok', '{"checks":[{"check":"honeypot","risk":"none"}]}', now());
     INSERT INTO market.pool_risks (pool_id, source, locked_liquidity_pct, checked_at) VALUES (1, 'goplus', 80, now());
-    INSERT INTO console.maintainers (id, name, tailnet_login) VALUES ('00000000-0000-7000-8000-000000000001', 'm', 'm@x');
+    INSERT INTO console.maintainers (id, name, login) VALUES ('00000000-0000-7000-8000-000000000001', 'm', 'm@x');
     INSERT INTO execution.action_flags (deployment_id, action, enabled, cycle_ref, set_by) VALUES
       (1, 'deposit', true, 'cycle-1', '00000000-0000-7000-8000-000000000001'),
       (1, 'swap', false, 'cycle-2', '00000000-0000-7000-8000-000000000001');
@@ -111,6 +111,30 @@ describe('getPool', () => {
       checks: [{ check: 'honeypot', risk: 'none', source: 'goplus' }],
       lockedLiquidityPercent: { source: 'goplus', value: '80' },
     });
+  });
+
+  it('dates retained lock figures by the observation and hides legacy failures with no known time', async () => {
+    const now = Date.now;
+    let clockOffset = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + clockOffset);
+    try {
+      clockOffset += 10_000; // Advance the public response cache version after each database mutation.
+      await owner.query(`UPDATE market.pool_risks SET observed_at = now() - interval '30 days',
+        checked_at = now(), findings = '{"transient":true}' WHERE pool_id = 1`);
+      const stale = poolDetailSchema.parse((await poolOf(1)).json()).security;
+      expect(stale).toMatchObject({
+        status: 'stale',
+        value: { lockedLiquidityPercent: { source: 'goplus', value: '80' } },
+      });
+      await owner.query('UPDATE market.pool_risks SET observed_at = NULL WHERE pool_id = 1');
+      clockOffset += 10_000;
+      const legacy = poolDetailSchema.parse((await poolOf(1)).json()).security;
+      expect(legacy).toMatchObject({ status: 'exact', value: { lockedLiquidityPercent: null } });
+    } finally {
+      clock.mockRestore();
+      await owner.query(`UPDATE market.pool_risks SET observed_at = NULL, checked_at = now(), findings = '{}'
+        WHERE pool_id = 1`);
+    }
   });
 
   it('lists the sibling pools of the base token and the intervals its coverage offers', async () => {

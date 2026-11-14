@@ -74,7 +74,14 @@ function run(world: { version: number; down: boolean }, apply: ReturnType<typeof
     },
     report: (event) => events.push(event),
   })(chain, stopping.signal);
-  return { clock, events, stop: async () => (stopping.abort(), await done) };
+  return {
+    clock,
+    events,
+    stop: async () => {
+      stopping.abort();
+      return await done;
+    },
+  };
 }
 
 describe('the Solana runner against the pool state it writes', () => {

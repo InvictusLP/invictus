@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { EnvError, parseEnv } from './index.ts';
+import { EnvError, parseEnv, probeEnv } from './index.ts';
 
 const fragment = { DATABASE_URL: z.url(), PORT: z.coerce.number().int() };
 
@@ -33,5 +33,22 @@ describe('parseEnv', () => {
 describe('parseEnv base', () => {
   it('lets no fragment loosen INVICTUS_ENV', () => {
     expect(() => parseEnv({}, { INVICTUS_ENV: z.string().default('local') })).toThrow(/INVICTUS_ENV/);
+  });
+});
+
+describe('probeEnv', () => {
+  it('defaults to the private probe port and takes bounded overrides', () => {
+    const base = { INVICTUS_ENV: 'local' };
+    expect(parseEnv(base, probeEnv)).toMatchObject({
+      HEALTH_HOST: '0.0.0.0',
+      HEALTH_PORT: 8081,
+      HEALTH_TIMEOUT_MS: 2000,
+    });
+    expect(parseEnv({ ...base, HEALTH_PORT: '9000', HEALTH_TIMEOUT_MS: '500' }, probeEnv)).toMatchObject({
+      HEALTH_PORT: 9000,
+      HEALTH_TIMEOUT_MS: 500,
+    });
+    expect(() => parseEnv({ ...base, HEALTH_PORT: '70000' }, probeEnv)).toThrow(/HEALTH_PORT/);
+    expect(() => parseEnv({ ...base, HEALTH_TIMEOUT_MS: '0' }, probeEnv)).toThrow(/HEALTH_TIMEOUT_MS/);
   });
 });
