@@ -14,6 +14,10 @@ import type { AccessSettings } from './settings.ts';
 
 /** What sign-in needs from the database; `main.ts` binds it to `@invictus/db`. */
 export type SignInStore = {
+  /** True when the code (by hash) is an unused, unexpired invitation of this maintainer. */
+  readonly invitation: (codeHash: Buffer, maintainerId: string, now: Date) => Promise<boolean>;
+  /** Marks the maintainer's invitations used, once a first passkey is stored. */
+  readonly acceptInvitations: (maintainerId: string, now: Date) => Promise<void>;
   readonly maintainer: (login: string) => Promise<{ id: string; name: string; passkeys: number } | null>;
   readonly addPasskey: (key: {
     maintainerId: string;
@@ -97,7 +101,10 @@ export function registerSignIn(app: FastifyInstance, deps: SignInDeps): void {
     if (!body.success) return refuse(reply, 400, 'Bad request');
     const maintainer = await store.maintainer(body.data.login.toLowerCase());
     const code = deps.enrolmentCode;
-    const codeOk = code !== undefined && timingSafeEqual(digest(code), digest(body.data.code));
+    const configured = code !== undefined && timingSafeEqual(digest(code), digest(body.data.code));
+    // The first maintainer's code is configured; every later maintainer's is an invitation.
+    const codeOk =
+      configured || (maintainer ? await store.invitation(sha256(body.data.code), maintainer.id, now()) : false);
     if (!maintainer || maintainer.passkeys > 0 || !codeOk) {
       logSecurityEvent(request.log, 'sign_in', { outcome: 'refused', reason: 'enrolment_refused', method: 'passkey' });
       return refuse(reply, 403, 'Forbidden');
@@ -135,6 +142,7 @@ export function registerSignIn(app: FastifyInstance, deps: SignInDeps): void {
         signCount: BigInt(credential.counter),
       });
       if (!stored) throw new Error('credential already stored');
+      await store.acceptInvitations(held.maintainerId, now());
       await start(request, reply, held.maintainerId, 'passkey_enrol');
       return reply.code(204).send();
     } catch {

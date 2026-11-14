@@ -106,6 +106,10 @@ pnpm --filter @invictus/api test
 - Rewards lists (`procedures/rewards/lists.ts`) are of the account's own stored claims and referral rows under
   row-level security, 50 to a page. A referred user is shown by a masked id (a hash prefix), never the account id, and
   without a handle, since the referred user's profile is not readable by the referrer.
+- The leaderboard (`procedures/rewards/leaderboard.ts`) is the latest stored snapshot read through `reward.leaderboard`,
+  which holds no account id, by pseudonymous id, 50 to a page. The account's own place is found by its own pseudonym;
+  an account outside the ranking is `listed: false` with no rank. With no snapshot stored the answer is 503, never an
+  empty page with a made-up time.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned

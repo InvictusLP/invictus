@@ -15,7 +15,7 @@ const TABLES: Record<string, number> = {
   dex: 5,
   asset: 13,
   market: 26,
-  console: 3,
+  console: 4,
   users: 10,
   wallet: 2,
   settings: 6,
