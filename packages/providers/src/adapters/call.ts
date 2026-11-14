@@ -29,16 +29,17 @@ export const callJson = async <T>(
   deps: Deps,
   url: string,
   schema: z.ZodType<T>,
-  options: Pick<FetchOptions, 'headers' | 'body' | 'method' | 'maxBytes'> &
-    Partial<Pick<FetchOptions, 'contentTypes'>> & {
-      /** Numbers reach the schema as the text the source wrote (`"0.5"`), never as binary floats. */
-      numbersAsText?: boolean;
-    } = {},
+  options: Pick<FetchOptions, 'headers' | 'body' | 'method' | 'maxBytes'> & {
+    /** The media types accepted, when a source serves its JSON under another (a raw file served as text). */
+    contentTypes?: readonly string[];
+    /** Numbers reach the schema as the text the source wrote (`"0.5"`), never as binary floats. */
+    numbersAsText?: boolean;
+  } = {},
 ): Promise<Fetched<T>> => {
-  const { numbersAsText = false, ...fetchOptions } = options;
+  const { numbersAsText = false, contentTypes = JSON_TYPES, ...fetchOptions } = options;
   let result: Awaited<ReturnType<typeof guardedFetch>>;
   try {
-    result = await deps.fetch(url, { contentTypes: JSON_TYPES, maxBytes: MAX_BYTES, ...fetchOptions });
+    result = await deps.fetch(url, { contentTypes, maxBytes: MAX_BYTES, ...fetchOptions });
   } catch (error) {
     if (error instanceof GuardedFetchError) return { unavailable: `refused: ${error.code}` };
     throw error;

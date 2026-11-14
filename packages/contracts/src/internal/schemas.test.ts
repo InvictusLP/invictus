@@ -55,6 +55,17 @@ const candle = {
 const samples: [string, z.ZodType, unknown][] = [
   ['outbox pool', outboxEvent, poolEvent],
   ['outbox token', outboxEvent, { type: 'token.discovered', v: 1, chain: 'eip155:8453', token: '0xa', block }],
+  [
+    'outbox token without a block hash',
+    outboxEvent,
+    {
+      type: 'token.discovered',
+      v: 1,
+      chain: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+      token: 'Mint',
+      block: { number: 5 },
+    },
+  ],
   ['outbox wallet', outboxEvent, { type: 'wallet.added', v: 1, wallet: 'evm:0xabc' }],
   ['candle row', candleRow, candle],
   ['coverage range', coverageRange, { interval: '1m', from: 0, to: 60, basis: 'swap' }],
