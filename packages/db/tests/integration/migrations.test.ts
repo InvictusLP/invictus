@@ -19,10 +19,10 @@ const TABLES: Record<string, number> = {
   users: 10,
   wallet: 2,
   settings: 6,
-  portfolio: 8,
+  portfolio: 9,
   social: 6,
   execution: 14,
-  alert: 3,
+  alert: 4,
   reward: 12,
   compliance: 3,
   system: 9,
@@ -87,7 +87,7 @@ INSERT INTO market.pools (pool_id, chain_no, variant_id, family, pool_model, dep
   VALUES (1, 1, 1, 'tick', 'contract', 1, decode(repeat('03', 20), 'hex'), 1, 1, 2, 'fixed', 3000000, 60);
 INSERT INTO market.positions (position_id, chain_no, variant_id, position_model, pool_id, position_ref, owner, status,
   block_number) OVERRIDING SYSTEM VALUE VALUES (1, 1, 1, 'nft', 1, '\\x01', decode(repeat('04', 20), 'hex'), 'open', 1);
-INSERT INTO console.maintainers (id, name, tailnet_login) VALUES ('${ALICE}', 'Ops', 'ops@example');
+INSERT INTO console.maintainers (id, name, login, role) VALUES ('${ALICE}', 'Ops', 'ops@example', 'admin');
 INSERT INTO users.principals (id) VALUES ('${ALICE}');
 INSERT INTO wallet.wallets (id, principal_id, vm, address, kind, origin)
   VALUES ('${ALICE}', '${ALICE}', 'evm', decode(repeat('04', 20), 'hex'), 'embedded', 'created');
@@ -557,6 +557,18 @@ describe('migrations', () => {
       return rows.map((row) => row['QUERY PLAN']).join('\n');
     });
     expect(plan).toContain('pool_cards_tvl_order_idx');
+    expect(plan).not.toContain('Sort');
+  });
+
+  it('pages the ERC-20 tokens without decimals from an index, not a sort', async () => {
+    const plan = await inTransaction(async (c) => {
+      await c.query('SET LOCAL enable_seqscan = off');
+      const { rows } = await c.query<{ 'QUERY PLAN': string }>(
+        "EXPLAIN SELECT token_id FROM asset.tokens WHERE chain_no = 1 AND standard = 'erc20' AND decimals IS NULL AND token_id > 0 ORDER BY token_id LIMIT 60",
+      );
+      return rows.map((row) => row['QUERY PLAN']).join('\n');
+    });
+    expect(plan).toContain('tokens_without_decimals_idx');
     expect(plan).not.toContain('Sort');
   });
 

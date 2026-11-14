@@ -25,6 +25,8 @@ export type SwapQuote = Readonly<{
   /** The pool's trading fee, in the token it is taken in. */
   fee: bigint;
   protocolFee: bigint;
+  /** The last bin the walk took from; the first is the pool's active bin. */
+  lastBinId: number;
 }>;
 export type QuoteResult = Readonly<{ ok: true; quote: SwapQuote }> | Readonly<{ ok: false; reason: QuoteFailure }>;
 
@@ -160,7 +162,7 @@ function walk({ pair, arrays, amountIn, swapForY, now }: Parameters<typeof quote
       if (activeId < MIN_BIN_ID || activeId > MAX_BIN_ID) throw new Stop('out-of-liquidity');
     }
   }
-  return { amountOut: out, fee: fees, protocolFee: protocol };
+  return { amountOut: out, fee: fees, protocolFee: protocol, lastBinId: activeId };
 }
 
 /** `swap_exact_in_quote_at_bin` over a bin's own liquidity. */

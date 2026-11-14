@@ -23,7 +23,7 @@ x-production: &production
 # What the worker's groups share; each group sets its own limits (and its secrets, where they differ).
 x-worker-production: &worker-production
   <<: *production
-  image: ghcr.io/frzxw/invictus-app-worker@${INVICTUS_WORKER_DIGEST:?set the worker image digest in .env}
+  image: ghcr.io/invictuslp/invictus-app-worker@${INVICTUS_WORKER_DIGEST:?set the worker image digest in .env}
   build: !reset null
   environment:
     INVICTUS_ENV: ${INVICTUS_ENV:?set the environment name in .env}
@@ -89,7 +89,7 @@ services:
   # (the image's entrypoint turns /run/secrets/database_url into DATABASE_URL), holding the whole URL or token.
   api:
     <<: *production
-    image: ghcr.io/frzxw/invictus-app-api@${INVICTUS_API_DIGEST:?set the api image digest in .env}
+    image: ghcr.io/invictuslp/invictus-app-api@${INVICTUS_API_DIGEST:?set the api image digest in .env}
     build: !reset null
     environment:
       INVICTUS_ENV: ${INVICTUS_ENV:?set the environment name in .env}
@@ -152,7 +152,7 @@ services:
   # Compose merges these mounts with the database and cache secrets below.
   indexer:
     <<: *production
-    image: ghcr.io/frzxw/invictus-app-indexer@${INVICTUS_INDEXER_DIGEST:?set the indexer image digest in .env}
+    image: ghcr.io/invictuslp/invictus-app-indexer@${INVICTUS_INDEXER_DIGEST:?set the indexer image digest in .env}
     build: !reset null
     environment:
       INVICTUS_ENV: ${INVICTUS_ENV:?set the environment name in .env}
@@ -181,7 +181,7 @@ services:
 
   web:
     <<: *production
-    image: ghcr.io/frzxw/invictus-app-web@${INVICTUS_WEB_DIGEST:?set the web image digest in .env}
+    image: ghcr.io/invictuslp/invictus-app-web@${INVICTUS_WEB_DIGEST:?set the web image digest in .env}
     build: !reset null
     mem_limit: 128m
     cpus: 0.5

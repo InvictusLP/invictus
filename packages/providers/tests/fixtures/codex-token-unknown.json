@@ -1,0 +1,6 @@
+{
+  "errors": [
+    { "message": "Token not found", "extensions": { "code": "NOT_FOUND", "serviceName": "tokens" }, "path": ["token"] }
+  ],
+  "data": null
+}
