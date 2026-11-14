@@ -1,6 +1,7 @@
+import { toEventSelector } from 'viem';
 import { describe, expect, it } from 'vitest';
 import type { Call, Hex } from '../decode/call.ts';
-import { ethSimulatePort, type SimulateRpc } from './eth-simulate.ts';
+import { APPROVAL, APPROVAL_FOR_ALL, ethSimulatePort, type SimulateRpc } from './eth-simulate.ts';
 import { verifySimulation } from './verify.ts';
 
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daafcb7c0b9fed2e0b5ec0eec6ee8bb53b6';
@@ -65,6 +66,7 @@ describe('ethSimulatePort', () => {
       block: 55n,
       reverted: false,
       gasUsed: 0x5209n,
+      grants: [],
       changes: [
         { asset: TOKEN, delta: -70n },
         { asset: 'native', delta: -3n },
@@ -94,6 +96,7 @@ describe('ethSimulatePort', () => {
         chain: 'eip155:8453',
         from: WALLET,
         calls,
+        allowances: [],
         bounds: [],
       }),
     ).toEqual({ ok: false, reason: 'unreadable' });
@@ -105,8 +108,113 @@ describe('ethSimulatePort', () => {
       chain: 'eip155:8453',
       from: WALLET,
       calls,
+      allowances: [],
       bounds: [{ asset: TOKEN as Hex, maxOut: 99n, minIn: 0n }],
     });
     expect(verified).toMatchObject({ ok: false, reason: 'out-of-bounds' });
+  });
+
+  describe('allowances', () => {
+    const approval = (emitter: string, owner: string, spender: string, value: bigint) => ({
+      address: emitter,
+      topics: [APPROVAL, pad(owner), pad(spender)],
+      data: amount(value),
+    });
+    const allowance = { token: TOKEN, spender: OTHER, amount: 1000n };
+
+    it('names the topics by the standard event signatures', () => {
+      expect(APPROVAL).toBe(toEventSelector('Approval(address,address,uint256)'));
+      expect(APPROVAL_FOR_ALL).toBe(toEventSelector('ApprovalForAll(address,address,bool)'));
+    });
+
+    it('reads an allowance the wallet grants, whichever call in the tree emitted it, and no one else’s', async () => {
+      const result = await simulate(
+        rpcAnswering([
+          ok([
+            approval(TOKEN, WALLET, OTHER, 1000n),
+            approval(TOKEN, OTHER, WALLET, 5n),
+            approval(TOKEN, WALLET, OTHER, 0n),
+          ]),
+        ]),
+      );
+      expect(result.grants).toEqual([{ kind: 'erc20', token: TOKEN, spender: OTHER, amount: 1000n }]);
+    });
+
+    it('reads an NFT approval and an operator switched on as grants no confirmation binds, and a switch off as none', async () => {
+      const nft = { address: TOKEN, topics: [APPROVAL, pad(WALLET), pad(OTHER), amount(7n)], data: '0x' };
+      const all = (on: bigint) => ({
+        address: TOKEN,
+        topics: [APPROVAL_FOR_ALL, pad(WALLET), pad(OTHER)],
+        data: amount(on),
+      });
+      const result = await simulate(rpcAnswering([ok([nft, all(1n), all(0n)])]));
+      expect(result.grants).toEqual([
+        { kind: 'nft', token: TOKEN, operator: OTHER },
+        { kind: 'nft', token: TOKEN, operator: OTHER },
+      ]);
+    });
+
+    it('is refused by verification when the calls grant an allowance that no confirmation names', async () => {
+      const rpc = rpcAnswering([ok([approval(TOKEN, WALLET, OTHER, 2n ** 256n - 1n)])]);
+      const verified = await verifySimulation(ethSimulatePort(rpc), {
+        chain: 'eip155:8453',
+        from: WALLET,
+        calls,
+        bounds: [],
+        allowances: [],
+      });
+      expect(verified).toMatchObject({
+        ok: false,
+        reason: 'unconfirmed-allowance',
+        refusal: { grant: { kind: 'erc20', token: TOKEN, spender: OTHER } },
+      });
+    });
+
+    it('is accepted when the grant is the exact allowance confirmed, and refused for another amount, spender or token', async () => {
+      const verify = (log: object, allowances: (typeof allowance)[]) =>
+        verifySimulation(ethSimulatePort(rpcAnswering([ok([log])])), {
+          chain: 'eip155:8453',
+          from: WALLET,
+          calls,
+          bounds: [],
+          allowances: allowances as never,
+        });
+      expect((await verify(approval(TOKEN, WALLET, OTHER, 1000n), [allowance])).ok).toBe(true);
+      for (const wrong of [
+        { ...allowance, amount: 999n },
+        { ...allowance, spender: WALLET },
+        { ...allowance, token: OTHER },
+      ])
+        expect((await verify(approval(TOKEN, WALLET, OTHER, 1000n), [wrong])).ok).toBe(false);
+    });
+
+    it('lets one confirmation cover one grant, not two', async () => {
+      const rpc = rpcAnswering([ok([approval(TOKEN, WALLET, OTHER, 1000n), approval(TOKEN, WALLET, OTHER, 1000n)])]);
+      const verified = await verifySimulation(ethSimulatePort(rpc), {
+        chain: 'eip155:8453',
+        from: WALLET,
+        calls,
+        bounds: [],
+        allowances: [allowance as never],
+      });
+      expect(verified).toMatchObject({ ok: false, reason: 'unconfirmed-allowance' });
+    });
+
+    it('never accepts an NFT approval, and reads an answer without grants as unreadable', async () => {
+      const nft = { address: TOKEN, topics: [APPROVAL, pad(WALLET), pad(OTHER), amount(7n)], data: '0x' };
+      const verified = await verifySimulation(ethSimulatePort(rpcAnswering([ok([nft])])), {
+        chain: 'eip155:8453',
+        from: WALLET,
+        calls,
+        bounds: [],
+        allowances: [{ token: TOKEN, spender: OTHER, amount: 7n } as never],
+      });
+      expect(verified).toMatchObject({ ok: false, reason: 'unconfirmed-allowance' });
+      const old = await verifySimulation(
+        { simulate: async () => ({ block: 1n, reverted: false, changes: [], gasUsed: 1n }) as never },
+        { chain: 'eip155:8453', from: WALLET, calls, bounds: [], allowances: [] },
+      );
+      expect(old).toEqual({ ok: false, reason: 'unreadable' });
+    });
   });
 });
