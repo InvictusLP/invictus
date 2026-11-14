@@ -8,7 +8,7 @@
 # `pnpm stack up -d --wait indexer collector` starts the indexer, its stores and telemetry without queue.
 # Explicit service targets start their required dependencies and preserve their health waits.
 # The fixed project name gives every worktree the same containers and volumes.
-name: invictus
+name: invictus-app
 
 x-hardened: &hardened
   read_only: true
@@ -37,7 +37,7 @@ x-probed: &probed
 # The worker's groups share its image and its dependencies; each adds its profiles, networks and roles.
 x-worker: &worker
   <<: [*app, *probed]
-  image: invictus-worker:local
+  image: invictus-app-worker:local
   build: { context: ../.., dockerfile: apps/worker/Dockerfile }
   depends_on:
     postgres: { condition: service_healthy }

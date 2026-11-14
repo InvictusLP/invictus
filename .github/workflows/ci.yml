@@ -173,7 +173,7 @@ jobs:
       matrix:
         app: ${{ fromJSON(needs.plan.outputs.images) }}
     env:
-      IMAGE: ghcr.io/${{ vars.IMAGE_OWNER || 'invictuslp' }}/invictus-${{ matrix.app }}
+      IMAGE: ghcr.io/${{ vars.IMAGE_OWNER || 'invictuslp' }}/invictus-app-${{ matrix.app }}
       # The web bakes in the site's origin. Without the repository variable it builds and scans with a stand-in origin
       # and is not pushed: an image naming a stand-in origin is never deployable.
       SITE_ORIGIN: ${{ vars.SITE_ORIGIN || 'https://app.example.com' }}

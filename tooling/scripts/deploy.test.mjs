@@ -145,7 +145,7 @@ describe('deploy.sh', () => {
       /--certificate-identity https:\/\/github\.com\/InvictusLP\/invictus\/\.github\/workflows\/ci\.yml@refs\/heads\/main/,
     );
     assert.match(log, /--certificate-oidc-issuer https:\/\/token\.actions\.githubusercontent\.com/);
-    assert.match(log, new RegExp(`ghcr\\.io/invictuslp/invictus-indexer@sha256:${hex('2')}`));
+    assert.match(log, new RegExp(`ghcr\\.io/invictuslp/invictus-app-indexer@sha256:${hex('2')}`));
     const env = file('.env');
     assert.match(env, new RegExp(line('API', '2')));
     assert.match(env, new RegExp(line('INDEXER', '2')));
