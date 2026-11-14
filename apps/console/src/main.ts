@@ -1,14 +1,20 @@
 import { EnvError, loadSettings, type SettingsRow } from '@invictus/config';
 import {
+  acceptInvitations,
   addPasskey,
   advanceSignCount,
+  changeRole,
   type DB,
   endSession,
   findPasskey,
+  invitationHolds,
+  inviteMaintainer,
+  listMaintainers,
   listPasskeyIds,
   openConsoleSession,
   readMaintainer,
   recordMaintainerAudit,
+  removeMaintainer,
   seedFirstMaintainer,
   touchSession,
 } from '@invictus/db';
@@ -16,6 +22,7 @@ import { createLogger } from '@invictus/observability';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { loadEnv } from './env.ts';
+import { registerMaintainers } from './maintainers.ts';
 import { buildServer } from './server.ts';
 import { accessSchema, defaultAccess } from './settings.ts';
 import { registerSignIn } from './sign-in.ts';
@@ -74,6 +81,17 @@ try {
           audit: (entry) => recordMaintainerAudit(db, entry),
         },
       }),
+    modules: (instance, gate) => {
+      registerMaintainers(instance, gate, {
+        now: () => new Date(),
+        store: {
+          list: () => listMaintainers(db),
+          invite: (actor, invite) => inviteMaintainer(db, actor, invite),
+          changeRole: (actor, id, role) => changeRole(db, actor, id, role),
+          remove: (actor, id, now) => removeMaintainer(db, actor, id, now),
+        },
+      });
+    },
     signIn: (instance) =>
       registerSignIn(instance, {
         origin: env.CONSOLE_ORIGIN,
@@ -82,6 +100,8 @@ try {
         now: () => new Date(),
         log,
         store: {
+          invitation: (hash, id, now) => invitationHolds(db, hash, id, now),
+          acceptInvitations: (id, now) => acceptInvitations(db, id, now),
           maintainer: (login) => readMaintainer(db, login),
           addPasskey: (key) => addPasskey(db, key),
           findPasskey: (id) => findPasskey(db, id),
