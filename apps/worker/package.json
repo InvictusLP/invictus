@@ -5,6 +5,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
+    "start": "node --import ./src/telemetry.ts ./src/main.ts",
     "check-types": "tsc --noEmit -p .",
     "test": "vitest run --project unit --project integration",
     "test:e2e": "vitest run --project e2e"
