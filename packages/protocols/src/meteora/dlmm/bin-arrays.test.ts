@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { meteoraLbPair } from '../../../tests/index.ts';
+import { meteoraBitmapExtensions, meteoraLbPair } from '../../../tests/index.ts';
 import { base58 } from '../../decode/base58.ts';
 import { binArrayIndexes } from './bin-arrays.ts';
 import { decodeLbPair } from './pool.ts';
@@ -28,7 +28,6 @@ describe('binArrayIndexes', () => {
     expect(indexes.every((i) => i >= -512 && i < 512)).toBe(true);
     // the active bin's array is initialised
     expect(indexes).toContain(Math.floor(pair.activeId / 70));
-    expect(result.beyond).toBe(false);
   });
 
   it('maps the first and last bit of the bitmap', () => {
@@ -36,13 +35,33 @@ describe('binArrayIndexes', () => {
     expect(binArrayIndexes(edge, key, null, program)).toMatchObject({ ok: true, indexes: [-512, 511] });
   });
 
-  it('reports arrays beyond the bitmap from a non-empty extension, and none from an empty one', () => {
+  it('lists nothing more from an empty extension, and the arrays of a set one on each side, ascending', () => {
     const owned = base58(new Uint8Array(32).fill(1));
+    const own = binArrayIndexes(pair, owned, null, program);
+    expect(binArrayIndexes(pair, owned, extension(), program)).toEqual(own);
+    // Positive row 0 bit 0 is 512, row 1 bit 3 is 1,027; negative row 0 bit 0 is -513, row 2 bit 7 is -1,544.
     const set = extension((data) => {
-      data[100] = 4;
+      data[40] = 1;
+      data[40 + 64 + 0] = 8;
+      data[40 + 768] = 1;
+      data[40 + 768 + 2 * 64] = 128;
     });
-    expect(binArrayIndexes(pair, owned, extension(), program)).toMatchObject({ ok: true, beyond: false });
-    expect(binArrayIndexes(pair, owned, set, program)).toMatchObject({ ok: true, beyond: true });
+    const result = binArrayIndexes(pair, owned, set, program);
+    if (!result.ok || !own.ok) throw new Error('refused');
+    expect(result.indexes).toEqual([-1544, -513, ...own.indexes, 512, 1027]);
+  });
+
+  it('places the arrays of two real mainnet extensions, one on each side, every one found on mainnet', () => {
+    for (const real of meteoraBitmapExtensions.extensions) {
+      const empty = { ...pair, binArrayBitmap: Array(16).fill(0n) };
+      const result = binArrayIndexes(
+        empty,
+        real.pool,
+        { owner: meteoraBitmapExtensions.owner, data: real.data },
+        program,
+      );
+      expect(result).toEqual({ ok: true, indexes: real.indexes });
+    }
   });
 
   it('refuses another owner, another account, a short account and another pool', () => {

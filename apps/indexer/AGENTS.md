@@ -115,8 +115,7 @@ calls no other third party and serves no client.
   extension account give the arrays that exist; their addresses are derived (`@solana/kit`), read in batches of 100 and
   folded into points: net liquidity per initialised tick, or the amounts of X and Y in each non-empty bin (with the
   active bin id). A pool with more arrays than `depthMaxArrays`, a missing or undecodable account, a tick or bin with
-  limit orders, points over the stored size, or (DLMM) arrays beyond the pool's own bitmap, whose extension layout is
-  not verified, is stored `unavailable` with its reason, never a partial list.
+  limit orders, or points over the stored size, is stored `unavailable` with its reason, never a partial list.
 - `src/chains/solana/chain.ts` composes the Solana chain for the supervisor, and `indexer.ts` runs it when
   `INDEXER_CHAINS` names the Solana chain id (it is not an EVM module of the registry, so no other setting selects it):
   pools followed at `confirmed`, swaps read at `finalized`, one lease for the chain.
