@@ -31,6 +31,7 @@ import { getPortfolioPerformance } from './procedures/portfolio/performance.ts';
 import { listPositions } from './procedures/portfolio/positions.ts';
 import { getPositionReplay } from './procedures/portfolio/replay.ts';
 import { getPortfolioSummary } from './procedures/portfolio/summary.ts';
+import { listClaims, listReferred } from './procedures/rewards/lists.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
 import { listWallets } from './procedures/wallets/list.ts';
@@ -60,6 +61,8 @@ export const built = {
   getMe,
   createSession,
   acceptConsent,
+  listClaims,
+  listReferred,
   getPortfolioCalendar,
   listPositions,
   getPortfolioSummary,
@@ -95,8 +98,6 @@ export const built = {
 export const NOT_IMPLEMENTED = [
   'quoteZap',
   'getRewards',
-  'listReferred',
-  'listClaims',
   'createClaim',
   'listLeaderboard',
   'claimReferralCode',

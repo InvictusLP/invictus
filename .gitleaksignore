@@ -38,3 +38,5 @@ packages/protocols/tests/fixtures/raydium-clmm-swaps.json:generic-api-key:18
 # Public key of a mainnet Meteora pool, not a secret.
 apps/indexer/src/chains/solana/depth.test.ts:generic-api-key:142
 packages/protocols/src/meteora/dlmm/bin-arrays.test.ts:generic-api-key:11
+# A Solana account address (the pool's observation account) in a recorded fixture, not a secret.
+packages/protocols/tests/fixtures/raydium-cpmm-accounts.json:generic-api-key:34

@@ -45,6 +45,16 @@ export const providerRefresh = /* @__PURE__ */ defineJob({
   timeoutMs: 30_000,
   deadLetter: dead('provider-refresh'),
 });
+export const tokenMetadata = /* @__PURE__ */ defineJob({
+  queue: 'token-metadata',
+  payload: z.strictObject({ chain: caip2, tick }),
+  jobId: ({ chain, tick }) => `${chain}:${tick}`,
+  attempts: 1,
+  backoff: noBackoff,
+  concurrency: 1,
+  timeoutMs: 30_000,
+  deadLetter: dead('token-metadata'),
+});
 export const enrich = /* @__PURE__ */ defineJob({
   queue: 'enrich',
   payload: z.strictObject({ event: z.discriminatedUnion('type', [poolDiscovered, tokenDiscovered]) }),
@@ -185,6 +195,26 @@ export const warmUp = /* @__PURE__ */ defineJob({
   timeoutMs: 120_000,
   deadLetter: dead('warm-up'),
 });
+export const alertRange = /* @__PURE__ */ defineJob({
+  queue: 'alert-range',
+  payload: z.strictObject({ tick }),
+  jobId: ({ tick }) => String(tick),
+  attempts: 1,
+  backoff: noBackoff,
+  concurrency: 1,
+  timeoutMs: 120_000,
+  deadLetter: dead('alert-range'),
+});
+export const alertAccount = /* @__PURE__ */ defineJob({
+  queue: 'alert-account',
+  payload: z.strictObject({ tick }),
+  jobId: ({ tick }) => String(tick),
+  attempts: 1,
+  backoff: noBackoff,
+  concurrency: 1,
+  timeoutMs: 60_000,
+  deadLetter: dead('alert-account'),
+});
 export const outboxDispatch = /* @__PURE__ */ defineJob({
   queue: 'outbox-dispatch',
   payload: z.strictObject({}),
@@ -200,6 +230,7 @@ export const outboxDispatch = /* @__PURE__ */ defineJob({
 export const JOBS = {
   refresh,
   'provider-refresh': providerRefresh,
+  'token-metadata': tokenMetadata,
   enrich,
   'pool-history': poolHistory,
   'candle-repair': candleRepair,
@@ -210,6 +241,8 @@ export const JOBS = {
   discover,
   'warm-up': warmUp,
   'position-valuation': positionValuation,
+  'alert-range': alertRange,
+  'alert-account': alertAccount,
   fx,
   sanctions,
   'idempotency-purge': idempotencyPurge,
