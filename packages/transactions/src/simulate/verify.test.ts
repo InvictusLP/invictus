@@ -14,6 +14,7 @@ const result = (over: Partial<SimulationResult> = {}): SimulationResult => ({
   block: 10n,
   reverted: false,
   changes: reviewed,
+  grants: [],
   gasUsed: 21_000n,
   ...over,
 });
@@ -28,17 +29,38 @@ describe('verifySimulation', () => {
           return result();
         },
       },
-      { chain: 'eip155:1', from: WALLET, calls, bounds },
+      { chain: 'eip155:1', from: WALLET, calls, bounds, allowances: [] },
     );
     expect(outcome.ok).toBe(true);
     expect(asked).toEqual([{ chain: 'eip155:1', from: WALLET, calls }]);
+  });
+
+  it('refuses an outflow above an earlier duplicate cap', async () => {
+    const outcome = await verifySimulation(
+      { simulate: async () => result({ changes: [{ asset: TOKEN, delta: -50n }] }) },
+      {
+        chain: 'eip155:1',
+        from: WALLET,
+        calls,
+        allowances: [],
+        bounds: [
+          { asset: TOKEN, maxOut: 10n, minIn: 0n },
+          { asset: TOKEN, maxOut: 100n, minIn: 0n },
+        ],
+      },
+    );
+    expect(outcome).toMatchObject({
+      ok: false,
+      reason: 'out-of-bounds',
+      refusal: { reason: 'outflow-over-bound', asset: TOKEN, out: 50n, maxOut: 10n },
+    });
   });
 
   it('refuses a simulation that reverts', async () => {
     expect(
       await verifySimulation(
         { simulate: async () => result({ reverted: true }) },
-        { chain: 'eip155:1', from: WALLET, calls, bounds },
+        { chain: 'eip155:1', from: WALLET, calls, bounds, allowances: [] },
       ),
     ).toEqual({
       ok: false,
@@ -49,12 +71,12 @@ describe('verifySimulation', () => {
   it('refuses one that differs from the review: more out, or less in', async () => {
     const more = await verifySimulation(
       { simulate: async () => result({ changes: [{ asset: TOKEN, delta: -101n }, received] }) },
-      { chain: 'eip155:1', from: WALLET, calls, bounds },
+      { chain: 'eip155:1', from: WALLET, calls, bounds, allowances: [] },
     );
     expect(more).toMatchObject({ ok: false, reason: 'out-of-bounds', refusal: { reason: 'outflow-over-bound' } });
     const less = await verifySimulation(
       { simulate: async () => result({ changes: [spent, { asset: 'native', delta: 6n }] }) },
-      { chain: 'eip155:1', from: WALLET, calls, bounds },
+      { chain: 'eip155:1', from: WALLET, calls, bounds, allowances: [] },
     );
     expect(less).toMatchObject({ ok: false, reason: 'out-of-bounds', refusal: { reason: 'inflow-under-bound' } });
   });
@@ -76,7 +98,7 @@ describe('verifySimulation', () => {
       expect(
         await verifySimulation(
           { simulate: async () => answer as never },
-          { chain: 'eip155:1', from: WALLET, calls, bounds },
+          { chain: 'eip155:1', from: WALLET, calls, bounds, allowances: [] },
         ),
       ).toEqual({
         ok: false,
@@ -88,7 +110,7 @@ describe('verifySimulation', () => {
     const other = '0x00000000000000000000000000000000000000d4' as Hex;
     const outcome = await verifySimulation(
       { simulate: async () => result({ changes: [spent, received, { asset: other, delta: 9n }] }) },
-      { chain: 'eip155:1', from: WALLET, calls, bounds },
+      { chain: 'eip155:1', from: WALLET, calls, bounds, allowances: [] },
     );
     expect(outcome.ok).toBe(true);
   });
@@ -97,7 +119,7 @@ describe('verifySimulation', () => {
     expect(
       await verifySimulation(
         { simulate: async () => Promise.reject(new Error('rpc down')) },
-        { chain: 'eip155:1', from: WALLET, calls, bounds },
+        { chain: 'eip155:1', from: WALLET, calls, bounds, allowances: [] },
       ),
     ).toEqual({
       ok: false,
