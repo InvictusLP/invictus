@@ -7,6 +7,7 @@ export type ServerOptions = { readonly webhookSecret: string; readonly api: Link
 
 const SECRET_HEADER = 'x-telegram-bot-api-secret-token';
 const BODY_LIMIT = 64 * 1024;
+const LIVEZ = '/livez';
 
 /**
  * The webhook. The secret is checked in `onRequest`, before the body is read or parsed, so a caller without it costs
@@ -16,8 +17,11 @@ const BODY_LIMIT = 64 * 1024;
 export function buildServer({ webhookSecret, api }: ServerOptions): FastifyInstance {
   const app = Fastify({ bodyLimit: BODY_LIMIT, logger: false });
   app.addHook('onRequest', async (request, reply) => {
+    if (request.routeOptions.url === LIVEZ) return;
     if (!secretMatches(request.headers[SECRET_HEADER], webhookSecret)) return reply.code(401).send();
   });
+  // The process runs. The app has no store, so there is no readiness beyond this; the container's check calls it.
+  app.get(LIVEZ, async (_request, reply) => reply.code(200).send());
   app.post('/telegram/webhook', async (request, reply) => {
     const message = textMessageOf(request.body);
     if (!message) return reply.code(200).send();

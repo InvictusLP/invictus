@@ -29,7 +29,7 @@ export const callJson = async <T>(
   deps: Deps,
   url: string,
   schema: z.ZodType<T>,
-  options: Pick<FetchOptions, 'headers' | 'body' | 'method'> & {
+  options: Pick<FetchOptions, 'headers' | 'body' | 'method' | 'maxBytes'> & {
     /** The media types accepted, when a source serves its JSON under another (a raw file served as text). */
     contentTypes?: readonly string[];
     /** Numbers reach the schema as the text the source wrote (`"0.5"`), never as binary floats. */
