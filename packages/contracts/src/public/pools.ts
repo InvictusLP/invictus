@@ -9,7 +9,7 @@ export const POOL_TABS = ['all'] as const;
 export const POOL_SORTS = ['tvl', 'volume', 'fees', 'apr', 'price', 'marketCap', 'fdv', 'age'] as const;
 export const POOL_TIMEFRAMES = ['5m', '15m', '30m', '1h', '4h', '1d'] as const;
 export const POOL_PAGE_LIMIT = 100;
-export const POOL_PROTOCOLS = ['uniswap', 'pancake', 'aerodrome', 'ramses', 'meteora', 'raydium'] as const;
+export const POOL_PROTOCOLS = ['uniswap', 'pancake', 'aerodrome', 'ramses', 'meteora', 'raydium', 'metric'] as const;
 
 /**
  * How the base token's supply is read, all on chain: total supply from the ERC-20 `totalSupply`

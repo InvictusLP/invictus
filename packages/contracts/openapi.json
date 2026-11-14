@@ -10166,7 +10166,7 @@
         "type": "object",
         "properties": {
           "protocols": {
-            "maxItems": 6,
+            "maxItems": 7,
             "type": "array",
             "items": {
               "type": "object",
@@ -10179,7 +10179,8 @@
                     "aerodrome",
                     "ramses",
                     "meteora",
-                    "raydium"
+                    "raydium",
+                    "metric"
                   ]
                 },
                 "count": {
