@@ -78,7 +78,7 @@ describe('linking a Telegram chat', () => {
   it('links the chat of a live code once, stores only an HMAC and a sealed chat id, and audits it', async () => {
     const a = await openSession(reader, redis, 'did:privy:tg-a');
     const code = await codeOf(a);
-    const res = await redeem({ code, telegramUser: '1001', chatId: '-1001' });
+    const res = await redeem({ code, telegramUser: '1001', chatId: '1001' });
     expect(res.statusCode).toBe(204);
     const row = (
       await owner.query<{ subject: string; chat_id_encrypted: Buffer }>(
@@ -92,13 +92,13 @@ describe('linking a Telegram chat', () => {
     const decipher = createDecipheriv('aes-256-gcm', Buffer.from(CHAT_KEY, 'hex'), sealed.subarray(0, 12));
     decipher.setAAD(Buffer.from(row?.subject ?? ''));
     decipher.setAuthTag(sealed.subarray(-16));
-    expect(Buffer.concat([decipher.update(sealed.subarray(12, -16)), decipher.final()]).toString()).toBe('-1001');
+    expect(Buffer.concat([decipher.update(sealed.subarray(12, -16)), decipher.final()]).toString()).toBe('1001');
     const audited = await owner.query(
       "SELECT 1 FROM audit.log WHERE action = 'identity_link' AND subject = 'telegram'",
     );
     expect(audited.rowCount).toBeGreaterThanOrEqual(1);
     // The code is spent: the same code is now unknown.
-    expect((await redeem({ code, telegramUser: '1001', chatId: '-1001' })).statusCode).toBe(404);
+    expect((await redeem({ code, telegramUser: '1001', chatId: '1001' })).statusCode).toBe(404);
   });
 
   it('refuses a wrong code and an expired one with the same 404, and a new code ends the one before', async () => {
