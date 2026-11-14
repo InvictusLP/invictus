@@ -55,6 +55,16 @@ export {
 } from './queries/asset/token-facts.ts';
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
 export {
+  acceptInvitations,
+  changeRole,
+  invitationHolds,
+  inviteMaintainer,
+  listMaintainers,
+  MaintainerError,
+  type MaintainerRow,
+  removeMaintainer,
+} from './queries/console/maintainers.ts';
+export {
   addPasskey,
   advanceSignCount,
   findPasskey,

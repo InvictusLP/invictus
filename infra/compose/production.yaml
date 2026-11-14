@@ -163,6 +163,22 @@ services:
     cpus: 2
     pids_limit: 512
 
+  # Off until the deployment names it: the digest has a default no registry holds, so the bot's profile fails to pull
+  # (closed) and a deploy without a bot needs no digest. The webhook's edge route is the deployment's own.
+  telegram:
+    <<: *production
+    image: ghcr.io/frzxw/invictus-app-telegram@${INVICTUS_TELEGRAM_DIGEST:-sha256:0000000000000000000000000000000000000000000000000000000000000000}
+    build: !reset null
+    environment:
+      INVICTUS_ENV: ${INVICTUS_ENV:?set the environment name in .env}
+      API_INTERNAL_URL: ${TELEGRAM_API_INTERNAL_URL:-http://api:8081}
+    secrets:
+      - service_token
+      - telegram_webhook_secret
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 128
+
   web:
     <<: *production
     image: ghcr.io/invictuslp/invictus-app-web@${INVICTUS_WEB_DIGEST:?set the web image digest in .env}
@@ -213,6 +229,8 @@ secrets:
   # An empty file leaves provider history disabled while candle repair still runs.
   worker_codex_api_key:
     file: ${WORKER_CODEX_API_KEY_FILE:-/dev/null}
+  telegram_webhook_secret:
+    file: ../../.secrets/telegram_webhook_secret
   indexer_database_url:
     file: ../../.secrets/indexer_database_url
   indexer_cache_redis_url:

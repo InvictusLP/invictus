@@ -54,6 +54,14 @@ describe('webhook', () => {
   });
 });
 
+describe('livez', () => {
+  it('answers 200 without the secret and does not reach the api', async () => {
+    const res = await app.inject({ method: 'GET', url: '/livez' });
+    expect(res.statusCode).toBe(200);
+    expect(link).not.toHaveBeenCalled();
+  });
+});
+
 describe('secretMatches', () => {
   it.each([
     [SECRET, true],
