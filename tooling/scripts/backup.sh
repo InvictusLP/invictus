@@ -19,7 +19,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$here/../..
 # rclone v1.75.2 (released 2026-10-09), by digest.
 rclone_image=rclone/rclone@sha256:2687085f718d3c628f7fdfb77c52a1d344332aed543110bb88088f2c70d43eb5
-container=${BACKUP_POSTGRES_CONTAINER:-invictus-app-postgres-1}
+container=${BACKUP_POSTGRES_CONTAINER:-invictus-postgres-1}
 endpoint=${BACKUP_S3_ENDPOINT:?set BACKUP_S3_ENDPOINT: the S3-compatible endpoint}
 case "$endpoint" in
   https://?*) ;;
