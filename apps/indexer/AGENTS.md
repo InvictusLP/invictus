@@ -29,6 +29,9 @@ calls no other third party and serves no client.
   Pools come from `market.pools` (`store/directory.ts`) and their state from `market.pool_state` (`store/load.ts`).
   A creation event registers its pool before the batch is flushed (`store/register.ts`): the registry accepts it only
   from the deployment's own contract, and the pool's tokens, provisional pair and hook are found or inserted with it.
+  Each token the registration inserts for the first time gets a `token.discovered` outbox row in the same transaction
+  (with the block hash of its pool's creation on an EVM chain; a Solana registration reads accounts at a slot and names
+  no hash), which starts the worker's enrich job; a replay or a token already stored adds none.
   A reorg past the creation deletes the pool with its state. A swap of a pool without a row is counted and
   skipped, never stored. A pool whose tokens have no known decimals keeps its swaps without candles; the runner folds
   its candles from those swaps (`store/refold.ts`) when the directory shows the decimals, which only the worker's
@@ -39,8 +42,9 @@ calls no other third party and serves no client.
   A Solidly pool announced as stable (Aerodrome and Ramses) is registered with `market.pools.curve = 'stable'` and
   `extra.curve = 'stable'`; its reserves are not its price, so each of its swaps carries its own execution price
   (token1 per token0 in base units, 128.128, floored), its candles are priced by the swap's amounts and the activity
-  rules apply no liquidity move to it. A one-sided swap has no execution price: its candle price is left out. A stable
-  pool the indexer did not see created is still refused (the verifier accepts only `stable() == false`).
+  rules apply no liquidity move to it. A one-sided swap has no execution price: its candle price is left out. Aerodrome's
+  creation event names the curve, so its stable pools are taken; a Ramses v2 pair's creation event does not, so its stable
+  pairs (read with `stable()` at creation) and any pool the indexer did not see created are still refused.
 - A bin pool (`bin` family) is a swap that carries the bin it left active: its price is the bin's
   (`binPrice(activeBinId, binStep)`, the contract's 128.128 power), it registers with a bin step and no tick spacing, and
   the pool state and swap row store `active_bin_id`. Its reserves, liquidity and distribution are unknown (`null`, never
