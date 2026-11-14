@@ -20,6 +20,7 @@ ARG NEXT_PUBLIC_API_ORIGIN
 ARG NEXT_PUBLIC_SITE_ORIGIN
 ARG NEXT_PUBLIC_LOGO_ORIGIN
 ARG NEXT_PUBLIC_PRIVY_APP_ID
+ARG NEXT_PUBLIC_TELEGRAM_BOT
 ARG NEXT_PUBLIC_NOINDEX
 # A release build (RELEASE_BUILD=true) needs the security contact and expiry.
 ARG RELEASE_BUILD=false
@@ -31,7 +32,7 @@ RUN pnpm --filter @invictus/web build
 # The runtime needs only Node: npm, corepack and yarn (with their own dependencies, which the scan would report) go.
 FROM ${NODE_IMAGE} AS runtime
 # Links the GitHub Container Registry package to this repository and describes it there.
-LABEL org.opencontainers.image.source="https://github.com/frzxw/invictus-app" \
+LABEL org.opencontainers.image.source="https://github.com/InvictusLP/invictus-app" \
       org.opencontainers.image.description="INVICTUS web: the terminal's static shells" \
       org.opencontainers.image.licenses="LicenseRef-Proprietary"
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-*

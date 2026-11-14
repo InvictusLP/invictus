@@ -6,7 +6,12 @@ import { createPollingSwapSource, type SwapReads } from './source.ts';
 import type { SolanaPool } from './swaps.ts';
 
 const SOL = 'So11111111111111111111111111111111111111112';
-const pool: SolanaPool = { key: raydiumCpmm.key, variant: 'cpmm', token0: SOL };
+const pool: SolanaPool = {
+  key: raydiumCpmm.key,
+  variant: 'cpmm',
+  token0: SOL,
+  fees: { protocolFeeRate: 120_000n, fundFeeRate: 40_000n },
+};
 const txOf = (variant: string, at: number): { signature: string; tx: SolanaTransaction } => {
   const row = recorded.filter((r) => r.variant === variant)[at];
   if (!row) throw new Error('no recorded transaction');
@@ -87,6 +92,24 @@ describe('createPollingSwapSource', () => {
     { signature: second.signature, tx: second.tx },
   ];
 
+  it('passes the observed slot to every finalized signatures page', async () => {
+    const asked: unknown[] = [];
+    const { reads } = chain(history);
+    const signatures = reads.signatures;
+    const source = createPollingSwapSource({
+      settings,
+      reads: {
+        ...reads,
+        signatures: async (address, options) => {
+          asked.push(options);
+          return signatures(address, options);
+        },
+      },
+    });
+    await source(pool, undefined, 123);
+    expect(asked).toEqual([expect.objectContaining({ minContextSlot: 123 })]);
+  });
+
   it('reads the swaps oldest first, skips the failed and the unrelated, and moves the cursor to the newest', async () => {
     const { reads, calls } = chain(history);
     const polled = await createPollingSwapSource({ reads, settings })(pool, undefined);
@@ -132,8 +155,10 @@ describe('createPollingSwapSource', () => {
     const polled = await createPollingSwapSource({ reads: chain(lagging).reads, settings })(pool, undefined);
     expect(polled.swaps.map((s) => s.signature)).toEqual([first.signature]);
     expect(polled.cursor).toBe(first.signature);
+    expect(polled.pending).toBe(true);
     const caught = await createPollingSwapSource({ reads: chain(history).reads, settings })(pool, polled.cursor);
     expect(caught.swaps.map((s) => s.signature)).toEqual([second.signature]);
+    expect(caught.pending).toBe(false);
   });
 
   it('reports a gap when more is new than the pages allow, and reads no more than the pages', async () => {

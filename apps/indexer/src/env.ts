@@ -1,5 +1,5 @@
 import { chainsEnv } from '@invictus/chains';
-import { parseEnv, probeEnv } from '@invictus/config';
+import { parseEnv, probeEnv, telemetryEnv } from '@invictus/config';
 import { createChainId } from '@invictus/core';
 import { z } from 'zod';
 
@@ -17,6 +17,7 @@ const chainId = z.string().refine((text) => {
 const indexerEnv = {
   ...chainsEnv,
   ...probeEnv,
+  ...telemetryEnv,
   /** The Postgres the indexer writes; the range check reads it. */
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
   /** The cache Redis, where live pool fields are kept. */

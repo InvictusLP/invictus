@@ -64,3 +64,14 @@ export function decodeBinArray(
   });
   return { ok: true, array: { index: view.getBigInt64(8, true), lbPair: base58(data.subarray(24, 56)), bins } };
 }
+
+/**
+ * The indexes of the bin arrays a swap walks through, ascending: every array from the one holding bin `from` to the one
+ * holding bin `to` (either order). An array holds `BINS_PER_ARRAY` bins from `index * 70`, so bin −1 is in array −1.
+ */
+export function crossedBinArrayIndexes(from: number, to: number): readonly number[] {
+  if (!Number.isInteger(from) || !Number.isInteger(to)) throw new RangeError('Invalid bin');
+  const first = Math.floor(Math.min(from, to) / BINS_PER_ARRAY);
+  const last = Math.floor(Math.max(from, to) / BINS_PER_ARRAY);
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+}

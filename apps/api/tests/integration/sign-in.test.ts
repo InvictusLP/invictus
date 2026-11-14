@@ -285,9 +285,8 @@ describe('who may sign in', () => {
     expect(await rows("SELECT details FROM audit.log WHERE actor_id = $1 AND action = 'sign_in_refused'", id)).toEqual([
       { details: { reason: 'account_unavailable' } },
     ]);
-    const maintainer = (
-      await rows("INSERT INTO console.maintainers (name, tailnet_login) VALUES ('m', 'm@x') RETURNING id")
-    )[0]?.id;
+    const maintainer = (await rows("INSERT INTO console.maintainers (name, login) VALUES ('m', 'm@x') RETURNING id"))[0]
+      ?.id;
     await owner.query(
       "UPDATE compliance.suspensions SET decision = 'lifted', decided_by = $2, decided_at = now() WHERE principal_id = $1",
       [id, maintainer],
@@ -369,7 +368,7 @@ describe('who may sign in', () => {
 
     it('admits an allow rule, and a ban rule wins over it', async () => {
       const maintainer = (
-        await rows("INSERT INTO console.maintainers (name, tailnet_login) VALUES ('r', 'r@x') RETURNING id")
+        await rows("INSERT INTO console.maintainers (name, login) VALUES ('r', 'r@x') RETURNING id")
       )[0]?.id;
       await owner.query(
         "INSERT INTO users.access_rules (effect, subject_kind, subject, created_by) VALUES ('allow', 'identity', 'did:privy:friend', $1)",
@@ -385,7 +384,7 @@ describe('who may sign in', () => {
 
     it('lets a ban on an address past the first page win over an allow rule', async () => {
       const maintainer = (
-        await rows("INSERT INTO console.maintainers (name, tailnet_login) VALUES ('b', 'b@x') RETURNING id")
+        await rows("INSERT INTO console.maintainers (name, login) VALUES ('b', 'b@x') RETURNING id")
       )[0]?.id;
       const user = 'did:privy:late-ban';
       await owner.query(
@@ -404,7 +403,7 @@ describe('who may sign in', () => {
 
     it('admits an invitation once, and the same account again after it', async () => {
       const maintainer = (
-        await rows("INSERT INTO console.maintainers (name, tailnet_login) VALUES ('i', 'i@x') RETURNING id")
+        await rows("INSERT INTO console.maintainers (name, login) VALUES ('i', 'i@x') RETURNING id")
       )[0]?.id;
       await owner.query('INSERT INTO users.invitations (code_hash, created_by) VALUES ($1, $2)', [
         createHash('sha256').update('INVITE-1').digest(),

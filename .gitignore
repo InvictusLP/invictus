@@ -37,3 +37,7 @@ yarn-error.log*
 .DS_Store
 *.pem
 .secrets/
+
+# Playwright
+test-results
+playwright-report
