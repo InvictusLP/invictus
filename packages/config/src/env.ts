@@ -14,6 +14,9 @@ export const probeEnv = {
   HEALTH_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2000),
 };
 
+/** The Collector a process sends its telemetry to; without it a process sends to a Collector on its own host. */
+export const telemetryEnv = { OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: /^https?$/ }).optional() };
+
 /** Names the variables that failed and why in a word, never what they held. */
 export class EnvError extends Error {
   readonly variables: readonly string[];

@@ -1,4 +1,4 @@
-import { parseEnv } from '@invictus/config';
+import { parseEnv, telemetryEnv } from '@invictus/config';
 import { z } from 'zod';
 
 /** A variable an environment may leave empty, which then counts as unset. */
@@ -16,6 +16,7 @@ const port = z.coerce.number().int().min(1).max(65_535);
 
 /** This app's variables. This file alone reads the environment. */
 const apiEnv = {
+  ...telemetryEnv,
   /** The public listener, behind the edge proxy. */
   API_PUBLIC_PORT: port.default(8080),
   /** The internal listener, on the private network only; compose never publishes it. */

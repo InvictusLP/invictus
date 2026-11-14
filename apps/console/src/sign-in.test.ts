@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { authenticator } from '../tests/fixtures/authenticator.ts';
 import { buildServer } from './server.ts';
-import { SESSION_COOKIE } from './session.ts';
+import { SESSION_COOKIE, sha256 } from './session.ts';
 import { defaultAccess } from './settings.ts';
 import { registerSignIn, type SignInStore } from './sign-in.ts';
 
@@ -24,7 +24,12 @@ function memory(passkeys = 0) {
   const keys = new Map<string, { passkeyId: string; publicKey: Buffer; signCount: bigint }>();
   const sessions: { maintainerId: string; method: string }[] = [];
   let held = passkeys;
+  const invitations = new Map<string, string>();
   const store: SignInStore = {
+    invitation: async (hash, maintainerId) => invitations.get(hash.toString('hex')) === maintainerId,
+    acceptInvitations: async (maintainerId) => {
+      for (const [hash, owner] of invitations) if (owner === maintainerId) invitations.delete(hash);
+    },
     maintainer: async (login) => (login === 'first@example.org' ? { id: 'm1', name: 'First', passkeys: held } : null),
     addPasskey: async (key) => {
       const id = key.credentialId.toString('base64url');
@@ -48,7 +53,7 @@ function memory(passkeys = 0) {
       return 's1';
     },
   };
-  return { store, sessions, keys };
+  return { store, sessions, keys, invitations };
 }
 
 const open: Awaited<ReturnType<typeof buildServer>>[] = [];
@@ -157,6 +162,31 @@ describe('enrolling the first passkey', () => {
       response: authenticator().register(options.options.challenge),
     });
     expect(again.status).toBe(403);
+  });
+});
+
+describe('enrolling by invitation', () => {
+  it('lets an invited maintainer enrol with the invitation code, once', async () => {
+    const { store, invitations, keys } = memory();
+    invitations.set(sha256('invite-code').toString('hex'), 'm1');
+    const { post } = await make(store, null);
+    const asked = await post('/auth/enrol/options', { login: 'first@example.org', code: 'invite-code' });
+    expect(asked.status).toBe(200);
+    const options = (await asked.json()) as { challengeId: string; options: { challenge: string } };
+    const verified = await post('/auth/enrol/verify', {
+      challengeId: options.challengeId,
+      response: authenticator().register(options.options.challenge),
+    });
+    expect(verified.status).toBe(204);
+    expect(keys.size).toBe(1);
+    expect(invitations.size).toBe(0);
+  });
+
+  it('refuses a code that is not an invitation of that maintainer', async () => {
+    const { store, invitations } = memory();
+    invitations.set(sha256('invite-code').toString('hex'), 'someone-else');
+    const { post } = await make(store, null);
+    expect((await post('/auth/enrol/options', { login: 'first@example.org', code: 'invite-code' })).status).toBe(403);
   });
 });
 

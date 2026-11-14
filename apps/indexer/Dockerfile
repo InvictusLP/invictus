@@ -29,4 +29,4 @@ COPY --from=prune /repo/out/full/ /app/
 COPY tooling/scripts/secrets-env.sh /usr/local/bin/secrets-env
 USER node
 ENTRYPOINT ["secrets-env"]
-CMD ["node", "./src/main.ts"]
+CMD ["node", "--import", "./src/telemetry.ts", "./src/main.ts"]
