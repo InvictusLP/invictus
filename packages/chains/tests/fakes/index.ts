@@ -7,7 +7,13 @@ export type FakeAnswer = {
   readonly body?: unknown;
 };
 
-export type FakeCall = { readonly url: string; readonly method: string; readonly params: readonly unknown[] };
+export type FakeCall = {
+  readonly url: string;
+  readonly method: string;
+  readonly params: readonly unknown[];
+  /** The `redirect` mode the transport asked `fetch` for. */
+  readonly redirect: string;
+};
 
 /** A deterministic `fetch`: answers come from `answer`, keyed by the URL it was called with, and every call is kept. */
 export function createFakeFetch(answer: (call: FakeCall) => FakeAnswer | Promise<FakeAnswer>): {
@@ -17,7 +23,7 @@ export function createFakeFetch(answer: (call: FakeCall) => FakeAnswer | Promise
   const calls: FakeCall[] = [];
   const fetch: Fetch = async (url, init) => {
     const request = JSON.parse(init.body) as { method: string; params: readonly unknown[] };
-    const call = { url, method: request.method, params: request.params };
+    const call = { url, method: request.method, params: request.params, redirect: init.redirect };
     calls.push(call);
     const { status = 200, headers = {}, body } = await answer(call);
     const text = typeof body === 'string' ? body : JSON.stringify(body ?? {});

@@ -323,6 +323,7 @@ describe('api settings', () => {
         { key: 'api.attention', value: defaultSettings['api.attention'] },
         { key: 'api.account', value: defaultSettings['api.account'] },
         { key: 'api.alerts', value: defaultSettings['api.alerts'] },
+        { key: 'api.telegram', value: defaultSettings['api.telegram'] },
         { key: 'api.preferences', value: defaultSettings['api.preferences'] },
         { key: 'api.portfolio', value: defaultSettings['api.portfolio'] },
         { key: 'api.gate', value },

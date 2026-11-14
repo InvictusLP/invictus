@@ -2,7 +2,7 @@ name: Security (collaborators only)
 description: A vulnerability, reported inside this private repository (SECURITY.md).
 title: "security: "
 labels: [security, safety]
-projects: ["frzxw/5"]
+projects: ["InvictusLP/2"]
 body:
   - type: markdown
     attributes:

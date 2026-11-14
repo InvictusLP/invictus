@@ -9391,6 +9391,207 @@
         }
       }
     },
+    "/v1/me/telegram/link-code": {
+      "post": {
+        "operationId": "createTelegramLinkCode",
+        "tags": [
+          "Telegram"
+        ],
+        "summary": "A one-time code that links a Telegram chat.",
+        "description": "Makes a one-time code, valid for ten minutes and for one use, that the user sends to the bot to link a Telegram chat to this account. A new code ends the one before it; 409 `telegram_linked` when a chat is already linked.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramLinkCode"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session, or it ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (RFC 9110).",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/telegram/link": {
+      "post": {
+        "operationId": "createTelegramLink",
+        "tags": [
+          "Telegram"
+        ],
+        "summary": "Link a Telegram chat with a code.",
+        "description": "Creates the link of a chat to an account by redeeming a code for the chat that sent it. A wrong, expired or used code is the same 404; a Telegram user linked to another account is 409 `telegram_taken`.",
+        "security": [
+          {
+            "service": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramLink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Accepted, without a body."
+          },
+          "400": {
+            "description": "Invalid input; `errors` names the fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session, or it ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not yours.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (RFC 9110).",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/telegram/deliveries": {
       "get": {
         "operationId": "listDeliveries",
@@ -30949,6 +31150,58 @@
           "nextCursor"
         ],
         "description": "A page of pending deliveries, oldest first."
+      },
+      "TelegramLinkCode": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{8}$",
+            "description": "The one-time code to send to the bot as `/start <code>`."
+          },
+          "expiresAt": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "When the code stops working, in unix seconds.",
+            "examples": [
+              1793145600
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "expiresAt"
+        ],
+        "additionalProperties": false,
+        "description": "A one-time code that links a Telegram chat to this account."
+      },
+      "TelegramLink": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9A-HJKMNP-TV-Z]{8}$",
+            "description": "The one-time code to send to the bot as `/start <code>`."
+          },
+          "telegramUser": {
+            "type": "string",
+            "pattern": "^\\d{1,20}$",
+            "description": "The Telegram user id that redeems the code."
+          },
+          "chatId": {
+            "type": "string",
+            "pattern": "^-?\\d{1,20}$",
+            "description": "The chat the bot writes to for that user."
+          }
+        },
+        "required": [
+          "code",
+          "telegramUser",
+          "chatId"
+        ],
+        "additionalProperties": false,
+        "description": "A chat redeeming a link code."
       }
     },
     "headers": {
