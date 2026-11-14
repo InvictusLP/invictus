@@ -1,5 +1,5 @@
 import { chainsEnv } from '@invictus/chains';
-import { parseEnv, probeEnv } from '@invictus/config';
+import { parseEnv, probeEnv, telemetryEnv } from '@invictus/config';
 import { JOBS } from '@invictus/contracts/internal';
 import { z } from 'zod';
 
@@ -18,6 +18,7 @@ const roles = z
 const workerEnv = {
   ...chainsEnv,
   ...probeEnv,
+  ...telemetryEnv,
   /** Comma-separated job kinds this process runs. */
   WORKER_ROLES: roles,
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
