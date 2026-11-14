@@ -6,6 +6,10 @@ Ethereum, Base, BSC, Robinhood, Arc, HyperEVM and Solana.
 INVICTUS holds no user key and signs nothing without the user's confirmation. Every transaction is decoded, validated
 and simulated before it is offered for signing.
 
+**Status:** in development, with no public deployment yet. The product live today is INVICTUS v1 at
+[lpinvictus.com](https://lpinvictus.com), which this repository will replace. User documentation is at
+[docs.lpinvictus.com](https://docs.lpinvictus.com).
+
 ## Architecture
 
 The browser talks only to INVICTUS's own API. The indexer and the worker are the only processes that reach chains and
