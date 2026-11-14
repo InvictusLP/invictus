@@ -36,6 +36,11 @@ calls no other third party and serves no client.
 - A constant-product pool (`reserve` family) is a swap that carries the reserves it left: its price is
   `reserve1 / reserve0`, its liquidity for the activity rules is `⌊√(reserve0 · reserve1)⌋`, and it registers with no tick
   spacing (`grid_mismatch` refuses a tick pool without one and a reserve pool with one).
+  A Solidly pool announced as stable (Aerodrome and Ramses) is registered with `market.pools.curve = 'stable'` and
+  `extra.curve = 'stable'`; its reserves are not its price, so each of its swaps carries its own execution price
+  (token1 per token0 in base units, 128.128, floored), its candles are priced by the swap's amounts and the activity
+  rules apply no liquidity move to it. A one-sided swap has no execution price: its candle price is left out. A stable
+  pool the indexer did not see created is still refused (the verifier accepts only `stable() == false`).
 - A bin pool (`bin` family) is a swap that carries the bin it left active: its price is the bin's
   (`binPrice(activeBinId, binStep)`, the contract's 128.128 power), it registers with a bin step and no tick spacing, and
   the pool state and swap row store `active_bin_id`. Its reserves, liquidity and distribution are unknown (`null`, never

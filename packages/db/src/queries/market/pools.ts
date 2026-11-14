@@ -27,6 +27,8 @@ export type NewPool = Readonly<{
   tickSpacing: number | null;
   /** The bin family's step in basis points; `null` for the others. */
   binStep: number | null;
+  /** The curve of a constant-product pool whose swaps do not follow the family's own; `null` is the family's. */
+  curve?: 'stable' | null;
   hook: Readonly<{ address: Buffer; permissions: number; returnsDelta: boolean }> | null;
   block: string;
   time: Date;
@@ -149,6 +151,7 @@ export const registerPools = async (
         fee_ppb: pool.feePpb,
         tick_spacing: pool.tickSpacing,
         bin_step: pool.binStep,
+        curve: pool.curve ?? null,
         hook_id: pool.hook === null ? null : hookOf.get(`${pool.deploymentId}/${pool.hook.address.toString('hex')}`),
         created_block: pool.block,
         created_on_chain_at: pool.time,
@@ -156,9 +159,9 @@ export const registerPools = async (
     });
     const inserted = await sql`
       INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
-        token1_id, fee_kind, fee_ppb, tick_spacing, bin_step, hook_id, created_block, created_on_chain_at)
+        token1_id, fee_kind, fee_ppb, tick_spacing, bin_step, curve, hook_id, created_block, created_on_chain_at)
       SELECT chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id, token1_id, fee_kind,
-        fee_ppb, tick_spacing, bin_step, hook_id, created_block, created_on_chain_at
+        fee_ppb, tick_spacing, bin_step, curve, hook_id, created_block, created_on_chain_at
       FROM jsonb_populate_recordset(NULL::market.pools, ${toRecords(rows)}::jsonb)
       ON CONFLICT (deployment_id, pool_ref) DO NOTHING
       RETURNING pool_id`.execute(trx);

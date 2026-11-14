@@ -11,6 +11,7 @@ const POINTS = [
 ];
 const row: SwapQuoteRow = {
   family: 'tick',
+  curve: null,
   caip2: 'eip155:8453',
   protocol: 'uniswap',
   variant: 'v3',
@@ -169,6 +170,10 @@ describe('swapQuote', () => {
         value: '74.9248',
       });
       expect(quote(pool, { amount: (10n ** 18n).toString() }).priceImpactPercent).toMatchObject({ value: '0.1991' });
+    });
+
+    it('refuses a pool on the stable curve rather than quote it as constant product', () => {
+      expect(() => quote({ ...pool, curve: 'stable' })).toThrow('stable-curve pool is not quoted');
     });
 
     it('refuses missing or empty reserves and an input too small to pay out', () => {

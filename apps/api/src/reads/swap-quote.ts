@@ -12,6 +12,8 @@ type Side = 'base' | 'quote';
 /** What one tick pool's swap quote reads: its stored state and distribution, both tokens and their prices. */
 export type SwapQuoteRow = {
   family: string;
+  /** `stable` for a constant-product pool on the stable curve. */
+  curve: Maybe<string>;
   caip2: string;
   protocol: string;
   variant: string;
@@ -258,6 +260,7 @@ function tickSwap(row: SwapQuoteRow, zeroForOne: boolean, amountIn: bigint, feeP
  * pool's spot price moves once the input less the fee is in, `1 − ((rOut − out)·rIn) / ((rIn + kept)·rOut)`.
  */
 function reserveSwap(row: SwapQuoteRow, soldIsToken0: boolean, amountIn: bigint, feePpb: bigint) {
+  if (row.curve === 'stable') throw new NoQuote('data', 'A stable-curve pool is not quoted yet');
   if (row.reserve0 === null || row.reserve1 === null) throw new NoQuote('data', 'The pool reserves are not stored yet');
   const [reserve0, reserve1] = [BigInt(row.reserve0), BigInt(row.reserve1)];
   const [reserveIn, reserveOut] = soldIsToken0 ? [reserve0, reserve1] : [reserve1, reserve0];

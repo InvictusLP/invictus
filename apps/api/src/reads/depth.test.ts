@@ -4,6 +4,7 @@ import { type DepthRow, depthAnswer, NoDepth } from './depth.ts';
 const NOW = 1_000_000;
 const reserve: DepthRow = {
   family: 'reserve',
+  curve: null,
   decimals0: 18,
   decimals1: 6,
   base_is_token0: true,
@@ -45,6 +46,10 @@ describe('depth of a constant-product pool', () => {
     // 1e10 units of 6 decimals (10 000) for 5 000 tokens of 18 decimals: 2 per token0.
     expect(depthAnswer(reserve, NOW, whole).price).toBe('2.00000000');
     expect(depthAnswer({ ...reserve, base_is_token0: false }, NOW, whole).price).toBe('0.50000000');
+  });
+
+  it('has no depth for a pool on the stable curve, which is not constant product', () => {
+    expect(() => depthAnswer({ ...reserve, curve: 'stable' }, NOW, whole)).toThrow('stable-curve pool');
   });
 
   it('has no depth without reserves, with an empty pool, or at a price outside the tick range', () => {

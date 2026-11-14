@@ -146,6 +146,7 @@ export async function registerCreated(
       feePpb: info.feePpb === null ? null : info.feePpb.toString(),
       tickSpacing: info.tickSpacing,
       binStep: info.binStep ?? null,
+      curve: info.extra?.curve === 'stable' ? 'stable' : null,
       hook: info.hook === undefined ? null : hookOf(info.hook),
       block: String(event.block),
       time: new Date(event.timeMs),
