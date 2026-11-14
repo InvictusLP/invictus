@@ -169,7 +169,7 @@ to Grafana Cloud. Alert rules and their runbooks are in `infra/observability/` a
 
 Versions follow semver and the milestones: v0.1.0 Alpha, v0.2.0 Beta, v1.0.0 Public launch. A release is cut when its
 milestone closes: `tooling/scripts/release.sh <version>` tags `main` and publishes the GitHub release with notes grouped
-by label. See [Releases](https://github.com/InvictusLP/invictus-app/releases).
+by label. See [Releases](https://github.com/InvictusLP/invictus/releases).
 
 ## Contributing, security and licence
 
