@@ -9,7 +9,8 @@ Uniswap v3 style position manager, and `swap-router.ts`, that of a v3 style swap
 leaves back as the acts they make (`position.ts`, `swap.ts`);
 `src/fee/` splits an amount into the platform fee and the rest (`split.ts`, rounded down, exact);
 `src/simulate/` holds the bounds a review confirms (`bounds.ts`: out at most, in at least, nothing else out) and the
-check of a simulation against them (`verify.ts`, through a `SimulationPort` the caller supplies); `src/index.ts` is the
+check of a simulation against them (`verify.ts`, through a `SimulationPort` the caller supplies), and the port over
+`eth_simulateV1` (`eth-simulate.ts`, through the `SimulateRpc` the caller supplies); `src/index.ts` is the
 public API.
 
 ## Commands
@@ -23,6 +24,10 @@ pnpm --filter @invictus/transactions test
 
 - A simulation that reverts, cannot be read, or leaves the confirmed bounds (more of an asset out, less in, or an asset
   out that the bounds do not name) is refused. Slippage is parts per billion and rounds against the wallet.
+
+- The `eth_simulateV1` port runs the exact calls as the wallet on the latest block, with native transfers traced and no
+  gas charged, and reads the wallet's changes from the transfer logs the calls emitted; the answer is parsed once by a
+  strict schema and one that does not fit throws (unreadable). A token that moves balances without a log is not seen.
 
 - A call tree is decoded to the end or refused whole: an unknown target, an unlisted function, calldata that does not
   decode, a wrapper sent with native value, or a tree past its depth or size limit refuses the

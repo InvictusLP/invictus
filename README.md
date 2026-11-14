@@ -3,17 +3,57 @@
 A multichain terminal for liquidity providers: discover pools, analyze them and manage liquidity positions on
 Ethereum, Base, BSC, Robinhood, Arc, HyperEVM and Solana.
 
-## How it fits together
+INVICTUS holds no user key and signs nothing without the user's confirmation. Every transaction is decoded, validated
+and simulated before it is offered for signing.
 
-```text
-browser ──► web (static shells) ──► api ──► Postgres + TimescaleDB
-                                     │        ▲
-                                     ▼        │ one writer per table
-                                cache Redis   │
-                                     ▲        │
-chains ──► indexer (follows heads, decodes pools) ──┘
-providers ──► worker (queue jobs and leased loops) ──► queue Redis (BullMQ)
+## Architecture
+
+The browser talks only to INVICTUS's own API. The indexer and the worker are the only processes that reach chains and
+third parties; each table and each Redis key has exactly one writing process.
+
+```mermaid
+flowchart LR
+  user([Browser]) -->|HTTPS, one WebSocket per tab| web[web<br/>static shells]
+  web --> api[api]
+  tg([Telegram]) -.-> telegram[telegram<br/>planned] -.-> api
+  maint([Maintainers]) -.->|private network| console[console<br/>planned] -.-> api
+
+  api -->|reads| pg[(Postgres<br/>+ TimescaleDB)]
+  api <-->|live data, sessions| cache[(Cache Redis<br/>LRU)]
+
+  chains([Seven chains]) -->|RPC, logs, slots| indexer
+  indexer -->|swaps, candles, positions,<br/>pool state| pg
+  indexer -->|publish live| cache
+
+  providers([Price, metadata,<br/>history providers]) -->|guarded fetch| worker
+  worker -->|jobs| queue[(Queue Redis<br/>BullMQ, AOF)]
+  worker -->|prices, metadata, history| pg
+  worker -->|publish live| cache
+
+  collector[[OpenTelemetry<br/>Collector]] -->|OTLP| grafana([Grafana Cloud])
+  api & indexer & worker -.->|traces, metrics, logs| collector
 ```
+
+### How a swap reaches the screen
+
+```mermaid
+sequenceDiagram
+  participant C as Chain
+  participant I as indexer
+  participant P as Postgres
+  participant R as Cache Redis
+  participant A as api
+  participant B as Browser
+  C->>I: new block (head follower, lease per chain)
+  I->>I: link parent hash, decode swaps of verified pools
+  I->>P: one transaction: swaps, candles, pool state, checkpoint
+  I->>R: publish the batch after the commit
+  R-->>A: live stream
+  A-->>B: WebSocket delta
+  Note over I,P: a reorg rolls the blocks back in one transaction<br/>and trims the stream above the fork point
+```
+
+### Workspaces
 
 | Workspace | What it is | State |
 | --- | --- | --- |
@@ -23,10 +63,33 @@ providers ──► worker (queue jobs and leased loops) ──► queue Redis (
 | `apps/worker` | Queue jobs and leased loops: provider reads, enrichment, history, backfills | built |
 | `apps/telegram` | The Telegram bot, a client of the api | planned |
 | `apps/console` | Maintainers' screens on the private network | planned |
-| `packages/*` | Shared code with one owner per concern: `contracts`, `core`, `chains`, `protocols`, `providers`, `data`, `db`, `transactions`, `wallets`, `config`, `observability` | built |
 
-Each workspace has an `AGENTS.md` that says what it holds and its own rules. The repository-wide rules are in
-[AGENTS.md](AGENTS.md); they bind people and agents alike.
+Shared code has one owner per concern, and an app never imports an app:
+
+```mermaid
+flowchart BT
+  core[core<br/>imports nothing]
+  contracts[contracts<br/>wire shapes] --> core
+  config[config<br/>settings, environment] --> contracts
+  chains[chains<br/>chain access] --> core
+  protocols[protocols<br/>decoding, pool math] --> core
+  providers[providers<br/>third-party answers] --> contracts
+  data[data<br/>registry, prices, candles] --> protocols
+  data --> contracts
+  db[db<br/>persistence, migrations]
+  transactions[transactions<br/>decode, validate, simulate]
+  wallets[wallets]
+  observability[observability<br/>logs, traces, metrics]
+  chains --> observability
+  api[api] --> data & providers & wallets & config
+  indexer[indexer] --> chains & data & db & providers
+  worker[worker] --> chains & data & db & providers
+  web[web] --> contracts
+```
+
+`pnpm run boundaries` holds the import graph and is the authority; the picture is a guide. The web imports only
+`contracts`, `core` and `ui`. Each workspace has an `AGENTS.md` that says what it holds and its own rules; the
+repository-wide rules are in [AGENTS.md](AGENTS.md) and bind people and agents alike.
 
 ## Quick start
 
@@ -41,8 +104,9 @@ cp apps/web/.env.example apps/web/.env.local   # mock mode on
 pnpm --filter @invictus/web dev    # the web, at http://localhost:3000
 ```
 
-`pnpm stack --profile apps up -d --wait` builds and runs the api, worker and web images against the local stores.
-`pnpm stack down -v` removes the containers and their volumes.
+`pnpm stack --profile apps up -d --wait` builds and runs the api, worker, indexer and web images against the local
+stores; a profile named after one service starts only it and its stores. `pnpm stack down -v` removes the containers and
+their volumes.
 
 ## Commands
 
@@ -59,25 +123,53 @@ pnpm run lint:md     # markdownlint
 
 The full list, including the `check:*` scripts, is in [AGENTS.md](AGENTS.md#commands).
 
+## From a change to production
+
+A pull request is checked once, locally, before it merges; CI then checks every merge to `main` and builds the images.
+
+```mermaid
+flowchart LR
+  pr[Pull request] --> verify[Local verify gate<br/>lint, types, tests,<br/>boundaries, knip, audit,<br/>licences, secrets, compose]
+  verify -->|no open thread| merge[Squash merge<br/>to main]
+  merge --> ci[CI on Blacksmith<br/>what changed since the<br/>last green run, cached]
+  ci --> img[Image per changed app<br/>build, scan, SBOM,<br/>cosign signature]
+  img --> ghcr[(GHCR<br/>by digest)]
+  tag([v* tag]) -.->|every package and image| ci
+  ghcr --> deploy[deploy.sh<br/>verifies the signature,<br/>keeps the previous digests]
+  deploy --> prod[Production]
+  deploy -.->|--rollback| prev[Previous digests]
+```
+
+- **CI** runs on every merge to `main`, once: a burst of merges cancels the runs it overtakes and the surviving run
+  checks everything since the last green run. A Monday run and a `v*` tag check every package and image.
+- **Images** are built per app from `apps/<app>/Dockerfile`, scanned (HIGH and CRITICAL findings with a fix fail the
+  run), published to the GitHub Container Registry with a signature and an SBOM, and run by digest.
+- **Rollback** returns to the digests a deploy replaced.
+
 ## Environments
 
-The Compose files live in `infra/compose/`. Environments share `base.yaml`; they never share a
-database, Redis or key:
+The Compose files live in `infra/compose/`. Environments share `base.yaml`; they never share a database, Redis or key:
 
-- **Local:** `pnpm stack up -d --wait` runs `base.yaml` with `local.yaml`. Postgres listens on `127.0.0.1:5442`,
-  the queue Redis on `6389` and the cache Redis on `6390`, without passwords.
-- **Production:** `tooling/scripts/production-up.sh` runs `base.yaml` with `production.yaml` and the server's `.env`,
-  and the deploy writes one file per secret to `.secrets/`. Nothing publishes a port but the edge proxy.
-- **Staging:** `base.yaml`, `production.yaml`, then `staging.yaml` run on the staging server, with smaller limits.
+| Environment | Files | Notes |
+| --- | --- | --- |
+| Local | `base.yaml` + `local.yaml` | `pnpm stack up -d --wait`; loopback ports, no passwords |
+| Staging | `base.yaml` + `production.yaml` + `staging.yaml` | The production shape with smaller limits |
+| Production | `base.yaml` + `production.yaml` | `tooling/scripts/production-up.sh`; one secret per file in `.secrets/`; only the edge proxy publishes a port |
 
-Images are built per app from `apps/<app>/Dockerfile`, published to the GitHub Container Registry on every push to
-`main`, and run by digest.
+`INVICTUS_ENV` (`local`, `staging`, `production`) names the environment and prefixes every Redis key. Every service has
+a memory, CPU and process limit; the api, the worker and the indexer answer `/livez` and `/readyz` on a private port.
+
+## Observability
+
+Processes log with pino and emit OpenTelemetry traces and metrics to a Collector, which redacts secrets, keeps every
+error, slow and money-path trace plus a share of the rest, queues on disk when its backend is unreachable and forwards
+to Grafana Cloud. Alert rules and their runbooks are in `infra/observability/` and `infra/runbooks/`.
 
 ## Releases
 
 Versions follow semver and the milestones: v0.1.0 Alpha, v0.2.0 Beta, v1.0.0 Public launch. A release is cut when its
 milestone closes: `tooling/scripts/release.sh <version>` tags `main` and publishes the GitHub release with notes grouped
-by label. See [Releases](https://github.com/frzxw/invictus-app/releases).
+by label. See [Releases](https://github.com/InvictusLP/invictus-app/releases).
 
 ## Contributing, security and licence
 
