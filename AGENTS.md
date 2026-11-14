@@ -118,7 +118,7 @@ roles own nothing and get only the grants their writes need.
   and, on a `v*` tag, pushes each to GHCR and prints its digest; production runs it by that digest
   (`INVICTUS_<APP>_DIGEST`). The apps sit behind profiles: `apps` starts all of them
   (`pnpm stack --profile apps up -d --wait`); each service has a profile of its own name (`api`, `worker`, `indexer`,
-  `web`) that starts it with its stores only.
+  `web`; `telegram` only by its own profile) that starts it with its stores only.
   An image holds no secret: production mounts each as a file, which the entrypoint turns into its variable.
 - `INVICTUS_ENV` (`local`, `staging`, `production`) names the environment and prefixes every Redis key; `NODE_ENV`
   never tells environments apart. Environments share no database, Redis, key or wallet-vendor app.
