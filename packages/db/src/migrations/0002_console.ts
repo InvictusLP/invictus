@@ -39,6 +39,16 @@ CREATE TABLE console.sessions (
 );
 CREATE INDEX ON console.sessions (maintainer_id, started_at DESC);
 
+CREATE TABLE console.invitations (                              -- an invited maintainer enrols a first passkey with the code
+  id            uuid PRIMARY KEY DEFAULT uuidv7(),
+  maintainer_id uuid NOT NULL REFERENCES console.maintainers,
+  token_hash    bytea NOT NULL UNIQUE,                         -- sha256 of the code, never the code
+  invited_by    uuid NOT NULL REFERENCES console.maintainers,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  expires_at    timestamptz NOT NULL,
+  accepted_at   timestamptz
+);
+
 -- A write calls this first, in its own transaction: the role is checked where the data is, not only in the route.
 -- viewer < operator < admin; a removed or unknown maintainer has none.
 CREATE FUNCTION console.require_role(maintainer uuid, needed text) RETURNS void
@@ -61,7 +71,7 @@ GRANT EXECUTE ON FUNCTION console.require_role(uuid, text) TO console;
 async function down(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
-    'DROP FUNCTION console.require_role(uuid, text);\nDROP TABLE console.sessions, console.passkeys, console.maintainers;',
+    'DROP FUNCTION console.require_role(uuid, text);\nDROP TABLE console.invitations;\nDROP TABLE console.sessions, console.passkeys, console.maintainers;',
   );
 }
 
