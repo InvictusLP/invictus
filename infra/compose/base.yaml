@@ -113,6 +113,8 @@ services:
     profiles: [apps, api]
     build: { context: ../.., dockerfile: apps/api/Dockerfile }
     networks: [db, cache, default]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
     depends_on:
       postgres: { condition: service_healthy }
       cache: { condition: service_healthy }
@@ -130,6 +132,7 @@ services:
     networks: [db, queue, default]
     environment:
       WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge,enrich,position-valuation,alert-range,alert-account
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
 
   # Loops that keep the live figures; they alone read the cache Redis.
   worker-loops:
@@ -142,6 +145,7 @@ services:
       cache: { condition: service_healthy }
     environment:
       WORKER_ROLES: refresh,anti-entropy,provider-refresh,token-metadata,attention-trim,discover,warm-up
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
 
   # Backfill of history and candles: bursts of chain reads, scaled apart from the rest. The cache Redis holds the
   # spend counters of the provider whose bars fill the oldest days.
@@ -155,6 +159,7 @@ services:
       cache: { condition: service_healthy }
     environment:
       WORKER_ROLES: pool-history,candle-repair
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
 
   # Follows each chain's head and writes what its events carry; the lease keeps one process per chain.
   indexer:
@@ -162,6 +167,8 @@ services:
     profiles: [apps, indexer]
     build: { context: ../.., dockerfile: apps/indexer/Dockerfile }
     networks: [db, cache, default]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
     depends_on:
       postgres: { condition: service_healthy }
       cache: { condition: service_healthy }
