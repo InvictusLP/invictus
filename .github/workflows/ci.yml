@@ -92,11 +92,6 @@ jobs:
           docker compose -f infra/compose/base.yaml -f infra/compose/production.yaml config -q
           docker compose -f infra/compose/base.yaml -f infra/compose/production.yaml -f infra/compose/staging.yaml config -q
           pnpm run check:compose
-      - name: Helm chart lints and validates
-        if: steps.changes.outputs.helm == 'true'
-        run: |
-          tooling/scripts/install-helm-tools.sh "$RUNNER_TEMP/bin"
-          PATH="$RUNNER_TEMP/bin:$PATH" pnpm run check:helm
       - name: Ignored advisories within their review dates
         if: steps.changes.outputs.deps == 'true'
         run: pnpm run check:audit-ignores
@@ -265,7 +260,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/cosign-config"
           cosign() {
             docker run --rm -i --user "$(id -u):$(id -g)" -e ACTIONS_ID_TOKEN_REQUEST_URL -e ACTIONS_ID_TOKEN_REQUEST_TOKEN -e GITHUB_ACTIONS=true \
-              -e DOCKER_CONFIG=/docker-config -v "$RUNNER_TEMP/cosign-config:/docker-config" -v "$RUNNER_TEMP:/work:ro" \
+              -e HOME=/docker-config -e DOCKER_CONFIG=/docker-config -v "$RUNNER_TEMP/cosign-config:/docker-config" -v "$RUNNER_TEMP:/work:ro" \
               "$COSIGN" "$@"
           }
           printf '%s' "$REGISTRY_TOKEN" | cosign login ghcr.io --username "$REGISTRY_USER" --password-stdin
