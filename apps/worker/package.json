@@ -20,11 +20,11 @@
     "@invictus/observability": "workspace:*",
     "@invictus/protocols": "workspace:*",
     "@invictus/providers": "workspace:*",
-    "bullmq": "6.5.1",
+    "bullmq": "6.7.2",
     "ioredis": "6.0.0",
-    "kysely": "0.29.7",
+    "kysely": "0.29.8",
     "pg": "8.23.1",
-    "viem": "2.57.13",
+    "viem": "2.57.17",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -33,6 +33,6 @@
     "@types/node": "26.6.6",
     "@types/pg": "8.23.1",
     "fast-check": "4.10.2",
-    "vitest": "5.0.5"
+    "vitest": "5.1.0"
   }
 }
