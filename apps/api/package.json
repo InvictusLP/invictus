@@ -11,12 +11,12 @@
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",
-    "@fastify/cors": "11.3.1",
+    "@fastify/cors": "11.4.3",
     "@fastify/helmet": "13.2.0",
-    "@fastify/swagger": "9.9.2",
-    "@fastify/swagger-ui": "6.1.2",
+    "@fastify/swagger": "9.9.5",
+    "@fastify/swagger-ui": "6.1.4",
     "@fastify/under-pressure": "9.2.1",
-    "@fastify/websocket": "11.3.4",
+    "@fastify/websocket": "11.3.7",
     "@invictus/config": "workspace:*",
     "@invictus/contracts": "workspace:*",
     "@invictus/core": "workspace:*",
@@ -26,7 +26,7 @@
     "@invictus/providers": "workspace:*",
     "@invictus/wallets": "workspace:*",
     "@opentelemetry/api": "1.10.0",
-    "fastify": "5.12.7",
+    "fastify": "5.12.8",
     "ioredis": "6.0.0",
     "lru-cache": "11.5.3",
     "pg": "8.23.1",
@@ -40,9 +40,9 @@
     "@types/pg": "8.23.1",
     "@types/ws": "8.18.2",
     "fast-check": "4.10.2",
-    "jose": "6.2.13",
-    "viem": "2.57.13",
-    "vitest": "5.0.5",
-    "ws": "8.22.0"
+    "jose": "6.2.17",
+    "viem": "2.57.20",
+    "vitest": "5.1.0",
+    "ws": "8.23.0"
   }
 }
