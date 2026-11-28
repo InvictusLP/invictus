@@ -146,12 +146,18 @@ export async function registerCreated(
       feePpb: info.feePpb === null ? null : info.feePpb.toString(),
       tickSpacing: info.tickSpacing,
       binStep: info.binStep ?? null,
+      curve: info.extra?.curve === 'stable' ? 'stable' : null,
       hook: info.hook === undefined ? null : hookOf(info.hook),
       block: String(event.block),
+      blockHash: event.blockHash,
       time: new Date(event.timeMs),
     });
   }
-  const { inserted, unpairable } = await registerPools(db, chainNo, vm, pools);
+  const { inserted, unpairable } = await registerPools(db, chainNo, vm, pools, {
+    chain,
+    // An EVM chain writes a token as its lowercase 0x address, the form the enrich job reads.
+    keyOf: (address) => `0x${address.toString('hex')}`,
+  });
   for (const index of unpairable) refused.push({ pool: keys[index] as string, reason: 'same_pair_member' });
   return { registered: inserted, refused };
 }

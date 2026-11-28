@@ -31,5 +31,46 @@ export const deliveryPageSchema = /* @__PURE__ */ z
   .object({ items: z.array(deliverySchema).max(50), nextCursor })
   .meta({ description: 'A page of pending deliveries, oldest first.' });
 
+/** A one-time code the user types into the bot: Crockford base32 without I, L, O and U, so it is read and typed once. */
+export const telegramLinkCodeSchema = /* @__PURE__ */ z
+  .strictObject({
+    code: z
+      .string()
+      .regex(/^[0-9A-HJKMNP-TV-Z]{8}$/)
+      .meta({ description: 'The one-time code to send to the bot as `/start <code>`.' }),
+    expiresAt: unixSeconds.meta({ description: 'When the code stops working, in unix seconds.' }),
+  })
+  .meta({ description: 'A one-time code that links a Telegram chat to this account.' });
+
+/** What the bot sends when a chat redeems a code. */
+export const telegramLinkSchema = /* @__PURE__ */ z
+  .strictObject({
+    code: telegramLinkCodeSchema.shape.code,
+    telegramUser: z
+      .string()
+      .regex(/^\d{1,20}$/)
+      .meta({ description: 'The Telegram user id that redeems the code.' }),
+    chatId: z
+      .string()
+      .regex(/^-?\d{1,20}$/)
+      .meta({ description: 'The chat the bot writes to for that user.' }),
+  })
+  .meta({ description: 'A chat redeeming a link code.' });
+
+/** The Telegram user a command comes from; the api answers only for the account that user is linked to. */
+export const telegramStatusQuerySchema = /* @__PURE__ */ z.strictObject({
+  telegramUser: telegramLinkSchema.shape.telegramUser,
+});
+
+/** What the `/status` command shows: counts only, for the account linked to the asking Telegram user. */
+export const telegramStatusSchema = /* @__PURE__ */ z
+  .strictObject({
+    unreadAlerts: z.number().int().nonnegative().meta({ description: 'Notifications not yet read.' }),
+    activeRules: z.number().int().nonnegative().meta({ description: 'Alert rules that are not deleted.' }),
+  })
+  .meta({ description: 'The linked account at a glance.' });
+
+export type TelegramLinkCode = z.infer<typeof telegramLinkCodeSchema>;
 export type Delivery = z.infer<typeof deliverySchema>;
 export type DeliveryPage = z.infer<typeof deliveryPageSchema>;
+export type TelegramStatus = z.infer<typeof telegramStatusSchema>;

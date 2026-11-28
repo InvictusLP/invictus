@@ -2,7 +2,7 @@ export type { RecordedAerodromeSwap, RecordedPoolCreated } from './aerodrome-log
 export { aerodromeCreated, aerodromeSwaps } from './aerodrome-logs.ts';
 export type { RecordedSlipstreamLog } from './aerodrome-slipstream-logs.ts';
 export { slipstreamLogs } from './aerodrome-slipstream-logs.ts';
-export { meteoraBinArray, meteoraLbPair } from './meteora-accounts.ts';
+export { meteoraBinArray, meteoraBitmapExtensions, meteoraLbPair } from './meteora-accounts.ts';
 export { meteoraDammPools, meteoraDammSwaps } from './meteora-damm.ts';
 export { meteoraSwaps } from './meteora-swaps.ts';
 export type { RecordedMetricLog } from './metric-logs.ts';
@@ -16,7 +16,7 @@ export type { RecordedRamsesLog } from './ramses-logs.ts';
 export { ramsesLogs } from './ramses-logs.ts';
 export type { RecordedRamsesPairCreated, RecordedRamsesSwap } from './ramses-v2-logs.ts';
 export { ramsesCreated, ramsesSwaps } from './ramses-v2-logs.ts';
-export { raydiumClmmPool, raydiumCpmm } from './raydium-accounts.ts';
+export { raydiumClmmExtension, raydiumClmmPool, raydiumCpmm } from './raydium-accounts.ts';
 export { raydiumClmmSwaps, raydiumCpmmSwaps } from './raydium-swaps.ts';
 export type { RecordedLog } from './uniswap-logs.ts';
 export { uniswapLogs } from './uniswap-logs.ts';

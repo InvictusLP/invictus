@@ -8,8 +8,15 @@ export { readHead, readHeaderAt, readSafe } from './evm/head.ts';
 export { createHeaderRing, type Header, type HeaderRing } from './evm/headers.ts';
 export { getLogs, getLogsWithHeaders, type LogsQuery, type RawLog, validateLogs } from './evm/logs.ts';
 export { type Member, type MemberResult, MULTICALL3, type MulticallLimits, multicall } from './evm/multicall.ts';
+export {
+  parseTokenMetadata,
+  readTokenMetadata,
+  type TokenMetadata,
+  tokenMetadataMembers,
+} from './evm/token-metadata.ts';
 export { type ChainSpec, chainsEnv, endpointsFromEnv, evmChains, solanaChain } from './registry/index.ts';
 export { getAccounts, type SolanaAccount } from './svm/accounts.ts';
+export { type SimulatedAccounts, simulateAccounts } from './svm/simulate.ts';
 export { readSlot } from './svm/slot.ts';
 export {
   getBlockHash,

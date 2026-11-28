@@ -54,5 +54,6 @@ export default defineConfig({
     { chain: chains.robinhood, protocol: 'ramses', variant: 'dlmm' },
     { chain: chains.ethereum, protocol: 'metric', variant: 'omm' },
     { chain: chains.bsc, protocol: 'metric', variant: 'omm' },
+    { chain: chains.robinhood, protocol: 'metric', variant: 'omm' },
   ],
 });

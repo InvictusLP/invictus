@@ -74,7 +74,7 @@ describe('candle refolding with zero reserves', () => {
 
   it('prices an oracle pool by the amounts of each swap and leaves a one-sided swap unpriced', async () => {
     const oracle = (swaps: readonly SwapRow[]) =>
-      candleRows(swaps, transaction(swaps), () => ({ decimals0: 0, decimals1: 0, oracle: true }));
+      candleRows(swaps, transaction(swaps), () => ({ decimals0: 0, decimals1: 0, byAmounts: true }));
     const bare = { reserve0: null, reserve1: null };
     const rows = await oracle([swap({ ...bare, amount0: '-10', amount1: '25' })]);
     expect(rows).toHaveLength(6);

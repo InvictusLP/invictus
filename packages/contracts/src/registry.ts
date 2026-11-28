@@ -69,6 +69,7 @@ import {
   portfolioPerformanceSchema,
   portfolioQuerySchema,
   portfolioSummarySchema,
+  positionListQuerySchema,
   positionListSchema,
   positionPathSchema,
   positionReplaySchema,
@@ -82,7 +83,14 @@ import {
   rewardsSchema,
 } from './private/rewards.ts';
 import { settingsChangeSchema, settingsDocumentSchema, settingsSchema } from './private/settings.ts';
-import { deliveryPageSchema, deliveryQuerySchema } from './private/telegram.ts';
+import {
+  deliveryPageSchema,
+  deliveryQuerySchema,
+  telegramLinkCodeSchema,
+  telegramLinkSchema,
+  telegramStatusQuerySchema,
+  telegramStatusSchema,
+} from './private/telegram.ts';
 import {
   approvalPageSchema,
   approvalQuerySchema,
@@ -230,6 +238,9 @@ export const components = {
   InboxRead: inboxReadSchema,
   InboxUnread: inboxUnreadSchema,
   DeliveryPage: deliveryPageSchema,
+  TelegramStatus: telegramStatusSchema,
+  TelegramLinkCode: telegramLinkCodeSchema,
+  TelegramLink: telegramLinkSchema,
 } satisfies Record<string, z.ZodType>;
 
 const ERROR_STATUSES = [400, 401, 403, 404, 409, 410, 422, 429, 500, 503] as const;
@@ -260,6 +271,28 @@ export const TAG_DESCRIPTIONS: Record<(typeof TAGS)[number], string> = {
 
 export const CALLERS = ['session', 'service', 'key:read', 'key:trade'] as const;
 export type Caller = (typeof CALLERS)[number];
+
+/**
+ * The public reads the API answers from its response cache: they carry `ETag` and a public `Cache-Control`, and answer
+ * `304` to a matching `If-None-Match`. Every other answer carries `Cache-Control: no-store`. The API's own tests hold
+ * this list to the handlers that declare a cache policy.
+ */
+export const CACHED_READS = [
+  'getNetworkStatus',
+  'listAnnouncements',
+  'listPools',
+  'getPoolFacets',
+  'getPoolStats',
+  'getPool',
+  'getPoolDepth',
+  'quoteSwap',
+  'estimatePoolRange',
+  'getPoolAnalytics',
+  'listPoolCandles',
+  'listTokens',
+  'getToken',
+  'getExchangeRates',
+] as const;
 
 export type ContractOperation = {
   operationId: string;
@@ -827,9 +860,10 @@ export const operations = [
     'Portfolio',
     [
       'The open positions.',
-      "Lists the account's open positions, the largest deposit first, with their range, value and unclaimed fees.",
+      "Lists a page of the account's open positions, the largest deposit first, with their range, value and unclaimed fees.",
     ],
     positionListSchema,
+    { request: { query: positionListQuerySchema } },
   ),
   get(
     'getPositionReplay',
@@ -1109,6 +1143,36 @@ export const operations = [
     { body: inboxReadSchema },
     { status: 200, schema: inboxUnreadSchema },
   ),
+  write(
+    'post',
+    'createTelegramLinkCode',
+    '/v1/me/telegram/link-code',
+    'Telegram',
+    [
+      'A one-time code that links a Telegram chat.',
+      'Makes a one-time code, valid for ten minutes and for one use, that the user sends to the bot to link a Telegram chat to this account. A new code ends the one before it; 409 `telegram_linked` when a chat is already linked.',
+    ],
+    {},
+    { status: 201, schema: telegramLinkCodeSchema },
+    { 409: p },
+  ),
+  {
+    ...write(
+      'post',
+      'createTelegramLink',
+      '/v1/telegram/link',
+      'Telegram',
+      [
+        'Link a Telegram chat with a code.',
+        'Creates the link of a chat to an account by redeeming a code for the chat that sent it. A wrong, expired or used code is the same 404; a Telegram user linked to another account is 409 `telegram_taken`.',
+      ],
+      { body: telegramLinkSchema },
+      { status: 204, schema: null },
+      { 404: p, 409: p },
+    ),
+    auth: 'service',
+    callers: ['service'],
+  },
   {
     ...get(
       'listDeliveries',
@@ -1120,6 +1184,21 @@ export const operations = [
       ],
       deliveryPageSchema,
       { request: { query: deliveryQuerySchema } },
+    ),
+    auth: 'service',
+    callers: ['service'],
+  },
+  {
+    ...get(
+      'getTelegramStatus',
+      '/v1/telegram/status',
+      'Telegram',
+      [
+        'The linked account at a glance.',
+        'Answers the counts the `/status` command shows for the account a Telegram user is linked to. A user not linked to any account is 404, which tells nothing about accounts.',
+      ],
+      telegramStatusSchema,
+      { request: { query: telegramStatusQuerySchema }, errors: notFound },
     ),
     auth: 'service',
     callers: ['service'],

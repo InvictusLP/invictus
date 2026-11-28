@@ -34,12 +34,12 @@ const searchHitSchema = /* @__PURE__ */ poolSummaryObject
     feeAprPercent: true,
     sources: true,
   })
-  .extend({ matched: z.enum(['pair', 'pool', 'token']) })
+  .extend({ matched: z.enum(['pair', 'pool', 'token']).meta({ description: 'What the query matched: the pair\'s symbols, the pool\'s address or a token\'s address.' }) })
   .superRefine(circulatingNeedsReview);
 
 export const searchResultSchema = /* @__PURE__ */ z.object({
-  pools: z.array(searchHitSchema).max(SEARCH_LIMIT),
-  asOf: unixSeconds,
+  pools: z.array(searchHitSchema).max(SEARCH_LIMIT).meta({ description: 'The pools found, the best match first.' }),
+  asOf: unixSeconds.meta({ description: 'When the stored figures were computed, in Unix seconds.' }),
 }).meta({ description: 'Pools found, with stored figures only.' });
 
 export const TOKEN_LIST_LIMIT = 100;
@@ -53,13 +53,16 @@ export const tokenListQuerySchema = /* @__PURE__ */ z.object({
   limit: z.coerce.number().int().min(1).max(TOKEN_LIST_LIMIT).default(50).meta({ description: 'How many tokens at most.' }),
 });
 
-export const registryTokenSchema = /* @__PURE__ */ tokenRefSchema.extend({ tier: z.enum(TOKEN_TIERS), priceUsd: usd });
+export const registryTokenSchema = /* @__PURE__ */ tokenRefSchema.extend({
+  tier: z.enum(TOKEN_TIERS).meta({ description: 'Why the token is listed: the chain\'s native token, a stablecoin, or a trusted token.' }),
+  priceUsd: usd.meta({ description: 'The token\'s price in US dollars.' }),
+});
 
 export const tokenListSchema = /* @__PURE__ */ z
   .object({
-    chain: chainSlug,
-    tokens: z.array(registryTokenSchema).max(TOKEN_LIST_LIMIT),
-    asOf: unixSeconds,
+    chain: chainSlug.meta({ description: 'The chain of every token listed.' }),
+    tokens: z.array(registryTokenSchema).max(TOKEN_LIST_LIMIT).meta({ description: 'The matching tokens of the registry.' }),
+    asOf: unixSeconds.meta({ description: 'When the registry was read, in Unix seconds.' }),
   })
   .refine((list) => list.tokens.every((token) => token.chain === list.chain), {
     message: 'tokens must belong to the response chain',

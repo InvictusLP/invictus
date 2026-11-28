@@ -6,6 +6,7 @@ import type { Db } from '../auth/db.ts';
 import { privateDb } from '../auth/db.ts';
 import type { IdentityDirectory } from '../auth/identity-directory.ts';
 import type { SignIn } from '../auth/sign-in.ts';
+import type { TelegramKeys } from '../auth/telegram-keys.ts';
 import type { WalletDirectory } from '../auth/wallet-directory.ts';
 import type { ResponseCache } from '../cache/store.ts';
 import type { Attention } from '../live/attention.ts';
@@ -14,6 +15,7 @@ import type { ApiSettings } from '../settings.ts';
 import { type CachePolicy, serveCached } from './cache.ts';
 import { type CallerIdentity, COOKIE, SESSION_COOKIE, sessionHashOf } from './gate.ts';
 import { type Idempotency, readIdempotency } from './idempotency.ts';
+import { claimKey, finishKey, releaseKey } from './idempotent.ts';
 import { parseInput } from './input.ts';
 import { parseOutput } from './output.ts';
 import { AppError, sendProblem } from './problem.ts';
@@ -34,6 +36,8 @@ export type Shared = {
   readonly walletDirectory?: WalletDirectory;
   /** What linked logins are re-read from; absent while the vendor's app secret is not set, which refuses the sync. */
   readonly identityDirectory?: IdentityDirectory;
+  /** The keys a Telegram link is stored under; absent while the environment has none, which refuses linking. */
+  readonly telegramKeys?: TelegramKeys;
 };
 
 /** What a handler reaches: the shared parts and who is calling. */
@@ -159,9 +163,50 @@ export function bind(
           build: async () => Buffer.from(JSON.stringify(parseOutput(operation, await bound.run(ctx, input, call)))),
         });
       }
-      const output = parseOutput(operation, await bound.run(ctx, input, call));
-      if (status === 204) return reply.code(204).header('cache-control', 'no-store').send();
-      return reply.code(status).header('cache-control', 'no-store').send(output);
+      // A write of a signed-in account runs once per key: the key is claimed before the handler, answered with the first
+      // answer on a repeat, refused for another body, and let go when the write fails. Callers without a principal
+      // (sign-in) have no row to hold a key under, and keep only the header's shape check.
+      const key = request.idempotency;
+      const principal = request.caller?.kind === 'session' ? request.caller.principal : undefined;
+      const route = `${operation.method} ${operation.path}`;
+      if (key && principal) {
+        const { inFlightSeconds } = ctx.settings()['api.idempotency'];
+        const claim = await claimKey(call.db, principal, key, route, inFlightSeconds);
+        if (claim.kind === 'replay') {
+          const replayed = reply
+            .code(claim.status)
+            .header('cache-control', 'private, no-store')
+            .header('idempotent-replayed', 'true');
+          return claim.status === 204 ? replayed.send() : replayed.send(claim.body);
+        }
+      }
+      let output: ReturnType<typeof parseOutput>;
+      try {
+        output = parseOutput(operation, await bound.run(ctx, input, call));
+      } catch (error) {
+        if (key && principal)
+          await releaseKey(call.db, principal, key).catch((failed: unknown) =>
+            ctx.log.warn({ err: failed }, 'an idempotency key could not be released'),
+          );
+        throw error;
+      }
+      if (key && principal)
+        await finishKey(
+          call.db,
+          principal,
+          key,
+          status,
+          status === 204 ? undefined : output,
+          ctx.settings()['api.idempotency'].retainSeconds,
+        ).catch(async (failed: unknown) => {
+          // An answer that cannot be kept (too large, a fault) must not leave the key claimed for the retry to wait on.
+          ctx.log.warn({ err: failed }, 'an idempotency answer could not be kept');
+          await releaseKey(call.db, principal, key).catch(() => undefined);
+        });
+      // An account's answer is never kept by a shared cache either; only an answer open to anyone is cacheable at all.
+      const control = operation.auth === 'none' ? 'no-store' : 'private, no-store';
+      if (status === 204) return reply.code(204).header('cache-control', control).send();
+      return reply.code(status).header('cache-control', control).send(output);
     },
   });
 }

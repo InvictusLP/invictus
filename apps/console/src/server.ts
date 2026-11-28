@@ -1,10 +1,11 @@
-import { createHash } from 'node:crypto';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import type { ConsoleMaintainer } from '@invictus/db';
 import { logSecurityEvent } from '@invictus/observability';
-import Fastify, { type FastifyBaseLogger, type FastifyReply } from 'fastify';
+import Fastify, { type FastifyBaseLogger, type FastifyInstance, type FastifyReply } from 'fastify';
+import { SESSION_COOKIE, sha256 } from './session.ts';
 import { type AccessSettings, allowed } from './settings.ts';
+import type { StepUpGate } from './step-up.ts';
 
 export type ServerDeps = {
   readonly origin: string;
@@ -18,6 +19,12 @@ export type ServerDeps = {
   readonly endSession: (sessionId: string, now: Date) => Promise<boolean>;
   readonly ping: () => Promise<boolean>;
   readonly log: FastifyBaseLogger;
+  /** Registers the sign-in routes, which need no session. */
+  readonly signIn: (app: FastifyInstance) => void;
+  /** Registers the step-up routes, and gives the gate every change route runs first. */
+  readonly stepUp: (app: FastifyInstance) => StepUpGate;
+  /** The modules' routes, each change behind `gate.require(action)`. */
+  readonly modules?: (app: FastifyInstance, gate: StepUpGate) => void;
   /** The edge proxy's exact addresses, whose forwarded client address is trusted; none by default. */
   readonly trustProxy?: readonly string[];
 };
@@ -28,12 +35,9 @@ declare module 'fastify' {
   }
 }
 
-export const SESSION_COOKIE = '__Host-console_session';
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const PROBES = new Set(['/livez', '/readyz']);
 const WINDOW_MS = 60_000;
-
-export const sha256 = (text: string) => createHash('sha256').update(text).digest();
 
 const problem = (reply: FastifyReply, status: 401 | 403 | 429 | 503, title: string) =>
   reply.code(status).type('application/problem+json').send({ type: 'about:blank', title, status });
@@ -87,6 +91,8 @@ export async function buildServer(deps: ServerDeps) {
       logSecurityEvent(request.log, 'console_access', { outcome: 'refused', reason: 'bad_origin' });
       return problem(reply, 403, 'Forbidden');
     }
+    // Sign-in is the one place a request has no session yet; the address, rate and origin checks above still apply.
+    if (path.startsWith('/auth/')) return;
     const token = request.cookies[SESSION_COOKIE];
     if (!token) return problem(reply, 401, 'Sign in required');
     try {
@@ -106,6 +112,9 @@ export async function buildServer(deps: ServerDeps) {
     }
   });
 
+  deps.signIn(app);
+  const gate = deps.stepUp(app);
+  deps.modules?.(app, gate);
   app.get('/livez', async () => ({ status: 'ok' }));
   app.get('/readyz', async (_request, reply) => {
     const ready = await deps.ping();

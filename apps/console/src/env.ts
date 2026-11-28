@@ -14,6 +14,8 @@ const consoleEnv = {
     .email()
     .transform((value) => value.toLowerCase())
     .optional(),
+  /** Lets the first maintainer enrol a first passkey while they hold none; a secret of at least 32 characters. Absent turns enrolment off. */
+  CONSOLE_ENROLMENT_CODE: z.string().min(32).max(256).optional(),
   DATABASE_URL: z.url(),
 };
 

@@ -17,13 +17,14 @@
     "@invictus/core": "workspace:*",
     "@scure/base": "2.4.0",
     "csv-parse": "7.0.3",
-    "undici": "8.12.3",
+    "undici": "8.13.1",
+    "viem": "2.58.4",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@invictus/typescript-config": "workspace:*",
     "@types/node": "26.6.6",
-    "fast-check": "4.10.2",
-    "vitest": "5.0.5"
+    "fast-check": "4.10.3",
+    "vitest": "5.1.1"
   }
 }

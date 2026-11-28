@@ -5,7 +5,13 @@ import { meteora, raydium } from '@invictus/protocols';
 type SolanaVariant = 'dlmm' | 'damm' | 'cpmm' | 'clmm';
 
 /** A pool as the registry holds it. `token0` is the mint of its first token, which only a CPMM swap needs. */
-export type SolanaPool = Readonly<{ key: string; variant: SolanaVariant; token0: string }>;
+export type SolanaPool = Readonly<{
+  key: string;
+  variant: SolanaVariant;
+  token0: string;
+  /** The shares of the trade fee a constant-product pool sets aside, from its config: they are not reserves. */
+  fees?: Readonly<{ protocolFeeRate: bigint; fundFeeRate: bigint }>;
+}>;
 
 /**
  * One swap of one pool, from the pool's point of view: `amount0` and `amount1` are the pool's balance changes in base
@@ -27,6 +33,9 @@ export type SolanaSwap = Readonly<{
   tick: number | null;
   liquidity: bigint | null;
   activeBinId: number | null;
+  /** The reserves a constant-product swap left, per token; the price of a swap that names no square-root price. */
+  reserve0: bigint | null;
+  reserve1: bigint | null;
 }>;
 
 /** An event that is a swap of the pool but cannot be stored: it is reported, so nothing is dropped silently. */
@@ -80,7 +89,16 @@ function loggedEvents(tx: SolanaTransaction, address: string): Uint8Array[] {
 
 type Mapped = Readonly<{ ok: true; fields: Omit<SolanaSwap, 'pool' | 'signature' | 'slot' | 'ordinal'> }>;
 type Refusal = Readonly<{ ok: false; reason: string }>;
-const none = { feePpb: null, sender: null, sqrtPrice: null, tick: null, liquidity: null, activeBinId: null } as const;
+const none = {
+  feePpb: null,
+  sender: null,
+  sqrtPrice: null,
+  tick: null,
+  liquidity: null,
+  activeBinId: null,
+  reserve0: null,
+  reserve1: null,
+} as const;
 
 /** Reads the events of one variant, each as a swap of `pool` or `undefined` when it is another pool's or event. */
 function read(pool: SolanaPool, tx: SolanaTransaction): readonly (Mapped | Refusal)[] {
@@ -160,12 +178,19 @@ function read(pool: SolanaPool, tx: SolanaTransaction): readonly (Mapped | Refus
           out.push({ ok: false, reason: 'neither mint of the swap is the pool’s first token' });
           break;
         }
+        const left = pool.fees && raydium.reservesAfterSwap(e, pool.fees);
+        if (left === undefined) {
+          out.push({ ok: false, reason: 'the reserves the swap left cannot be derived' });
+          break;
+        }
         out.push({
           ok: true,
           fields: {
             ...none,
             amount0: zeroForOne ? e.inputAmount : -e.outputAmount,
             amount1: zeroForOne ? -e.outputAmount : e.inputAmount,
+            reserve0: zeroForOne ? left.input : left.output,
+            reserve1: zeroForOne ? left.output : left.input,
           },
         });
         break;

@@ -12,6 +12,16 @@ const runtimeSettingsSchema = z
   })
   .strict();
 
+/** The `system.settings` value `api.idempotency`: how long a write's key is held while it runs and once it is answered. */
+const idempotencySettingsSchema = z
+  .object({
+    /** A key claimed by a write still running is taken over by a retry after this many seconds (a crashed process). */
+    inFlightSeconds: z.int().min(5).max(600),
+    /** A key and its answer are kept this many seconds; the worker purges the expired. */
+    retainSeconds: z.int().min(60).max(604_800),
+  })
+  .strict();
+
 /** The `system.settings` value `api.shed`: when the process refuses new work. */
 const shedSettingsSchema = z
   .object({
@@ -91,6 +101,11 @@ const alertsSettingsSchema = z.object({
   maxRules: z.int().min(1).max(1_000),
 });
 
+/** The `system.settings` value `api.telegram`: how long a code that links a Telegram chat stays valid. */
+const telegramSettingsSchema = z.object({
+  linkSeconds: z.int().min(60).max(3_600),
+});
+
 /** The `system.settings` value `api.quote`: the figures a swap or deposit quote is built with. */
 const quoteSettingsSchema = z
   .object({
@@ -163,6 +178,16 @@ const networkSettingsSchema = z
   .object({
     /** A price, gas figure or latency older than this many seconds is `stale`. */
     staleAfterSeconds: z.int().min(1).max(86_400),
+  })
+  .strict();
+
+/** The `system.settings` value `api.portfolio`: how an account's open positions are shown. */
+const portfolioSettingsSchema = z
+  .object({
+    /** A position whose pool price is within this many percent of its range's width from an end is `near-edge`. */
+    nearEdgePercent: z.int().min(1).max(50),
+    /** The positions of a page when the caller names no limit, and the most a caller may ask for. */
+    positionsPage: z.object({ default: z.int().min(1).max(100), max: z.int().min(1).max(100) }).strict(),
   })
   .strict();
 
@@ -296,17 +321,20 @@ const preferencesSettingsSchema = z
 export const settingsSchemas = {
   'api.runtime': runtimeSettingsSchema,
   'api.shed': shedSettingsSchema,
+  'api.idempotency': idempotencySettingsSchema,
   'api.gate': gateSettingsSchema,
   'api.account': accountSettingsSchema,
   'api.preferences': preferencesSettingsSchema,
   'api.cache': cacheSettingsSchema,
   'api.alerts': alertsSettingsSchema,
+  'api.telegram': telegramSettingsSchema,
   'api.quote': quoteSettingsSchema,
   'api.log': logSettingsSchema,
   'api.cors': corsSettingsSchema,
   'api.csp': cspSettingsSchema,
   'api.network': networkSettingsSchema,
   'api.market': marketSettingsSchema,
+  'api.portfolio': portfolioSettingsSchema,
   'api.live': liveSettingsSchema,
   'api.attention': attentionSettingsSchema,
 } as const;
@@ -316,6 +344,7 @@ export type ApiSettings = { [K in keyof typeof settingsSchemas]: z.infer<(typeof
 /** The limits of `api.shed` and `api.gate` are accepted defaults pending measurement. */
 export const defaultSettings = {
   'api.runtime': { drainTimeoutMs: 25_000, maxBodyBytes: 262_144 },
+  'api.idempotency': { inFlightSeconds: 60, retainSeconds: 86_400 },
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
   'api.cors': { maxAgeSeconds: 600 },
@@ -356,6 +385,8 @@ export const defaultSettings = {
   },
   'api.account': { open: false, consents: [] },
   'api.alerts': { maxRules: 100 },
+  'api.portfolio': { nearEdgePercent: 10, positionsPage: { default: 20, max: 100 } },
+  'api.telegram': { linkSeconds: 600 },
   'api.preferences': {
     defaults: {
       slippagePercent: 'auto',

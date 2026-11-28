@@ -4,6 +4,8 @@ import {
   defaultTransportSettings,
   endpointsFromEnv,
   evmChains,
+  multicall,
+  readTokenMetadata,
   type Transport,
 } from '@invictus/chains';
 import { EnvError } from '@invictus/config';
@@ -20,22 +22,31 @@ import { chainLogs } from './chain-logs.ts';
 import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
+import { createAlertAccount } from './jobs/alert-account.ts';
+import { createAlertDigest } from './jobs/alert-digest.ts';
+import { createAlertRange } from './jobs/alert-range.ts';
 import { createCandleRepair } from './jobs/candle-repair/index.ts';
+import { createEnrich } from './jobs/enrich/job.ts';
 import { createFx } from './jobs/fx.ts';
 import { createIdempotencyPurge } from './jobs/idempotency-purge.ts';
 import { createPoolHistory } from './jobs/pool-history/index.ts';
+import { createPositionValuation } from './jobs/position-valuation.ts';
 import { createSanctions } from './jobs/sanctions.ts';
 import { createWalletBackfill } from './jobs/wallet-backfill/index.ts';
 import { managerSources } from './jobs/wallet-backfill/sources.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
 import { createAttentionTrim } from './loops/attention-trim/job.ts';
 import { createDiscover } from './loops/discover/job.ts';
+import { createPoolFee } from './loops/pool-fee/job.ts';
+import { feeMember, feeOf } from './loops/pool-fee/solidly.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
+import { createTokenMetadata } from './loops/token-metadata/job.ts';
 import { createWarmUp } from './loops/warm-up/job.ts';
 import { createOutbox } from './outbox/dispatcher.ts';
 import { createQueues, type Handlers } from './queues.ts';
 import { loadWorkerSettings, readSettingRows } from './settings.ts';
+import { shutdownTelemetry } from './telemetry.ts';
 
 const SETTINGS_REFRESH_MS = 30_000;
 /** Spend counters outlive the month they count in, so a late read still sees them. */
@@ -91,6 +102,12 @@ async function main(): Promise<void> {
     handlers.fx = fx.handler;
     scheduled.push(fx.schedule);
   }
+  if (env.WORKER_ROLES.includes('enrich'))
+    handlers.enrich = createEnrich({
+      db,
+      fetchDeps: { fetch: guardedFetch, now: () => Math.floor(systemClock.now() / 1000) },
+      onReport: (report) => log.info(report, 'token enriched'),
+    }).handler;
   // One transport per chain the process has an endpoint for; it opens no connection until a call is made.
   const endpointUrls = Object.fromEntries(
     Object.entries(env).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value] as const] : [])),
@@ -114,6 +131,49 @@ async function main(): Promise<void> {
           ] as const,
       ),
   );
+  if (env.WORKER_ROLES.includes('token-metadata')) {
+    const tokenMetadata = createTokenMetadata({
+      db,
+      queues,
+      readers: new Map(
+        [...transports].map(([chain, transport]) => [
+          chain,
+          (addresses) =>
+            readTokenMetadata(transport, 'live', addresses, settings.current()['worker.refresh'].multicall),
+        ]),
+      ),
+      settings: () => settings.current()['worker.token_metadata'],
+      onReport: (report) => log.info(report, 'token metadata read'),
+    });
+    handlers['token-metadata'] = tokenMetadata.handler;
+    scheduled.push(tokenMetadata.schedule);
+  }
+  if (env.WORKER_ROLES.includes('pool-fee')) {
+    const poolFee = createPoolFee({
+      db,
+      queues,
+      readers: new Map(
+        [...transports].map(([chain, transport]) => [
+          chain,
+          async (targets) => {
+            const answers = await multicall(
+              transport,
+              'live',
+              targets.map(feeMember),
+              settings.current()['worker.refresh'].multicall,
+              undefined,
+            );
+            return targets.map((_, i) => feeOf(answers[i]));
+          },
+        ]),
+      ),
+      settings: () => settings.current()['worker.pool_fee'],
+      now: systemClock.now,
+      onReport: (report) => log.info(report, 'pool fees read'),
+    });
+    handlers['pool-fee'] = poolFee.handler;
+    scheduled.push(poolFee.schedule);
+  }
   if (env.WORKER_ROLES.includes('wallet-backfill'))
     handlers['wallet-backfill'] = createWalletBackfill({
       db,
@@ -151,6 +211,50 @@ async function main(): Promise<void> {
     });
     handlers['idempotency-purge'] = purge.handler;
     scheduled.push(purge.schedule);
+  }
+  if (env.WORKER_ROLES.includes('position-valuation')) {
+    const valuation = createPositionValuation({
+      db,
+      queues,
+      settings: () => settings.current()['worker.position_valuation'],
+      now: systemClock.now,
+      onReport: (report) => log.info(report, 'open holdings valued'),
+    });
+    handlers['position-valuation'] = valuation.handler;
+    scheduled.push(valuation.schedule);
+  }
+  if (env.WORKER_ROLES.includes('alert-range')) {
+    const range = createAlertRange({
+      db,
+      queues,
+      settings: () => settings.current()['worker.alert_range'],
+      now: systemClock.now,
+      onReport: (report) => log.info(report, 'range alerts evaluated'),
+    });
+    handlers['alert-range'] = range.handler;
+    scheduled.push(range.schedule);
+  }
+  if (env.WORKER_ROLES.includes('alert-account')) {
+    const login = createAlertAccount({
+      db,
+      queues,
+      settings: () => settings.current()['worker.alert_account'],
+      now: systemClock.now,
+      onReport: (report) => log.info(report, 'account alerts evaluated'),
+    });
+    handlers['alert-account'] = login.handler;
+    scheduled.push(login.schedule);
+  }
+  if (env.WORKER_ROLES.includes('alert-digest')) {
+    const digest = createAlertDigest({
+      db,
+      queues,
+      settings: () => settings.current()['worker.alert_digest'],
+      now: systemClock.now,
+      onReport: (report) => log.info(report, 'alert digests made'),
+    });
+    handlers['alert-digest'] = digest.handler;
+    scheduled.push(digest.schedule);
   }
   let cache: Redis | undefined;
   const needsCache = [
@@ -361,6 +465,7 @@ async function main(): Promise<void> {
     cache?.disconnect();
     await db.destroy();
     await probes.close();
+    await shutdownTelemetry();
   };
   for (const signal of ['SIGINT', 'SIGTERM'] as const)
     process.once(

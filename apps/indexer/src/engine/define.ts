@@ -67,16 +67,17 @@ export type SwapFields = Readonly<
         priceX128?: never;
         executionPriceX128?: never;
       }
-    // A constant-product pool's swap carries the reserves it left, which are its price.
+    // A constant-product pool's swap carries the reserves it left, which are its price. A stable-curve pool's reserves
+    // are not its price: its swap also carries its own execution price, which is.
     | {
         reserve0: bigint;
         reserve1: bigint;
+        executionPriceX128?: bigint;
         sqrtPrice?: never;
         tick?: never;
         liquidity?: never;
         activeBinId?: never;
         priceX128?: never;
-        executionPriceX128?: never;
       }
     // A bin pool's swap carries the bin it left active and that bin's price (token1 per token0 in base units, 128.128).
     | {
