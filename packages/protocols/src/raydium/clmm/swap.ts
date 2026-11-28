@@ -106,7 +106,7 @@ function step(
 /** Whether the default bitmap marks the tick array that starts at `start`; the bitmap holds 16 words of 64 bits. */
 function initializedArray(pool: ClmmPool, start: number, tickSpacing: number): boolean {
   const index = start / (TICKS_PER_ARRAY * tickSpacing) + BITMAP_CENTRE;
-  if (index < 0 || index >= BITMAP_BITS) throw new Stop('unsupported');
+  if (!Number.isInteger(index) || index < 0 || index >= BITMAP_BITS) throw new Stop('unsupported');
   return (((pool.tickArrayBitmap[index >> 6] ?? 0n) >> BigInt(index & 63)) & 1n) === 1n;
 }
 
@@ -117,16 +117,17 @@ function initializedArray(pool: ClmmPool, start: number, tickSpacing: number): b
 function nextTick(pool: ClmmPool, arrays: ReadonlyMap<number, TickArray>, tick: number, zeroForOne: boolean) {
   const span = TICKS_PER_ARRAY * pool.tickSpacing;
   let start = tickArrayStart(tick, pool.tickSpacing);
-  for (let first = true; ; first = false, start += zeroForOne ? -span : span) {
+  for (let scanned = 0; scanned < BITMAP_BITS; scanned++, start += zeroForOne ? -span : span) {
     if (!initializedArray(pool, start, pool.tickSpacing)) continue;
     const array = arrays.get(start);
     if (!array) throw new Stop('missing-tick-array', start);
     const { ticks } = array;
     for (let i = zeroForOne ? ticks.length - 1 : 0; i >= 0 && i < ticks.length; i += zeroForOne ? -1 : 1) {
       const t = ticks[i];
-      if (t && (!first || (zeroForOne ? t.tick <= tick : t.tick > tick))) return t;
+      if (t && (scanned !== 0 || (zeroForOne ? t.tick <= tick : t.tick > tick))) return t;
     }
   }
+  throw new Stop('unsupported');
 }
 
 /**
@@ -145,6 +146,7 @@ export function quoteExactInput(input: {
 }): ClmmQuoteResult {
   const { pool, config, zeroForOne } = input;
   if ((pool.status & 0x10) !== 0 || input.now <= pool.openTime) return { ok: false, reason: 'inactive' };
+  if (!Number.isSafeInteger(pool.tickSpacing) || pool.tickSpacing <= 0) return { ok: false, reason: 'unsupported' };
   if (pool.hasDynamicFee || pool.feeOn !== 0) return { ok: false, reason: 'unsupported' };
   if (input.amountIn <= 0n) return { ok: false, reason: 'zero-amount' };
   if (input.amountIn > U64) return { ok: false, reason: 'overflow' };

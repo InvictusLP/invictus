@@ -6,11 +6,12 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/build-worker.mjs && next dev -p 3000",
-    "build": "node scripts/clean-export.mjs && node scripts/build-worker.mjs && next build && node scripts/write-shells.mjs && node scripts/check-no-mock.mjs",
+    "build": "node scripts/clean-export.mjs && node scripts/build-worker.mjs && next build && node scripts/write-shells.mjs && node scripts/check-no-mock.mjs && node scripts/security-txt.mjs",
     "check-types": "node scripts/build-worker.mjs && next typegen && tsc --noEmit",
     "preview": "node scripts/preview.mjs",
     "mock:server": "node --import ./mocks/alias.ts mocks/server.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@invictus/contracts": "workspace:*",
@@ -54,6 +55,7 @@
   },
   "devDependencies": {
     "@invictus/typescript-config": "workspace:*",
+    "@playwright/test": "1.64.1",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
