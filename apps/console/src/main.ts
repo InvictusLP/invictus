@@ -38,6 +38,7 @@ import {
   openConsoleSession,
   readAudit,
   readChainHealth,
+  readDeliveryBacklog,
   readMaintainer,
   readOutboxBacklog,
   readOverviewCounts,
@@ -70,6 +71,7 @@ import { registerAnnouncements } from './announcements.ts';
 import { registerAuditLog } from './audit-log.ts';
 import { registerBanners } from './banners.ts';
 import { registerConfiguration } from './configuration.ts';
+import { registerDeliveries } from './deliveries.ts';
 import { loadEnv } from './env.ts';
 import { registerExplorers } from './explorers.ts';
 import { registerFlags } from './flags.ts';
@@ -240,6 +242,10 @@ try {
           list: (review, limit) => listHooks(db, review, limit),
           review: (actor, change) => reviewHook(db, actor, change),
         },
+      });
+      registerDeliveries(instance, {
+        now: () => new Date(),
+        store: { backlog: (reasons) => readDeliveryBacklog(db, reasons) },
       });
       registerOperations(instance, {
         now: () => new Date(),
