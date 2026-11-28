@@ -8,6 +8,7 @@ import { deleteSession, endOtherSessions, listSessions, revokeSession } from './
 import { getSettings, updateSettings } from './procedures/account/settings.ts';
 import { createSession } from './procedures/account/sign-in.ts';
 import { finishStepUp, startStepUp } from './procedures/account/step-up.ts';
+import { createTelegramLink, createTelegramLinkCode } from './procedures/account/telegram.ts';
 import { listInbox, markInboxRead } from './procedures/alerts/inbox.ts';
 import { createAlertRule, deleteAlertRule, listAlertRules, updateAlertRule } from './procedures/alerts/rules.ts';
 import { listAnnouncements } from './procedures/market/announcements.ts';
@@ -25,6 +26,11 @@ import { estimatePoolRange } from './procedures/pools/range-estimate.ts';
 import { getPoolStats } from './procedures/pools/stats.ts';
 import { quoteSwap } from './procedures/pools/swap-quote.ts';
 import { getPortfolioCalendar } from './procedures/portfolio/calendar.ts';
+import { listPortfolioHistory } from './procedures/portfolio/history.ts';
+import { getPortfolioPerformance } from './procedures/portfolio/performance.ts';
+import { getPositionReplay } from './procedures/portfolio/replay.ts';
+import { listLeaderboard } from './procedures/rewards/leaderboard.ts';
+import { listClaims, listReferred } from './procedures/rewards/lists.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
 import { listWallets } from './procedures/wallets/list.ts';
@@ -54,7 +60,13 @@ export const built = {
   getMe,
   createSession,
   acceptConsent,
+  listClaims,
+  listReferred,
   getPortfolioCalendar,
+  getPositionReplay,
+  getPortfolioPerformance,
+  listPortfolioHistory,
+  listLeaderboard,
   syncIdentities,
   listAlertRules,
   listInbox,
@@ -74,6 +86,8 @@ export const built = {
   finishStepUp,
   listWallets,
   createWallet,
+  createTelegramLinkCode,
+  createTelegramLink,
 } satisfies {
   [Id in OperationId]?: Bound<Id>;
 };
@@ -82,15 +96,9 @@ export const built = {
 export const NOT_IMPLEMENTED = [
   'quoteZap',
   'listPositions',
-  'getPositionReplay',
   'getPortfolioSummary',
-  'getPortfolioPerformance',
-  'listPortfolioHistory',
   'getRewards',
-  'listReferred',
-  'listClaims',
   'createClaim',
-  'listLeaderboard',
   'claimReferralCode',
   'submitOperation',
   'listOperations',

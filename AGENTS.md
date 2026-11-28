@@ -22,7 +22,9 @@ Changing one of these is the maintainers' decision, never a side effect of a cha
 - **One way out.** The browser calls only INVICTUS's own API, never an RPC endpoint or a third party. Every URL INVICTUS
   does not control is fetched through the guarded fetch (scheme, resolved address, redirects, size, type, timeout).
 - **User data is kept.** Only the user's own erasure request removes personal data.
-- **The console is private.** It is reachable only on the private network; maintainers are not user accounts.
+- **The console is a separate system.** It has its own origin and maintainer accounts, never user accounts; sign-in is
+  by passkey only, a role (viewer, operator, admin) is checked at the data layer, every change needs a fresh passkey
+  assertion and lands in the append-only audit log, and it is rate limited, with an optional address allowlist.
 - **Libraries where they earn it.** A package comes in where the mechanism is hard to get right or security-sensitive
   (vendor and chain SDKs, crypto, parsers of untrusted formats, HTTP plugins such as cookies, CORS and security headers,
   retries, queues). Plain code or a platform API wins over a package for a few lines or a single call. A pull request
@@ -113,10 +115,10 @@ roles own nothing and get only the grants their writes need.
   `tooling/scripts/restore-drill.sh` rehearses the restore into a throwaway Postgres. See
   `infra/runbooks/backup-and-restore.md`.
 - **Images:** one per app that has code (`apps/<app>/Dockerfile`, built from the repository root). CI builds, scans
-  and, on `main`, pushes each to GHCR and prints its digest; production runs it by that digest
+  and, on a `v*` tag, pushes each to GHCR and prints its digest; production runs it by that digest
   (`INVICTUS_<APP>_DIGEST`). The apps sit behind profiles: `apps` starts all of them
   (`pnpm stack --profile apps up -d --wait`); each service has a profile of its own name (`api`, `worker`, `indexer`,
-  `web`) that starts it with its stores only.
+  `web`; `telegram` only by its own profile) that starts it with its stores only.
   An image holds no secret: production mounts each as a file, which the entrypoint turns into its variable.
 - `INVICTUS_ENV` (`local`, `staging`, `production`) names the environment and prefixes every Redis key; `NODE_ENV`
   never tells environments apart. Environments share no database, Redis, key or wallet-vendor app.
@@ -162,8 +164,10 @@ Turborepo follows its installed version: read `node_modules/turbo/docs` before c
    ```
 
 - Branch from `main`; `main` takes squash-merged pull requests that pass their Done-when, the maintainer's own run of
-  it and review. GitHub Actions does not run per pull request: it checks each push to `main` (what changed, and those
-  apps' images), every package weekly, and a branch on demand (`gh workflow run ci --ref <branch>`).
+  it. GitHub Actions does not run per pull request: each merge to `main` is checked once, incrementally
+  (what changed since the last green run, a burst of merges cancelling the runs it overtakes), a Monday run checks every
+  package and builds and scans every image, a `v*` tag pushes the images, and a branch can be checked on demand
+  (`gh workflow run ci --ref <branch>`).
 - Commits and pull request titles: `type(scope): outcome`; the scope is an app or package name, `deps` or `ci`, or
   none.
 - A pull request stays near 400 changed lines, closes its issue and follows `.github/pull_request_template.md`. One

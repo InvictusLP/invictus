@@ -17,6 +17,8 @@ export type CpmmPool = Readonly<{
   token1Mint: string;
   token0Program: string;
   token1Program: string;
+  /** The pool's oracle account, which a swap names. */
+  observationKey: string;
   /** Bit 0 deposit, 1 withdraw, 2 swap: a set bit disables that action. */
   status: number;
   lpSupply: bigint;
@@ -89,6 +91,7 @@ export function decodeCpmmPool(
       token1Mint: key(200),
       token0Program: key(232),
       token1Program: key(264),
+      observationKey: key(296),
       status: v.getUint8(329),
       lpSupply: u64(333),
       protocolFees0: u64(341),
