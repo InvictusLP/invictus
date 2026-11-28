@@ -39,12 +39,41 @@ const transferChecked: InstructionDecoder = (accounts, data) => {
   };
 };
 
-/** The classic SPL Token program: a checked transfer, which names the mint and its decimals. */
+const syncNative: InstructionDecoder = (accounts, data) => {
+  // `SyncNative` is 17; its one account is the wrapped-SOL token account whose balance it brings up to its lamports.
+  exact(data, 1);
+  if (accounts.length !== 1) throw new RangeError('wrong accounts');
+  return { account: accounts[0] };
+};
+
+/**
+ * The classic SPL Token program: a checked transfer, which names the mint and its decimals, and `SyncNative`
+ * (layouts from `@solana-program/token` 0.9.0).
+ */
 export const tokenProgram: ProgramEntry = {
   address: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
   name: 'token',
   discriminator: 1,
-  instructions: { '0c': { name: 'transferChecked', decode: transferChecked } },
+  instructions: {
+    '0c': { name: 'transferChecked', decode: transferChecked },
+    '11': { name: 'syncNative', decode: syncNative },
+  },
+};
+
+const createIdempotent: InstructionDecoder = (accounts, data) => {
+  // `CreateIdempotent` is 1; accounts: payer, the associated token account, its owner, the mint, the system program
+  // and the token program. The program derives the address itself and fails on any other.
+  exact(data, 1);
+  if (accounts.length !== 6) throw new RangeError('wrong accounts');
+  return { payer: accounts[0], account: accounts[1], owner: accounts[2], mint: accounts[3] };
+};
+
+/** The associated token account program: `CreateIdempotent` (layout from `@solana-program/token` 0.9.0). */
+export const associatedTokenProgram: ProgramEntry = {
+  address: 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
+  name: 'associated-token',
+  discriminator: 1,
+  instructions: { '01': { name: 'createIdempotent', decode: createIdempotent } },
 };
 
 /** The compute budget program's two instructions: a unit limit (u32) and a price in micro-lamports (u64). */

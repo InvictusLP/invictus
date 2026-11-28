@@ -64,6 +64,7 @@ export {
   tokenAccountOf,
 } from './solana/port.ts';
 export {
+  associatedTokenProgram,
   computeBudgetProgram,
   meteoraDammProgram,
   meteoraDlmmProgram,
