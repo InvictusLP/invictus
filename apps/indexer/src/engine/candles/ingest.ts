@@ -25,8 +25,11 @@ const LENGTH: Record<'1m' | (typeof FROM_MINUTES)[number] | '1d', number> = {
   '1d': 86_400,
 };
 
-/** What prices a pool's swaps: the decimals of its tokens and, for a bin pool, its step (`null` for the others). */
-export type Decimals = Readonly<{ decimals0: number; decimals1: number; binStep?: number | null }>;
+/**
+ * What prices a pool's swaps: the decimals of its tokens, for a bin pool its step (`null` for the others), and whether
+ * the pool is an oracle or stable-curve pool, which leaves no price behind and is priced by each swap's amounts.
+ */
+export type Decimals = Readonly<{ decimals0: number; decimals1: number; binStep?: number | null; byAmounts?: boolean }>;
 type Key = string;
 const keyOf = (pool: string, time: number): Key => `${pool}/${time}`;
 
@@ -60,10 +63,15 @@ const joined = (candles: readonly TimedCandle[]): Candle =>
   ) as Candle;
 
 /**
- * A swap's price, from the root price of a tick pool, the reserves of a constant-product pool or the active bin of a
- * bin pool; null for zero reserves. A swap with none of them is a defect.
+ * A swap's price, from the root price of a tick pool, the reserves of a constant-product pool, the active bin of a
+ * bin pool or the amounts of an oracle or stable-curve pool's swap; null for zero reserves or amounts. A swap with none of them is a defect.
  */
-function priceOf(swap: SwapRow, { decimals0, decimals1, binStep }: Decimals) {
+function priceOf(swap: SwapRow, { decimals0, decimals1, binStep, byAmounts }: Decimals) {
+  if (byAmounts === true) {
+    const amount0 = abs(BigInt(swap.amount0));
+    const amount1 = abs(BigInt(swap.amount1));
+    return amount0 === 0n || amount1 === 0n ? null : reservePrice(amount0, amount1, decimals0, decimals1);
+  }
   if (swap.sqrt_price !== null) return sqrtPriceToPrice(BigInt(swap.sqrt_price), decimals0, decimals1);
   if (swap.reserve0 !== null && swap.reserve1 !== null) {
     const reserve0 = BigInt(swap.reserve0);

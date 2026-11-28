@@ -72,6 +72,16 @@ describe('candle refolding with zero reserves', () => {
     });
   });
 
+  it('prices an oracle pool by the amounts of each swap and leaves a one-sided swap unpriced', async () => {
+    const oracle = (swaps: readonly SwapRow[]) =>
+      candleRows(swaps, transaction(swaps), () => ({ decimals0: 0, decimals1: 0, byAmounts: true }));
+    const bare = { reserve0: null, reserve1: null };
+    const rows = await oracle([swap({ ...bare, amount0: '-10', amount1: '25' })]);
+    expect(rows).toHaveLength(6);
+    expect(rows[0]).toMatchObject({ open: '2.500000000000000000000000000000000000', trades: 1, volume0: '10' });
+    expect(await oracle([swap({ ...bare, amount0: '0', amount1: '25' })])).toEqual([]);
+  });
+
   it('still rejects swaps with neither a tick price nor both reserves', async () => {
     await expect(fold([swap({ reserve0: null })])).rejects.toThrow('swap of pool 1 at block 1 has no price');
   });

@@ -19795,6 +19795,11 @@
             "examples": [
               "Xq3v9Kp2LmN8RtY4"
             ]
+          },
+          "privyWalletId": {
+            "description": "The wallet's id at Privy an import is for; required for an import and for nothing else.",
+            "type": "string",
+            "pattern": "^\\S{1,128}$"
           }
         },
         "required": [
@@ -19816,7 +19821,7 @@
           "challenge": {
             "type": "string",
             "maxLength": 512,
-            "description": "The text to sign with an embedded wallet of the account. Its first line is `INVICTUS step-up`, then `action: <action>`, for a send `operation: <id>`, then `nonce: <random>`; the web signs nothing else."
+            "description": "The text to sign with an embedded wallet of the account. Its first line is `INVICTUS step-up`, then `action: <action>`, for a send `operation: <id>`, for an import `wallet: <privyWalletId>`, then `nonce: <random>`; the web signs nothing else."
           },
           "expiresAt": {
             "type": "integer",
