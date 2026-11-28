@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { SolanaLeaf } from './decode.ts';
 import { swapIntent } from './intent.ts';
 import {
+  associatedTokenProgram,
   computeBudgetProgram,
   meteoraDlmmProgram,
   raydiumClmmProgram,
   raydiumCpmmProgram,
   systemProgram,
+  tokenProgram,
 } from './programs.ts';
 
 const W = 'wallet';
@@ -32,6 +34,7 @@ describe('swapIntent', () => {
         outputAccount: 'out',
         amountIn: 10n,
         minimumAmountOut: 9n,
+        created: {},
       },
     });
   });
@@ -71,5 +74,37 @@ describe('swapIntent', () => {
     expect(swapIntent([cpmm(), transfer], W)).toEqual({ ok: false, reason: 'other-instruction', index: 1 });
     const remove = leaf(meteoraDlmmProgram.address, 'removeLiquidityByRange2', { sender: W }, 1);
     expect(swapIntent([cpmm(), remove], W)).toEqual({ ok: false, reason: 'other-instruction', index: 1 });
+  });
+
+  it('allows a created account and a wrapped SOL funding only where they serve the swap and the wallet', () => {
+    const create = (over: object = {}, index = 1) =>
+      leaf(
+        associatedTokenProgram.address,
+        'createIdempotent',
+        { payer: W, account: 'out', owner: W, mint: 'M', ...over },
+        index,
+      );
+    const fund = (over: object = {}, index = 2) =>
+      leaf(systemProgram.address, 'transfer', { from: W, to: 'in', lamports: 10n, ...over }, index);
+    const sync = (account = 'in', index = 3) => leaf(tokenProgram.address, 'syncNative', { account }, index);
+
+    expect(swapIntent([create(), fund(), sync(), cpmm(W, 4)], W)).toMatchObject({
+      ok: true,
+      swap: { created: { out: 'M' } },
+    });
+    for (const bad of [
+      create({ owner: 'x' }),
+      create({ payer: 'x' }),
+      create({ account: 'elsewhere' }),
+      fund({ to: 'x' }),
+      fund({ from: 'x' }),
+      sync('x'),
+    ]) {
+      expect(swapIntent([bad, cpmm(W, 4)], W)).toMatchObject({
+        ok: false,
+        reason: 'other-instruction',
+        index: bad.index,
+      });
+    }
   });
 });

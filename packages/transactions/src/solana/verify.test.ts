@@ -10,6 +10,7 @@ const swap: SwapIntent = {
   outputAccount: 'out',
   amountIn: 100n,
   minimumAmountOut: 90n,
+  created: {},
 };
 const state = (mint: string, amount: bigint, owner = 'w') => ({ mint, owner, amount });
 const sim = (over: Partial<SolanaSimulation> = {}): SolanaSimulation => ({
@@ -58,5 +59,17 @@ describe('verifySwapSimulation', () => {
     expect(await run(sim(), 0n)).toEqual({ ok: false, reason: 'below-minimum-out' });
     const low = sim({ accounts: { ...sim().accounts, out: { before: state('B', 0n), after: state('B', 89n) } } });
     expect(await run(low, 50n)).toEqual({ ok: false, reason: 'below-minimum-out' });
+  });
+
+  it('starts an account the transaction creates at zero, only for the mint its creation names', async () => {
+    const created = { ...swap, created: { out: 'B' } };
+    const fresh = sim({
+      accounts: { ...sim().accounts, out: { before: null, after: state('B', 95n) } },
+    });
+    const run2 = (answer: SolanaSimulation, intent: SwapIntent) =>
+      verifySwapSimulation(port(answer), { wire: new Uint8Array(), swap: intent, minimumOut: 92n });
+    expect(await run2(fresh, created)).toEqual({ ok: true, spent: 100n, received: 95n, slot: 5n });
+    expect(await run2(fresh, swap)).toEqual({ ok: false, reason: 'accounts-unknown' });
+    expect(await run2(fresh, { ...swap, created: { out: 'C' } })).toEqual({ ok: false, reason: 'accounts-unknown' });
   });
 });

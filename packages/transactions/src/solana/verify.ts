@@ -54,8 +54,16 @@ export async function verifySwapSimulation(
     return { ok: false, reason: 'unreadable' };
   if (sim.failed) return { ok: false, reason: 'failed' };
 
-  const input = sim.accounts[swap.inputAccount];
-  const output = sim.accounts[swap.outputAccount];
+  // A token account the transaction creates does not exist before it: it starts empty, as its creation says.
+  const start = (account: string) => {
+    const a = sim.accounts[account];
+    const mint = swap.created[account];
+    if (a?.before === null && mint !== undefined && a.after?.mint === mint)
+      return { before: { mint, owner: a.after.owner, amount: 0n }, after: a.after };
+    return a;
+  };
+  const input = start(swap.inputAccount);
+  const output = start(swap.outputAccount);
   if (!input?.before || !input.after || !output?.before || !output.after)
     return { ok: false, reason: 'accounts-unknown' };
   const states = [input.before, input.after, output.before, output.after];
