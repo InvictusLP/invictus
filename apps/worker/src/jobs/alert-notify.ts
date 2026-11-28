@@ -37,7 +37,7 @@ export function inQuietHours(quiet: QuietHours | null | undefined, now: Date): b
 
 /**
  * Stores the inbox notification of a rule and, when the rule asks for Telegram, a pending delivery of it, outside its
- * quiet hours and without a daily digest (the digest job is not built, so such a rule reaches the inbox only), and
+ * quiet hours and without a daily digest (the `alert-digest` job sends it once a day instead), and
  * stamps the rule's `last_fired_at`. Returns the notification's id, or undefined when a unique key of the notification
  * (the session of a sign-in) made it a repeat that was already stored.
  */

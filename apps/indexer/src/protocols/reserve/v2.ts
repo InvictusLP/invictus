@@ -93,11 +93,15 @@ const onSwap: Handler = ({ event, context }) => {
   // A pair emits its `Sync` before its `Swap`, so a swap without reserves is a log this indexer cannot price.
   if (pool.reserve0 === null || pool.reserve1 === null)
     throw new Error(`swap of pool ${event.pool} came before any Sync`);
+  const [amount0, amount1] = [args.amount0In - args.amount0Out, args.amount1In - args.amount1Out];
+  const [paid0, paid1] = [amount0 < 0n ? -amount0 : amount0, amount1 < 0n ? -amount1 : amount1];
   context.events.swap({
-    amount0: args.amount0In - args.amount0Out,
-    amount1: args.amount1In - args.amount1Out,
+    amount0,
+    amount1,
     reserve0: pool.reserve0,
     reserve1: pool.reserve1,
+    // The stable curve's price is what the swap paid, token1 per token0 in base units (128.128, floored).
+    ...(pool.extra.curve === 'stable' && paid0 > 0n && paid1 > 0n && { executionPriceX128: (paid1 << 128n) / paid0 }),
     feePpb: pool.feePpb,
     sender: args.sender.toLowerCase(),
   });
@@ -115,12 +119,13 @@ const onSwap: Handler = ({ event, context }) => {
 export const reserveV2Variant = ({ variant, abi, created, deployments, feePpb, acceptCreated }: ReserveV2Protocol) => {
   const onCreated: Handler = ({ event, context }) => {
     const args = created.parse(event.args);
-    if (args.stable === true) return;
     context.pools.add(args.pool.toLowerCase(), {
       token0: { kind: 'address', value: args.token0.toLowerCase() },
       token1: { kind: 'address', value: args.token1.toLowerCase() },
       feePpb: feePpb ?? null,
       tickSpacing: null,
+      // A stable pool is announced with its curve: its price is its swaps', not its reserves' ratio.
+      ...(args.stable === true && { extra: { curve: 'stable' } }),
     });
   };
   return defineVariant({
