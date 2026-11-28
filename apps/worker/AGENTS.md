@@ -20,10 +20,14 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
 ## Rules here
 
 - Compose runs the worker as three services by role group (`worker-queue`, `worker-loops`, `worker-history`), each
-  with its own `WORKER_ROLES`; a role is in exactly one group (`pnpm run check:compose`). Only the loops group reads the
-  cache Redis. A role without a handler in `main.ts` is in its group but in no service until the handler lands.
+  with its own `WORKER_ROLES`; a role is in exactly one group (`pnpm run check:compose`). Only the loops
+  and history groups read the cache Redis (the history group for the spend counters of the provider whose bars fill the
+  oldest days). A role without a handler in `main.ts` is in its group but in no service until the handler lands.
 - `WORKER_ROLES` picks which job kinds and loops a process runs; the `signer` role runs only the job that advances
   operations and is the only process holding the signing credential and its own database role.
+- `/livez` and `/readyz` are served on `HEALTH_PORT` (`probeEnv` in `@invictus/config`, `serveProbes` in
+  `@invictus/observability`): ready once the epoch is checked and the schedules are set, while Postgres, the queue
+  Redis and, where roles use it, the cache Redis answer.
 - Every job kind is declared once in `@invictus/contracts/internal` (queue, payload, `jobId`, attempts, backoff,
   timeout, dead letter). A job run twice writes the same rows; a malformed or unknown-version payload goes to its
   dead-letter queue. Each job has a test that runs it twice.
@@ -51,6 +55,12 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   level's pools in one Multicall pinned to the indexer's watermark block and compares them with the stored fields. A
   difference repairs the pool with the read fields and is recorded in `system.checks` with its mismatches; the pass
   is dropped, writing nothing, when the watermark is missing or moves meanwhile. Mismatches are counted per protocol.
+- The `token-metadata` job, a tick per chain, reads the decimals, symbol and name of the next ERC-20 tokens with no
+  stored decimals from their own contracts (`readTokenMetadata` of `chains`: as few Multicalls as the limits allow,
+  one write per pass) and stores each token that answered; the indexer registers a pool's tokens by address only. A
+  symbol or name fills an empty field only, text that is not clean (control characters, over the column) is refused,
+  and a token with no valid decimals stays without them until it has failed `max_attempts` times in this process. Read
+  path: `tokens_without_decimals_idx`.
 - The `provider-refresh` job, a tick per security provider under the provider's lease, takes the tokens on the chains
   where the provider owns a security field that have no check from it or the stalest, reads them within the batch,
   concurrency and budget, and writes one `asset.risks` row per token and source, cut to the fields the provider owns.
@@ -91,9 +101,47 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   now; another variant is reported idle): the plan is made again from stored coverage on each run (`plan.ts`), each day
   is read on the backfill channel with the headers of its swap blocks (`logs.ts`), decoded into swaps (`replay.ts`) and
   stored as candles and history coverage in one transaction that also replaces provider bars there (`write.ts`). It
-  does nothing until the indexer has recorded coverage. Older days that only a provider's bars could fill are reported
-  and left.
+  does nothing until the indexer has recorded coverage. Older days that only a provider's bars could fill are read from
+  Codex in windows (`provider-bars.ts`): the hourly and daily bars of a window are stored, with the window as provider
+  coverage, only when Codex priced at least one bar of each; a window it does not know is left and asked again by a
+  later run. Every call is metered in `worker.provider_budget` (Codex's monthly cap is 0 until the owner sets it from the
+  plan, which keeps these reads off), and without `CODEX_API_KEY` the days are left and reported.
+- The `wallet-backfill` job (from `wallet.added`, job id the wallet) reads each enabled chain's Uniswap v3 position
+  manager: the transfers to and from the wallet name its position tokens, then their liquidity events and transfers give
+  its holdings and ledger moves (`holdings.ts`, `ledger.ts`). Reads are paged by `worker.wallet_backfill`. A holding
+  whose position is not stored is counted and left out, and a move has no USD value (`unavailable`, the holding
+  `partial`) until a price at its block can be vouched for. Each chain is written in one transaction keyed so a repeat
+  writes the same rows (`writeBackfill`); a wallet with no history writes nothing.
+- The `enrich` job (`token.discovered`; a `pool.discovered` event is ignored) reads what a token declares about itself
+  from GeckoTerminal and, on the chains Trust Wallet's assets repository covers, from that file too (description, https
+  websites, socials) and, for a Solana token, its creation time and launchpad
+  from Jupiter. Each declarer's answer is its own `asset.metadata` row (untrusted text, an older read never replaces a
+  newer one) and the creation time fills `created_on_chain_at` only while empty. A source with no figure writes nothing;
+  a rate limit, refusal or server error throws so the queue retries; a token not yet stored is retried the same way.
+  The queue group has no cache Redis, so the job is bounded by its queue concurrency, not the provider budget.
+- The `position-valuation` job, every `tick_s` seconds, values the open holdings of Uniswap-style tick positions
+  (`family tick`, EVM, NFT positions) in pages by id from the stored pool state, the position's range and liquidity and
+  `asset.prices` (`positionAmounts`, exact bigint: below the range all token0, above it all token1) into
+  `portfolio.valuations`, one row per holding. Only an amount that is held needs a price: a stale price makes the
+  value `stale`, a missing, disputed or decimal-less one `unavailable` with no value, never 0. Unclaimed fees are not
+  in it. The rows of closed holdings are deleted; a holding of another model has no row.
+- The `alert-range` job, every `tick_s` seconds, evaluates the enabled `out-of-range`, `back-in-range` and `near-edge`
+  rules on `position:` subjects against `portfolio.valuations`. `alert.range_state` keeps whether each rule's
+  condition held and moves in the statement that finds the change, so a rule fires once when its condition begins
+  (near-edge: in range within `thresholdPercent` of the range's width from an end). The first look stores a baseline
+  and notifies nothing; a muted rule or one inside its cooldown moves its baseline and notifies nothing. A
+  notification goes to the inbox; a Telegram delivery is stored too when the rule asks for Telegram, outside its quiet
+  hours and without a daily digest (the digest job is not built, so such a rule reaches the inbox only). A subject
+  that is not an EVM tick position has no valuation and the rule stays silent. A `source-stale` rule on a `pool:`
+  subject holds while its chain's `network.heads` row was last refreshed more than `stale_s` seconds ago.
+- The `alert-account` job, every `tick_s` seconds, checks the last `lookback_s` seconds: each session after the
+  account's first notifies its account's enabled, unmuted `new-login` rules once, and each used `export-key` step-up
+  its `key-export` rules once (the event's public id in the notification's payload and a unique index make a repeat
+  store nothing); a cooldown never holds one back. The inbox and Telegram delivery rules are those of `alert-range`.
 - Every outside URL (images, metadata) goes through the guarded fetch.
+- The process starts with `node --import ./src/telemetry.ts` so the instrumentation patches every later import;
+  telemetry goes only to the Collector named by `OTEL_EXPORTER_OTLP_ENDPOINT` (Compose sets `http://collector:4317`,
+  a bare process falls back to `127.0.0.1:4317`) and is flushed at stop.
 
 ## Lessons learned
 

@@ -10,6 +10,9 @@ export type StoredPool = Readonly<{
   chainNo: number;
   decimals0: number | null;
   decimals1: number | null;
+  /** The hex of the pool's token0 and token1 addresses, no prefix, in the pool's own order. */
+  token0: string;
+  token1: string;
   /** When the pool was created on chain, in Unix seconds, if known. */
   createdAt: number | null;
 }>;
@@ -26,9 +29,12 @@ export async function findPool(db: Kysely<DB>, pool: PoolIdentity): Promise<Stor
     chain_no: number;
     decimals0: number | null;
     decimals1: number | null;
+    token0: string;
+    token1: string;
     created_at: string | null;
   }>`
     SELECT p.pool_id::text AS pool_id, p.chain_no, t0.decimals AS decimals0, t1.decimals AS decimals1,
+           encode(t0.address, 'hex') AS token0, encode(t1.address, 'hex') AS token1,
            extract(epoch FROM p.created_on_chain_at)::bigint::text AS created_at
     FROM market.pools p
     JOIN network.chains ch ON ch.chain_no = p.chain_no
@@ -46,6 +52,8 @@ export async function findPool(db: Kysely<DB>, pool: PoolIdentity): Promise<Stor
       chainNo: row.chain_no,
       decimals0: row.decimals0,
       decimals1: row.decimals1,
+      token0: row.token0,
+      token1: row.token1,
       createdAt: row.created_at === null ? null : Number(row.created_at),
     }
   );
