@@ -55,6 +55,7 @@ import consoleIntegrityRead from './0049_console_integrity_read.ts';
 import alertAccountOnce from './0050_alert_account_once.ts';
 import consoleQueuesRead from './0050_console_queues_read.ts';
 import tokensWithoutDecimals from './0050_tokens_without_decimals.ts';
+import consoleScreeningsRead from './0051_console_screenings_read.ts';
 import leaderboardSnapshotRead from './0051_leaderboard_snapshot_read.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
@@ -115,5 +116,6 @@ export const migrations: Record<string, Migration> = {
   '0050_alert_account_once': alertAccountOnce,
   '0050_console_queues_read': consoleQueuesRead,
   '0050_tokens_without_decimals': tokensWithoutDecimals,
+  '0051_console_screenings_read': consoleScreeningsRead,
   '0051_leaderboard_snapshot_read': leaderboardSnapshotRead,
 };

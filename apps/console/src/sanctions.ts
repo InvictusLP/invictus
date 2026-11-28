@@ -21,6 +21,18 @@ export function solanaBytes(text: string): Buffer | null {
   return Buffer.from(value.toString(16).padStart(64, '0'), 'hex');
 }
 
+/** The base58 text of 32 account bytes: the inverse of `solanaBytes`, leading zero bytes as leading `1`s. */
+export function solanaText(bytes: Buffer): string {
+  let value = BigInt(`0x${bytes.toString('hex') || '0'}`);
+  let text = '';
+  while (value > 0n) {
+    text = ALPHABET[Number(value % 58n)] + text;
+    value /= 58n;
+  }
+  const zeros = bytes.findIndex((byte) => byte !== 0);
+  return '1'.repeat(zeros < 0 ? bytes.length : zeros) + text;
+}
+
 const lookup = z
   .object({
     address: z
