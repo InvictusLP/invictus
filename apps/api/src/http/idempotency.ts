@@ -6,17 +6,18 @@ import { AppError } from './problem.ts';
 /** What a write's transaction needs to claim its key: the key and the hash of the body it was sent with. */
 export type Idempotency = { readonly key: string; readonly requestHash: string };
 
-const KEY = /^[\x21-\x7e]{1,200}$/;
+/** The table's own bound on a key: 8 to 128 visible characters. */
+const KEY = /^[\x21-\x7e]{8,128}$/;
 
 /**
- * An idempotent write must carry an `Idempotency-Key` (1 to 200 printable characters, none of them a space). The body
+ * An idempotent write must carry an `Idempotency-Key` (8 to 128 printable characters, none of them a space). The body
  * is hashed in its canonical form, so the same write with its keys in another order is the same request.
  */
 export function readIdempotency(request: FastifyRequest): Idempotency {
   const key = request.headers['idempotency-key'];
   if (typeof key !== 'string' || !KEY.test(key)) {
     throw new AppError(400, 'idempotency_key_required', 'Idempotency-Key required', {
-      detail: 'Send an Idempotency-Key header of 1 to 200 visible characters.',
+      detail: 'Send an Idempotency-Key header of 8 to 128 visible characters.',
     });
   }
   return {

@@ -124,6 +124,13 @@ pnpm --filter @invictus/api test
   `Retry-After` and a 503 does when it knows when. No `RateLimit` header is sent, so none is documented.
   `tests/integration/headers.test.ts` holds the list to the handlers that declare a cache policy and each header to a
   real request.
+- An idempotent write of a signed-in account runs once per `Idempotency-Key` (8 to 128 visible characters, the table's
+  bound): the key is claimed in `system.idempotency_keys` before the handler runs, with the route and the hash of the
+  canonical body; a live key with the same route and body answers the stored answer (`Idempotent-Replayed: true`), a live
+  key with another route or body is 422 `idempotency_key_reused` and runs nothing, a claim whose first write is still
+  running is 409 `idempotency_in_progress`, and a write that fails lets its key go. A claim not completed is taken over
+  after `api.idempotency.inFlightSeconds`; an answer is kept for `retainSeconds` and purged by the worker. A caller
+  without a session has no row to hold a key under, so only the header's shape is checked.
 - The leaderboard (`procedures/rewards/leaderboard.ts`) is the latest stored snapshot read through `reward.leaderboard`,
   which holds no account id, by pseudonymous id, 50 to a page. The account's own place is found by its own pseudonym;
   an account outside the ranking is `listed: false` with no rank. With no snapshot stored the answer is 503, never an

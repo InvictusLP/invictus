@@ -12,6 +12,16 @@ const runtimeSettingsSchema = z
   })
   .strict();
 
+/** The `system.settings` value `api.idempotency`: how long a write's key is held while it runs and once it is answered. */
+const idempotencySettingsSchema = z
+  .object({
+    /** A key claimed by a write still running is taken over by a retry after this many seconds (a crashed process). */
+    inFlightSeconds: z.int().min(5).max(600),
+    /** A key and its answer are kept this many seconds; the worker purges the expired. */
+    retainSeconds: z.int().min(60).max(604_800),
+  })
+  .strict();
+
 /** The `system.settings` value `api.shed`: when the process refuses new work. */
 const shedSettingsSchema = z
   .object({
@@ -311,6 +321,7 @@ const preferencesSettingsSchema = z
 export const settingsSchemas = {
   'api.runtime': runtimeSettingsSchema,
   'api.shed': shedSettingsSchema,
+  'api.idempotency': idempotencySettingsSchema,
   'api.gate': gateSettingsSchema,
   'api.account': accountSettingsSchema,
   'api.preferences': preferencesSettingsSchema,
@@ -333,6 +344,7 @@ export type ApiSettings = { [K in keyof typeof settingsSchemas]: z.infer<(typeof
 /** The limits of `api.shed` and `api.gate` are accepted defaults pending measurement. */
 export const defaultSettings = {
   'api.runtime': { drainTimeoutMs: 25_000, maxBodyBytes: 262_144 },
+  'api.idempotency': { inFlightSeconds: 60, retainSeconds: 86_400 },
   'api.shed': { maxEventLoopDelayMs: 300, maxHeapUsedBytes: 1_500_000_000, maxPoolWaiting: 20, retryAfterSeconds: 1 },
   'api.log': { readSampleOneIn: 100 },
   'api.cors': { maxAgeSeconds: 600 },

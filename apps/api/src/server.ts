@@ -1,7 +1,8 @@
 import cookie from '@fastify/cookie';
 import { invictusEnv } from '@invictus/contracts/internal';
 import { livePort } from '@invictus/data';
-import { systemClock } from '@invictus/observability';
+import { durationHistogram, observePool, systemClock } from '@invictus/observability';
+import { metrics } from '@opentelemetry/api';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
 import { privateDb } from './auth/db.ts';
 import type { IdentityDirectory } from './auth/identity-directory.ts';
@@ -20,6 +21,7 @@ import { registerCsrf } from './http/csrf.ts';
 import { registerDocs } from './http/docs.ts';
 import { createGate, registerGate } from './http/gate.ts';
 import { type Lifecycle, registerHealth } from './http/health.ts';
+import { registerOperationMetrics } from './http/metrics.ts';
 import { registerProblems } from './http/problem.ts';
 import { registerRequire } from './http/require.ts';
 import { registerShed } from './http/shed.ts';
@@ -89,6 +91,12 @@ export async function buildServer({
   await registerBrowser(app, { kind, webOrigin, corsMaxAgeSeconds: settings()['api.cors'].maxAgeSeconds });
   registerContext(app);
   registerAccessLog(app, () => settings()['api.log'].readSampleOneIn);
+  const meter = metrics.getMeter('invictus-api');
+  registerOperationMetrics(
+    app,
+    durationHistogram(meter, 'invictus.api.operation.duration', 'Time to answer a request of an operation'),
+  );
+  observePool(meter, services.pool);
   await registerShed(app, services.pool, () => settings()['api.shed']);
   if (kind === 'public') registerCsrf(app, webOrigin);
   registerHealth(app, lifecycle, services.ping);

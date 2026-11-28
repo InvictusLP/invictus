@@ -3193,8 +3193,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -3241,6 +3241,36 @@
           },
           "403": {
             "description": "Not allowed for this account.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -3478,8 +3508,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -3526,6 +3556,36 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -3596,8 +3656,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -3644,6 +3704,36 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -4037,8 +4127,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -4100,6 +4190,36 @@
           },
           "403": {
             "description": "Not allowed for this account.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -4183,8 +4303,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -4274,8 +4394,38 @@
               }
             }
           },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "410": {
             "description": "No longer available.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -4442,8 +4592,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -4529,7 +4679,22 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -4829,8 +4994,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -4891,7 +5056,22 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -5055,8 +5235,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -5132,7 +5312,22 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -5216,8 +5411,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -5279,6 +5474,36 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -5409,7 +5634,7 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -6951,8 +7176,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -7013,7 +7238,22 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -7205,8 +7445,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -7267,7 +7507,22 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -7341,8 +7596,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -7428,7 +7683,7 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -7443,7 +7698,7 @@
             }
           },
           "422": {
-            "description": "Understood but refused.",
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -7909,7 +8164,7 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -7996,8 +8251,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -8098,7 +8353,7 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -8128,7 +8383,7 @@
             }
           },
           "422": {
-            "description": "Understood but refused.",
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -8223,8 +8478,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -8300,7 +8555,7 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -8315,7 +8570,7 @@
             }
           },
           "422": {
-            "description": "Understood but refused.",
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -8399,8 +8654,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -8476,7 +8731,22 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -8692,8 +8962,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -8764,7 +9034,22 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -8851,8 +9136,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -8938,7 +9223,22 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -9284,8 +9584,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -9342,6 +9642,36 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"
@@ -9412,14 +9742,19 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
         "responses": {
           "201": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9430,6 +9765,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9439,7 +9779,27 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9451,12 +9811,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -9469,6 +9828,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9501,8 +9865,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -9518,10 +9882,20 @@
         },
         "responses": {
           "204": {
-            "description": "Accepted, without a body."
+            "description": "Accepted, without a body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            }
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9532,6 +9906,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9542,6 +9921,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9551,7 +9935,27 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9563,12 +9967,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -9581,6 +9984,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9746,8 +10154,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -9792,6 +10200,36 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControlNoStore"

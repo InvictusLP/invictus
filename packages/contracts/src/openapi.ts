@@ -24,9 +24,9 @@ const ERROR_DESCRIPTIONS: Record<ErrorStatus, string> = {
   401: 'No session, or it ended.',
   403: 'Not allowed for this account.',
   404: 'Not found, or not yours.',
-  409: 'In conflict with the current state.',
+  409: 'In conflict with the current state, or a write with this `Idempotency-Key` is still running.',
   410: 'No longer available.',
-  422: 'Understood but refused.',
+  422: 'Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.',
   429: 'Too many requests; `retryAfterSeconds` says when to ask again.',
   500: 'Server error.',
   503: 'Not available yet: the figures it needs are not stored; the problem says why.',
@@ -136,6 +136,7 @@ export function buildOpenApi(): Json {
       ...(operation.auth === 'none' ? {} : { 401: components.Problem }),
       429: components.Problem,
       500: components.Problem,
+      ...(operation.idempotent ? { 409: components.Problem, 422: components.Problem } : {}),
       ...operation.errors,
     };
     const responses: Json = { [operation.response.status]: success(operation.response, operation.operationId) };
@@ -159,7 +160,7 @@ export function buildOpenApi(): Json {
             description:
               'A key the client makes per intended write; a repeat with the same key and body is answered as the ' +
               'first, never applied twice.',
-            schema: { type: 'string', minLength: 1, maxLength: 200 },
+            schema: { type: 'string', minLength: 8, maxLength: 128 },
           },
         ]
       : [];
