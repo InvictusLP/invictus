@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
-import { serverBase, silentLog } from '../fakes/services.ts';
+import { serverBase, silentLog, webOrigin } from '../fakes/services.ts';
 import { type Opened, openSession } from '../fakes/session.ts';
 
 let database: TestDatabase;
@@ -18,6 +18,12 @@ let app: FastifyInstance;
 
 const get = (url: string, session: Opened) =>
   app.inject({ method: 'GET', url, headers: { cookie: `__Host-invictus_session=${session.cookie}` } });
+const del = (url: string, session: Opened) =>
+  app.inject({
+    method: 'DELETE',
+    url,
+    headers: { cookie: `__Host-invictus_session=${session.cookie}`, origin: webOrigin },
+  });
 const hex = (n: number) => `\\x${n.toString(16).padStart(40, '0')}`;
 const POOL = 'base:uniswap:v3:base:0x0000000000000000000000000000000000000001';
 let sequence = 0;
@@ -225,5 +231,63 @@ describe('listOperations', () => {
     const b = await openSession(reader, redis, 'did:privy:op-iso-b');
     await operation(a, await wallet(a, 6), { status: 'pending', minutes: 1 });
     expect(operationPageSchema.parse((await get('/v1/operations', b)).json()).items).toEqual([]);
+  });
+});
+
+describe('abandonOperation', () => {
+  const status = async (id: string) =>
+    (
+      await owner.query<{ status: string; finished: boolean }>(
+        'SELECT status, finished_at IS NOT NULL AS finished FROM execution.operations WHERE public_id = $1',
+        [id],
+      )
+    ).rows[0];
+
+  it('ends a review and releases what it held, and closing it again changes nothing', async () => {
+    const a = await openSession(reader, redis, 'did:privy:op-abandon');
+    const w = await wallet(a, 7);
+    const id = await operation(a, w, { status: 'review', minutes: 1 });
+    await owner.query(
+      `INSERT INTO asset.tokens (chain_no, vm, standard, address, decimals) VALUES (1, 'evm', 'erc20', decode(repeat('ab', 20), 'hex'), 6)
+       ON CONFLICT DO NOTHING`,
+    );
+    await owner.query(
+      `INSERT INTO execution.reservations (principal_id, operation_id, wallet_id, token_id, amount)
+       SELECT $1, o.id, $2, (SELECT min(token_id) FROM asset.tokens), 5 FROM execution.operations o WHERE o.public_id = $3`,
+      [a.principal, w, id],
+    );
+    expect((await del(`/v1/operations/${id}`, a)).statusCode).toBe(204);
+    expect(await status(id)).toEqual({ status: 'abandoned', finished: true });
+    const held = await owner.query('SELECT 1 FROM execution.reservations WHERE released_at IS NULL');
+    expect(held.rowCount).toBe(0);
+    expect((await del(`/v1/operations/${id}`, a)).statusCode).toBe(204);
+    expect(operationSchema.parse((await get(`/v1/operations/${id}`, a)).json()).status).toBe('abandoned');
+  });
+
+  it('leaves an expired review as it is and answers the same', async () => {
+    const a = await openSession(reader, redis, 'did:privy:op-expired');
+    const id = await operation(a, await wallet(a, 8), { status: 'expired', minutes: 1 });
+    expect((await del(`/v1/operations/${id}`, a)).statusCode).toBe(204);
+    expect((await status(id))?.status).toBe('expired');
+  });
+
+  it.each(['submitted', 'pending', 'confirmed', 'finalized', 'failed'])(
+    'is 409 operation_signed once it is %s',
+    async (state) => {
+      const a = await openSession(reader, redis, `did:privy:op-signed-${state}`);
+      const id = await operation(a, await wallet(a, 100 + ++sequence), { status: state, minutes: 1 });
+      const res = await del(`/v1/operations/${id}`, a);
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject({ code: 'operation_signed' });
+      expect((await status(id))?.status).toBe(state);
+    },
+  );
+
+  it('answers 404 for another account’s operation and leaves it', async () => {
+    const a = await openSession(reader, redis, 'did:privy:op-ab-a');
+    const b = await openSession(reader, redis, 'did:privy:op-ab-b');
+    const id = await operation(a, await wallet(a, 9), { status: 'review', minutes: 1 });
+    expect((await del(`/v1/operations/${id}`, b)).statusCode).toBe(404);
+    expect((await status(id))?.status).toBe('review');
   });
 });
