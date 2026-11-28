@@ -23,12 +23,12 @@ export {
   positionIntent,
 } from './intent/position.ts';
 export {
-  type SwapIntent,
+  type SwapIntent as EvmSwapIntent,
   type SwapRefusalReason,
   type SwapRole,
   type SwapStep,
   swapBounds,
-  swapIntent,
+  swapIntent as evmSwapIntent,
 } from './intent/swap.ts';
 export {
   type Allowance,
