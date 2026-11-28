@@ -1,4 +1,4 @@
-import { type Delivery, deliveryPageSchema, telegramLinkSchema } from '@invictus/contracts';
+import { type Delivery, deliveryPageSchema, telegramLinkSchema, telegramStatusSchema } from '@invictus/contracts';
 import type { LinkApi, LinkOutcome } from '../commands/link.ts';
 
 export type ApiClientOptions = {
@@ -14,8 +14,8 @@ export type ApiClientOptions = {
 /**
  * The api's internal listener as `LinkApi`. The origin is the operator's own configuration on the private network, not
  * a URL anyone else chose, which is why this file is the one place of the app that calls `fetch`. Redirects are not
- * followed, so the credential goes to the configured origin only. The body of an answer is never read: the status is
- * the whole answer, and nothing the api says reaches a log or a chat.
+ * followed, so the credential goes to the configured origin only. A link answer's body is never read, and a status
+ * body is read only through the contract's schema; nothing the api says reaches a log or a chat unparsed.
  */
 export function apiClient({ origin, token, timeoutMs, send = fetch }: ApiClientOptions): LinkApi {
   return {
@@ -37,6 +37,25 @@ export function apiClient({ origin, token, timeoutMs, send = fetch }: ApiClientO
       if (response.status === 404) return 'invalid';
       if (response.status === 409) return 'taken';
       return 'unavailable';
+    },
+    async status(telegramUser) {
+      const query = new URLSearchParams({ telegramUser });
+      const response = await send(`${origin}/v1/telegram/status?${query}`, {
+        method: 'GET',
+        redirect: 'error',
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: { authorization: `Bearer ${token}` },
+      });
+      if (response.status === 404) {
+        await response.body?.cancel();
+        return 'unlinked';
+      }
+      if (response.status !== 200) {
+        await response.body?.cancel();
+        return 'unavailable';
+      }
+      const parsed = telegramStatusSchema.safeParse(await response.json());
+      return parsed.success ? parsed.data : 'unavailable';
     },
   };
 }

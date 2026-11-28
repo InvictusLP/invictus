@@ -42,3 +42,5 @@ apps/indexer/src/chains/solana/depth.test.ts:generic-api-key:142
 packages/protocols/src/meteora/dlmm/bin-arrays.test.ts:generic-api-key:11
 # A Solana account address (the pool's observation account) in a recorded fixture, not a secret.
 packages/protocols/tests/fixtures/raydium-cpmm-accounts.json:generic-api-key:34
+bbfe8b63586dab3f95fd5d1ed58c329c6c762aec:apps/indexer/src/chains/solana/depth.test.ts:generic-api-key:146
+76001ae595e34efd85e2c54c5d844fd4b8502bcf:apps/indexer/src/chains/solana/depth.test.ts:generic-api-key:146

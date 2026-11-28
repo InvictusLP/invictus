@@ -59,3 +59,25 @@ export const ackDelivery = handler('ackDelivery', async ({ services }, { path })
   await services.pool.query('SELECT alert.ack_telegram($1, true, NULL)', [path.id]);
   return undefined;
 });
+
+/**
+ * The counts of the account a Telegram user is linked to. The account comes from the link alone, then the reads run
+ * under that account's row-level security, so another account's rows are out of reach; a user who is not linked, or a
+ * subject nobody holds, is the same 404.
+ */
+export const getTelegramStatus = handler('getTelegramStatus', async ({ services, telegramKeys }, { query }, call) => {
+  if (!telegramKeys) throw new AppError(503, 'telegram_unavailable', 'Commands are not available now');
+  const found = await services.pool.query<{ principal: string | null }>(
+    'SELECT users.principal_of_telegram($1) AS principal',
+    [telegramKeys.subjectOf(query.telegramUser)],
+  );
+  const principal = found.rows[0]?.principal;
+  if (!principal) throw new AppError(404, 'not_found', 'No such link');
+  return call.db(principal, async (client) => {
+    const { rows } = await client.query<{ unread: number; rules: number }>(
+      `SELECT (SELECT count(*)::int FROM alert.notifications WHERE read_at IS NULL) AS unread,
+              (SELECT count(*)::int FROM alert.rules WHERE deleted_at IS NULL) AS rules`,
+    );
+    return { unreadAlerts: rows[0]?.unread ?? 0, activeRules: rows[0]?.rules ?? 0 };
+  });
+});
