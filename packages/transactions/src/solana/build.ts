@@ -14,6 +14,7 @@ import {
 } from '@solana/kit';
 import {
   associatedTokenProgram,
+  computeBudgetProgram,
   meteoraDammProgram,
   raydiumCpmmProgram,
   systemProgram,
@@ -176,11 +177,29 @@ const fund = (wallet: string, account: string, lamports: bigint): Instruction =>
   };
 };
 
+/** The compute budget program's two instructions: the unit limit (u32, index 2) and the price in micro-lamports (u64, 3). */
+const budget = (priority: Priority): Instruction[] => {
+  const limit = new Uint8Array(5);
+  limit[0] = 2;
+  new DataView(limit.buffer).setUint32(1, priority.unitLimit, true);
+  const price = new Uint8Array(9);
+  price[0] = 3;
+  new DataView(price.buffer).setBigUint64(1, priority.microLamports, true);
+  const programAddress = address(computeBudgetProgram.address);
+  return [
+    { programAddress, data: limit },
+    { programAddress, data: price },
+  ];
+};
+
 const sync = (account: string): Instruction => ({
   programAddress: address(tokenProgram.address),
   accounts: [{ address: address(account), role: AccountRole.WRITABLE }],
   data: new Uint8Array([17]),
 });
+
+/** What the wallet pays to be included sooner: a unit limit (from the simulation) and a price in micro-lamports. */
+type Priority = Readonly<{ unitLimit: number; microLamports: bigint }>;
 
 /** Wrapped SOL, the mint of the native token. */
 export const WRAPPED_SOL = 'So11111111111111111111111111111111111111112';
@@ -200,6 +219,7 @@ async function composeSwap(
     createOutputAccount: boolean;
     blockhash: string;
     lastValidBlockHeight: bigint;
+    priority?: Priority;
     swap: (accounts: Readonly<{ input: string; output: string }>) => Promise<Instruction>;
   }>,
 ): Promise<Uint8Array> {
@@ -207,7 +227,19 @@ async function composeSwap(
   const outAccount = await associatedTokenAddress(input.wallet, input.output.mint, input.output.program);
   const wraps = input.input.mint === WRAPPED_SOL;
   const swap = await input.swap({ input: inAccount, output: outAccount });
+  if (input.priority !== undefined) {
+    const { unitLimit, microLamports } = input.priority;
+    if (
+      !Number.isInteger(unitLimit) ||
+      unitLimit < 1 ||
+      unitLimit > 0xffff_ffff ||
+      microLamports < 0n ||
+      microLamports > (1n << 64n) - 1n
+    )
+      throw new RangeError('priority out of range');
+  }
   const instructions = [
+    ...(input.priority ? budget(input.priority) : []),
     ...(wraps
       ? [
           createAccount(input.wallet, inAccount, WRAPPED_SOL),
@@ -233,6 +265,7 @@ async function composeSwap(
 
 type Common = Readonly<{
   wallet: string;
+  priority?: Priority;
   amountIn: bigint;
   minimumAmountOut: bigint;
   createOutputAccount: boolean;

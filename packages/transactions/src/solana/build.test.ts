@@ -21,6 +21,7 @@ import { createSolanaRegistry, decodeSolanaTransaction } from './decode.ts';
 import { swapIntent } from './intent.ts';
 import {
   associatedTokenProgram,
+  computeBudgetProgram,
   meteoraDammProgram,
   raydiumCpmmProgram,
   systemProgram,
@@ -177,6 +178,37 @@ describe('composeCpmmSwap', () => {
       ok: true,
       swap: { amountIn: 1_000n, created: { [inAccount]: WRAPPED_SOL, [outAccount]: fixture.inputMint } },
     });
+  });
+
+  it('puts the compute budget first when asked, which the review reads and allows, and refuses a bad one', async () => {
+    const base = {
+      wallet: WALLET,
+      pool: fixture.pool,
+      ammConfig: fixture.ammConfig,
+      observation: fixture.observation,
+      input: { vault: fixture.inputVault, mint: fixture.inputMint, program: fixture.token },
+      output: { vault: fixture.outputVault, mint: WRAPPED_SOL, program: fixture.token },
+      amountIn: 1_000n,
+      minimumAmountOut: 900n,
+      createOutputAccount: false,
+      blockhash: '4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T',
+      lastValidBlockHeight: 1n,
+    };
+    const wire = await composeCpmmSwap({ ...base, priority: { unitLimit: 120_000, microLamports: 5_000n } });
+    const decoded = decodeSolanaTransaction(wire, createSolanaRegistry([raydiumCpmmProgram, computeBudgetProgram]));
+    expect(decoded.ok && decoded.leaves.map((l) => [l.name, l.args])).toEqual([
+      ['setComputeUnitLimit', { units: 120_000 }],
+      ['setComputeUnitPrice', { microLamports: 5_000n }],
+      ['swapBaseInput', expect.anything()],
+    ]);
+    if (!decoded.ok) throw new Error('refused');
+    expect(swapIntent(decoded.leaves, WALLET)).toMatchObject({ ok: true });
+    for (const priority of [
+      { unitLimit: 0, microLamports: 1n },
+      { unitLimit: 1.5, microLamports: 1n },
+      { unitLimit: 1, microLamports: -1n },
+    ])
+      await expect(composeCpmmSwap({ ...base, priority })).rejects.toThrow('priority');
   });
 
   it('composes a plain token swap without wrapping', async () => {
