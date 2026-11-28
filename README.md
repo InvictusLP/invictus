@@ -6,6 +6,10 @@ Ethereum, Base, BSC, Robinhood, Arc, HyperEVM and Solana.
 INVICTUS holds no user key and signs nothing without the user's confirmation. Every transaction is decoded, validated
 and simulated before it is offered for signing.
 
+**Status:** in development, with no public deployment yet. The product live today is INVICTUS v1 at
+[lpinvictus.com](https://lpinvictus.com), which this repository will replace. User documentation is at
+[docs.lpinvictus.com](https://docs.lpinvictus.com).
+
 ## Architecture
 
 The browser talks only to INVICTUS's own API. The indexer and the worker are the only processes that reach chains and
@@ -169,7 +173,7 @@ to Grafana Cloud. Alert rules and their runbooks are in `infra/observability/` a
 
 Versions follow semver and the milestones: v0.1.0 Alpha, v0.2.0 Beta, v1.0.0 Public launch. A release is cut when its
 milestone closes: `tooling/scripts/release.sh <version>` tags `main` and publishes the GitHub release with notes grouped
-by label. See [Releases](https://github.com/InvictusLP/invictus-app/releases).
+by label. See [Releases](https://github.com/InvictusLP/invictus/releases).
 
 ## Contributing, security and licence
 

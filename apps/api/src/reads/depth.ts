@@ -17,6 +17,8 @@ import { missing, priceFigure } from './figure.ts';
 /** What one tick pool's depth answer reads, from the stored state, distribution and quote token price. */
 export type DepthRow = {
   family: string;
+  /** `stable` for a constant-product pool on the stable curve. */
+  curve: string | null;
   protocol: string;
   variant: string;
   decimals0: number | null;
@@ -75,6 +77,7 @@ function tickBook(row: DepthRow): Book {
  * price outside the tick range has no depth to show. The price shown is the exact `r1 / r0`, not the rounded root.
  */
 function reserveBook(row: DepthRow, decimals0: number, decimals1: number): Book {
+  if (row.curve === 'stable') throw new NoDepth('A stable-curve pool is not shown as constant product');
   if (row.reserve0 === null || row.reserve1 === null) throw new NoDepth('The pool reserves are not stored yet');
   const [reserve0, reserve1] = [BigInt(row.reserve0), BigInt(row.reserve1)];
   if (reserve0 <= 0n || reserve1 <= 0n) throw new NoDepth('The pool holds no reserve');

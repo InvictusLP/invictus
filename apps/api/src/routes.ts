@@ -32,6 +32,7 @@ import { listPositions } from './procedures/portfolio/positions.ts';
 import { getPositionReplay } from './procedures/portfolio/replay.ts';
 import { getPortfolioSummary } from './procedures/portfolio/summary.ts';
 import { claimReferralCode } from './procedures/rewards/code.ts';
+import { listLeaderboard } from './procedures/rewards/leaderboard.ts';
 import { listClaims, listReferred } from './procedures/rewards/lists.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
@@ -71,6 +72,7 @@ export const built = {
   getPositionReplay,
   getPortfolioPerformance,
   listPortfolioHistory,
+  listLeaderboard,
   syncIdentities,
   listAlertRules,
   listInbox,
@@ -102,6 +104,7 @@ export const NOT_IMPLEMENTED = [
   'getRewards',
   'createClaim',
   'listLeaderboard',
+  'claimReferralCode',
   'submitOperation',
   'listOperations',
   'getOperation',
