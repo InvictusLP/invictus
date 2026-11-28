@@ -49,6 +49,9 @@ pnpm --filter @invictus/transactions test
 - An operation kind ships only with its decoder and its balance-change check.
 - It signs nothing; the user's wallet or the policy-bound signer does.
 
+- `solana/intent.ts` reads decoded leaves as one swap by the wallet: only a compute budget instruction may sit beside it,
+  and a second swap, another signer, or an exact-out swap refuses. A zero minimum out is returned as is; the review
+  bounds it.
 - A Solana transaction is read like a call tree: every instruction's program and leading byte must be listed and its data
   must decode to the exact length, else the whole transaction is refused with the index. A message that reads accounts
   through an address lookup table is refused until its tables are resolved by the caller.
