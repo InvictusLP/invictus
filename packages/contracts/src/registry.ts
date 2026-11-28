@@ -82,7 +82,12 @@ import {
   rewardsSchema,
 } from './private/rewards.ts';
 import { settingsChangeSchema, settingsDocumentSchema, settingsSchema } from './private/settings.ts';
-import { deliveryPageSchema, deliveryQuerySchema } from './private/telegram.ts';
+import {
+  deliveryPageSchema,
+  deliveryQuerySchema,
+  telegramLinkCodeSchema,
+  telegramLinkSchema,
+} from './private/telegram.ts';
 import {
   approvalPageSchema,
   approvalQuerySchema,
@@ -230,6 +235,8 @@ export const components = {
   InboxRead: inboxReadSchema,
   InboxUnread: inboxUnreadSchema,
   DeliveryPage: deliveryPageSchema,
+  TelegramLinkCode: telegramLinkCodeSchema,
+  TelegramLink: telegramLinkSchema,
 } satisfies Record<string, z.ZodType>;
 
 const ERROR_STATUSES = [400, 401, 403, 404, 409, 410, 422, 429, 500, 503] as const;
@@ -1109,6 +1116,36 @@ export const operations = [
     { body: inboxReadSchema },
     { status: 200, schema: inboxUnreadSchema },
   ),
+  write(
+    'post',
+    'createTelegramLinkCode',
+    '/v1/me/telegram/link-code',
+    'Telegram',
+    [
+      'A one-time code that links a Telegram chat.',
+      'Makes a one-time code, valid for ten minutes and for one use, that the user sends to the bot to link a Telegram chat to this account. A new code ends the one before it; 409 `telegram_linked` when a chat is already linked.',
+    ],
+    {},
+    { status: 201, schema: telegramLinkCodeSchema },
+    { 409: p },
+  ),
+  {
+    ...write(
+      'post',
+      'createTelegramLink',
+      '/v1/telegram/link',
+      'Telegram',
+      [
+        'Link a Telegram chat with a code.',
+        'Creates the link of a chat to an account by redeeming a code for the chat that sent it. A wrong, expired or used code is the same 404; a Telegram user linked to another account is 409 `telegram_taken`.',
+      ],
+      { body: telegramLinkSchema },
+      { status: 204, schema: null },
+      { 404: p, 409: p },
+    ),
+    auth: 'service',
+    callers: ['service'],
+  },
   {
     ...get(
       'listDeliveries',

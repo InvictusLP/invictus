@@ -60,7 +60,7 @@ INSERT INTO dex.variants (variant_id, protocol_id, slug, vm, family, pool_model,
   fees_accrue) OVERRIDING SYSTEM VALUE VALUES
   (1, 1, 'evm', 'evm', 'reserve', 'contract', 'lp_token', 'fixed', 'in_reserves'),
   (2, 1, 'svm', 'svm', 'reserve', 'account', 'account', 'fixed', 'in_reserves');
-INSERT INTO console.maintainers (id, name, tailnet_login) VALUES
+INSERT INTO console.maintainers (id, name, login) VALUES
   ('00000000-0000-0000-0000-000000000001', 'Test maintainer', 'test');
 INSERT INTO asset.tokens (token_id, chain_no, vm, standard, address) OVERRIDING SYSTEM VALUE VALUES
   (101, 1, 'evm', 'erc20', decode(repeat('01', 20), 'hex')),
