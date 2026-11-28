@@ -14,6 +14,10 @@ route moves from mock to real once the API serves it.
 | `src/api/` | The fetch and live (WebSocket) client; in mock mode it loads `mocks/browser/` |
 | `mocks/` | The mock API: handlers and seeded data, a browser worker (`browser/`) and an optional HTTP server |
 
+Browser tests (`tests/e2e/*.e2e.ts`, Playwright, a dev dependency of this app only: driving a real browser is not a few
+lines of plain code) run the exported shells as the edge serves them. `shells.e2e.ts` loads each shell at 375, 768 and
+1280 px and requires: status 200, no page error, no sideways scroll, and no request to any origin but its own.
+
 ## Commands
 
 ```sh
@@ -22,9 +26,11 @@ pnpm --filter @invictus/web build         # static export to out/, with out/_she
 pnpm --filter @invictus/web preview       # serve out/ as the edge must, on http://localhost:3000
 pnpm --filter @invictus/web check-types
 pnpm --filter @invictus/web test          # Vitest: the client, and every mock answer against the contract
+pnpm --filter @invictus/web e2e           # Playwright (Chromium) on out/ through the preview: build first; `playwright install chromium` once
 pnpm --filter @invictus/web mock:server   # optional HTTP mock API on port 3101
 # Against a real local API: NEXT_PUBLIC_MOCK_MODE=false API_DEV_ORIGIN=http://127.0.0.1:3001 pnpm --filter @invictus/web dev
 # The contract suite against it:  INVICTUS_API_ORIGIN=http://127.0.0.1:3001 pnpm --filter @invictus/web test
+# With a local sign-in's cookie value it also runs the signed-in reads: add INVICTUS_API_SESSION=<value> (never commit it)
 ```
 
 ## Rules here
