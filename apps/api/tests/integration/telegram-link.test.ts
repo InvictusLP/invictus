@@ -142,7 +142,7 @@ describe('linking a Telegram chat', () => {
     const res = await pub.inject({
       method: 'POST',
       url: '/v1/me/telegram/link-code',
-      headers: { origin: webOrigin, 'idempotency-key': 'tg-anon' },
+      headers: { origin: webOrigin, 'idempotency-key': 'tg-anon-key' },
     });
     expect(res.statusCode).toBe(401);
   });
