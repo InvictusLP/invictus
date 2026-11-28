@@ -1,0 +1,73 @@
+name: Task
+description: One pull request of work (about 400 changed lines) that a developer new to the repository can start from.
+type: Task
+projects: ["InvictusLP/2"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Title: imperative and outcome-first, at most 80 characters, no prefix or code (the type, labels, milestone and
+        parent issue carry those). Restate everything a developer needs; link no private repository. A choice that is
+        costly to reverse is decided by the maintainers first.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences, what this delivers and who uses it.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What exists today (paths, exported names, merged pull requests) and why this is needed now.
+    validations:
+      required: true
+  - type: textarea
+    id: requirements
+    attributes:
+      label: Requirements
+      description: Numbered, testable statements. End with an "Out of scope" list.
+      placeholder: |
+        1. The API answers 409 `sign_window_passed` when ...
+        2. ...
+
+        ### Out of scope
+        - ...
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Technical notes
+      description: >-
+        Owner package and files to touch; exports to reuse; the AGENTS.md rules that bind it; routes, tables, settings,
+        Redis keys and migrations involved.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      value: |
+        - [ ] Given ..., when ..., then ...
+        - [ ] Tests: unit tests beside the source; integration tests in the package's `tests/integration/`
+        - [ ] `pnpm lint && pnpm check-types && pnpm test && pnpm run boundaries && pnpm exec knip && pnpm run lint:md` pass, output in the PR
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Also set them as GitHub "blocked by" links.
+      value: |
+        - Blocked by: none
+        - Blocks: none
+    validations:
+      required: true
+  - type: checkboxes
+    id: tier
+    attributes:
+      label: Tier
+      options:
+        - label: It moves money, signs or authenticates (add `safety`; the pull request opens as a draft with its plan)

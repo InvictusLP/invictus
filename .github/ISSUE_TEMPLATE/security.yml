@@ -1,6 +1,6 @@
 name: Security (collaborators only)
 description: A vulnerability, reported inside this private repository (SECURITY.md).
-title: "security: "
+type: Bug
 labels: [security, safety]
 projects: ["InvictusLP/2"]
 body:
