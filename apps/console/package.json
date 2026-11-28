@@ -16,9 +16,9 @@
     "@invictus/contracts": "workspace:*",
     "@invictus/db": "workspace:*",
     "@invictus/observability": "workspace:*",
-    "@simplewebauthn/server": "14.0.3",
-    "fastify": "5.12.7",
-    "kysely": "0.29.7",
+    "@simplewebauthn/server": "14.1.0",
+    "fastify": "5.12.8",
+    "kysely": "0.29.9",
     "pg": "8.23.1",
     "zod": "4.6.7"
   },
@@ -26,6 +26,6 @@
     "@invictus/typescript-config": "workspace:*",
     "@types/node": "26.6.6",
     "@types/pg": "8.23.1",
-    "vitest": "5.0.5"
+    "vitest": "5.1.1"
   }
 }
