@@ -31,7 +31,10 @@ for (const start of starts) {
 }
 
 // One initialised tick at the start of every array, holding `net`; `orders` rests limit orders on it.
-function tickArray(start: number, options: { net?: bigint; orders?: boolean; pool?: string } = {}): SolanaAccount {
+function tickArray(
+  start: number,
+  options: { net?: bigint; gross?: bigint; orders?: boolean; pool?: string } = {},
+): SolanaAccount {
   const data = new Uint8Array(10_240);
   data.set([0xc0, 0x9b, 0x55, 0xcd, 0x31, 0xf9, 0x81, 0x2a]);
   data.set(getAddressEncoder().encode((options.pool ?? poolKey) as never), 8);
@@ -41,7 +44,7 @@ function tickArray(start: number, options: { net?: bigint; orders?: boolean; poo
   v.setInt32(44, start, true);
   v.setBigUint64(48, BigInt.asUintN(64, net), true);
   v.setBigUint64(56, BigInt.asUintN(64, net >> 64n), true);
-  v.setBigUint64(64, net < 0n ? -net : net, true);
+  v.setBigUint64(64, options.gross ?? (net < 0n ? -net : net), true);
   if (options.orders) v.setBigUint64(44 + 124, 1n, true);
   return { owner: program, data, lamports: 1n };
 }
@@ -117,6 +120,7 @@ describe('createDepthRefresh', () => {
   it.each([
     ['a missing array', () => null, 'array-missing'],
     ['limit orders on a tick', (start: number) => tickArray(start, { orders: true }), 'limit-orders'],
+    ['an initialised tick with no net', (start: number) => tickArray(start, { net: 0n, gross: 5n }), 'zero-net-tick'],
     [
       'an array of another pool',
       (start: number) => tickArray(start, { pool: 'So11111111111111111111111111111111111111112' }),

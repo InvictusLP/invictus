@@ -19,6 +19,7 @@ describe('poolState', () => {
         sqrt_price: 23603756408603179042515976192n,
         tick: -24220,
         liquidity: 81535188521198n,
+        extra: { status: 0, openTime: '1723037622', feeOn: 0, hasDynamicFee: false, tickSpacing: 1 },
       },
     });
   });
@@ -56,6 +57,23 @@ describe('poolState', () => {
       sqrtMaxPrice: expect.stringMatching(/^[0-9]+$/),
       dynamicFee: expect.any(Boolean),
     });
+  });
+
+  it('keeps what a CLMM quote needs: the trade fee as ppb, the status, the open time and the fee settings', () => {
+    const result = poolState({ ...read, pool: account(raydiumClmmPool), tradeFeeRate: 2_500n });
+    if (!result.ok) throw new Error('did not decode');
+    expect(result.row.fee_ppb).toBe(2_500_000n);
+    expect(result.row.extra).toMatchObject({
+      status: 0,
+      feeOn: 0,
+      hasDynamicFee: false,
+      tickSpacing: expect.any(Number),
+    });
+    expect(poolState({ ...read, pool: account(raydiumClmmPool) })).toMatchObject({
+      ok: true,
+      row: { extra: expect.anything() },
+    });
+    expect(poolState({ ...read, pool: account(raydiumClmmPool) })).not.toHaveProperty('row.fee_ppb');
   });
 
   it('refuses a compounding DAMM v2 pool', () => {
