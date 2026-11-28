@@ -1,7 +1,10 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { get } from 'node:http';
+import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { insertOutbox } from '@invictus/db';
+import { Redis } from 'ioredis';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { openStack, type Stack } from '../fakes/stack.ts';
@@ -42,7 +45,17 @@ describe('the worker process', () => {
   });
 
   it('checks the queue epoch, schedules the dispatcher, dispatches a row written later and exits on SIGTERM', async () => {
-    child = start({ WORKER_ROLES: 'outbox-dispatch', DATABASE_URL: stack.url, QUEUE_REDIS_URL: inject('redisUrl') });
+    const probe = createServer();
+    await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+    const healthPort = (probe.address() as { port: number }).port;
+    await new Promise((resolve) => probe.close(resolve));
+    child = start({
+      WORKER_ROLES: 'outbox-dispatch',
+      DATABASE_URL: stack.url,
+      QUEUE_REDIS_URL: inject('redisUrl'),
+      HEALTH_HOST: '127.0.0.1',
+      HEALTH_PORT: String(healthPort),
+    });
     await insertOutbox(stack.as('indexer'), [row(events.token(1))]);
     await until(async () => {
       const { rows } = await sql<{
@@ -50,8 +63,24 @@ describe('the worker process', () => {
       }>`SELECT bool_and(dispatched_at IS NOT NULL) AS done FROM system.outbox`.execute(stack.owner);
       return rows[0]?.done;
     });
-    expect(await stack.redis.keys('local:queue:enrich:*')).not.toHaveLength(0);
-    expect(await stack.redis.get('local:queue:epoch')).not.toBeNull();
+    // Alive, and ready once the schedules are set and its stores answer.
+    const status = (path: string) =>
+      new Promise<number | undefined>((resolve, reject) =>
+        get({ host: '127.0.0.1', port: healthPort, path }, (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        }).on('error', reject),
+      );
+    expect(await status('/livez')).toBe(200);
+    expect(await status('/readyz')).toBe(200);
+    // The child writes to the database of the URL it was given (0), not to the stack's own (1 to 8).
+    const childRedis = new Redis(inject('redisUrl'));
+    try {
+      expect(await childRedis.keys('local:queue:enrich:*')).not.toHaveLength(0);
+      expect(await childRedis.get('local:queue:epoch')).not.toBeNull();
+    } finally {
+      childRedis.disconnect();
+    }
     const exited = once(child, 'exit');
     child.kill('SIGTERM');
     expect((await exited)[0]).toBe(0);

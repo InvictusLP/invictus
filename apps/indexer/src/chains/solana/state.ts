@@ -5,7 +5,7 @@ import type { Insertable } from 'kysely';
 
 type Row = Insertable<DB['market.pool_state']>;
 
-type StateFailure = 'unknown-program' | 'undecodable' | 'vaults-missing' | 'vaults-inconsistent';
+type StateFailure = 'unknown-program' | 'undecodable' | 'unsupported' | 'vaults-missing' | 'vaults-inconsistent';
 
 export type StateResult = Readonly<{ ok: true; row: Row }> | Readonly<{ ok: false; reason: StateFailure }>;
 
@@ -26,6 +26,9 @@ const program = (variant: 'cpmm' | 'clmm') =>
 /** A concentrated pool keeps Q96 square-root prices like the other tick pools: Q64.64 shifted left 32 bits, exact. */
 const Q64_TO_Q96 = 32n;
 
+/** `collectFeeMode` of a DAMM v2 pool that compounds its fees into a constant-product curve. */
+const COMPOUNDING = 2;
+
 /**
  * The latest state of one Solana pool as a `market.pool_state` row, or why it cannot be one. The columns a protocol has
  * no figure for stay null, and what has no column goes in `extra`; nothing is filled with a placeholder.
@@ -43,6 +46,18 @@ export function poolState(read: PoolRead): StateResult {
     if (!decoded.ok) return { ok: false, reason: 'undecodable' };
     const { activeId, binStep } = decoded.pair;
     return { ok: true, row: { ...base, active_bin_id: activeId, extra: { binStep } } };
+  }
+  if (pool.owner === meteora.dammV2Program.address) {
+    const decoded = meteora.decodeDammPool(pool, meteora.dammV2Program.address);
+    if (!decoded.ok) return { ok: false, reason: 'undecodable' };
+    const { collectFeeMode } = decoded.pool;
+    if (collectFeeMode !== 0 && collectFeeMode !== 1 && collectFeeMode !== COMPOUNDING) {
+      return { ok: false, reason: 'undecodable' };
+    }
+    // A compounding pool is constant product with no price range: its square-root price is not its state.
+    if (collectFeeMode === COMPOUNDING) return { ok: false, reason: 'unsupported' };
+    const { sqrtPrice, liquidity } = decoded.pool;
+    return { ok: true, row: { ...base, sqrt_price: sqrtPrice << Q64_TO_Q96, liquidity } };
   }
   if (pool.owner === program('clmm')) {
     const decoded = raydium.decodeClmmPool(pool, program('clmm'));

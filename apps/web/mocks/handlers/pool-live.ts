@@ -28,6 +28,8 @@ export const upgrade = (
   if (request.headers.origin !== origin) return refuse('403 Forbidden');
   if (!hub.accepting()) return refuse('503 Service Unavailable');
   sockets.handleUpgrade(request, socket, head, (ws) => {
+    // Receiver failures happen before a message reaches the JSON handler.
+    ws.on('error', () => ws.terminate());
     const id = hub.open(
       (message) => ws.send(JSON.stringify(message)),
       () => ws.close(1001),
