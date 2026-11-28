@@ -22,6 +22,8 @@ export type DetailRow = CardRow & {
   /** The pool's price base is token0; else token1. */
   base_is_token0: boolean;
   sqrt_price: Maybe<string>;
+  /** `stable` for a constant-product pool on the stable curve, whose price is not its reserves' ratio. */
+  curve: Maybe<string>;
   reserve0: Maybe<string>;
   reserve1: Maybe<string>;
   state_at: Maybe<string>;
@@ -67,6 +69,8 @@ function poolPrice(row: DetailRow, { fresh, places }: DetailSettings): PoolDetai
   if (decimalsBase === null || decimalsQuote === null || row.state_at === null)
     return missing('the pool state or a token decimals is not stored yet');
   const [decimals0, decimals1] = row.base_is_token0 ? [decimalsBase, decimalsQuote] : [decimalsQuote, decimalsBase];
+  if (row.curve === 'stable')
+    return missing("a stable-curve pool's price is not its reserves' ratio, and is not read yet");
   let price01: Ratio | undefined;
   if (row.family === 'tick' && row.sqrt_price !== null && BigInt(row.sqrt_price) > 0n)
     price01 = sqrtPriceToPrice(BigInt(row.sqrt_price), decimals0, decimals1);
