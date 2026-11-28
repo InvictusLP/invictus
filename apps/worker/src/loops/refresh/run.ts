@@ -1,6 +1,6 @@
 import type { Member, MemberResult } from '@invictus/chains';
 import type { InvictusEnv } from '@invictus/contracts/internal';
-import { clearFails, type Due, doneDue, failDue, type LivePort, publishPoolDelta, takeDue } from '@invictus/data';
+import { clearFails, type Due, doneDue, failDue, type LivePort, publishPoolDeltas, takeDue } from '@invictus/data';
 import type { PoolTarget } from '@invictus/db';
 import { uniswap } from '@invictus/protocols';
 
@@ -97,17 +97,17 @@ export async function refreshOnce(deps: RefreshDeps): Promise<RefreshReport> {
     }
   }
 
-  let published = 0;
-  for (const [poolId, poolFields] of fields) {
-    if (
-      await publishPoolDelta(live, env, poolId, {
-        writer: 'read',
-        readRev: BigInt(block).toString(),
-        fields: poolFields,
-      })
+  // One round trip for every pool the pass read; a repeat of a failed one stores nothing twice.
+  const published = (
+    await publishPoolDeltas(
+      live,
+      env,
+      [...fields].map(([pool, poolFields]) => ({
+        pool,
+        payload: { writer: 'read', readRev: BigInt(block).toString(), fields: poolFields },
+      })),
     )
-      published++;
-  }
+  ).filter(Boolean).length;
   await doneDue(live, env, chain, done, settings.done_batch);
   await clearFails(
     live,

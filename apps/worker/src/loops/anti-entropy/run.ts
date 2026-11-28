@@ -1,6 +1,6 @@
 import type { Member, MemberResult } from '@invictus/chains';
 import type { AttentionLevel, InvictusEnv } from '@invictus/contracts/internal';
-import { attended, type LivePort, publishPoolDelta, readPoolFields, readWatermark } from '@invictus/data';
+import { attended, type LivePort, publishPoolDeltas, readPoolFields, readWatermark } from '@invictus/data';
 import type { Mismatch, PoolTarget } from '@invictus/db';
 import { planFor } from '../refresh/run.ts';
 
@@ -122,9 +122,15 @@ export async function antiEntropyOnce(deps: AntiEntropyDeps): Promise<AntiEntrop
       pass.mismatches,
     );
   }
-  for (const { pool, fields } of repairs) {
-    deps.signal.throwIfAborted();
-    await publishPoolDelta(live, env, pool, { writer: 'read', readRev: BigInt(block).toString(), fields });
-  }
+  deps.signal.throwIfAborted();
+  // The repairs of one pass (at most its batch) in one round trip.
+  await publishPoolDeltas(
+    live,
+    env,
+    repairs.map(({ pool, fields }) => ({
+      pool,
+      payload: { writer: 'read', readRev: BigInt(block).toString(), fields },
+    })),
+  );
   return { taken: pools.length, protocols, unreadable, skipped: false };
 }
