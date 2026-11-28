@@ -115,6 +115,10 @@ pnpm --filter @invictus/api test
   price, `state` is `near-edge` within `api.portfolio.nearEdgePercent` of the range width from an end, and
   `changePercent` is the value against the deposit. Unclaimed fees, APR and liquidity bars are `unavailable` with their
   reason until stored, never 0.
+- The portfolio summary (`procedures/portfolio/summary.ts`) adds the open valuations by chain, protocol and range
+  state in SQL; a total is present only while no position in it is unvalued. Realized results are the daily rollup's
+  over the period. Wallet balances, unclaimed fees, any change over time, token allocation and per-pool results are
+  `unavailable` (or empty) until stored, never 0.
 - An idempotent write of a signed-in account runs once per `Idempotency-Key` (8 to 128 visible characters, the table's
   bound): the key is claimed in `system.idempotency_keys` before the handler runs, with the route and the hash of the
   canonical body; a live key with the same route and body answers the stored answer (`Idempotent-Replayed: true`), a live
