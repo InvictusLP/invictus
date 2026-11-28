@@ -26,7 +26,7 @@ export { ofacAddresses, type SanctionedAddress } from './adapters/ofac.ts';
 export { rugcheckSecurity } from './adapters/rugcheck.ts';
 export type { SecurityAnswer } from './adapters/security.ts';
 export { type ListedToken, listedToken, readTokenList, type TokenList } from './adapters/token-list.ts';
-export { trustWalletDisplay } from './adapters/trust-wallet.ts';
+export { type TrustWalletToken, trustWalletDisplay, trustWalletToken } from './adapters/trust-wallet.ts';
 export { ALLOCATION, DISABLED_BY_DEFAULT, type ProviderId, type Rule, type Source, sourcesFor } from './allocation.ts';
 export { type BudgetState, dailyAllowance, mayCall, type Spend, stretchedIntervalMs } from './budget/guard.ts';
 export { codexCost } from './budget/usage.ts';
