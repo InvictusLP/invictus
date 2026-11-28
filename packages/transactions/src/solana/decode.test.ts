@@ -113,6 +113,37 @@ describe('decodeSolanaTransaction', () => {
     expect(decodeSolanaTransaction(wire([short]), registry)).toMatchObject({ refusal: { reason: 'undecodable' } });
   });
 
+  it('reads a DLMM position opening and closing as the pinned IDL lays them out', () => {
+    const key = (i: number) => address(`${'1'.repeat(31)}${'123456789ABCDEFGHJKLMNPQRSTUVWXYZ'[i]}`);
+    const ix = (disc: string, tail: number[], count: number): Instruction => ({
+      programAddress: meteoraDlmmProgram.address as never,
+      accounts: Array.from({ length: count }, (_, i) => ({
+        address: key(i),
+        role: i === 0 ? AccountRole.WRITABLE_SIGNER : AccountRole.WRITABLE,
+      })),
+      data: new Uint8Array([...Buffer.from(disc, 'hex'), ...tail]),
+    });
+    const i32 = (n: number) => [...new Uint8Array(new Int32Array([n]).buffer)];
+    const opened = decodeSolanaTransaction(wire([ix('8f13f291d50f6873', [...i32(-5), ...i32(11)], 7)]), registry);
+    expect(opened.ok && opened.leaves[0]).toMatchObject({
+      name: 'initializePosition2',
+      args: { payer: key(0), position: key(1), pool: key(2), owner: key(3), lowerBinId: -5, width: 11 },
+    });
+    for (const disc of ['ae5a2373ba2893e2', '3b7cd4765b986e9d']) {
+      const closed = decodeSolanaTransaction(wire([ix(disc, [], 5)]), registry);
+      expect(closed.ok && closed.leaves[0]).toMatchObject({
+        args: { position: key(0), sender: key(1), rentReceiver: key(2) },
+      });
+    }
+    for (const bad of [
+      ix('8f13f291d50f6873', [...i32(-5), ...i32(0)], 7),
+      ix('8f13f291d50f6873', [...i32(-5), ...i32(5)], 6),
+      ix('ae5a2373ba2893e2', [], 4),
+      ix('ae5a2373ba2893e2', [1], 5),
+    ])
+      expect(decodeSolanaTransaction(wire([bad]), registry)).toMatchObject({ ok: false });
+  });
+
   it('reads a token account creation and a wrapped SOL sync, and refuses them with other data or accounts', () => {
     const key = (i: number) => address(`${'1'.repeat(31)}${'123456789ABCDEFGHJKLMNPQRSTUVWXYZ'[i]}`);
     const ix = (program: string, data: number[], count: number): Instruction => ({

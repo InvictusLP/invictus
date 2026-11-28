@@ -204,9 +204,35 @@ const dlmmRemoveByRange2: InstructionDecoder = (accounts, data) => {
   };
 };
 
+const dlmmInitializePosition2: InstructionDecoder = (accounts, data) => {
+  // `initialize_position2`: lower_bin_id and width (i32 each); accounts: payer, the new position (it signs), the pool,
+  // the owner (signs), the system program, then the event authority and the program.
+  exact(data, 16);
+  const v = view(data);
+  if (accounts.length !== 7) throw new RangeError('wrong accounts');
+  if (i32(v, 12) < 1) throw new RangeError('width');
+  return {
+    payer: accounts[0],
+    position: accounts[1],
+    pool: accounts[2],
+    owner: accounts[3],
+    lowerBinId: i32(v, 8),
+    width: i32(v, 12),
+  };
+};
+
+const dlmmClosePosition: InstructionDecoder = (accounts, data) => {
+  // `close_position2` and `close_position_if_empty` take no arguments; accounts: the position, the sender (signs),
+  // the receiver of its rent, then the event authority and the program.
+  exact(data, 8);
+  if (accounts.length !== 5) throw new RangeError('wrong accounts');
+  return { position: accounts[0], sender: accounts[1], rentReceiver: accounts[2] };
+};
+
 /**
  * Meteora DLMM: an exact-in `swap2` (layout read from a mainnet instruction of the protocol's fixture), and the
- * liquidity instructions `add_liquidity_by_strategy2` and `remove_liquidity_by_range2`, whose discriminators and layouts
+ * liquidity instructions `add_liquidity_by_strategy2` and `remove_liquidity_by_range2` with `initialize_position2`,
+ * `close_position2` and `close_position_if_empty`, whose discriminators and layouts
  * are read from the IDL pinned in `packages/protocols/src/meteora/idl/sources.json` (its sha256 was checked on fetch).
  */
 export const meteoraDlmmProgram: ProgramEntry = {
@@ -217,6 +243,9 @@ export const meteoraDlmmProgram: ProgramEntry = {
     '414b3f4ceb5b5b88': { name: 'swap2', decode: dlmmSwap2 },
     '03dd95da6f8d76d5': { name: 'addLiquidityByStrategy2', decode: dlmmAddByStrategy2 },
     cc02c391359191cd: { name: 'removeLiquidityByRange2', decode: dlmmRemoveByRange2 },
+    '8f13f291d50f6873': { name: 'initializePosition2', decode: dlmmInitializePosition2 },
+    ae5a2373ba2893e2: { name: 'closePosition2', decode: dlmmClosePosition },
+    '3b7cd4765b986e9d': { name: 'closePositionIfEmpty', decode: dlmmClosePosition },
   },
 };
 

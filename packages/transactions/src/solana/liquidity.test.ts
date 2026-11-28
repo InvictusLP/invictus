@@ -22,7 +22,61 @@ const dammAdd = (owner = 'w', over: Record<string, unknown> = {}) =>
   });
 const budget = leaf(computeBudgetProgram.address, 'setComputeUnitLimit', {}, 1);
 
+const dlmmAdd = leaf(meteoraDlmmProgram.address, 'addLiquidityByStrategy2', {
+  pool: 'p',
+  position: 'q',
+  sender: 'w',
+  userTokenX: 'x',
+  userTokenY: 'y',
+  mintX: 'X',
+  mintY: 'Y',
+  amountX: 1n,
+  amountY: 2n,
+});
+const dlmmRemoveLeaf = leaf(meteoraDlmmProgram.address, 'removeLiquidityByRange2', {
+  pool: 'p',
+  position: 'q',
+  sender: 'w',
+  userTokenX: 'x',
+  userTokenY: 'y',
+  mintX: 'X',
+  mintY: 'Y',
+});
+const open = (over: object = {}, index = 1) =>
+  leaf(
+    meteoraDlmmProgram.address,
+    'initializePosition2',
+    { payer: 'w', position: 'q', pool: 'p', owner: 'w', ...over },
+    index,
+  );
+const close = (over: object = {}, index = 1, name = 'closePosition2') =>
+  leaf(meteoraDlmmProgram.address, name, { position: 'q', sender: 'w', rentReceiver: 'w', ...over }, index);
+
 describe('liquidityIntent', () => {
+  it('allows the opening of the position an add fills and the closing of the one a removal empties, no other', () => {
+    expect(liquidityIntent([open(), dlmmAdd], 'w')).toMatchObject({ ok: true, intent: { kind: 'add', position: 'q' } });
+    expect(liquidityIntent([dlmmRemoveLeaf, close()], 'w')).toMatchObject({ ok: true, intent: { kind: 'remove' } });
+    expect(liquidityIntent([dlmmRemoveLeaf, close({}, 1, 'closePositionIfEmpty')], 'w')).toMatchObject({ ok: true });
+    for (const bad of [
+      open({ position: 'z' }),
+      open({ pool: 'z' }),
+      open({ owner: 'x' }),
+      open({ payer: 'x' }),
+      close(),
+    ])
+      expect(liquidityIntent([bad, dlmmAdd], 'w')).toMatchObject({
+        ok: false,
+        reason: 'other-instruction',
+        index: bad.index,
+      });
+    for (const bad of [close({ rentReceiver: 'x' }), close({ sender: 'x' }), close({ position: 'z' }), open()])
+      expect(liquidityIntent([dlmmRemoveLeaf, bad], 'w')).toMatchObject({
+        ok: false,
+        reason: 'other-instruction',
+        index: bad.index,
+      });
+  });
+
   it('reads an add of each program and a removal, with only a compute budget beside it', () => {
     expect(liquidityIntent([budget, dammAdd()], 'w')).toEqual({
       ok: true,
