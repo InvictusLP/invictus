@@ -52,6 +52,12 @@ pnpm --filter @invictus/transactions test
 - `solana/intent.ts` reads decoded leaves as one swap by the wallet: only a compute budget instruction may sit beside it,
   and a second swap, another signer, or an exact-out swap refuses. A zero minimum out is returned as is; the review
   bounds it.
+- `solana/verify.ts` holds a swap to its simulation: the two token accounts must be the wallet's, of different mints,
+  the input spent equal to the instruction's exact amount and the output at least the confirmed minimum (above zero)
+  and the instruction's own. A failed, unreadable or incomplete simulation refuses.
+- `solana/port.ts` builds that simulation from two reads the caller wires to the chains transport (the accounts now,
+  then after the run at no earlier a slot); a token account is read by owner program and length, never in part. A block
+  landing between the reads skews the figures and the exact-amount check refuses it.
 - A Solana transaction is read like a call tree: every instruction's program and leading byte must be listed and its data
   must decode to the exact length, else the whole transaction is refused with the index. A message that reads accounts
   through an address lookup table is refused until its tables are resolved by the caller.

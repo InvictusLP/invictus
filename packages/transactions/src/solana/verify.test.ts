@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import type { SwapIntent } from './intent.ts';
+import { type SolanaSimulation, type SolanaSimulationPort, verifySwapSimulation } from './verify.ts';
+
+const swap: SwapIntent = {
+  program: 'p',
+  pool: 'pool',
+  wallet: 'w',
+  inputAccount: 'in',
+  outputAccount: 'out',
+  amountIn: 100n,
+  minimumAmountOut: 90n,
+};
+const state = (mint: string, amount: bigint, owner = 'w') => ({ mint, owner, amount });
+const sim = (over: Partial<SolanaSimulation> = {}): SolanaSimulation => ({
+  slot: 5n,
+  failed: false,
+  accounts: {
+    in: { before: state('A', 1_000n), after: state('A', 900n) },
+    out: { before: state('B', 0n), after: state('B', 95n) },
+  },
+  ...over,
+});
+const port = (answer: SolanaSimulation | Error): SolanaSimulationPort => ({
+  simulate: async () => {
+    if (answer instanceof Error) throw answer;
+    return answer;
+  },
+});
+const run = (answer: SolanaSimulation | Error, minimumOut = 92n) =>
+  verifySwapSimulation(port(answer), { wire: new Uint8Array(), swap, minimumOut });
+
+describe('verifySwapSimulation', () => {
+  it('accepts the exact amount spent and at least the confirmed amount received', async () => {
+    expect(await run(sim())).toEqual({ ok: true, spent: 100n, received: 95n, slot: 5n });
+  });
+
+  it('refuses a failed or unreadable simulation', async () => {
+    expect(await run(sim({ failed: true }))).toEqual({ ok: false, reason: 'failed' });
+    expect(await run(new Error('rpc'))).toEqual({ ok: false, reason: 'unreadable' });
+    expect(await run(undefined as never)).toEqual({ ok: false, reason: 'unreadable' });
+  });
+
+  it("refuses accounts that are absent, not the wallet's, or of one mint", async () => {
+    expect(await run(sim({ accounts: {} }))).toEqual({ ok: false, reason: 'accounts-unknown' });
+    const foreign = sim({
+      accounts: { ...sim().accounts, out: { before: state('B', 0n, 'x'), after: state('B', 95n, 'x') } },
+    });
+    expect(await run(foreign)).toEqual({ ok: false, reason: 'not-the-wallets' });
+    const same = sim({ accounts: { ...sim().accounts, out: { before: state('A', 0n), after: state('A', 95n) } } });
+    expect(await run(same)).toEqual({ ok: false, reason: 'same-mint' });
+  });
+
+  it('refuses more spent than the instruction states and less received than either minimum', async () => {
+    const more = sim({ accounts: { ...sim().accounts, in: { before: state('A', 1_000n), after: state('A', 800n) } } });
+    expect(await run(more)).toEqual({ ok: false, reason: 'wrong-amount-in' });
+    expect(await run(sim(), 96n)).toEqual({ ok: false, reason: 'below-minimum-out' });
+    expect(await run(sim(), 0n)).toEqual({ ok: false, reason: 'below-minimum-out' });
+    const low = sim({ accounts: { ...sim().accounts, out: { before: state('B', 0n), after: state('B', 89n) } } });
+    expect(await run(low, 50n)).toEqual({ ok: false, reason: 'below-minimum-out' });
+  });
+});
