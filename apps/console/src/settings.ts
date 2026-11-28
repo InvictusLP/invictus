@@ -53,6 +53,18 @@ export type OperationsSettings = z.infer<typeof operationsSchema>;
 
 export const defaultOperations: OperationsSettings = { stuckAfterMinutes: 30, limit: 100 };
 
+/** The `system.settings` value `console.analytics`: the days the analytics screen counts back. */
+export const analyticsSchema = z
+  .object({
+    /** The UTC days of sign-ups one read shows, today included. */
+    windowDays: z.int().min(1).max(366),
+  })
+  .strict();
+
+export type AnalyticsSettings = z.infer<typeof analyticsSchema>;
+
+export const defaultAnalytics: AnalyticsSettings = { windowDays: 30 };
+
 /** Whether `address` may reach the console: any when the list is empty, else only an address in it. */
 export function allowed(list: readonly string[], address: string): boolean {
   if (list.length === 0) return true;
@@ -75,5 +87,6 @@ export function allowed(list: readonly string[], address: string): boolean {
 export const registry: Readonly<Record<string, { schema: z.ZodType; fallback: unknown }>> = {
   'console.access': { schema: accessSchema, fallback: defaultAccess },
   'console.health': { schema: healthSchema, fallback: defaultHealth },
+  'console.analytics': { schema: analyticsSchema, fallback: defaultAnalytics },
   'console.operations': { schema: operationsSchema, fallback: defaultOperations },
 };

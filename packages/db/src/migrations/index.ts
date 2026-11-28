@@ -62,6 +62,8 @@ import operationsWaitingIndex from './0053_operations_waiting_index.ts';
 import consoleReadIndexes from './0054_console_read_indexes.ts';
 import consoleDeliveriesRead from './0055_console_deliveries_read.ts';
 import deliveriesFailedIndex from './0056_deliveries_failed_index.ts';
+import consoleSignupsRead from './0057_console_signups_read.ts';
+import principalsCreatedIndex from './0058_principals_created_index.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -128,4 +130,6 @@ export const migrations: Record<string, Migration> = {
   '0054_console_read_indexes': consoleReadIndexes,
   '0055_console_deliveries_read': consoleDeliveriesRead,
   '0056_deliveries_failed_index': deliveriesFailedIndex,
+  '0057_console_signups_read': consoleSignupsRead,
+  '0058_principals_created_index': principalsCreatedIndex,
 };

@@ -17,6 +17,7 @@ const OUTSIDE_TRANSACTION = new Set([
   '0053_operations_waiting_index',
   '0054_console_read_indexes',
   '0056_deliveries_failed_index',
+  '0058_principals_created_index',
 ]);
 
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
@@ -163,6 +164,7 @@ export {
   settingAt,
   settingHistory,
 } from './queries/console/settings.ts';
+export { readSignups, type Signups } from './queries/console/signups.ts';
 export {
   decideSuspension,
   listSuspensions,

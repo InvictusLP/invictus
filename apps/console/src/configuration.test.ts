@@ -101,6 +101,7 @@ describe('configuration', () => {
     expect(items.map((item) => [item.key, item.editable, item.revision])).toEqual([
       ['api.runtime', false, '1'],
       [KEY, true, '0'],
+      ['console.analytics', true, '0'],
       ['console.health', true, '0'],
       ['console.operations', true, '0'],
     ]);
