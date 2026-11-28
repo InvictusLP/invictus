@@ -21,6 +21,7 @@ import {
 import { StatusPill } from '@/components/ui/status-pill';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip } from '@/components/ui/tooltip';
+import { SubjectAlerts } from '@/features/alerts';
 import { useCopied, useLastTab } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
@@ -30,6 +31,7 @@ import { hasValue, isExact, shownNumber, shownValue } from '@/lib/measured';
 import { poolRoute } from '@/lib/routes';
 import { usePreferences } from '@/providers/preferences';
 import { usePoolStats } from '../hooks/use-pool';
+import { poolKeyOf } from '../model/listed';
 import { isStale, type PoolLive } from '../model/live';
 import { invertDecimal } from '../model/prices';
 import { CreatePool } from './create-pool';
@@ -177,7 +179,12 @@ export function PoolPanel({ identity, detail, live, status, onReconnect }: PoolP
         </Tabs>
       )}
       {/* The one way to start a pool of this token, at the foot of the card as the trade card has its button. */}
-      <footer className="shrink-0 border-line border-t p-4">
+      <footer className="flex shrink-0 items-center gap-2 border-line border-t p-4">
+        <SubjectAlerts
+          type="pool"
+          id={poolKeyOf(identity)}
+          name={`${detail.pool.base.symbol} / ${detail.pool.quote.symbol}`}
+        />
         <CreatePool
           detail={detail}
           trigger={(open) => (

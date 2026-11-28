@@ -14,6 +14,7 @@ import { registerProblems } from './problem.ts';
 const shared = (): Shared => ({
   services: fakeServices(),
   log: silentLog,
+  webOrigin,
   settings: () => defaultSettings,
   clock: systemClock,
   attention: {} as Attention,

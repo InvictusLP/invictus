@@ -53,7 +53,8 @@ pnpm --filter @invictus/api test
   next touch (at most once a minute per session), through the same tombstone and revoke as any ended session.
 - Ending a session records `revoked_at`, tombstones its cache key for the gate and publishes its hash, so sockets close.
 - The api writes no `market`, `asset` or `network` table (bar its own RPC usage counts), calls no third party per
-  request, never signs or broadcasts, and never imports the signing entry of `wallets`.
+  request (the one exception is `syncIdentities`, below), never signs or broadcasts, and never imports the signing
+  entry of `wallets`.
 - A live socket is bounded by `api.live`: sockets per caller, frame size and rate, send buffer, life and ping. A frame
   over a bound is never read, and a peer that cannot keep up is closed, never buffered.
 - `getToken` answers only from the stored tables: a token's security is what the checkers stored (a check no checker
@@ -62,15 +63,53 @@ pnpm --filter @invictus/api test
 - `getPool` answers from the stored tables: an action is offered only when `execution.action_flags` turns it on for the
   pool's deployment, a price comes from the stored state of a tick or reserve pool and is otherwise `unavailable`, and
   viewing a pool asks for its figures again only through the bounded Redis mark (no outbox row).
+- `quoteSwap` computes in process from the stored state: a tick pool crosses its stored ticks, a constant-product pool
+  (Uniswap v2, Aerodrome, Ramses v2) applies the pair's `getAmountOut` to its stored reserves and fee; a Solana pool
+  (its own math is not wired in), any other grid, a missing reserve, fee, decimals or symbol answers 503 and an amount
+  too small to pay out answers 400.
+- `getPoolDepth` bins a tick pool's stored distribution; a constant-product pool is shown as one position over the whole
+  range holding `⌊√(r0·r1)⌋` at its exact `r1 / r0`, and a Meteora DLMM pool as its stored bins around the active one at
+  the program's own bin price (token X is token0). Any other pool, missing reserves or state, or a price outside the
+  range answers 503.
 - `estimatePoolRange` replays the pool's stored swaps (`market.swaps`) over the lookback with `replayRange` from `data`:
   a notional deposit of one whole token1 at the window's start price, each swap inside the range earning its fee share
   of the liquidity stored beside it. A window past `api.market.swapDays`, with no swap before it, over the bound of
   swaps one read holds, or with a swap lacking its stored tick or liquidity, is `unavailable` with the reason, never
   interpolated; a pool with no tick grid answers 503 and a range its prices cannot hold 400.
-- Sensitive actions (sign-in allowed and refused, session revoke, wallet remove) append to `audit.log` through
-  `recordAudit` (`audit.append`, the only write path: it chains each row to the one before and records the address in
-  `audit.ips`), on the client of the transaction the action runs in; a record holds ids, codes and counts only, never a
-  secret. A refused sign-in is recorded after its transaction rolls back.
+- Sensitive actions (sign-in allowed and refused, session revoke, wallet remove, identity link and unlink, a new
+  consent) append to `audit.log` through `recordAudit` (`audit.append`, the only write path: it chains each row to the
+  one before and records the address in `audit.ips`), on the client of the transaction the action runs in; a record
+  holds ids, codes and counts only, never a secret. A refused sign-in is recorded after its transaction rolls back.
+- `syncIdentities` is the one operation that calls a third party per request, by the user's own act of linking or
+  unlinking a login: it re-reads the account's logins from the wallet vendor's REST API (`auth/identity-directory.ts`,
+  the app secret in `PRIVY_APP_SECRET`, the guarded fetch, one call, bounded size and time). The token must be the
+  session's own user's; a Google or external-wallet login the vendor lists is linked, one it dropped is unlinked, each
+  with an audit record. Telegram links are the bot's and are never touched. Without the secret the operation is 503.
+- Alert rules (`procedures/alerts/`): each kind names what it is about and the condition fields it needs, exactly
+  (`kinds.ts`); a rule of another subject or condition is 400. An account keeps at most `api.alerts.maxRules` live rules
+  (the account row is locked while counting). A change carries the revision it was made on; another is 409. A delete
+  marks the rule (`deleted_at`) and switches it off, since its notifications keep a foreign key to it.
+- The inbox (`procedures/alerts/inbox.ts`) serves a notification's link only when it is a path of the web's own origin
+  (`/…`, not `//…`, no scheme); any other link, or none, becomes `/alerts`. Marking read is idempotent and answers the
+  unread count.
+- Portfolio reads (`procedures/portfolio/`, `reads/portfolio.ts`) are of the stored rollups (`portfolio.days`,
+  `totals`, closed `holdings`) under the account's row-level security, never recomputed per request. A day or holding
+  with an amount the ledger could not value is `unavailable` with that reason, never 0; a figure's time is the rollup's
+  `as_of` (or the holding's close). A position is named `chain:protocol:variant:deployment:poolKey:ref`, the ref being
+  an EVM position token's number in decimal or a Solana account in base58.
+  Performance and history read the closed holdings of a period (7, 14 or 30 UTC days, 30 without one) grouped by
+  position, pool, pair or token (a position counts under each of its two tokens); a sum is given only when every
+  holding of the group has the figure, and best and worst day are compared exactly in SQL, never as floats.
+  A closed position's replay is the one the worker stored at its close (`portfolio.replays`, its candles as
+  `{ "candles": [...] }`): the api adds nothing to it, places the exactly valued adds and claims of the ledger on the
+  candle that holds them, and answers 404 for a position with no stored replay.
+- Rewards lists (`procedures/rewards/lists.ts`) are of the account's own stored claims and referral rows under
+  row-level security, 50 to a page. A referred user is shown by a masked id (a hash prefix), never the account id, and
+  without a handle, since the referred user's profile is not readable by the referrer.
+- The leaderboard (`procedures/rewards/leaderboard.ts`) is the latest stored snapshot read through `reward.leaderboard`,
+  which holds no account id, by pseudonymous id, 50 to a page. The account's own place is found by its own pseudonym;
+  an account outside the ranking is `listed: false` with no rank. With no snapshot stored the answer is 503, never an
+  empty page with a made-up time.
 - A review is bound by its hash, expires, and a step-up is single-use.
 
 ## Lessons learned
