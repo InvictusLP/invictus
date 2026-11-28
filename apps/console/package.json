@@ -13,6 +13,7 @@
     "@fastify/cookie": "11.1.5",
     "@fastify/helmet": "13.2.0",
     "@invictus/config": "workspace:*",
+    "@invictus/contracts": "workspace:*",
     "@invictus/db": "workspace:*",
     "@invictus/observability": "workspace:*",
     "@simplewebauthn/server": "14.0.3",
