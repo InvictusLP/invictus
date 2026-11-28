@@ -26,3 +26,13 @@ for app in web api worker indexer telegram; do
   fi
 done
 echo "images=[$images]"
+# The apps whose image changes in what code does not cover: its Dockerfile, and what goes into every image (the
+# lockfile, workspace settings, build context rules, the entrypoint script). Main builds only these per push; code is
+# proven by the checks, and a tag or the weekly run builds every image.
+docker=
+for app in web api worker indexer telegram; do
+  if [ "$(any "^(apps/$app/Dockerfile$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.dockerignore$|tooling/scripts/secrets-env\.sh$)")" = true ]; then
+    docker="$docker${docker:+,}\"$app\""
+  fi
+done
+echo "docker=[$docker]"
