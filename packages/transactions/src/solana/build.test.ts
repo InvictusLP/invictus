@@ -9,10 +9,23 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from '@solana/kit';
 import { describe, expect, it } from 'vitest';
-import { associatedTokenAddress, buildCpmmSwapBaseInput, composeCpmmSwap, WRAPPED_SOL } from './build.ts';
+import {
+  associatedTokenAddress,
+  buildCpmmSwapBaseInput,
+  buildDammSwap,
+  composeCpmmSwap,
+  composeDammSwap,
+  WRAPPED_SOL,
+} from './build.ts';
 import { createSolanaRegistry, decodeSolanaTransaction } from './decode.ts';
 import { swapIntent } from './intent.ts';
-import { associatedTokenProgram, raydiumCpmmProgram, systemProgram, tokenProgram } from './programs.ts';
+import {
+  associatedTokenProgram,
+  meteoraDammProgram,
+  raydiumCpmmProgram,
+  systemProgram,
+  tokenProgram,
+} from './programs.ts';
 import { reviewSolanaSwap, wireDigest } from './review.ts';
 import type { SolanaSimulation } from './verify.ts';
 
@@ -170,5 +183,71 @@ describe('composeCpmmSwap', () => {
     const wire = await compose(fixture.inputMint, WRAPPED_SOL, false);
     const decoded = decodeSolanaTransaction(wire, registry);
     expect(decoded.ok && decoded.leaves.map((l) => l.name)).toEqual(['swapBaseInput']);
+  });
+});
+
+// The accounts of the DAMM v2 swap fixture: the wallet pays token A (its ATA) and receives wrapped SOL (token B).
+const damm = {
+  wallet: '9fmHvjNftefxdFHy84DX8bGbaGccdGJTS1ordSwHf939',
+  pool: 'KNN22zutuTfb5vnytFnJMBeg8GGdz6KZBtzXVMymGEA',
+  tokenA: {
+    vault: 'CCC6Hm5hfyDJMHDZqUVMgyuV5iKkM5LAPvXPyB2sRn4h',
+    mint: '8wK3iNW5BCLdFsQLvKKHBHfBhKLEphcfWXjbZHz1Bhsd',
+    program: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+  },
+  tokenB: {
+    vault: 'aJBRcixU96XLPDHbsFYoEqaS8u9TK61oXpDDqQ2f3oy',
+    mint: 'So11111111111111111111111111111111111111112',
+    program: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+  },
+  inputAccount: '8DDH1qXNeyjKcYuQFHw81mzxcQLPw4ETuoK2jno25f3G',
+  outputAccount: 'BjgEsPZztwqqjCEzyFc2RAKzPavBjxiQGgXoGxFkGK1B',
+};
+
+describe('buildDammSwap', () => {
+  it('names the accounts of the mainnet swap, the pool and event authorities as it does, and its data', async () => {
+    const ix = await buildDammSwap({ ...damm, amountIn: 42_901_109_329n, minimumAmountOut: 2n });
+    const keys = ix.accounts?.map((a) => a.address);
+    expect(keys?.slice(0, 11)).toEqual([
+      'HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC',
+      damm.pool,
+      damm.inputAccount,
+      damm.outputAccount,
+      damm.tokenA.vault,
+      damm.tokenB.vault,
+      damm.tokenA.mint,
+      damm.tokenB.mint,
+      damm.wallet,
+      damm.tokenA.program,
+      damm.tokenB.program,
+    ]);
+    // The fixture's referral account is the output account; this one names none (the program's own address).
+    expect(keys?.slice(11)).toEqual([
+      meteoraDammProgram.address,
+      '3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet',
+      meteoraDammProgram.address,
+    ]);
+    expect(Buffer.from(ix.data ?? []).toString('hex')).toBe(
+      'f8c69e91e17587c8' + '51fa1afd09000000' + '0200000000000000',
+    );
+  });
+
+  it('composes a swap by token A through the derived accounts and reads back as the wallet’s swap', async () => {
+    const wire = await composeDammSwap({
+      ...damm,
+      pays: 'a',
+      amountIn: 1_000n,
+      minimumAmountOut: 900n,
+      createOutputAccount: false,
+      blockhash: '4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T',
+      lastValidBlockHeight: 1n,
+    });
+    const decoded = decodeSolanaTransaction(wire, createSolanaRegistry([meteoraDammProgram]));
+    if (!decoded.ok) throw new Error(decoded.refusal.reason);
+    expect(swapIntent(decoded.leaves, damm.wallet)).toMatchObject({
+      ok: true,
+      swap: { pool: damm.pool, inputAccount: damm.inputAccount, outputAccount: damm.outputAccount, amountIn: 1_000n },
+    });
+    await expect(buildDammSwap({ ...damm, amountIn: 0n, minimumAmountOut: 0n })).rejects.toThrow('range');
   });
 });
