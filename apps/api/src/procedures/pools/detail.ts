@@ -13,7 +13,7 @@ const WINDOW_JOIN = `LEFT JOIN market.pool_windows w ON w.pool_id = c.pool_id AN
 
 const READ = `
 SELECT ${CARD_COLUMNS}, ${WINDOW_COLUMNS},
-       c.liquidity, c.base_token_id = p.token0_id AS base_is_token0,
+       c.liquidity, c.base_token_id = p.token0_id AS base_is_token0, p.curve,
        ps.sqrt_price::text AS sqrt_price, ps.reserve0::text AS reserve0, ps.reserve1::text AS reserve1,
        extract(epoch FROM ps.block_time)::bigint AS state_at,
        pa.reason AS orientation_reason, pa.confidence AS orientation_confidence,
