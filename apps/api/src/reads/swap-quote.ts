@@ -98,6 +98,9 @@ export function swapQuote(
   if (!sources.includes('pool')) throw new NoQuote('request', 'Only the pool source is quoted here');
   if (row.family !== 'tick' && row.family !== 'reserve')
     throw new NoQuote('data', 'This pool has no tick grid or reserves; its swap is not quoted yet');
+  // The math here is the Uniswap tick family's and the Uniswap v2 pair's: a Solana pool (Raydium, Meteora) has its own
+  // rounding, fees and ranges, so it is not quoted with either until a quote with its own math is wired in.
+  if (row.caip2.startsWith('solana:')) throw new NoQuote('data', 'Solana pools are not quoted here yet');
   const { state_at: stateAt, base_is_token0: baseIs0 } = row;
   if (stateAt === null || baseIs0 === null) throw new NoQuote('data', 'The pool state is not stored yet');
   const feePpb = row.fee_ppb === null ? undefined : BigInt(row.fee_ppb);

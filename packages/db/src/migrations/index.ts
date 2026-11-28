@@ -53,6 +53,7 @@ import positionValuations from './0048_position_valuations.ts';
 import alertRangeState from './0049_alert_range_state.ts';
 import alertAccountOnce from './0050_alert_account_once.ts';
 import tokensWithoutDecimals from './0050_tokens_without_decimals.ts';
+import leaderboardSnapshotRead from './0051_leaderboard_snapshot_read.ts';
 import poolCurve from './0051_pool_curve.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
@@ -111,5 +112,6 @@ export const migrations: Record<string, Migration> = {
   '0049_alert_range_state': alertRangeState,
   '0050_alert_account_once': alertAccountOnce,
   '0050_tokens_without_decimals': tokensWithoutDecimals,
+  '0051_leaderboard_snapshot_read': leaderboardSnapshotRead,
   '0051_pool_curve': poolCurve,
 };
