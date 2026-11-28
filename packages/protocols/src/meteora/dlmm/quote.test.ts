@@ -47,6 +47,7 @@ describe('quoteExactIn on a real pool', () => {
         amountOut: ((amountIn - fee) << 64n) / price,
         fee,
         protocolFee: (fee * BigInt(pair.parameters.protocolShare)) / 10_000n,
+        lastBinId: pair.activeId,
       },
     });
   });
@@ -67,7 +68,10 @@ describe('quoteExactIn on a real pool', () => {
     const out2 = (next.price * (left1 - fee2)) >> 64n;
     expect(next.amountY).toBeGreaterThan(out2);
     const result = quoteExactIn({ pair, arrays: [array], amountIn, swapForY: true, now });
-    expect(result).toMatchObject({ ok: true, quote: { amountOut: active.amountY + out2, fee: fee1 + fee2 } });
+    expect(result).toMatchObject({
+      ok: true,
+      quote: { amountOut: active.amountY + out2, fee: fee1 + fee2, lastBinId: pair.activeId - 1 },
+    });
   });
 
   it('never pays more for a larger input, and the input is never more than asked', () => {
@@ -151,7 +155,12 @@ describe('quoteExactIn on a real pool', () => {
               }),
             ).toEqual({
               ok: true,
-              quote: { amountOut, fee, protocolFee: (fee * BigInt(pair.parameters.protocolShare)) / 10_000n },
+              quote: {
+                amountOut,
+                fee,
+                protocolFee: (fee * BigInt(pair.parameters.protocolShare)) / 10_000n,
+                lastBinId: pair.activeId,
+              },
             });
           }
         }

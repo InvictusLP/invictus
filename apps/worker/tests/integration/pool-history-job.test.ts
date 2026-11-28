@@ -1,4 +1,5 @@
 import type { Header, RawLog } from '@invictus/chains';
+import type { Answered, ProviderBars } from '@invictus/providers';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createPoolHistory } from '../../src/jobs/pool-history/index.ts';
@@ -110,7 +111,13 @@ describe('pool history job', () => {
       .execute(stack.owner);
     const first = await run();
     // The indexer starts on day 10, so days 7 to 9 are replayed (three of them), a day at a time.
-    expect(first.onReport).toHaveBeenCalledWith({ days: 3, swaps: 0, skipped: 0, providerSeconds: 604_800 });
+    expect(first.onReport).toHaveBeenCalledWith({
+      days: 3,
+      swaps: 0,
+      skipped: 0,
+      providerSeconds: 604_800,
+      providerFilled: 0,
+    });
     expect(await coverage()).toEqual([
       { source: 'history', days: '7-10' },
       { source: 'indexer', days: '10-11' },
@@ -166,5 +173,123 @@ describe('pool history job', () => {
     expect(report).toHaveBeenCalledWith(expect.objectContaining({ idle: 'not replayable' }));
     await sql.raw(`DELETE FROM market.candle_coverage WHERE source = 'history'`).execute(stack.owner);
     await expect(run({ chain: () => undefined })).rejects.toThrow('no endpoint');
+  });
+});
+
+describe('pool history from a provider', () => {
+  let stack: Stack;
+  const chain: ChainLogs = {
+    head: async () => header((T + 30 * DAY) / 10),
+    headerAt: async (n) => header(n),
+    logs: async () => ({ logs: [], headers: new Map() }),
+  };
+  const bar = (time: number) => ({ time, open: '1', high: '2', low: '0.5', close: '1.5' });
+  const calls: { from: number; to: number; resolution: string }[] = [];
+  const answer =
+    (bars: (query: { from: number; to: number; resolution: string }) => ProviderBars['bars']) =>
+    (query: { from: number; to: number; resolution: string }): Promise<Answered<ProviderBars>> => {
+      calls.push(query);
+      return Promise.resolve({
+        reading: { value: { bars: bars(query), unpriced: [] }, source: 'codex', observedAt: NOW },
+        cost: 4,
+      });
+    };
+  const spent: number[] = [];
+  const budget = (monthCap: number) => ({
+    reserve: async (cost: number) => {
+      if (spent.reduce((a, b) => a + b, 0) + cost > monthCap) return undefined;
+      const index = spent.push(cost) - 1;
+      return async (actual: number) => {
+        spent[index] = actual;
+      };
+    },
+  });
+  const run = async (provider: NonNullable<Parameters<typeof createPoolHistory>[0]['provider']>) => {
+    const onReport = vi.fn();
+    await createPoolHistory({
+      db: stack.as('worker'),
+      chain: () => chain,
+      settings: () => ({ ...settingDefaults['worker.pool_history'], replay_days: 3, provider_chunk_days: 4 }),
+      provider,
+      now: () => NOW,
+      onReport,
+    }).handler({ pool }, { signal: new AbortController().signal, attempt: 1 });
+    return onReport;
+  };
+  const stored = async () =>
+    (
+      await sql<{ resolution: string; bucket: Date; basis: string; trades: number | null }>`
+        SELECT resolution, bucket, basis, trades FROM market.candles_htf WHERE basis = 'provider'
+        ORDER BY resolution, bucket`.execute(stack.owner)
+    ).rows;
+
+  beforeAll(async () => {
+    stack = await openStack();
+    await sql
+      .raw(`
+      INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms, enabled)
+        VALUES (1, 'eip155:8453', 'base', 'evm', 'Base', 1, 64, 20000, true);
+      INSERT INTO dex.protocols (slug, name) VALUES ('uniswap', 'Uniswap');
+      INSERT INTO dex.variants (protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue)
+        VALUES (1, 'v3', 'evm', 'tick', 'contract', 'nft', 'fixed', 'claimable');
+      INSERT INTO dex.deployments (chain_no, vm, variant_id, slug, official_source) VALUES (1, 'evm', 1, 'base', 'test');
+      INSERT INTO asset.tokens (chain_no, vm, standard, address, decimals, symbol, name) VALUES
+        (1, 'evm', 'erc20', decode(repeat('11', 20), 'hex'), 18, 'AAA', 'A'),
+        (1, 'evm', 'erc20', decode(repeat('22', 20), 'hex'), 18, 'BBB', 'B');
+      INSERT INTO market.pairs (chain_no, token_a_id, token_b_id, quote_token_id, reason, confidence, registry_version)
+        VALUES (1, 1, 2, 2, 'address_order', 'high', 1);
+      INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
+          token1_id, fee_kind, fee_ppb, tick_spacing, created_on_chain_at)
+        VALUES (1, 1, 'tick', 'contract', 1, decode(lpad('1', 40, '0'), 'hex'), 1, 1, 2, 'fixed', 500000, 60,
+          to_timestamp(${T}));
+      INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis, source)
+        SELECT 1, r, to_timestamp(${T + 10 * DAY}), to_timestamp(${T + 11 * DAY}), 'swap', 'indexer'
+        FROM unnest(ARRAY['1m', '5m', '15m', '30m', '1h', '1d']) r;`)
+      .execute(stack.owner);
+  }, 120_000);
+  afterAll(() => stack.close());
+
+  it('reads nothing when the budget refuses, and says so', async () => {
+    const onReport = await run({ bars: () => answer(() => [bar(T)]), budget: budget(0) });
+    expect(calls).toEqual([]);
+    expect(onReport).toHaveBeenCalledWith(expect.objectContaining({ providerFilled: 0, providerStopped: 'budget' }));
+    expect(await stored()).toEqual([]);
+  });
+
+  it('stores the days before the replay window, hourly then daily, in windows, and again changes nothing', async () => {
+    const source = answer(({ from, to, resolution }) => [
+      bar(from),
+      bar(from + (resolution === '60' ? 3600 : DAY)),
+      bar(to),
+    ]);
+    const onReport = await run({ bars: () => source, budget: budget(1_000) });
+    // Days 0 to 7 are planned: windows of 4 and 3 days, two resolutions each; a bar at `to` is outside its window.
+    expect(calls.map((call) => [call.resolution, (call.from - T) / DAY, (call.to - T) / DAY])).toEqual([
+      ['60', 0, 4],
+      ['1D', 0, 4],
+      ['60', 4, 7],
+      ['1D', 4, 7],
+    ]);
+    expect(onReport).toHaveBeenCalledWith(
+      expect.objectContaining({ providerSeconds: 7 * DAY, providerFilled: 7 * DAY }),
+    );
+    const first = await stored();
+    expect(first.map((row) => [row.resolution, (row.bucket.getTime() / 1000 - T) / DAY, row.trades])).toEqual([
+      ['1d', 0, null],
+      ['1d', 1, null],
+      ['1d', 4, null],
+      ['1d', 5, null],
+      ['1h', 0, null],
+      ['1h', 4 / 96, null],
+      ['1h', 4, null],
+      ['1h', 4 + 4 / 96, null],
+    ]);
+    expect(spent).toEqual([4, 4, 4, 4]);
+    calls.length = 0;
+    expect(await run({ bars: () => answer(() => [bar(T)]), budget: budget(1_000) })).toHaveBeenCalledWith(
+      expect.objectContaining({ idle: 'nothing to fill' }),
+    );
+    expect(calls).toEqual([]);
+    expect(await stored()).toEqual(first);
   });
 });
