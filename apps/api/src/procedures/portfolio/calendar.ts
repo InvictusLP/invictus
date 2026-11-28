@@ -1,7 +1,6 @@
-import { chainIdOf } from '@invictus/core';
 import { handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
-import { CLOSED, type ClosedRow, closedResult, poolRefs, storedUsd } from '../../reads/portfolio.ts';
+import { CLOSED, type ClosedRow, chainNoOf, closedResult, poolRefs, storedUsd } from '../../reads/portfolio.ts';
 
 type DayRow = {
   day: string;
@@ -45,16 +44,7 @@ export const getPortfolioCalendar = handler('getPortfolioCalendar', async ({ set
   if (!MONTH.test(month)) throw new AppError(400, 'invalid_month', 'The month is YYYY-MM');
   const { staleAfterSeconds } = settings()['api.market'];
   return call.db(call.principal(), async (client) => {
-    const chain =
-      query.chain === undefined
-        ? null
-        : (
-            await client.query<{ chain_no: number }>(
-              'SELECT chain_no FROM network.chains WHERE caip2 = $1 AND enabled',
-              [chainIdOf(query.chain)],
-            )
-          ).rows[0]?.chain_no;
-    if (chain === undefined) throw new AppError(404, 'not_found', 'No such chain');
+    const chain = await chainNoOf(client, query.chain);
     const start = `${month}-01`;
     const days = (await client.query<DayRow>(DAYS, [chain, start])).rows;
     const sums = (

@@ -117,6 +117,17 @@ describe('registering created pools', () => {
     });
   });
 
+  it('registers an oracle pool with no grid and refuses one that has a spacing or a step', async () => {
+    const oracle = new Map([[EMITTER, { ...deployment, family: 'oracle' }]]);
+    const gridless = { ...created('x/v1'), info: { ...created('x/v1').info, tickSpacing: null, feePpb: null } };
+    expect(await run(oracle, gridless)).toMatchObject({ registered: 1, refused: [] });
+    expect(await run(oracle, created('x/v1'))).toMatchObject({ registered: 0, refused: [{ reason: 'grid_mismatch' }] });
+    expect(await run(oracle, { ...gridless, info: { ...gridless.info, binStep: 25 } })).toMatchObject({
+      registered: 0,
+      refused: [{ reason: 'grid_mismatch' }],
+    });
+  });
+
   it('refuses an event whose pair names another variant than the emitter belongs to', async () => {
     const ticks = new Map([[EMITTER, { ...deployment, family: 'tick' }]]);
     expect(await run(ticks, created('x/v2'))).toMatchObject({
