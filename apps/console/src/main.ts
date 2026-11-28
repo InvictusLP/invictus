@@ -8,15 +8,18 @@ import {
   changeRole,
   changeSetting,
   createAnnouncement,
+  createBanner,
   createInvitation,
   type DB,
   decideSuspension,
+  endBanner,
   endSession,
   findPasskey,
   invitationHolds,
   inviteMaintainer,
   listAccessRules,
   listAnnouncements,
+  listBanners,
   listFlags,
   listHooks,
   listInvitations,
@@ -56,6 +59,7 @@ import pg from 'pg';
 import { registerAccess } from './access.ts';
 import { registerAnnouncements } from './announcements.ts';
 import { registerAuditLog } from './audit-log.ts';
+import { registerBanners } from './banners.ts';
 import { registerConfiguration } from './configuration.ts';
 import { loadEnv } from './env.ts';
 import { registerFlags } from './flags.ts';
@@ -190,6 +194,14 @@ try {
           list: (limit) => listAnnouncements(db, limit),
           create: (actor, draft) => createAnnouncement(db, actor, draft),
           setPublished: (actor, change) => setAnnouncementPublished(db, actor, change),
+        },
+      });
+      registerBanners(instance, gate, {
+        now: () => new Date(),
+        store: {
+          list: (now, limit) => listBanners(db, now, limit),
+          create: (actor, banner) => createBanner(db, actor, banner),
+          end: (actor, id, now) => endBanner(db, actor, id, now),
         },
       });
       registerHooks(instance, gate, {

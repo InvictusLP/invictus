@@ -80,6 +80,14 @@ export {
   recordAuditExport,
   verifyAuditChain,
 } from './queries/console/audit.ts';
+export {
+  BannerError,
+  type BannerLevel,
+  type BannerRow,
+  createBanner,
+  endBanner,
+  listBanners,
+} from './queries/console/banners.ts';
 export { type DeploymentFlag, listFlags, setFlag, stopAllFlags } from './queries/console/flags.ts';
 export { type ChainHealth, type RpcHealth, readChainHealth, readRpcHealth } from './queries/console/health.ts';
 export { HookError, type HookReview, type HookRow, listHooks, reviewHook } from './queries/console/hooks.ts';
