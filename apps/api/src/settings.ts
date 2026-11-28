@@ -181,6 +181,14 @@ const networkSettingsSchema = z
   })
   .strict();
 
+/** The `system.settings` value `api.portfolio`: how an account's open positions are shown. */
+const portfolioSettingsSchema = z
+  .object({
+    /** A position whose pool price is within this many percent of its range's width from an end is `near-edge`. */
+    nearEdgePercent: z.int().min(1).max(50),
+  })
+  .strict();
+
 /** The `system.settings` value `api.market`: when a stored market figure is called stale. */
 const marketSettingsSchema = z
   .object({
@@ -324,6 +332,7 @@ export const settingsSchemas = {
   'api.csp': cspSettingsSchema,
   'api.network': networkSettingsSchema,
   'api.market': marketSettingsSchema,
+  'api.portfolio': portfolioSettingsSchema,
   'api.live': liveSettingsSchema,
   'api.attention': attentionSettingsSchema,
 } as const;
@@ -374,6 +383,7 @@ export const defaultSettings = {
   },
   'api.account': { open: false, consents: [] },
   'api.alerts': { maxRules: 100 },
+  'api.portfolio': { nearEdgePercent: 10 },
   'api.telegram': { linkSeconds: 600 },
   'api.preferences': {
     defaults: {

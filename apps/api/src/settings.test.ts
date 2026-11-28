@@ -326,6 +326,7 @@ describe('api settings', () => {
         { key: 'api.telegram', value: defaultSettings['api.telegram'] },
         { key: 'api.idempotency', value: defaultSettings['api.idempotency'] },
         { key: 'api.preferences', value: defaultSettings['api.preferences'] },
+        { key: 'api.portfolio', value: defaultSettings['api.portfolio'] },
         { key: 'api.gate', value },
       ],
       onInvalid,

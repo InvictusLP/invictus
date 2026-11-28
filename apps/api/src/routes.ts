@@ -28,6 +28,7 @@ import { quoteSwap } from './procedures/pools/swap-quote.ts';
 import { getPortfolioCalendar } from './procedures/portfolio/calendar.ts';
 import { listPortfolioHistory } from './procedures/portfolio/history.ts';
 import { getPortfolioPerformance } from './procedures/portfolio/performance.ts';
+import { listPositions } from './procedures/portfolio/positions.ts';
 import { getPositionReplay } from './procedures/portfolio/replay.ts';
 import { listLeaderboard } from './procedures/rewards/leaderboard.ts';
 import { listClaims, listReferred } from './procedures/rewards/lists.ts';
@@ -64,6 +65,7 @@ export const built = {
   listClaims,
   listReferred,
   getPortfolioCalendar,
+  listPositions,
   getPositionReplay,
   getPortfolioPerformance,
   listPortfolioHistory,
@@ -99,7 +101,6 @@ export const built = {
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
   'quoteZap',
-  'listPositions',
   'getPortfolioSummary',
   'getRewards',
   'createClaim',
