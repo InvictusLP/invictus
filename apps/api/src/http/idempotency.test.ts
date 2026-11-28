@@ -8,10 +8,10 @@ const request = (headers: Record<string, string>, body: unknown = null) =>
 
 describe('idempotency key', () => {
   it('is handed to the write with a hash of the canonical body', () => {
-    const a = readIdempotency(request({ 'idempotency-key': 'k-1' }, { b: 1, a: { d: 2, c: 3 } }));
-    const b = readIdempotency(request({ 'idempotency-key': 'k-1' }, { a: { c: 3, d: 2 }, b: 1 }));
-    const other = readIdempotency(request({ 'idempotency-key': 'k-1' }, { a: 1 }));
-    expect(a.key).toBe('k-1');
+    const a = readIdempotency(request({ 'idempotency-key': 'key-0001' }, { b: 1, a: { d: 2, c: 3 } }));
+    const b = readIdempotency(request({ 'idempotency-key': 'key-0001' }, { a: { c: 3, d: 2 }, b: 1 }));
+    const other = readIdempotency(request({ 'idempotency-key': 'key-0001' }, { a: 1 }));
+    expect(a.key).toBe('key-0001');
     expect(a.requestHash).toBe(b.requestHash);
     expect(a.requestHash).not.toBe(other.requestHash);
   });
@@ -37,6 +37,6 @@ describe('a write route', () => {
     const refused = await app.inject(write({}));
     expect(refused.statusCode).toBe(400);
     expect(refused.json().code).toBe('idempotency_key_required');
-    expect((await app.inject(write({ 'idempotency-key': 'k-1' }))).statusCode).toBeLessThan(300);
+    expect((await app.inject(write({ 'idempotency-key': 'key-0001' }))).statusCode).toBeLessThan(300);
   });
 });
