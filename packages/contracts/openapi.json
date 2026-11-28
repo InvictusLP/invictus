@@ -2,9 +2,15 @@
   "openapi": "3.1.0",
   "info": {
     "title": "INVICTUS API",
-    "version": "0.1.0",
-    "description": "Generated from the zod schemas and the operation registry of @invictus/contracts. Token amounts are base units with the token decimals; prices, USD and percents are decimal text; a value carries its state (exact, stale, provisional, disputed, unavailable). Errors are RFC 9457 problem details."
+    "version": "0.0.0",
+    "description": "Generated from the zod schemas and the operation registry of @invictus/contracts. Token amounts are base units with the token decimals; prices, USD and percents are decimal text; a value carries its state (exact, stale, provisional, disputed, unavailable). Errors are RFC 9457 problem details. A 429 carries `Retry-After`, and so does a 503 when the server knows when to ask again; no `RateLimit` header is sent."
   },
+  "servers": [
+    {
+      "url": "https://api.lpinvictus.com",
+      "description": "Production"
+    }
+  ],
   "tags": [
     {
       "name": "Market",
@@ -410,11 +416,29 @@
                 "true"
               ]
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -423,8 +447,24 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -436,12 +476,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -454,6 +493,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -509,11 +553,29 @@
                 "solana"
               ]
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -522,8 +584,24 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -535,12 +613,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -553,6 +630,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -601,6 +683,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -611,6 +698,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -622,12 +714,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -640,6 +731,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -705,11 +801,29 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -718,8 +832,24 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -731,12 +861,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -749,6 +878,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -802,11 +936,29 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -815,8 +967,24 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -827,6 +995,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -838,12 +1011,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -856,6 +1028,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -876,10 +1053,29 @@
         "summary": "Chain prices, gas and provider health.",
         "description": "Answers, per chain, the native coin's price, what an ordinary swap costs in gas now, and each RPC provider's latency.",
         "security": [],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -888,15 +1084,25 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -909,6 +1115,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -929,10 +1140,29 @@
         "summary": "Current updates and banners.",
         "description": "Answers the release notes and banners that apply now.",
         "security": [],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -941,15 +1171,25 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -962,6 +1202,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -982,10 +1227,29 @@
         "summary": "What one US dollar is worth.",
         "description": "Answers what one US dollar is worth in each display currency, as the API last read it from its source; a rate it could not read is unavailable.",
         "security": [],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -994,15 +1258,25 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -1015,6 +1289,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1101,11 +1380,29 @@
               "minLength": 1,
               "maxLength": 96
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1114,8 +1411,24 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1126,6 +1439,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1137,12 +1455,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -1155,6 +1472,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1300,11 +1622,29 @@
                 "usd"
               ]
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1313,8 +1653,24 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1325,6 +1681,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1336,12 +1697,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -1354,6 +1714,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1440,11 +1805,29 @@
               "minLength": 1,
               "maxLength": 96
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1453,8 +1836,24 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1465,6 +1864,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1476,12 +1880,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -1494,6 +1897,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1504,6 +1912,14 @@
           },
           "503": {
             "description": "Not available yet: the figures it needs are not stored; the problem says why.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1590,11 +2006,29 @@
               "minLength": 1,
               "maxLength": 96
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1603,8 +2037,24 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1615,6 +2065,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1626,12 +2081,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -1644,6 +2098,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1730,11 +2189,29 @@
               "minLength": 1,
               "maxLength": 96
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1743,8 +2220,24 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1755,6 +2248,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1766,12 +2264,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -1784,6 +2281,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1900,11 +2402,29 @@
               "minimum": 1,
               "maximum": 90
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1913,8 +2433,24 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1925,6 +2461,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1936,12 +2477,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -1954,6 +2494,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1964,6 +2509,14 @@
           },
           "503": {
             "description": "Not available yet: the figures it needs are not stored; the problem says why.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2194,6 +2747,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2204,6 +2762,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2214,6 +2777,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2225,12 +2793,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -2243,6 +2810,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2422,11 +2994,29 @@
                 "turbo"
               ]
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.",
+            "schema": {
+              "type": "string",
+              "maxLength": 1024
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2435,8 +3025,24 @@
               }
             }
           },
+          "304": {
+            "description": "Not modified: the `If-None-Match` named the current `ETag`; there is no body.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlPublic"
+              }
+            }
+          },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2447,6 +3053,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2458,12 +3069,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -2476,6 +3086,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2486,6 +3101,14 @@
           },
           "503": {
             "description": "Not available yet: the figures it needs are not stored; the problem says why.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2520,12 +3143,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -2538,6 +3160,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2566,8 +3193,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -2584,6 +3211,11 @@
         "responses": {
           "201": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2594,6 +3226,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2604,6 +3241,41 @@
           },
           "403": {
             "description": "Not allowed for this account.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2615,12 +3287,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -2633,6 +3304,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2658,10 +3334,20 @@
         "parameters": [],
         "responses": {
           "204": {
-            "description": "Accepted, without a body."
+            "description": "Accepted, without a body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            }
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2673,12 +3359,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -2691,6 +3376,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2733,6 +3423,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2743,6 +3438,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2754,12 +3454,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -2772,6 +3471,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2804,8 +3508,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -2822,6 +3526,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2832,6 +3541,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2842,6 +3556,41 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2853,12 +3602,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -2871,6 +3619,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2903,8 +3656,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -2921,6 +3674,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2931,6 +3689,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2941,6 +3704,41 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2952,12 +3750,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -2970,6 +3767,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3035,6 +3837,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3045,6 +3852,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3055,6 +3867,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3066,12 +3883,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -3084,6 +3900,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3109,10 +3930,20 @@
         "parameters": [],
         "responses": {
           "204": {
-            "description": "Accepted, without a body."
+            "description": "Accepted, without a body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            }
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3124,12 +3955,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -3142,6 +3972,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3183,10 +4018,20 @@
         ],
         "responses": {
           "204": {
-            "description": "Accepted, without a body."
+            "description": "Accepted, without a body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            }
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3197,6 +4042,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3207,6 +4057,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3218,12 +4073,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -3236,6 +4090,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3268,8 +4127,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -3286,6 +4145,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3296,6 +4160,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3306,6 +4175,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3316,6 +4190,41 @@
           },
           "403": {
             "description": "Not allowed for this account.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3327,12 +4236,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -3345,6 +4253,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3390,8 +4303,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -3408,6 +4321,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3418,6 +4336,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3428,6 +4351,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3438,6 +4366,11 @@
           },
           "403": {
             "description": "Not allowed for this account.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3448,6 +4381,26 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3458,6 +4411,26 @@
           },
           "410": {
             "description": "No longer available.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3469,12 +4442,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -3487,6 +4459,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3529,6 +4506,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3539,6 +4521,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3550,12 +4537,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -3568,6 +4554,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3601,8 +4592,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -3629,6 +4620,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3639,6 +4635,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3649,6 +4650,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3659,6 +4665,11 @@
           },
           "403": {
             "description": "Not allowed for this account.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3668,7 +4679,27 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3680,12 +4711,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -3698,6 +4728,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3740,6 +4775,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3750,6 +4790,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3761,12 +4806,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -3779,6 +4823,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3845,6 +4894,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3855,6 +4909,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3865,6 +4924,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3876,12 +4940,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -3894,6 +4957,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3926,8 +4994,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -3944,6 +5012,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3954,6 +5027,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3964,6 +5042,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3973,7 +5056,27 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3985,12 +5088,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -4003,6 +5105,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4045,6 +5152,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4055,6 +5167,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4066,12 +5183,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -4084,6 +5200,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4114,8 +5235,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -4132,6 +5253,11 @@
         "responses": {
           "201": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4142,6 +5268,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4152,6 +5283,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4162,6 +5298,11 @@
           },
           "403": {
             "description": "Not allowed for this account.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4171,7 +5312,27 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4183,12 +5344,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -4201,6 +5361,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4246,8 +5411,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -4264,6 +5429,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4274,6 +5444,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4284,6 +5459,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4294,6 +5474,41 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4305,12 +5520,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -4323,6 +5537,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4362,10 +5581,20 @@
         ],
         "responses": {
           "204": {
-            "description": "Accepted, without a body."
+            "description": "Accepted, without a body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            }
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4376,6 +5605,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4386,6 +5620,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4395,7 +5634,12 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4407,12 +5651,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -4425,6 +5668,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4525,6 +5773,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4535,6 +5788,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4545,6 +5803,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4555,6 +5818,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4566,12 +5834,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -4584,6 +5851,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4602,7 +5874,7 @@
           "Portfolio"
         ],
         "summary": "The open positions.",
-        "description": "Lists the account's open positions, the largest deposit first, with their range, value and unclaimed fees.",
+        "description": "Lists a page of the account's open positions, the largest deposit first, with their range, value and unclaimed fees.",
         "security": [
           {
             "session": []
@@ -4612,6 +5884,28 @@
           }
         ],
         "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "How many positions per page; the server's default when left out, at most its maximum.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The nextCursor of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
           {
             "name": "X-Telegram-User",
             "in": "header",
@@ -4626,6 +5920,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4634,8 +5933,28 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4647,12 +5966,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -4665,6 +5983,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4718,6 +6041,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4728,6 +6056,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4738,6 +6071,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4748,6 +6086,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4759,12 +6102,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -4777,6 +6119,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4880,6 +6227,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4890,6 +6242,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4900,6 +6257,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4911,12 +6273,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -4929,6 +6290,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5032,6 +6398,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5042,6 +6413,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5052,6 +6428,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5063,12 +6444,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -5081,6 +6461,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5185,6 +6570,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5195,6 +6585,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5205,6 +6600,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5216,12 +6616,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -5234,6 +6633,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5337,6 +6741,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5347,6 +6756,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5357,6 +6771,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5368,12 +6787,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -5386,6 +6804,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5428,6 +6851,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5438,6 +6866,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5449,12 +6882,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -5467,6 +6899,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5520,6 +6957,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5530,6 +6972,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5540,6 +6987,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5551,12 +7003,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -5569,6 +7020,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5622,6 +7078,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5632,6 +7093,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5642,6 +7108,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5653,12 +7124,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -5671,6 +7141,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5701,8 +7176,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -5719,6 +7194,11 @@
         "responses": {
           "201": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5729,6 +7209,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5739,6 +7224,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5748,7 +7238,27 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5760,12 +7270,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -5778,6 +7287,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5831,6 +7345,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5841,6 +7360,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5851,6 +7375,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5862,12 +7391,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -5880,6 +7408,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5912,8 +7445,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -5930,6 +7463,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5940,6 +7478,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5950,6 +7493,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5959,7 +7507,27 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5971,12 +7539,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -5989,6 +7556,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6024,8 +7596,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -6052,6 +7624,11 @@
         "responses": {
           "202": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6062,6 +7639,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6072,6 +7654,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6082,6 +7669,11 @@
           },
           "403": {
             "description": "Not allowed for this account.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6091,7 +7683,12 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6101,7 +7698,12 @@
             }
           },
           "422": {
-            "description": "Understood but refused.",
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6113,12 +7715,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -6131,6 +7732,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6247,6 +7853,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6257,6 +7868,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6267,6 +7883,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6278,12 +7899,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -6296,6 +7916,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6351,6 +7976,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6361,6 +7991,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6371,6 +8006,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6381,6 +8021,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6392,12 +8037,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -6410,6 +8054,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6462,10 +8111,20 @@
         ],
         "responses": {
           "204": {
-            "description": "Accepted, without a body."
+            "description": "Accepted, without a body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            }
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6476,6 +8135,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6486,6 +8150,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6495,7 +8164,12 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6507,12 +8181,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -6525,6 +8198,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6573,8 +8251,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -6601,6 +8279,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6611,6 +8294,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6621,6 +8309,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6631,6 +8324,11 @@
           },
           "403": {
             "description": "Not allowed for this account.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6641,6 +8339,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6650,7 +8353,12 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6661,6 +8369,11 @@
           },
           "410": {
             "description": "No longer available.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6670,7 +8383,12 @@
             }
           },
           "422": {
-            "description": "Understood but refused.",
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6682,12 +8400,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -6700,6 +8417,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6756,8 +8478,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -6774,6 +8496,11 @@
         "responses": {
           "202": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6784,6 +8511,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6794,6 +8526,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6804,6 +8541,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6813,7 +8555,12 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6823,7 +8570,12 @@
             }
           },
           "422": {
-            "description": "Understood but refused.",
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6835,12 +8587,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -6853,6 +8604,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6898,8 +8654,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -6916,6 +8672,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -6926,6 +8687,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6936,6 +8702,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6946,6 +8717,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6955,7 +8731,27 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6967,12 +8763,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -6985,6 +8780,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7061,6 +8861,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7071,6 +8876,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7081,6 +8891,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7092,12 +8907,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -7110,6 +8924,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7143,8 +8962,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -7171,6 +8990,11 @@
         "responses": {
           "201": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7181,6 +9005,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7191,6 +9020,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7200,7 +9034,27 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7212,12 +9066,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -7230,6 +9083,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7278,8 +9136,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -7306,6 +9164,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7316,6 +9179,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7326,6 +9194,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7336,6 +9209,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7345,7 +9223,27 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7357,12 +9255,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -7375,6 +9272,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7427,10 +9329,20 @@
         ],
         "responses": {
           "204": {
-            "description": "Accepted, without a body."
+            "description": "Accepted, without a body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            }
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7441,6 +9353,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7451,6 +9368,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7462,12 +9384,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -7480,6 +9401,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7557,6 +9483,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7567,6 +9498,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7577,6 +9513,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7588,12 +9529,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -7606,6 +9546,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7639,8 +9584,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -7667,6 +9612,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7677,6 +9627,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7687,6 +9642,41 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7698,12 +9688,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -7716,6 +9705,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7748,14 +9742,19 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
         "responses": {
           "201": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7766,6 +9765,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7775,7 +9779,27 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7787,12 +9811,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -7805,6 +9828,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7837,8 +9865,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -7854,10 +9882,20 @@
         },
         "responses": {
           "204": {
-            "description": "Accepted, without a body."
+            "description": "Accepted, without a body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            }
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7868,6 +9906,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7878,6 +9921,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7887,7 +9935,27 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7899,12 +9967,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -7917,6 +9984,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7969,6 +10041,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -7979,6 +10056,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7989,6 +10071,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8000,12 +10087,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -8018,6 +10104,133 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/telegram/status": {
+      "get": {
+        "operationId": "getTelegramStatus",
+        "tags": [
+          "Telegram"
+        ],
+        "summary": "The linked account at a glance.",
+        "description": "Answers the counts the `/status` command shows for the account a Telegram user is linked to. A user not linked to any account is 404, which tells nothing about accounts.",
+        "security": [
+          {
+            "service": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "telegramUser",
+            "in": "query",
+            "description": "The Telegram user id that redeems the code.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,20}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8063,17 +10276,27 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
         "responses": {
           "204": {
-            "description": "Accepted, without a body."
+            "description": "Accepted, without a body.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            }
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8084,6 +10307,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8094,6 +10322,41 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8105,12 +10368,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -8123,6 +10385,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -19784,6 +22051,11 @@
             "examples": [
               "Xq3v9Kp2LmN8RtY4"
             ]
+          },
+          "privyWalletId": {
+            "description": "The wallet's id at Privy an import is for; required for an import and for nothing else.",
+            "type": "string",
+            "pattern": "^\\S{1,128}$"
           }
         },
         "required": [
@@ -19805,7 +22077,7 @@
           "challenge": {
             "type": "string",
             "maxLength": 512,
-            "description": "The text to sign with an embedded wallet of the account. Its first line is `INVICTUS step-up`, then `action: <action>`, for a send `operation: <id>`, then `nonce: <random>`; the web signs nothing else."
+            "description": "The text to sign with an embedded wallet of the account. Its first line is `INVICTUS step-up`, then `action: <action>`, for a send `operation: <id>`, for an import `wallet: <privyWalletId>`, then `nonce: <random>`; the web signs nothing else."
           },
           "expiresAt": {
             "type": "integer",
@@ -21472,6 +23744,20 @@
               ]
             }
           },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "description": "Opaque paging text from a previous page; sent back unchanged."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cursor of the next page; null on the last."
+          },
           "asOf": {
             "type": "integer",
             "minimum": 0,
@@ -21484,9 +23770,10 @@
         },
         "required": [
           "positions",
+          "nextCursor",
           "asOf"
         ],
-        "description": "The account's open positions, the largest deposit first."
+        "description": "A page of the account's open positions, the largest deposit first."
       },
       "PositionReplay": {
         "type": "object",
@@ -29534,6 +31821,29 @@
         ],
         "description": "A page of pending deliveries, oldest first."
       },
+      "TelegramStatus": {
+        "type": "object",
+        "properties": {
+          "unreadAlerts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Notifications not yet read."
+          },
+          "activeRules": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Alert rules that are not deleted."
+          }
+        },
+        "required": [
+          "unreadAlerts",
+          "activeRules"
+        ],
+        "additionalProperties": false,
+        "description": "The linked account at a glance."
+      },
       "TelegramLinkCode": {
         "type": "object",
         "properties": {
@@ -29585,6 +31895,37 @@
         ],
         "additionalProperties": false,
         "description": "A chat redeeming a link code."
+      }
+    },
+    "headers": {
+      "ETag": {
+        "description": "The entity tag of the answer; send it back in `If-None-Match` to revalidate.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "CacheControlPublic": {
+        "description": "A public answer: `public, max-age=<seconds>, stale-while-revalidate=<seconds>`.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "CacheControlNoStore": {
+        "description": "`no-store`, or `private, no-store` on a response that needs a session: an account read, a write or an error is never kept by a cache.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "no-store",
+            "private, no-store"
+          ]
+        }
+      },
+      "RetryAfter": {
+        "description": "Seconds to wait before asking again (RFC 9110).",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
       }
     },
     "securitySchemes": {

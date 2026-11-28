@@ -64,9 +64,12 @@ pnpm --filter @invictus/api test
   pool's deployment, a price comes from the stored state of a tick or reserve pool and is otherwise `unavailable`, and
   viewing a pool asks for its figures again only through the bounded Redis mark (no outbox row).
 - `quoteSwap` computes in process from the stored state: a tick pool crosses its stored ticks, a constant-product pool
-  (Uniswap v2, Aerodrome, Ramses v2) applies the pair's `getAmountOut` to its stored reserves and fee; a Solana pool
-  (its own math is not wired in), any other grid, a missing reserve, fee, decimals or symbol answers 503 and an amount
-  too small to pay out answers 400.
+  (Uniswap v2, Aerodrome, Ramses v2) applies the pair's `getAmountOut` to its stored reserves and fee, and a Raydium
+  constant-product pool uses the program's `swap_base_input` over the stored reserves with the fee rates the indexer
+  kept in the state row, a Raydium concentrated pool its `swap` over the stored price, liquidity and whole set of
+  initialised ticks, and a Meteora DAMM v2 pool its `get_swap_result_from_exact_input` over the stored price,
+  liquidity and range. Any other Solana pool (a DLMM pool has its own rounding, fee and range), any
+  other grid, a missing reserve, fee, decimals or symbol answers 503 and an amount too small to pay out answers 400.
 - `getPoolDepth` bins a tick pool's stored distribution; a constant-product pool is shown as one position over the whole
   range holding `⌊√(r0·r1)⌋` at its exact `r1 / r0`, and a Meteora DLMM pool as its stored bins around the active one at
   the program's own bin price (token X is token0). Any other pool, missing reserves or state, or a price outside the
@@ -106,6 +109,35 @@ pnpm --filter @invictus/api test
 - Rewards lists (`procedures/rewards/lists.ts`) are of the account's own stored claims and referral rows under
   row-level security, 50 to a page. A referred user is shown by a masked id (a hash prefix), never the account id, and
   without a handle, since the referred user's profile is not readable by the referrer.
+- Open positions (`procedures/portfolio/positions.ts`) are read from the worker's stored valuation
+  (`portfolio.valuations`), the largest deposit first, up to 100; a holding not valued yet is not listed. A value is
+  present only when every held token had a price, the range ends are USD per base token from the ticks and the quote's
+  price, `state` is `near-edge` within `api.portfolio.nearEdgePercent` of the range width from an end, and
+  `changePercent` is the value against the deposit. Unclaimed fees, APR and liquidity bars are `unavailable` with their
+  reason until stored, never 0.
+- `listPositions` is a page: `limit` (the setting `api.portfolio.positionsPage.default` without one, a 400 past
+  `positionsPage.max`) and a `cursor` that names the last holding of the page; the next page is the open holdings after
+  it in the order of deposit (largest first, unvalued last) and id, and a cursor that is not one of the account's open
+  holdings is 400.
+- The document says what the server does: `CACHED_READS` (contracts) are the public reads with `ETag`, a public
+  `Cache-Control` and a `304`; every other answer and every problem is `Cache-Control: no-store`; a 429 carries
+  `Retry-After` and a 503 does when it knows when. No `RateLimit` header is sent, so none is documented.
+  `tests/integration/headers.test.ts` holds the list to the handlers that declare a cache policy and each header to a
+  real request.
+- The portfolio summary (`procedures/portfolio/summary.ts`) adds the open valuations by chain, protocol and range
+  state in SQL; a total is present only while no position in it is unvalued. Realized results are the daily rollup's
+  over the period. Wallet balances, unclaimed fees, any change over time, token allocation and per-pool results are
+  `unavailable` (or empty) until stored, never 0.
+- A referral code (`procedures/rewards/code.ts`) is claimed first come, first served under the same cooldown and kept
+  names as a username: 409 `reserved`, `taken` or `change_cooldown`, and the held code claimed again (in any letter
+  case) answers unchanged. Its link is the web's own origin and `/@code`.
+- An idempotent write of a signed-in account runs once per `Idempotency-Key` (8 to 128 visible characters, the table's
+  bound): the key is claimed in `system.idempotency_keys` before the handler runs, with the route and the hash of the
+  canonical body; a live key with the same route and body answers the stored answer (`Idempotent-Replayed: true`), a live
+  key with another route or body is 422 `idempotency_key_reused` and runs nothing, a claim whose first write is still
+  running is 409 `idempotency_in_progress`, and a write that fails lets its key go. A claim not completed is taken over
+  after `api.idempotency.inFlightSeconds`; an answer is kept for `retainSeconds` and purged by the worker. A caller
+  without a session has no row to hold a key under, so only the header's shape is checked.
 - The leaderboard (`procedures/rewards/leaderboard.ts`) is the latest stored snapshot read through `reward.leaderboard`,
   which holds no account id, by pseudonymous id, 50 to a page. The account's own place is found by its own pseudonym;
   an account outside the ranking is `listed: false` with no rank. With no snapshot stored the answer is 503, never an
