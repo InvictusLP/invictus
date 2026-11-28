@@ -14,7 +14,13 @@ export { singletonSwapFlow } from './families/singleton/deltas.ts';
 export { type HookPermissions, hookPermissions } from './families/singleton/hook-flags.ts';
 export { type PoolKey, poolKeyToId } from './families/singleton/pool-key.ts';
 export { amount0Delta, amount1Delta, inRange } from './families/tick/liquidity.ts';
-export { priceToSqrtPrice, priceToTick, sqrtPriceToPrice, tickToPrice } from './families/tick/price.ts';
+export {
+  integerSquareRoot,
+  priceToSqrtPrice,
+  priceToTick,
+  sqrtPriceToPrice,
+  tickToPrice,
+} from './families/tick/price.ts';
 export {
   type InitialisedTick,
   quoteSwap,

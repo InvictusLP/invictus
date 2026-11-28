@@ -110,6 +110,52 @@ describe('gate', () => {
     await expect(check(request('idle'), 1)).rejects.toMatchObject({ status: 401 });
   });
 
+  describe('a signed-in caller', () => {
+    const open = async (env: string, cookie: string, principal: string) => {
+      const { createHash } = await import('node:crypto');
+      const now = Date.now();
+      await redis.hset(`${env}:session:${createHash('sha256').update(cookie).digest('hex')}`, {
+        principal,
+        created_ms: now,
+        seen_ms: now,
+      });
+    };
+    const from = (cookie: string, ip: string) =>
+      ({ headers: {}, cookies: { '__Host-invictus_session': cookie }, ip }) as never;
+
+    it('is limited by its account, not its address: a scraper pattern is throttled wherever it comes from', async () => {
+      const env = `t${randomUUID()}`;
+      const check = createGate(redis, env, settings);
+      await open(env, 'scraper-1', 'account-a');
+      await open(env, 'scraper-2', 'account-a');
+      await open(env, 'bystander', 'account-b');
+      // One account reading as fast as it can, from a new address and a second session each time, spends one bucket.
+      for (let i = 0; i < settings().private.burst; i++)
+        await check(from(i % 2 ? 'scraper-1' : 'scraper-2', `198.51.100.${i % 250}`), 1);
+      await expect(check(from('scraper-1', '192.0.2.77'), 1)).rejects.toMatchObject({ status: 429 });
+      await expect(check(from('scraper-2', '192.0.2.78'), 1)).rejects.toMatchObject({ status: 429 });
+      // Another account, even from the throttled one's address, is untouched.
+      expect(await check(from('bystander', '198.51.100.1'), 1)).toMatchObject({
+        kind: 'session',
+        principal: 'account-b',
+      });
+    });
+
+    it('spends a write or an expensive operation at its own cost', async () => {
+      const env = `t${randomUUID()}`;
+      const check = createGate(redis, env, settings);
+      await open(env, 'spender', 'account-c');
+      const cost = Math.min(settings().private.burst, 10);
+      await check(from('spender', '198.51.100.9'), cost);
+      let spent = cost;
+      while (spent + cost <= settings().private.burst) {
+        await check(from('spender', '198.51.100.9'), cost);
+        spent += cost;
+      }
+      await expect(check(from('spender', '198.51.100.9'), cost)).rejects.toMatchObject({ status: 429 });
+    });
+  });
+
   it('limits an address after its burst and tells how long to wait', async () => {
     const check = gate();
     for (let i = 0; i < settings().public.burst; i++) await check(request(), 1);

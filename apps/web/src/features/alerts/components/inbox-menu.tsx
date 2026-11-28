@@ -18,6 +18,8 @@ import {
   TrendingUp,
   TriangleAlert,
 } from 'lucide-react';
+import type { Route } from 'next';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { EmptyState } from '@/components/states/empty-state';
 import { Button } from '@/components/ui/button';
@@ -26,7 +28,8 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { useMediaQuery } from '@/hooks';
 import { cn } from '@/lib/cn';
 import { formatAge } from '@/lib/format';
-import { type AlertKind, inbox } from '../model/inbox';
+import { useServerInbox } from '../hooks/use-server-inbox';
+import { type Alert, type AlertKind, inbox } from '../model/inbox';
 import { useInbox } from './alert-center';
 
 /** Every kind the API can send has an icon and a colour: red for a loss, amber for care, green for good news. */
@@ -59,11 +62,21 @@ const KIND: Record<AlertKind, { Icon: LucideIcon; tone: string }> = {
  * read; "Mark all read" marks the rest.
  */
 export function InboxMenu() {
-  const alerts = useInbox();
+  const local = useInbox();
+  const server = useServerInbox();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const alerts = [...local, ...server.alerts].sort((a, b) => b.at - a.at);
+  const serverIds = new Set(server.alerts.map((alert) => alert.id));
+  // A notification of the API is marked read there; one of this tab, here.
+  const pick = (alert: Alert) => {
+    if (!serverIds.has(alert.id)) return inbox.open(alert);
+    if (!alert.read) server.markRead(alert.id);
+    if (alert.href) router.push(alert.href as Route);
+  };
   // A dropdown on every screen (no sheet on a phone); there its rows are a touch target's height.
   const wide = useMediaQuery('(width >= 1024px)');
-  const unread = alerts.filter((alert) => !alert.read).length;
+  const unread = local.filter((alert) => !alert.read).length + server.unread;
   const bell = (
     <Button
       variant="icon"
@@ -83,7 +96,16 @@ export function InboxMenu() {
     </Button>
   );
   const markAll = (
-    <Button variant="ghost" size="sm" data-inline disabled={unread === 0} onClick={() => inbox.markAllRead()}>
+    <Button
+      variant="ghost"
+      size="sm"
+      data-inline
+      disabled={unread === 0}
+      onClick={() => {
+        inbox.markAllRead();
+        if (server.unread > 0) server.markAllRead();
+      }}
+    >
       <CheckCheck aria-hidden />
       Mark all read
     </Button>
@@ -98,7 +120,7 @@ export function InboxMenu() {
           Notifications
           {markAll}
         </PopoverHeader>
-        <Alerts alerts={alerts} onPick={() => setOpen(false)} tall={!wide} />
+        <Alerts alerts={alerts} onPick={pick} onClose={() => setOpen(false)} tall={!wide} />
       </PopoverContent>
     </Popover>
   );
@@ -108,10 +130,12 @@ export function InboxMenu() {
 function Alerts({
   alerts,
   onPick,
+  onClose,
   tall = false,
 }: {
-  alerts: ReturnType<typeof useInbox>;
-  onPick: () => void;
+  alerts: readonly Alert[];
+  onPick: (alert: Alert) => void;
+  onClose: () => void;
   tall?: boolean;
 }) {
   const now = Date.now();
@@ -144,8 +168,8 @@ function Alerts({
                 type="button"
                 className={cn(row, 'text-left transition-colors duration-200 hover:bg-fill-2')}
                 onClick={() => {
-                  onPick();
-                  inbox.open(alert);
+                  onClose();
+                  onPick(alert);
                 }}
               >
                 {line}

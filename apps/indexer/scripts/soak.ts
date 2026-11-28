@@ -5,6 +5,8 @@
 //   INVICTUS_ENV=local DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus CACHE_REDIS_URL=redis://127.0.0.1:6390 \
 //     RPC_ROBINHOOD_PRIMARY=… pnpm --filter @invictus/indexer soak -- --hours 24
 //
+// The database login must be a superuser (the local stack's `postgres`): the lease table's row-level security refuses a
+// login that merely owns the schema. `INDEXER_CHAINS=eip155:4663` runs one chain, so only its endpoint is needed.
 // It refuses to run outside INVICTUS_ENV=local. A chain missing from the local database is added to it. The summary is
 // one JSON line; the exit code is 1 when a structure passed its capacity (I9) or a chain ended halted, 0 otherwise.
 // Memory is bounded by the node flag in the `soak` script and by the structures it reports.
