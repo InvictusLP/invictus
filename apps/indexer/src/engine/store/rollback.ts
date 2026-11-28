@@ -11,13 +11,14 @@ import {
   latestSwaps,
   moveCheckpoint,
   type PoolRewind,
+  recordInvalidations,
   rewindPoolDepths,
   rewindPoolStates,
   type SwapRow,
   takeLiquidityBack,
   upsertCandles,
 } from '@invictus/db';
-import type { Kysely } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import { candleRows } from '../candles/ingest.ts';
 import { undoDepth } from './depth.ts';
 import { decimalsOf, type PoolDirectory } from './flush.ts';
@@ -145,7 +146,19 @@ export async function rollback(input: RollbackInput): Promise<readonly string[]>
     // gives back what the orphaned changes added, and its revision returns to the fork point so the next event writes.
     const onlyLiquidity = removed.filter((change) => !pools.includes(String(change.pool_id)));
     await takeLiquidityBack(trx, onlyLiquidity, to.block, revisionOf(Number(to.block), 0));
+    // Pools created above the fork point are deleted below; their live data is still owed a cleanup.
+    const created = (
+      await sql<{ pool_id: string }>`
+        SELECT pool_id::text AS pool_id FROM market.pools
+        WHERE chain_no = ${chainNo} AND created_block > ${to.block.toString()}::bigint`.execute(trx)
+    ).rows.map((row) => row.pool_id);
+    const invalidated = [...new Set([...pools, ...onlyLiquidity.map((change) => String(change.pool_id)), ...created])];
+    await recordInvalidations(
+      trx,
+      chainNo,
+      invalidated.map((poolId) => ({ poolId, block: to.block.toString() })),
+    );
     await deletePoolsAbove(trx, chainNo, to.block);
-    return [...new Set([...pools, ...onlyLiquidity.map((change) => String(change.pool_id))])];
+    return invalidated;
   });
 }

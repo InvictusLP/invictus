@@ -48,6 +48,8 @@ export type LbPair = Readonly<{
     collectFeeMode: number;
   }>;
   volatilityAccumulator: number;
+  /** 1,024 bits, one per bin array around the default range: bit `i` is the array of index `i - 512`. */
+  binArrayBitmap: readonly bigint[];
 }>;
 
 export type LbPairResult = Readonly<{ ok: true; pair: LbPair }> | Readonly<{ ok: false; error: AccountDecodeError }>;
@@ -108,6 +110,7 @@ export function decodeLbPair(account: Readonly<{ owner: string; data: Uint8Array
       ),
       tokenXProgramFlag: view.getUint8(880),
       tokenYProgramFlag: view.getUint8(881),
+      binArrayBitmap: Array.from({ length: 16 }, (_, i) => view.getBigUint64(584 + i * 8, true)),
       volatilityReference: u32(44),
       indexReference: i32(48),
       lastUpdateTimestamp: view.getBigInt64(56, true),

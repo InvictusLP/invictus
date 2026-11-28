@@ -114,6 +114,11 @@ describe('getMe', () => {
     expect(accountSchema.parse((await me(a)).json()).mfa).toBeNull();
   });
 
+  it('is never kept by a shared cache', async () => {
+    const a = await openSession(reader, redis, 'did:privy:nostore');
+    expect((await me(a)).headers['cache-control']).toBe('private, no-store');
+  });
+
   it('is 401 without a session', async () => {
     expect((await app.inject('/v1/me')).statusCode).toBe(401);
   });

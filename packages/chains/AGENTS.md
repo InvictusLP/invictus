@@ -19,6 +19,10 @@ pnpm --filter @invictus/chains test
   for a while without a fault; a fatal answer disables an endpoint for 15 minutes.
 - Solana is read through the same transport with `svm/`: `getSlot` at a commitment and `getMultipleAccounts` (at most
   100 keys, base64, one slot, `minContextSlot`; a missing account is `null`, a balance past 2^53 is refused).
+- Solana's swap history is read with `getSignatures` (`getSignaturesForAddress`, newest first, `until` the last signature
+  handled, at most 1,000), `getTransaction` (the program log lines and the inner instructions with their program
+  addresses resolved through the loaded address tables; `null` when the node has none) and `getBlockHash` (the block's
+  hash and time without its transactions). Each answer is parsed once and refused if it breaks its own bounds.
 - A logs query may filter topic1 to topic3 (`indexed`): each one `null` (any) or an OR list of 1 to 32 values, checked
   before the call, and an answer with a log outside the filter is refused like one outside the range.
 - Multicall plans respect each chain's size and gas caps, with `allowFailure`.
