@@ -129,17 +129,24 @@ const taxFigure = /* @__PURE__ */ z.union([
  */
 export const tokenSecuritySchema = /* @__PURE__ */ z.object({
   checks: z
-    .array(z.object({ check: z.enum(SECURITY_CHECKS), risk: z.enum(['none', 'caution', 'danger']), source: securitySource }))
-    .max(SECURITY_CHECKS.length),
+    .array(
+      z.object({
+        check: z.enum(SECURITY_CHECKS).meta({ description: 'The property checked, for example honeypot or mint authority.' }),
+        risk: z.enum(['none', 'caution', 'danger']).meta({ description: 'What the answer means for a holder: none, caution or danger.' }),
+        source: securitySource,
+      }),
+    )
+    .max(SECURITY_CHECKS.length)
+    .meta({ description: 'The checks that were answered; a check not answered is left out, never taken as passed.' }),
   /**
    * What a buy and a sell pay the token itself, in percent. Unavailable reasons: `not-applicable` where the chain
    * has no such tax, `unread` where the measurement was not read.
    */
   buyTaxPercent: taxFigure.meta({ description: 'What a buy pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read.' }),
   sellTaxPercent: taxFigure.meta({ description: 'What a sell pays the token itself, in percent, with its source; unavailable where the chain has no such tax or it was not read.' }),
-  holders: sourcedFigure(count).nullable(),
-  topHoldersPercent: sourcedFigure(decimal).nullable(),
-  lockedLiquidityPercent: sourcedFigure(decimal).nullable(),
+  holders: sourcedFigure(count).nullable().meta({ description: 'How many addresses hold the token, with its source; null when not read.' }),
+  topHoldersPercent: sourcedFigure(decimal).nullable().meta({ description: 'The part of supply the largest holders own, as the source counts them, in percent; null when not read.' }),
+  lockedLiquidityPercent: sourcedFigure(decimal).nullable().meta({ description: 'The part of the token\'s liquidity that is locked, in percent; null when not read.' }),
 });
 
 /** Whether an action can be prepared on this pool now; a disabled one answers 409 `action_disabled`. */
@@ -161,18 +168,18 @@ export const poolDetailSchema = /* @__PURE__ */ z
     reserves: z.object({ base: measured(units), quote: measured(units) }).meta({ description: 'The tokens the pool holds, in base units of each.' }),
     /** The base token's supply, in its base units, read on chain (`pool.sources.supply`). */
     supply: z.object({ total: measured(units), circulating: measured(units) }).meta({ description: 'The base token\'s supply, in its base units, read on chain (`pool.sources.supply`).' }),
-    liquidity: z.enum(['active', 'none']),
+    liquidity: z.enum(['active', 'none']).meta({ description: '`none` when the pool holds no liquidity, so it has no price to trade or chart.' }),
     /** Why the pair is the way round it is. Decided once on the server and never flipped by a view. */
     orientation: z.object({ reason: z.string().min(1).max(160) }).meta({ description: 'Why the pair is the way round it is. Decided once on the server and never flipped by a view.' }),
-    trust: z.object({ base: z.enum(TRUST_TIERS), quote: z.enum(TRUST_TIERS) }),
-    security: measured(tokenSecuritySchema),
-    intervals: z.array(z.enum(CANDLE_INTERVALS)).min(1).max(CANDLE_INTERVALS.length),
-    actions: z.record(z.enum(POOL_ACTIONS), actionGate),
+    trust: z.object({ base: z.enum(TRUST_TIERS), quote: z.enum(TRUST_TIERS) }).meta({ description: 'How far each token is trusted: trusted, community_verified, unknown or suspect.' }),
+    security: measured(tokenSecuritySchema).meta({ description: 'The base token\'s security checks, taxes and holder figures.' }),
+    intervals: z.array(z.enum(CANDLE_INTERVALS)).min(1).max(CANDLE_INTERVALS.length).meta({ description: 'The candle intervals this pool offers.' }),
+    actions: z.record(z.enum(POOL_ACTIONS), actionGate).meta({ description: 'Each action with whether it can be prepared on this pool now, and why not when it cannot.' }),
     /** The other pools of the base token on this chain, the deepest first. */
     siblings: z.array(poolSummarySchema).max(SIBLING_LIMIT).meta({ description: 'The other pools of the base token on this chain, the deepest first.' }),
     /** The figures of the detail itself not read from our chain data, by field name. */
     sources: figureSourcesSchema,
-    asOf: unixSeconds,
+    asOf: unixSeconds.meta({ description: 'When the detail was read, in Unix seconds.' }),
   })
   .refine(
     (detail) => detail.pool.sources.supply.exclusions !== null || detail.supply.circulating.status === 'unavailable',
@@ -308,14 +315,14 @@ export const rangeEstimateQuerySchema = /* @__PURE__ */ z.object({
 
 /** `GET /v1/pools/{pool}/range-estimate`: how a range would have done over a past window. Always an estimate. */
 export const rangeEstimateSchema = /* @__PURE__ */ z.object({
-  low: decimal,
-  high: decimal,
-  lookbackDays: z.number().int().positive().max(90),
-  label: z.literal('estimate from past data'),
-  inRangePercent: percent,
-  feeAprPercent: percent,
-  versusHoldPercent: percent,
-  asOf: unixSeconds,
+  low: decimal.meta({ description: 'The lower price of the range as asked: one base token in the quote token.' }),
+  high: decimal.meta({ description: 'The upper price of the range as asked: one base token in the quote token.' }),
+  lookbackDays: z.number().int().positive().max(90).meta({ description: 'How many past days the range was replayed over.' }),
+  label: z.literal('estimate from past data').meta({ description: 'Always `estimate from past data`: show it beside the figures, which are not a forecast.' }),
+  inRangePercent: percent.meta({ description: 'The part of the window the price spent inside the range, in percent.' }),
+  feeAprPercent: percent.meta({ description: 'The fees a position in the range would have earned, as a yearly rate on its value, in percent.' }),
+  versusHoldPercent: percent.meta({ description: 'The result of the position against holding the same tokens over the window, in percent; negative when holding did better.' }),
+  asOf: unixSeconds.meta({ description: 'When the estimate was computed, in Unix seconds.' }),
 }).meta({ description: 'How a price range would have done over a past window. An estimate from past data, not a forecast.' });
 
 /** A swap or a liquidity change of the pool. `base` and `quote` are base units of each token. */

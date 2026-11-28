@@ -79,7 +79,7 @@ describe('operation registry', () => {
       'getExchangeRates',
     ])
       expect(ids.has(id), id).toBe(true);
-    expect(operations).toHaveLength(66);
+    expect(operations).toHaveLength(67);
   });
 
   it('pins who may call an operation for a user: a write is session-only unless listed', () => {
@@ -125,6 +125,7 @@ describe('operation registry', () => {
     expect(service.map((operation) => operation.operationId).sort()).toEqual([
       'ackDelivery',
       'createTelegramLink',
+      'getTelegramStatus',
       'listDeliveries',
     ]);
     const ack = service.find((operation) => operation.operationId === 'ackDelivery');

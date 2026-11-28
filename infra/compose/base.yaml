@@ -113,6 +113,8 @@ services:
     profiles: [apps, api]
     build: { context: ../.., dockerfile: apps/api/Dockerfile }
     networks: [db, cache, default]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
     depends_on:
       postgres: { condition: service_healthy }
       cache: { condition: service_healthy }
@@ -129,7 +131,8 @@ services:
     profiles: [apps, worker, worker-queue]
     networks: [db, queue, default]
     environment:
-      WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge,enrich,position-valuation,alert-range,alert-account
+      WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge,enrich,position-valuation,alert-range,alert-account,alert-digest
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
 
   # Loops that keep the live figures; they alone read the cache Redis.
   worker-loops:
@@ -141,7 +144,8 @@ services:
       queue: { condition: service_healthy }
       cache: { condition: service_healthy }
     environment:
-      WORKER_ROLES: refresh,anti-entropy,provider-refresh,token-metadata,attention-trim,discover,warm-up
+      WORKER_ROLES: refresh,anti-entropy,provider-refresh,token-metadata,pool-fee,attention-trim,discover,warm-up
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
 
   # Backfill of history and candles: bursts of chain reads, scaled apart from the rest. The cache Redis holds the
   # spend counters of the provider whose bars fill the oldest days.
@@ -155,6 +159,7 @@ services:
       cache: { condition: service_healthy }
     environment:
       WORKER_ROLES: pool-history,candle-repair
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
 
   # Follows each chain's head and writes what its events carry; the lease keeps one process per chain.
   indexer:
@@ -162,10 +167,28 @@ services:
     profiles: [apps, indexer]
     build: { context: ../.., dockerfile: apps/indexer/Dockerfile }
     networks: [db, cache, default]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
     depends_on:
       postgres: { condition: service_healthy }
       cache: { condition: service_healthy }
     stop_grace_period: 30s
+
+  # The bot's webhook: the edge forwards Telegram's updates here, and this redeems link codes at the api's internal
+  # listener. It has no store. Its own profile only, not `apps`: it starts when the deployment turns the bot on.
+  telegram:
+    <<: *app
+    profiles: [telegram]
+    build: { context: ../.., dockerfile: apps/telegram/Dockerfile }
+    networks: [default]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/livez"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+    depends_on:
+      api: { condition: service_healthy }
 
   # The static export, served as the edge must serve it.
   web:

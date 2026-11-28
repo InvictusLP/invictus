@@ -5,6 +5,10 @@ import { handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { walletKeyOf } from '../../reads/wallet.ts';
 
+/** What an import's step-up is bound to: its Privy wallet, so a proof made for one wallet registers no other. */
+export const importDigest = (privyWalletId: string): Buffer =>
+  createHash('sha256').update(`import-wallet:${privyWalletId}`).digest();
+
 /** How long a challenge can be answered, and how long its proof can be used once it is: the contract's 60 seconds. */
 const WINDOW_SECONDS = 60;
 
@@ -25,6 +29,7 @@ export const startStepUp = handler('startStepUp', async (_ctx, { body }, call): 
     'INVICTUS step-up',
     `action: ${body.action}`,
     ...(body.action === 'send' ? [`operation: ${body.operationId}`] : []),
+    ...(body.action === 'import-wallet' ? [`wallet: ${body.privyWalletId}`] : []),
     `nonce: ${nonce}`,
   ].join('\n');
   const row = await call.db(call.principal(), async (client) => {
@@ -35,7 +40,12 @@ export const startStepUp = handler('startStepUp', async (_ctx, { body }, call): 
       if (!found?.review_hash) throw new AppError(403, 'step_up_refused', 'This action cannot be stepped up');
       operation = { id: found.id, digest: found.review_hash };
     }
-    const digest = operation?.digest ?? createHash('sha256').update(challenge).digest();
+    // An import's proof is bound to its wallet by the digest, which no other challenge of the account shares.
+    const digest =
+      operation?.digest ??
+      (body.action === 'import-wallet'
+        ? importDigest(body.privyWalletId ?? '')
+        : createHash('sha256').update(challenge).digest());
     return (
       await client.query<{ public_id: string; expires: string }>(INSERT, [
         call.principal(),
@@ -92,7 +102,8 @@ const CONSUME = `
 UPDATE users.step_ups SET used_at = now()
 WHERE public_id = $1 AND action = $2 AND verified_at IS NOT NULL AND used_at IS NULL
   AND verified_at > now() - $3 * interval '1 second'
-  AND operation_id IS NOT DISTINCT FROM $4::uuid AND ($4::uuid IS NULL OR digest = $5::bytea)`;
+  AND operation_id IS NOT DISTINCT FROM $4::uuid AND ($4::uuid IS NULL OR digest = $5::bytea)
+  AND ($6::bytea IS NULL OR digest = $6::bytea)`;
 
 /** The operation a send is spent on, and the review hash it has now: a review that changed voids the proof. */
 export type SpendReview = Readonly<{ operationId: string; reviewHash: Buffer }>;
@@ -109,6 +120,8 @@ export async function requireStepUp(
   stepUpId: string | undefined,
   action: string,
   review?: SpendReview,
+  /** The digest the proof must have been started for, where the action binds it to something (an import's wallet). */
+  bound?: Buffer,
 ): Promise<void> {
   const spent =
     stepUpId &&
@@ -119,6 +132,7 @@ export async function requireStepUp(
         WINDOW_SECONDS,
         review?.operationId ?? null,
         review?.reviewHash ?? null,
+        bound ?? null,
       ])
     ).rowCount === 1;
   if (!spent) throw new AppError(403, 'step_up_required', 'A step-up is needed for this');
