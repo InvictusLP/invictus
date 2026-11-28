@@ -141,10 +141,19 @@ export const stepUpRequestSchema = /* @__PURE__ */ z
   .object({
     action: z.enum(STEP_UP_ACTIONS).meta({ description: 'The action the step-up allows once.' }),
     operationId: publicId.optional().meta({ description: 'The operation a send is for; required for a send.' }),
+    privyWalletId: z
+      .string()
+      .regex(/^\S{1,128}$/)
+      .optional()
+      .meta({ description: "The wallet's id at Privy an import is for; required for an import and for nothing else." }),
   })
   .refine((request) => request.action !== 'send' || request.operationId !== undefined, {
     message: 'a send is stepped up for its operation',
     path: ['operationId'],
+  })
+  .refine((request) => (request.action === 'import-wallet') === (request.privyWalletId !== undefined), {
+    message: 'an import is stepped up for its wallet, and nothing else names one',
+    path: ['privyWalletId'],
   })
   .meta({ description: 'The action a step-up is for; a send names its operation.' });
 
@@ -157,7 +166,7 @@ export const stepUpChallengeSchema = /* @__PURE__ */ z
       .meta({
         description:
           'The text to sign with an embedded wallet of the account. Its first line is `INVICTUS step-up`, then ' +
-          '`action: <action>`, for a send `operation: <id>`, then `nonce: <random>`; the web signs nothing else.',
+          '`action: <action>`, for a send `operation: <id>`, for an import `wallet: <privyWalletId>`, then `nonce: <random>`; the web signs nothing else.',
       }),
     expiresAt: unixSeconds.meta({
       description: 'When the challenge expires, in Unix seconds: 60 seconds after it was made.',

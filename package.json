@@ -1,5 +1,5 @@
 {
-  "name": "invictus-app",
+  "name": "invictus",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
@@ -24,15 +24,15 @@
     "stack": "docker compose -f infra/compose/base.yaml -f infra/compose/local.yaml"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.4",
+    "@biomejs/biome": "2.6.8",
     "@commitlint/cli": "21.2.4",
     "@commitlint/config-conventional": "21.2.4",
-    "@swc/core": "1.16.20",
-    "dependency-cruiser": "18.7.0",
-    "knip": "6.43.0",
+    "@swc/core": "1.16.22",
+    "dependency-cruiser": "18.8.0",
+    "knip": "6.47.0",
     "lefthook": "2.2.1",
-    "markdownlint-cli2": "0.24.0",
-    "turbo": "2.11.10",
+    "markdownlint-cli2": "0.24.2",
+    "turbo": "2.11.13",
     "typescript": "7.0.2"
   },
   "packageManager": "pnpm@12.8.1",

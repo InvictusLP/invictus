@@ -61,6 +61,12 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   symbol or name fills an empty field only, text that is not clean (control characters, over the column) is refused,
   and a token with no valid decimals stays without them until it has failed `max_attempts` times in this process. Read
   path: `tokens_without_decimals_idx`.
+- The `pool-fee` job, a tick per chain, reads the fee Aerodrome's factory states (`getFee(pool, stable)`, basis
+  points) of the next Aerodrome pools that have no fee of their own and whose stored fee is missing or older than
+  `max_age_s`, in one batched call per page, and stores it in `market.pool_fees` (the worker's table; a newer
+  observation replaces an older). The factory's global fee changes without an event, so a fee expires and is read
+  again; the swap quote uses it only while fresh. A Ramses v2 pair's `fee()` unit is not verified, so its pools are
+  not read.
 - The `provider-refresh` job, a tick per security provider under the provider's lease, takes the tokens on the chains
   where the provider owns a security field that have no check from it or the stalest, reads them within the batch,
   concurrency and budget, and writes one `asset.risks` row per token and source, cut to the fields the provider owns.
@@ -131,7 +137,7 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   (near-edge: in range within `thresholdPercent` of the range's width from an end). The first look stores a baseline
   and notifies nothing; a muted rule or one inside its cooldown moves its baseline and notifies nothing. A
   notification goes to the inbox; a Telegram delivery is stored too when the rule asks for Telegram, outside its quiet
-  hours and without a daily digest (the digest job is not built, so such a rule reaches the inbox only). A subject
+  hours and without a daily digest (the `alert-digest` job sends it once a day instead). A subject
   that is not an EVM tick position has no valuation and the rule stays silent. A `source-stale` rule on a `pool:`
   subject holds while its chain's `network.heads` row was last refreshed more than `stale_s` seconds ago.
 - The `alert-account` job, every `tick_s` seconds, checks the last `lookback_s` seconds: each session after the

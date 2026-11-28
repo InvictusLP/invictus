@@ -2,8 +2,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Incident (SEV1 or SEV2)
-    url: https://github.com/frzxw/invictus-specs/blob/main/docs/runbooks/README.md
+    url: https://github.com/InvictusLP/handbook/blob/main/operations/incidents.md
     about: Funds or user data at risk, the product down, or a major feature down. Follow the incident runbook.
   - name: Security policy
-    url: https://github.com/InvictusLP/invictus-app/blob/main/SECURITY.md
+    url: https://github.com/InvictusLP/invictus/blob/main/SECURITY.md
     about: How to report a vulnerability without making it public.
