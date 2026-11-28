@@ -80,6 +80,34 @@ describe('refreshOnce', () => {
     expect(await stack.redis.zcard(dueKey(env, chain))).toBe(1);
   });
 
+  it('publishes every pool of a pass in one round trip', async () => {
+    const pools = [poolId(), poolId(), poolId()];
+    const { chain, deps } = setup((members) => members.map(() => ok(5n)), pools);
+    await mark(
+      chain,
+      pools.map((pool) => [`${pool}|fee-growth`, 9_000]),
+    );
+    let trips = 0;
+    const counted: LivePort = {
+      ...live,
+      run: async (...args) => (trips++, live.run(...args)),
+      pipeline: async (calls) => (trips++, live.pipeline(calls)),
+    };
+    const result = await refreshOnce({ ...deps, live: counted });
+    expect(result).toMatchObject({ taken: 3, published: 3 });
+    // The pipeline of the three pools, plus the removal of what was read and nothing per pool.
+    const perPool = trips;
+    const extra = [poolId(), poolId(), poolId(), poolId(), poolId()];
+    const second = setup((members) => members.map(() => ok(6n)), extra);
+    await mark(
+      second.chain,
+      extra.map((pool) => [`${pool}|fee-growth`, 9_000]),
+    );
+    trips = 0;
+    await refreshOnce({ ...second.deps, live: counted });
+    expect(trips).toBe(perPool);
+  });
+
   it('keeps a member marked again during the read', async () => {
     const pool = poolId();
     const { chain, deps } = setup((members) => members.map(() => ok(1n)), [pool]);

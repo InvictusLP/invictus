@@ -2,7 +2,7 @@ export type { RecordedAerodromeSwap, RecordedPoolCreated } from './aerodrome-log
 export { aerodromeCreated, aerodromeSwaps } from './aerodrome-logs.ts';
 export type { RecordedSlipstreamLog } from './aerodrome-slipstream-logs.ts';
 export { slipstreamLogs } from './aerodrome-slipstream-logs.ts';
-export { meteoraBinArray, meteoraLbPair } from './meteora-accounts.ts';
+export { meteoraBinArray, meteoraBitmapExtensions, meteoraLbPair } from './meteora-accounts.ts';
 export { meteoraDammPools, meteoraDammSwaps } from './meteora-damm.ts';
 export { meteoraSwaps } from './meteora-swaps.ts';
 export type { RecordedMetricLog } from './metric-logs.ts';
