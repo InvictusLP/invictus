@@ -109,6 +109,12 @@ pnpm --filter @invictus/api test
 - Rewards lists (`procedures/rewards/lists.ts`) are of the account's own stored claims and referral rows under
   row-level security, 50 to a page. A referred user is shown by a masked id (a hash prefix), never the account id, and
   without a handle, since the referred user's profile is not readable by the referrer.
+- Operation reads (`procedures/operations/read.ts`) answer from the stored rows under row-level security, the steps and
+  subjects of a page in two statements. Only what is stored is said: `confirmations` and `detail` are null, `awaiting`
+  is the first step still waiting while the operation is `submitted` or `pending`, `txHash` and `includedAt` come from
+  the latest attempt of the last step that has one, `submittedAt` is the first send. A pool subject also matches the
+  account's positions in it. An operation of kind `limit-order` is a fault until its order is stored in a form that read
+  can state.
 - Open positions (`procedures/portfolio/positions.ts`) are read from the worker's stored valuation
   (`portfolio.valuations`), the largest deposit first, up to 100; a holding not valued yet is not listed. A value is
   present only when every held token had a price, the range ends are USD per base token from the ticks and the quote's
