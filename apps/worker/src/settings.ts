@@ -37,6 +37,11 @@ export const settingSchemas = {
       maxMembers: z.int().min(1).max(1_000),
     }),
   }),
+  'worker.pool_fee': z.strictObject({
+    tick_ms: ms,
+    batch: z.int().min(1).max(500),
+    max_age_s: seconds,
+  }),
   'worker.token_metadata': z.strictObject({
     tick_ms: ms,
     batch: z.int().min(1).max(1_000),
@@ -101,6 +106,12 @@ export const settingSchemas = {
   /** Open holdings are valued every `tick_s` seconds, `batch` to a page. */
   'worker.position_valuation': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(5_000) }),
   /** Sign-ins of the last `lookback_s` seconds are checked every `tick_s` seconds, `batch` to a page. */
+  /** Yesterday's daily digests are made every `tick_s` seconds, `batch` accounts to a page, `max_lines` kinds to a message. */
+  'worker.alert_digest': z.strictObject({
+    tick_s: seconds,
+    batch: z.int().min(1).max(5_000),
+    max_lines: z.int().min(1).max(100),
+  }),
   'worker.alert_account': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(5_000), lookback_s: seconds }),
   /** Range and stale-source alerts are evaluated every `tick_s` seconds, `batch` rules to a page; a chain head not refreshed for `stale_s` seconds is stale. */
   'worker.alert_range': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(5_000), stale_s: seconds }),
@@ -143,6 +154,7 @@ export const settingDefaults = {
     done_batch: 100,
     multicall: { gasPerMember: 500_000, maxReturnBytes: 4_096, maxMembers: 200 },
   },
+  'worker.pool_fee': { tick_ms: 10_000, batch: 100, max_age_s: 3_600 },
   'worker.token_metadata': { tick_ms: 5_000, batch: 60, max_attempts: 3 },
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
   'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
@@ -169,6 +181,7 @@ export const settingDefaults = {
   'worker.warm_up': { tick_ms: 10_000, batch: 500, concurrency: 8, max_pools: 50_000 },
   'worker.position_valuation': { tick_s: 60, batch: 500 },
   'worker.alert_range': { tick_s: 60, batch: 500, stale_s: 300 },
+  'worker.alert_digest': { tick_s: 3600, batch: 500, max_lines: 20 },
   'worker.alert_account': { tick_s: 60, batch: 500, lookback_s: 600 },
   'worker.provider_refresh': {
     tick_ms: 60_000,
