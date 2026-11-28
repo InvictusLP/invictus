@@ -130,7 +130,7 @@ CREATE TABLE dex.variants (                                     -- migrate; one 
   protocol_id    smallint NOT NULL REFERENCES dex.protocols,
   slug           text NOT NULL CHECK (slug ~ '^[a-z0-9-]{2,32}$'),
   vm             text NOT NULL CHECK (vm IN ('evm', 'svm')),
-  family         text NOT NULL CHECK (family IN ('reserve', 'tick', 'bin', 'ranged')),
+  family         text NOT NULL CHECK (family IN ('reserve', 'tick', 'bin', 'ranged', 'oracle')),
   pool_model     text NOT NULL CHECK (pool_model IN ('contract', 'singleton', 'account')),
   position_model text NOT NULL CHECK (position_model IN ('lp_token', 'nft', 'bin_shares', 'account')),
   fee_kind       text NOT NULL CHECK (fee_kind IN ('fixed', 'mutable', 'dynamic', 'scheduled')), -- the default
