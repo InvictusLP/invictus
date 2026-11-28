@@ -129,7 +129,7 @@ services:
     profiles: [apps, worker, worker-queue]
     networks: [db, queue, default]
     environment:
-      WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge,enrich
+      WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge,enrich,position-valuation,alert-range,alert-account
 
   # Loops that keep the live figures; they alone read the cache Redis.
   worker-loops:
@@ -141,7 +141,7 @@ services:
       queue: { condition: service_healthy }
       cache: { condition: service_healthy }
     environment:
-      WORKER_ROLES: refresh,anti-entropy,provider-refresh,attention-trim,discover,warm-up
+      WORKER_ROLES: refresh,anti-entropy,provider-refresh,token-metadata,attention-trim,discover,warm-up
 
   # Backfill of history and candles: bursts of chain reads, scaled apart from the rest. The cache Redis holds the
   # spend counters of the provider whose bars fill the oldest days.

@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { NotBuilt } from '@/components/states/not-built';
+import { AlertRules } from '@/features/alerts';
 
 export const metadata: Metadata = { title: 'Alerts' };
 
 export default function AlertsPage() {
-  return <NotBuilt screen="Alerts" />;
+  return <AlertRules />;
 }
