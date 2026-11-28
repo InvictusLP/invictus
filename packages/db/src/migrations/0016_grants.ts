@@ -91,6 +91,8 @@ GRANT SELECT, UPDATE (status, status_reason) ON social.traders TO console;
 -- The audit log is written, never read, by the components.
 GRANT USAGE ON SCHEMA audit TO api, worker, console;
 GRANT INSERT ON audit.log, audit.ips TO api, worker, console;
+-- The maintainers' viewer of the log; the addresses (audit.ips) stay unread.
+GRANT SELECT ON audit.log TO console;
 `,
   );
 }
