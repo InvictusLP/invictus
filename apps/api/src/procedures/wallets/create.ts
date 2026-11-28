@@ -1,7 +1,7 @@
 import { handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { accountWalletOf, type WalletRow, walletKeyOf } from '../../reads/wallet.ts';
-import { requireStepUp } from '../account/step-up.ts';
+import { importDigest, requireStepUp } from '../account/step-up.ts';
 
 const PRINCIPAL =
   "SELECT privy_user_id FROM users.principals WHERE id = nullif(current_setting('app.principal_id', true), '')::uuid";
@@ -50,7 +50,9 @@ export const createWallet = handler(
       const previous = (await client.query<{ origin: string | null }>(PROVENANCE, [body.privyWalletId])).rows[0];
       // Ownership alone proves no provenance. Unknown wallets take the import path, and an import stays imported.
       const origin = previous?.origin === 'imported' || vendor.origin !== 'created' ? 'imported' : 'created';
-      if (origin === 'imported') await requireStepUp(client, body.stepUpId, 'import-wallet');
+      // The proof must have been started for this very Privy wallet: one for another wallet spends nothing here.
+      if (origin === 'imported')
+        await requireStepUp(client, body.stepUpId, 'import-wallet', undefined, importDigest(body.privyWalletId));
       try {
         const inserted = (
           await client.query<WalletRow>(INSERT, [

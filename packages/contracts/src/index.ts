@@ -18,6 +18,7 @@ export * from './public/pool-detail.ts';
 export * from './public/pools.ts';
 export * from './public/quotes.ts';
 export {
+  CACHED_READS,
   CALLERS,
   type Caller,
   type ContractOperation,

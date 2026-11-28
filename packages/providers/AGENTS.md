@@ -24,6 +24,10 @@ pnpm --filter @invictus/providers test
 - Each metered provider has a daily share and a month cap; past 90% of the month only security calls go on.
 - Every catalogue field has an owner or a stated reason on every chain, checked by a test.
 - Answers are parsed by strict schemas and become `Observed` values or `Unavailable` with a reason.
+- RugCheck (`adapters/rugcheck.ts`, Solana only) is built and off (`DISABLED_BY_DEFAULT`) until a person has read its
+  terms. It reads only what a recorded answer showed: a risk it names that is one of our checks (never `none`: a list that
+  does not name a check proves nothing about it) and a locked share above zero (0 is also its answer for a token with no
+  known liquidity).
 - Codex (`adapters/codex.ts`) is one GraphQL POST whose key travels only in the `Authorization` header; its cost is the
   `usageData` the query asks for. Its bars are priced in the pool's own orientation, never inferred from a price: the
   answer names the pool's two tokens, matched to the registry's token0 and token1 (asked again for the other token

@@ -56,6 +56,9 @@ pnpm stack down -v                                 # removes the container and i
   of writers.
 - A trigger or function enforces only an invariant the application cannot (append-only, revision order); business
   logic stays in code.
+- The `console` role writes a `console` table only by the columns a flow of the console needs (a maintainer's role and removal,
+  a passkey's use counter and removal, a session's touch and end; inserts by the columns the flow supplies) and deletes
+  nothing; a login, a key, a credential and a hash never change once written.
 
 ## Lessons learned
 

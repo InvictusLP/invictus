@@ -18,6 +18,8 @@ import { getExchangeRates } from './procedures/market/rates.ts';
 import { searchPools } from './procedures/market/search.ts';
 import { getToken } from './procedures/market/token.ts';
 import { listTokens } from './procedures/market/tokens.ts';
+import { abandonOperation } from './procedures/operations/abandon.ts';
+import { getOperation, listOperations } from './procedures/operations/read.ts';
 import { getPoolAnalytics } from './procedures/pools/analytics.ts';
 import { listPoolCandles } from './procedures/pools/candles.ts';
 import { getPoolDepth } from './procedures/pools/depth.ts';
@@ -28,8 +30,13 @@ import { quoteSwap } from './procedures/pools/swap-quote.ts';
 import { getPortfolioCalendar } from './procedures/portfolio/calendar.ts';
 import { listPortfolioHistory } from './procedures/portfolio/history.ts';
 import { getPortfolioPerformance } from './procedures/portfolio/performance.ts';
+import { listPositions } from './procedures/portfolio/positions.ts';
 import { getPositionReplay } from './procedures/portfolio/replay.ts';
+import { getPortfolioSummary } from './procedures/portfolio/summary.ts';
+import { claimReferralCode } from './procedures/rewards/code.ts';
+import { listLeaderboard } from './procedures/rewards/leaderboard.ts';
 import { listClaims, listReferred } from './procedures/rewards/lists.ts';
+import { ackDelivery, getTelegramStatus, listDeliveries } from './procedures/telegram/deliveries.ts';
 import { listApprovals } from './procedures/wallets/approvals.ts';
 import { createWallet } from './procedures/wallets/create.ts';
 import { listWallets } from './procedures/wallets/list.ts';
@@ -62,9 +69,13 @@ export const built = {
   listClaims,
   listReferred,
   getPortfolioCalendar,
+  listPositions,
+  getPortfolioSummary,
+  claimReferralCode,
   getPositionReplay,
   getPortfolioPerformance,
   listPortfolioHistory,
+  listLeaderboard,
   syncIdentities,
   listAlertRules,
   listInbox,
@@ -84,8 +95,14 @@ export const built = {
   finishStepUp,
   listWallets,
   createWallet,
+  listOperations,
+  getOperation,
+  abandonOperation,
   createTelegramLinkCode,
   createTelegramLink,
+  listDeliveries,
+  ackDelivery,
+  getTelegramStatus,
 } satisfies {
   [Id in OperationId]?: Bound<Id>;
 };
@@ -93,21 +110,12 @@ export const built = {
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
   'quoteZap',
-  'listPositions',
-  'getPortfolioSummary',
   'getRewards',
   'createClaim',
-  'listLeaderboard',
-  'claimReferralCode',
   'submitOperation',
-  'listOperations',
-  'getOperation',
-  'abandonOperation',
   'confirmOperation',
   'submitTransaction',
   'replaceTransaction',
-  'listDeliveries',
-  'ackDelivery',
 ] as const satisfies readonly Exclude<OperationId, keyof typeof built>[];
 
 /** The operations answered by a WebSocket upgrade of their own route, not by a handler. */
