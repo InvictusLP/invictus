@@ -3,15 +3,17 @@
 import { accountSchema } from '@invictus/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ApiError, get, post, queryKeys } from '@/api';
 import { ErrorState } from '@/components/states/error-state';
 import { StateScreen } from '@/components/states/state-screen';
 import { Button } from '@/components/ui/button';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { notices } from '@/components/ui/toast';
+import { Receive } from '@/features/portfolio/components/receive';
 import { legalRoutes } from '@/lib/routes';
 import { useAccountId, useAuth } from '@/providers/auth';
+import { FirstRun } from './first-run';
 
 const NAMES = { terms: 'Terms of use', risk: 'Risk disclosure' } as const;
 
@@ -22,12 +24,15 @@ const REAL = process.env.NEXT_PUBLIC_MOCK_MODE === 'false';
  * Holds the app back until the signed-in account has accepted every text the API still requires (`requiredConsents` of
  * `GET /v1/me`). It fails closed: while the account is being read, or cannot be, the app is not shown. Each text is
  * accepted by its version (`POST /v1/me/consents`); the answer is the account, which decides whether the gate opens.
+ * An account with no wallet then makes one and sees its address to fund it (`FirstRun`).
  */
 export function ConsentGate({ children }: { children: ReactNode }) {
   const account = useAccountId();
   const pathname = usePathname();
   const auth = useAuth();
   const client = useQueryClient();
+  // The wallet just made, whose address is shown to fund it once the app opens.
+  const [funding, setFunding] = useState<string | null>(null);
   const key = queryKeys.me(account ?? '');
   const me = useQuery({
     enabled: REAL && account !== null,
@@ -60,7 +65,24 @@ export function ConsentGate({ children }: { children: ReactNode }) {
       </div>
     );
   const required = me.data.requiredConsents;
-  if (required.length === 0) return children;
+  if (required.length === 0) {
+    if (me.data.wallets.length === 0)
+      return (
+        <FirstRun
+          onMade={async (id) => {
+            await me.refetch();
+            setFunding(id);
+          }}
+        />
+      );
+    const made = me.data.wallets.find((wallet) => wallet.id === funding);
+    return (
+      <>
+        {children}
+        {made ? <Receive wallet={made} open onOpenChange={(open) => !open && setFunding(null)} /> : null}
+      </>
+    );
+  }
   return (
     <StateScreen
       code="Sign"

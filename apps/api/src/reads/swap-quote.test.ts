@@ -1,5 +1,5 @@
 import type { SwapQuoteQuery } from '@invictus/contracts';
-import { meteora, quoteSwap, raydium } from '@invictus/protocols';
+import { amountOut, meteora, quoteSwap, raydium } from '@invictus/protocols';
 import { meteoraDammSwaps, raydiumClmmSwaps, raydiumCpmm } from '@invictus/protocols/tests';
 import { describe, expect, it } from 'vitest';
 import { NoQuote, type SwapQuoteRow, swapQuote } from './swap-quote.ts';
@@ -129,7 +129,7 @@ describe('swapQuote', () => {
     expect(request({ counter: 'native' })).toThrow(NoQuote);
     expect(request({ amount: '0' })).toThrow('above zero');
     expect(request({ amount: '1' })).toThrow('too small');
-    expect(() => quote({ family: 'reserve' })).toThrow('no tick grid');
+    expect(() => quote({ family: 'bin' })).toThrow('no tick grid');
     expect(() =>
       quote({ caip2: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', protocol: 'meteora', variant: 'dlmm' }),
     ).toThrow('Solana pools');
@@ -139,6 +139,49 @@ describe('swapQuote', () => {
     expect(() => quote({ fee_ppb: '3000500' })).toThrow('fee');
     expect(() => quote({}, { amount: (10n ** 30n).toString() })).toThrow('liquidity');
     expect(() => swapQuote(row, query, ['jupiter'], settings)).toThrow('pool source');
+  });
+
+  describe('a constant-product pool', () => {
+    const reserve = {
+      family: 'reserve',
+      depth_state: null,
+      grid: null,
+      points: null,
+      sqrt_price: null,
+      tick: null,
+      liquidity: null,
+    };
+    const pool = { ...reserve, reserve0: (10n ** 21n).toString(), reserve1: (4n * 10n ** 21n).toString() };
+
+    it("gives the pair's own getAmountOut to the wei, selling either token", () => {
+      expect(quote(pool, { amount: '1000000000000000000' }).receives.units).toBe(
+        amountOut(10n ** 18n, 10n ** 21n, 4n * 10n ** 21n, 3_000_000n).toString(),
+      );
+      const reversed = quote(pool, { sell: 'quote', amount: '1000000000000000000' });
+      expect(reversed.receives.units).toBe(amountOut(10n ** 18n, 4n * 10n ** 21n, 10n ** 21n, 3_000_000n).toString());
+      expect(reversed.pays.token.symbol).toBe('BBB');
+    });
+
+    it('swaps against token1 first when the pool price base is token1', () => {
+      const answer = quote({ ...pool, base_is_token0: false }, { amount: '1000000000000000000' });
+      expect(answer.receives.units).toBe(amountOut(10n ** 18n, 4n * 10n ** 21n, 10n ** 21n, 3_000_000n).toString());
+    });
+
+    it('measures the impact as the spot price moving once the input less the fee is in', () => {
+      // Equal reserves, an input of the whole reserve: the spot price goes from 1 to about 0.2508.
+      const even = { ...reserve, reserve0: (10n ** 21n).toString(), reserve1: (10n ** 21n).toString() };
+      expect(quote(even, { amount: (10n ** 21n).toString() }).priceImpactPercent).toMatchObject({
+        status: 'exact',
+        value: '74.9248',
+      });
+      expect(quote(pool, { amount: (10n ** 18n).toString() }).priceImpactPercent).toMatchObject({ value: '0.1991' });
+    });
+
+    it('refuses missing or empty reserves and an input too small to pay out', () => {
+      expect(() => quote(reserve)).toThrow('reserves are not stored');
+      expect(() => quote({ ...reserve, reserve0: '0', reserve1: '5' })).toThrow('no reserve');
+      expect(() => quote(pool, { sell: 'quote', amount: '1' })).toThrow('too small');
+    });
   });
 });
 
