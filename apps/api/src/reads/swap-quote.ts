@@ -112,14 +112,15 @@ export function swapQuote(
   const solana = row.caip2.startsWith('solana:');
   const cpmm = solana && row.protocol === 'raydium' && row.variant === 'cpmm';
   const damm = solana && row.protocol === 'meteora' && row.variant === 'damm-v2';
-  if (solana && !cpmm && !damm) throw new NoQuote('data', 'Solana pools are not quoted here yet');
+  const clmm = solana && row.protocol === 'raydium' && row.variant === 'clmm';
+  if (solana && !cpmm && !damm && !clmm) throw new NoQuote('data', 'Solana pools are not quoted here yet');
   if (!solana && row.family !== 'tick' && row.family !== 'reserve')
     throw new NoQuote('data', 'This pool has no tick grid or reserves; its swap is not quoted yet');
   const { state_at: stateAt, base_is_token0: baseIs0 } = row;
   if (stateAt === null || baseIs0 === null) throw new NoQuote('data', 'The pool state is not stored yet');
   const feePpb = row.fee_ppb === null ? undefined : BigInt(row.fee_ppb);
   // A Solana pool checks its own fee settings with the program's math.
-  if (!cpmm && !damm && (feePpb === undefined || feePpb % PIPS_PER_PPB !== 0n))
+  if (!cpmm && !damm && !clmm && (feePpb === undefined || feePpb % PIPS_PER_PPB !== 0n))
     throw new NoQuote('data', "The pool's fee is not stored as whole hundredths of a basis point");
   const { base_decimals: baseDecimals, quote_decimals: quoteDecimals, base_category: category } = row;
   if (baseDecimals === null || quoteDecimals === null) throw new NoQuote('data', 'A token decimals is not stored yet');
@@ -146,9 +147,11 @@ export function swapQuote(
     ? cpmmSwap(row, soldIsToken0, amountIn, BigInt(now))
     : damm
       ? dammSwap(row, soldIsToken0, amountIn, BigInt(now))
-      : row.family === 'reserve'
-        ? reserveSwap(row, soldIsToken0, amountIn, feePpb as bigint)
-        : tickSwap(row, soldIsToken0, amountIn, feePpb as bigint);
+      : clmm
+        ? clmmSwap(row, soldIsToken0, amountIn, BigInt(now))
+        : row.family === 'reserve'
+          ? reserveSwap(row, soldIsToken0, amountIn, feePpb as bigint)
+          : tickSwap(row, soldIsToken0, amountIn, feePpb as bigint);
   const { out, impact } = swapped;
   const { feeUnits } = swapped;
   const feePercent = formatRatio(swapped.feeRatio, 4, 'toward-zero');
@@ -479,6 +482,106 @@ function dammSwap(row: SwapQuoteRow, soldIsToken0: boolean, amountIn: bigint, no
     impact: multiplyRatios(shift, PERCENT),
     feeUnits: quote.fee,
     feeIn: feeOnInput ? ('sold' as const) : ('received' as const),
+    feeRatio: createRatio(BigInt(feePpb), 10_000_000n),
+  };
+}
+
+const clmmExtra = z.strictObject({
+  status: z.int().min(0).max(255),
+  openTime: z.string().regex(/^[0-9]{1,20}$/),
+  feeOn: z.int().min(0).max(2),
+  hasDynamicFee: z.boolean(),
+  tickSpacing: z.int().min(1).max(32_767),
+});
+
+/**
+ * A Raydium concentrated pool: the program's `swap` over the stored price and liquidity and the stored initialised
+ * ticks (every one of them: the indexer stores a distribution only when it is whole), with the trade fee rate of the
+ * pool's config. The pool's bitmap is rebuilt from the stored ticks, which marks exactly the arrays that hold one; a
+ * walk that reaches an array outside the pool's own bitmap range, a pool with a dynamic fee or resting orders, or one
+ * not yet open is refused, never estimated.
+ */
+function clmmSwap(row: SwapQuoteRow, zeroForOne: boolean, amountIn: bigint, now: bigint) {
+  const { sqrt_price: sqrt, tick, liquidity, fee_ppb: feePpb } = row;
+  if (sqrt === null || tick === null || liquidity === null)
+    throw new NoQuote('data', 'The pool state is not stored yet');
+  const extra = clmmExtra.safeParse(row.extra);
+  if (!extra.success || feePpb === null || BigInt(feePpb) % PIPS_PER_PPB !== 0n)
+    throw new NoQuote('data', "The pool's fee settings are not stored yet");
+  if (row.depth_state === null) throw new NoQuote('data', 'The distribution is not stored yet');
+  if (row.depth_state === 'unavailable')
+    throw new NoQuote('data', row.depth_reason ?? 'The distribution is unavailable');
+  const points = tickPointsSchema.safeParse(row.points);
+  if (!points.success || row.grid !== 'ticks') throw new NoQuote('data', 'The stored distribution is not readable');
+  const stored = BigInt(sqrt);
+  if ((stored & 0xffff_ffffn) !== 0n) throw new NoQuote('data', 'The stored pool price is not readable');
+  const spacing = extra.data.tickSpacing;
+  const span = raydium.TICKS_PER_ARRAY * spacing;
+  const grouped = new Map<
+    number,
+    { tick: number; liquidityNet: bigint; liquidityGross: bigint; hasLimitOrders: false }[]
+  >();
+  const bitmap: bigint[] = Array.from({ length: 16 }, () => 0n);
+  for (const point of points.data) {
+    const start = raydium.tickArrayStart(point.tick, spacing);
+    const net = BigInt(point.net);
+    const list = grouped.get(start) ?? [];
+    list.push({ tick: point.tick, liquidityNet: net, liquidityGross: net < 0n ? -net : net, hasLimitOrders: false });
+    grouped.set(start, list);
+    const bit = start / span + 512;
+    if (Number.isInteger(bit) && bit >= 0 && bit < 1024)
+      bitmap[bit >> 6] = (bitmap[bit >> 6] ?? 0n) | (1n << BigInt(bit & 63));
+  }
+  const tickArrays = new Map(
+    [...grouped].map(([start, ticks]) => [start, { pool: '', startTickIndex: start, ticks }] as const),
+  );
+  const rate = BigInt(feePpb) / PIPS_PER_PPB;
+  const result = raydium.quoteExactInput({
+    pool: {
+      ammConfig: '',
+      tokenMint0: '',
+      tokenMint1: '',
+      tokenVault0: '',
+      tokenVault1: '',
+      mintDecimals0: 0,
+      mintDecimals1: 0,
+      tickSpacing: spacing,
+      liquidity: BigInt(liquidity),
+      sqrtPriceX64: stored >> 32n,
+      tickCurrent: tick,
+      protocolFeesToken0: 0n,
+      protocolFeesToken1: 0n,
+      fundFeesToken0: 0n,
+      fundFeesToken1: 0n,
+      status: extra.data.status,
+      feeOn: extra.data.feeOn,
+      openTime: BigInt(extra.data.openTime),
+      tickArrayBitmap: bitmap,
+      hasRewards: false,
+      hasDynamicFee: extra.data.hasDynamicFee,
+    },
+    config: { protocolFeeRate: 0, tradeFeeRate: Number(rate), tickSpacing: spacing, fundFeeRate: 0 },
+    tickArrays,
+    amountIn,
+    zeroForOne,
+    now,
+  });
+  if (!result.ok) throw new NoQuote('data', `This pool cannot be quoted: ${result.reason}`);
+  const { quote } = result;
+  if (quote.amountIn < amountIn)
+    throw new NoQuote('data', "The amount is more than the pool's stored liquidity can take");
+  if (quote.amountOut <= 0n) throw new NoQuote('request', 'The amount is too small to receive anything');
+  const before = stored >> 32n;
+  const moved = createRatio(quote.sqrtPriceX64 * quote.sqrtPriceX64, before * before);
+  const shift = createRatio(
+    moved.numerator >= moved.denominator ? moved.numerator - moved.denominator : moved.denominator - moved.numerator,
+    zeroForOne ? moved.denominator : moved.numerator,
+  );
+  return {
+    out: quote.amountOut,
+    impact: multiplyRatios(shift, PERCENT),
+    feeUnits: quote.fee,
+    feeIn: 'sold' as const,
     feeRatio: createRatio(BigInt(feePpb), 10_000_000n),
   };
 }

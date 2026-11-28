@@ -20,6 +20,8 @@ export type PoolRead = Readonly<{
   vaults?: readonly [SolanaAccount | null, SolanaAccount | null];
   /** A constant-product pool's trade and creator fee rates (parts per million), from its config account. */
   rates?: Readonly<{ tradeFeeRate: bigint; creatorFeeRate: bigint }>;
+  /** A concentrated Raydium pool's trade fee rate (parts per million), from its config account. */
+  tradeFeeRate?: bigint;
 }>;
 
 const program = (variant: 'cpmm' | 'clmm') =>
@@ -88,10 +90,18 @@ export function poolState(read: PoolRead): StateResult {
   if (pool.owner === program('clmm')) {
     const decoded = raydium.decodeClmmPool(pool, program('clmm'));
     if (!decoded.ok) return { ok: false, reason: 'undecodable' };
-    const { sqrtPriceX64, tickCurrent, liquidity } = decoded.pool;
+    const { sqrtPriceX64, tickCurrent, liquidity, status, openTime, feeOn, hasDynamicFee, tickSpacing } = decoded.pool;
     return {
       ok: true,
-      row: { ...base, sqrt_price: sqrtPriceX64 << Q64_TO_Q96, tick: tickCurrent, liquidity },
+      row: {
+        ...base,
+        sqrt_price: sqrtPriceX64 << Q64_TO_Q96,
+        tick: tickCurrent,
+        liquidity,
+        // What a quote needs besides the price and the liquidity; without the config's rate there is no fee, no quote.
+        ...(read.tradeFeeRate !== undefined && { fee_ppb: read.tradeFeeRate * 1_000n }),
+        extra: { status, openTime: openTime.toString(), feeOn, hasDynamicFee, tickSpacing },
+      },
     };
   }
   if (pool.owner === program('cpmm')) {
