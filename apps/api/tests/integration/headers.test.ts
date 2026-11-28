@@ -76,7 +76,7 @@ describe('the document and the server agree on cache headers', () => {
     const cookie = { cookie: `__Host-invictus_session=${session.cookie}` };
     const read = await app.inject({ method: 'GET', url: '/v1/me/positions', headers: cookie });
     expect(read.statusCode).toBe(200);
-    expect(read.headers['cache-control']).toBe('no-store');
+    expect(read.headers['cache-control']).toBe('private, no-store');
     expect(read.headers.etag).toBeUndefined();
     const ended = await app.inject({
       method: 'DELETE',
@@ -84,7 +84,7 @@ describe('the document and the server agree on cache headers', () => {
       headers: { ...cookie, origin: webOrigin },
     });
     expect(ended.statusCode).toBe(204);
-    expect(ended.headers['cache-control']).toBe('no-store');
+    expect(ended.headers['cache-control']).toBe('private, no-store');
     const missing = await app.inject({ method: 'GET', url: '/v1/me/positions' });
     expect(missing.statusCode).toBe(401);
     expect(missing.headers['cache-control']).toBe('no-store');

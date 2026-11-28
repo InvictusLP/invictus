@@ -31661,10 +31661,13 @@
         }
       },
       "CacheControlNoStore": {
-        "description": "`no-store`: an account read, a write or an error is never kept by a cache.",
+        "description": "`no-store`, or `private, no-store` on a response that needs a session: an account read, a write or an error is never kept by a cache.",
         "schema": {
           "type": "string",
-          "const": "no-store"
+          "enum": [
+            "no-store",
+            "private, no-store"
+          ]
         }
       },
       "RetryAfter": {

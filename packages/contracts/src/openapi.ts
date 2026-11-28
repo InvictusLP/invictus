@@ -212,8 +212,9 @@ export function buildOpenApi(): Json {
           schema: { type: 'string' },
         },
         CacheControlNoStore: {
-          description: '`no-store`: an account read, a write or an error is never kept by a cache.',
-          schema: { type: 'string', const: 'no-store' },
+          description:
+            '`no-store`, or `private, no-store` on a response that needs a session: an account read, a write or an error is never kept by a cache.',
+          schema: { type: 'string', enum: ['no-store', 'private, no-store'] },
         },
         RetryAfter: {
           description: 'Seconds to wait before asking again (RFC 9110).',
