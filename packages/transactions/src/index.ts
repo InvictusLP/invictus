@@ -22,6 +22,7 @@ export {
   positionIntent,
 } from './intent/position.ts';
 export {
+  type Allowance,
   type Asset,
   type AssetBound,
   type BalanceChange,
@@ -29,5 +30,9 @@ export {
   type BoundsRefusal,
   boundsFrom,
   checkBounds,
+  checkGrants,
+  type Grant,
+  type GrantRefusal,
 } from './simulate/bounds.ts';
+export { ethSimulatePort, type SimulateRpc } from './simulate/eth-simulate.ts';
 export { type SimulationPort, type SimulationResult, type Verified, verifySimulation } from './simulate/verify.ts';
