@@ -12,6 +12,7 @@ export {
   type SelectorEntry,
   type WrapperEntry,
 } from './decode/registry.ts';
+export { type SwapCall, swapRouter } from './decode/swap-router.ts';
 export { type DecodeLimits, decodeCalls, defaultLimits } from './decode/tree.ts';
 export { type UnwrapCall, type WrapCall, wrappedNative } from './decode/wrapped-native.ts';
 export { type FeeSplit, feeOf } from './fee/split.ts';
@@ -22,6 +23,14 @@ export {
   type PositionStep,
   positionIntent,
 } from './intent/position.ts';
+export {
+  type SwapIntent as EvmSwapIntent,
+  type SwapRefusalReason,
+  type SwapRole,
+  type SwapStep,
+  swapBounds,
+  swapIntent as evmSwapIntent,
+} from './intent/swap.ts';
 export {
   type Allowance,
   type Asset,
