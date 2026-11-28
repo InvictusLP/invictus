@@ -135,6 +135,7 @@ export {
   type SanctionHit,
   sanctionsSummary,
 } from './queries/console/sanctions.ts';
+export { listScreeningHits, type ScreeningHit } from './queries/console/screenings.ts';
 export {
   type ConsoleMaintainer,
   type ConsoleRole,
