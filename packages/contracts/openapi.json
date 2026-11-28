@@ -8295,6 +8295,17 @@
                 "Xq3v9Kp2LmN8RtY4"
               ]
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -8323,6 +8334,26 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
