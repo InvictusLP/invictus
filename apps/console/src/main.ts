@@ -1,16 +1,20 @@
 import { EnvError, loadSettings, type SettingsRow } from '@invictus/config';
 import {
   acceptInvitations,
+  addAccessRule,
   addPasskey,
   advanceSignCount,
   changeRole,
   changeSetting,
+  createInvitation,
   type DB,
   endSession,
   findPasskey,
   invitationHolds,
   inviteMaintainer,
+  listAccessRules,
   listFlags,
+  listInvitations,
   listMaintainers,
   listPasskeyIds,
   listSettings,
@@ -20,6 +24,8 @@ import {
   recordAuditExport,
   recordMaintainerAudit,
   removeMaintainer,
+  revokeAccessRule,
+  revokeInvitation,
   seedFirstMaintainer,
   setFlag,
   settingAt,
@@ -31,6 +37,7 @@ import {
 import { createLogger } from '@invictus/observability';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
+import { registerAccess } from './access.ts';
 import { registerAuditLog } from './audit-log.ts';
 import { registerConfiguration } from './configuration.ts';
 import { loadEnv } from './env.ts';
@@ -116,6 +123,17 @@ try {
           list: () => listFlags(db),
           set: (actor, flag) => setFlag(db, actor, flag),
           stopAll: (actor) => stopAllFlags(db, actor),
+        },
+      });
+      registerAccess(instance, gate, {
+        now: () => new Date(),
+        store: {
+          invitations: (limit) => listInvitations(db, limit),
+          invite: (actor, invitation) => createInvitation(db, actor, invitation),
+          revokeInvitation: (actor, id, reason) => revokeInvitation(db, actor, id, reason),
+          rules: (limit) => listAccessRules(db, limit),
+          addRule: (actor, rule) => addAccessRule(db, actor, rule),
+          revokeRule: (actor, id, reason) => revokeAccessRule(db, actor, id, reason),
         },
       });
       registerMaintainers(instance, gate, {

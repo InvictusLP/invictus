@@ -55,6 +55,17 @@ export {
 } from './queries/asset/token-facts.ts';
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
 export {
+  AccessError,
+  type AccessRule,
+  addAccessRule,
+  createInvitation,
+  type InvitationRow,
+  listAccessRules,
+  listInvitations,
+  revokeAccessRule,
+  revokeInvitation,
+} from './queries/console/access.ts';
+export {
   type AuditFilter,
   type AuditRow,
   readAudit,
