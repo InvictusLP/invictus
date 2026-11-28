@@ -70,8 +70,11 @@ export const computeBudgetProgram: ProgramEntry = {
   },
 };
 
-const cpmmAddress = raydium.raydiumPrograms.find((p) => p.variant === 'cpmm')?.address;
-if (cpmmAddress === undefined) throw new Error('the Raydium CPMM program is not registered');
+function raydiumAddress(variant: 'cpmm' | 'clmm'): string {
+  const found = raydium.raydiumPrograms.find((p) => p.variant === variant);
+  if (found === undefined) throw new Error(`the Raydium ${variant} program is not registered`);
+  return found.address;
+}
 
 const cpmmSwapBaseInput: InstructionDecoder = (accounts, data) => {
   // `swap_base_input`: the Anchor discriminator, amount_in (u64) and minimum_amount_out (u64); 13 accounts.
@@ -96,7 +99,7 @@ const cpmmSwapBaseInput: InstructionDecoder = (accounts, data) => {
  * `swap_base_output` is not listed: its layout has not been read from a real instruction.
  */
 export const raydiumCpmmProgram: ProgramEntry = {
-  address: cpmmAddress,
+  address: raydiumAddress('cpmm'),
   name: 'raydium-cpmm',
   discriminator: 8,
   instructions: { '8fbe5adac41e33de': { name: 'swapBaseInput', decode: cpmmSwapBaseInput } },
@@ -154,4 +157,34 @@ export const meteoraDammProgram: ProgramEntry = {
   name: 'meteora-damm-v2',
   discriminator: 8,
   instructions: { f8c69e91e17587c8: { name: 'swap', decode: dammSwap } },
+};
+
+const clmmSwapV2: InstructionDecoder = (accounts, data) => {
+  // `swap_v2`: the discriminator, amount (u64), other_amount_threshold (u64), sqrt_price_limit_x64 (u128) and
+  // is_base_input (bool); 13 named accounts, then the tick arrays crossed (at least one).
+  exact(data, 41);
+  if (data[40] !== 0 && data[40] !== 1) throw new RangeError('flag');
+  if (accounts.length < 14) throw new RangeError('wrong accounts');
+  const v = view(data);
+  return {
+    payer: accounts[0],
+    pool: accounts[2],
+    inputAccount: accounts[3],
+    outputAccount: accounts[4],
+    inputMint: accounts[11],
+    outputMint: accounts[12],
+    amount: v.getBigUint64(8, true),
+    /** The least out for an exact-in swap, the most in for an exact-out one. */
+    otherAmountThreshold: v.getBigUint64(16, true),
+    sqrtPriceLimitX64: (v.getBigUint64(32, true) << 64n) | v.getBigUint64(24, true),
+    isBaseInput: data[40] === 1,
+  };
+};
+
+/** Raydium CLMM: `swap_v2`, its layout read from a mainnet instruction of the protocol's fixture. */
+export const raydiumClmmProgram: ProgramEntry = {
+  address: raydiumAddress('clmm'),
+  name: 'raydium-clmm',
+  discriminator: 8,
+  instructions: { '2b04ed0b1ac91e62': { name: 'swapV2', decode: clmmSwapV2 } },
 };
