@@ -1,0 +1,17 @@
+{
+  "data": {
+    "token": {
+      "address": "DHxM6TfgiWJXLZd5B4UMXoCWQ7nRGfP8teFd3b4wpump",
+      "name": "XCADE",
+      "symbol": "XCADE",
+      "decimals": 6,
+      "createdAt": 1792190467,
+      "info": {
+        "description": "Launched on discord.gg/uxento",
+        "imageThumbUrl": "https://token-media.defined.fi/1399811149_DHxM6TfgiWJXLZd5B4UMXoCWQ7nRGfP8teFd3b4wpump_thumb_9960fea01e62.png"
+      },
+      "launchpad": { "launchpadName": "Pump.fun" }
+    },
+    "usageData": { "total": { "computeUnits": "4004800" } }
+  }
+}
