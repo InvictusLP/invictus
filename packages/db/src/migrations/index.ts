@@ -61,6 +61,7 @@ import consoleOperationsRead from './0052_console_operations_read.ts';
 import operationsWaitingIndex from './0053_operations_waiting_index.ts';
 import consoleGrants from './0054_console_grants.ts';
 import consoleReadIndexes from './0054_console_read_indexes.ts';
+import alertDigestOnce from './0055_alert_digest_once.ts';
 import consoleDeliveriesRead from './0055_console_deliveries_read.ts';
 import deliveriesFailedIndex from './0056_deliveries_failed_index.ts';
 import consoleSignupsRead from './0057_console_signups_read.ts';
@@ -130,6 +131,7 @@ export const migrations: Record<string, Migration> = {
   '0053_operations_waiting_index': operationsWaitingIndex,
   '0054_console_grants': consoleGrants,
   '0054_console_read_indexes': consoleReadIndexes,
+  '0055_alert_digest_once': alertDigestOnce,
   '0055_console_deliveries_read': consoleDeliveriesRead,
   '0056_deliveries_failed_index': deliveriesFailedIndex,
   '0057_console_signups_read': consoleSignupsRead,
