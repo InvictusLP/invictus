@@ -13,8 +13,10 @@ import {
   associatedTokenAddress,
   buildCpmmSwapBaseInput,
   buildDammSwap,
+  buildDlmmSwap2,
   composeCpmmSwap,
   composeDammSwap,
+  composeDlmmSwap,
   WRAPPED_SOL,
 } from './build.ts';
 import { createSolanaRegistry, decodeSolanaTransaction } from './decode.ts';
@@ -23,6 +25,7 @@ import {
   associatedTokenProgram,
   computeBudgetProgram,
   meteoraDammProgram,
+  meteoraDlmmProgram,
   raydiumCpmmProgram,
   systemProgram,
   tokenProgram,
@@ -281,5 +284,75 @@ describe('buildDammSwap', () => {
       swap: { pool: damm.pool, inputAccount: damm.inputAccount, outputAccount: damm.outputAccount, amountIn: 1_000n },
     });
     await expect(buildDammSwap({ ...damm, amountIn: 0n, minimumAmountOut: 0n })).rejects.toThrow('range');
+  });
+});
+
+// The accounts of the DLMM swap2 fixture: the wallet pays token X (wrapped SOL) and receives token Y (USDC).
+const dlmm = {
+  wallet: 'DDyDDYFniwBYKfMzoL61Yyc53Xa5N5znNWKGLjxyAh69',
+  pool: 'HTvjzsfX3yU6BUodCjZ5vZkUrAxMDTrBs3CJaq43ashR',
+  reserveX: 'H7j5NPopj3tQvDg4N8CxwtYciTn3e8AEV6wSVrxpyDUc',
+  reserveY: 'HbYjRzx7teCxqW3unpXBEcNHhfVZvW2vW9MQ99TkizWt',
+  tokenX: { mint: 'So11111111111111111111111111111111111111112', program: fixture.token },
+  tokenY: { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', program: fixture.token },
+  inputAccount: '9fHxAXAp3DvvHR72Ns5JwLp87cuaQ9NwsfiprrtXUYvV',
+  outputAccount: 'FUUdKYcikaWFes83Vkd8R9hQXpTGUz4dc89EpKVJrSG5',
+  bitmapExtension: '9HcJeBEsq5px2bYZbdo7vzQWVsPK3SHTkchy42hBn7HC',
+  binArrayIndexes: [-345],
+};
+
+describe('buildDlmmSwap2', () => {
+  it('names the accounts of the mainnet swap: the oracle, event authority and bin array derived, its data', async () => {
+    const ix = await buildDlmmSwap2({ ...dlmm, amountIn: 14_375_946n, minimumAmountOut: 0n });
+    expect(ix.accounts?.map((a) => a.address)).toEqual([
+      dlmm.pool,
+      dlmm.bitmapExtension,
+      dlmm.reserveX,
+      dlmm.reserveY,
+      dlmm.inputAccount,
+      dlmm.outputAccount,
+      dlmm.tokenX.mint,
+      dlmm.tokenY.mint,
+      'EgEYXef2FCoEYLHJJW74dMbom1atLXo6KwPuA6mSATYA',
+      meteoraDlmmProgram.address,
+      dlmm.wallet,
+      fixture.token,
+      fixture.token,
+      'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr',
+      'D1ZN9Wj1fRSUQfCjhvnu1hqDMT7hzjzBBpi12nVniYD6',
+      meteoraDlmmProgram.address,
+      'CW5EJ1auunDncHq5EBamDTLBCvEm5JfamuBDdYRMouwR',
+    ]);
+    expect(Buffer.from(ix.data ?? []).toString('hex')).toBe(
+      '414b3f4ceb5b5b88' + '0a5cdb0000000000' + '0000000000000000' + '00000000',
+    );
+  });
+
+  it('derives the wallet’s accounts, composes, and reads back as the wallet’s swap; refuses no bin array', async () => {
+    const base = {
+      ...dlmm,
+      pays: 'x' as const,
+      amountIn: 1_000n,
+      minimumAmountOut: 900n,
+      createOutputAccount: true,
+      blockhash: '4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T',
+      lastValidBlockHeight: 1n,
+    };
+    const wire = await composeDlmmSwap(base);
+    const decoded = decodeSolanaTransaction(
+      wire,
+      createSolanaRegistry([meteoraDlmmProgram, associatedTokenProgram, systemProgram, tokenProgram]),
+    );
+    if (!decoded.ok) throw new Error(decoded.refusal.reason);
+    expect(decoded.leaves.map((l) => l.name)).toEqual([
+      'createIdempotent',
+      'transfer',
+      'syncNative',
+      'createIdempotent',
+      'swap2',
+    ]);
+    expect(swapIntent(decoded.leaves, dlmm.wallet)).toMatchObject({ ok: true, swap: { amountIn: 1_000n } });
+    await expect(composeDlmmSwap({ ...base, binArrayIndexes: [] })).rejects.toThrow('bin arrays');
+    await expect(buildDlmmSwap2({ ...dlmm, amountIn: 0n, minimumAmountOut: 0n })).rejects.toThrow('range');
   });
 });
