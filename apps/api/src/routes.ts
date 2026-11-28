@@ -103,8 +103,6 @@ export const NOT_IMPLEMENTED = [
   'quoteZap',
   'getRewards',
   'createClaim',
-  'listLeaderboard',
-  'claimReferralCode',
   'submitOperation',
   'listOperations',
   'getOperation',
