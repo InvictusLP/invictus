@@ -175,6 +175,7 @@ services:
     secrets:
       - service_token
       - telegram_webhook_secret
+      - telegram_bot_token
     mem_limit: 128m
     cpus: 0.25
     pids_limit: 128
@@ -231,6 +232,9 @@ secrets:
     file: ${WORKER_CODEX_API_KEY_FILE:-/dev/null}
   telegram_webhook_secret:
     file: ../../.secrets/telegram_webhook_secret
+  # Optional: an empty file means no bot token, and the app then sends nothing. production-up.sh makes it when absent.
+  telegram_bot_token:
+    file: ../../.secrets/telegram_bot_token
   indexer_database_url:
     file: ../../.secrets/indexer_database_url
   indexer_cache_redis_url:
