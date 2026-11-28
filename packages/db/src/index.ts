@@ -101,6 +101,7 @@ export {
   type MaintainerRow,
   removeMaintainer,
 } from './queries/console/maintainers.ts';
+export { type OverviewCounts, readOverviewCounts } from './queries/console/overview.ts';
 export {
   addPasskey,
   advanceSignCount,
