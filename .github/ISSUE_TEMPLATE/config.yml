@@ -1,4 +1,5 @@
-# Issues are typed bug, feature, debt or security; a SEV1 or SEV2 opens an incident instead.
+# Issue types: Task (one pull request), Feature (an epic of tasks), Bug (also debt and security forms set their type).
+# A SEV1 or SEV2 opens an incident instead.
 blank_issues_enabled: false
 contact_links:
   - name: Incident (SEV1 or SEV2)

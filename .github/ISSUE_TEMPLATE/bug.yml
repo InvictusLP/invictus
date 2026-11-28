@@ -1,7 +1,6 @@
 name: Bug
 description: Something behaves differently from what it should.
-title: "bug: "
-labels: [bug]
+type: Bug
 projects: ["InvictusLP/2"]
 body:
   - type: markdown
@@ -29,7 +28,7 @@ body:
         - apps/worker
         - apps/indexer
         - apps/telegram
-        - apps/admin
+        - apps/console
         - packages/core
         - packages/config
         - packages/observability
