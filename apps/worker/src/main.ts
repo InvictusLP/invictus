@@ -4,6 +4,7 @@ import {
   defaultTransportSettings,
   endpointsFromEnv,
   evmChains,
+  multicall,
   readTokenMetadata,
   type Transport,
 } from '@invictus/chains';
@@ -36,6 +37,8 @@ import { managerSources } from './jobs/wallet-backfill/sources.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
 import { createAttentionTrim } from './loops/attention-trim/job.ts';
 import { createDiscover } from './loops/discover/job.ts';
+import { createPoolFee } from './loops/pool-fee/job.ts';
+import { feeMember, feeOf } from './loops/pool-fee/solidly.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
 import { createTokenMetadata } from './loops/token-metadata/job.ts';
@@ -144,6 +147,32 @@ async function main(): Promise<void> {
     });
     handlers['token-metadata'] = tokenMetadata.handler;
     scheduled.push(tokenMetadata.schedule);
+  }
+  if (env.WORKER_ROLES.includes('pool-fee')) {
+    const poolFee = createPoolFee({
+      db,
+      queues,
+      readers: new Map(
+        [...transports].map(([chain, transport]) => [
+          chain,
+          async (targets) => {
+            const answers = await multicall(
+              transport,
+              'live',
+              targets.map(feeMember),
+              settings.current()['worker.refresh'].multicall,
+              undefined,
+            );
+            return targets.map((_, i) => feeOf(answers[i]));
+          },
+        ]),
+      ),
+      settings: () => settings.current()['worker.pool_fee'],
+      now: systemClock.now,
+      onReport: (report) => log.info(report, 'pool fees read'),
+    });
+    handlers['pool-fee'] = poolFee.handler;
+    scheduled.push(poolFee.schedule);
   }
   if (env.WORKER_ROLES.includes('wallet-backfill'))
     handlers['wallet-backfill'] = createWalletBackfill({
