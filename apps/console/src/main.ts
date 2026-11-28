@@ -20,6 +20,7 @@ import {
   listAccessRules,
   listAnnouncements,
   listBanners,
+  listExplorers,
   listFlags,
   listHooks,
   listInvitations,
@@ -46,6 +47,7 @@ import {
   sanctionsSummary,
   seedFirstMaintainer,
   setAnnouncementPublished,
+  setExplorer,
   setFlag,
   setTraderStatus,
   settingAt,
@@ -63,6 +65,7 @@ import { registerAuditLog } from './audit-log.ts';
 import { registerBanners } from './banners.ts';
 import { registerConfiguration } from './configuration.ts';
 import { loadEnv } from './env.ts';
+import { registerExplorers } from './explorers.ts';
 import { registerFlags } from './flags.ts';
 import { registerHealth } from './health.ts';
 import { registerHooks } from './hooks.ts';
@@ -212,6 +215,9 @@ try {
           list: (review, limit) => listHooks(db, review, limit),
           review: (actor, change) => reviewHook(db, actor, change),
         },
+      });
+      registerExplorers(instance, gate, {
+        store: { list: () => listExplorers(db), set: (actor, change) => setExplorer(db, actor, change) },
       });
       registerTokenLists(instance, gate, {
         store: {
