@@ -37,8 +37,10 @@ import {
   readAudit,
   readChainHealth,
   readMaintainer,
+  readOutboxBacklog,
   readOverviewCounts,
   readRpcHealth,
+  readWebhookBacklog,
   recordAuditExport,
   recordMaintainerAudit,
   removeMaintainer,
@@ -74,6 +76,7 @@ import { registerHooks } from './hooks.ts';
 import { registerIntegrity } from './integrity.ts';
 import { registerMaintainers } from './maintainers.ts';
 import { registerOverview } from './overview.ts';
+import { registerQueues } from './queues.ts';
 import { registerSanctions } from './sanctions.ts';
 import { buildServer } from './server.ts';
 import { accessSchema, defaultAccess, defaultHealth, healthSchema } from './settings.ts';
@@ -218,6 +221,10 @@ try {
           list: (review, limit) => listHooks(db, review, limit),
           review: (actor, change) => reviewHook(db, actor, change),
         },
+      });
+      registerQueues(instance, {
+        now: () => new Date(),
+        store: { outbox: () => readOutboxBacklog(db), webhooks: () => readWebhookBacklog(db) },
       });
       registerIntegrity(instance, {
         store: { latest: () => latestChecks(db), mismatches: (id, limit) => checkMismatches(db, id, limit) },
