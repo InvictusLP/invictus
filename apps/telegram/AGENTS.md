@@ -5,8 +5,16 @@ intake and delivery of alerts and digests.
 
 Built so far: the webhook intake (`src/server.ts`), the `/start <code>` link command (`src/commands/`), the api client
 (`src/api/client.ts`) and the entrypoint. The client is the one file that reaches the network; `check:fetch` allows it
-because its origin is the operator's own internal listener. Not yet: the delivery loop, the image and its Compose
-service.
+because its origin is the operator's own internal listener. The image (`Dockerfile`) and the `telegram` Compose
+service, which sits in its own profile (`pnpm stack --profile telegram up -d`), not in `apps`; `/livez` is its health
+check. In production its digest defaults to one no registry holds, so the bot starts only once the deployment sets
+`INVICTUS_TELEGRAM_DIGEST`, and the edge route to `/telegram/webhook` is the deployment's own. The delivery loop
+(`src/delivery/`) pulls pending messages, sends each with `sendMessage` (`telegram.ts`, the one file that calls the
+Bot API, at its fixed origin) and acknowledges it; it runs only with `TELEGRAM_BOT_TOKEN`, so without the token every
+message stays pending. At least once across a crash between send and acknowledgement. Quiet hours and the digest are
+decided where the delivery is stored, not here. Commands for a linked account: `/status` (unread alerts and active
+rules, from `GET /v1/telegram/status`, which resolves the asking Telegram user to their own account and returns only
+that account's counts) and `/help`; an unlinked chat gets only the link instruction. Not yet: commands beyond these.
 
 ## Commands
 

@@ -7,7 +7,7 @@ const headers = { 'x-telegram-bot-api-secret-token': SECRET, 'content-type': 'ap
 const body = { update_id: 9, message: { from: { id: 7 }, chat: { id: 7, type: 'private' }, text: '/start 23456789' } };
 
 const link = vi.fn(async () => 'linked' as const);
-const app = buildServer({ webhookSecret: SECRET, api: { link } });
+const app = buildServer({ webhookSecret: SECRET, api: { link, status: vi.fn(async () => 'unlinked' as const) } });
 afterEach(() => link.mockClear());
 
 describe('webhook', () => {
@@ -51,6 +51,14 @@ describe('webhook', () => {
       payload: { update_id: 1, pad: 'x'.repeat(70_000) },
     });
     expect(res.statusCode).toBe(413);
+  });
+});
+
+describe('livez', () => {
+  it('answers 200 without the secret and does not reach the api', async () => {
+    const res = await app.inject({ method: 'GET', url: '/livez' });
+    expect(res.statusCode).toBe(200);
+    expect(link).not.toHaveBeenCalled();
   });
 });
 

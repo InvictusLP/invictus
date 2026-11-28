@@ -1,4 +1,5 @@
 import type { TelegramLinkCode } from '@invictus/contracts';
+import { commandOf, HELP, type StatusOutcome, statusReply } from './status.ts';
 
 export const LINK_INSTRUCTION =
   'To link this chat, open Account in INVICTUS, choose Link Telegram and send me the code it shows as /start <code>.';
@@ -12,6 +13,8 @@ export type LinkApi = {
     request: { code: string; telegramUser: string; chatId: string },
     idempotencyKey: string,
   ) => Promise<LinkOutcome>;
+  /** `GET /v1/telegram/status` for the Telegram user who asked: only that user's own counts. */
+  status: (telegramUser: string) => Promise<StatusOutcome>;
 };
 
 const REPLIES: Record<LinkOutcome, string> = {
@@ -31,7 +34,7 @@ export function linkCodeOf(text: string): TelegramLinkCode['code'] | null {
 }
 
 /**
- * The reply to a message. `/start <code>` redeems the code; every other message gets only the link instruction, so a
+ * The reply to a message. `/start <code>` redeems the code; `/status` and `/help` answer for the asking user only; every other message gets only the link instruction, so a
  * chat that is not linked learns nothing about accounts or commands.
  */
 export async function replyTo(
@@ -39,6 +42,17 @@ export async function replyTo(
   key: string,
   api: LinkApi,
 ): Promise<string> {
+  const command = commandOf(message.text);
+  if (command === 'help') return HELP;
+  if (command === 'status') {
+    let outcome: StatusOutcome;
+    try {
+      outcome = await api.status(message.telegramUser);
+    } catch {
+      outcome = 'unavailable';
+    }
+    return statusReply(outcome, LINK_INSTRUCTION);
+  }
   const code = linkCodeOf(message.text);
   if (!code) return LINK_INSTRUCTION;
   let outcome: LinkOutcome;

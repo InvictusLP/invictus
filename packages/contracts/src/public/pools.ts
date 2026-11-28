@@ -9,7 +9,7 @@ export const POOL_TABS = ['all'] as const;
 export const POOL_SORTS = ['tvl', 'volume', 'fees', 'apr', 'price', 'marketCap', 'fdv', 'age'] as const;
 export const POOL_TIMEFRAMES = ['5m', '15m', '30m', '1h', '4h', '1d'] as const;
 export const POOL_PAGE_LIMIT = 100;
-export const POOL_PROTOCOLS = ['uniswap', 'pancake', 'aerodrome', 'ramses', 'meteora', 'raydium'] as const;
+export const POOL_PROTOCOLS = ['uniswap', 'pancake', 'aerodrome', 'ramses', 'meteora', 'raydium', 'metric'] as const;
 
 /**
  * How the base token's supply is read, all on chain: total supply from the ERC-20 `totalSupply`
@@ -36,11 +36,14 @@ export const poolSummaryObject = /* @__PURE__ */ z.object({
   /** The pool's fee in percent, for example `0.05`. */
   feePercent: percent.meta({ description: 'The pool\'s swap fee in percent, for example 0.05.' }),
   /** The step of the pool's price grid: a tick spacing or a bin step. Null for a pool that has none. */
-  spacing: z.object({ kind: z.enum(['tick-spacing', 'bin-step']), value: z.number().int().positive() }).nullable().meta({ description: 'The step of the pool\'s price grid, a tick spacing or a bin step; null for a pool without a grid.' }),
+  spacing: z.object({
+      kind: z.enum(['tick-spacing', 'bin-step']).meta({ description: 'A tick spacing (concentrated pools) or a bin step (bin pools).' }),
+      value: z.number().int().positive().meta({ description: 'The spacing in ticks, or the bin step in basis points.' }),
+    }).nullable().meta({ description: 'The step of the pool\'s price grid, a tick spacing or a bin step; null for a pool without a grid.' }),
   /** The launchpad the base token came from, when it is known. */
-  launchpad: z.object({ id: z.string().min(1).max(32), name: z.string().min(1).max(64) }).nullable().meta({ description: 'The launchpad the base token came from; null when unknown.' }),
+  launchpad: z.object({ id: z.string().min(1).max(32).meta({ description: 'The launchpad\'s slug, as the launchpads filter takes it.' }), name: z.string().min(1).max(64).meta({ description: 'The launchpad\'s display name.' }) }).nullable().meta({ description: 'The launchpad the base token came from; null when unknown.' }),
   /** The hook contract of the pool, on a protocol that has hooks. Null when the pool has none. */
-  hook: z.object({ address: z.string().min(1).max(64) }).nullable().meta({ description: 'The pool\'s hook contract; null when it has none.' }),
+  hook: z.object({ address: z.string().min(1).max(64).meta({ description: 'The hook contract\'s address.' }) }).nullable().meta({ description: 'The pool\'s hook contract; null when it has none.' }),
   tags: z.array(z.enum(POOL_TAGS)).max(4).meta({ description: 'Labels of the pool: new, dynamic fee, real-world asset.' }),
   createdAt: measured(unixSeconds).meta({ description: 'When the pool was created, in Unix seconds.' }),
   /** When the base token itself was created, which is before or at the pool's creation. */
