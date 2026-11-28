@@ -9,8 +9,6 @@ async function up(db: Kysely<unknown>): Promise<void> {
     `
 GRANT SELECT (id, topic, created_at, dispatched_at) ON system.outbox TO console;
 GRANT SELECT (provider, received_at, processed_at) ON system.inbound_webhooks TO console;
--- The webhooks not yet applied, oldest first.
-CREATE INDEX ON system.inbound_webhooks (received_at) WHERE processed_at IS NULL;
 `,
   );
 }
@@ -19,7 +17,6 @@ async function down(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
     `
-DROP INDEX system.inbound_webhooks_received_at_idx;
 REVOKE SELECT (id, topic, created_at, dispatched_at) ON system.outbox FROM console;
 REVOKE SELECT (provider, received_at, processed_at) ON system.inbound_webhooks FROM console;
 `,

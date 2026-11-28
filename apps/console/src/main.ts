@@ -30,6 +30,7 @@ import {
   listPasskeyIds,
   listScreeningHits,
   listSettings,
+  listStuckOperations,
   listSuspensions,
   listTokenEntries,
   listTraders,
@@ -76,12 +77,20 @@ import { registerHealth } from './health.ts';
 import { registerHooks } from './hooks.ts';
 import { registerIntegrity } from './integrity.ts';
 import { registerMaintainers } from './maintainers.ts';
+import { registerOperations } from './operations.ts';
 import { registerOverview } from './overview.ts';
 import { registerQueues } from './queues.ts';
 import { registerSanctions } from './sanctions.ts';
 import { registerScreenings } from './screenings.ts';
 import { buildServer } from './server.ts';
-import { accessSchema, defaultAccess, defaultHealth, healthSchema } from './settings.ts';
+import {
+  accessSchema,
+  defaultAccess,
+  defaultHealth,
+  defaultOperations,
+  healthSchema,
+  operationsSchema,
+} from './settings.ts';
 import { registerSignIn } from './sign-in.ts';
 import { registerStepUp } from './step-up.ts';
 import { registerSuspensions } from './suspensions.ts';
@@ -111,8 +120,16 @@ try {
   if (env.CONSOLE_FIRST_MAINTAINER && (await seedFirstMaintainer(db, env.CONSOLE_FIRST_MAINTAINER)))
     log.info('the first maintainer was listed');
   const settings = await loadSettings({
-    schemas: { 'console.access': accessSchema, 'console.health': healthSchema },
-    defaults: { 'console.access': defaultAccess, 'console.health': defaultHealth },
+    schemas: {
+      'console.access': accessSchema,
+      'console.health': healthSchema,
+      'console.operations': operationsSchema,
+    },
+    defaults: {
+      'console.access': defaultAccess,
+      'console.health': defaultHealth,
+      'console.operations': defaultOperations,
+    },
     read: async () => (await pool.query<SettingsRow>('select key, value from system.settings')).rows,
     onInvalid: (key) => log.warn({ key }, 'setting missing or invalid, default used'),
     onError: (error) => log.error({ err: error }, 'settings refresh failed'),
@@ -223,6 +240,11 @@ try {
           list: (review, limit) => listHooks(db, review, limit),
           review: (actor, change) => reviewHook(db, actor, change),
         },
+      });
+      registerOperations(instance, {
+        now: () => new Date(),
+        settings: () => settings.current()['console.operations'],
+        store: { stuck: (before, limit) => listStuckOperations(db, before, limit) },
       });
       registerScreenings(instance, { store: { hits: (query) => listScreeningHits(db, query) } });
       registerQueues(instance, {
