@@ -70,7 +70,7 @@ beforeAll(async () => {
     INSERT INTO asset.risks (token_id, source, verdict, findings, checked_at)
       VALUES (1, 'goplus', 'ok', '{"checks":[{"check":"honeypot","risk":"none"}]}', now());
     INSERT INTO market.pool_risks (pool_id, source, locked_liquidity_pct, checked_at) VALUES (1, 'goplus', 80, now());
-    INSERT INTO console.maintainers (id, name, tailnet_login) VALUES ('00000000-0000-7000-8000-000000000001', 'm', 'm@x');
+    INSERT INTO console.maintainers (id, name, login) VALUES ('00000000-0000-7000-8000-000000000001', 'm', 'm@x');
     INSERT INTO execution.action_flags (deployment_id, action, enabled, cycle_ref, set_by) VALUES
       (1, 'deposit', true, 'cycle-1', '00000000-0000-7000-8000-000000000001'),
       (1, 'swap', false, 'cycle-2', '00000000-0000-7000-8000-000000000001');
