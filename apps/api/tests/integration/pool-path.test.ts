@@ -122,3 +122,19 @@ describe('getPoolAnalytics', () => {
     expect(body.feeAprPercent).toMatchObject({ status: 'exact', value: '12.5' });
   });
 });
+
+describe('quoteSwap', () => {
+  it('answers 400 for an amount that is not base units, and 404 for an unknown pool, before any math', async () => {
+    expect((await app.inject(`${old}/swap-quote?amount=1.5`)).statusCode).toBe(400);
+    expect((await app.inject(`${old}/swap-quote`)).statusCode).toBe(400);
+    expect(
+      (await app.inject(`/v1/pools/base/uniswap/v3/base/0x${'00'.repeat(19)}09/swap-quote?amount=1000`)).statusCode,
+    ).toBe(404);
+  });
+
+  it('answers 404 for a pool the cards do not list, never a guess; the math is covered in reads/swap-quote.test.ts', async () => {
+    const res = await app.inject(`${old}/swap-quote?amount=1000000000000000000`);
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ code: 'not_found' });
+  });
+});

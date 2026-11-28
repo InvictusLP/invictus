@@ -59,15 +59,23 @@ function recordsOf(text: string, width: number): string[][] {
 /**
  * The EVM and Solana addresses in the remarks of the list's records, once each; an entry is `SDN <number>`. The remarks
  * of an entry are its last field of `sdn.csv` followed by its rows of `sdn_comments.csv`, which hold what overflowed.
- * A text that is not the whole of either file throws.
+ * A text that is not the whole of either file, or repeats a main-list ID, throws.
+ * Total remark text joined and searched is O(csv.length + comments.length): each overflow is used at most once.
  */
 export function sanctionedAddresses(csv: string, comments: string): SanctionedAddress[] {
-  const overflow = new Map<string, string>();
-  for (const [id = '', text = ''] of recordsOf(comments, 2)) overflow.set(id, (overflow.get(id) ?? '') + text);
+  const overflow = new Map<string, string[]>();
+  for (const [id = '', text = ''] of recordsOf(comments, 2)) {
+    const fragments = overflow.get(id);
+    if (fragments === undefined) overflow.set(id, [text]);
+    else fragments.push(text);
+  }
+  const seen = new Set<string>();
   const found = new Map<string, SanctionedAddress>();
   for (const record of recordsOf(csv, FIELDS)) {
     const id = record[0] as string;
-    const remarks = `${record[11] ?? ''}${overflow.get(id) ?? ''}`;
+    if (seen.has(id)) throw new SyntaxError('duplicate SDN ID');
+    seen.add(id);
+    const remarks = `${record[11] ?? ''}${overflow.get(id)?.join('') ?? ''}`;
     if (!remarks.includes('Digital Currency Address')) continue;
     for (const match of remarks.matchAll(ADDRESS)) {
       const address = asAddress((match[2] as string).replace(/[.,]+$/, ''), match[1] as string);

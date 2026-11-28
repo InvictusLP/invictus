@@ -1,8 +1,21 @@
 import { invictusEnv } from '@invictus/contracts/internal';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 /** The fragment every process composes. `NODE_ENV` is not used to tell environments apart. */
 export const baseEnv = { INVICTUS_ENV: invictusEnv };
+
+/**
+ * Where a process with no HTTP server of its own serves `/livez` and `/readyz`. The port stays unpublished; the
+ * timeout is deployment's, since it must stay under the orchestrator's own probe timeout.
+ */
+export const probeEnv = {
+  HEALTH_HOST: z.string().min(1).default('0.0.0.0'),
+  HEALTH_PORT: z.coerce.number().int().min(1).max(65_535).default(8081),
+  HEALTH_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2000),
+};
+
+/** The Collector a process sends its telemetry to; without it a process sends to a Collector on its own host. */
+export const telemetryEnv = { OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: /^https?$/ }).optional() };
 
 /** Names the variables that failed and why in a word, never what they held. */
 export class EnvError extends Error {

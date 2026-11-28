@@ -35,12 +35,20 @@ services:
       <<: *worker-local
       CACHE_REDIS_URL: redis://cache:6379
   worker-history:
-    environment: *worker-local
+    environment:
+      <<: *worker-local
+      CACHE_REDIS_URL: redis://cache:6379
   indexer:
     environment:
       INVICTUS_ENV: local
       DATABASE_URL: postgres://postgres@postgres:5432/invictus
       CACHE_REDIS_URL: redis://cache:6379
+  telegram:
+    environment:
+      INVICTUS_ENV: local
+      API_INTERNAL_URL: http://api:8081
+      SERVICE_TOKEN: local-only-service-token-not-a-secret
+      TELEGRAM_WEBHOOK_SECRET: local-only-webhook-secret-not-a-secret
   web:
     # A build without mock data names its own https origin; the real one is the deploy's.
     build:
