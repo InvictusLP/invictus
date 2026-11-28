@@ -31,6 +31,7 @@ import { getPortfolioPerformance } from './procedures/portfolio/performance.ts';
 import { listPositions } from './procedures/portfolio/positions.ts';
 import { getPositionReplay } from './procedures/portfolio/replay.ts';
 import { getPortfolioSummary } from './procedures/portfolio/summary.ts';
+import { claimReferralCode } from './procedures/rewards/code.ts';
 import { listLeaderboard } from './procedures/rewards/leaderboard.ts';
 import { listClaims, listReferred } from './procedures/rewards/lists.ts';
 import { ackDelivery, getTelegramStatus, listDeliveries } from './procedures/telegram/deliveries.ts';
@@ -68,6 +69,7 @@ export const built = {
   getPortfolioCalendar,
   listPositions,
   getPortfolioSummary,
+  claimReferralCode,
   getPositionReplay,
   getPortfolioPerformance,
   listPortfolioHistory,
@@ -105,7 +107,6 @@ export const NOT_IMPLEMENTED = [
   'quoteZap',
   'getRewards',
   'createClaim',
-  'claimReferralCode',
   'submitOperation',
   'listOperations',
   'getOperation',
