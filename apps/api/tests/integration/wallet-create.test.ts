@@ -5,6 +5,7 @@ import { Redis } from 'ioredis';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { VendorWallet } from '../../src/auth/wallet-directory.ts';
+import { importDigest } from '../../src/procedures/account/step-up.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
@@ -42,12 +43,12 @@ const signedUp = async (user: string, wallets: VendorWallet[]) => {
 const held = (id: string, n: number): VendorWallet => ({ id, family: 'evm', address: evm(n), origin: 'created' });
 const outbox = async (wallet: string) =>
   (await owner.query('SELECT payload FROM system.outbox WHERE key = $1', [wallet])).rows.map((row) => row.payload);
-const proof = async (session: Opened, action = 'import-wallet', verified = true) =>
+const proof = async (session: Opened, wallet: string, action = 'import-wallet', verified = true) =>
   (
     await owner.query<{ public_id: string }>(
       `INSERT INTO users.step_ups (principal_id, action, digest, challenge, expires_at, verified_at)
        VALUES ($1, $2, $3, 'c', now() + interval '1 minute', ${verified ? 'now()' : 'NULL'}) RETURNING public_id`,
-      [session.principal, action, Buffer.alloc(32, 1)],
+      [session.principal, action, importDigest(wallet)],
     )
   ).rows[0]?.public_id;
 
@@ -113,14 +114,14 @@ describe('createWallet', () => {
       expect(refused.json().code).toBe('step_up_required');
       expect((await owner.query('SELECT 1 FROM wallet.wallets WHERE privy_wallet_id = $1', [id])).rowCount).toBe(0);
       expect(await outbox(`evm:${evm(origin ? 0x561 : 0x562)}`)).toEqual([]);
-      expect((await create(a, { ...body, stepUpId: await proof(a) })).statusCode).toBe(201);
+      expect((await create(a, { ...body, stepUpId: await proof(a, id) })).statusCode).toBe(201);
       expect(
         (await owner.query('SELECT kind, origin FROM wallet.wallets WHERE privy_wallet_id = $1', [id])).rows,
       ).toEqual([{ kind: 'imported', origin: 'imported' }]);
       await owner.query('UPDATE wallet.wallets SET removed_at = now() WHERE privy_wallet_id = $1', [id]);
       vendor.set(`did:privy:${id}`, [held(id, origin ? 0x561 : 0x562)]);
       expect((await create(a, body)).statusCode).toBe(403);
-      expect((await create(a, { ...body, stepUpId: await proof(a) })).statusCode).toBe(201);
+      expect((await create(a, { ...body, stepUpId: await proof(a, id) })).statusCode).toBe(201);
       expect(
         (await owner.query('SELECT kind, origin FROM wallet.wallets WHERE privy_wallet_id = $1', [id])).rows,
       ).toEqual([{ kind: 'imported', origin: 'imported' }]);
@@ -163,12 +164,17 @@ describe('createWallet', () => {
       ...(stepUpId && { stepUpId }),
     });
     expect((await create(a, body('pw-i1'))).statusCode).toBe(400);
-    for (const stepUpId of ['nosuchstepup1', await proof(a, 'send'), await proof(a, 'import-wallet', false)]) {
+    for (const stepUpId of [
+      'nosuchstepup1',
+      await proof(a, 'pw-i1', 'send'),
+      await proof(a, 'pw-i1', 'import-wallet', false),
+      await proof(a, 'pw-i2'), // started for another wallet
+    ]) {
       const res = await create(a, body('pw-i1', stepUpId));
       expect(res.statusCode, String(stepUpId)).toBe(403);
       expect(res.json().code).toBe('step_up_required');
     }
-    const spent = await proof(a);
+    const spent = await proof(a, 'pw-i1');
     const res = await create(a, body('pw-i1', spent));
     expect(res.statusCode).toBe(201);
     expect(res.json().kind).toBe('embedded');
@@ -198,7 +204,7 @@ describe('createWallet', () => {
       'did:privy:limit',
       wallets.map((wallet) => ({ ...wallet, origin: 'imported' })),
     );
-    const unspent = await proof(a);
+    const unspent = await proof(a, 'pw-l6');
     const imported = await create(a, {
       family: 'evm',
       name: 'six',

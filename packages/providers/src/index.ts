@@ -23,6 +23,7 @@ export { goplusSecurity } from './adapters/goplus.ts';
 export { honeypotSecurity } from './adapters/honeypot.ts';
 export { type JupiterToken, jupiterPrice, jupiterToken } from './adapters/jupiter.ts';
 export { ofacAddresses, type SanctionedAddress } from './adapters/ofac.ts';
+export { rugcheckSecurity } from './adapters/rugcheck.ts';
 export type { SecurityAnswer } from './adapters/security.ts';
 export { type ListedToken, listedToken, readTokenList, type TokenList } from './adapters/token-list.ts';
 export { trustWalletDisplay } from './adapters/trust-wallet.ts';
