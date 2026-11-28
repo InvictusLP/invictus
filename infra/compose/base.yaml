@@ -144,7 +144,7 @@ services:
       queue: { condition: service_healthy }
       cache: { condition: service_healthy }
     environment:
-      WORKER_ROLES: refresh,anti-entropy,provider-refresh,token-metadata,attention-trim,discover,warm-up
+      WORKER_ROLES: refresh,anti-entropy,provider-refresh,token-metadata,pool-fee,attention-trim,discover,warm-up
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
 
   # Backfill of history and candles: bursts of chain reads, scaled apart from the rest. The cache Redis holds the

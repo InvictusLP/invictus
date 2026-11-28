@@ -6,7 +6,7 @@ import { NoQuote, type SwapQuoteRow, swapQuote } from '../../reads/swap-quote.ts
 const MAX_AGE_SECONDS = 5;
 
 const READ = `
-SELECT p.family, ch.caip2, pr.slug AS protocol, v.slug AS variant,
+SELECT p.family, p.curve, ch.caip2, pr.slug AS protocol, v.slug AS variant,
        ps.fee_ppb::text AS fee_ppb, ps.sqrt_price::text AS sqrt_price, ps.tick, ps.liquidity::text AS liquidity,
        ps.reserve0::text AS reserve0, ps.reserve1::text AS reserve1, ps.extra, ps.block_number::text AS state_block,
        extract(epoch FROM ps.block_time)::bigint AS state_at, c.base_token_id = p.token0_id AS base_is_token0,

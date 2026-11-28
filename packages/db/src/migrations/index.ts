@@ -57,7 +57,10 @@ import consoleQueuesRead from './0050_console_queues_read.ts';
 import tokensWithoutDecimals from './0050_tokens_without_decimals.ts';
 import consoleScreeningsRead from './0051_console_screenings_read.ts';
 import leaderboardSnapshotRead from './0051_leaderboard_snapshot_read.ts';
+import poolCurve from './0051_pool_curve.ts';
 import consoleOperationsRead from './0052_console_operations_read.ts';
+import poolFees from './0052_pool_fees.ts';
+import idempotencyResponse from './0053_idempotency_response.ts';
 import operationsWaitingIndex from './0053_operations_waiting_index.ts';
 import consoleGrants from './0054_console_grants.ts';
 import consoleReadIndexes from './0054_console_read_indexes.ts';
@@ -127,7 +130,10 @@ export const migrations: Record<string, Migration> = {
   '0050_tokens_without_decimals': tokensWithoutDecimals,
   '0051_console_screenings_read': consoleScreeningsRead,
   '0051_leaderboard_snapshot_read': leaderboardSnapshotRead,
+  '0051_pool_curve': poolCurve,
   '0052_console_operations_read': consoleOperationsRead,
+  '0052_pool_fees': poolFees,
+  '0053_idempotency_response': idempotencyResponse,
   '0053_operations_waiting_index': operationsWaitingIndex,
   '0054_console_grants': consoleGrants,
   '0054_console_read_indexes': consoleReadIndexes,
