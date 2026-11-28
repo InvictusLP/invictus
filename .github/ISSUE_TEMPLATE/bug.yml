@@ -33,7 +33,7 @@ body:
         - packages/core
         - packages/config
         - packages/observability
-        - packages/contracts
+        - packages/schemas
         - packages/ui
         - packages/chains
         - packages/protocols

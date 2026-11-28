@@ -1,4 +1,4 @@
-import { type LiveClientMessage, liveClientMessageSchema } from '@invictus/contracts';
+import { type LiveClientMessage, liveClientMessageSchema } from '@invictus/schemas';
 
 /** How many frames fit in the current one-second window; a fixed window is O(1) and bounds a flood. */
 export function createFrameLimiter(maxPerSecond: () => number): (now: number) => boolean {

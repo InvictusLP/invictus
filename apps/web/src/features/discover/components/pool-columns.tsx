@@ -1,4 +1,4 @@
-import type { Measured, PoolSummary, PoolTimeframe } from '@invictus/contracts';
+import type { Measured, PoolSummary, PoolTimeframe } from '@invictus/schemas';
 import { memo } from 'react';
 import { PoolCell } from '@/components/identity/pool-cell';
 import { useAnswerTime } from '@/components/states/answer-time';

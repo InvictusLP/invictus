@@ -1,4 +1,4 @@
-import { walletListSchema } from '@invictus/contracts';
+import { walletListSchema } from '@invictus/schemas';
 import { expect, it } from 'vitest';
 import { USD } from '@/lib/fx';
 import { BUILD_EPOCH } from '../../../../mocks/config';

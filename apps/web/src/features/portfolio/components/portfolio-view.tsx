@@ -1,6 +1,6 @@
 'use client';
 
-import { PORTFOLIO_PERIODS } from '@invictus/contracts';
+import { PORTFOLIO_PERIODS } from '@invictus/schemas';
 import { Eye, EyeOff } from 'lucide-react';
 import { parseAsString, parseAsStringLiteral, useQueryState } from 'nuqs';
 import { Button } from '@/components/ui/button';

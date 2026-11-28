@@ -1,6 +1,6 @@
 'use client';
 
-import { type PositionList, poolPathSchema } from '@invictus/contracts';
+import { type PositionList, poolPathSchema } from '@invictus/schemas';
 import { useCallback, useMemo, useState } from 'react';
 import { ApiError, errorCase } from '@/api';
 import { Dialog, DialogContent } from '@/components/ui/dialog';

@@ -1,4 +1,4 @@
-import type { PoolLiveState } from '@invictus/contracts';
+import type { PoolLiveState } from '@invictus/schemas';
 import { applyPatch, mergePatch, opensBucket, type Patch } from './patch.ts';
 
 /** One subscription of a socket to a topic. `seq` is what the client sees as the revision: 0 at a snapshot, then +1. */

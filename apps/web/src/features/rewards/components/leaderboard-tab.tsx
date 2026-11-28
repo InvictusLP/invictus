@@ -1,6 +1,6 @@
 'use client';
 
-import type { LeaderboardPage } from '@invictus/contracts';
+import type { LeaderboardPage } from '@invictus/schemas';
 import { useState } from 'react';
 import { errorCase } from '@/api';
 import { ContentSkeleton } from '@/components/states/content-skeleton.tsx';

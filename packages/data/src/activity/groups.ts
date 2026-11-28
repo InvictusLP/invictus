@@ -1,4 +1,4 @@
-import type { FieldGroup, GroupMode } from '@invictus/contracts/internal';
+import type { FieldGroup, GroupMode } from '@invictus/schemas/internal';
 
 /** How a pool's state is read: reserve pairs, ticks, a singleton, bins, or the vault-backed constant product. */
 export const POOL_FAMILIES = ['product', 'tick', 'singleton', 'bin', 'vault-product'] as const;

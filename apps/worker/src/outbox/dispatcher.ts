@@ -1,5 +1,5 @@
-import { type OutboxEvent, outboxEvent } from '@invictus/contracts/internal';
 import { claimOutbox, type DB, listDispatched, markDispatched, type OutboxRow } from '@invictus/db';
+import { type OutboxEvent, outboxEvent } from '@invictus/schemas/internal';
 import type { Kysely } from 'kysely';
 import { describeFailure, type Handlers, type QueuedJob, type Queues } from '../queues.ts';
 

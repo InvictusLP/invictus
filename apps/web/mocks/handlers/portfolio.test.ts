@@ -1,4 +1,4 @@
-import { portfolioHistoryPageSchema, portfolioSummarySchema } from '@invictus/contracts';
+import { portfolioHistoryPageSchema, portfolioSummarySchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from '../config.ts';
 import { generatePools } from '../data/pools.ts';

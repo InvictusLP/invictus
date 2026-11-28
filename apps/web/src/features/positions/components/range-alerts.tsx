@@ -1,6 +1,6 @@
 'use client';
 
-import type { OpenPosition } from '@invictus/contracts';
+import type { OpenPosition } from '@invictus/schemas';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { inbox } from '@/features/alerts/model/inbox';

@@ -1,5 +1,3 @@
-import type { Measured } from '@invictus/contracts';
-import type { InvictusEnv } from '@invictus/contracts/internal';
 import type { Ratio } from '@invictus/core';
 import {
   type Anchor,
@@ -10,6 +8,8 @@ import {
   publishTokenPrices,
   tokenPrice,
 } from '@invictus/data';
+import type { Measured } from '@invictus/schemas';
+import type { InvictusEnv } from '@invictus/schemas/internal';
 
 /** For each pool, the tokens whose price can depend on it. */
 export type RouteIndex = ReadonlyMap<string, ReadonlySet<string>>;

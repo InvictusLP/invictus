@@ -1,5 +1,5 @@
-import type { Measured } from '@invictus/contracts';
 import type { Amount, Ratio } from '@invictus/core';
+import type { Measured } from '@invictus/schemas';
 import { amountUsd } from './usd.ts';
 
 export type Swap = Readonly<{

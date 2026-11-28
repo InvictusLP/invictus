@@ -1,4 +1,3 @@
-import type { Measured, PortfolioSummary } from '@invictus/contracts';
 import {
   addRatios,
   chainIdOf,
@@ -9,6 +8,7 @@ import {
   multiplyRatios,
   parseRatio,
 } from '@invictus/core';
+import type { Measured, PortfolioSummary } from '@invictus/schemas';
 import { handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { wireChain } from '../../reads/chain.ts';

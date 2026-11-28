@@ -1,4 +1,4 @@
-import { PORTFOLIO_PERIODS } from '@invictus/contracts';
+import { PORTFOLIO_PERIODS } from '@invictus/schemas';
 import { ChevronDown } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Logo } from '@/components/identity/logo';

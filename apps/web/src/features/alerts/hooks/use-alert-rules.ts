@@ -1,4 +1,4 @@
-import { type AlertRule, alertRulePageSchema, alertRuleSchema } from '@invictus/contracts';
+import { type AlertRule, alertRulePageSchema, alertRuleSchema } from '@invictus/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, patch, post, queryKeys, remove } from '@/api';
 import { useAccountId } from '@/providers/auth';

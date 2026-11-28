@@ -17,7 +17,7 @@ changelog:
     - title: API, worker, indexer and data
       labels: ['app:api', 'app:worker', 'app:indexer', 'pkg:data', 'pkg:chains', 'pkg:protocols', 'pkg:providers', 'pkg:transactions']
     - title: Contract and database
-      labels: ['pkg:contracts', 'pkg:db', 'pkg:core']
+      labels: ['pkg:schemas', 'pkg:db', 'pkg:core']
     - title: Infrastructure, observability and CI
       labels: ['area:infra', 'area:ci', 'pkg:observability', 'pkg:config']
     - title: Other changes

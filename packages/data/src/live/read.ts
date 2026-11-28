@@ -1,4 +1,4 @@
-import { type InvictusEnv, poolKey } from '@invictus/contracts/internal';
+import { type InvictusEnv, poolKey } from '@invictus/schemas/internal';
 import type { LivePort } from './port.ts';
 import { READ_FIELDS } from './scripts/read-fields.ts';
 

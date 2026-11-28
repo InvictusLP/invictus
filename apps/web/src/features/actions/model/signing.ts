@@ -1,8 +1,9 @@
 // The last check before anything is signed: the plan the API answers to a confirmation must be
 // the review the user confirmed, step for step, from the operation's own wallet, inside its time. The server decodes
 // and simulates; this refuses a plan that does not match what was shown, so nothing else is ever signed. Pure.
-import type { Operation, OperationReview, SigningPlan, ToSign } from '@invictus/contracts';
+
 import { chainIdOf, compareRatios, parseRatio } from '@invictus/core';
+import type { Operation, OperationReview, SigningPlan, ToSign } from '@invictus/schemas';
 import {
   getCompiledTransactionMessageDecoder,
   getCompiledTransactionMessageEncoder,

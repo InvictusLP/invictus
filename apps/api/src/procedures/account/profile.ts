@@ -1,4 +1,4 @@
-import { HANDLE_COOLDOWN_DAYS, type HandleKind, type HandleState, referralCode, username } from '@invictus/contracts';
+import { HANDLE_COOLDOWN_DAYS, type HandleKind, type HandleState, referralCode, username } from '@invictus/schemas';
 import type { PrivateClient } from '../../auth/db.ts';
 import { handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';

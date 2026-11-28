@@ -1,4 +1,4 @@
-import { SEARCH_QUERY_LENGTH, searchResultSchema } from '@invictus/contracts';
+import { SEARCH_QUERY_LENGTH, searchResultSchema } from '@invictus/schemas';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ApiError, get, queryKeys } from '@/api';
 import { useDebounce } from '@/hooks';

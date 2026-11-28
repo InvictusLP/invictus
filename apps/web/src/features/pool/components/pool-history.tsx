@@ -1,7 +1,7 @@
 'use client';
 
-import type { PoolDetail, PoolPathIdentity } from '@invictus/contracts';
-import { FINAL_STATUSES, type Operation, type OperationKind } from '@invictus/contracts';
+import type { PoolDetail, PoolPathIdentity } from '@invictus/schemas';
+import { FINAL_STATUSES, type Operation, type OperationKind } from '@invictus/schemas';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Circle, LoaderCircle, X } from 'lucide-react';
 import { useState } from 'react';

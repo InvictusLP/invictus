@@ -1,13 +1,13 @@
 'use client';
 
-import type { Measured } from '@invictus/contracts';
+import type { Measured } from '@invictus/schemas';
 import {
   type PoolDetail,
   type PoolStats,
   STATS_WINDOWS,
   type StatsWindow,
   type TokenSecurity,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import { useState } from 'react';
 import { Logo } from '@/components/identity/logo';

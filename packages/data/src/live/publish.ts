@@ -1,4 +1,4 @@
-import { SWAP_LIMIT } from '@invictus/contracts';
+import { SWAP_LIMIT } from '@invictus/schemas';
 import {
   type CandleRow,
   candleKey,
@@ -8,7 +8,7 @@ import {
   poolKey,
   swapStreamKey,
   topicChannel,
-} from '@invictus/contracts/internal';
+} from '@invictus/schemas/internal';
 import type { LiveCall, LivePort } from './port.ts';
 import { padRevision } from './revision.ts';
 import { SET_IF_NEWER } from './scripts/set-if-newer.ts';

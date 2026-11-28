@@ -16,7 +16,7 @@
   "dependencies": {
     "@invictus/chains": "workspace:*",
     "@invictus/config": "workspace:*",
-    "@invictus/contracts": "workspace:*",
+    "@invictus/schemas": "workspace:*",
     "@invictus/core": "workspace:*",
     "@invictus/data": "workspace:*",
     "@invictus/db": "workspace:*",

@@ -1,4 +1,4 @@
-import { inboxPageSchema, inboxUnreadSchema } from '@invictus/contracts';
+import { inboxPageSchema, inboxUnreadSchema } from '@invictus/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, laneOptions, newestFirst, patch, queryKeys } from '@/api';
 import { useAccountId } from '@/providers/auth';

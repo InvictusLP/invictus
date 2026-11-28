@@ -1,5 +1,5 @@
-import type { OperationRequest, PoolDetail, ZapQuote } from '@invictus/contracts';
-import { type Measured, zapQuoteQuerySchema } from '@invictus/contracts';
+import type { OperationRequest, PoolDetail, ZapQuote } from '@invictus/schemas';
+import { type Measured, zapQuoteQuerySchema } from '@invictus/schemas';
 import type { ActionSpec } from '@/features/actions/components/action-dialog';
 import { formatPrice } from '@/lib/format';
 import { isExact, shownValue } from '@/lib/measured';

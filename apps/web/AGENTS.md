@@ -35,7 +35,7 @@ pnpm --filter @invictus/web mock:server   # optional HTTP mock API on port 3101
 
 ## Rules here
 
-- Every shape comes from `@invictus/contracts`; the web keeps no schema of its own.
+- Every shape comes from `@invictus/schemas`; the web keeps no schema of its own.
 - Every mock read is checked against its contract schema (`mocks/contract.test.ts`). A read still in the web's old
   shape is listed there; moving a domain to the contract removes its reads from the list, never adds one.
 - A failed answer is RFC 9457 problem details (`problemSchema`), in the mock as in the API.

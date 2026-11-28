@@ -1,6 +1,6 @@
 'use client';
 
-import type { PoolFacets, PoolTimeframe } from '@invictus/contracts';
+import type { PoolFacets, PoolTimeframe } from '@invictus/schemas';
 import { ChevronDown, SlidersHorizontal, X } from 'lucide-react';
 import { parseAsArrayOf, parseAsBoolean, parseAsString } from 'nuqs';
 import { type ReactNode, useEffect, useId, useState } from 'react';

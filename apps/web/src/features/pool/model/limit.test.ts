@@ -1,5 +1,5 @@
-import type { Measured } from '@invictus/contracts';
 import { formatRatio } from '@invictus/core';
+import type { Measured } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { limitAmounts } from './limit';
 

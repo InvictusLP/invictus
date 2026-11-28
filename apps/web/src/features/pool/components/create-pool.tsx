@@ -1,7 +1,7 @@
 'use client';
 
-import type { OperationRequest, PoolDetail } from '@invictus/contracts';
 import { type ChainSlug, divideRatios, formatRatio, isDecimal, parseRatio } from '@invictus/core';
+import type { OperationRequest, PoolDetail } from '@invictus/schemas';
 import { Check, ChevronDown, Plus, Search } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { Logo } from '@/components/identity/logo';

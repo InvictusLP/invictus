@@ -1,5 +1,5 @@
-import { portfolioCalendarSchema } from '@invictus/contracts';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
+import { portfolioCalendarSchema } from '@invictus/schemas';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';

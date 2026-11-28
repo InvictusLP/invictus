@@ -1,4 +1,4 @@
-import { CANDLE_INTERVALS, type LiveClientMessage, type LiveServerMessage } from '@invictus/contracts';
+import { CANDLE_INTERVALS, type LiveClientMessage, type LiveServerMessage } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import type { LiveTransportFactory } from './live-transport.ts';
 import { createFrameBatch, createLiveClient } from './realtime.ts';

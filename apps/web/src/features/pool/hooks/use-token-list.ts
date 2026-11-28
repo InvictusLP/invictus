@@ -1,4 +1,4 @@
-import { TOKEN_QUERY_LENGTH, tokenListSchema } from '@invictus/contracts';
+import { TOKEN_QUERY_LENGTH, tokenListSchema } from '@invictus/schemas';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { ApiError, get, queryKeys } from '@/api';

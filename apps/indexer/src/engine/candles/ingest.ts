@@ -1,4 +1,3 @@
-import type { CandleInterval } from '@invictus/contracts';
 import { parseRatio } from '@invictus/core';
 import {
   bucketStart,
@@ -11,6 +10,7 @@ import {
 } from '@invictus/data';
 import type { DB, SwapRow } from '@invictus/db';
 import { binPrice, reservePrice, sqrtPriceToPrice } from '@invictus/protocols';
+import type { CandleInterval } from '@invictus/schemas';
 import type { Insertable, Transaction } from 'kysely';
 
 type Candles = DB['market.candles_ltf'];

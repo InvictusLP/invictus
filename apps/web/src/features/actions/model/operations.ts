@@ -2,7 +2,7 @@
 // progress where it was pressed). This is the client's own memory of what it asked for, not the operation's state:
 // that is read from the API (`GET /v1/operations/{id}`) and only from there. An operation ends here when the API says
 // it is final, or when the account that sent it signs out.
-import type { Operation, OperationKind } from '@invictus/contracts';
+import type { Operation, OperationKind } from '@invictus/schemas';
 
 export type Tracked = {
   /** The API's id once it took the operation; until then the idempotency key, while the request is on its way. */

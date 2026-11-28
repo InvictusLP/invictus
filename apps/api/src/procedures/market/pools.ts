@@ -1,5 +1,5 @@
-import { POOL_PROTOCOLS, POOL_TAGS, type PoolFacets } from '@invictus/contracts';
 import { chainIdOf } from '@invictus/core';
+import { POOL_PROTOCOLS, POOL_TAGS, type PoolFacets } from '@invictus/schemas';
 import { type Ctx, handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { discoverQuery, SORTS } from '../../reads/discover.ts';

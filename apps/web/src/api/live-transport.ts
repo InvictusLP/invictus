@@ -1,4 +1,4 @@
-import type { LiveClientMessage, LiveServerMessage } from '@invictus/contracts';
+import type { LiveClientMessage, LiveServerMessage } from '@invictus/schemas';
 
 /** One connection: it delivers server messages and sends client messages. */
 export type LiveTransport = {

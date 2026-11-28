@@ -1,6 +1,6 @@
 'use client';
 
-import type { ToSign } from '@invictus/contracts';
+import type { ToSign } from '@invictus/schemas';
 import {
   PrivyProvider,
   type User,

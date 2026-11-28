@@ -1,6 +1,6 @@
 'use client';
 
-import type { Rewards } from '@invictus/contracts';
+import type { Rewards } from '@invictus/schemas';
 import { Pill } from '@/components/ui/pill';
 import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';

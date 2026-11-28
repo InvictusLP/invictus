@@ -5,7 +5,7 @@ import {
   portfolioSummarySchema,
   positionReplaySchema,
   walletListSchema,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { ApiError, get, queryKeys } from '@/api';
 import { useChainScope } from '@/features/shell/hooks/use-chain-scope';

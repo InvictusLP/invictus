@@ -1,5 +1,5 @@
-import type { SecurityCheck } from '@invictus/contracts';
 import { addRatios, createRatio, formatRatio, multiplyRatios, parseRatio, type Ratio } from '@invictus/core';
+import type { SecurityCheck } from '@invictus/schemas';
 
 /** What a security provider read for one token; a figure it did not read is left out, never zero. */
 export type SecurityAnswer = {

@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { poolKey } from '@invictus/contracts/internal';
 import {
   type LivePort,
   livePort,
@@ -10,6 +9,7 @@ import {
   publishTokenPrice,
   rollbackSwaps,
 } from '@invictus/data';
+import { poolKey } from '@invictus/schemas/internal';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { Attention } from '../../src/live/attention.ts';

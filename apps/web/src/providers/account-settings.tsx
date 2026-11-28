@@ -1,6 +1,6 @@
 'use client';
 
-import { type SettingsDocument, settingsDocumentSchema } from '@invictus/contracts';
+import { type SettingsDocument, settingsDocumentSchema } from '@invictus/schemas';
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { ApiError, get, patch, queryKeys } from '@/api';

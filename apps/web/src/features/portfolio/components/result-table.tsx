@@ -1,6 +1,6 @@
 'use client';
 
-import type { Measured, ResultRow } from '@invictus/contracts';
+import type { Measured, ResultRow } from '@invictus/schemas';
 import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { Logo } from '@/components/identity/logo';

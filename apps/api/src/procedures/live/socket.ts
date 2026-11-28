@@ -1,6 +1,6 @@
 import websocket from '@fastify/websocket';
-import { type ContractOperation, LIVE_SUBSCRIPTION_LIMIT, type LiveClientMessage } from '@invictus/contracts';
 import type { Clock } from '@invictus/observability';
+import { type ContractOperation, LIVE_SUBSCRIPTION_LIMIT, type LiveClientMessage } from '@invictus/schemas';
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 import { sessionHashOf } from '../../http/gate.ts';
 import { AppError } from '../../http/problem.ts';

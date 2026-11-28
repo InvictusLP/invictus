@@ -1,4 +1,4 @@
-import { type Measured, operationRequestSchema } from '@invictus/contracts';
+import { type Measured, operationRequestSchema } from '@invictus/schemas';
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

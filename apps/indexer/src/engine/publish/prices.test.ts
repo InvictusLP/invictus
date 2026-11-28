@@ -1,6 +1,6 @@
-import type { Measured } from '@invictus/contracts';
 import { type Amount, createAmount, createRatio, formatRatio, parseRatio, type Ratio } from '@invictus/core';
 import { type Anchor, type LivePort, type PricedPool, type PriceRules, tokenPrice } from '@invictus/data';
+import type { Measured } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../../../tests/sim/rng.ts';
 import { buildRouteIndex, dirtyTokens, publishPrices, repriceTokens } from './prices.ts';

@@ -1,5 +1,5 @@
-import { portfolioSummarySchema } from '@invictus/contracts';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
+import { portfolioSummarySchema } from '@invictus/schemas';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';

@@ -1,6 +1,6 @@
 'use client';
 
-import type { Operation, OperationRequest, OperationReview } from '@invictus/contracts';
+import type { Operation, OperationRequest, OperationReview } from '@invictus/schemas';
 import { Check, ChevronDown, LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, errorCase } from '@/api';

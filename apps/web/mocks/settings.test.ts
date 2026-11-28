@@ -1,4 +1,4 @@
-import { settingsDocumentSchema } from '@invictus/contracts';
+import { settingsDocumentSchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { changesOf, preferencesOf } from '../src/lib/account-settings';
 import { DEFAULT_PREFERENCES } from '../src/lib/preference-values';

@@ -1,8 +1,8 @@
 import type { Member, MemberResult } from '@invictus/chains';
-import type { InvictusEnv } from '@invictus/contracts/internal';
 import { clearFails, type Due, doneDue, failDue, type LivePort, publishPoolDeltas, takeDue } from '@invictus/data';
 import type { PoolTarget } from '@invictus/db';
 import { uniswap } from '@invictus/protocols';
+import type { InvictusEnv } from '@invictus/schemas/internal';
 
 type RefreshSettings = Readonly<{
   /** Members taken per run. */

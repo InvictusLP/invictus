@@ -1,4 +1,4 @@
-import { CANDLE_INTERVAL_SECONDS, type CandleInterval } from '@invictus/contracts';
+import { CANDLE_INTERVAL_SECONDS, type CandleInterval } from '@invictus/schemas';
 
 /** The start of the UTC bucket that holds `time` (Unix seconds); a day starts at 00:00 UTC. */
 export function bucketStart(time: number, interval: CandleInterval): number {

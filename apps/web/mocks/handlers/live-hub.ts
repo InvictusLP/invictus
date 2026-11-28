@@ -6,7 +6,7 @@ import {
   type LiveServerMessage,
   liveClientMessageSchema,
   liveServerMessageSchema,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import { liveDelta, liveSnapshot } from '../data/pool-market.ts';
 import type { PoolDefinition } from '../data/pools.ts';
 import { findPool, traitsOf } from './pool.ts';

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Member, MemberResult } from '@invictus/chains';
-import { dueFailKey, dueKey, poolKey } from '@invictus/contracts/internal';
 import { type LivePort, livePort, markDue } from '@invictus/data';
 import type { PoolTarget } from '@invictus/db';
+import { dueFailKey, dueKey, poolKey } from '@invictus/schemas/internal';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type RefreshDeps, refreshOnce } from '../../src/loops/refresh/run.ts';
 import { openStack, type Stack } from '../fakes/stack.ts';

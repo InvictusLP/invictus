@@ -1,7 +1,8 @@
 // A token amount on the wire is base-unit integer text read beside the token's decimals. The screens write
 // it as decimal text; the arithmetic stays in bigint (`@invictus/core`).
-import type { TokenAmount } from '@invictus/contracts';
+
 import { formatAmount, fromUnits, parseAmount, toUnits } from '@invictus/core';
+import type { TokenAmount } from '@invictus/schemas';
 import { formatPrice } from './format.ts';
 
 /** A token amount in base units as decimal text at the token's decimals: `1500000` at 6 is `1.500000`. */

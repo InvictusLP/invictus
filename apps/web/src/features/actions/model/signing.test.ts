@@ -1,4 +1,4 @@
-import { type OperationReview, operationSchema, signingPlanSchema } from '@invictus/contracts';
+import { type OperationReview, operationSchema, signingPlanSchema } from '@invictus/schemas';
 import {
   address,
   appendTransactionMessageInstruction,

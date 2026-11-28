@@ -1,6 +1,6 @@
 'use client';
 
-import type { OpenPosition } from '@invictus/contracts';
+import type { OpenPosition } from '@invictus/schemas';
 import { ArrowDownToLine, LoaderCircle, LogOut, Plus, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';

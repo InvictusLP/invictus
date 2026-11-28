@@ -1,4 +1,4 @@
-import type { TelegramStatus } from '@invictus/contracts';
+import type { TelegramStatus } from '@invictus/schemas';
 
 /** What the api answered to a status request: the caller's own counts, no such link, or no answer. */
 export type StatusOutcome = TelegramStatus | 'unlinked' | 'unavailable';

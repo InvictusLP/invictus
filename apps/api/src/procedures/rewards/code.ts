@@ -1,4 +1,4 @@
-import { HANDLE_COOLDOWN_DAYS } from '@invictus/contracts';
+import { HANDLE_COOLDOWN_DAYS } from '@invictus/schemas';
 import { handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 

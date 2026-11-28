@@ -1,4 +1,4 @@
-import type { TokenLookup } from '@invictus/contracts';
+import type { TokenLookup } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { acknowledgementOf, unusableReason } from './unverified';
 

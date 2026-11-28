@@ -1,6 +1,6 @@
-import { candleKey, poolKey, swapStreamKey, topicChannel } from '@invictus/contracts/internal';
 import { livePort, padRevision, publishCandle, publishPoolDelta, publishSwaps } from '@invictus/data';
 import { readInvalidations, recordInvalidations, startCheckpoint } from '@invictus/db';
+import { candleKey, poolKey, swapStreamKey, topicChannel } from '@invictus/schemas/internal';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { reconcileLive } from '../../src/engine/publish/reconcile.ts';

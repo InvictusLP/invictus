@@ -1,6 +1,6 @@
 'use client';
 
-import { BIN_WARNING, type TokenCategory, type ZapQuote } from '@invictus/contracts';
+import { BIN_WARNING, type TokenCategory, type ZapQuote } from '@invictus/schemas';
 import { ChevronDown, RefreshCw, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 import { ApiError, errorCase } from '@/api';

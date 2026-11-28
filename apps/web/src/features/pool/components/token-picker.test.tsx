@@ -1,4 +1,4 @@
-import type { TokenLookup } from '@invictus/contracts';
+import type { TokenLookup } from '@invictus/schemas';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TokenPicker } from './token-picker';

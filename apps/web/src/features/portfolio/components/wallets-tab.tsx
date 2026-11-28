@@ -1,6 +1,6 @@
 'use client';
 
-import type { OperationRequest, WalletList } from '@invictus/contracts';
+import type { OperationRequest, WalletList } from '@invictus/schemas';
 import {
   ArrowDownLeft,
   ArrowLeftRight,

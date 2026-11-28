@@ -1,4 +1,4 @@
-import { accountSchema } from '@invictus/contracts';
+import { accountSchema } from '@invictus/schemas';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { legalRoutes } from '@/lib/routes';

@@ -2,7 +2,7 @@
 // (docs/web-api.md).
 // `{pool}` is the five parts of the pool's link (the real form is not fixed yet). Every answer is checked against its
 // shape before it leaves, so the mock cannot drift from the contract.
-import type { TokenRef } from '@invictus/contracts';
+import type { TokenRef } from '@invictus/schemas';
 import {
   CANDLE_LIMIT,
   candlePageSchema,
@@ -19,7 +19,7 @@ import {
   swapQuoteSchema,
   zapQuoteQuerySchema,
   zapQuoteSchema,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import {
   candlesBefore,
   NO_TRAITS,

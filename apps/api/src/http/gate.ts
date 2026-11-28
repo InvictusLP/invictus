@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import type { ContractOperation } from '@invictus/contracts';
+import type { ContractOperation } from '@invictus/schemas';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import type { ApiSettings } from '../settings.ts';

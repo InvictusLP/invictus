@@ -1,4 +1,4 @@
-import { poolSummarySchema } from '@invictus/contracts';
+import { poolSummarySchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { type CardRow, poolSummary } from './pool-card.ts';
 

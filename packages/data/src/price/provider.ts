@@ -1,5 +1,5 @@
-import type { Measured } from '@invictus/contracts';
 import { compareRatios, createRatio, divideRatios, type Ratio, subtractRatios } from '@invictus/core';
+import type { Measured } from '@invictus/schemas';
 
 /**
  * Our price against a provider's. Within `tolerance` (a ratio, 0.005 for 0.5%) ours stands; beyond it the price is

@@ -13,7 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@invictus/contracts": "workspace:*",
+    "@invictus/schemas": "workspace:*",
     "@invictus/core": "workspace:*",
     "@invictus/protocols": "workspace:*",
     "zod": "4.6.7"

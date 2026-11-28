@@ -1,4 +1,4 @@
-import { type InvictusEnv, topicChannel, type Watermark, watermarkKey } from '@invictus/contracts/internal';
+import { type InvictusEnv, topicChannel, type Watermark, watermarkKey } from '@invictus/schemas/internal';
 import type { LivePort } from './port.ts';
 import { WATERMARK_SET } from './scripts/watermark-set.ts';
 

@@ -192,7 +192,7 @@ export function buildOpenApi(): Json {
       title: 'INVICTUS API',
       version: pkg.version,
       description:
-        'Generated from the zod schemas and the operation registry of @invictus/contracts. Token amounts are base ' +
+        'Generated from the zod schemas and the operation registry of @invictus/schemas. Token amounts are base ' +
         'units with the token decimals; prices, USD and percents are decimal text; a value carries its state ' +
         '(exact, stale, provisional, disputed, unavailable). Errors are RFC 9457 problem details. A 429 carries ' +
         '`Retry-After`, and so does a 503 when the server knows when to ask again; no `RateLimit` header is sent.',

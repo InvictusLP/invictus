@@ -1,6 +1,6 @@
 'use client';
 
-import { BIN_WARNING, type DepositFund, type Depth, type PoolDetail, type PoolPathIdentity } from '@invictus/contracts';
+import { BIN_WARNING, type DepositFund, type Depth, type PoolDetail, type PoolPathIdentity } from '@invictus/schemas';
 import { ArrowDownUp, LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Logo } from '@/components/identity/logo';

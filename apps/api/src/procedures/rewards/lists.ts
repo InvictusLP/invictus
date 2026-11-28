@@ -1,4 +1,4 @@
-import type { ClaimPage, ReferredPage } from '@invictus/contracts';
+import type { ClaimPage, ReferredPage } from '@invictus/schemas';
 import { handler } from '../../http/bind.ts';
 import { addressText } from '../../reads/address.ts';
 import { wireChain } from '../../reads/chain.ts';

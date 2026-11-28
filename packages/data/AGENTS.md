@@ -21,7 +21,7 @@ pnpm --filter @invictus/data test    # the live tests start their own Redis thro
 ## Rules here
 
 - No clock, network or process state: time and I/O come in as parameters, so live, backfill and replay agree. The
-  boundaries check lets `src` import only `core`, `contracts`, `protocols` and `zod`, and a test refuses clock, random,
+  boundaries check lets `src` import only `core`, `schemas`, `protocols` and `zod`, and a test refuses clock, random,
   environment and network globals.
 - Thresholds are parameters; their defaults live in `system.settings` and reach here through the caller.
 - Prices and USD values are `Ratio` with a named rounding, amounts are `bigint`; no `Number` for money.

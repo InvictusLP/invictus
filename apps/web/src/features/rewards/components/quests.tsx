@@ -1,6 +1,6 @@
 'use client';
 
-import type { RewardQuest, Rewards } from '@invictus/contracts';
+import type { RewardQuest, Rewards } from '@invictus/schemas';
 import { EmptyState } from '@/components/states/empty-state';
 import { Pill } from '@/components/ui/pill';
 import { formatCount, formatUsdExact } from '@/lib/format';

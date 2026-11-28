@@ -1,6 +1,6 @@
 'use client';
 
-import type { PoolDetail, PositionList, poolPathSchema } from '@invictus/contracts';
+import type { PoolDetail, PositionList, poolPathSchema } from '@invictus/schemas';
 import { ArrowDownUp, Clock, Plus } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import type { z } from 'zod';

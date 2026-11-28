@@ -1,6 +1,6 @@
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
-import spec from '@invictus/contracts/openapi.json' with { type: 'json' };
+import spec from '@invictus/schemas/openapi.json' with { type: 'json' };
 import type { FastifyInstance } from 'fastify';
 import type { Gate } from './gate.ts';
 
@@ -34,7 +34,7 @@ const docsCsp = (header: string): string =>
 
 /**
  * Serves the public contract: Swagger UI at `/docs` and the document at `/openapi.json`. The document is the checked-in
- * `packages/contracts/openapi.json`, nothing generated at run time; the assets come from this process. It reads no
+ * `packages/schemas/openapi.json`, nothing generated at run time; the assets come from this process. It reads no
  * database and no Redis (the rate limit apart), and sits in its own scope, so its CSP reaches no other route.
  */
 export async function registerDocs(app: FastifyInstance, options: DocsOptions): Promise<void> {

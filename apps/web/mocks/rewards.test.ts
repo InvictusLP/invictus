@@ -1,5 +1,5 @@
-import { claimPageSchema, claimSchema, rewardsSchema } from '@invictus/contracts';
 import type { ChainSlug } from '@invictus/core';
+import { claimPageSchema, claimSchema, rewardsSchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from './config.ts';
 import { PAYOUT_CHAIN } from './handlers/rewards.ts';

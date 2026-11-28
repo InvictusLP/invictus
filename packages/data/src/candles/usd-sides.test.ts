@@ -1,5 +1,5 @@
-import type { Measured } from '@invictus/contracts';
 import { createRatio, formatRatio, type Ratio } from '@invictus/core';
+import type { Measured } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { usdPrices } from './usd-sides.ts';
 

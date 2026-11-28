@@ -1,4 +1,4 @@
-import type { AttentionLevel, GroupMode } from '@invictus/contracts/internal';
+import type { AttentionLevel, GroupMode } from '@invictus/schemas/internal';
 import type { ActivityClass } from './rate.ts';
 
 /** Longest wait, in milliseconds, from settings. */

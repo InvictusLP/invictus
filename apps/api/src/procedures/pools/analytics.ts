@@ -1,6 +1,6 @@
-import type { Measured, PoolAnalytics } from '@invictus/contracts';
 import { divideRatios, formatRatio, parseRatio } from '@invictus/core';
 import { alignDown } from '@invictus/data';
+import type { Measured, PoolAnalytics } from '@invictus/schemas';
 import { type Ctx, handler } from '../../http/bind.ts';
 import { type Freshness, figure, missing } from '../../reads/figure.ts';
 import { findPool } from '../../reads/pool-path.ts';

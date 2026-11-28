@@ -13,8 +13,8 @@ import type {
   RangeEstimate,
   Swap,
   TokenSecurity,
-} from '@invictus/contracts';
-import { CANDLE_INTERVAL_SECONDS, CANDLE_INTERVALS, SIBLING_LIMIT, SWAP_LIMIT } from '@invictus/contracts';
+} from '@invictus/schemas';
+import { CANDLE_INTERVAL_SECONDS, CANDLE_INTERVALS, SIBLING_LIMIT, SWAP_LIMIT } from '@invictus/schemas';
 import { type PoolDefinition, priceUnitsAt, snapshot } from './pools.ts';
 import { createRandom } from './random.ts';
 import { toBaseUnits } from './units.ts';

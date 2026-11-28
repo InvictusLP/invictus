@@ -1,4 +1,4 @@
-import type { SearchHit } from '@invictus/contracts';
+import type { SearchHit } from '@invictus/schemas';
 import { handler } from '../../http/bind.ts';
 import { budgetPrincipal } from '../../http/principal.ts';
 import type { ShownPool } from '../../live/attention.ts';

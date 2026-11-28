@@ -1,6 +1,6 @@
 // How a pool of the mock market traded in each window, and who provides its liquidity: the figures of the Overview,
 // Token and Metrics tabs of the workstation. A pure function of the pool and the time, as the rest of the market.
-import { type PoolStats, STATS_WINDOWS, type StatsWindow } from '@invictus/contracts';
+import { type PoolStats, STATS_WINDOWS, type StatsWindow } from '@invictus/schemas';
 import { fixed, lastTrade, type PoolTraits, poolDepth, swapAt, tradesIn, usdPriceAt } from './pool-market.ts';
 import { type PoolDefinition, snapshot } from './pools.ts';
 import { createRandom } from './random.ts';

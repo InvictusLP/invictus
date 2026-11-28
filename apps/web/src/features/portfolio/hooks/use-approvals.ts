@@ -1,4 +1,4 @@
-import { approvalPageSchema } from '@invictus/contracts';
+import { approvalPageSchema } from '@invictus/schemas';
 import { useQuery } from '@tanstack/react-query';
 import { get, queryKeys } from '@/api';
 import { useAccountId } from '@/providers/auth';
