@@ -127,7 +127,11 @@ export function createApply(deps: ApplyDeps) {
     }
     const out = new Map<
       string,
-      { vaults: readonly [SolanaAccount | null, SolanaAccount | null]; fees: NonNullable<FollowedPool['fees']> }
+      {
+        vaults: readonly [SolanaAccount | null, SolanaAccount | null];
+        fees: NonNullable<FollowedPool['fees']>;
+        rates: { tradeFeeRate: bigint; creatorFeeRate: bigint };
+      }
     >();
     if (found.size === 0) return out;
     const keys = [...new Set([...found.values()].flatMap((entry) => [...entry.vaultKeys, entry.config]))];
@@ -145,9 +149,39 @@ export function createApply(deps: ApplyDeps) {
       out.set(pool, {
         vaults: [accounts.get(entry.vaultKeys[0]) ?? null, accounts.get(entry.vaultKeys[1]) ?? null],
         fees: { protocolFeeRate: decoded.value.protocolFeeRate, fundFeeRate: decoded.value.fundFeeRate },
+        rates: { tradeFeeRate: decoded.value.tradeFeeRate, creatorFeeRate: decoded.value.creatorFeeRate },
       });
     }
     return out;
+  }
+
+  /**
+   * For each changed concentrated pool, the trade fee rate of its config: one read for all of them (the configs are few,
+   * so the keys are deduplicated). A pool whose config cannot be read or decoded is absent and its row keeps no fee.
+   */
+  async function clmmRates(changes: readonly AccountChange[], byKey: ReadonlyMap<string, FollowedPool>) {
+    const configOf = new Map<string, string>();
+    for (const change of changes) {
+      if (byKey.get(change.key)?.variant !== 'clmm' || change.account === null) continue;
+      const decoded = raydium.decodeClmmPool(change.account, change.account.owner);
+      if (decoded.ok) configOf.set(change.key, decoded.pool.ammConfig);
+    }
+    const rates = new Map<string, bigint>();
+    if (configOf.size === 0) return rates;
+    const keys = [...new Set(configOf.values())];
+    const accounts = new Map<string, SolanaAccount | null>();
+    for (let from = 0; from < keys.length; from += READ_BATCH) {
+      const batch = keys.slice(from, from + READ_BATCH);
+      (await deps.read(batch)).forEach((account, at) => {
+        accounts.set(batch[at] as string, account);
+      });
+    }
+    for (const [pool, key] of configOf) {
+      const account = accounts.get(key);
+      const decoded = account && raydium.decodeClmmConfig(account, account.owner);
+      if (decoded?.ok) rates.set(pool, BigInt(decoded.config.tradeFeeRate));
+    }
+    return rates;
   }
 
   return async function apply(changes: readonly AccountChange[], signal = new AbortController().signal): Promise<void> {
@@ -155,16 +189,19 @@ export function createApply(deps: ApplyDeps) {
     const states: Insertable<DB['market.pool_state']>[] = [];
     const changed = new Map<string, { pool: FollowedPool; slot: number }>();
     const extra = await constantProduct(changes, byKey);
+    const clmm = await clmmRates(changes, byKey);
     for (const change of changes) {
       let pool = byKey.get(change.key);
       if (pool === undefined || change.account === null) continue;
       const more = extra.get(pool.key);
+      const rate = clmm.get(pool.key);
       const state = poolState({
         poolId: BigInt(pool.poolId),
         slot: change.slot,
         observedAt: new Date(deps.now()),
         pool: change.account,
-        ...(more && { vaults: more.vaults }),
+        ...(more && { vaults: more.vaults, rates: more.rates }),
+        ...(rate !== undefined && { tradeFeeRate: rate }),
       });
       if (!state.ok) throw new Error(`pool ${pool.key}: ${state.reason}`);
       states.push(state.row);
