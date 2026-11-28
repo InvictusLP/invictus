@@ -1,4 +1,4 @@
-import type { Header, HeaderRing, LogsQuery, RawLog } from '@invictus/chains';
+import { ChainError, type Header, type HeaderRing, type LogsQuery, type RawLog } from '@invictus/chains';
 import { createTopicFilter } from './evm/bloom.ts';
 import { headersOf } from './evm/headers.ts';
 import { type LogsReader, readSplit, rereadCut } from './evm/logs.ts';
@@ -50,6 +50,15 @@ export function createRangeFollower(options: RangeFollowOptions): RangeFollower 
       const range = nextRange({ checkpoint, head: head.number, margin, span });
       if (range === null) return null;
       const headers = await headersOf(range, ring, reads.header, headerConcurrency);
+      // Individually valid headers can come from different forks. Prove one ancestry before using their blooms/logs.
+      for (let i = 1; i < headers.length; i++) {
+        const previous = headers[i - 1] as Header;
+        const current = headers[i] as Header;
+        if (current.parentHash.toLowerCase() !== previous.hash.toLowerCase()) {
+          ring.forgetFrom(range.from);
+          throw new ChainError('invalid', 'range headers do not form one chain');
+        }
+      }
       const hits = headers.filter((header) => mayHold(header.logsBloom));
       const [first, tip] = [headers[0] as Header, headers[headers.length - 1] as Header];
       if (hits.length === 0) return { range, first, tip, logs: [] };

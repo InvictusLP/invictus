@@ -58,6 +58,15 @@ const answer = z.object({
   errors: z.array(z.object({ extensions: z.object({ code: z.string().max(64).optional() }).optional() })).optional(),
 });
 
+/** One POST to Codex: the key in the header only, the arguments in variables, numbers read as the text Codex wrote. */
+const ask = <T>(deps: Deps, apiKey: string, schema: z.ZodType<T>, query: string, variables: Record<string, unknown>) =>
+  callJson(deps, ENDPOINT, schema, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: apiKey },
+    body: JSON.stringify({ query, variables }),
+    numbersAsText: true,
+  });
+
 /** One bar the provider priced: the price of the pool's token0 in token1 as decimal text, at the pool's orientation. */
 export type ProviderBar = { time: number; open: string; high: string; low: string; close: string };
 
@@ -102,14 +111,12 @@ export const codexBars = async (
   const network = codexNetwork(query.chain);
   if (network === undefined) return { reading: { unavailable: 'chain is not one the provider serves' }, cost: 0 };
   const symbol = `${query.pool}:${network}`;
-  const fetched = await callJson(deps, ENDPOINT, answer, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: apiKey },
-    body: JSON.stringify({
-      query: QUERY.replace('%SIDE%', side),
-      variables: { symbol, pair: symbol, from: query.from, to: query.to, resolution: query.resolution },
-    }),
-    numbersAsText: true,
+  const fetched = await ask(deps, apiKey, answer, QUERY.replace('%SIDE%', side), {
+    symbol,
+    pair: symbol,
+    from: query.from,
+    to: query.to,
+    resolution: query.resolution,
   });
   if ('unavailable' in fetched) return { reading: { unavailable: fetched.unavailable }, cost: 1 };
   const { data, errors } = fetched.body;
@@ -149,4 +156,163 @@ export const codexBars = async (
     else out.bars.push({ time, open, high, low, close });
   }
   return { reading: { value: out, source: 'codex', observedAt: deps.now() }, cost };
+};
+
+const STATS_QUERY = `query Stats($pair: String!, $network: Int!, $timestamp: Int!) {
+  getDetailedPairStats(pairAddress: $pair, networkId: $network, durations: [day1], bucketCount: 1, timestamp: $timestamp) {
+    stats_day1 { start end statsNonCurrency { buyers { currentValue } sellers { currentValue } } }
+  }
+  usageData { total { computeUnits } }
+}`;
+const count = z
+  .string()
+  .regex(/^\d{1,12}$/)
+  .transform(Number);
+const stats = z.object({
+  data: z.object({
+    getDetailedPairStats: z
+      .object({
+        stats_day1: z
+          .object({
+            start: z
+              .string()
+              .regex(/^\d{1,10}$/)
+              .transform(Number),
+            end: z
+              .string()
+              .regex(/^\d{1,10}$/)
+              .transform(Number),
+            statsNonCurrency: z.object({
+              buyers: z.object({ currentValue: count }),
+              sellers: z.object({ currentValue: count }),
+            }),
+          })
+          .nullable(),
+      })
+      .nullable(),
+    usageData: z.unknown(),
+  }),
+});
+
+/** The unique wallets that bought and the unique wallets that sold in a window of a day, as Codex counts them. */
+export type PairTraders = { buyers: number; sellers: number; start: number; end: number };
+
+/**
+ * Codex's day of trading for one pool at `timestamp` (Unix seconds): unique buyers and unique sellers. Codex counts the
+ * two sides apart, so a wallet that did both is in each and the number of unique traders is not known from it: it lies
+ * between the larger side and their sum, and no total is given here.
+ */
+export const codexTraders = async (
+  deps: Deps,
+  apiKey: string,
+  query: { chain: string; pool: string; timestamp: number },
+): Promise<Answered<PairTraders>> => {
+  const network = codexNetwork(query.chain);
+  if (network === undefined) return { reading: { unavailable: 'chain is not one the provider serves' }, cost: 0 };
+  const fetched = await ask(deps, apiKey, stats, STATS_QUERY, {
+    pair: query.pool,
+    network: Number(network),
+    timestamp: query.timestamp,
+  });
+  if ('unavailable' in fetched) return { reading: { unavailable: fetched.unavailable }, cost: 1 };
+  const cost = codexCost({ data: { usageData: fetched.body.data.usageData } }) ?? UNREPORTED_COST;
+  const day = fetched.body.data.getDetailedPairStats?.stats_day1;
+  if (!day) return { reading: { unavailable: 'provider has no figures for the pool' }, cost };
+  const { buyers, sellers } = day.statsNonCurrency;
+  return {
+    reading: {
+      value: { buyers: buyers.currentValue, sellers: sellers.currentValue, start: day.start, end: day.end },
+      source: 'codex',
+      observedAt: deps.now(),
+    },
+    cost,
+  };
+};
+
+const TOKEN_QUERY = `query Token($address: String!, $network: Int!) {
+  token(input: { address: $address, networkId: $network }) {
+    address name symbol decimals createdAt info { description imageThumbUrl } launchpad { launchpadName }
+  }
+  usageData { total { computeUnits } }
+}`;
+const token = z.object({
+  data: z
+    .object({
+      token: z
+        .object({
+          address,
+          name: z.string().min(1).max(100),
+          symbol: z.string().min(1).max(40),
+          decimals: z
+            .string()
+            .regex(/^\d{1,3}$/)
+            .transform(Number)
+            .pipe(z.int().max(255)),
+          createdAt: z
+            .string()
+            .regex(/^\d{1,10}$/)
+            .transform(Number)
+            .nullable(),
+          info: z
+            .object({ description: z.string().max(2_000).nullable(), imageThumbUrl: z.string().max(500).nullable() })
+            .nullable(),
+          launchpad: z.object({ launchpadName: z.string().min(1).max(80).nullable() }).nullable(),
+        })
+        .nullable(),
+      usageData: z.unknown(),
+    })
+    .nullable(),
+  errors: z.array(z.object({ extensions: z.object({ code: z.string().max(64).optional() }).optional() })).optional(),
+});
+
+/**
+ * What Codex says of a token. `createdAt` is the token's own creation time in Unix seconds; `imageUrl` is a source to
+ * re-host, never to show. Text is untrusted. A figure Codex does not give is left out.
+ */
+export type CodexToken = {
+  name: string;
+  symbol: string;
+  decimals: number;
+  createdAt?: number;
+  description?: string;
+  imageUrl?: string;
+  launchpad?: string;
+};
+
+/**
+ * Codex's record of one token, the fallback for display and for when the token was created. The answer's address must
+ * be the one asked for, so a lookalike is never taken for the token. One call; its cost is what the answer reports.
+ */
+export const codexToken = async (
+  deps: Deps,
+  apiKey: string,
+  query: { chain: string; address: string },
+): Promise<Answered<CodexToken>> => {
+  const network = codexNetwork(query.chain);
+  if (network === undefined) return { reading: { unavailable: 'chain is not one the provider serves' }, cost: 0 };
+  const fetched = await ask(deps, apiKey, token, TOKEN_QUERY, { address: query.address, network: Number(network) });
+  if ('unavailable' in fetched) return { reading: { unavailable: fetched.unavailable }, cost: 1 };
+  const { data, errors } = fetched.body;
+  if (data === null || data.token === null) {
+    const unknown = errors?.some((error) => error.extensions?.code === 'NOT_FOUND') ?? false;
+    return {
+      reading: { unavailable: unknown ? 'provider does not know the token' : 'answer has an unexpected shape' },
+      cost: 1,
+    };
+  }
+  const cost = codexCost({ data: { usageData: data.usageData } }) ?? UNREPORTED_COST;
+  const found = data.token;
+  if (!sameAddress(query.chain, found.address, query.address))
+    return { reading: { unavailable: 'provider answered another token' }, cost };
+  const imageUrl = found.info?.imageThumbUrl?.startsWith('https://') ? found.info.imageThumbUrl : undefined;
+  const value: CodexToken = {
+    name: found.name,
+    symbol: found.symbol,
+    decimals: found.decimals,
+    ...(found.createdAt === null ? {} : { createdAt: found.createdAt }),
+    ...(found.info?.description ? { description: found.info.description } : {}),
+    ...(imageUrl === undefined ? {} : { imageUrl }),
+    ...(found.launchpad?.launchpadName ? { launchpad: found.launchpad.launchpadName } : {}),
+  };
+  return { reading: { value, source: 'codex', observedAt: deps.now() }, cost };
 };

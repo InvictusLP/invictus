@@ -1,3 +1,4 @@
+import clmmExtension from './fixtures/raydium-clmm-bitmap-extension.json' with { type: 'json' };
 import clmm from './fixtures/raydium-clmm-pool.json' with { type: 'json' };
 import cpmm from './fixtures/raydium-cpmm-accounts.json' with { type: 'json' };
 
@@ -21,4 +22,10 @@ export const raydiumClmmPool = {
   owner: clmm.owner,
   data: bytes(clmm.data),
   expected: clmm.expected,
+} as const;
+
+/** The real bitmap extension account of the CLMM pool above, with the pool's key. */
+export const raydiumClmmExtension = {
+  pool: clmmExtension.pool,
+  account: { owner: clmmExtension.owner, data: bytes(clmmExtension.data) },
 } as const;

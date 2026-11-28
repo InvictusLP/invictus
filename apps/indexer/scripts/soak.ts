@@ -5,15 +5,20 @@
 //   INVICTUS_ENV=local DATABASE_URL=postgres://postgres@127.0.0.1:5442/invictus CACHE_REDIS_URL=redis://127.0.0.1:6390 \
 //     RPC_ROBINHOOD_PRIMARY=… pnpm --filter @invictus/indexer soak -- --hours 24
 //
+// The database login must be a superuser (the local stack's `postgres`): the lease table's row-level security refuses a
+// login that merely owns the schema. `INDEXER_CHAINS=eip155:4663` runs one chain, so only its endpoint is needed.
 // It refuses to run outside INVICTUS_ENV=local. A chain missing from the local database is added to it. The summary is
 // one JSON line; the exit code is 1 when a structure passed its capacity (I9) or a chain ended halted, 0 otherwise.
 // Memory is bounded by the node flag in the `soak` script and by the structures it reports.
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import type { DB } from '@invictus/db';
 import { createLogger } from '@invictus/observability';
+import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import config from '../config.ts';
 import { buildRegistry, selectChains } from '../src/engine/registry.ts';
 import type { RunnerEvent } from '../src/engine/runner.ts';
+import { seedRegistry } from '../src/engine/store/seed.ts';
 import { loadEnv } from '../src/env.ts';
 import { startIndexer } from '../src/indexer.ts';
 
@@ -113,17 +118,12 @@ const onEvent = (chain: string, event: RunnerEvent) => {
   }
 };
 
-// A chain absent from the local database is added, so a fresh `docker compose` stack can soak.
-const setup = new pg.Pool({ connectionString: env.DATABASE_URL, max: 1 });
-for (const chain of registry.chains)
-  await setup.query(
-    `INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
-     SELECT (SELECT coalesce(max(chain_no), 0) + 1 FROM network.chains), $1, 'robinhood', 'evm', 'Robinhood Chain', 1, 1,
-       1000
-     WHERE NOT EXISTS (SELECT 1 FROM network.chains WHERE caip2 = $1)`,
-    [chain.id],
-  );
-await setup.end();
+// The chains, protocols and deployments the registry names are added to a fresh local database, so it can soak.
+const setup = new Kysely<DB>({
+  dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: env.DATABASE_URL, max: 1 }) }),
+});
+await seedRegistry(setup, registry);
+await setup.destroy();
 
 const running = await startIndexer({ env, registry, log, onEvent });
 

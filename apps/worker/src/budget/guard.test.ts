@@ -5,6 +5,13 @@ import { type Counters, createBudget } from './guard.ts';
 const memory = () => {
   const store = new Map<string, number>();
   const counters: Counters = {
+    compareAndAdd: async (keys, expected, amount) => {
+      if (keys.some((key, i) => (store.get(key) ?? 0) !== expected[i])) return false;
+      const key = keys.at(-1);
+      if (!key) throw new Error('No budget keys');
+      store.set(key, (store.get(key) ?? 0) + amount);
+      return true;
+    },
     add: async (key, amount) => void store.set(key, (store.get(key) ?? 0) + amount),
     read: async (keys) => keys.map((key) => store.get(key) ?? 0),
   };
@@ -64,6 +71,28 @@ describe('createBudget', () => {
         ],
       },
     );
+  });
+
+  it('reserves shared spend across concurrent jobs and reconciles on the reserved day', async () => {
+    const { counters } = memory();
+    let now = Date.UTC(2026, 10, 30, 23);
+    const options = {
+      counters,
+      env: 'test',
+      limits: () => ({ month_cap: 10, reserve: 0, stop_share: 1 }),
+      now: () => now,
+    };
+    const first = createBudget(options);
+    const second = createBudget(options);
+    const reservations = await Promise.all([first.reserve('codex', 6), second.reserve('codex', 6)]);
+    expect(reservations.filter(Boolean)).toHaveLength(1);
+    now += 86_400_000;
+    const reconcile = reservations.find(Boolean);
+    if (!reconcile) throw new Error('No reservation');
+    await reconcile(2);
+    now -= 86_400_000;
+    expect((await first.state('codex')).usedToday).toBe(2);
+    expect(await second.reserve('codex', 6)).toBeTypeOf('function');
   });
 
   it('sums the month so far, today apart, and counts the days left including today', async () => {

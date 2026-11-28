@@ -1,3 +1,4 @@
+import { recordAudit } from '../../audit.ts';
 import { handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { readAccount } from './me.ts';
@@ -19,7 +20,16 @@ export const acceptConsent = handler('acceptConsent', ({ settings, clock }, { bo
     throw new AppError(400, 'unknown_consent', 'That is not a current version of the text');
   }
   return call.db(call.principal(), async (client) => {
-    await client.query(ACCEPT, [body.kind, body.version]);
+    // Only a new acceptance is recorded: a repeat writes no row, so it leaves no audit record.
+    const accepted = await client.query(ACCEPT, [body.kind, body.version]);
+    if (accepted.rowCount)
+      await recordAudit(client, {
+        action: 'consent_accept',
+        principal: call.principal(),
+        subject: body.kind,
+        details: { version: body.version },
+        ip: call.ip,
+      });
     return readAccount(client, required, Math.floor(clock.now() / 1000));
   });
 });
