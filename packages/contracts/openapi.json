@@ -10148,6 +10148,11 @@
         "responses": {
           "200": {
             "description": "Success.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -10158,6 +10163,11 @@
           },
           "400": {
             "description": "Invalid input; `errors` names the fields.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10168,6 +10178,11 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10178,6 +10193,11 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10189,12 +10209,11 @@
           "429": {
             "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
             "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              },
               "Retry-After": {
-                "description": "Seconds to wait before asking again (RFC 9110).",
-                "schema": {
-                  "type": "integer",
-                  "minimum": 1
-                }
+                "$ref": "#/components/headers/RetryAfter"
               }
             },
             "content": {
@@ -10207,6 +10226,11 @@
           },
           "500": {
             "description": "Server error.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControlNoStore"
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
