@@ -130,6 +130,73 @@ describe('decodeCalls', () => {
     });
   });
 
+  it('checks the declared child count before reading missing array slots', () => {
+    const word = (value: bigint) => value.toString(16).padStart(64, '0');
+    const data = `${MULTICALL_SELECTOR}${word(32n)}${word(1_000_000n)}` as Hex;
+    expect(decodeCalls(registry, CHAIN, [{ to: MANAGER, data, value: 0n }])).toEqual({
+      ok: false,
+      refusal: { reason: 'too-many-calls', path: [0] },
+    });
+    // The remaining budget includes previously visited roots and the wrapper itself.
+    expect(
+      decodeCalls(registry, CHAIN, [burn(1n), multicall([burn(2n), burn(3n)])], {
+        maxCalls: 3,
+        maxDepth: 4,
+      }),
+    ).toEqual({ ok: false, refusal: { reason: 'too-many-calls', path: [1] } });
+  });
+
+  it('charges every aliased body before expansion, and agrees with a naive flattening within budget', () => {
+    const word = (value: number) => value.toString(16).padStart(64, '0');
+    fc.assert(
+      fc.property(fc.integer({ min: 2, max: 20 }), (count) => {
+        const leaf = burn(7n);
+        const body = leaf.data.slice(2).padEnd(128, '0');
+        const data =
+          `${MULTICALL_SELECTOR}${word(32)}${word(count)}${word(count * 32).repeat(count)}${word(36)}${body}` as Hex;
+        const call: Call = { to: MANAGER, data, value: 0n };
+        const rootBytes = (data.length - 2) / 2;
+        // The encoded input fits; repeated references exceed the materialization budget.
+        expect(
+          decodeCalls(registry, CHAIN, [call], {
+            maxDepth: 4,
+            maxCalls: 64,
+            maxDecodedBytes: rootBytes + count * 36 - 1,
+          }),
+        ).toEqual({ ok: false, refusal: { reason: 'too-many-bytes', path: [0] } });
+        const decoded = decodeCalls(registry, CHAIN, [call], {
+          maxDepth: 4,
+          maxCalls: 64,
+          maxDecodedBytes: rootBytes + 2 * count * 36,
+        });
+        expect(decoded.ok && decoded.leaves.map((item) => item.args)).toEqual(
+          Array.from({ length: count }, () => ({ id: 7n })),
+        );
+      }),
+    );
+  });
+
+  it('shares the byte budget across roots and nested wrappers', () => {
+    const leaf = burn(1n);
+    expect(
+      decodeCalls(registry, CHAIN, [leaf, leaf], {
+        maxDepth: 4,
+        maxCalls: 64,
+        maxDecodedBytes: 71,
+      }),
+    ).toEqual({ ok: false, refusal: { reason: 'too-many-bytes', path: [1] } });
+    const inner = multicall([leaf]);
+    const outer = multicall([inner]);
+    const bytes = (call: Call) => (call.data.length - 2) / 2;
+    expect(
+      decodeCalls(registry, CHAIN, [outer], {
+        maxDepth: 4,
+        maxCalls: 64,
+        maxDecodedBytes: bytes(outer) + 2 * bytes(inner) + 35,
+      }),
+    ).toEqual({ ok: false, refusal: { reason: 'too-many-bytes', path: [0, 0] } });
+  });
+
   it('refuses a tree nested or wide past its limits, without reading the rest', () => {
     const deep = multicall([multicall([multicall([burn(1n)])])]);
     expect(decodeCalls(registry, CHAIN, [deep], { maxDepth: 2, maxCalls: 64 })).toMatchObject({

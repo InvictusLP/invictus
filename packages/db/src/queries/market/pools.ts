@@ -1,10 +1,13 @@
 import { type Kysely, sql } from 'kysely';
 import type { DB } from '../../schema.ts';
 import { toRecords } from '../records.ts';
+import { insertOutbox } from '../system/outbox.ts';
 
 // Write path: the indexer registers each pool from its creation event. The pool's tokens (identity only; the worker
 // fills the rest), its pair (oriented provisionally; the worker orients) and its hook are found or inserted first, then
 // the pool, all keyed so that registering the same pool again writes nothing.
+
+export type TokenStandard = 'erc20' | 'spl' | 'spl_2022';
 
 /** A pool as its creation event announced it; addresses and ids are raw bytes. */
 export type NewPool = Readonly<{
@@ -16,6 +19,9 @@ export type NewPool = Readonly<{
   /** `null` is the chain's native asset. */
   token0: Buffer | null;
   token1: Buffer | null;
+  /** The token standard of each token (`erc20` on `evm`; the mint's token program on `svm`); `null` for the native one. */
+  standard0: TokenStandard | null;
+  standard1: TokenStandard | null;
   /** `null` is a fee set per swap. */
   feePpb: string | null;
   /** `null` for a pool of the reserve or bin family. */
@@ -24,43 +30,102 @@ export type NewPool = Readonly<{
   binStep: number | null;
   hook: Readonly<{ address: Buffer; permissions: number; returnsDelta: boolean }> | null;
   block: string;
+  /** The hash of that block as the chain writes it, when the registration knows one; announced with the token. */
+  blockHash?: string;
   time: Date;
 }>;
+
+/** Announces each token a registration inserts for the first time: the chain, and how the chain writes an address. */
+export type Announce = Readonly<{ chain: string; keyOf: (address: Buffer) => string }>;
 
 /**
  * Registers `pools` of one chain in one transaction. A pool already registered is left as it is. Returns the number of
  * new rows and the positions (in `pools`) of the pools it could not pair: two tokens that resolve to one member (the
  * native asset and its wrapper) cannot form a pair, which needs two distinct members, so such a pool stays unregistered.
  * `tickSpacing` is the tick family's and `binStep` the bin family's; the reserve family has neither, and a family of
- * another grid registers through its own variant.
+ * another grid registers through its own variant. With `announce`, each token this call inserts (never one already
+ * stored, so a retry or a replay adds nothing) gets a `token.discovered` outbox row in the same transaction, which
+ * starts the worker's enrich job, with the block hash of the pool that showed it when there is one.
  */
 export const registerPools = async (
   db: Kysely<DB>,
   chainNo: number,
   vm: string,
   pools: readonly NewPool[],
+  announce?: Announce,
 ): Promise<Readonly<{ inserted: number; unpairable: readonly number[] }>> => {
   if (pools.length === 0) return { inserted: 0, unpairable: [] };
   return db.transaction().execute(async (trx) => {
     const ends = pools.flatMap((pool) => [pool.token0, pool.token1]);
-    const tokens = [...new Set(ends.flatMap((a) => (a === null ? [] : [a.toString('hex')])))];
-    await sql`
+    const listed = new Map<string, TokenStandard>();
+    for (const pool of pools)
+      for (const [address, standard] of [
+        [pool.token0, pool.standard0],
+        [pool.token1, pool.standard1],
+      ] as const) {
+        if (address === null) continue;
+        if (standard === null) throw new Error('a token with an address names its standard');
+        const key = address.toString('hex');
+        const previous = listed.get(key);
+        if (previous !== undefined && previous !== standard)
+          throw new Error('a token has conflicting standards in the batch');
+        listed.set(key, standard);
+      }
+    const tokens = [...listed.keys()];
+    const fresh = await sql<{ address: string }>`
       INSERT INTO asset.tokens (chain_no, vm, standard, address)
-      SELECT ${chainNo}, ${vm}, 'erc20', decode(a, 'hex') FROM unnest(${tokens}::text[]) AS a
-      ON CONFLICT (chain_no, address) DO NOTHING`.execute(trx);
+      SELECT ${chainNo}, ${vm}, s, decode(a, 'hex')
+      FROM unnest(${tokens}::text[], ${[...listed.values()]}::text[]) AS t(a, s)
+      ON CONFLICT (chain_no, address) DO NOTHING
+      RETURNING encode(address, 'hex') AS address`.execute(trx);
+    if (announce !== undefined && fresh.rows.length > 0) {
+      const first = new Map<string, NewPool>();
+      for (const pool of pools)
+        for (const address of [pool.token0, pool.token1])
+          if (address !== null && !first.has(address.toString('hex'))) first.set(address.toString('hex'), pool);
+      await insertOutbox(
+        trx,
+        fresh.rows.flatMap(({ address }) => {
+          const pool = first.get(address);
+          if (pool === undefined) return [];
+          const token = announce.keyOf(Buffer.from(address, 'hex'));
+          return [
+            {
+              topic: 'token.discovered',
+              key: `${announce.chain}/${token}`,
+              payload: {
+                type: 'token.discovered',
+                v: 1,
+                chain: announce.chain,
+                token,
+                block: {
+                  number: Number(pool.block),
+                  ...(pool.blockHash === undefined ? {} : { hash: pool.blockHash }),
+                },
+              },
+            },
+          ];
+        }),
+      );
+    }
     // The native asset is one row per chain with no address.
     if (ends.includes(null))
       await sql`
         INSERT INTO asset.tokens (chain_no, vm, standard) VALUES (${chainNo}, ${vm}, 'native')
         ON CONFLICT (chain_no) WHERE standard = 'native' DO NOTHING`.execute(trx);
-    const found = await sql<{ address: string | null; token_id: string; member: string }>`
-      SELECT encode(address, 'hex') AS address, token_id::text AS token_id,
+    const found = await sql<{ address: string | null; standard: string; token_id: string; member: string }>`
+      SELECT encode(address, 'hex') AS address, standard, token_id::text AS token_id,
         coalesce(equivalent_id, token_id)::text AS member
       FROM asset.tokens WHERE chain_no = ${chainNo}
         AND (encode(address, 'hex') = ANY(${tokens}::text[]) OR (standard = 'native' AND ${ends.includes(null)}))`.execute(
       trx,
     );
     const byAddress = new Map(found.rows.map((row) => [row.address, row]));
+    // Check after ON CONFLICT so rows inserted by a concurrent registration are checked too.
+    for (const [address, standard] of listed) {
+      if (byAddress.get(address)?.standard !== standard)
+        throw new Error('a token does not match its registered standard');
+    }
     const token = (address: Buffer | null) =>
       byAddress.get(address === null ? null : address.toString('hex')) as { token_id: string; member: string };
 
