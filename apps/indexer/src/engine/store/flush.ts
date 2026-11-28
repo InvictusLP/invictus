@@ -14,8 +14,8 @@ type PoolRecord = Readonly<{
   decimals0: number | null;
   decimals1: number | null;
   binStep?: number | null;
-  /** An oracle pool's swaps are priced by their own amounts. */
-  oracle?: boolean;
+  /** An oracle pool's and a stable-curve pool's swaps are priced by their own amounts. */
+  byAmounts?: boolean;
 }>;
 
 /** What prices a pool's swaps: its tokens' decimals, or nothing while either is unknown (its candles wait). */
@@ -26,7 +26,7 @@ export const decimalsOf = (record: PoolRecord | undefined): Decimals | undefined
         decimals0: record.decimals0,
         decimals1: record.decimals1,
         binStep: record.binStep ?? null,
-        oracle: record.oracle === true,
+        byAmounts: record.byAmounts === true,
       };
 
 /** The pools that have a row, by the pool key the handlers use. */
