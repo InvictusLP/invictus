@@ -10,8 +10,8 @@ on:
     branches: [main]
     tags: ['v*']
     paths-ignore: ['**/*.md', '.github/ISSUE_TEMPLATE/**']
+  # Every pull request reports `ci`, the required check; without code changes it only lints Markdown.
   pull_request:
-    paths-ignore: ['**/*.md', '.github/ISSUE_TEMPLATE/**']
   schedule:
     - cron: '0 3 * * 1'
   workflow_dispatch:
