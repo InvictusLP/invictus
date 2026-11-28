@@ -43,6 +43,7 @@ import {
   readOutboxBacklog,
   readOverviewCounts,
   readRpcHealth,
+  readSignups,
   readWebhookBacklog,
   recordAuditExport,
   recordMaintainerAudit,
@@ -67,6 +68,7 @@ import { createLogger } from '@invictus/observability';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { registerAccess } from './access.ts';
+import { registerAnalytics } from './analytics.ts';
 import { registerAnnouncements } from './announcements.ts';
 import { registerAuditLog } from './audit-log.ts';
 import { registerBanners } from './banners.ts';
@@ -87,7 +89,9 @@ import { registerScreenings } from './screenings.ts';
 import { buildServer } from './server.ts';
 import {
   accessSchema,
+  analyticsSchema,
   defaultAccess,
+  defaultAnalytics,
   defaultHealth,
   defaultOperations,
   healthSchema,
@@ -124,11 +128,13 @@ try {
   const settings = await loadSettings({
     schemas: {
       'console.access': accessSchema,
+      'console.analytics': analyticsSchema,
       'console.health': healthSchema,
       'console.operations': operationsSchema,
     },
     defaults: {
       'console.access': defaultAccess,
+      'console.analytics': defaultAnalytics,
       'console.health': defaultHealth,
       'console.operations': defaultOperations,
     },
@@ -242,6 +248,11 @@ try {
           list: (review, limit) => listHooks(db, review, limit),
           review: (actor, change) => reviewHook(db, actor, change),
         },
+      });
+      registerAnalytics(instance, {
+        now: () => new Date(),
+        settings: () => settings.current()['console.analytics'],
+        store: { signups: (now, days) => readSignups(db, now, days) },
       });
       registerDeliveries(instance, {
         now: () => new Date(),
