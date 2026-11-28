@@ -14,6 +14,10 @@ route moves from mock to real once the API serves it.
 | `src/api/` | The fetch and live (WebSocket) client; in mock mode it loads `mocks/browser/` |
 | `mocks/` | The mock API: handlers and seeded data, a browser worker (`browser/`) and an optional HTTP server |
 
+Browser tests (`tests/e2e/*.e2e.ts`, Playwright, a dev dependency of this app only: driving a real browser is not a few
+lines of plain code) run the exported shells as the edge serves them. `shells.e2e.ts` loads each shell at 375, 768 and
+1280 px and requires: status 200, no page error, no sideways scroll, and no request to any origin but its own.
+
 ## Commands
 
 ```sh
@@ -22,9 +26,11 @@ pnpm --filter @invictus/web build         # static export to out/, with out/_she
 pnpm --filter @invictus/web preview       # serve out/ as the edge must, on http://localhost:3000
 pnpm --filter @invictus/web check-types
 pnpm --filter @invictus/web test          # Vitest: the client, and every mock answer against the contract
+pnpm --filter @invictus/web e2e           # Playwright (Chromium) on out/ through the preview: build first; `playwright install chromium` once
 pnpm --filter @invictus/web mock:server   # optional HTTP mock API on port 3101
 # Against a real local API: NEXT_PUBLIC_MOCK_MODE=false API_DEV_ORIGIN=http://127.0.0.1:3001 pnpm --filter @invictus/web dev
 # The contract suite against it:  INVICTUS_API_ORIGIN=http://127.0.0.1:3001 pnpm --filter @invictus/web test
+# With a local sign-in's cookie value it also runs the signed-in reads: add INVICTUS_API_SESSION=<value> (never commit it)
 ```
 
 ## Rules here
@@ -33,10 +39,14 @@ pnpm --filter @invictus/web mock:server   # optional HTTP mock API on port 3101
 - Every mock read is checked against its contract schema (`mocks/contract.test.ts`). A read still in the web's old
   shape is listed there; moving a domain to the contract removes its reads from the list, never adds one.
 - A failed answer is RFC 9457 problem details (`problemSchema`), in the mock as in the API.
-- The browser calls only INVICTUS's own API.
+- The browser calls only INVICTUS's own API for data. Sign-in loads two vendor widgets, Privy's and Cloudflare Turnstile's
+  (`lib/turnstile.ts`, from `challenges.cloudflare.com`, the one origin its `script-src` and `frame-src` add): they are
+  UI scripts, not data calls, and the challenge's token goes to the API only.
 - One static shell per screen, dynamic routes included (`/pool/`, `/token/`): the edge rewrites every path under them
   to the shell and sets each page's headers from `out/_shells.json` (`scripts/shells.mjs`), CSP hashes included. A
   page never reads its route during the build; a new inline script needs no change, a new third-party origin does.
+- `security.txt` is written at build time from `SECURITY_CONTACT` and `SECURITY_EXPIRES`, which a release build
+  (`RELEASE_BUILD=true`) requires (`scripts/security-txt.mjs`); no contact is invented.
 - Mock code stays in `mocks/`, so removing it is one deletion once every route is real.
 
 ## Lessons learned

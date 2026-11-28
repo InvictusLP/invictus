@@ -56,6 +56,31 @@ describe('markStale', () => {
     expect(Object.keys(await dueOf(chain))).toHaveLength(FIELD_GROUPS.length);
   });
 
+  it('claims every stale pool of a page in one round trip', async () => {
+    const chain = `test:${randomUUID()}`;
+    const real = livePort(redis);
+    let trips = 0;
+    const port = {
+      ...real,
+      command: async (words: readonly string[]) => (trips++, real.command(words)),
+      pipeline: async (calls: Parameters<typeof real.pipeline>[0]) => (trips++, real.pipeline(calls)),
+    };
+    const attention = createAttention({
+      port,
+      env: 'local',
+      now: () => NOW,
+      settings: () => defaultSettings['api.attention'],
+    });
+    const pools = Array.from({ length: 12 }, () => randomUUID());
+    const marked = await attention.markStale(
+      `user-${randomUUID()}`,
+      pools.map((pool) => shown(pool, 3_600_000, chain)),
+    );
+    expect(marked).toEqual(pools);
+    // One trip for the claims, then the budget script and the due marks: none per pool.
+    expect(trips).toBeLessThanOrEqual(1 + 1);
+  });
+
   it('leaves out a pool still inside its bound', async () => {
     const chain = `test:${randomUUID()}`;
     expect(await attentionOf().markStale('u', [shown(randomUUID(), 1000, chain)])).toEqual([]);

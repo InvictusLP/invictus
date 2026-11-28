@@ -39,10 +39,13 @@ export const getSettings = handler('getSettings', ({ settings, clock }, _input, 
   ),
 );
 
-/** The changed fields whose decimal text lies outside its range; `auto` is a choice, not a number. */
-const outOfRange = (bounds: Preferences['bounds'], changes: Record<string, unknown>): string[] =>
-  Object.entries(changes).flatMap(([field, value]) => {
+/** Check changed effective values against options or decimal ranges; special values are not numbers. */
+const outOfBounds = ({ defaults, bounds }: Preferences, changes: Record<string, unknown>): string[] =>
+  Object.entries(changes).flatMap(([field, changed]) => {
+    const value = changed === null ? defaults[field as keyof Settings] : changed;
+    const effectiveValue = field === 'maxGasUsd' && value === 'off' ? null : value;
     const bound = bounds[field];
+    if (bound && 'options' in bound) return bound.options.includes(String(effectiveValue)) ? [] : [field];
     if (
       typeof value !== 'string' ||
       value === 'auto' ||
@@ -58,15 +61,15 @@ const outOfRange = (bounds: Preferences['bounds'], changes: Record<string, unkno
   });
 
 /**
- * Changes some settings on the revision the caller read: a stale one is 409 `stale_revision`, a value outside its range
+ * Changes some settings on the revision the caller read: a stale one is 409 `stale_revision`, a value outside its bounds
  * is 400. `null` removes the field from the row, so it is the default again. The row keeps only what was changed.
  */
 export const updateSettings = handler('updateSettings', ({ settings, clock }, { body }, call) => {
   const preferences = settings()['api.preferences'];
   const changes = body.changes as Record<string, unknown>;
-  const bad = outOfRange(preferences.bounds, changes);
+  const bad = outOfBounds(preferences, changes);
   if (bad.length > 0) {
-    throw new AppError(400, 'out_of_bounds', 'A setting is outside its range', {
+    throw new AppError(400, 'out_of_bounds', 'A setting is outside its bounds', {
       errors: bad.map((field) => ({ field: `body.changes.${field}`, code: 'out_of_bounds' })),
     });
   }
