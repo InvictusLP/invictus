@@ -14,5 +14,6 @@ const telemetry = startTelemetry({
     ...(env.SENTRY_DSN ? [env.SENTRY_DSN] : []),
   ],
   ...(env.SENTRY_DSN ? { sentryDsn: env.SENTRY_DSN } : {}),
+  ...(env.OTEL_EXPORTER_OTLP_ENDPOINT ? { endpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT } : {}),
 });
 export const shutdownTelemetry = () => telemetry.shutdown();
