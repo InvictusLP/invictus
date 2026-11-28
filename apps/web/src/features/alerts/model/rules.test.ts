@@ -1,4 +1,4 @@
-import { ALERT_KINDS } from '@invictus/contracts';
+import { ALERT_KINDS } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_KINDS,

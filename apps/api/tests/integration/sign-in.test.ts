@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { accountSchema } from '@invictus/contracts';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import { createLogger } from '@invictus/observability';
+import { accountSchema } from '@invictus/schemas';
 import { createAccessTokenVerifier } from '@invictus/wallets';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';

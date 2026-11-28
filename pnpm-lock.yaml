@@ -249,9 +249,6 @@ importers:
       '@invictus/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@invictus/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
       '@invictus/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -267,6 +264,9 @@ importers:
       '@invictus/providers':
         specifier: workspace:*
         version: link:../../packages/providers
+      '@invictus/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       '@invictus/wallets':
         specifier: workspace:*
         version: link:../../packages/wallets
@@ -334,15 +334,15 @@ importers:
       '@invictus/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@invictus/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
       '@invictus/db':
         specifier: workspace:*
         version: link:../../packages/db
       '@invictus/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@invictus/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       '@simplewebauthn/server':
         specifier: 14.1.0
         version: 14.1.0
@@ -380,9 +380,6 @@ importers:
       '@invictus/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@invictus/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
       '@invictus/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -401,6 +398,9 @@ importers:
       '@invictus/providers':
         specifier: workspace:*
         version: link:../../packages/providers
+      '@invictus/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       '@solana/kit':
         specifier: 8.6.0
         version: 8.6.0(bufferutil@4.1.0)(typescript@7.0.2)(utf-8-validate@6.0.6)
@@ -453,12 +453,12 @@ importers:
       '@invictus/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@invictus/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
       '@invictus/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@invictus/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       fastify:
         specifier: 5.12.8
         version: 5.12.8
@@ -478,12 +478,12 @@ importers:
 
   apps/web:
     dependencies:
-      '@invictus/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
       '@invictus/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@invictus/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       '@luxalgo/vela':
         specifier: 0.8.3
         version: 0.8.3(patch_hash=4aa67aee0c632f54b973111c6f4ae55220c19636268597816259e68915c09cdb)
@@ -641,9 +641,6 @@ importers:
       '@invictus/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@invictus/contracts':
-        specifier: workspace:*
-        version: link:../../packages/contracts
       '@invictus/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -662,6 +659,9 @@ importers:
       '@invictus/providers':
         specifier: workspace:*
         version: link:../../packages/providers
+      '@invictus/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       bullmq:
         specifier: 6.7.8
         version: 6.7.8(ioredis@6.0.0(supports-color@8.1.1))(pg@8.23.1)
@@ -733,9 +733,9 @@ importers:
 
   packages/config:
     dependencies:
-      '@invictus/contracts':
+      '@invictus/schemas':
         specifier: workspace:*
-        version: link:../contracts
+        version: link:../schemas
       '@scure/base':
         specifier: 2.4.0
         version: 2.4.0
@@ -756,28 +756,6 @@ importers:
         specifier: 5.1.1
         version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(vite@8.3.4(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1))
 
-  packages/contracts:
-    dependencies:
-      '@invictus/core':
-        specifier: workspace:*
-        version: link:../core
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@invictus/typescript-config':
-        specifier: workspace:*
-        version: link:../typescript-config
-      '@seriousme/openapi-schema-validator':
-        specifier: 2.12.0
-        version: 2.12.0
-      '@types/node':
-        specifier: 26.6.6
-        version: 26.6.6
-      vitest:
-        specifier: 5.1.1
-        version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(vite@8.3.4(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1))
-
   packages/core:
     devDependencies:
       '@invictus/typescript-config':
@@ -789,15 +767,15 @@ importers:
 
   packages/data:
     dependencies:
-      '@invictus/contracts':
-        specifier: workspace:*
-        version: link:../contracts
       '@invictus/core':
         specifier: workspace:*
         version: link:../core
       '@invictus/protocols':
         specifier: workspace:*
         version: link:../protocols
+      '@invictus/schemas':
+        specifier: workspace:*
+        version: link:../schemas
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -937,12 +915,12 @@ importers:
 
   packages/providers:
     dependencies:
-      '@invictus/contracts':
-        specifier: workspace:*
-        version: link:../contracts
       '@invictus/core':
         specifier: workspace:*
         version: link:../core
+      '@invictus/schemas':
+        specifier: workspace:*
+        version: link:../schemas
       '@scure/base':
         specifier: 2.4.0
         version: 2.4.0
@@ -968,6 +946,28 @@ importers:
       fast-check:
         specifier: 4.10.3
         version: 4.10.3
+      vitest:
+        specifier: 5.1.1
+        version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(vite@8.3.4(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/schemas:
+    dependencies:
+      '@invictus/core':
+        specifier: workspace:*
+        version: link:../core
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@invictus/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
+      '@seriousme/openapi-schema-validator':
+        specifier: 2.12.0
+        version: 2.12.0
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
       vitest:
         specifier: 5.1.1
         version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(vite@8.3.4(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1))

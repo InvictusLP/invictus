@@ -1,4 +1,4 @@
-import { invictusEnv } from '@invictus/contracts/internal';
+import { invictusEnv } from '@invictus/schemas/internal';
 import { z } from 'zod';
 
 /** The fragment every process composes. `NODE_ENV` is not used to tell environments apart. */

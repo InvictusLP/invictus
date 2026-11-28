@@ -2,8 +2,9 @@
 // definition plus a price that moves with time, so the list is alive and every timeframe shows its own change, trend,
 // volume and fees. Every amount leaves here as an exact decimal string, and a derived figure (fees, APR, market cap,
 // the change of a price) is computed from the figures it depends on, so a row never shows two numbers that disagree.
-import type { PoolSummary, PoolTimeframe } from '@invictus/contracts';
+
 import type { ChainSlug } from '@invictus/core';
+import type { PoolSummary, PoolTimeframe } from '@invictus/schemas';
 import { createRandom, type Random } from './random.ts';
 
 type Market = { chain: ChainSlug; quotes: readonly string[]; protocols: readonly (readonly [string, string])[] };

@@ -1,13 +1,13 @@
-import { type CandleInterval, chainSlug } from '@invictus/contracts';
+import { chainIdOf } from '@invictus/core';
+import { livePort } from '@invictus/data';
+import { type CandleInterval, chainSlug } from '@invictus/schemas';
 import {
   type InvictusEnv,
   poolTopicMessage,
   sessionRevokedChannel,
   tokenPriceTopicPayload,
   topicChannel,
-} from '@invictus/contracts/internal';
-import { chainIdOf } from '@invictus/core';
-import { livePort } from '@invictus/data';
+} from '@invictus/schemas/internal';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Redis } from 'ioredis';
 import type { ApiSettings } from '../settings.ts';

@@ -1,4 +1,4 @@
-import { problemSchema, telegramLinkCodeSchema } from '@invictus/contracts';
+import { problemSchema, telegramLinkCodeSchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from './config.ts';
 import { createMockRuntime } from './runtime.ts';

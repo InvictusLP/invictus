@@ -7,7 +7,7 @@ import {
   stepUpChallengeSchema,
   stepUpGrantSchema,
   stepUpRequestSchema,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import { WALLETS } from '../data/portfolio.ts';
 import { error, type MockResponse } from './pools.ts';
 

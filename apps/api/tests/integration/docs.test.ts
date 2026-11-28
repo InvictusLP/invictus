@@ -5,7 +5,7 @@ import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { serverBase, silentLog } from '../fakes/services.ts';
 
-const file = JSON.parse(readFileSync(new URL('../../../../packages/contracts/openapi.json', import.meta.url), 'utf8'));
+const file = JSON.parse(readFileSync(new URL('../../../../packages/schemas/openapi.json', import.meta.url), 'utf8'));
 let redis: Redis;
 beforeAll(() => {
   redis = new Redis(inject('redisUrl'));

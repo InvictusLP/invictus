@@ -1,5 +1,5 @@
-import { JOBS } from '@invictus/contracts/internal';
 import { insertOutbox } from '@invictus/db';
+import { JOBS } from '@invictus/schemas/internal';
 import { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';

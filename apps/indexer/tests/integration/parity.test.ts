@@ -1,6 +1,6 @@
-import { poolKey } from '@invictus/contracts/internal';
 import { livePort, padRevision } from '@invictus/data';
 import { startCheckpoint } from '@invictus/db';
+import { poolKey } from '@invictus/schemas/internal';
 import { Redis } from 'ioredis';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';

@@ -1,4 +1,4 @@
-import { telegramLinkCodeSchema } from '@invictus/contracts';
+import { telegramLinkCodeSchema } from '@invictus/schemas';
 import { useMutation } from '@tanstack/react-query';
 import { post } from '@/api';
 

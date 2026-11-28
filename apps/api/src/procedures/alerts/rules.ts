@@ -1,4 +1,4 @@
-import type { AlertRule } from '@invictus/contracts';
+import type { AlertRule } from '@invictus/schemas';
 import type { PrivateClient } from '../../auth/db.ts';
 import { handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';

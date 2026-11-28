@@ -1,6 +1,6 @@
 // `GET /v1/me/sessions`, `DELETE /v1/me/sessions` and `DELETE /v1/me/sessions/{id}`: the devices signed in to the
 // account. They live in the mock's memory, so an ended session is gone from the next read, as the API would answer it.
-import { type SessionPage, sessionPageSchema } from '@invictus/contracts';
+import { type SessionPage, sessionPageSchema } from '@invictus/schemas';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 
 type Stored = SessionPage['sessions'][number];

@@ -8,7 +8,7 @@ import {
   referralCodeClaimSchema,
   referralCodeRequestSchema,
   usernameRequestSchema,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, get, post, queryKeys } from '@/api';
 import { useDebounce } from '@/hooks';

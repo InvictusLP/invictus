@@ -1,4 +1,4 @@
-import type { Rewards, RewardTier } from '@invictus/contracts';
+import type { Rewards, RewardTier } from '@invictus/schemas';
 
 // What the rewards page works out from the stored figures it is given: where the user stands on the
 // ladder, what the next tier would save at their pace, and whether there is enough to claim. Pure, so each rule has a

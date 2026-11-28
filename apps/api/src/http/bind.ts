@@ -1,5 +1,5 @@
-import type { ContractOperation, OperationById, OperationId } from '@invictus/contracts';
 import type { Clock } from '@invictus/observability';
+import type { ContractOperation, OperationById, OperationId } from '@invictus/schemas';
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import type { Db } from '../auth/db.ts';

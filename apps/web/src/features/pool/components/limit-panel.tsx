@@ -1,7 +1,7 @@
 'use client';
 
-import type { OperationRequest, PoolDetail, PoolPathIdentity } from '@invictus/contracts';
 import { addRatios, createRatio, formatRatio } from '@invictus/core';
+import type { OperationRequest, PoolDetail, PoolPathIdentity } from '@invictus/schemas';
 import { LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';

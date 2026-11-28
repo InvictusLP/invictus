@@ -1,7 +1,7 @@
 'use client';
 
-import type { Rewards } from '@invictus/contracts';
-import { claimSchema } from '@invictus/contracts';
+import type { Rewards } from '@invictus/schemas';
+import { claimSchema } from '@invictus/schemas';
 import { useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
 import { useRef, useState } from 'react';

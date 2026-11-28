@@ -1,4 +1,4 @@
-import { type SettingsDocument, settingsDocumentSchema } from '@invictus/contracts';
+import { type SettingsDocument, settingsDocumentSchema } from '@invictus/schemas';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createSettings } from '../../mocks/handlers/settings';

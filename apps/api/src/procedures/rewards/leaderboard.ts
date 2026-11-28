@@ -1,4 +1,4 @@
-import type { LeaderboardPage } from '@invictus/contracts';
+import type { LeaderboardPage } from '@invictus/schemas';
 import { handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';
 import { offsetOf } from '../../reads/offset.ts';

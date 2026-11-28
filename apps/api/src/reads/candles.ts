@@ -1,9 +1,3 @@
-import {
-  CANDLE_INTERVAL_SECONDS,
-  type CandleInterval,
-  type CandlePage,
-  type Candle as WireCandle,
-} from '@invictus/contracts';
 import { addRatios, createRatio, divideRatios, formatRatio, parseRatio, type Ratio } from '@invictus/core';
 import {
   type CandleSwap,
@@ -16,6 +10,12 @@ import {
   subtractRanges,
   type TimedCandle,
 } from '@invictus/data';
+import {
+  CANDLE_INTERVAL_SECONDS,
+  type CandleInterval,
+  type CandlePage,
+  type Candle as WireCandle,
+} from '@invictus/schemas';
 import { missing } from './figure.ts';
 
 /** One stored candle row; numbers are exact decimal text and `bucket` is Unix seconds. */

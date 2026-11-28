@@ -1,4 +1,3 @@
-import type { CandleInterval } from '@invictus/contracts';
 import { bucketStart, revisionOf } from '@invictus/data';
 import {
   addLiquidityAfterSwap,
@@ -18,6 +17,7 @@ import {
   takeLiquidityBack,
   upsertCandles,
 } from '@invictus/db';
+import type { CandleInterval } from '@invictus/schemas';
 import { type Kysely, sql } from 'kysely';
 import { candleRows } from '../candles/ingest.ts';
 import { undoDepth } from './depth.ts';

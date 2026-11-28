@@ -1,5 +1,5 @@
-import { POOL_ACTIONS } from '@invictus/contracts';
 import type { DeploymentFlag } from '@invictus/db';
+import { POOL_ACTIONS } from '@invictus/schemas';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { StepUpGate } from './step-up.ts';

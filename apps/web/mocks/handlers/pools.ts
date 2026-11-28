@@ -9,7 +9,7 @@ import {
   poolFacetsSchema,
   poolListQuerySchema,
   poolPageSchema,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import { base64urlnopad } from '@scure/base';
 import { type PoolDefinition, snapshot, TIMEFRAME_SECONDS } from '../data/pools.ts';
 

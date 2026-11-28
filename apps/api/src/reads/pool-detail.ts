@@ -1,3 +1,5 @@
+import { createRatio, formatRatio, type Ratio } from '@invictus/core';
+import { reservePrice, sqrtPriceToPrice } from '@invictus/protocols';
 import {
   CANDLE_INTERVAL_SECONDS,
   CANDLE_INTERVALS,
@@ -5,9 +7,7 @@ import {
   type PoolDetail,
   type PoolSummary,
   SECURITY_SOURCES,
-} from '@invictus/contracts';
-import { createRatio, formatRatio, type Ratio } from '@invictus/core';
-import { reservePrice, sqrtPriceToPrice } from '@invictus/protocols';
+} from '@invictus/schemas';
 import { storedInterval } from './candles.ts';
 import { type Freshness, figure, missing, priceFigure } from './figure.ts';
 import { type CardRow, poolSummary } from './pool-card.ts';

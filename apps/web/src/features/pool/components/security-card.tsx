@@ -1,6 +1,6 @@
 'use client';
 
-import type { Measured, SecurityCheck, TokenSecurity } from '@invictus/contracts';
+import type { Measured, SecurityCheck, TokenSecurity } from '@invictus/schemas';
 import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { MeasuredValue } from '@/components/states/measured-value';

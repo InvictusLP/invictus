@@ -1,4 +1,4 @@
-import { tokenPageSchema } from '@invictus/contracts';
+import { tokenPageSchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { fakeDeps, fixture } from '../tests/fakes/fetch.ts';
 import { geckoterminalTokenDisplay } from './adapters/geckoterminal.ts';

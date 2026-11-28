@@ -1,4 +1,4 @@
-import type { PoolPathIdentity } from '@invictus/contracts';
+import type { PoolPathIdentity } from '@invictus/schemas';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { z } from 'zod';

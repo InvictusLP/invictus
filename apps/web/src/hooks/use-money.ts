@@ -1,6 +1,6 @@
 'use client';
 
-import { exchangeRatesSchema } from '@invictus/contracts';
+import { exchangeRatesSchema } from '@invictus/schemas';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { get, queryKeys } from '@/api';

@@ -1,4 +1,4 @@
-import type { Measured } from '@invictus/contracts';
+import type { Measured } from '@invictus/schemas';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';

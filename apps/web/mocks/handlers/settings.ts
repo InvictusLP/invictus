@@ -1,13 +1,14 @@
 // `GET` and `PATCH /v1/me/settings`: the account's settings. They live in the mock's memory, so a change is in the next
 // read, and a change made on an old revision is refused with 409 as the API refuses it.
+
+import { compareRatios, parseRatio } from '@invictus/core';
 import {
   type Settings,
   type SettingsDocument,
   settingsChangeSchema,
   settingsDocumentSchema,
   settingsSchema,
-} from '@invictus/contracts';
-import { compareRatios, parseRatio } from '@invictus/core';
+} from '@invictus/schemas';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 
 const DEFAULTS: Settings = {

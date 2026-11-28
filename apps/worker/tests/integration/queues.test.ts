@@ -1,4 +1,4 @@
-import { JOBS } from '@invictus/contracts/internal';
+import { JOBS } from '@invictus/schemas/internal';
 import { Queue, UnrecoverableError } from 'bullmq';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { WorkerRole } from '../../src/env.ts';

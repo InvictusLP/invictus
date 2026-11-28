@@ -1,4 +1,4 @@
-import { approvalPageSchema, walletListSchema } from '@invictus/contracts';
+import { approvalPageSchema, walletListSchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from './config.ts';
 import { createMockRuntime } from './runtime.ts';

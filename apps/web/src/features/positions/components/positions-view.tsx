@@ -1,7 +1,7 @@
 'use client';
 
-import type { OpenPosition } from '@invictus/contracts';
-import { RANGE_STATES } from '@invictus/contracts';
+import type { OpenPosition } from '@invictus/schemas';
+import { RANGE_STATES } from '@invictus/schemas';
 import { ArrowDownToLine, Eye, EyeOff, LoaderCircle, LogOut, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';

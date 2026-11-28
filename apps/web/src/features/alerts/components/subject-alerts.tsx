@@ -1,6 +1,6 @@
 'use client';
 
-import type { AlertRule, Subject } from '@invictus/contracts';
+import type { AlertRule, Subject } from '@invictus/schemas';
 import { Bell, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError } from '@/api';

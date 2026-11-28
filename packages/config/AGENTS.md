@@ -12,7 +12,7 @@ pnpm --filter @invictus/config test
 
 ## Rules here
 
-- `config` imports only `contracts` from the workspace (`invictusEnv`, the one list of environment names) and does no
+- `config` imports only `schemas` from the workspace (`invictusEnv`, the one list of environment names) and does no
   I/O of its own: the environment and the settings rows are passed in. `pnpm run boundaries` enforces the first.
 - `INVICTUS_ENV` (`local`, `staging`, `production`) is required and has no default; `NODE_ENV` never tells
   environments apart. It lives in `baseEnv`, which every process composes.

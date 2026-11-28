@@ -1,5 +1,5 @@
-import type { Measured } from '@invictus/contracts';
 import { createRatio, divideRatios, formatRatio, multiplyRatios, parseRatio, subtractRatios } from '@invictus/core';
+import type { Measured } from '@invictus/schemas';
 
 type Maybe<T> = T | null;
 

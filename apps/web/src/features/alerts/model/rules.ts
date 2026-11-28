@@ -1,4 +1,4 @@
-import type { AlertRule } from '@invictus/contracts';
+import type { AlertRule } from '@invictus/schemas';
 
 /** What each kind of rule says, in the words of the screen. */
 export const KIND_LABEL: Record<AlertRule['kind'], string> = {

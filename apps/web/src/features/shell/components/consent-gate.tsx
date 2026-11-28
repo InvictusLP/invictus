@@ -1,6 +1,6 @@
 'use client';
 
-import { accountSchema } from '@invictus/contracts';
+import { accountSchema } from '@invictus/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useState } from 'react';

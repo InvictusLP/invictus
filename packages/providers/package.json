@@ -13,7 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@invictus/contracts": "workspace:*",
+    "@invictus/schemas": "workspace:*",
     "@invictus/core": "workspace:*",
     "@scure/base": "2.4.0",
     "csv-parse": "7.0.3",

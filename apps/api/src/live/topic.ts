@@ -1,4 +1,4 @@
-import { poolPathParamsSchema } from '@invictus/contracts';
+import { poolPathParamsSchema } from '@invictus/schemas';
 import type pg from 'pg';
 import { AppError } from '../http/problem.ts';
 import { findPool } from '../reads/pool-path.ts';

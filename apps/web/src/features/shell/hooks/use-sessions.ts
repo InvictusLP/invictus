@@ -1,4 +1,4 @@
-import { sessionPageSchema } from '@invictus/contracts';
+import { sessionPageSchema } from '@invictus/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { get, queryKeys, remove } from '@/api';
 import { useAccountId } from '@/providers/auth';

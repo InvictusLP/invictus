@@ -1,4 +1,4 @@
-import { type InvictusEnv, sessionRevokedChannel } from '@invictus/contracts/internal';
+import { type InvictusEnv, sessionRevokedChannel } from '@invictus/schemas/internal';
 import type { Redis } from 'ioredis';
 
 const key = (env: string, hash: string) => `${env}:session:${hash}`;

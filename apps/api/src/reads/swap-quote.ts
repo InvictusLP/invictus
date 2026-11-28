@@ -1,4 +1,3 @@
-import type { Measured, SwapQuote, SwapQuoteQuery } from '@invictus/contracts';
 import { createAmount, createRatio, formatRatio, multiplyRatios, parseRatio, type Ratio } from '@invictus/core';
 import { tickPointsSchema, usdFigure } from '@invictus/data';
 import {
@@ -10,6 +9,7 @@ import {
   quoteSwap,
   raydium,
 } from '@invictus/protocols';
+import type { Measured, SwapQuote, SwapQuoteQuery } from '@invictus/schemas';
 import { z } from 'zod';
 import { addressText } from './address.ts';
 import { wireChain } from './chain.ts';

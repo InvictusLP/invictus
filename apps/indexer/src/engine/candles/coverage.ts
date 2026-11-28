@@ -1,5 +1,5 @@
-import { CANDLE_INTERVAL_SECONDS, type CandleInterval } from '@invictus/contracts';
 import type { CoverageSpan, SwapRow } from '@invictus/db';
+import { CANDLE_INTERVAL_SECONDS, type CandleInterval } from '@invictus/schemas';
 
 const RESOLUTIONS = ['1m', '5m', '15m', '30m', '1h', '1d'] as const satisfies readonly CandleInterval[];
 

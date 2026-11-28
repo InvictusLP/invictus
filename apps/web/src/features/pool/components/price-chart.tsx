@@ -1,6 +1,6 @@
 'use client';
 
-import type { Candle, CandleInterval, PoolPathIdentity } from '@invictus/contracts';
+import type { Candle, CandleInterval, PoolPathIdentity } from '@invictus/schemas';
 import type { DataProvider, IndicatorHandle, OHLCV, PriceAxisTickContext, Vela } from '@luxalgo/vela';
 import type { VelaWorkspace } from '@luxalgo/vela/workspace';
 import { useQueryClient } from '@tanstack/react-query';

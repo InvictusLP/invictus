@@ -1,4 +1,4 @@
-import { type Measured, operationRequestSchema, poolDetailSchema, positionListSchema } from '@invictus/contracts';
+import { type Measured, operationRequestSchema, poolDetailSchema, positionListSchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
 import { BUILD_EPOCH } from '../../../../mocks/config.ts';

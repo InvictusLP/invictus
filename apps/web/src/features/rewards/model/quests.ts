@@ -1,4 +1,4 @@
-import type { RewardQuest } from '@invictus/contracts';
+import type { RewardQuest } from '@invictus/schemas';
 import { micro } from './tiers.ts';
 
 // How far a quest has come a thin bar and the figure still to go. Exact, in millionths.

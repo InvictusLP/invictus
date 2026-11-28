@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { SWAP_LIMIT } from '@invictus/contracts';
+import { SWAP_LIMIT } from '@invictus/schemas';
 import {
   candleKey,
   dueFailKey,
@@ -9,7 +9,7 @@ import {
   tokenPriceKey,
   topicChannel,
   watermarkKey,
-} from '@invictus/contracts/internal';
+} from '@invictus/schemas/internal';
 import fc from 'fast-check';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';

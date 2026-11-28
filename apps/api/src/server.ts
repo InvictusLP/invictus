@@ -1,7 +1,7 @@
 import cookie from '@fastify/cookie';
-import { invictusEnv } from '@invictus/contracts/internal';
 import { livePort } from '@invictus/data';
 import { durationHistogram, observePool, systemClock } from '@invictus/observability';
+import { invictusEnv } from '@invictus/schemas/internal';
 import { metrics } from '@opentelemetry/api';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, LogController } from 'fastify';
 import { privateDb } from './auth/db.ts';

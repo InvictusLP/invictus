@@ -4,6 +4,7 @@
 // says; it never finishes an operation by itself. The POST takes the contract's request of each kind; INTERIM: the
 // mock then goes on as if the user confirmed and signed it, until the web shows the review and signs (web/13).
 
+import type { ChainSlug } from '@invictus/core';
 import {
   confirmRequestSchema,
   isFinal,
@@ -18,8 +19,7 @@ import {
   type Subject,
   signingPlanSchema,
   submitTransactionSchema,
-} from '@invictus/contracts';
-import type { ChainSlug } from '@invictus/core';
+} from '@invictus/schemas';
 import { subjectKey, subjectsOf } from '../../src/features/actions/model/subjects.ts';
 import { fixed, quoteUsd, usdPriceAt } from '../data/pool-market.ts';
 import type { PoolDefinition } from '../data/pools.ts';

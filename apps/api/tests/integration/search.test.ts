@@ -1,6 +1,6 @@
-import { searchResultSchema } from '@invictus/contracts';
-import { searchBudgetKey, searchMarkKey } from '@invictus/contracts/internal';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
+import { searchResultSchema } from '@invictus/schemas';
+import { searchBudgetKey, searchMarkKey } from '@invictus/schemas/internal';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';

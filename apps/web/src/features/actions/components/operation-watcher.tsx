@@ -1,6 +1,6 @@
 'use client';
 
-import { isFinal, type Operation } from '@invictus/contracts';
+import { isFinal, type Operation } from '@invictus/schemas';
 import { useEffect, useEffectEvent } from 'react';
 import { notices, type ToastStep } from '@/components/ui/toast';
 import { inbox } from '@/features/alerts/model/inbox';

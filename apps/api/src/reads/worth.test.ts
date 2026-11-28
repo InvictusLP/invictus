@@ -1,4 +1,4 @@
-import type { Measured } from '@invictus/contracts';
+import type { Measured } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { percentOf, sumWorth, usdOf, worthOf } from './worth.ts';
 

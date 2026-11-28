@@ -1,6 +1,6 @@
 import { chainsEnv } from '@invictus/chains';
 import { parseEnv, probeEnv, telemetryEnv } from '@invictus/config';
-import { JOBS } from '@invictus/contracts/internal';
+import { JOBS } from '@invictus/schemas/internal';
 import { z } from 'zod';
 
 /** A role is a job kind; the kind's loop, if it has one, runs in the process that holds the role. */

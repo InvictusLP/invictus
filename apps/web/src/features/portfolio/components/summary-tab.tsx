@@ -1,6 +1,6 @@
 'use client';
 
-import type { AllocationSlice, PortfolioSummary } from '@invictus/contracts';
+import type { AllocationSlice, PortfolioSummary } from '@invictus/schemas';
 import { useMemo, useState } from 'react';
 import { Logo } from '@/components/identity/logo';
 import { chainOf, protocolOf } from '@/components/identity/registry';

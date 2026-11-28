@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import { sessionRevokedChannel } from '@invictus/contracts/internal';
 import { type LivePort, livePort, publishPoolDelta } from '@invictus/data';
+import { sessionRevokedChannel } from '@invictus/schemas/internal';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { WebSocket } from 'ws';

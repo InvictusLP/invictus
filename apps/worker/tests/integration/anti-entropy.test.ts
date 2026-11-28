@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { MemberResult } from '@invictus/chains';
-import { poolKey, watermarkKey } from '@invictus/contracts/internal';
 import { heartbeat, type LivePort, livePort } from '@invictus/data';
 import type { PoolTarget } from '@invictus/db';
+import { poolKey, watermarkKey } from '@invictus/schemas/internal';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type AntiEntropyDeps, antiEntropyOnce } from '../../src/loops/anti-entropy/run.ts';
 import { openStack, type Stack } from '../fakes/stack.ts';

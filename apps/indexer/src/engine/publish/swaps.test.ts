@@ -1,5 +1,5 @@
-import { candleKey, swapStreamKey } from '@invictus/contracts/internal';
 import type { LivePort } from '@invictus/data';
+import { candleKey, swapStreamKey } from '@invictus/schemas/internal';
 import { describe, expect, it } from 'vitest';
 import type { BatchOutput, SwapEvent } from '../indexing/context.ts';
 import type { PoolDirectory } from '../store/flush.ts';

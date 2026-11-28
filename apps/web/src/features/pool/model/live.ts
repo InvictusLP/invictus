@@ -1,7 +1,7 @@
 // The live state of one pool as the workstation holds it in the query cache: the snapshot, then every delta folded in
 // order. Folding the deltas from revision N to M over the snapshot at N gives the snapshot at M; the test of the mock
 // stream holds the two side by side.
-import { type LiveDelta, type LiveSnapshot, type PoolLiveState, SWAP_LIMIT } from '@invictus/contracts';
+import { type LiveDelta, type LiveSnapshot, type PoolLiveState, SWAP_LIMIT } from '@invictus/schemas';
 
 export type PoolLive = PoolLiveState & { revision: number; asOf: number };
 

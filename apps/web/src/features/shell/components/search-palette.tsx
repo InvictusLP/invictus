@@ -1,6 +1,6 @@
 'use client';
 
-import type { SearchHit } from '@invictus/contracts';
+import type { SearchHit } from '@invictus/schemas';
 import { ClipboardPaste } from 'lucide-react';
 import type { Route } from 'next';
 import { type ReactNode, useEffect, useState } from 'react';

@@ -1,6 +1,6 @@
 'use client';
 
-import type { CandleInterval, PoolDetail, PoolPathIdentity } from '@invictus/contracts';
+import type { CandleInterval, PoolDetail, PoolPathIdentity } from '@invictus/schemas';
 import { useState } from 'react';
 import { ContentSkeleton } from '@/components/states/content-skeleton.tsx';
 import { EmptyState } from '@/components/states/empty-state';

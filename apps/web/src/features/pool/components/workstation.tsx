@@ -6,7 +6,7 @@ import {
   type PoolDetail,
   type PoolPathIdentity,
   poolPathSchema,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import { ChartCandlestick, Layers } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { parseAsInteger, parseAsStringLiteral, useQueryState } from 'nuqs';

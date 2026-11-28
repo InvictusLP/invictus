@@ -1,6 +1,6 @@
-import type { Candle, Swap } from '@invictus/contracts';
-import type { CandleRow, LiveSwap } from '@invictus/contracts/internal';
 import { createRatio, formatRatio, parseRatio } from '@invictus/core';
+import type { Candle, Swap } from '@invictus/schemas';
+import type { CandleRow, LiveSwap } from '@invictus/schemas/internal';
 import { oriented } from '../reads/candles.ts';
 import { missing } from '../reads/figure.ts';
 

@@ -1,4 +1,4 @@
-import { deliverySchema } from '@invictus/contracts';
+import { deliverySchema } from '@invictus/schemas';
 import { z } from 'zod';
 import { handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';

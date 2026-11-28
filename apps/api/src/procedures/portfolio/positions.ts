@@ -1,4 +1,3 @@
-import type { Measured, OpenPosition } from '@invictus/contracts';
 import {
   createRatio,
   divideRatios,
@@ -9,6 +8,7 @@ import {
   subtractRatios,
 } from '@invictus/core';
 import { tickToPrice } from '@invictus/protocols';
+import type { Measured, OpenPosition } from '@invictus/schemas';
 import { z } from 'zod';
 import { handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';

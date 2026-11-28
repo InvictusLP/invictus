@@ -13,7 +13,7 @@ reviews:
     ignore_usernames: ['dependabot[bot]']
   path_filters:
     - '!pnpm-lock.yaml'
-    - '!packages/contracts/openapi.json'
+    - '!packages/schemas/openapi.json'
   path_instructions:
     - path: '**'
       instructions: >-
@@ -27,7 +27,7 @@ reviews:
         One schema per domain. Columns are named by type: _at timestamptz, _on date, _usd numeric, kind rather than
         type. Every foreign key has an index except on small reference tables. A value the contract carries is spelled
         as the contract spells it.
-    - path: 'packages/contracts/**'
+    - path: 'packages/schemas/**'
       instructions: >-
         Operation ids start with a verb and a read never uses a write verb. Every operation, tag, parameter, named
         schema and request field is described from its source. Errors are RFC 9457 problem details. openapi.json is

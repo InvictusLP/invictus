@@ -70,7 +70,7 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         run: pnpm exec knip
       - name: OpenAPI document matches the contract registry
-        if: steps.changes.outputs.contracts == 'true'
+        if: steps.changes.outputs.schemas == 'true'
         run: pnpm run check:openapi
       - name: Deploy script refuses what it should
         run: pnpm run check:deploy

@@ -73,13 +73,13 @@ Shared code has one owner per concern, and an app never imports an app:
 ```mermaid
 flowchart BT
   core[core<br/>imports nothing]
-  contracts[contracts<br/>wire shapes] --> core
-  config[config<br/>settings, environment] --> contracts
+  schemas[schemas<br/>wire shapes] --> core
+  config[config<br/>settings, environment] --> schemas
   chains[chains<br/>chain access] --> core
   protocols[protocols<br/>decoding, pool math] --> core
-  providers[providers<br/>third-party answers] --> contracts
+  providers[providers<br/>third-party answers] --> schemas
   data[data<br/>registry, prices, candles] --> protocols
-  data --> contracts
+  data --> schemas
   db[db<br/>persistence, migrations]
   transactions[transactions<br/>decode, validate, simulate]
   wallets[wallets]
@@ -88,11 +88,11 @@ flowchart BT
   api[api] --> data & providers & wallets & config
   indexer[indexer] --> chains & data & db & providers
   worker[worker] --> chains & data & db & providers
-  web[web] --> contracts
+  web[web] --> schemas
 ```
 
 `pnpm run boundaries` holds the import graph and is the authority; the picture is a guide. The web imports only
-`contracts`, `core` and `ui`. Each workspace has an `AGENTS.md` that says what it holds and its own rules; the
+`schemas`, `core` and `ui`. Each workspace has an `AGENTS.md` that says what it holds and its own rules; the
 repository-wide rules are in [AGENTS.md](AGENTS.md) and bind people and agents alike.
 
 ## Quick start

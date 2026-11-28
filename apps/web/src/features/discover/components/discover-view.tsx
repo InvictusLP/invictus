@@ -1,6 +1,6 @@
 'use client';
 
-import { POOL_SORTS, POOL_TABS, POOL_TIMEFRAMES, type PoolSort, type PoolTab } from '@invictus/contracts';
+import { POOL_SORTS, POOL_TABS, POOL_TIMEFRAMES, type PoolSort, type PoolTab } from '@invictus/schemas';
 import { Plus } from 'lucide-react';
 import { parseAsStringLiteral, useQueryState, useQueryStates } from 'nuqs';
 import { useCallback, useMemo, useState } from 'react';

@@ -1,6 +1,6 @@
-import type { TokenList } from '@invictus/contracts';
 import { chainIdOf } from '@invictus/core';
 import { searchText } from '@invictus/data';
+import type { TokenList } from '@invictus/schemas';
 import { type Ctx, handler } from '../../http/bind.ts';
 import { fromBase58 } from '../../reads/address.ts';
 import { type Freshness, priceFigure } from '../../reads/figure.ts';

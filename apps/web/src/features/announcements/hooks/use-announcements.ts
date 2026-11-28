@@ -1,4 +1,4 @@
-import { announcementsSchema } from '@invictus/contracts';
+import { announcementsSchema } from '@invictus/schemas';
 import { useQuery } from '@tanstack/react-query';
 import { get, laneOptions, queryKeys } from '@/api';
 

@@ -1,7 +1,7 @@
 // How an amount is written in the currency a user chose. The rates come from the API (`GET /v1/rates`), never from a
 // rate source in the browser. Until a rate is exact, amounts stay in US dollars with their own sign: a
 // figure is never shown in a currency it was not converted to.
-import type { ExchangeRates } from '@invictus/contracts';
+import type { ExchangeRates } from '@invictus/schemas';
 import type { CURRENCIES } from './preference-values';
 
 export type Currency = (typeof CURRENCIES)[number];

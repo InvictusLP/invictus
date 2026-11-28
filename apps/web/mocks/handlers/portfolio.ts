@@ -14,7 +14,7 @@ import {
   portfolioSummarySchema,
   positionReplaySchema,
   type ResultRow,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import { decimal, type PoolDefinition } from '../data/pools.ts';
 import { dayNumber, dayText, holdingCents, type LedgerPosition, WALLETS } from '../data/portfolio.ts';
 

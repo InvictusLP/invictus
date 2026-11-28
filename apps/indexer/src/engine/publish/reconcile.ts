@@ -1,4 +1,6 @@
-import { CANDLE_INTERVALS, SWAP_LIMIT } from '@invictus/contracts';
+import { type LiveCall, type LivePort, padRevision, rollbackSwapsCall, type SwapStreamBounds } from '@invictus/data';
+import { clearInvalidations, type DB, readInvalidations } from '@invictus/db';
+import { CANDLE_INTERVALS, SWAP_LIMIT } from '@invictus/schemas';
 import {
   candleKey,
   type InvictusEnv,
@@ -6,9 +8,7 @@ import {
   poolKey,
   swapStreamKey,
   topicChannel,
-} from '@invictus/contracts/internal';
-import { type LiveCall, type LivePort, padRevision, rollbackSwapsCall, type SwapStreamBounds } from '@invictus/data';
-import { clearInvalidations, type DB, readInvalidations } from '@invictus/db';
+} from '@invictus/schemas/internal';
 import { type Kysely, sql } from 'kysely';
 import type { BatchOutput } from '../indexing/context.ts';
 import type { PoolDirectory } from '../store/flush.ts';

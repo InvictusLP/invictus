@@ -1,11 +1,11 @@
 import { createHeaderRing, type Header } from '@invictus/chains';
-import type { InvictusEnv } from '@invictus/contracts/internal';
-import { swapStreamKey, topicChannel } from '@invictus/contracts/internal';
 import { createChainId } from '@invictus/core';
 import { type LivePort, livePort } from '@invictus/data';
 import { getCheckpoint, moveCheckpoint, startCheckpoint } from '@invictus/db';
 import { uniswap } from '@invictus/protocols';
 import { uniswapLogs } from '@invictus/protocols/tests';
+import type { InvictusEnv } from '@invictus/schemas/internal';
+import { swapStreamKey, topicChannel } from '@invictus/schemas/internal';
 import { Redis } from 'ioredis';
 import { sql } from 'kysely';
 import { encodeAbiParameters, encodeEventTopics } from 'viem';

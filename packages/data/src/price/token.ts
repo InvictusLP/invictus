@@ -1,4 +1,3 @@
-import type { Measured } from '@invictus/contracts';
 import {
   type Amount,
   compareRatios,
@@ -8,6 +7,7 @@ import {
   type Ratio,
   subtractRatios,
 } from '@invictus/core';
+import type { Measured } from '@invictus/schemas';
 import { amountUsd } from '../value/usd.ts';
 import { type Weighted, weightedMedian } from './median.ts';
 

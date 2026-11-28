@@ -1,6 +1,6 @@
 'use client';
 
-import type { Rewards } from '@invictus/contracts';
+import type { Rewards } from '@invictus/schemas';
 import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/ui/pill';

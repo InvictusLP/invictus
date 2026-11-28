@@ -1,4 +1,4 @@
-import type { InboxPage } from '@invictus/contracts';
+import type { InboxPage } from '@invictus/schemas';
 import { handler } from '../../http/bind.ts';
 import { offsetOf } from '../../reads/offset.ts';
 import { subjectOf } from './kinds.ts';

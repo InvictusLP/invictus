@@ -1,4 +1,4 @@
-import { type ContractOperation, type OperationId, operations } from '@invictus/contracts';
+import { type ContractOperation, type OperationId, operations } from '@invictus/schemas';
 import type { Bound, Erased } from './http/bind.ts';
 import { acceptConsent } from './procedures/account/consents.ts';
 import { syncIdentities } from './procedures/account/identities.ts';

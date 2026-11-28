@@ -1,4 +1,4 @@
-import { operationSchema, signingPlanSchema } from '@invictus/contracts';
+import { operationSchema, signingPlanSchema } from '@invictus/schemas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { notices } from '@/components/ui/toast';
 import { BUILD_EPOCH } from '../../../../mocks/config.ts';

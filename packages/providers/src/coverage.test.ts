@@ -1,11 +1,11 @@
+import { CHAIN_SLUGS } from '@invictus/core';
 import {
   exchangeRatesSchema,
   poolStatsSchema,
   poolSummaryObject,
   tokenPageSchema,
   tokenSecuritySchema,
-} from '@invictus/contracts';
-import { CHAIN_SLUGS } from '@invictus/core';
+} from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { ALLOCATION, sourcesFor } from './allocation.ts';
 import { CATALOGUE, FIELD_IDS } from './catalogue.ts';

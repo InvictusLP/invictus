@@ -1,4 +1,4 @@
-import { accountWalletSchema } from '@invictus/contracts';
+import { accountWalletSchema } from '@invictus/schemas';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef } from 'react';
 import { ApiError, patch, post, queryKeys, remove } from '@/api';

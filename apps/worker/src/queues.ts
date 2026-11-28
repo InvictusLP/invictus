@@ -1,4 +1,4 @@
-import { JOBS, type JobDefinition } from '@invictus/contracts/internal';
+import { JOBS, type JobDefinition } from '@invictus/schemas/internal';
 import { DelayedError, type Job, Queue, UnrecoverableError, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import type { z } from 'zod';

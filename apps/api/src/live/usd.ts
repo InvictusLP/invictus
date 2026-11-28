@@ -1,8 +1,8 @@
-import type { Measured } from '@invictus/contracts';
-import { type InvictusEnv, tokenPriceKey, tokenPriceTopicPayload } from '@invictus/contracts/internal';
 import { formatRatio, parseRatio } from '@invictus/core';
 import { usdPrices } from '@invictus/data';
 import { sqrtPriceToPrice } from '@invictus/protocols';
+import type { Measured } from '@invictus/schemas';
+import { type InvictusEnv, tokenPriceKey, tokenPriceTopicPayload } from '@invictus/schemas/internal';
 import type { Redis } from 'ioredis';
 import type pg from 'pg';
 

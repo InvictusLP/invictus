@@ -1,6 +1,6 @@
-import { CANDLE_INTERVAL_SECONDS } from '@invictus/contracts';
 import { addRange, type CandleSwap, type Range } from '@invictus/data';
 import { sqrtPriceToPrice } from '@invictus/protocols';
+import { CANDLE_INTERVAL_SECONDS } from '@invictus/schemas';
 import type pg from 'pg';
 import { type Ctx, handler } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';

@@ -1,5 +1,5 @@
-import { poolPageSchema, walletListSchema } from '@invictus/contracts';
-import { type ConformanceFixtures, conformanceCases } from '@invictus/contracts/tests';
+import { poolPageSchema, walletListSchema } from '@invictus/schemas';
+import { type ConformanceFixtures, conformanceCases } from '@invictus/schemas/tests';
 import { describe, expect, it } from 'vitest';
 
 // The contract suite the mock passes (`mocks/contract.test.ts`), run against a real API: set `INVICTUS_API_ORIGIN` to

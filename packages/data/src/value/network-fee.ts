@@ -1,5 +1,5 @@
-import type { Measured } from '@invictus/contracts';
 import { createAmount, type Ratio } from '@invictus/core';
+import type { Measured } from '@invictus/schemas';
 import { usdFigure } from './figure.ts';
 
 export type NetworkFeeInput = Readonly<{

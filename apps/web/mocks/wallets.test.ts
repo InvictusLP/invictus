@@ -1,4 +1,4 @@
-import { accountWalletSchema, problemSchema, walletListSchema } from '@invictus/contracts';
+import { accountWalletSchema, problemSchema, walletListSchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from './config.ts';
 import { createMockRuntime } from './runtime.ts';

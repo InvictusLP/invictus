@@ -1,6 +1,6 @@
 'use client';
 
-import { BIN_WARNING, type Depth } from '@invictus/contracts';
+import { BIN_WARNING, type Depth } from '@invictus/schemas';
 import { Minus, Plus } from 'lucide-react';
 import { type CSSProperties, useState } from 'react';
 import { PanelLabel } from '@/components/ui/panel';

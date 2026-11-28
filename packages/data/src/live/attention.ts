@@ -1,4 +1,4 @@
-import { type AttentionLevel, attentionKey, type InvictusEnv } from '@invictus/contracts/internal';
+import { type AttentionLevel, attentionKey, type InvictusEnv } from '@invictus/schemas/internal';
 import type { LivePort } from './port.ts';
 
 const LEVELS: readonly AttentionLevel[] = ['hot', 'warm', 'cooling'];

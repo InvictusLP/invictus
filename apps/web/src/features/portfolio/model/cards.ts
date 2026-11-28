@@ -6,7 +6,7 @@ import type {
   PortfolioSummary,
   PositionReplay,
   ResultRow,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import { protocolOf, versionLabel } from '@/components/identity/registry';
 import type { CardContent } from '@/features/share/model/card';
 import {

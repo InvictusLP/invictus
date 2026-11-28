@@ -1,4 +1,4 @@
-import type { ExchangeRates } from '@invictus/contracts';
+import type { ExchangeRates } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { rateOf } from './fx';
 

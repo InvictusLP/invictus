@@ -1,6 +1,6 @@
 // `GET /v1/rates`: what one US dollar is worth, as the API would answer it from the source it last read. The rates
 // are fixed so the preview reads the same whenever it is opened; the error scenario has no source at all.
-import { type ExchangeRates, exchangeRatesSchema } from '@invictus/contracts';
+import { type ExchangeRates, exchangeRatesSchema } from '@invictus/schemas';
 import type { MockResponse, Scenario } from './pools.ts';
 
 const RATES = { EUR: '0.9214', IDR: '16285' } as const;

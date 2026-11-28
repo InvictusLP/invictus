@@ -1,4 +1,4 @@
-import type { ProviderId } from '@invictus/contracts/internal';
+import type { ProviderId } from '@invictus/schemas/internal';
 import type { z } from 'zod';
 import { type FetchOptions, GuardedFetchError, type guardedFetch } from '../http/guarded-fetch.ts';
 

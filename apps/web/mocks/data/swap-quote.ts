@@ -3,8 +3,8 @@
 // slippage of the category unless the user set their own, and the network of one transaction (and an approval on an EVM
 // chain). A pure function of the pool, the time and the query; token amounts leave as base units of their token, every
 // other figure as a decimal string.
-import type { TokenRef } from '@invictus/contracts';
-import { type SwapQuote, type SwapQuoteQuery, ZAP_LIMIT_USD } from '@invictus/contracts';
+import type { TokenRef } from '@invictus/schemas';
+import { type SwapQuote, type SwapQuoteQuery, ZAP_LIMIT_USD } from '@invictus/schemas';
 import { categoryOf, slippageOf, swapFeePercentOf } from './fees.ts';
 import { fixed, lastTrade, type PoolTraits, poolPriceAt, quoteUsd, usdPriceAt } from './pool-market.ts';
 import type { PoolDefinition } from './pools.ts';

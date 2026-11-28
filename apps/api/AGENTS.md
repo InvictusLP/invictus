@@ -28,7 +28,7 @@ pnpm --filter @invictus/api test
   `api.cors.maxAgeSeconds`; any other origin gets no CORS header. `@fastify/helmet` sets the security headers on both
   listeners (HSTS on the public one only; no CSP on JSON). The session cookie stays host-only (`__Host-`).
 - `GET /docs` (Swagger UI, `@fastify/swagger-ui`) and `GET /openapi.json` serve the checked-in
-  `packages/contracts/openapi.json` on the public listener, assets from this process, in a scope of their own whose CSP
+  `packages/schemas/openapi.json` on the public listener, assets from this process, in a scope of their own whose CSP
   (`http/docs.ts`) names no outside origin; `API_PUBLIC_ORIGIN`, when set, is the document's only `servers` entry. They
   read no database or Redis (the rate limit apart).
 - `POST /csp-report` (public listener, outside `/v1`) takes the browser's violation reports in either format, bounded
@@ -128,7 +128,7 @@ pnpm --filter @invictus/api test
   `positionsPage.max`) and a `cursor` that names the last holding of the page; the next page is the open holdings after
   it in the order of deposit (largest first, unvalued last) and id, and a cursor that is not one of the account's open
   holdings is 400.
-- The document says what the server does: `CACHED_READS` (contracts) are the public reads with `ETag`, a public
+- The document says what the server does: `CACHED_READS` (schemas) are the public reads with `ETag`, a public
   `Cache-Control` and a `304`; every other answer and every problem is `Cache-Control: no-store`; a 429 carries
   `Retry-After` and a 503 does when it knows when. No `RateLimit` header is sent, so none is documented.
   `tests/integration/headers.test.ts` holds the list to the handlers that declare a cache policy and each header to a

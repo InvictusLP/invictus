@@ -1,4 +1,3 @@
-import type { Measured, PortfolioCalendar } from '@invictus/contracts';
 import {
   CHAIN_SLUGS,
   type ChainSlug,
@@ -9,6 +8,7 @@ import {
   multiplyRatios,
   parseRatio,
 } from '@invictus/core';
+import type { Measured, PortfolioCalendar } from '@invictus/schemas';
 import type { PrivateClient } from '../auth/db.ts';
 import { AppError } from '../http/problem.ts';
 import { addressText, fromBase58 } from './address.ts';

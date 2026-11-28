@@ -1,9 +1,10 @@
 // What the mock API says before anything is signed (C-1): the review of an operation, built, decoded and simulated by a
 // real backend and only described here, and the plan to sign it by once the user confirmed. Pure: the same operation
 // and time give the same review and plan. Nothing here is a transaction anyone could send.
-import type { Operation, OperationReview, SigningPlan } from '@invictus/contracts';
+
 import type { ChainSlug } from '@invictus/core';
 import { chainIdOf, createRatio, formatRatio, multiplyRatios, parseRatio } from '@invictus/core';
+import type { Operation, OperationReview, SigningPlan } from '@invictus/schemas';
 import {
   address,
   appendTransactionMessageInstruction,

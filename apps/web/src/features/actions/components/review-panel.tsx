@@ -1,6 +1,6 @@
 'use client';
 
-import type { OperationReview } from '@invictus/contracts';
+import type { OperationReview } from '@invictus/schemas';
 import { TriangleAlert } from 'lucide-react';
 import { useId } from 'react';
 import { MeasuredValue } from '@/components/states/measured-value';

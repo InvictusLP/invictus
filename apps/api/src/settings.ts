@@ -1,5 +1,5 @@
-import { CONSENT_KINDS, decimal, settingsDocumentSchema, settingsSchema, TOKEN_CATEGORIES } from '@invictus/contracts';
 import { compareRatios, parseRatio } from '@invictus/core';
+import { CONSENT_KINDS, decimal, settingsDocumentSchema, settingsSchema, TOKEN_CATEGORIES } from '@invictus/schemas';
 import { z } from 'zod';
 
 /** The `system.settings` value `api.runtime`; every field has a default below. */

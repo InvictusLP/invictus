@@ -1,6 +1,6 @@
 import { loadSettings } from '@invictus/config';
-import { settingsSchema } from '@invictus/contracts';
 import { compareRatios, parseRatio } from '@invictus/core';
+import { settingsSchema } from '@invictus/schemas';
 import { describe, expect, it, vi } from 'vitest';
 import receipts from '../tests/fixtures/swap-receipts.json' with { type: 'json' };
 import { defaultSettings, settingsSchemas } from './settings.ts';

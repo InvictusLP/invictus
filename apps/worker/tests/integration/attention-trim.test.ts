@@ -1,6 +1,6 @@
-import { JOBS } from '@invictus/contracts/internal';
 import { heartbeat, type LivePort, livePort } from '@invictus/data';
 import { readEnabledChains } from '@invictus/db';
+import { JOBS } from '@invictus/schemas/internal';
 import { Queue } from 'bullmq';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';

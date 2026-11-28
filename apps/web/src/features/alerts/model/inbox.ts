@@ -6,7 +6,7 @@
 // What this tab raises lives in the list below; the notifications the API kept for the account are read beside it
 // (`hooks/use-server-inbox.ts`) and the bell shows both.
 
-import type { ALERT_KINDS, InboxPage } from '@invictus/contracts';
+import type { ALERT_KINDS, InboxPage } from '@invictus/schemas';
 
 /**
  * What an alert is about: a kind of the API's alert rules, a file the user asked for (such as the video of a share

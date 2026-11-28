@@ -1,4 +1,4 @@
-import { SIBLING_LIMIT } from '@invictus/contracts';
+import { SIBLING_LIMIT } from '@invictus/schemas';
 import { handler } from '../../http/bind.ts';
 import { budgetPrincipal } from '../../http/principal.ts';
 import { AppError } from '../../http/problem.ts';

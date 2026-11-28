@@ -1,6 +1,6 @@
 'use client';
 
-import type { TelegramLinkCode } from '@invictus/contracts';
+import type { TelegramLinkCode } from '@invictus/schemas';
 import { ApiError } from '@/api';
 import { Button } from '@/components/ui/button';
 import { telegramBot } from '@/lib/env';

@@ -1,7 +1,7 @@
 // A step-up: before an action that moves funds out or shows a key, the user signs a one-time challenge
 // with an embedded wallet, and the API answers a proof usable once. The web signs only a challenge for the action it
 // asked: any other text could be a sign-in to some other site.
-import { type StepUpRequest, stepUpChallengeSchema, stepUpGrantSchema } from '@invictus/contracts';
+import { type StepUpRequest, stepUpChallengeSchema, stepUpGrantSchema } from '@invictus/schemas';
 import { post } from '@/api';
 
 /** Why a challenge may not be signed for this request, or null. */

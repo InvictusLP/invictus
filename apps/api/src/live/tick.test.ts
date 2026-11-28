@@ -1,4 +1,4 @@
-import { type LiveDelta, type LiveServerMessage, type PoolLiveState, SWAP_LIMIT } from '@invictus/contracts';
+import { type LiveDelta, type LiveServerMessage, type PoolLiveState, SWAP_LIMIT } from '@invictus/schemas';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { applyPatch, mergePatch, type Patch } from './patch.ts';

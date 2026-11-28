@@ -1,4 +1,4 @@
-import type { ContractOperation } from '@invictus/contracts';
+import type { ContractOperation } from '@invictus/schemas';
 import { metrics } from '@opentelemetry/api';
 import { AppError } from './problem.ts';
 
