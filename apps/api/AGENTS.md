@@ -115,6 +115,9 @@ pnpm --filter @invictus/api test
   the latest attempt of the last step that has one, `submittedAt` is the first send. A pool subject also matches the
   account's positions in it. An operation of kind `limit-order` is a fault until its order is stored in a form that read
   can state.
+- `abandonOperation` locks the operation row, turns a `review` into `abandoned` and releases its reservations in one
+  transaction; an `abandoned` or `expired` one answers the same with no change; any later status is 409
+  `operation_signed`.
 - Open positions (`procedures/portfolio/positions.ts`) are read from the worker's stored valuation
   (`portfolio.valuations`), the largest deposit first, up to 100; a holding not valued yet is not listed. A value is
   present only when every held token had a price, the range ends are USD per base token from the ticks and the quote's
