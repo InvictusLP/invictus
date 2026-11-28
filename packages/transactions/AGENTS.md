@@ -60,8 +60,9 @@ pnpm --filter @invictus/transactions test
 - `solana/port.ts` builds that simulation from two reads the caller wires to the chains transport (the accounts now,
   then after the run at no earlier a slot); a token account is read by owner program and length, never in part. A block
   landing between the reads skews the figures and the exact-amount check refuses it.
-- `solana/review.ts` is the one call that runs them in order (read, intent, simulation) and stops at the first stage
-  that refuses; the simulation never runs on a transaction refused before it.
+- `solana/review.ts` is the one call per act (a swap, a liquidity add or removal) that runs them in order (read, intent,
+  simulation) and stops at the first stage that refuses; the simulation never runs on a transaction refused before it.
+  An accepted review carries the sha256 of the exact bytes (`wireDigest`): what is signed must hash to it.
 - `solana/liquidity.ts` does the same for one liquidity add or removal of the listed programs (only a compute budget
   beside it, the wallet as signer, two different token accounts), and holds it to its simulation: an add may spend
   at most the confirmed amount and the instruction's own bound on each side, a removal must pay at least both (one
