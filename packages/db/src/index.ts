@@ -82,6 +82,15 @@ export {
   seedFirstMaintainer,
   touchSession,
 } from './queries/console/sessions.ts';
+export {
+  changeSetting,
+  listSettings,
+  type SettingChange,
+  SettingError,
+  type SettingRow,
+  settingAt,
+  settingHistory,
+} from './queries/console/settings.ts';
 export { lockPoolCandles, upsertCandles } from './queries/market/candles.ts';
 export { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts';
 export { type DiscoverFigures, readDiscoverFigures } from './queries/market/discover-figures.ts';

@@ -83,6 +83,7 @@ GRANT SELECT, INSERT, UPDATE ON users.invitations, users.access_rules, users.res
   execution.fee_schedules, execution.fee_exemptions, execution.action_flags, reward.programs, reward.quests,
   reward.referral_overrides, reward.treasury_addresses, system.settings, content.announcements,
   content.announcement_slides, content.banners TO console;
+GRANT SELECT, INSERT ON system.settings_history TO console;
 GRANT SELECT, UPDATE (status, tx_hash, paid_by, paid_at) ON reward.claims TO console;
 GRANT SELECT, UPDATE (decision, decided_by, decided_at) ON compliance.suspensions TO console;
 GRANT SELECT, UPDATE (status, status_reason) ON social.traders TO console;
