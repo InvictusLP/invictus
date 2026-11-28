@@ -1193,6 +1193,8 @@ export const operations = [
       { status: 204, schema: null },
       notFound,
     ),
+    // Acknowledging twice is one acknowledgement, and the Telegram app sends no key.
+    idempotent: false as const,
     auth: 'service',
     callers: ['service'],
   },
