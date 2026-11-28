@@ -69,7 +69,11 @@ export function deliveryClient({ origin, token, timeoutMs, send = fetch }: ApiCl
       return deliveryPageSchema.parse(await response.json()).items;
     },
     async ack(id) {
-      const response = await send(`${origin}/v1/telegram/deliveries/${encodeURIComponent(id)}/ack`, init('POST'));
+      // The same delivery always has the same key, so a retried acknowledgement is one acknowledgement.
+      const response = await send(`${origin}/v1/telegram/deliveries/${encodeURIComponent(id)}/ack`, {
+        ...init('POST'),
+        headers: { ...init('POST').headers, 'idempotency-key': `ack-${id}` },
+      });
       await response.body?.cancel();
       return response.status === 204 || response.status === 404;
     },
