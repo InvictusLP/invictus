@@ -30,6 +30,7 @@ vi.mock('@/providers/auth', () => ({
 
 const { ConsentGate } = await import('./consent-gate');
 const show = () => renderToStaticMarkup(<ConsentGate>APP</ConsentGate>);
+const wallet = { id: 'evm:0xabc', family: 'evm', address: '0xabc', kind: 'embedded', name: 'Main wallet' };
 const required = [
   { kind: 'terms', version: '2', url: '/legal/terms' },
   { kind: 'risk', version: '1', url: '/legal/risk' },
@@ -42,9 +43,23 @@ beforeEach(() => {
 });
 
 describe('ConsentGate', () => {
-  it('shows the app when nothing is required', () => {
-    state.query = { data: { requiredConsents: [] } };
+  it('shows the app when nothing is required and the account has a wallet', () => {
+    state.query = { data: { requiredConsents: [], wallets: [wallet] } };
     expect(show()).toContain('APP');
+  });
+
+  it('asks an account with no wallet to make one before the app opens', () => {
+    state.query = { data: { requiredConsents: [], wallets: [] } };
+    const html = show();
+    expect(html).not.toContain('APP');
+    expect(html).toContain('Create wallet');
+  });
+
+  it('asks for the consents before the wallet', () => {
+    state.query = { data: { requiredConsents: required, wallets: [] } };
+    const html = show();
+    expect(html).toContain('Terms of use');
+    expect(html).not.toContain('Create wallet');
   });
 
   it('holds the app back and offers each required text', () => {
@@ -80,7 +95,7 @@ describe('ConsentGate', () => {
     'keeps the legal text %s readable before consent, including while the API is unavailable',
     (path) => {
       state.path = path;
-      for (const query of [{}, { isError: true }, { data: { requiredConsents: required } }]) {
+      for (const query of [{}, { isError: true }, { data: { requiredConsents: required, wallets: [] } }]) {
         state.query = query;
         expect(show()).toContain('APP');
       }

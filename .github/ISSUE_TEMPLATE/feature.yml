@@ -2,7 +2,7 @@ name: Feature
 description: New behaviour.
 title: "feat: "
 labels: [feature]
-projects: ["frzxw/5"]
+projects: ["InvictusLP/2"]
 body:
   - type: markdown
     attributes:

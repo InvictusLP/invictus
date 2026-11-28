@@ -55,23 +55,42 @@ const stores = {
   indexer: ['db', 'cache', 'default'],
   // The web and the collector reach no store; each keeps the default network, which production leaves open to the
   // outside (the collector sends to Grafana). API and indexer also use this existing egress path.
+  // The Telegram bot reaches the api over the default network and keeps no store.
+  telegram: ['default'],
   web: ['default'],
   collector: ['default'],
 };
-const nodeApps = ['api', 'worker-queue', 'worker-loops', 'worker-history', 'indexer', 'web'];
+const nodeApps = ['api', 'worker-queue', 'worker-loops', 'worker-history', 'indexer', 'telegram', 'web'];
 // The apps that serve `/readyz` on the private port 8081 and are healthy only when it answers.
-const probed = nodeApps.filter((name) => name !== 'web');
+const probed = nodeApps.filter((name) => name !== 'web' && name !== 'telegram');
 
 // Every job kind is in exactly one group of the worker, and each group is a service with its own roles. `pending` are
 // the kinds without a handler in apps/worker/src/main.ts yet, which a process refuses to start with: they are in
 // their group but in no service until their handler lands (the signer's group has no service until then).
 const groups = {
-  'worker-queue': ['outbox-dispatch', 'fx', 'sanctions', 'idempotency-purge', 'enrich'],
-  'worker-loops': ['refresh', 'anti-entropy', 'provider-refresh', 'attention-trim', 'discover', 'warm-up'],
+  'worker-queue': [
+    'outbox-dispatch',
+    'fx',
+    'sanctions',
+    'idempotency-purge',
+    'position-valuation',
+    'alert-range',
+    'alert-account',
+    'enrich',
+  ],
+  'worker-loops': [
+    'refresh',
+    'anti-entropy',
+    'provider-refresh',
+    'token-metadata',
+    'attention-trim',
+    'discover',
+    'warm-up',
+  ],
   'worker-history': ['pool-history', 'candle-repair', 'wallet-backfill'],
   signer: ['operation-status'],
 };
-const pending = ['enrich', 'wallet-backfill', 'operation-status'];
+const pending = ['wallet-backfill', 'operation-status'];
 
 const problems = [];
 const fail = (message) => problems.push(message);

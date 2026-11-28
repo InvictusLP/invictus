@@ -99,7 +99,6 @@ export function createDepthRefresh(deps: DepthDeps) {
       const [extension] = await deps.read([await derive(program, [text.encode('bitmap'), poolKey])]);
       const listed = meteora.binArrayIndexes(pair.pair, target.key, extension ?? null, program);
       if (!listed.ok) return unavailable(listed.error.reason, active);
-      if (listed.beyond) return unavailable('arrays-beyond-bitmap', active);
       if (listed.indexes.length > limit) return unavailable('too-many-arrays', active);
       const keys = await Promise.all(
         listed.indexes.map((index) => derive(program, [text.encode('bin_array'), poolKey, int64LE(index)])),

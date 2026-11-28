@@ -1,4 +1,5 @@
 import type { SolanaAccount } from '@invictus/chains';
+import { chainIdOf } from '@invictus/core';
 import { type DB, type NewPool, registerPools, type TokenStandard } from '@invictus/db';
 import { base58, fromBase58, meteora, raydium } from '@invictus/protocols';
 import { type Kysely, sql } from 'kysely';
@@ -127,7 +128,10 @@ export async function registerSolanaPools(
       time: read.observedAt,
     });
   }
-  const { inserted, unpairable } = await registerPools(db, chainNo, 'svm', pools);
+  const { inserted, unpairable } = await registerPools(db, chainNo, 'svm', pools, {
+    chain: chainIdOf('solana'),
+    keyOf: (address) => base58(address),
+  });
   for (const index of unpairable) refused.push({ pool: keys[index] as string, reason: 'same_pair_member' });
   return { registered: inserted, refused };
 }
