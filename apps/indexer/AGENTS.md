@@ -92,7 +92,8 @@ calls no other third party and serves no client.
   the slot, block time is when it was read. A tick or price-range pool (Raydium CLMM, Meteora DAMM v2) keeps
   `sqrt_price` as Q96 (Q64.64 shifted left 32 bits, exact), a bin pool its `active_bin_id` with the step in `extra`, a
   constant-product pool its vaults less the fees it holds. What a protocol has no figure for stays null, and a
-  compounding DAMM v2 pool or one whose accounts cannot be decoded gives a reason, never a row.
+  compounding DAMM v2 pool or one whose accounts cannot be decoded gives a reason, never a row. A DAMM v2 row also keeps
+  its base fee (`fee_ppb`) and in `extra` the price range, activation, status, token flags and fee mode a quote needs.
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:a1279f5b69443b14e48f0307e43e12959a4e4d36358faa65d62064dbbdbf755c -->

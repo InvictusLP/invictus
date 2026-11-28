@@ -58,8 +58,32 @@ export function poolState(read: PoolRead): StateResult {
     }
     // A compounding pool is constant product with no price range: its square-root price is not its state.
     if (collectFeeMode === COMPOUNDING) return { ok: false, reason: 'unsupported' };
-    const { sqrtPrice, liquidity } = decoded.pool;
-    return { ok: true, row: { ...base, sqrt_price: sqrtPrice << Q64_TO_Q96, liquidity } };
+    const { sqrtPrice, liquidity, fee } = decoded.pool;
+    const d = decoded.pool;
+    // What a quote needs beside the price and the liquidity: the range, the activation, the flags and the base fee.
+    return {
+      ok: true,
+      row: {
+        ...base,
+        sqrt_price: sqrtPrice << Q64_TO_Q96,
+        liquidity,
+        ...(fee.cliffFeeNumerator <= 1_000_000_000n && { fee_ppb: fee.cliffFeeNumerator }),
+        extra: {
+          sqrtMinPrice: d.sqrtMinPrice.toString(),
+          sqrtMaxPrice: d.sqrtMaxPrice.toString(),
+          activationPoint: d.activationPoint.toString(),
+          activationType: d.activationType,
+          poolStatus: d.poolStatus,
+          tokenAFlag: d.tokenAFlag,
+          tokenBFlag: d.tokenBFlag,
+          collectFeeMode: d.collectFeeMode,
+          feeVersion: d.feeVersion,
+          dynamicFee: fee.dynamicFee,
+          numberOfPeriod: fee.numberOfPeriod,
+          protocolFeePercent: fee.protocolFeePercent,
+        },
+      },
+    };
   }
   if (pool.owner === program('clmm')) {
     const decoded = raydium.decodeClmmPool(pool, program('clmm'));
