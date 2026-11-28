@@ -7,14 +7,17 @@ import {
   changeSetting,
   endSession,
   findPasskey,
+  listFlags,
   listPasskeyIds,
   listSettings,
   openConsoleSession,
   readMaintainer,
   requireRole,
   seedFirstMaintainer,
+  setFlag,
   settingAt,
   settingHistory,
+  stopAllFlags,
   touchSession,
 } from '../../src/index.ts';
 import { createTestDatabase, type TestDatabase } from '../index.ts';
@@ -221,5 +224,70 @@ describe('console settings', () => {
     ).rejects.toThrow(/role admin is required/);
     await expect(sql`UPDATE system.settings_history SET reason = 'edited'`.execute(db)).rejects.toThrow();
     await expect(sql`DELETE FROM system.settings_history`.execute(db)).rejects.toThrow();
+  });
+});
+
+describe('console flags', () => {
+  let own: TestDatabase;
+  let db: TestDatabase['owner'];
+  beforeAll(async () => {
+    own = await createTestDatabase(url);
+    db = own.owner;
+    await sql
+      .raw(`
+INSERT INTO network.chains (chain_no, caip2, slug, vm, name, confirmations, reorg_window, sign_window_ms)
+  VALUES (1, 'eip155:8453', 'base', 'evm', 'Base', 1, 64, 20000);
+INSERT INTO dex.protocols (protocol_id, slug, name) OVERRIDING SYSTEM VALUE VALUES (1, 'uniswap', 'Uniswap');
+INSERT INTO dex.variants (variant_id, protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue)
+  OVERRIDING SYSTEM VALUE VALUES (1, 1, 'v3', 'evm', 'tick', 'contract', 'nft', 'fixed', 'claimable');
+INSERT INTO dex.deployments (deployment_id, chain_no, vm, variant_id, slug, official_source)
+  OVERRIDING SYSTEM VALUE VALUES (1, 1, 'evm', 1, 'base', 'docs');`)
+      .execute(db);
+  });
+  afterAll(() => own.drop());
+  const actorOf = async (role: string) => ({
+    actorId: (
+      await sql<{ id: string }>`
+      INSERT INTO console.maintainers (name, login, role) VALUES ('F', ${`${randomUUID()}@example.org`}, ${role}) RETURNING id`.execute(
+        db,
+      )
+    ).rows[0]?.id as string,
+    ip: '203.0.113.9',
+  });
+  const state = async (deploymentId: number, action: string) =>
+    (await listFlags(db)).find((row) => row.deploymentId === deploymentId && row.action === action);
+
+  it('turns an action on with its cycle, off keeping the cycle, and records before and after', async () => {
+    const operator = await actorOf('operator');
+    const deploymentId = (await listFlags(db))[0]?.deploymentId as number;
+    expect(deploymentId).toBeGreaterThan(0);
+    await setFlag(db, operator, { deploymentId, action: 'swap', enabled: true, cycleRef: 'cycle-7' });
+    expect(await state(deploymentId, 'swap')).toMatchObject({ enabled: true, cycleRef: 'cycle-7' });
+    await setFlag(db, operator, { deploymentId, action: 'swap', enabled: false });
+    expect(await state(deploymentId, 'swap')).toMatchObject({ enabled: false, cycleRef: 'cycle-7' });
+    const { rows } = await sql<{ details: unknown }>`
+      SELECT details FROM audit.log WHERE action = 'flag_set' AND subject = ${`${deploymentId}:swap`} ORDER BY id`.execute(
+      db,
+    );
+    expect(rows.map((row) => row.details)).toEqual([
+      { before: 'unset', after: 'on' },
+      { before: 'on', after: 'off' },
+    ]);
+  });
+
+  it('stops every action at once, and refuses a viewer', async () => {
+    const operator = await actorOf('operator');
+    const deploymentId = (await listFlags(db))[0]?.deploymentId as number;
+    await setFlag(db, operator, { deploymentId, action: 'deposit', enabled: true, cycleRef: 'cycle-8' });
+    await setFlag(db, operator, { deploymentId, action: 'remove', enabled: true, cycleRef: 'cycle-8' });
+    expect(await stopAllFlags(db, operator)).toBeGreaterThanOrEqual(2);
+    expect((await state(deploymentId, 'deposit'))?.enabled).toBe(false);
+    expect((await state(deploymentId, 'remove'))?.enabled).toBe(false);
+    expect(await stopAllFlags(db, operator)).toBe(0);
+    const viewer = await actorOf('viewer');
+    await expect(setFlag(db, viewer, { deploymentId, action: 'swap', enabled: true, cycleRef: 'x' })).rejects.toThrow(
+      /role operator is required/,
+    );
+    await expect(stopAllFlags(db, viewer)).rejects.toThrow(/role operator is required/);
   });
 });
