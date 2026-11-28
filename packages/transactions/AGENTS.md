@@ -71,7 +71,8 @@ pnpm --filter @invictus/transactions test
   wallet), and holds it to its simulation: an add may spend at most the confirmed amount and the instruction's own
   bound on each side, a removal must pay at least both (one above zero); a side moving the wrong way, or nothing
   moving, refuses.
-- `solana/build.ts` builds instructions from the same layouts the decoders read (Raydium CPMM `swap_base_input` first):
+- `solana/build.ts` builds instructions from the same layouts the decoders read (Raydium CPMM `swap_base_input`, Meteora
+  DAMM v2 `swap`):
   the accounts, roles and data come from the vendor IDL, the pool authority is derived, and what is built is reviewed
   by the same decode, intent and simulation as any other transaction. `composeCpmmSwap` puts a swap, the wallet's
   derived token accounts, and wrapped SOL funding into one unsigned transaction; the blockhash is the caller's.

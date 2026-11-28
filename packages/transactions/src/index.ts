@@ -36,7 +36,7 @@ export {
 } from './simulate/bounds.ts';
 export { ethSimulatePort, type SimulateRpc } from './simulate/eth-simulate.ts';
 export { type SimulationPort, type SimulationResult, type Verified, verifySimulation } from './simulate/verify.ts';
-export { buildCpmmSwapBaseInput, composeCpmmSwap } from './solana/build.ts';
+export { buildCpmmSwapBaseInput, buildDammSwap, composeCpmmSwap, composeDammSwap } from './solana/build.ts';
 export {
   createSolanaRegistry,
   decodeSolanaTransaction,
