@@ -13,8 +13,9 @@ check of a simulation against them (`verify.ts`, through a `SimulationPort` the 
 `src/solana/` reads a Solana transaction's bytes down to its instructions against a registry of the programs INVICTUS
 may call (`decode.ts`, and `programs.ts` for System transfer, SPL Token `transferChecked`, the compute budget,
 Raydium CPMM `swapBaseInput`, Raydium CLMM `swapV2`, Meteora DLMM `swap2`, `addLiquidityByStrategy2` and
-`removeLiquidityByRange2`, and DAMM v2 `swap`; each swap's discriminator and account order were read from a mainnet
-instruction of the protocol's fixture, the DLMM liquidity instructions' from the pinned IDL);
+`removeLiquidityByRange2`, and DAMM v2 `swap`, `addLiquidity` and `removeLiquidity`; each swap's discriminator and
+account order were read from a mainnet instruction of the protocol's fixture, the liquidity instructions' from the DLMM
+pinned IDL and the DAMM v2 IDL bundled in its SDK);
 `src/index.ts` is the public API.
 
 ## Commands

@@ -210,12 +210,45 @@ const dammSwap: InstructionDecoder = (accounts, data) => {
   };
 };
 
-/** Meteora DAMM v2: an exact-in `swap`, its layout read from a mainnet instruction of the protocol's fixture. */
+const u128At = (v: DataView, at: number): bigint => (v.getBigUint64(at + 8, true) << 64n) | v.getBigUint64(at, true);
+
+/** `offset` is 1 where the instruction names the pool authority first (removal), else 0; the signer is 9 after it. */
+const dammLiquidity =
+  (offset: 0 | 1): InstructionDecoder =>
+  (keys, data) => {
+    // `add_liquidity` (14 accounts) and `remove_liquidity` (15) take the same parameters: liquidity_delta (u128), then
+    // the token A and token B amount thresholds (u64 each), the most paid in or the least paid out.
+    exact(data, 40);
+    if (keys.length !== 14 + offset) throw new RangeError('wrong accounts');
+    const v = view(data);
+    return {
+      pool: keys[offset],
+      position: keys[offset + 1],
+      tokenAAccount: keys[offset + 2],
+      tokenBAccount: keys[offset + 3],
+      tokenAMint: keys[offset + 6],
+      tokenBMint: keys[offset + 7],
+      owner: keys[offset + 9],
+      liquidityDelta: u128At(v, 8),
+      tokenAAmountThreshold: v.getBigUint64(24, true),
+      tokenBAmountThreshold: v.getBigUint64(32, true),
+    };
+  };
+
+/**
+ * Meteora DAMM v2: an exact-in `swap` (layout read from a mainnet instruction of the protocol's fixture), and
+ * `add_liquidity` and `remove_liquidity` (layout from the IDL bundled in `@meteora-ag/cp-amm-sdk` 1.5.1, program
+ * version 0.2.5; the tarball's sha256 is f1762590d9883a7e569c56653eafb9dbe2bcd641f988826396d6b045da5abeb6).
+ */
 export const meteoraDammProgram: ProgramEntry = {
   address: meteora.dammV2Program.address,
   name: 'meteora-damm-v2',
   discriminator: 8,
-  instructions: { f8c69e91e17587c8: { name: 'swap', decode: dammSwap } },
+  instructions: {
+    f8c69e91e17587c8: { name: 'swap', decode: dammSwap },
+    b59d59438fb63448: { name: 'addLiquidity', decode: dammLiquidity(0) },
+    '5055d14818ceb16c': { name: 'removeLiquidity', decode: dammLiquidity(1) },
+  },
 };
 
 const clmmSwapV2: InstructionDecoder = (accounts, data) => {
