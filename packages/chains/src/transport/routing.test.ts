@@ -55,6 +55,13 @@ function setup(
 const urlsIn = (text: string) => [URL_A, URL_B, URL_C, 'example.test', 'secret-key'].filter((u) => text.includes(u));
 
 describe('transport', () => {
+  it('never follows a redirect: every call asks fetch to refuse one', async () => {
+    const { calls, head } = setup([primary, secondary], () => result('0x1'));
+    await head();
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((call) => call.redirect === 'error')).toBe(true);
+  });
+
   it('answers from the first endpoint and does not touch the lower tiers', async () => {
     const { head, calls } = setup([secondary, primary], () => result('0x10'));
     expect(await head()).toBe('0x10');
