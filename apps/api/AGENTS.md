@@ -109,6 +109,12 @@ pnpm --filter @invictus/api test
 - Rewards lists (`procedures/rewards/lists.ts`) are of the account's own stored claims and referral rows under
   row-level security, 50 to a page. A referred user is shown by a masked id (a hash prefix), never the account id, and
   without a handle, since the referred user's profile is not readable by the referrer.
+- Open positions (`procedures/portfolio/positions.ts`) are read from the worker's stored valuation
+  (`portfolio.valuations`), the largest deposit first, up to 100; a holding not valued yet is not listed. A value is
+  present only when every held token had a price, the range ends are USD per base token from the ticks and the quote's
+  price, `state` is `near-edge` within `api.portfolio.nearEdgePercent` of the range width from an end, and
+  `changePercent` is the value against the deposit. Unclaimed fees, APR and liquidity bars are `unavailable` with their
+  reason until stored, never 0.
 - An idempotent write of a signed-in account runs once per `Idempotency-Key` (8 to 128 visible characters, the table's
   bound): the key is claimed in `system.idempotency_keys` before the handler runs, with the route and the hash of the
   canonical body; a live key with the same route and body answers the stored answer (`Idempotent-Replayed: true`), a live
