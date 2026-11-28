@@ -53,6 +53,7 @@ import positionValuations from './0048_position_valuations.ts';
 import alertRangeState from './0049_alert_range_state.ts';
 import consoleIntegrityRead from './0049_console_integrity_read.ts';
 import alertAccountOnce from './0050_alert_account_once.ts';
+import consoleQueuesRead from './0050_console_queues_read.ts';
 import tokensWithoutDecimals from './0050_tokens_without_decimals.ts';
 import leaderboardSnapshotRead from './0051_leaderboard_snapshot_read.ts';
 
@@ -112,6 +113,7 @@ export const migrations: Record<string, Migration> = {
   '0049_alert_range_state': alertRangeState,
   '0049_console_integrity_read': consoleIntegrityRead,
   '0050_alert_account_once': alertAccountOnce,
+  '0050_console_queues_read': consoleQueuesRead,
   '0050_tokens_without_decimals': tokensWithoutDecimals,
   '0051_leaderboard_snapshot_read': leaderboardSnapshotRead,
 };
