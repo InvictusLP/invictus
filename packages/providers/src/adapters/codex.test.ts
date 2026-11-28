@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { fakeDeps, fixture } from '../../tests/fakes/fetch.ts';
-import { codexBars, codexNetwork } from './codex.ts';
+import { codexBars, codexNetwork, codexToken, codexTraders } from './codex.ts';
 
 const WETH = '0x4200000000000000000000000000000000000006';
 const USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
@@ -192,5 +192,128 @@ describe('a price written with an exponent', () => {
         },
       ),
     );
+  });
+});
+
+describe('codexTraders', () => {
+  const asked = { chain: 'eip155:8453', pool: query.pool, timestamp: 1794106800 };
+
+  it('reads the unique buyers and sellers of a day apart, claiming no total', async () => {
+    const { reading, cost } = await codexTraders(fakeDeps({ body: fixture('codex-pair-stats-base') }), 'k', asked);
+    expect(cost).toBe(10);
+    expect(reading).toEqual({
+      value: { buyers: 3607, sellers: 5472, start: 1794020400, end: 1794106801 },
+      source: 'codex',
+      observedAt: 1_793_000_000,
+    });
+  });
+
+  it('sends the pool and network as variables and the key in the header only', async () => {
+    let seen: { headers?: Readonly<Record<string, string>>; body?: string } | undefined;
+    const deps = {
+      now: () => 1,
+      fetch: async (_url: string, options: { headers?: Readonly<Record<string, string>>; body?: string }) => {
+        seen = options;
+        return {
+          status: 200,
+          retryAfterS: undefined,
+          body: new TextEncoder().encode(fixture('codex-pair-stats-base')),
+        };
+      },
+    };
+    await codexTraders(deps as never, 'secret-key', asked);
+    expect(seen?.headers?.authorization).toBe('secret-key');
+    expect(seen?.body).not.toContain('secret-key');
+    expect(JSON.parse(seen?.body ?? '{}').variables).toEqual({
+      pair: query.pool,
+      network: 8453,
+      timestamp: 1794106800,
+    });
+  });
+
+  it('is unavailable for no stats, a failure, a wrong shape or a chain it does not serve', async () => {
+    const none = JSON.stringify({ data: { getDetailedPairStats: null, usageData: null } });
+    expect((await codexTraders(fakeDeps({ body: none }), 'k', asked)).reading).toEqual({
+      unavailable: 'provider has no figures for the pool',
+    });
+    expect((await codexTraders(fakeDeps({ status: 500 }), 'k', asked)).reading).toEqual({ unavailable: 'status 500' });
+    expect(
+      (
+        await codexTraders(
+          fakeDeps({ body: '{"data":{"getDetailedPairStats":{"stats_day1":{"start":"x"}}}}' }),
+          'k',
+          asked,
+        )
+      ).reading,
+    ).toEqual({
+      unavailable: 'answer has an unexpected shape',
+    });
+    expect((await codexTraders(fakeDeps({ body: '{}' }), 'k', { ...asked, chain: 'cosmos:hub' })).cost).toBe(0);
+  });
+});
+
+describe('codexToken', () => {
+  const BASE_USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+  const MINT = 'DHxM6TfgiWJXLZd5B4UMXoCWQ7nRGfP8teFd3b4wpump';
+
+  it('reads the recorded Base token, matching its address in either case, with the cost the answer reports', async () => {
+    const { reading, cost } = await codexToken(fakeDeps({ body: fixture('codex-token-base') }), 'k', {
+      chain: 'eip155:8453',
+      address: BASE_USDC,
+    });
+    expect(cost).toBeCloseTo(4.0044);
+    expect(reading).toMatchObject({
+      value: { name: 'USDC', symbol: 'USDC', decimals: 6, createdAt: 1692383789 },
+      source: 'codex',
+    });
+    expect(reading).toMatchObject({
+      value: { imageUrl: expect.stringMatching(/^https:\/\/token-media\.defined\.fi\//) },
+    });
+    expect(reading).not.toHaveProperty('value.launchpad');
+  });
+
+  it('reads the launchpad and creation time of a recorded Solana token, the mint exactly', async () => {
+    const { reading } = await codexToken(fakeDeps({ body: fixture('codex-token-solana') }), 'k', {
+      chain: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+      address: MINT,
+    });
+    expect(reading).toMatchObject({
+      value: {
+        symbol: 'XCADE',
+        createdAt: 1792190467,
+        launchpad: 'Pump.fun',
+        description: 'Launched on discord.gg/uxento',
+      },
+    });
+  });
+
+  it('asks the provider through the key header and variables only, once', async () => {
+    const { deps, sent } = turns(fixture('codex-token-base'));
+    await codexToken(deps, 'secret-key', { chain: 'eip155:8453', address: BASE_USDC });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).not.toContain('secret-key');
+    expect(JSON.parse(sent[0] ?? '{}').variables).toEqual({ address: BASE_USDC, network: 8453 });
+  });
+
+  it('is unavailable, with a reason, for an unknown token, another token, an unserved chain and a bad shape', async () => {
+    const ask = { chain: 'eip155:8453', address: BASE_USDC };
+    expect((await codexToken(fakeDeps({ body: fixture('codex-token-unknown') }), 'k', ask)).reading).toEqual({
+      unavailable: 'provider does not know the token',
+    });
+    expect(
+      (
+        await codexToken(fakeDeps({ body: fixture('codex-token-base') }), 'k', {
+          ...ask,
+          address: `0x${'1'.repeat(40)}`,
+        })
+      ).reading,
+    ).toEqual({
+      unavailable: 'provider answered another token',
+    });
+    const none = await codexToken(fakeDeps({ body: '{}' }), 'k', { chain: 'eip155:999999999999', address: BASE_USDC });
+    expect(none).toEqual({ reading: { unavailable: 'chain is not one the provider serves' }, cost: 0 });
+    expect((await codexToken(fakeDeps({ body: '{"data":{"token":{"name":1}}}' }), 'k', ask)).reading).toEqual({
+      unavailable: 'answer has an unexpected shape',
+    });
   });
 });

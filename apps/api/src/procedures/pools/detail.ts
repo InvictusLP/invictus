@@ -23,7 +23,8 @@ SELECT ${CARD_COLUMNS}, ${WINDOW_COLUMNS},
        bp.total_supply::text AS base_total_supply, bp.circulating_supply::text AS base_circulating_supply,
        extract(epoch FROM bp.observed_at)::bigint AS supply_at,
        lk.source AS locked_source, lk.locked_liquidity_pct::text AS locked_pct,
-       extract(epoch FROM lk.checked_at)::bigint AS locked_at,
+       extract(epoch FROM coalesce(lk.observed_at,
+         CASE WHEN NOT (lk.findings @> '{"transient": true}') THEN lk.checked_at END))::bigint AS locked_at,
        coalesce((
          SELECT jsonb_agg(jsonb_build_object('source', r.source, 'buy_tax_bps', r.buy_tax_bps,
                  'sell_tax_bps', r.sell_tax_bps, 'findings', r.findings, 'at', extract(epoch FROM r.checked_at)::bigint) ORDER BY r.source)
