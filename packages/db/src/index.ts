@@ -113,6 +113,12 @@ export {
   settingHistory,
 } from './queries/console/settings.ts';
 export {
+  decideSuspension,
+  listSuspensions,
+  SuspensionError,
+  type SuspensionRow,
+} from './queries/console/suspensions.ts';
+export {
   addTokenEntry,
   listTokenEntries,
   removeTokenEntry,

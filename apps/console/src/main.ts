@@ -9,6 +9,7 @@ import {
   changeSetting,
   createInvitation,
   type DB,
+  decideSuspension,
   endSession,
   findPasskey,
   invitationHolds,
@@ -20,6 +21,7 @@ import {
   listMaintainers,
   listPasskeyIds,
   listSettings,
+  listSuspensions,
   listTokenEntries,
   openConsoleSession,
   readAudit,
@@ -56,6 +58,7 @@ import { buildServer } from './server.ts';
 import { accessSchema, defaultAccess, defaultHealth, healthSchema } from './settings.ts';
 import { registerSignIn } from './sign-in.ts';
 import { registerStepUp } from './step-up.ts';
+import { registerSuspensions } from './suspensions.ts';
 import { registerTokenLists } from './token-lists.ts';
 
 const SETTINGS_REFRESH_MS = 30_000;
@@ -152,6 +155,12 @@ try {
         store: {
           chains: () => readChainHealth(db),
           rpc: (now, windowHours) => readRpcHealth(db, now, windowHours),
+        },
+      });
+      registerSuspensions(instance, gate, {
+        store: {
+          list: (query) => listSuspensions(db, query),
+          decide: (actor, change) => decideSuspension(db, actor, change),
         },
       });
       registerHooks(instance, gate, {
