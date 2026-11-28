@@ -126,6 +126,8 @@ try {
     const { drained } = await running.stop();
     await probes?.close();
     log.info({ drained }, 'indexer stopped');
+    // Loaded here, not at the top: `main.ts` is imported by its tests, which must not start the SDK.
+    await (await import('./telemetry.ts')).shutdownTelemetry();
     process.exit(drained ? 0 : 1);
   };
   const shutdown = () =>

@@ -2,7 +2,7 @@
 // its rule directly. The allowlist holds the files where such a link is behaviour.
 import { spawnSync } from 'node:child_process';
 
-const pattern = String.raw`ADR-?[0-9]{3,4}|\b(FR|NFR|WP|GAP)-[0-9]+\b|invictus-(specs|research|web)`;
+const pattern = String.raw`ADR-?[0-9]{3,4}|\b(FR|NFR|WP|GAP)-[0-9]+\b|invictus-(specs|research)|InvictusLP/(specs|research|archive-[a-z]+)\b|frzxw[/]`;
 const allowed = new Set(['.github/ISSUE_TEMPLATE/config.yml']);
 const excludes = [':!pnpm-lock.yaml', ':!packages/protocols/src/**/abi/**'];
 

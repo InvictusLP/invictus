@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDeps, fixture } from '../../tests/fakes/fetch.ts';
-import { jupiterToken } from './jupiter.ts';
+import { jupiterPrice, jupiterToken } from './jupiter.ts';
 
 const MINT = 'DHxM6TfgiWJXLZd5B4UMXoCWQ7nRGfP8teFd3b4wpump';
 
@@ -51,5 +51,40 @@ describe('jupiterToken', () => {
     expect((await jupiterToken(fakeDeps({ body: '{}' }), MINT)).reading).toEqual({
       unavailable: 'answer has an unexpected shape',
     });
+  });
+});
+
+describe('jupiterPrice', () => {
+  const WSOL = 'So11111111111111111111111111111111111111112';
+
+  it('reads the price as the text the provider wrote', async () => {
+    const deps = fakeDeps({ body: fixture('jupiter-price-v3-solana') });
+    expect(await jupiterPrice(deps, WSOL)).toEqual({
+      reading: { value: { priceUsd: '81.41685384674179' }, source: 'jupiter', observedAt: 1_793_000_000 },
+      cost: 1,
+    });
+    expect(deps.urls).toEqual([`https://lite-api.jup.ag/price/v3?ids=${WSOL}`]);
+  });
+
+  it('writes an exponent out as exact plain decimal text', async () => {
+    const price = async (usdPrice: string) =>
+      (await jupiterPrice(fakeDeps({ body: `{"${WSOL}":{"usdPrice":${usdPrice}}}` }), WSOL)).reading;
+    expect(await price('1.2e-7')).toMatchObject({ value: { priceUsd: '0.00000012' } });
+    expect(await price('3.5e2')).toMatchObject({ value: { priceUsd: '350' } });
+    expect(await price('1.5e1')).toMatchObject({ value: { priceUsd: '15' } });
+    expect(await price('12.345e1')).toMatchObject({ value: { priceUsd: '123.45' } });
+  });
+
+  it('is unavailable for a mint the answer lacks, a zero price or an unexpected shape', async () => {
+    expect((await jupiterPrice(fakeDeps({ body: '{}' }), WSOL)).reading).toEqual({
+      unavailable: 'provider has no price for the token',
+    });
+    expect((await jupiterPrice(fakeDeps({ body: `{"${WSOL}":{"usdPrice":0}}` }), WSOL)).reading).toEqual({
+      unavailable: 'provider has no price for the token',
+    });
+    expect((await jupiterPrice(fakeDeps({ body: `{"${WSOL}":{"usdPrice":"abc"}}` }), WSOL)).reading).toEqual({
+      unavailable: 'answer has an unexpected shape',
+    });
+    expect((await jupiterPrice(fakeDeps({ status: 429 }), WSOL)).reading).toEqual({ unavailable: 'rate limited' });
   });
 });
