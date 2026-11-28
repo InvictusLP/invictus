@@ -30,6 +30,8 @@ import { listPortfolioHistory } from './procedures/portfolio/history.ts';
 import { getPortfolioPerformance } from './procedures/portfolio/performance.ts';
 import { listPositions } from './procedures/portfolio/positions.ts';
 import { getPositionReplay } from './procedures/portfolio/replay.ts';
+import { getPortfolioSummary } from './procedures/portfolio/summary.ts';
+import { claimReferralCode } from './procedures/rewards/code.ts';
 import { listLeaderboard } from './procedures/rewards/leaderboard.ts';
 import { listClaims, listReferred } from './procedures/rewards/lists.ts';
 import { ackDelivery, getTelegramStatus, listDeliveries } from './procedures/telegram/deliveries.ts';
@@ -66,6 +68,8 @@ export const built = {
   listReferred,
   getPortfolioCalendar,
   listPositions,
+  getPortfolioSummary,
+  claimReferralCode,
   getPositionReplay,
   getPortfolioPerformance,
   listPortfolioHistory,
@@ -101,10 +105,8 @@ export const built = {
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
   'quoteZap',
-  'getPortfolioSummary',
   'getRewards',
   'createClaim',
-  'claimReferralCode',
   'submitOperation',
   'listOperations',
   'getOperation',

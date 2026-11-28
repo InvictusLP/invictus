@@ -124,6 +124,13 @@ pnpm --filter @invictus/api test
   `Retry-After` and a 503 does when it knows when. No `RateLimit` header is sent, so none is documented.
   `tests/integration/headers.test.ts` holds the list to the handlers that declare a cache policy and each header to a
   real request.
+- The portfolio summary (`procedures/portfolio/summary.ts`) adds the open valuations by chain, protocol and range
+  state in SQL; a total is present only while no position in it is unvalued. Realized results are the daily rollup's
+  over the period. Wallet balances, unclaimed fees, any change over time, token allocation and per-pool results are
+  `unavailable` (or empty) until stored, never 0.
+- A referral code (`procedures/rewards/code.ts`) is claimed first come, first served under the same cooldown and kept
+  names as a username: 409 `reserved`, `taken` or `change_cooldown`, and the held code claimed again (in any letter
+  case) answers unchanged. Its link is the web's own origin and `/@code`.
 - An idempotent write of a signed-in account runs once per `Idempotency-Key` (8 to 128 visible characters, the table's
   bound): the key is claimed in `system.idempotency_keys` before the handler runs, with the route and the hash of the
   canonical body; a live key with the same route and body answers the stored answer (`Idempotent-Replayed: true`), a live
