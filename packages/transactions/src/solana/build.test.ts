@@ -13,6 +13,8 @@ import {
   associatedTokenAddress,
   buildCpmmSwapBaseInput,
   buildDammSwap,
+  buildDlmmAddLiquidity,
+  buildDlmmRemoveLiquidity,
   buildDlmmSwap2,
   composeCpmmSwap,
   composeDammSwap,
@@ -21,6 +23,7 @@ import {
 } from './build.ts';
 import { createSolanaRegistry, decodeSolanaTransaction } from './decode.ts';
 import { swapIntent } from './intent.ts';
+import { liquidityIntent } from './liquidity.ts';
 import {
   associatedTokenProgram,
   computeBudgetProgram,
@@ -354,5 +357,96 @@ describe('buildDlmmSwap2', () => {
     expect(swapIntent(decoded.leaves, dlmm.wallet)).toMatchObject({ ok: true, swap: { amountIn: 1_000n } });
     await expect(composeDlmmSwap({ ...base, binArrayIndexes: [] })).rejects.toThrow('bin arrays');
     await expect(buildDlmmSwap2({ ...dlmm, amountIn: 0n, minimumAmountOut: 0n })).rejects.toThrow('range');
+  });
+});
+
+describe('DLMM liquidity builders', () => {
+  const position = {
+    wallet: dlmm.wallet,
+    pool: dlmm.pool,
+    position: 'Fq4JVW8WoVd5ZtEsYV56q4ZQkBGkKnbCrxgj2bwQGNZ9',
+    reserveX: dlmm.reserveX,
+    reserveY: dlmm.reserveY,
+    tokenX: dlmm.tokenX,
+    tokenY: dlmm.tokenY,
+    userTokenX: dlmm.inputAccount,
+    userTokenY: dlmm.outputAccount,
+    binArrayIndexes: [-345, -344],
+  };
+  const wireOf = (ix: Awaited<ReturnType<typeof buildDlmmAddLiquidity>>) => {
+    const message = pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayer(address(dlmm.wallet), m),
+      (m) =>
+        setTransactionMessageLifetimeUsingBlockhash(
+          { blockhash: '4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T' as never, lastValidBlockHeight: 1n },
+          m,
+        ),
+      (m) => appendTransactionMessageInstructions([ix], m),
+    );
+    return new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
+  };
+  const registry = createSolanaRegistry([meteoraDlmmProgram]);
+
+  it('builds an add that the decoder and the liquidity intent read back as the wallet’s', async () => {
+    const ix = await buildDlmmAddLiquidity({
+      ...position,
+      amountX: 1_000n,
+      amountY: 2_000n,
+      activeId: -24_000,
+      maxActiveBinSlippage: 3,
+      minBinId: -24_010,
+      maxBinId: -23_990,
+      strategy: 'SpotBalanced',
+    });
+    const decoded = decodeSolanaTransaction(wireOf(ix), registry);
+    if (!decoded.ok) throw new Error(decoded.refusal.reason);
+    expect(decoded.leaves[0]).toMatchObject({
+      name: 'addLiquidityByStrategy2',
+      args: {
+        amountX: 1_000n,
+        amountY: 2_000n,
+        activeId: -24_000,
+        minBinId: -24_010,
+        maxBinId: -23_990,
+        strategyType: 3,
+      },
+    });
+    expect(liquidityIntent(decoded.leaves, dlmm.wallet)).toMatchObject({
+      ok: true,
+      intent: { kind: 'add', position: position.position, bounds: [1_000n, 2_000n] },
+    });
+  });
+
+  it('builds a removal read back the same way, and refuses an empty or out of range request', async () => {
+    const ix = await buildDlmmRemoveLiquidity({ ...position, fromBinId: -24_010, toBinId: -23_990, bps: 2_500 });
+    const decoded = decodeSolanaTransaction(wireOf(ix), registry);
+    if (!decoded.ok) throw new Error(decoded.refusal.reason);
+    expect(decoded.leaves[0]).toMatchObject({
+      name: 'removeLiquidityByRange2',
+      args: { fromBinId: -24_010, toBinId: -23_990, bpsToRemove: 2_500 },
+    });
+    expect(liquidityIntent(decoded.leaves, dlmm.wallet)).toMatchObject({ ok: true, intent: { kind: 'remove' } });
+
+    const add = {
+      ...position,
+      amountX: 1n,
+      amountY: 0n,
+      activeId: 0,
+      maxActiveBinSlippage: 0,
+      minBinId: 0,
+      maxBinId: 0,
+    };
+    await expect(buildDlmmAddLiquidity({ ...add, strategy: 'SpotOneSide', amountX: 0n })).rejects.toThrow('amount');
+    await expect(buildDlmmAddLiquidity({ ...add, strategy: 'SpotOneSide', minBinId: 5 })).rejects.toThrow('range');
+    await expect(buildDlmmAddLiquidity({ ...add, strategy: 'Nope' as never })).rejects.toThrow('range');
+    await expect(buildDlmmAddLiquidity({ ...add, strategy: 'SpotOneSide', binArrayIndexes: [] })).rejects.toThrow(
+      'bin arrays',
+    );
+    await expect(buildDlmmRemoveLiquidity({ ...position, fromBinId: 0, toBinId: 1, bps: 0 })).rejects.toThrow('range');
+    await expect(buildDlmmRemoveLiquidity({ ...position, fromBinId: 0, toBinId: 1, bps: 10_001 })).rejects.toThrow(
+      'range',
+    );
+    await expect(buildDlmmRemoveLiquidity({ ...position, fromBinId: 2, toBinId: 1, bps: 1 })).rejects.toThrow('range');
   });
 });
