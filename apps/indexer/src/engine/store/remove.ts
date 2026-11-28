@@ -7,6 +7,7 @@ import {
   latestSwaps,
   moveCheckpoint,
   type PoolRewind,
+  recordInvalidations,
   rewindPoolStates,
   upsertCandles,
 } from '@invictus/db';
@@ -57,15 +58,23 @@ export async function removeSwaps(input: RemoveInput): Promise<readonly string[]
     await deleteCandles(trx, staleCandles(deleted));
     await upsertCandles(trx, await candleRows(deleted, trx, (pool) => decimalsOf(byId.get(pool))));
 
-    const pools = [...new Set(deleted.map((swap) => String(swap.pool_id)))];
+    // One pass: the newest deleted swap of each pool, so the cost is the number of deleted swaps, not pools times it.
+    const newestOf = new Map<string, (typeof deleted)[number]>();
+    for (const swap of deleted) {
+      const pool = String(swap.pool_id);
+      const held = newestOf.get(pool);
+      if (
+        held === undefined ||
+        revisionOf(Number(swap.block_number), swap.event_index) >
+          revisionOf(Number(held.block_number), held.event_index)
+      )
+        newestOf.set(pool, swap);
+    }
+    const pools = [...newestOf.keys()];
     const latest = new Map((await latestSwaps(trx, pools)).map((swap) => [String(swap.pool_id), swap]));
     const rewinds: PoolRewind[] = [];
     for (const pool of pools) {
-      const newest = deleted
-        .filter((swap) => String(swap.pool_id) === pool)
-        .reduce((a, b) =>
-          revisionOf(Number(b.block_number), b.event_index) > revisionOf(Number(a.block_number), a.event_index) ? b : a,
-        );
+      const newest = newestOf.get(pool) as (typeof deleted)[number];
       const kept = latest.get(pool);
       if (
         kept !== undefined &&
@@ -101,6 +110,12 @@ export async function removeSwaps(input: RemoveInput): Promise<readonly string[]
             },
       );
     }
+    // A deletion can reach swaps outside the live window: the pool's whole stream is rebuilt, committed with the deletion.
+    await recordInvalidations(
+      trx,
+      chainNo,
+      pools.map((poolId) => ({ poolId, block: null })),
+    );
     await rewindPoolStates(trx, rewinds);
     await addLiquidityAfterSwap(
       trx,

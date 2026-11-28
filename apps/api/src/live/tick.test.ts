@@ -70,7 +70,6 @@ const newStream = (): { stream: Stream; dirty: Dirty } => ({
   dirty: new Set(),
 });
 
-type Step = { patch: Patch; tick: boolean; join: boolean | null };
 const stepArbitrary = fc.record({
   tick: fc.boolean(),
   join: fc.constantFrom(null, null, null, true, false),
@@ -149,6 +148,28 @@ describe('live tick', () => {
     ingest(stream, dirty, { asOf: 2, price: measuredAt('3') });
     tick(dirty, 10, 10);
     expect(late.state()).toEqual(stream.state);
+  });
+
+  it('coalesces repairs while patches are pending without replaying swaps to the requester', () => {
+    const { stream, dirty } = newStream();
+    const a = client(true);
+    const b = client(false);
+    for (const c of [a, b]) join(stream, dirty, c.watcher);
+    ingest(stream, dirty, { asOf: 1, swaps: [swapAt(1)] });
+    for (let i = 0; i < 20; i += 1) join(stream, dirty, a.watcher);
+    expect(a.frames).toHaveLength(1);
+    expect(b.frames).toHaveLength(1);
+    tick(dirty, 1, 10);
+    expect(a.frames.map((frame) => frame.type)).toEqual(['snapshot', 'snapshot']);
+    expect(b.frames.map((frame) => frame.type)).toEqual(['snapshot', 'delta']);
+    expect(a.state()).toEqual(stream.state);
+    expect(b.state()).toEqual(stream.state);
+    ingest(stream, dirty, { asOf: 2, swaps: [swapAt(2)] });
+    tick(dirty, 10, 10);
+    expect(a.state()).toEqual(stream.state);
+    expect(b.state()).toEqual(stream.state);
+    expect(a.watcher.seq).toBe(1);
+    expect(b.watcher.seq).toBe(2);
   });
 
   it('gives every watcher a snapshot at sequence 0 when the stream is read again', () => {
