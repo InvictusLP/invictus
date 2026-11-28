@@ -58,7 +58,7 @@ const ack = (id: string) =>
   internal.inject({
     method: 'POST',
     url: `/v1/telegram/deliveries/${id}/ack`,
-    headers: { ...auth, 'idempotency-key': `ack-${++n}` },
+    headers: { ...auth, 'idempotency-key': `ack-key-${++n}` },
   });
 
 beforeAll(async () => {
