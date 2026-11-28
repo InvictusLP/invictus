@@ -5,6 +5,7 @@ import { solana } from '../registry/solana.ts';
 import { createTransport } from '../transport/index.ts';
 import { defaultTransportSettings } from '../transport/settings.ts';
 import { getAccounts } from './accounts.ts';
+import { simulateAccounts } from './simulate.ts';
 import { readSlot } from './slot.ts';
 
 const KEY_A = '11111111111111111111111111111111';
@@ -161,5 +162,52 @@ describe('getAccounts', () => {
     await expect(getAccounts(transport, 'live', [KEY_A], { commitment: 'confirmed' })).rejects.toMatchObject({
       kind: 'request',
     });
+  });
+});
+
+describe('simulateAccounts', () => {
+  const wire = new Uint8Array([1, 2, 3]);
+  const ok = (accounts: unknown) => result({ context: { slot: 9 }, value: { err: null, accounts } });
+
+  it('asks simulateTransaction for the accounts and returns them after the run', async () => {
+    const { transport, calls } = transportOf(() => ok([account(Buffer.from([7])), null]));
+    const out = await simulateAccounts(transport, 'live', wire, [KEY_A, KEY_B], { commitment: 'confirmed' });
+    expect(out).toMatchObject({ slot: 9, failed: false });
+    expect(out.accounts[0]).toMatchObject({ lamports: 2_039_280n });
+    expect(out.accounts[1]).toBeNull();
+    expect(calls[0]).toMatchObject({
+      method: 'simulateTransaction',
+      params: [
+        'AQID',
+        {
+          sigVerify: false,
+          replaceRecentBlockhash: true,
+          accounts: { addresses: [KEY_A, KEY_B] },
+        },
+      ],
+    });
+  });
+
+  it('reports a failed run without accounts, and refuses an answer for another number of keys or a bad request', async () => {
+    const failed = transportOf(() =>
+      result({ context: { slot: 9 }, value: { err: { InstructionError: [0, 'x'] }, accounts: null } }),
+    );
+    await expect(
+      simulateAccounts(failed.transport, 'live', wire, [KEY_A], { commitment: 'confirmed' }),
+    ).resolves.toEqual({
+      slot: 9,
+      failed: true,
+      accounts: [],
+    });
+    const short = transportOf(() => ok([null]));
+    await expect(
+      simulateAccounts(short.transport, 'live', wire, [KEY_A, KEY_B], { commitment: 'confirmed' }),
+    ).rejects.toMatchObject({ kind: 'unavailable' });
+    await expect(
+      simulateAccounts(short.transport, 'live', new Uint8Array(), [KEY_A], { commitment: 'confirmed' }),
+    ).rejects.toMatchObject({ kind: 'request' });
+    await expect(
+      simulateAccounts(short.transport, 'live', wire, ['bad'], { commitment: 'confirmed' }),
+    ).rejects.toMatchObject({ kind: 'request' });
   });
 });
