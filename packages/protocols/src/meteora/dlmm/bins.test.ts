@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { meteoraBinArray, meteoraLbPair } from '../../../tests/index.ts';
 import { dlmmProgram } from '../deployments.ts';
-import { BINS_PER_ARRAY, decodeBinArray } from './bins.ts';
+import { BINS_PER_ARRAY, crossedBinArrayIndexes, decodeBinArray } from './bins.ts';
 import { decodeLbPair } from './pool.ts';
 import { binPrice } from './price.ts';
 
@@ -53,5 +53,24 @@ describe('decodeBinArray', () => {
     expect(decodeBinArray({ ...account(), data: account().data.subarray(0, 9000) }, dlmmProgram.address)).toMatchObject(
       { error: { reason: 'malformed-data' } },
     );
+  });
+});
+
+describe('crossedBinArrayIndexes', () => {
+  it('lists every array from the first bin to the last, in either order, as a bin-by-bin oracle does', () => {
+    for (let from = -150; from <= 150; from += 7)
+      for (let to = -150; to <= 150; to += 11) {
+        const oracle = new Set<number>();
+        for (let id = Math.min(from, to); id <= Math.max(from, to); id++) oracle.add(Math.floor(id / BINS_PER_ARRAY));
+        const expected = [...oracle].sort((a, b) => a - b);
+        expect(crossedBinArrayIndexes(from, to)).toEqual(expected);
+        expect(crossedBinArrayIndexes(to, from)).toEqual(expected);
+      }
+  });
+
+  it('puts bin -1 in array -1 and bin 70 in array 1, and refuses a bin that is not an integer', () => {
+    expect(crossedBinArrayIndexes(-1, 70)).toEqual([-1, 0, 1]);
+    expect(crossedBinArrayIndexes(69, 69)).toEqual([0]);
+    expect(() => crossedBinArrayIndexes(1.5, 2)).toThrow('Invalid bin');
   });
 });
