@@ -15,6 +15,7 @@ export {
   type TickArrayResult,
   tickArrayStart,
 } from './clmm/tick-array.ts';
+export { type TickArrayStartsResult, tickArrayStarts } from './clmm/tick-array-starts.ts';
 export {
   MAX_SQRT_PRICE_X64,
   MAX_TICK,
@@ -31,6 +32,7 @@ export {
   decodeCpmmPool,
   tokenAccountAmount,
 } from './cpmm/pool.ts';
+export { reservesAfterSwap } from './cpmm/reserves.ts';
 export {
   type CpmmFailure,
   type CpmmQuote,

@@ -34,7 +34,15 @@ describe('warm-up', () => {
       INSERT INTO market.pool_state (pool_id, block_number, block_time, sqrt_price, tick, liquidity, fee_ppb, revision)
       VALUES (1, 100, now(), 79228162514264337593543950336, 0, 5000, 3000000, 429496729600),
              (2, 101, now(), 158456325028528675187087900672, 6931, NULL, NULL, 433791696896),
-             (3, 102, now(), NULL, NULL, NULL, NULL, 438086664192)`.execute(stack.owner);
+             (3, 102, now(), NULL, NULL, NULL, NULL, 438086664192);
+      INSERT INTO dex.variants (protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue)
+        VALUES (1, 'bin', 'evm', 'bin', 'contract', 'nft', 'fixed', 'claimable');
+      INSERT INTO dex.deployments (chain_no, vm, variant_id, slug, official_source) VALUES (1, 'evm', 2, 'bin', 'test');
+      INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
+        token1_id, fee_kind, fee_ppb, bin_step, created_block)
+        VALUES (1, 2, 'bin', 'contract', 2, decode(repeat('d4', 20), 'hex'), 1, 1, 2, 'fixed', 3000000, 25, 10);
+      INSERT INTO market.pool_state (pool_id, block_number, block_time, active_bin_id, revision)
+        VALUES (4, 102, now(), 0, 438086664192)`.execute(stack.owner);
   }, 120_000);
   afterAll(async () => {
     await cache.flushdb();
@@ -67,6 +75,9 @@ describe('warm-up', () => {
       feePpb: '3000000',
     });
     expect(await fieldsOf('2')).toMatchObject({ sqrtPrice: '158456325028528675187087900672', tick: '6931' });
+    expect(await fieldsOf('4')).toMatchObject({ activeBinId: '0' });
+    expect(await fieldsOf('1')).not.toHaveProperty('activeBinId');
+    expect(await fieldsOf('2')).not.toHaveProperty('activeBinId');
     // A pool whose state holds no figure has no key: a missing figure is absent, not zero.
     expect(await cache.exists('local:pool:3')).toBe(0);
     expect(await marker()).toBe('ready');
@@ -98,7 +109,9 @@ describe('warm-up', () => {
     expect(await cache.exists('local:pool:3')).toBe(0);
     await cache.del('local:pool:1');
     await run(warm);
-    // The second tick starts after pool 2: it reads pool 3 (no figure) and ends the list; pool 1 is not rewritten.
+    // The second tick reads pools 3 and 4; the next confirms the end of the list. Pool 1 is not rewritten.
+    expect(await marker()).toMatch(/^refilling:[0-9a-f-]+:4$/);
+    await run(warm);
     expect(await marker()).toBe('ready');
     expect(await cache.exists('local:pool:1')).toBe(0);
   });
