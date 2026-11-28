@@ -8,7 +8,6 @@ async function up(db: Kysely<unknown>): Promise<void> {
     db,
     `
 GRANT SELECT ON compliance.screenings TO console;
-CREATE INDEX ON compliance.screenings (checked_at DESC, id DESC) WHERE matched;
 `,
   );
 }
@@ -17,7 +16,6 @@ async function down(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
     `
-DROP INDEX compliance.screenings_checked_at_id_idx;
 REVOKE SELECT ON compliance.screenings FROM console;
 `,
   );

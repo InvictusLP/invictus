@@ -39,6 +39,20 @@ export type HealthSettings = z.infer<typeof healthSchema>;
 
 export const defaultHealth: HealthSettings = { staleAfterSeconds: 120, windowHours: 24 };
 
+/** The `system.settings` value `console.operations`: when a submitted or pending operation counts as stuck. */
+export const operationsSchema = z
+  .object({
+    /** An operation still submitted or pending after this many minutes is listed as stuck. */
+    stuckAfterMinutes: z.int().min(1).max(10_080),
+    /** The most stuck operations one read lists. */
+    limit: z.int().min(1).max(500),
+  })
+  .strict();
+
+export type OperationsSettings = z.infer<typeof operationsSchema>;
+
+export const defaultOperations: OperationsSettings = { stuckAfterMinutes: 30, limit: 100 };
+
 /** Whether `address` may reach the console: any when the list is empty, else only an address in it. */
 export function allowed(list: readonly string[], address: string): boolean {
   if (list.length === 0) return true;
@@ -61,4 +75,5 @@ export function allowed(list: readonly string[], address: string): boolean {
 export const registry: Readonly<Record<string, { schema: z.ZodType; fallback: unknown }>> = {
   'console.access': { schema: accessSchema, fallback: defaultAccess },
   'console.health': { schema: healthSchema, fallback: defaultHealth },
+  'console.operations': { schema: operationsSchema, fallback: defaultOperations },
 };

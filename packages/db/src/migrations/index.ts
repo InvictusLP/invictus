@@ -57,6 +57,9 @@ import consoleQueuesRead from './0050_console_queues_read.ts';
 import tokensWithoutDecimals from './0050_tokens_without_decimals.ts';
 import consoleScreeningsRead from './0051_console_screenings_read.ts';
 import leaderboardSnapshotRead from './0051_leaderboard_snapshot_read.ts';
+import consoleOperationsRead from './0052_console_operations_read.ts';
+import operationsWaitingIndex from './0053_operations_waiting_index.ts';
+import consoleReadIndexes from './0054_console_read_indexes.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -118,4 +121,7 @@ export const migrations: Record<string, Migration> = {
   '0050_tokens_without_decimals': tokensWithoutDecimals,
   '0051_console_screenings_read': consoleScreeningsRead,
   '0051_leaderboard_snapshot_read': leaderboardSnapshotRead,
+  '0052_console_operations_read': consoleOperationsRead,
+  '0053_operations_waiting_index': operationsWaitingIndex,
+  '0054_console_read_indexes': consoleReadIndexes,
 };
