@@ -14,6 +14,7 @@ import {
   inviteMaintainer,
   listAccessRules,
   listFlags,
+  listHooks,
   listInvitations,
   listMaintainers,
   listPasskeyIds,
@@ -24,6 +25,7 @@ import {
   recordAuditExport,
   recordMaintainerAudit,
   removeMaintainer,
+  reviewHook,
   revokeAccessRule,
   revokeInvitation,
   seedFirstMaintainer,
@@ -42,6 +44,7 @@ import { registerAuditLog } from './audit-log.ts';
 import { registerConfiguration } from './configuration.ts';
 import { loadEnv } from './env.ts';
 import { registerFlags } from './flags.ts';
+import { registerHooks } from './hooks.ts';
 import { registerMaintainers } from './maintainers.ts';
 import { buildServer } from './server.ts';
 import { accessSchema, defaultAccess } from './settings.ts';
@@ -134,6 +137,12 @@ try {
           rules: (limit) => listAccessRules(db, limit),
           addRule: (actor, rule) => addAccessRule(db, actor, rule),
           revokeRule: (actor, id, reason) => revokeAccessRule(db, actor, id, reason),
+        },
+      });
+      registerHooks(instance, gate, {
+        store: {
+          list: (review, limit) => listHooks(db, review, limit),
+          review: (actor, change) => reviewHook(db, actor, change),
         },
       });
       registerMaintainers(instance, gate, {
