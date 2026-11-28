@@ -101,6 +101,7 @@ describe('configuration', () => {
     expect(items.map((item) => [item.key, item.editable, item.revision])).toEqual([
       ['api.runtime', false, '1'],
       [KEY, true, '0'],
+      ['console.health', true, '0'],
     ]);
     expect(items.find((item) => item.key === KEY)?.value).toEqual(defaultAccess);
   });
