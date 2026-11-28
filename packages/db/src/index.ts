@@ -111,6 +111,15 @@ export {
   settingAt,
   settingHistory,
 } from './queries/console/settings.ts';
+export {
+  addTokenEntry,
+  listTokenEntries,
+  removeTokenEntry,
+  TOKEN_LISTS,
+  type TokenListEntry,
+  TokenListError,
+  type TokenListName,
+} from './queries/console/token-lists.ts';
 export { lockPoolCandles, upsertCandles } from './queries/market/candles.ts';
 export { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts';
 export { type DiscoverFigures, readDiscoverFigures } from './queries/market/discover-figures.ts';
