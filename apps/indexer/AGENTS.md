@@ -108,8 +108,11 @@ calls no other third party and serves no client.
   activity and not with the pools followed. It follows Raydium CLMM and CPMM and Meteora DLMM and DAMM v2 pools. A CPMM
   pool's account changes with every swap (the fees it holds are in it), so its two vaults and its config are read
   once for the changed pools, not tailed: its state is the vaults less held fees, and its swap carries the reserves it
-  left, derived from the event (`reservesAfterSwap`) and checked to the unit against the next swap of the pool. An
-  output-fixed swap, or one with a token transfer fee, is refused, never priced by a guess.
+  left, derived from the event (`reservesAfterSwap`) and checked to the unit against the next swap of the pool (a
+  liquidity change between two swaps, such as a locked position's fee harvest in the same transaction, moves the vault
+  by itself). An output-fixed swap, or one with a token transfer fee, is refused, never priced by a guess. Its state row
+  also keeps the trade fee (`fee_ppb`) and, in `extra`, the status, open time, token programs and creator fee settings a
+  quote needs.
 - `src/chains/solana/depth.ts` stores a changed Raydium CLMM or Meteora DLMM pool's distribution in `market.pool_depth`
   (grid `ticks` or `bins`, revision slot × 2^32), at most once per `depthRefreshMs` per pool. The pool's bitmap and its
   extension account give the arrays that exist; their addresses are derived (`@solana/kit`), read in batches of 100 and

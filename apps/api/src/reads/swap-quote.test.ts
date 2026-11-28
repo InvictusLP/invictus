@@ -1,5 +1,6 @@
 import type { SwapQuoteQuery } from '@invictus/contracts';
-import { amountOut, quoteSwap } from '@invictus/protocols';
+import { amountOut, quoteSwap, raydium } from '@invictus/protocols';
+import { raydiumCpmm } from '@invictus/protocols/tests';
 import { describe, expect, it } from 'vitest';
 import { NoQuote, type SwapQuoteRow, swapQuote } from './swap-quote.ts';
 
@@ -20,6 +21,7 @@ const row: SwapQuoteRow = {
   liquidity: '1000000000000000000',
   reserve0: null,
   reserve1: null,
+  extra: {},
   state_at: String(NOW - 2),
   base_is_token0: true,
   depth_state: 'exact',
@@ -180,5 +182,83 @@ describe('swapQuote', () => {
       expect(() => quote({ ...reserve, reserve0: '0', reserve1: '5' })).toThrow('no reserve');
       expect(() => quote(pool, { sell: 'quote', amount: '1' })).toThrow('too small');
     });
+  });
+});
+
+describe('swapQuote of a Raydium constant-product pool', () => {
+  const owner = raydiumCpmm.pool.owner;
+  const pool = raydium.decodeCpmmPool(raydiumCpmm.pool, owner);
+  const config = raydium.decodeCpmmConfig(raydiumCpmm.config, raydiumCpmm.config.owner);
+  const vault0 = raydium.tokenAccountAmount(
+    raydiumCpmm.vault0,
+    owner === '' ? '' : pool.ok ? pool.value.token0Program : '',
+  );
+  const vault1 = raydium.tokenAccountAmount(raydiumCpmm.vault1, pool.ok ? pool.value.token1Program : '');
+  if (!pool.ok || !config.ok || vault0 === undefined || vault1 === undefined)
+    throw new Error('fixture does not decode');
+  const p = pool.value;
+  const c = config.value;
+  const later = { ...settings, fresh: { now: Number(p.openTime) + 1_000_000, staleAfter: 60 } };
+  const solana: SwapQuoteRow = {
+    ...row,
+    family: 'reserve',
+    caip2: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
+    protocol: 'raydium',
+    variant: 'cpmm',
+    base_address: Buffer.alloc(32, 1),
+    quote_address: Buffer.alloc(32, 2),
+    base_decimals: 9,
+    quote_decimals: 6,
+    fee_ppb: (c.tradeFeeRate * 1000n).toString(),
+    sqrt_price: null,
+    tick: null,
+    liquidity: null,
+    depth_state: null,
+    reserve0: (vault0 - p.protocolFees0 - p.fundFees0 - p.creatorFees0).toString(),
+    reserve1: (vault1 - p.protocolFees1 - p.fundFees1 - p.creatorFees1).toString(),
+    state_at: String(Number(p.openTime) + 1_000_000 - 2),
+    extra: {
+      status: p.status,
+      openTime: p.openTime.toString(),
+      token0Program: p.token0Program,
+      token1Program: p.token1Program,
+      creatorFeeRate: c.creatorFeeRate.toString(),
+      enableCreatorFee: p.enableCreatorFee,
+      creatorFeeOn: p.creatorFeeOn,
+    },
+  };
+
+  it.each([true, false])("gives the program's output to the unit (token 0 in: %s)", (zeroForOne) => {
+    const amount = zeroForOne ? 1_000_000_000n : 50_000_000n;
+    const oracle = raydium.quoteBaseInput({
+      pool: p,
+      config: c,
+      vault0,
+      vault1,
+      amountIn: amount,
+      zeroForOne,
+      now: p.openTime + 1_000_000n,
+    });
+    if (!oracle.ok) throw new Error(oracle.reason);
+    const answer = swapQuote(
+      solana,
+      { ...query, sell: zeroForOne ? 'base' : 'quote', amount: amount.toString() },
+      ['pool'],
+      later,
+    );
+    expect(answer.receives.units).toBe(oracle.quote.amountOut.toString());
+    expect(answer.pays.units).toBe(amount.toString());
+  });
+
+  it('refuses a pool whose fee settings were not stored, a closed pool and another Solana protocol', () => {
+    const ask =
+      (over: Partial<SwapQuoteRow>, at = later) =>
+      () =>
+        swapQuote({ ...solana, ...over }, { ...query, amount: '1000000' }, ['pool'], at);
+    expect(ask({ extra: {} })).toThrow('fee settings');
+    expect(ask({ fee_ppb: null })).toThrow('fee settings');
+    expect(ask({ reserve0: null })).toThrow('state');
+    expect(ask({}, { ...later, fresh: { now: Number(p.openTime) - 10, staleAfter: 60 } })).toThrow('inactive');
+    expect(ask({ protocol: 'meteora', variant: 'dlmm' })).toThrow('Solana pools');
   });
 });

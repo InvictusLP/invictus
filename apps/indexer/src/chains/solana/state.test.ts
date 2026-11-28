@@ -78,6 +78,23 @@ describe('poolState', () => {
     expect(result.row.reserve1).toBe(182_414_286_928_206n);
   });
 
+  it('keeps what a CPMM quote needs: the trade fee as ppb, the status, the open time and the token programs', () => {
+    const result = poolState({
+      ...read,
+      pool: account(raydiumCpmm.pool),
+      vaults: [account(raydiumCpmm.vault0), account(raydiumCpmm.vault1)],
+      rates: { tradeFeeRate: 2_500n, creatorFeeRate: 0n },
+    });
+    if (!result.ok) throw new Error('did not decode');
+    expect(result.row.fee_ppb).toBe(2_500_000n);
+    expect(result.row.extra).toMatchObject({
+      status: 0,
+      enableCreatorFee: true,
+      creatorFeeRate: '0',
+      token0Program: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+    });
+  });
+
   it('refuses a constant-product pool whose vaults are missing or too small for the held fees', () => {
     const pool = account(raydiumCpmm.pool);
     expect(poolState({ ...read, pool })).toEqual({ ok: false, reason: 'vaults-missing' });
