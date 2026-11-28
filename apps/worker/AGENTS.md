@@ -145,6 +145,9 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
   its `key-export` rules once (the event's public id in the notification's payload and a unique index make a repeat
   store nothing); a cooldown never holds one back. The inbox and Telegram delivery rules are those of `alert-range`.
 - Every outside URL (images, metadata) goes through the guarded fetch.
+- The process starts with `node --import ./src/telemetry.ts` so the instrumentation patches every later import;
+  telemetry goes only to the Collector named by `OTEL_EXPORTER_OTLP_ENDPOINT` (Compose sets `http://collector:4317`,
+  a bare process falls back to `127.0.0.1:4317`) and is flushed at stop.
 
 ## Lessons learned
 

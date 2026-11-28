@@ -45,6 +45,7 @@ import { createWarmUp } from './loops/warm-up/job.ts';
 import { createOutbox } from './outbox/dispatcher.ts';
 import { createQueues, type Handlers } from './queues.ts';
 import { loadWorkerSettings, readSettingRows } from './settings.ts';
+import { shutdownTelemetry } from './telemetry.ts';
 
 const SETTINGS_REFRESH_MS = 30_000;
 /** Spend counters outlive the month they count in, so a late read still sees them. */
@@ -452,6 +453,7 @@ async function main(): Promise<void> {
     cache?.disconnect();
     await db.destroy();
     await probes.close();
+    await shutdownTelemetry();
   };
   for (const signal of ['SIGINT', 'SIGTERM'] as const)
     process.once(

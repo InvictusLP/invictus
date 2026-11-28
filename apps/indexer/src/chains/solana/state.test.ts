@@ -19,6 +19,7 @@ describe('poolState', () => {
         sqrt_price: 23603756408603179042515976192n,
         tick: -24220,
         liquidity: 81535188521198n,
+        extra: { status: 0, openTime: '1723037622', feeOn: 0, hasDynamicFee: false, tickSpacing: 1 },
       },
     });
   });
@@ -41,6 +42,38 @@ describe('poolState', () => {
     expect(result.row.sqrt_price).toBe(BigInt(first.expected.sqrtPrice) << 32n);
     expect(result.row.liquidity).toBe(BigInt(first.expected.liquidity));
     expect(result.row.tick).toBeUndefined();
+  });
+
+  it('keeps what a DAMM v2 quote needs: the base fee and the range, activation and flags', () => {
+    const [first] = meteoraDammPools.accounts;
+    if (first === undefined) throw new Error('no fixture');
+    const result = poolState({ ...read, pool: account(first) });
+    if (!result.ok) throw new Error('did not decode');
+    expect(result.row.fee_ppb).toBeTypeOf('bigint');
+    expect(result.row.extra).toMatchObject({
+      poolStatus: 0,
+      collectFeeMode: expect.any(Number),
+      sqrtMinPrice: expect.stringMatching(/^[0-9]+$/),
+      sqrtMaxPrice: expect.stringMatching(/^[0-9]+$/),
+      dynamicFee: expect.any(Boolean),
+    });
+  });
+
+  it('keeps what a CLMM quote needs: the trade fee as ppb, the status, the open time and the fee settings', () => {
+    const result = poolState({ ...read, pool: account(raydiumClmmPool), tradeFeeRate: 2_500n });
+    if (!result.ok) throw new Error('did not decode');
+    expect(result.row.fee_ppb).toBe(2_500_000n);
+    expect(result.row.extra).toMatchObject({
+      status: 0,
+      feeOn: 0,
+      hasDynamicFee: false,
+      tickSpacing: expect.any(Number),
+    });
+    expect(poolState({ ...read, pool: account(raydiumClmmPool) })).toMatchObject({
+      ok: true,
+      row: { extra: expect.anything() },
+    });
+    expect(poolState({ ...read, pool: account(raydiumClmmPool) })).not.toHaveProperty('row.fee_ppb');
   });
 
   it('refuses a compounding DAMM v2 pool', () => {
@@ -76,6 +109,23 @@ describe('poolState', () => {
     if (!result.ok) throw new Error('did not decode');
     expect(result.row.reserve0).toBe(580_340_622_872n);
     expect(result.row.reserve1).toBe(182_414_286_928_206n);
+  });
+
+  it('keeps what a CPMM quote needs: the trade fee as ppb, the status, the open time and the token programs', () => {
+    const result = poolState({
+      ...read,
+      pool: account(raydiumCpmm.pool),
+      vaults: [account(raydiumCpmm.vault0), account(raydiumCpmm.vault1)],
+      rates: { tradeFeeRate: 2_500n, creatorFeeRate: 0n },
+    });
+    if (!result.ok) throw new Error('did not decode');
+    expect(result.row.fee_ppb).toBe(2_500_000n);
+    expect(result.row.extra).toMatchObject({
+      status: 0,
+      enableCreatorFee: true,
+      creatorFeeRate: '0',
+      token0Program: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+    });
   });
 
   it('refuses a constant-product pool whose vaults are missing or too small for the held fees', () => {

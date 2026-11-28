@@ -19,9 +19,11 @@ import {
 import { useCopied } from '@/hooks/use-copied';
 import { cn } from '@/lib/cn';
 import { copyText } from '@/lib/copy';
+import { telegramBot } from '@/lib/env';
 import { LINKABLE, type Linkable, type SignInMethod, useAuth } from '@/providers/auth';
 import { AccountAvatar } from './account-avatar';
 import { SessionList } from './session-list';
+import { TelegramLink } from './telegram-link';
 
 export type AccountView = 'profile' | 'security';
 
@@ -352,6 +354,13 @@ export function AccountContent({
                   </button>
                 ))}
               </div>
+            </section>
+          ) : null}
+
+          {telegramBot ? (
+            <section aria-label="Telegram alerts" className="flex flex-col gap-3">
+              <Heading title="Telegram alerts" about="Get your alerts in a Telegram chat. The bot never moves funds." />
+              <TelegramLink />
             </section>
           ) : null}
 
