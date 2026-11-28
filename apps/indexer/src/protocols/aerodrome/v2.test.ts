@@ -40,7 +40,7 @@ const eventOf = (log: Raw, factory: boolean, order: number): IndexedEvent => {
 };
 
 describe('aerodrome v2 handlers', () => {
-  it('register only volatile pools, with no tick spacing and an unknown fee', () => {
+  it('register a pool with no tick spacing and an unknown fee, and a stable one with its curve', () => {
     for (const recorded of aerodromeCreated) {
       const batch = createBatchContext(chain, new Map());
       dispatch(
@@ -49,16 +49,30 @@ describe('aerodrome v2 handlers', () => {
         batch,
       );
       expect(batch.output().registered.map((entry) => [entry.pool, entry.info.tickSpacing, entry.info.feePpb])).toEqual(
-        recorded.args.stable === '1' ? [] : [[recorded.args.pool.toLowerCase(), null, null]],
+        [[recorded.args.pool.toLowerCase(), null, null]],
       );
+      expect(batch.output().registered[0]?.info.extra?.curve).toBeUndefined();
     }
+  });
+
+  it('announces a stable pool with its curve', () => {
+    const [recorded] = aerodromeCreated;
+    if (recorded === undefined) throw new Error('no recorded creation');
+    const batch = createBatchContext(chain, new Map());
+    const event = {
+      ...eventOf(recorded.log as Raw, true, 0),
+      args: { ...eventOf(recorded.log as Raw, true, 0).args, stable: true },
+    };
+    dispatch([event], (entry) => ({ pool: recorded.args.pool, handler: v2Variant.handlers[entry.key] }), batch);
+    expect(batch.output().registered[0]?.info.extra).toEqual({ curve: 'stable' });
   });
 
   it.each(aerodromeSwaps.map((recorded) => [recorded.swap.log.blockNumber, recorded] as const))(
     'follow the Syncs and the Swap of block %i: the swap carries its pool balance change and the reserves it left',
-    (_block, { pool, before, after, swap }) => {
+    (_block, { pool, stable, before, after, swap }) => {
       const key = pool.toLowerCase();
-      const batch = createBatchContext(chain, new Map([[key, emptyDraft()]]));
+      const draft = { ...emptyDraft(), extra: stable ? { curve: 'stable' } : {} };
+      const batch = createBatchContext(chain, new Map([[key, draft]]));
       const events = [before, after, swap].map((part, order) => eventOf(part.log, false, order));
       dispatch(events, (entry) => ({ pool: key, handler: v2Variant.handlers[entry.key] }), batch);
       const [out] = batch.output().swaps;
@@ -68,6 +82,13 @@ describe('aerodrome v2 handlers', () => {
         String(at('amount1In') - at('amount1Out')),
       ]);
       expect([String(out?.reserve0), String(out?.reserve1)]).toEqual([after.args.reserve0, after.args.reserve1]);
+      // A stable pool's price is what the swap paid; a volatile pool's is its reserves' ratio.
+      const [paid0, paid1] = [out?.amount0, out?.amount1].map((amount) =>
+        amount === undefined || amount < 0n ? -(amount ?? 0n) : amount,
+      );
+      expect(out?.executionPriceX128).toEqual(
+        stable && (paid0 ?? 0n) > 0n && (paid1 ?? 0n) > 0n ? ((paid1 ?? 0n) << 128n) / (paid0 ?? 1n) : undefined,
+      );
     },
   );
 

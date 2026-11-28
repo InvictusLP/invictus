@@ -2566,8 +2566,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -2604,6 +2604,26 @@
           },
           "403": {
             "description": "Not allowed for this account.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2804,8 +2824,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -2842,6 +2862,26 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2903,8 +2943,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -2941,6 +2981,26 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3268,8 +3328,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -3316,6 +3376,26 @@
           },
           "403": {
             "description": "Not allowed for this account.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3390,8 +3470,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -3456,8 +3536,28 @@
               }
             }
           },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "410": {
             "description": "No longer available.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3601,8 +3701,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -3668,7 +3768,17 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3926,8 +4036,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -3973,7 +4083,17 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4114,8 +4234,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -4171,7 +4291,17 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4246,8 +4376,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -4294,6 +4424,26 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4395,7 +4545,7 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5701,8 +5851,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -5748,7 +5898,17 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5912,8 +6072,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -5959,7 +6119,17 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6024,8 +6194,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -6091,7 +6261,7 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6101,7 +6271,7 @@
             }
           },
           "422": {
-            "description": "Understood but refused.",
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6495,7 +6665,7 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6573,8 +6743,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -6650,7 +6820,7 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6670,7 +6840,7 @@
             }
           },
           "422": {
-            "description": "Understood but refused.",
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6756,8 +6926,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -6813,7 +6983,7 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6823,7 +6993,7 @@
             }
           },
           "422": {
-            "description": "Understood but refused.",
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6898,8 +7068,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -6955,7 +7125,17 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7143,8 +7323,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -7200,7 +7380,17 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7278,8 +7468,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -7345,7 +7535,17 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7639,8 +7839,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           },
           {
@@ -7687,6 +7887,26 @@
           },
           "401": {
             "description": "No session, or it ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7748,8 +7968,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -7775,7 +7995,17 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7837,8 +8067,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -7887,7 +8117,17 @@
             }
           },
           "409": {
-            "description": "In conflict with the current state.",
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8063,8 +8303,8 @@
             "description": "A key the client makes per intended write; a repeat with the same key and body is answered as the first, never applied twice.",
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "minLength": 8,
+              "maxLength": 128
             }
           }
         ],
@@ -8094,6 +8334,26 @@
           },
           "404": {
             "description": "Not found, or not yours.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "In conflict with the current state, or a write with this `Idempotency-Key` is still running.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Understood but refused; for a write, the `Idempotency-Key` was used with another body or route.",
             "content": {
               "application/problem+json": {
                 "schema": {

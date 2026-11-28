@@ -76,6 +76,7 @@ const groups = {
     'position-valuation',
     'alert-range',
     'alert-account',
+    'alert-digest',
     'enrich',
   ],
   'worker-loops': [
@@ -83,6 +84,7 @@ const groups = {
     'anti-entropy',
     'provider-refresh',
     'token-metadata',
+    'pool-fee',
     'attention-trim',
     'discover',
     'warm-up',
