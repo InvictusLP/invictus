@@ -220,6 +220,176 @@ export async function buildDlmmSwap2(
   };
 }
 
+/** The strategies of `add_liquidity_by_strategy2`, in the order of the IDL's `StrategyType` enum. */
+const STRATEGIES = [
+  'SpotOneSide',
+  'CurveOneSide',
+  'BidAskOneSide',
+  'SpotBalanced',
+  'CurveBalanced',
+  'BidAskBalanced',
+  'SpotImBalanced',
+  'CurveImBalanced',
+  'BidAskImBalanced',
+] as const;
+export type DlmmStrategy = (typeof STRATEGIES)[number];
+
+type DlmmPosition = Readonly<{
+  wallet: string;
+  pool: string;
+  position: string;
+  reserveX: string;
+  reserveY: string;
+  tokenX: Readonly<{ mint: string; program: string }>;
+  tokenY: Readonly<{ mint: string; program: string }>;
+  userTokenX: string;
+  userTokenY: string;
+  bitmapExtension?: string;
+  /** The bin arrays the range touches, named by index (at least one). */
+  binArrayIndexes: readonly number[];
+}>;
+
+const I32 = { min: -(2 ** 31), max: 2 ** 31 - 1 };
+const isI32 = (n: number) => Number.isInteger(n) && n >= I32.min && n <= I32.max;
+
+async function dlmmPda(pool: string, binArrayIndexes: readonly number[]) {
+  if (binArrayIndexes.length === 0 || binArrayIndexes.some((i) => !Number.isSafeInteger(i)))
+    throw new RangeError('bin arrays');
+  const program = address(meteoraDlmmProgram.address);
+  const text = (value: string) => new TextEncoder().encode(value);
+  const key = (value: string) => getAddressEncoder().encode(address(value));
+  const pda = async (seeds: ReadonlyUint8Array[]) =>
+    (await getProgramDerivedAddress({ programAddress: program, seeds }))[0];
+  const arrays = await Promise.all(
+    binArrayIndexes.map((index) => {
+      const bytes = new Uint8Array(8);
+      new DataView(bytes.buffer).setBigInt64(0, BigInt(index), true);
+      return pda([text('bin_array'), key(pool), bytes]);
+    }),
+  );
+  return { program, eventAuthority: await pda([text('__event_authority')]), arrays };
+}
+
+/**
+ * The Meteora DLMM `add_liquidity_by_strategy2` instruction by the wallet into one of its positions: the amounts it
+ * may put in (the most), the bin it saw as active and how far it may have moved, and the range with its strategy.
+ * The 64 strategy parameter bytes are zero (the strategies above take their shape from the range alone as far as the
+ * IDL states; see the PR for what was not verified). Layout, roles and discriminator: the pinned IDL.
+ */
+export async function buildDlmmAddLiquidity(
+  input: DlmmPosition &
+    Readonly<{
+      amountX: bigint;
+      amountY: bigint;
+      activeId: number;
+      maxActiveBinSlippage: number;
+      minBinId: number;
+      maxBinId: number;
+      strategy: DlmmStrategy;
+    }>,
+): Promise<Instruction> {
+  const U64_MAX = (1n << 64n) - 1n;
+  const strategy = STRATEGIES.indexOf(input.strategy);
+  if (
+    input.amountX < 0n ||
+    input.amountY < 0n ||
+    input.amountX > U64_MAX ||
+    input.amountY > U64_MAX ||
+    (input.amountX === 0n && input.amountY === 0n)
+  )
+    throw new RangeError('amount out of range');
+  if (
+    ![input.activeId, input.maxActiveBinSlippage, input.minBinId, input.maxBinId].every(isI32) ||
+    input.minBinId > input.maxBinId ||
+    input.maxActiveBinSlippage < 0 ||
+    strategy < 0
+  )
+    throw new RangeError('range');
+  const { program, eventAuthority, arrays } = await dlmmPda(input.pool, input.binArrayIndexes);
+  const data = new Uint8Array(109);
+  data.set([0x03, 0xdd, 0x95, 0xda, 0x6f, 0x8d, 0x76, 0xd5]);
+  const view = new DataView(data.buffer);
+  view.setBigUint64(8, input.amountX, true);
+  view.setBigUint64(16, input.amountY, true);
+  view.setInt32(24, input.activeId, true);
+  view.setInt32(28, input.maxActiveBinSlippage, true);
+  view.setInt32(32, input.minBinId, true);
+  view.setInt32(36, input.maxBinId, true);
+  data[40] = strategy;
+  // 64 zero parameter bytes (41..104) and an empty remaining-accounts-info (105..108) stay zero.
+  const meta = (value: string, role: AccountRole) => ({ address: address(value), role });
+  return {
+    programAddress: program,
+    accounts: [
+      meta(input.position, AccountRole.WRITABLE),
+      meta(input.pool, AccountRole.WRITABLE),
+      meta(input.bitmapExtension ?? program, input.bitmapExtension ? AccountRole.WRITABLE : AccountRole.READONLY),
+      meta(input.userTokenX, AccountRole.WRITABLE),
+      meta(input.userTokenY, AccountRole.WRITABLE),
+      meta(input.reserveX, AccountRole.WRITABLE),
+      meta(input.reserveY, AccountRole.WRITABLE),
+      meta(input.tokenX.mint, AccountRole.READONLY),
+      meta(input.tokenY.mint, AccountRole.READONLY),
+      meta(input.wallet, AccountRole.READONLY_SIGNER),
+      meta(input.tokenX.program, AccountRole.READONLY),
+      meta(input.tokenY.program, AccountRole.READONLY),
+      meta(eventAuthority, AccountRole.READONLY),
+      meta(program, AccountRole.READONLY),
+      ...arrays.map((a) => meta(a, AccountRole.WRITABLE)),
+    ],
+    data,
+  };
+}
+
+/**
+ * The Meteora DLMM `remove_liquidity_by_range2` instruction by the wallet from one of its positions: `bps` of the
+ * liquidity in the bins from `fromBinId` to `toBinId`. The instruction states no minimum out; the review's confirmed
+ * minimums are the bound. Layout, roles and discriminator: the pinned IDL.
+ */
+export async function buildDlmmRemoveLiquidity(
+  input: DlmmPosition & Readonly<{ fromBinId: number; toBinId: number; bps: number }>,
+): Promise<Instruction> {
+  if (
+    !isI32(input.fromBinId) ||
+    !isI32(input.toBinId) ||
+    input.fromBinId > input.toBinId ||
+    !Number.isInteger(input.bps) ||
+    input.bps < 1 ||
+    input.bps > 10_000
+  )
+    throw new RangeError('range');
+  const { program, eventAuthority, arrays } = await dlmmPda(input.pool, input.binArrayIndexes);
+  const data = new Uint8Array(22);
+  data.set([0xcc, 0x02, 0xc3, 0x91, 0x35, 0x91, 0x91, 0xcd]);
+  const view = new DataView(data.buffer);
+  view.setInt32(8, input.fromBinId, true);
+  view.setInt32(12, input.toBinId, true);
+  view.setUint16(16, input.bps, true);
+  const meta = (value: string, role: AccountRole) => ({ address: address(value), role });
+  return {
+    programAddress: program,
+    accounts: [
+      meta(input.position, AccountRole.WRITABLE),
+      meta(input.pool, AccountRole.WRITABLE),
+      meta(input.bitmapExtension ?? program, input.bitmapExtension ? AccountRole.WRITABLE : AccountRole.READONLY),
+      meta(input.userTokenX, AccountRole.WRITABLE),
+      meta(input.userTokenY, AccountRole.WRITABLE),
+      meta(input.reserveX, AccountRole.WRITABLE),
+      meta(input.reserveY, AccountRole.WRITABLE),
+      meta(input.tokenX.mint, AccountRole.READONLY),
+      meta(input.tokenY.mint, AccountRole.READONLY),
+      meta(input.wallet, AccountRole.READONLY_SIGNER),
+      meta(input.tokenX.program, AccountRole.READONLY),
+      meta(input.tokenY.program, AccountRole.READONLY),
+      meta(MEMO_PROGRAM, AccountRole.READONLY),
+      meta(eventAuthority, AccountRole.READONLY),
+      meta(program, AccountRole.READONLY),
+      ...arrays.map((a) => meta(a, AccountRole.WRITABLE)),
+    ],
+    data,
+  };
+}
+
 /** The wallet's associated token account for a mint: the program's PDA of the owner, the token program and the mint. */
 export async function associatedTokenAddress(owner: string, mint: string, program: string): Promise<string> {
   const encode = (key: string) => getAddressEncoder().encode(address(key));

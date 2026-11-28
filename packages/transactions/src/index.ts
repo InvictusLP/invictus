@@ -39,10 +39,13 @@ export { type SimulationPort, type SimulationResult, type Verified, verifySimula
 export {
   buildCpmmSwapBaseInput,
   buildDammSwap,
+  buildDlmmAddLiquidity,
+  buildDlmmRemoveLiquidity,
   buildDlmmSwap2,
   composeCpmmSwap,
   composeDammSwap,
   composeDlmmSwap,
+  type DlmmStrategy,
 } from './solana/build.ts';
 export {
   createSolanaRegistry,
