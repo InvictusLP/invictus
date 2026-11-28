@@ -16,6 +16,7 @@ export {
   registerDomainGauges,
   registerGauge,
 } from './metrics.ts';
+export { type ProbeOptions, serveProbes } from './probes.ts';
 export {
   currentTraceparent,
   extractTrace,

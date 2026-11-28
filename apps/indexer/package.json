@@ -6,9 +6,11 @@
   "type": "module",
   "scripts": {
     "check-types": "tsc --noEmit -p .",
-    "start": "node src/main.ts",
+    "start": "node --import ./src/telemetry.ts src/main.ts",
     "soak": "node --max-old-space-size=512 scripts/soak.ts",
     "verify-range": "node scripts/verify-range.ts",
+    "seed": "node scripts/seed.ts",
+    "solana-failover": "node scripts/solana-failover.ts",
     "test": "vitest run"
   },
   "dependencies": {
@@ -20,6 +22,8 @@
     "@invictus/db": "workspace:*",
     "@invictus/observability": "workspace:*",
     "@invictus/protocols": "workspace:*",
+    "@invictus/providers": "workspace:*",
+    "@solana/kit": "8.6.0",
     "ioredis": "6.0.0",
     "kysely": "0.29.7",
     "lru-cache": "11.5.3",
@@ -34,6 +38,7 @@
     "@types/node": "26.6.6",
     "@types/pg": "8.23.1",
     "fast-check": "4.10.2",
+    "testcontainers": "12.2.1",
     "vitest": "5.0.5"
   }
 }

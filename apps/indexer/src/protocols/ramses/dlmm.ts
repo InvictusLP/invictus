@@ -9,7 +9,7 @@ type Packed = `0x${string}`;
  * Ramses DLMM on Robinhood: a Liquidity Book pair is announced by its factory's `LBPairCreated`, and each bin a swap
  * walks emits its own `Swap` with that bin's id. A pair is followed only when its creation was seen: the source that
  * would verify older pairs by the factory's registry is not read here, so a pair created before the first indexed block
- * is not followed, which fails closed.
+ * is not followed: its swaps are counted as skipped and emit no swap.
  *
  * The event's input amount is what the bin kept after the protocol share, so the pair's balance change adds the
  * protocol share (charged on the input side) back: the sum is what the trader paid in.
@@ -49,7 +49,10 @@ export const dlmmVariant = defineVariant({
         protocolFees: Packed;
       };
       const pool = context.pools.get(event.pool);
-      if (pool.binStep === null) throw new Error(`bin pool ${event.pool} has no step`);
+      if (pool.binStep === null) {
+        context.events.skipSwap();
+        return;
+      }
       const paid = unpackAmounts(args.amountsIn);
       const shared = unpackAmounts(args.protocolFees);
       const out = unpackAmounts(args.amountsOut);

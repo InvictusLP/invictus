@@ -54,6 +54,21 @@ describe('activity book', () => {
     });
   });
 
+  describe('on an oracle pool', () => {
+    const t0 = 1_800_000_000;
+    const at = (n: number, price: bigint) => {
+      const { sqrtPrice: _s, tick: _t, liquidity: _l, ...base } = swapAt(POOL, t0 + n * 2, n, 1n, 10n);
+      return { ...base, executionPriceX128: price };
+    };
+
+    it('turns busy when a swap executes past the threshold from the last one', () => {
+      const book = new ActivityBook(rulesOf(settings));
+      book.observe([at(1, 2n ** 128n)]);
+      book.observe([at(2, (2n ** 128n * 1010n) / 1000n)]);
+      expect(book.classOf(POOL, (t0 + 4) * 1000)).toBe('busy');
+    });
+  });
+
   it('calls a pool slow until a swap moves the price by the threshold, busy for the window, then back', () => {
     const book = new ActivityBook(rulesOf(settings));
     const t0 = 1_800_000_000;

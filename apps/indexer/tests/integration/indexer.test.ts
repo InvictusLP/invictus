@@ -41,6 +41,8 @@ describe('the indexer process, from the environment to the database', () => {
     // Not a fixed wait: under load the lease and the first reads take longer than the batches that follow.
     for (let i = 0; i < 600 && events.filter((event) => event.type === 'batch').length < 8; i++)
       await new Promise((resolve) => setTimeout(resolve, 100));
+    // Ready while the stores answer and no chain has halted.
+    expect(await running.ready()).toBe(true);
     const { drained } = await running.stop();
     expect(drained).toBe(true);
 
@@ -52,9 +54,9 @@ describe('the indexer process, from the environment to the database', () => {
       if (event.type !== 'structures') continue;
       for (const { size, capacity } of event.sizes) expect(size).toBeLessThanOrEqual(capacity);
     }
-    const checkpoint = await sql<{ cursor_block: string }>`SELECT cursor_block FROM network.checkpoints`.execute(
-      database.owner,
-    );
+    const checkpoint = await sql<{
+      cursor_block: string;
+    }>`SELECT cursor_block FROM network.checkpoints WHERE dataset = 'swaps'`.execute(database.owner);
     expect(Number(checkpoint.rows[0]?.cursor_block)).toBeGreaterThan(5000);
   }, 120_000);
 
