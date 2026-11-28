@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LINK_INSTRUCTION, type LinkApi, type LinkOutcome, linkCodeOf, replyTo } from './link.ts';
+import type { StatusOutcome } from './status.ts';
 
 const message = { telegramUser: '7', chatId: '7', text: '/start 23456789' };
 const apiAnswering = (outcome: LinkOutcome | Error) =>
@@ -8,6 +9,7 @@ const apiAnswering = (outcome: LinkOutcome | Error) =>
       if (outcome instanceof Error) throw outcome;
       return outcome;
     }),
+    status: vi.fn(async (): Promise<StatusOutcome> => 'unlinked'),
   }) satisfies LinkApi;
 
 describe('linkCodeOf', () => {
@@ -47,5 +49,36 @@ describe('replyTo', () => {
     const api = apiAnswering('linked');
     expect(await replyTo({ ...message, text: '/portfolio' }, 'k', api)).toBe(LINK_INSTRUCTION);
     expect(api.link).not.toHaveBeenCalled();
+  });
+});
+
+describe('replyTo commands', () => {
+  const ask = (text: string, status: LinkApi['status']) =>
+    replyTo({ telegramUser: '7', chatId: '7', text }, 'k', { ...apiAnswering('linked'), status });
+
+  it("asks the api for the asking user's own status and says the counts", async () => {
+    const status = vi.fn(async (): Promise<StatusOutcome> => ({ unreadAlerts: 1, activeRules: 2 }));
+    expect(await ask('/status', status)).toBe('You have 1 unread alert and 2 active rules.');
+    expect(status).toHaveBeenCalledExactlyOnceWith('7');
+  });
+
+  it('gives an unlinked chat only the link instruction', async () => {
+    expect(await ask('/status', async () => 'unlinked')).toBe(LINK_INSTRUCTION);
+  });
+
+  it('answers unavailable on a failed or throwing call, never the error', async () => {
+    expect(await ask('/status', async () => 'unavailable')).toMatch(/Try again/);
+    expect(
+      await ask('/status', async () => {
+        throw new Error('db password');
+      }),
+    ).not.toMatch(/password/);
+  });
+
+  it('lists the commands on /help without calling the api, and ignores a command with arguments', async () => {
+    const status = vi.fn(async (): Promise<StatusOutcome> => 'unlinked');
+    expect(await ask('/help@invictus_bot', status)).toMatch(/\/status/);
+    expect(await ask('/status 42', status)).toBe(LINK_INSTRUCTION);
+    expect(status).not.toHaveBeenCalled();
   });
 });
