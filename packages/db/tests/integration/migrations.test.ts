@@ -15,17 +15,17 @@ const TABLES: Record<string, number> = {
   dex: 5,
   asset: 13,
   market: 26,
-  console: 3,
+  console: 4,
   users: 10,
   wallet: 2,
   settings: 6,
-  portfolio: 8,
+  portfolio: 9,
   social: 6,
   execution: 14,
-  alert: 3,
+  alert: 4,
   reward: 12,
   compliance: 3,
-  system: 9,
+  system: 10,
   content: 3,
   audit: 3,
 };
@@ -50,6 +50,7 @@ const APPEND_ONLY = [
   'reward.entries',
   'system.check_mismatches',
   'system.checks',
+  'system.settings_history',
 ];
 // Small reference tables, written by migrations or maintainers and never deleted from: a foreign key to one needs no
 // index. Every other foreign key has an index led by its first column.
@@ -87,7 +88,7 @@ INSERT INTO market.pools (pool_id, chain_no, variant_id, family, pool_model, dep
   VALUES (1, 1, 1, 'tick', 'contract', 1, decode(repeat('03', 20), 'hex'), 1, 1, 2, 'fixed', 3000000, 60);
 INSERT INTO market.positions (position_id, chain_no, variant_id, position_model, pool_id, position_ref, owner, status,
   block_number) OVERRIDING SYSTEM VALUE VALUES (1, 1, 1, 'nft', 1, '\\x01', decode(repeat('04', 20), 'hex'), 'open', 1);
-INSERT INTO console.maintainers (id, name, tailnet_login) VALUES ('${ALICE}', 'Ops', 'ops@example');
+INSERT INTO console.maintainers (id, name, login, role) VALUES ('${ALICE}', 'Ops', 'ops@example', 'admin');
 INSERT INTO users.principals (id) VALUES ('${ALICE}');
 INSERT INTO wallet.wallets (id, principal_id, vm, address, kind, origin)
   VALUES ('${ALICE}', '${ALICE}', 'evm', decode(repeat('04', 20), 'hex'), 'embedded', 'created');
@@ -107,6 +108,7 @@ INSERT INTO compliance.screenings (vm, address, purpose, matched)
 INSERT INTO reward.entries (principal_id, kind, amount) VALUES ('${ALICE}', 'points_trading', 1);
 INSERT INTO system.checks (deployment_id, name, at_block, checked, mismatches) VALUES (1, 'pool_state', 1, 1, 1);
 INSERT INTO system.check_mismatches (check_id, subject, field) SELECT id, 'pool:1', 'tick' FROM system.checks;
+INSERT INTO system.settings_history (key, revision, value, changed_by, reason) VALUES ('api.runtime', 1, '{}', '${ALICE}', 'test');
 INSERT INTO audit.log (actor_kind, action, prev_hash, hash)
   VALUES ('system', 'test', decode(repeat('00', 32), 'hex'), decode(repeat('01', 32), 'hex'));
 `;
@@ -557,6 +559,18 @@ describe('migrations', () => {
       return rows.map((row) => row['QUERY PLAN']).join('\n');
     });
     expect(plan).toContain('pool_cards_tvl_order_idx');
+    expect(plan).not.toContain('Sort');
+  });
+
+  it('pages the ERC-20 tokens without decimals from an index, not a sort', async () => {
+    const plan = await inTransaction(async (c) => {
+      await c.query('SET LOCAL enable_seqscan = off');
+      const { rows } = await c.query<{ 'QUERY PLAN': string }>(
+        "EXPLAIN SELECT token_id FROM asset.tokens WHERE chain_no = 1 AND standard = 'erc20' AND decimals IS NULL AND token_id > 0 ORDER BY token_id LIMIT 60",
+      );
+      return rows.map((row) => row['QUERY PLAN']).join('\n');
+    });
+    expect(plan).toContain('tokens_without_decimals_idx');
     expect(plan).not.toContain('Sort');
   });
 

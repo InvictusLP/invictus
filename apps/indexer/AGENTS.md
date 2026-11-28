@@ -29,6 +29,9 @@ calls no other third party and serves no client.
   Pools come from `market.pools` (`store/directory.ts`) and their state from `market.pool_state` (`store/load.ts`).
   A creation event registers its pool before the batch is flushed (`store/register.ts`): the registry accepts it only
   from the deployment's own contract, and the pool's tokens, provisional pair and hook are found or inserted with it.
+  Each token the registration inserts for the first time gets a `token.discovered` outbox row in the same transaction
+  (with the block hash of its pool's creation on an EVM chain; a Solana registration reads accounts at a slot and names
+  no hash), which starts the worker's enrich job; a replay or a token already stored adds none.
   A reorg past the creation deletes the pool with its state. A swap of a pool without a row is counted and
   skipped, never stored. A pool whose tokens have no known decimals keeps its swaps without candles; the runner folds
   its candles from those swaps (`store/refold.ts`) when the directory shows the decimals, which only the worker's
@@ -89,7 +92,10 @@ calls no other third party and serves no client.
   the slot, block time is when it was read. A tick or price-range pool (Raydium CLMM, Meteora DAMM v2) keeps
   `sqrt_price` as Q96 (Q64.64 shifted left 32 bits, exact), a bin pool its `active_bin_id` with the step in `extra`, a
   constant-product pool its vaults less the fees it holds. What a protocol has no figure for stays null, and a
-  compounding DAMM v2 pool or one whose accounts cannot be decoded gives a reason, never a row.
+  compounding DAMM v2 pool or one whose accounts cannot be decoded gives a reason, never a row. A Raydium CLMM row
+  keeps its trade fee (`fee_ppb`, from its config, one batched read for the changed pools) and in `extra` its status,
+  open time, fee mode, dynamic-fee flag and tick spacing. A DAMM v2 row also keeps its base fee (`fee_ppb`) and in
+  `extra` the price range, activation, status, token flags and fee mode a quote needs.
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:a1279f5b69443b14e48f0307e43e12959a4e4d36358faa65d62064dbbdbf755c -->
@@ -102,8 +108,21 @@ calls no other third party and serves no client.
   row would stop the candles of its minute.
 - `src/chains/solana/apply.ts` is what the account tail's `apply` does: a changed pool account gives its latest state
   (one statement) and a read of that pool's new swaps from the cursor held in its checkpoint, so calls grow with
-  activity and not with the pools followed. It follows Raydium CLMM and Meteora DLMM and DAMM v2 pools; a
-  constant-product pool needs its vaults followed too and is left out until they are.
+  activity and not with the pools followed. It follows Raydium CLMM and CPMM and Meteora DLMM and DAMM v2 pools. A CPMM
+  pool's account changes with every swap (the fees it holds are in it), so its two vaults and its config are read
+  once for the changed pools, not tailed: its state is the vaults less held fees, and its swap carries the reserves it
+  left, derived from the event (`reservesAfterSwap`) and checked to the unit against the next swap of the pool (a
+  liquidity change between two swaps, such as a locked position's fee harvest in the same transaction, moves the vault
+  by itself). An output-fixed swap, or one with a token transfer fee, is refused, never priced by a guess. Its state row
+  also keeps the trade fee (`fee_ppb`) and, in `extra`, the status, open time, token programs and creator fee settings a
+  quote needs.
+- `src/chains/solana/depth.ts` stores a changed Raydium CLMM or Meteora DLMM pool's distribution in `market.pool_depth`
+  (grid `ticks` or `bins`, revision slot × 2^32), at most once per `depthRefreshMs` per pool. The pool's bitmap and its
+  extension account give the arrays that exist; their addresses are derived (`@solana/kit`), read in batches of 100 and
+  folded into points: net liquidity per initialised tick, or the amounts of X and Y in each non-empty bin (with the
+  active bin id). A pool with more arrays than `depthMaxArrays`, a missing or undecodable account, a tick or bin with
+  limit orders, a tick with no net (a quote must cross it), points over the stored size, or (DLMM) arrays beyond the
+  pool's own bitmap, whose extension layout is not verified, is stored `unavailable` with its reason, never a partial list.
 - `src/chains/solana/chain.ts` composes the Solana chain for the supervisor, and `indexer.ts` runs it when
   `INDEXER_CHAINS` names the Solana chain id (it is not an EVM module of the registry, so no other setting selects it):
   pools followed at `confirmed`, swaps read at `finalized`, one lease for the chain.
@@ -156,6 +175,9 @@ DATABASE_URL=… RPC_ROBINHOOD_SECONDARY=… pnpm --filter @invictus/indexer ver
 - It never reads pool state on a timer, fetches token metadata, tracks attention or signs.
 - One folder per chain under `chains/` and per protocol under `protocols/`; adding one touches only its folder and its
   registration.
+- The process starts with `node --import ./src/telemetry.ts` so the instrumentation patches every later import;
+  telemetry goes only to the Collector named by `OTEL_EXPORTER_OTLP_ENDPOINT` (Compose sets `http://collector:4317`,
+  a bare process falls back to `127.0.0.1:4317`) and is flushed at stop.
 
 ## Lessons learned
 

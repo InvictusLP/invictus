@@ -12,6 +12,7 @@ const ALLOWED = new Set([
   'apps/telegram/src/delivery/telegram.ts', // Telegram's Bot API at its fixed origin; the token never reaches a log
   'packages/chains/scripts/probe.ts', // a hand-run probe of the operator's own endpoints
   'packages/providers/src/http/ip-ranges.ts', // `node:net` for address ranges only; it opens no connection
+  'apps/console/src/settings.ts', // `node:net` for the address allowlist's ranges only; it opens no connection
   'packages/observability/src/probes.ts', // `node:http` for the probe server only; it opens no outbound connection
 ]);
 const CLIENTS = 'undici|axios|got|ky|node-fetch|cross-fetch|superagent|request|http2|net|tls';

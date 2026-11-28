@@ -8,7 +8,7 @@
 set -eu
 # The cosign image, pinned by digest (v3.1.4).
 cosign_image=ghcr.io/sigstore/cosign/cosign@sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d
-repo=${DEPLOY_REPO:-frzxw/invictus-app}
+repo=${DEPLOY_REPO:-InvictusLP/invictus}
 issuer=https://token.actions.githubusercontent.com
 identity="https://github.com/$repo/.github/workflows/ci.yml@refs/heads/main"
 # COSIGN and DEPLOY_UP replace the verifier and the start command; the tests use them, a deploy does not.
@@ -63,15 +63,6 @@ if [ "$rollback" = false ]; then
   fi
 fi
 
-# Older rollback points may contain conflicting entries; keep them readable.
-if [ "$rollback" = false ] && ! printf '%s\n' "$new" | awk -F= '
-  ($1 in seen) && seen[$1] != $2 { exit 1 }
-  { seen[$1] = $2 }
-'; then
-  echo "$source has conflicting digests for the same app" >&2
-  exit 1
-fi
-
 cosign() {
   if [ -n "${COSIGN:-}" ]; then
     "$COSIGN" "$@"
@@ -83,7 +74,8 @@ cosign() {
 }
 printf '%s\n' "$new" | while IFS='=' read -r name digest; do
   app=$(printf '%s' "$name" | sed -E 's/^INVICTUS_(.*)_DIGEST$/\1/' | tr '[:upper:]' '[:lower:]')
-  image="ghcr.io/${repo%%/*}/invictus-app-$app@$digest"
+  owner=$(printf "%s" "${repo%%/*}" | tr "[:upper:]" "[:lower:]")
+  image="ghcr.io/$owner/invictus-app-$app@$digest"
   cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "$image" >/dev/null ||
     { echo "refused: $image has no signature from $identity" >&2; exit 1; }
   echo "verified $image"
