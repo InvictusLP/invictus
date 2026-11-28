@@ -1,6 +1,8 @@
 import { EnvError, loadSettings } from '@invictus/config';
 import { createLogger } from '@invictus/observability';
+import { createPrivyIdentityDirectory } from './auth/identity-directory.ts';
 import { signInChecks } from './auth/sign-in.ts';
+import { telegramKeysOf } from './auth/telegram-keys.ts';
 import { loadEnv } from './env.ts';
 import type { Lifecycle } from './http/health.ts';
 import { buildServer } from './server.ts';
@@ -18,10 +20,22 @@ try {
     role: 'api',
     version: process.env.npm_package_version ?? '0',
     env: env.INVICTUS_ENV,
-    secrets: [env.SERVICE_TOKEN, ...(env.TURNSTILE_SECRET ? [env.TURNSTILE_SECRET] : [])],
+    secrets: [
+      env.SERVICE_TOKEN,
+      ...(env.TURNSTILE_SECRET ? [env.TURNSTILE_SECRET] : []),
+      ...(env.PRIVY_APP_SECRET ? [env.PRIVY_APP_SECRET] : []),
+      ...(env.TELEGRAM_SUBJECT_KEY ? [env.TELEGRAM_SUBJECT_KEY] : []),
+      ...(env.TELEGRAM_CHAT_KEY ? [env.TELEGRAM_CHAT_KEY] : []),
+    ],
   });
   const services = createServices(env, log);
   const checks = signInChecks(env);
+  const identityDirectory =
+    env.PRIVY_APP_ID && env.PRIVY_APP_SECRET
+      ? createPrivyIdentityDirectory({ appId: env.PRIVY_APP_ID, appSecret: env.PRIVY_APP_SECRET })
+      : undefined;
+  const telegramKeys = telegramKeysOf(env);
+  if (!telegramKeys) log.warn('linking Telegram is off: TELEGRAM_SUBJECT_KEY or TELEGRAM_CHAT_KEY is not set');
   if (!checks) log.warn('sign-in is off: PRIVY_APP_ID, PRIVY_JWKS_URL or TURNSTILE_SECRET is not set');
   const settings = await loadSettings({
     schemas: settingsSchemas,
@@ -48,6 +62,8 @@ try {
         ...(env.API_PUBLIC_ORIGIN ? { publicOrigin: env.API_PUBLIC_ORIGIN } : {}),
         serviceToken: env.SERVICE_TOKEN,
         ...(checks && { signIn: checks }),
+        ...(identityDirectory && { identityDirectory }),
+        ...(telegramKeys && { telegramKeys }),
         env: env.INVICTUS_ENV,
         ...(env.API_TRUST_PROXY ? { trustProxy: env.API_TRUST_PROXY } : {}),
       }),

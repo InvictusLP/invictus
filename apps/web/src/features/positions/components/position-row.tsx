@@ -13,6 +13,7 @@ import { StatusPill } from '@/components/ui/status-pill';
 import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useBusy } from '@/features/actions/hooks/use-operations';
+import { SubjectAlerts } from '@/features/alerts';
 import { Subject } from '@/features/portfolio/components/card';
 import { Money, useHidden } from '@/features/portfolio/components/values';
 import { cn } from '@/lib/cn';
@@ -433,6 +434,7 @@ export function PositionActions({ position, onAction }: PositionRowProps) {
           );
         },
       )}
+      <SubjectAlerts type="position" id={position.id} name={label} />
     </div>
   );
 }
