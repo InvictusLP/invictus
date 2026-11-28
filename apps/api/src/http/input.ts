@@ -1,4 +1,4 @@
-import type { ContractOperation } from '@invictus/contracts';
+import type { ContractOperation } from '@invictus/schemas';
 import type { FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import { AppError } from './problem.ts';

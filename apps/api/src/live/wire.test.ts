@@ -1,4 +1,4 @@
-import type { CandleRow, LiveSwap } from '@invictus/contracts/internal';
+import type { CandleRow, LiveSwap } from '@invictus/schemas/internal';
 import { describe, expect, it } from 'vitest';
 import { type Profile, wireCandle, wireSwap } from './wire.ts';
 

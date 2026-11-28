@@ -1,6 +1,6 @@
 // `POST /v1/me/telegram/link-code`: a one-time code for linking a Telegram chat. A new code ends the one before it,
 // as the API does; the mock never links a chat, since that is the bot's call on the internal listener.
-import { telegramLinkCodeSchema } from '@invictus/contracts';
+import { telegramLinkCodeSchema } from '@invictus/schemas';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';

@@ -1,7 +1,7 @@
 import type { HeaderRing, RawLog } from '@invictus/chains';
-import type { InvictusEnv } from '@invictus/contracts/internal';
 import type { LivePort, SwapStreamBounds } from '@invictus/data';
 import { type DB, moveCheckpoint, startCheckpoint } from '@invictus/db';
+import type { InvictusEnv } from '@invictus/schemas/internal';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
 import { identityOf, type StoredEvent } from './audit/compare.ts';

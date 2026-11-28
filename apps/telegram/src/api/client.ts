@@ -1,4 +1,4 @@
-import { type Delivery, deliveryPageSchema, telegramLinkSchema, telegramStatusSchema } from '@invictus/contracts';
+import { type Delivery, deliveryPageSchema, telegramLinkSchema, telegramStatusSchema } from '@invictus/schemas';
 import type { LinkApi, LinkOutcome } from '../commands/link.ts';
 
 export type ApiClientOptions = {

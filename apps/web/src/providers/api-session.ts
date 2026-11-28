@@ -1,4 +1,4 @@
-import { type Account as ApiAccount, accountSchema } from '@invictus/contracts';
+import { type Account as ApiAccount, accountSchema } from '@invictus/schemas';
 import { post, remove } from '@/api';
 import { turnstileToken } from '@/lib/turnstile';
 

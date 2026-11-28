@@ -1,5 +1,5 @@
-import type { PoolListQuery } from '@invictus/contracts';
 import { chainIdOf } from '@invictus/core';
+import type { PoolListQuery } from '@invictus/schemas';
 import type { Cursor } from './keyset.ts';
 
 /** A market cap shown only once the token's supply exclusions were reviewed, as the row itself does. */

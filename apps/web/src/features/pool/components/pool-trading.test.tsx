@@ -1,4 +1,4 @@
-import { poolDetailSchema } from '@invictus/contracts';
+import { poolDetailSchema } from '@invictus/schemas';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { BUILD_EPOCH } from '../../../../mocks/config';

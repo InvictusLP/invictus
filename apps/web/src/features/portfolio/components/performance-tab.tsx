@@ -1,6 +1,6 @@
 'use client';
 
-import type { PortfolioPerformance } from '@invictus/contracts';
+import type { PortfolioPerformance } from '@invictus/schemas';
 import { LoaderCircle } from 'lucide-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { type CSSProperties, useMemo, useState } from 'react';

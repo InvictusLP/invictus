@@ -1,6 +1,6 @@
-import type { SecurityCheck } from '@invictus/contracts';
 import type { ChainSlug } from '@invictus/core';
 import { chainIdOf } from '@invictus/core';
+import type { SecurityCheck } from '@invictus/schemas';
 import { z } from 'zod';
 import { type Answered, callJson, type Deps } from './call.ts';
 import { fractionsAsPercent, type SecurityAnswer } from './security.ts';

@@ -1,4 +1,3 @@
-import type { Measured } from '@invictus/contracts';
 import {
   addRatios,
   createRatio,
@@ -8,6 +7,7 @@ import {
   parseRatio,
   type Ratio,
 } from '@invictus/core';
+import type { Measured } from '@invictus/schemas';
 
 /** Places a US-dollar figure is given to; the rest is cut toward zero. */
 const USD_PLACES = 6;

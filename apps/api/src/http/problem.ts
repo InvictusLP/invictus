@@ -1,4 +1,4 @@
-import type { problemSchema } from '@invictus/contracts';
+import type { problemSchema } from '@invictus/schemas';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { z } from 'zod';
 

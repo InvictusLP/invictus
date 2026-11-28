@@ -1,5 +1,5 @@
-import type { CandleInterval } from '@invictus/contracts';
 import { formatRatio, type Ratio } from '@invictus/core';
+import type { CandleInterval } from '@invictus/schemas';
 import type { Candle } from './fold.ts';
 
 /** A price is stored with this many decimals, rounded away from zero so a positive price is never stored as zero. */

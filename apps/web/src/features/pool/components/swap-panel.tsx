@@ -1,6 +1,6 @@
 'use client';
 
-import type { OperationRequest, PoolDetail, PoolPathIdentity, SwapQuote } from '@invictus/contracts';
+import type { OperationRequest, PoolDetail, PoolPathIdentity, SwapQuote } from '@invictus/schemas';
 import { ArrowDownUp, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ApiError, errorCase } from '@/api';

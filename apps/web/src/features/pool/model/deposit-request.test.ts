@@ -1,4 +1,4 @@
-import { operationRequestSchema, poolDetailSchema } from '@invictus/contracts';
+import { operationRequestSchema, poolDetailSchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from '../../../../mocks/config.ts';
 import { createMockRuntime } from '../../../../mocks/runtime.ts';

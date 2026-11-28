@@ -2,7 +2,7 @@
 //
 // One live client per browser tab, so every subscription of every screen shares one connection (docs/web-api.md, "Fan-
 // out rules"). The protocol is a snapshot per subscription, then deltas with consecutive revisions; a gap asks for one
-// resync. The wire format is `@invictus/contracts` (public/live.ts). The transport is behind `LiveTransport`: a WebSocket
+// resync. The wire format is `@invictus/schemas` (public/live.ts). The transport is behind `LiveTransport`: a WebSocket
 // to the API, or the in-page mock, without touching a screen.
 import {
   LIVE_SUBSCRIPTION_LIMIT,
@@ -11,7 +11,7 @@ import {
   type LiveServerMessage,
   type LiveSnapshot,
   liveServerMessageSchema,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import type { LiveTransport, LiveTransportFactory } from './live-transport.ts';
 
 export type LiveStatus = 'idle' | 'connecting' | 'live' | 'disconnected';

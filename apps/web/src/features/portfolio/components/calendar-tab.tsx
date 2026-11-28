@@ -1,6 +1,6 @@
 'use client';
 
-import type { PortfolioCalendar } from '@invictus/contracts';
+import type { PortfolioCalendar } from '@invictus/schemas';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useState } from 'react';

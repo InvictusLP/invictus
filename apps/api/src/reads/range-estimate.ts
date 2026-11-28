@@ -1,7 +1,7 @@
-import type { Measured, RangeEstimate, RangeEstimateQuery } from '@invictus/contracts';
 import { compareRatios, createRatio, formatRatio, parseRatio, type Ratio } from '@invictus/core';
 import { type RangeReplay, type ReplaySwap, replayRange } from '@invictus/data';
 import { MAX_TICK, MIN_TICK, priceToTick } from '@invictus/protocols';
+import type { Measured, RangeEstimate, RangeEstimateQuery } from '@invictus/schemas';
 
 type Maybe<T> = T | null;
 

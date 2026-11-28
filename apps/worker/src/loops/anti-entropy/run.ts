@@ -1,7 +1,7 @@
 import type { Member, MemberResult } from '@invictus/chains';
-import type { AttentionLevel, InvictusEnv } from '@invictus/contracts/internal';
 import { attended, type LivePort, publishPoolDeltas, readPoolFields, readWatermark } from '@invictus/data';
 import type { Mismatch, PoolTarget } from '@invictus/db';
+import type { AttentionLevel, InvictusEnv } from '@invictus/schemas/internal';
 import { planFor } from '../refresh/run.ts';
 
 /** The field group verified: what the events keep current for a pool in range. */

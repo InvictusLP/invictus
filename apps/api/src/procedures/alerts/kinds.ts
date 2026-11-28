@@ -1,4 +1,4 @@
-import type { Subject } from '@invictus/contracts';
+import type { Subject } from '@invictus/schemas';
 import { AppError } from '../../http/problem.ts';
 
 type Condition = Readonly<Record<string, unknown>>;

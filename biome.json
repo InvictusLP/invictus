@@ -11,7 +11,7 @@
       "!**/next-env.d.ts",
       "!**/pnpm-lock.yaml",
       "!**/public",
-      "!packages/contracts/openapi.json",
+      "!packages/schemas/openapi.json",
       "!tooling/biome/fixtures"
     ]
   },

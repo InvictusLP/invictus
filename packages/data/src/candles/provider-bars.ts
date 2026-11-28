@@ -1,5 +1,5 @@
-import { CANDLE_INTERVAL_SECONDS, type CandleInterval } from '@invictus/contracts';
 import { compareRatios } from '@invictus/core';
+import { CANDLE_INTERVAL_SECONDS, type CandleInterval } from '@invictus/schemas';
 import { bucketStart } from './buckets.ts';
 import type { Range } from './coverage.ts';
 import type { Ohlc } from './fold.ts';

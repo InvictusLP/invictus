@@ -1,5 +1,5 @@
 // A pool by its identity: the path of its API, the topic of its live state, and its row in a list the tab already read.
-import type { PoolSummary, Subject } from '@invictus/contracts';
+import type { PoolSummary, Subject } from '@invictus/schemas';
 import { poolPartsOf as partsOf, poolKeyOf } from '@/lib/pool-key';
 
 export { poolKeyOf };

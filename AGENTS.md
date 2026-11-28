@@ -3,7 +3,7 @@
 How to work in this repository, for people and agents. `CLAUDE.md` files only import their `AGENTS.md`. INVICTUS is a
 multichain terminal for liquidity providers: discover pools, analyze them and manage positions on seven chains.
 
-The code, its contract (`packages/contracts`) and its tests are the specification. Read the nearest `AGENTS.md` before
+The code, its contract (`packages/schemas`) and its tests are the specification. Read the nearest `AGENTS.md` before
 changing code under it: it narrows these rules for its folder and never loosens them.
 
 ## Rules that bind
@@ -37,7 +37,7 @@ Changing one of these is the maintainers' decision, never a side effect of a cha
 
 ```text
 apps/      web · api · worker · indexer · telegram · console      (composition roots; an app never imports an app)
-packages/  contracts · ui                                         (shared by the browser and the server)
+packages/  schemas · ui                                           (shared by the browser and the server)
            data · protocols · chains · providers · transactions · wallets · db
            config · observability · core                          (foundations)
 infra/     runtime configuration the Compose files mount (observability: Collector, alerts, runbooks)
@@ -48,10 +48,10 @@ The Compose files live in `infra/compose/`: `base.yaml` (what every environment 
 `production.yaml`. `pnpm stack <command>` runs Compose with the local pair.
 
 - `pnpm run boundaries` (`.dependency-cruiser.cjs`) holds the import graph; it is the authority, this map is a guide.
-  The web imports only `contracts`, `core` and `ui`; `core` imports nothing; a package never imports an app.
+  The web imports only `schemas`, `core` and `ui`; `core` imports nothing; a package never imports an app.
 - Each concern has one owner: chain access in `chains`, decoding and pool math in `protocols`, third-party answers in
   `providers`, derivation (registry, prices, candles, windows) in `data`, persistence in `db`, wire shapes in
-  `contracts`, transaction safety in `transactions`. Reuse the owner's export; a second copy of a shape, a formula or
+  `schemas`, transaction safety in `transactions`. Reuse the owner's export; a second copy of a shape, a formula or
   a normalisation is a defect.
 - **One writer.** Each table and each Redis key or channel pattern has exactly one writing process; others read. Where
   two processes write parts of one record, each part carries its own revision and Postgres grants (per column or per
@@ -137,7 +137,7 @@ pnpm run boundaries              # dependency-cruiser
 pnpm exec knip                   # unused files, exports, dependencies
 pnpm run check:licenses
 pnpm run check:audit-ignores
-pnpm run check:openapi           # packages/contracts/openapi.json matches the registry
+pnpm run check:openapi           # packages/schemas/openapi.json matches the registry
 pnpm run check:lint-rules        # the security lint plugins still catch their fixture
 pnpm run check:neutral           # no ADR, spec or other-repository citations in tracked files
 pnpm run check:names             # no file named after its folder

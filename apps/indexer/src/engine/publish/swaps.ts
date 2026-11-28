@@ -1,7 +1,7 @@
-import type { CandleInterval } from '@invictus/contracts';
-import type { CandleRow, InvictusEnv, LiveSwap } from '@invictus/contracts/internal';
 import { type LivePort, publishCandle, publishSwaps, type SwapStreamBounds } from '@invictus/data';
 import type { DB } from '@invictus/db';
+import type { CandleInterval } from '@invictus/schemas';
+import type { CandleRow, InvictusEnv, LiveSwap } from '@invictus/schemas/internal';
 import type { Insertable } from 'kysely';
 import type { BatchOutput, SwapEvent } from '../indexing/context.ts';
 import type { PoolDirectory } from '../store/flush.ts';

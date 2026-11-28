@@ -1,5 +1,5 @@
-import type { poolPathParamsSchema } from '@invictus/contracts';
 import { chainIdOf } from '@invictus/core';
+import type { poolPathParamsSchema } from '@invictus/schemas';
 import type pg from 'pg';
 import type { z } from 'zod';
 import { AppError } from '../http/problem.ts';

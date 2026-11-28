@@ -1,8 +1,8 @@
 // `GET /v1/me/positions`: the open positions of the mock account, read from the same ledger as the portfolio pages,
 // so a position's value and fees here are the ones the summary adds up.
 
-import type { ZapStrategy } from '@invictus/contracts';
-import { type OpenPosition, POSITION_BAR_LIMIT, type PositionList, positionListSchema } from '@invictus/contracts';
+import type { ZapStrategy } from '@invictus/schemas';
+import { type OpenPosition, POSITION_BAR_LIMIT, type PositionList, positionListSchema } from '@invictus/schemas';
 import { lastTrade, NO_TRAITS, poolDepth, quoteUsd as quoteUsdOf, usdPriceAt } from '../data/pool-market.ts';
 import { decimal, type PoolDefinition } from '../data/pools.ts';
 import { type LedgerPosition, WALLETS } from '../data/portfolio.ts';

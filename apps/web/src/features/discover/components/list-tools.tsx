@@ -1,6 +1,6 @@
 'use client';
 
-import { POOL_TIMEFRAMES, type PoolTimeframe } from '@invictus/contracts';
+import { POOL_TIMEFRAMES, type PoolTimeframe } from '@invictus/schemas';
 import { ChevronDown, Columns3 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {

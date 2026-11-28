@@ -1,5 +1,5 @@
 // What an operation is about, as the client tracks it before the API answers: the API names the same subjects.
-import type { OperationRequest, Subject } from '@invictus/contracts';
+import type { OperationRequest, Subject } from '@invictus/schemas';
 import { poolKeyOf } from '@/lib/pool-key';
 
 /** A subject as one line of text, `type:id`: how the list is filtered and how a button finds its operation. */

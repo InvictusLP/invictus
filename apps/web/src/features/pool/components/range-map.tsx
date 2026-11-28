@@ -1,6 +1,6 @@
 'use client';
 
-import type { Depth } from '@invictus/contracts';
+import type { Depth } from '@invictus/schemas';
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/lib/format';

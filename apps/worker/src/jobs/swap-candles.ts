@@ -1,5 +1,5 @@
-import type { CandleInterval } from '@invictus/contracts';
 import { type CandleSwap, foldSwaps, swapCandleRecord } from '@invictus/data';
+import type { CandleInterval } from '@invictus/schemas';
 
 /** The buckets stored for a pool, finest to coarsest. 1s to 30s and 4h are built when read. */
 const RESOLUTIONS = ['1m', '5m', '15m', '30m', '1h', '1d'] as const satisfies readonly CandleInterval[];

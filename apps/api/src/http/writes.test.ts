@@ -1,5 +1,5 @@
-import { type ContractOperation, operations } from '@invictus/contracts';
 import { systemClock } from '@invictus/observability';
+import { type ContractOperation, operations } from '@invictus/schemas';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { fakeServices, serverBase, silentLog, webOrigin } from '../../tests/fakes/services.ts';

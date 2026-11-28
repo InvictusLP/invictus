@@ -16,7 +16,7 @@ import {
   referredPageSchema,
   rewardsSchema,
   TOKEN_CATEGORIES,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import {
   ATTACHED_DAYS_AGO,
   DISCOUNT_DAYS,

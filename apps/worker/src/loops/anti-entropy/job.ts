@@ -1,6 +1,6 @@
-import type { InvictusEnv } from '@invictus/contracts/internal';
 import type { LivePort } from '@invictus/data';
 import { type DB, insertCheck, readPoolTargets } from '@invictus/db';
+import type { InvictusEnv } from '@invictus/schemas/internal';
 import type { Kysely } from 'kysely';
 import type { ChainReads } from '../../chain-read.ts';
 import { holdLease, type LeaseTiming } from '../../lease.ts';

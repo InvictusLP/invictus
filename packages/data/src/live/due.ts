@@ -1,4 +1,4 @@
-import { dueFailKey, dueKey, type InvictusEnv } from '@invictus/contracts/internal';
+import { dueFailKey, dueKey, type InvictusEnv } from '@invictus/schemas/internal';
 import type { LivePort } from './port.ts';
 import { DUE_DONE } from './scripts/due-done.ts';
 import { DUE_FAIL } from './scripts/due-fail.ts';

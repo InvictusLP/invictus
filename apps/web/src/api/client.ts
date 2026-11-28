@@ -1,4 +1,4 @@
-import { problemSchema } from '@invictus/contracts';
+import { problemSchema } from '@invictus/schemas';
 import { ApiError } from './errors';
 
 /** What the client needs of a zod shape: check a value, and say whether it passed. */

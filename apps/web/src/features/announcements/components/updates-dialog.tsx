@@ -1,6 +1,6 @@
 'use client';
 
-import type { AnnouncementUpdate } from '@invictus/contracts';
+import type { AnnouncementUpdate } from '@invictus/schemas';
 import * as Primitive from '@radix-ui/react-dialog';
 import Image from 'next/image';
 import { useEffect, useState } from 'react';

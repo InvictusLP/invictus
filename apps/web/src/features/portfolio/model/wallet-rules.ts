@@ -1,4 +1,4 @@
-import type { WalletList } from '@invictus/contracts';
+import type { WalletList } from '@invictus/schemas';
 import { base58 } from '@scure/base';
 import { isAddress, zeroAddress } from 'viem';
 import { hasValue, isExact } from '@/lib/measured';

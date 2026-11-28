@@ -28,7 +28,7 @@ pnpm --filter @invictus/worker test:e2e   # the process itself, on Testcontainer
 - `/livez` and `/readyz` are served on `HEALTH_PORT` (`probeEnv` in `@invictus/config`, `serveProbes` in
   `@invictus/observability`): ready once the epoch is checked and the schedules are set, while Postgres, the queue
   Redis and, where roles use it, the cache Redis answer.
-- Every job kind is declared once in `@invictus/contracts/internal` (queue, payload, `jobId`, attempts, backoff,
+- Every job kind is declared once in `@invictus/schemas/internal` (queue, payload, `jobId`, attempts, backoff,
   timeout, dead letter). A job run twice writes the same rows; a malformed or unknown-version payload goes to its
   dead-letter queue. Each job has a test that runs it twice.
 - Environment: `WORKER_ROLES` (comma-separated job kinds), `DATABASE_URL`, `QUEUE_REDIS_URL`, `CACHE_REDIS_URL` (live

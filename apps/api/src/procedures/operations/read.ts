@@ -1,4 +1,4 @@
-import { FINAL_STATUSES, type Subject } from '@invictus/contracts';
+import { FINAL_STATUSES, type Subject } from '@invictus/schemas';
 import type { PrivateClient } from '../../auth/db.ts';
 import { handler, type Output } from '../../http/bind.ts';
 import { AppError } from '../../http/problem.ts';

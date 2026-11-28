@@ -3,7 +3,7 @@
 // figures, as a search does); the search marks them as old once they are. Volume and APR are left out: the list reads
 // them over the timeframe chosen, so a stored one could not say which. Like every text read back from storage, it is
 // checked before it is shown: storage is not trusted.
-import { poolSummaryObject, unixSeconds } from '@invictus/contracts';
+import { poolSummaryObject, unixSeconds } from '@invictus/schemas';
 
 const KEY = 'invictus:recent-pools';
 /** How many pools are kept (the last ten). */

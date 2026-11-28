@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { CANDLE_INTERVALS, type LiveDelta, type LiveSnapshot } from '@invictus/contracts';
+import { CANDLE_INTERVALS, type LiveDelta, type LiveSnapshot } from '@invictus/schemas';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket as SocketClient } from 'ws';
 import { createLiveHub, type LiveHub } from '../../mocks/handlers/live-hub.ts';

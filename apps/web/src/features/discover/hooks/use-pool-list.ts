@@ -1,4 +1,4 @@
-import { poolFacetsSchema, poolPageSchema } from '@invictus/contracts';
+import { poolFacetsSchema, poolPageSchema } from '@invictus/schemas';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { ApiError, get, LANES, laneOptions, newestFirst, queryKeys } from '@/api';

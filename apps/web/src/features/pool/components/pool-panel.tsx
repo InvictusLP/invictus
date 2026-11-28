@@ -1,6 +1,6 @@
 'use client';
 
-import type { Measured, PoolDetail, PoolPathIdentity } from '@invictus/contracts';
+import type { Measured, PoolDetail, PoolPathIdentity } from '@invictus/schemas';
 import { Check, ChevronDown, Copy, ExternalLink, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';

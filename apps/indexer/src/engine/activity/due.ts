@@ -1,4 +1,3 @@
-import type { InvictusEnv } from '@invictus/contracts/internal';
 import { createRatio, parseRatio, type Ratio } from '@invictus/core';
 import {
   type Activity,
@@ -15,6 +14,7 @@ import {
   quiet,
 } from '@invictus/data';
 import { reserveLiquidity } from '@invictus/protocols';
+import type { InvictusEnv } from '@invictus/schemas/internal';
 import type { SwapEvent } from '../indexing/context.ts';
 import type { ActivitySettings } from './settings.ts';
 

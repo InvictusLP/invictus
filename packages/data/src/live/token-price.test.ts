@@ -1,4 +1,4 @@
-import type { Measured } from '@invictus/contracts';
+import type { Measured } from '@invictus/schemas';
 import { describe, expect, it, vi } from 'vitest';
 import { livePort, type RedisConnection } from './port.ts';
 import { publishTokenPrices } from './token-price.ts';

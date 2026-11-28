@@ -1,4 +1,4 @@
-import { settingsPatchSchema, settingsSchema } from '@invictus/contracts';
+import { settingsPatchSchema, settingsSchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { changesOf, preferencesOf } from './account-settings';
 import { DEFAULT_PREFERENCES } from './preference-values';

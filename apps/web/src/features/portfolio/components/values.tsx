@@ -1,6 +1,6 @@
 'use client';
 
-import type { Measured } from '@invictus/contracts';
+import type { Measured } from '@invictus/schemas';
 import { MeasuredValue } from '@/components/states/measured-value';
 import { useMoney } from '@/hooks';
 import { cn } from '@/lib/cn';

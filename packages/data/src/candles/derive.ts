@@ -1,4 +1,4 @@
-import type { CandleInterval } from '@invictus/contracts';
+import type { CandleInterval } from '@invictus/schemas';
 import { bucketStart } from './buckets.ts';
 import { type Candle, mergeCandles, type NullableCandle } from './fold.ts';
 

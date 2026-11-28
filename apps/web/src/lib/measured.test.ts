@@ -1,4 +1,4 @@
-import type { Measured } from '@invictus/contracts';
+import type { Measured } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { exactValue, shownNumber, shownText, shownValue } from './measured.ts';
 

@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import cookie from '@fastify/cookie';
-import { type ContractOperation, operations } from '@invictus/contracts';
 import { systemClock } from '@invictus/observability';
+import { type ContractOperation, operations } from '@invictus/schemas';
 import Fastify from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';

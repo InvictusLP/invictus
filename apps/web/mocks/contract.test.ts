@@ -1,10 +1,10 @@
-import { operations, problemSchema } from '@invictus/contracts';
-import { type ConformanceFixtures, conformanceCases } from '@invictus/contracts/tests';
+import { operations, problemSchema } from '@invictus/schemas';
+import { type ConformanceFixtures, conformanceCases } from '@invictus/schemas/tests';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from './config.ts';
 import { createMockRuntime } from './runtime.ts';
 
-// Every read the mock answers must match the contract (packages/contracts), because the web checks each answer with
+// Every read the mock answers must match the contract (packages/schemas), because the web checks each answer with
 // the contract's schema and shows nothing it rejects.
 
 // Reads of the contract the mock does not serve yet; their screens are not built (alerts, settings, session, wallet).

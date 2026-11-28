@@ -1,6 +1,6 @@
-import type { SwapQuoteQuery } from '@invictus/contracts';
 import { amountOut, meteora, quoteSwap, raydium } from '@invictus/protocols';
 import { meteoraDammSwaps, raydiumClmmSwaps, raydiumCpmm } from '@invictus/protocols/tests';
+import type { SwapQuoteQuery } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { NoQuote, type SwapQuoteRow, swapQuote } from './swap-quote.ts';
 

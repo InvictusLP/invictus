@@ -1,6 +1,6 @@
 // Reading a measured value: a value with the state it arrived in, never a placeholder zero. The contract's
-// states are exact, stale, provisional, disputed and unavailable (`@invictus/contracts`).
-import type { Measured } from '@invictus/contracts';
+// states are exact, stale, provisional, disputed and unavailable (`@invictus/schemas`).
+import type { Measured } from '@invictus/schemas';
 
 type WithValue<M> = Extract<M, { value: unknown }>;
 type Exact<M> = Extract<M, { status: 'exact' }>;

@@ -1,4 +1,4 @@
-import type { OpenPosition } from '@invictus/contracts';
+import type { OpenPosition } from '@invictus/schemas';
 import { shownNumber } from '@/lib/measured';
 import { isFullRange, priceOf, rangeOf } from './read';
 

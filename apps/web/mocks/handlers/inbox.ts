@@ -1,6 +1,6 @@
 // `GET` and `PATCH /v1/me/inbox`: the account's notifications. Read state lives in the mock's memory, so a notification
 // marked read stays read in the next answer, and the unread count follows, as the API answers it.
-import { type InboxPage, inboxPageSchema, inboxReadSchema, inboxUnreadSchema } from '@invictus/contracts';
+import { type InboxPage, inboxPageSchema, inboxReadSchema, inboxUnreadSchema } from '@invictus/schemas';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 
 type Stored = InboxPage['items'][number];

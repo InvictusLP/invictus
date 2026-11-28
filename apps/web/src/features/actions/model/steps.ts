@@ -1,5 +1,5 @@
 // The steps of an operation sent as several transactions, in the words a toast and a history show them.
-import type { Operation, OperationStep } from '@invictus/contracts';
+import type { Operation, OperationStep } from '@invictus/schemas';
 
 /** Each step as a toast or a history names it. */
 export const STEP_LABEL: Record<OperationStep, string> = {

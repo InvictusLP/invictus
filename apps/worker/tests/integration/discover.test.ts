@@ -1,5 +1,5 @@
-import { discoverKey } from '@invictus/contracts/internal';
 import { heartbeat, type LivePort, livePort } from '@invictus/data';
+import { discoverKey } from '@invictus/schemas/internal';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDiscover } from '../../src/loops/discover/job.ts';

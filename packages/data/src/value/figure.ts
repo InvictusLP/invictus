@@ -1,5 +1,5 @@
-import type { Measured } from '@invictus/contracts';
 import { type Amount, addRatios, createRatio, type Ratio } from '@invictus/core';
+import type { Measured } from '@invictus/schemas';
 import { amountUsd } from './usd.ts';
 
 export type Input = Readonly<{ amount: Amount; amountObservedAt: number; price: Measured<Ratio> }>;

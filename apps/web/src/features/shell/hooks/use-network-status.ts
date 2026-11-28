@@ -1,4 +1,4 @@
-import { networkStatusSchema } from '@invictus/contracts';
+import { networkStatusSchema } from '@invictus/schemas';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { get, LANES, laneOptions, queryKeys } from '@/api';

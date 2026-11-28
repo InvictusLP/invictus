@@ -1,5 +1,5 @@
-import { figureSourcesSchema, type PoolSummary } from '@invictus/contracts';
 import { createRatio, formatRatio } from '@invictus/core';
+import { figureSourcesSchema, type PoolSummary } from '@invictus/schemas';
 import { addressText } from './address.ts';
 import { wireChain } from './chain.ts';
 import { type Freshness, figure, missing, percentChange } from './figure.ts';

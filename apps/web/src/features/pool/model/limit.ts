@@ -1,5 +1,5 @@
-import type { Measured } from '@invictus/contracts';
 import { divideRatios, multiplyRatios, parseRatio } from '@invictus/core';
+import type { Measured } from '@invictus/schemas';
 import { exactValue } from '@/lib/measured';
 
 const positive = (text: string | null) => {

@@ -1,5 +1,5 @@
-import type { CandleInterval } from '@invictus/contracts';
 import { compareRatios, type Ratio } from '@invictus/core';
+import type { CandleInterval } from '@invictus/schemas';
 import { bucketStart } from './buckets.ts';
 import type { UsdPrices } from './usd-sides.ts';
 

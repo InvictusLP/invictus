@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { type InvictusEnv, warmMarkerKey } from '@invictus/contracts/internal';
 import { type LivePort, publishPoolDelta } from '@invictus/data';
 import { type DB, readWarmPools, type WarmPool } from '@invictus/db';
+import { type InvictusEnv, warmMarkerKey } from '@invictus/schemas/internal';
 import type { Kysely } from 'kysely';
 import type { Handlers, Queues } from '../../queues.ts';
 

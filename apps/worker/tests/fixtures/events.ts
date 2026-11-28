@@ -1,4 +1,4 @@
-import type { OutboxEvent } from '@invictus/contracts/internal';
+import type { OutboxEvent } from '@invictus/schemas/internal';
 import { samples } from './payloads.ts';
 
 const block = { number: 10, hash: '0xabc' };

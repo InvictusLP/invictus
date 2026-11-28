@@ -1,6 +1,6 @@
 'use client';
 
-import type { PoolDetail, PoolPathIdentity } from '@invictus/contracts';
+import type { PoolDetail, PoolPathIdentity } from '@invictus/schemas';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useLastTab } from '@/hooks';
 import { cn } from '@/lib/cn';

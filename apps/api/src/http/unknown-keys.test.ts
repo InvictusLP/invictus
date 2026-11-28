@@ -1,4 +1,4 @@
-import { operations } from '@invictus/contracts';
+import { operations } from '@invictus/schemas';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';

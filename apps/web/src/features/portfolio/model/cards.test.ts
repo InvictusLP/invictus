@@ -1,4 +1,4 @@
-import { portfolioHistoryPageSchema, positionReplaySchema } from '@invictus/contracts';
+import { portfolioHistoryPageSchema, positionReplaySchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { USD } from '@/lib/fx';
 import { BUILD_EPOCH } from '../../../../mocks/config';

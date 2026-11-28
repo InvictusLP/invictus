@@ -1,4 +1,4 @@
-import { type Measured, positionListSchema } from '@invictus/contracts';
+import { type Measured, positionListSchema } from '@invictus/schemas';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BUILD_EPOCH, MOCK_SEED } from './config.ts';
 import { NO_TRAITS, poolDepth, quoteUsd } from './data/pool-market.ts';

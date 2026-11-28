@@ -8,7 +8,7 @@ import {
   alertRuleQuerySchema,
   alertRuleSchema,
   alertRuleUpdateSchema,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import { error, type MockResponse, type Scenario } from './pools.ts';
 
 const DELIVERY: AlertRule['delivery'] = { channels: ['inbox'], cooldownSeconds: 0, quietHours: null, digest: 'off' };

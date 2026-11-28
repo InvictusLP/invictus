@@ -1,4 +1,4 @@
-import type { ToSign } from '@invictus/contracts';
+import type { ToSign } from '@invictus/schemas';
 import type { Account, Signed } from './auth-types.ts';
 
 // The sample session of the local mock API. Nothing here is in a build without the mock: `auth.tsx` loads this module

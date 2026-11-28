@@ -1,4 +1,4 @@
-import type { Settings } from '@invictus/contracts';
+import type { Settings } from '@invictus/schemas';
 import { CURRENCIES, DEADLINE_SECONDS, type Preferences } from './preference-values';
 
 // The settings the API keeps for an account, and the browser's preferences they fill. A setting the contract does not

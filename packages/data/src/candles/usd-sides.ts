@@ -1,5 +1,5 @@
-import type { Measured } from '@invictus/contracts';
 import { divideRatios, multiplyRatios, type Ratio } from '@invictus/core';
+import type { Measured } from '@invictus/schemas';
 
 /** The USD price of one whole token0 and of one whole token1. */
 export type UsdPrices = Readonly<{ token0: Ratio; token1: Ratio }>;

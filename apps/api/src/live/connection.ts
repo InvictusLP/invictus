@@ -1,5 +1,5 @@
 import type { WebSocket } from '@fastify/websocket';
-import type { LiveClientMessage, LiveServerMessage } from '@invictus/contracts';
+import type { LiveClientMessage, LiveServerMessage } from '@invictus/schemas';
 import type { ApiSettings } from '../settings.ts';
 import { createFrameLimiter, parseFrame } from './messages.ts';
 import { createSlowGuard } from './slow.ts';

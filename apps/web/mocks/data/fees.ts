@@ -2,7 +2,7 @@
 // token's category at the user's volume tier, the flat platform fee with the referred user's discount
 //, and the slippage of the category. Every rate is a stored setting on the backend; these are
 // the starting values of the ADRs.
-import type { TokenCategory } from '@invictus/contracts';
+import type { TokenCategory } from '@invictus/schemas';
 import type { PoolDefinition } from './pools.ts';
 
 const DAY = 86_400;

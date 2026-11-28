@@ -1,4 +1,4 @@
-import type { TelegramLinkCode } from '@invictus/contracts';
+import type { TelegramLinkCode } from '@invictus/schemas';
 import { commandOf, HELP, type StatusOutcome, statusReply } from './status.ts';
 
 export const LINK_INSTRUCTION =

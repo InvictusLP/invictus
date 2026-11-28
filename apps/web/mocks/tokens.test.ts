@@ -1,5 +1,5 @@
-import { problemSchema, swapQuoteSchema, tokenPageSchema } from '@invictus/contracts';
 import type { ChainSlug } from '@invictus/core';
+import { problemSchema, swapQuoteSchema, tokenPageSchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from './config.ts';
 import type { PoolDefinition } from './data/pools.ts';

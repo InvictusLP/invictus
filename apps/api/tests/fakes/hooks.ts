@@ -1,5 +1,5 @@
-import { type ContractOperation, operations } from '@invictus/contracts';
 import { systemClock } from '@invictus/observability';
+import { type ContractOperation, operations } from '@invictus/schemas';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { createResponseCache } from '../../src/cache/store.ts';

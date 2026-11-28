@@ -3,7 +3,7 @@
 // worker role in no group or in two or a service running other roles than its group, a production service without
 // its cpu and pid limits, a staging limit above production's, or a store network that is not internal in production.
 import { spawnSync } from 'node:child_process';
-import { JOBS } from '../../packages/contracts/src/internal/jobs.ts';
+import { JOBS } from '../../packages/schemas/src/internal/jobs.ts';
 
 const dir = 'infra/compose';
 const digest = `sha256:${'0'.repeat(64)}`;

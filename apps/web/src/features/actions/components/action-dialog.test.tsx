@@ -1,4 +1,4 @@
-import type { Operation, OperationRequest } from '@invictus/contracts';
+import type { Operation, OperationRequest } from '@invictus/schemas';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { notices } from '@/components/ui/toast';
 import { batchPhaseOf } from '../model/operations';

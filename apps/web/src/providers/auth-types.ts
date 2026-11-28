@@ -1,4 +1,4 @@
-import type { ToSign } from '@invictus/contracts';
+import type { ToSign } from '@invictus/schemas';
 
 export type Account = {
   /** The account's id: the API's against the real API, the vendor's user id in the sample session. */

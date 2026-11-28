@@ -1,5 +1,5 @@
-import type { InvictusEnv, PoolTopicPayload } from '@invictus/contracts/internal';
 import { type LivePort, publishPoolDelta } from '@invictus/data';
+import type { InvictusEnv, PoolTopicPayload } from '@invictus/schemas/internal';
 import type { PoolDraft } from '../define.ts';
 import type { BatchOutput } from '../indexing/context.ts';
 import type { PoolDirectory } from '../store/flush.ts';

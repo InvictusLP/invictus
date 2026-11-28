@@ -14,7 +14,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@invictus/contracts": "workspace:*",
+    "@invictus/schemas": "workspace:*",
     "@invictus/core": "workspace:*",
     "@luxalgo/vela": "0.8.3",
     "@privy-io/react-auth": "3.52.0",

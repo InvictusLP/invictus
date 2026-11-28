@@ -1,4 +1,4 @@
-import type { RewardTier, TokenCategory } from '@invictus/contracts';
+import type { RewardTier, TokenCategory } from '@invictus/schemas';
 
 // The words of the rewards pages for the stored values they show: text only, nothing is worked out here.
 

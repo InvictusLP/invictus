@@ -1,4 +1,3 @@
-import type { Depth, Measured } from '@invictus/contracts';
 import { createAmount, createRatio, formatRatio, multiplyRatios, parseRatio, type Ratio } from '@invictus/core';
 import { binPointsSchema, type TickPoint, tickDepthBins, tickPointsSchema, usdFigure } from '@invictus/data';
 import {
@@ -12,6 +11,7 @@ import {
   sqrtPriceToTick,
   tickToPrice,
 } from '@invictus/protocols';
+import type { Depth, Measured } from '@invictus/schemas';
 import { missing, priceFigure } from './figure.ts';
 
 /** What one tick pool's depth answer reads, from the stored state, distribution and quote token price. */

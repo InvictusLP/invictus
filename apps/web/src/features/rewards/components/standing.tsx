@@ -1,6 +1,6 @@
 'use client';
 
-import type { Rewards } from '@invictus/contracts';
+import type { Rewards } from '@invictus/schemas';
 import { ChevronsUp, Crown, Users } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { HeroDots } from '@/components/ui/hero-dots';

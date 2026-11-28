@@ -11,7 +11,7 @@ import {
   walletCreateSchema,
   walletListSchema,
   walletRenameSchema,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import { decimal } from '../data/pools.ts';
 import { DECIMALS, holdingCents, issuanceOf, WALLETS } from '../data/portfolio.ts';
 import { error, type MockResponse, type Scenario } from './pools.ts';

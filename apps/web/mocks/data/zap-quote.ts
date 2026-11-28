@@ -3,8 +3,8 @@
 // by a swap when auto-balance is on. A pure function of the pool, the time and the query. Floating-point numbers are
 // used only inside the generator; a token amount leaves as base units of its token, every other figure as a decimal
 // string, as elsewhere in the mock.
-import type { TokenAmount, TokenRef } from '@invictus/contracts';
-import { BIN_WARNING, ZAP_LIMIT_USD, type ZapQuote, type ZapQuoteQuery } from '@invictus/contracts';
+import type { TokenAmount, TokenRef } from '@invictus/schemas';
+import { BIN_WARNING, ZAP_LIMIT_USD, type ZapQuote, type ZapQuoteQuery } from '@invictus/schemas';
 import { categoryOf, platformFeeOf, slippageOf } from './fees.ts';
 import { fixed, lastTrade, type PoolTraits, poolPriceAt, quoteUsd, usdPriceAt } from './pool-market.ts';
 import type { PoolDefinition } from './pools.ts';

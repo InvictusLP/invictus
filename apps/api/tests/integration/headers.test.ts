@@ -1,7 +1,8 @@
 // Parity of the document with the server: every header the OpenAPI document declares on a response is produced by a
 // real request, and the list of cached reads is the list of handlers that declare a cache policy.
-import { buildOpenApi, CACHED_READS } from '@invictus/contracts';
+
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
+import { buildOpenApi, CACHED_READS } from '@invictus/schemas';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';

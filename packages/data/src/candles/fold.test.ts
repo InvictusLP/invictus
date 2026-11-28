@@ -1,5 +1,5 @@
-import { CANDLE_INTERVALS, type CandleInterval } from '@invictus/contracts';
 import { compareRatios, createRatio } from '@invictus/core';
+import { CANDLE_INTERVALS, type CandleInterval } from '@invictus/schemas';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { bucketStart } from './buckets.ts';

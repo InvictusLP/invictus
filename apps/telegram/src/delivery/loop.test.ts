@@ -1,4 +1,4 @@
-import type { Delivery } from '@invictus/contracts';
+import type { Delivery } from '@invictus/schemas';
 import { describe, expect, it, vi } from 'vitest';
 import type { DeliveryApi } from '../api/client.ts';
 import { deliverPass } from './loop.ts';

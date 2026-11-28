@@ -1,4 +1,4 @@
-import type { Measured } from '@invictus/contracts';
+import type { Measured } from '@invictus/schemas';
 import { formatAge } from '@/lib/format';
 import { DataValue } from './data-value';
 import { Roll } from './roll';

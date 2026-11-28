@@ -1,4 +1,4 @@
-import { tokenPageSchema } from '@invictus/contracts';
+import { tokenPageSchema } from '@invictus/schemas';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, get, queryKeys } from '@/api';
 

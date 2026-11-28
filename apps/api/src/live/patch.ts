@@ -1,4 +1,4 @@
-import { type LiveDelta, type PoolLiveState, SWAP_LIMIT } from '@invictus/contracts';
+import { type LiveDelta, type PoolLiveState, SWAP_LIMIT } from '@invictus/schemas';
 
 /** What a delta changes: the fields it carries, and when it was true. */
 export type Patch = Omit<LiveDelta, 'type' | 'topic' | 'revision'>;

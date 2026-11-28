@@ -7,7 +7,7 @@ import {
   signingPlanSchema,
   stepUpChallengeSchema,
   stepUpGrantSchema,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { phaseOf, settled } from '../src/features/actions/model/operations.ts';
 import { planProblem } from '../src/features/actions/model/signing.ts';

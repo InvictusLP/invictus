@@ -3,7 +3,7 @@
 // on one side of the price, where it takes one token only. Every figure here is a display figure in floating point:
 // the API's quote decides the exact amounts, and what is sent is its decimal strings.
 
-import { BIN_WARNING, type ZapStrategy } from '@invictus/contracts';
+import { BIN_WARNING, type ZapStrategy } from '@invictus/schemas';
 
 /** Which tokens a range takes at this price: the quote token below it, the base token above it, or both. */
 export type Side = 'down' | 'up' | 'both';

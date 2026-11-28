@@ -1,4 +1,4 @@
-import { chainSlug } from '@invictus/contracts';
+import { chainSlug } from '@invictus/schemas';
 import { MOCK_SEED, type MockConfiguration } from './config.ts';
 import { generatePools } from './data/pools.ts';
 import { dayNumber, generateLedger } from './data/portfolio.ts';

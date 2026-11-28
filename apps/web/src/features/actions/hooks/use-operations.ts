@@ -9,7 +9,7 @@ import {
   operationSchema,
   type Subject,
   signingPlanSchema,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import { queryOptions, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
 import { ApiError, get, LANES, laneOptions, post, queryKeys, remove } from '@/api';

@@ -1,5 +1,5 @@
-import { type PoolStats, STATS_WINDOWS, type StatsWindow } from '@invictus/contracts';
 import { WINDOWS } from '@invictus/data';
+import { type PoolStats, STATS_WINDOWS, type StatsWindow } from '@invictus/schemas';
 import { type Ctx, handler } from '../../http/bind.ts';
 import { type Freshness, figure, missing } from '../../reads/figure.ts';
 import { findPool } from '../../reads/pool-path.ts';

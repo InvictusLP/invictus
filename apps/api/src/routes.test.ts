@@ -1,4 +1,4 @@
-import { operations } from '@invictus/contracts';
+import { operations } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { built, NOT_IMPLEMENTED, routesFor, routeTable, STREAMED } from './routes.ts';
 

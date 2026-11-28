@@ -1,6 +1,6 @@
 'use client';
 
-import type { RegistryToken, TokenLookup } from '@invictus/contracts';
+import type { RegistryToken, TokenLookup } from '@invictus/schemas';
 import { ArrowLeft, Check, Search, ShieldAlert } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { errorCase } from '@/api';

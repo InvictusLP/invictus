@@ -1,6 +1,6 @@
 'use client';
 
-import type { DepositFund, PoolDetail } from '@invictus/contracts';
+import type { DepositFund, PoolDetail } from '@invictus/schemas';
 import { ChevronDown } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useId } from 'react';
 import { Logo } from '@/components/identity/logo';

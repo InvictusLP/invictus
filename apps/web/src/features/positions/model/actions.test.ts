@@ -1,5 +1,5 @@
-import { positionListSchema } from '@invictus/contracts';
 import { compareRatios, createRatio, formatRatio, parseRatio } from '@invictus/core';
+import { positionListSchema } from '@invictus/schemas';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PREFERENCES } from '@/lib/preference-values';
 import { BUILD_EPOCH } from '../../../../mocks/config';

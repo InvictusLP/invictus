@@ -1,5 +1,5 @@
-import type { PoolTopicPayload } from '@invictus/contracts/internal';
 import type { LivePort } from '@invictus/data';
+import type { PoolTopicPayload } from '@invictus/schemas/internal';
 import { describe, expect, it } from 'vitest';
 import { emptyDraft } from '../define.ts';
 import type { BatchOutput } from '../indexing/context.ts';

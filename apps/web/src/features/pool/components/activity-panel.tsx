@@ -1,6 +1,6 @@
 'use client';
 
-import type { OpenPosition, PoolPathIdentity } from '@invictus/contracts';
+import type { OpenPosition, PoolPathIdentity } from '@invictus/schemas';
 import Link from 'next/link';
 import { useState } from 'react';
 import { EmptyState } from '@/components/states/empty-state';

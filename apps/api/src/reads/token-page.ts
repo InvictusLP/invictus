@@ -1,6 +1,6 @@
-import { decimal, SECURITY_CHECKS, SECURITY_SOURCES, type TokenPage } from '@invictus/contracts';
 import { createRatio, formatRatio } from '@invictus/core';
 import { findingsSchema } from '@invictus/providers';
+import { decimal, SECURITY_CHECKS, SECURITY_SOURCES, type TokenPage } from '@invictus/schemas';
 import { addressText } from './address.ts';
 import { wireChain } from './chain.ts';
 import { type Freshness, figure, missing, priceFigure } from './figure.ts';

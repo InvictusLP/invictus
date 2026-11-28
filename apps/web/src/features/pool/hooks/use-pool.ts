@@ -5,7 +5,7 @@ import {
   type PoolPathIdentity,
   poolDetailSchema,
   poolStatsSchema,
-} from '@invictus/contracts';
+} from '@invictus/schemas';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { ApiError, createFrameBatch, get, LANES, type LiveStatus, laneOptions, liveClient, queryKeys } from '@/api';
