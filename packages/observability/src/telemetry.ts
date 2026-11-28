@@ -45,6 +45,7 @@ export type Telemetry = {
 };
 
 const DEFAULT_ENDPOINT = 'http://127.0.0.1:4317';
+
 const FLUSH_TIMEOUT_MS = 2000;
 // Health checks make no span: they are most requests and say nothing.
 const HEALTH_PATHS = new Set(['/livez', '/readyz']);
@@ -55,7 +56,8 @@ const HEALTH_PATHS = new Set(['/livez', '/readyz']);
  * errors only, each carrying the active trace id, and no span.
  */
 export function startTelemetry(options: TelemetryOptions): Telemetry {
-  const { service, role, version, env, endpoint = DEFAULT_ENDPOINT, secrets = [] } = options;
+  const { service, role, version, env, secrets = [] } = options;
+  const endpoint = options.endpoint ?? DEFAULT_ENDPOINT;
   const sdk = new NodeSDK({
     resource: resourceFromAttributes({
       [ATTR_SERVICE_NAME]: service,

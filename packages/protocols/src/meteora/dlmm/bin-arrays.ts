@@ -10,18 +10,23 @@ const EXTENSION_SIZE = 8 + 32 + 2 * 12 * 64;
 export type BinArrayIndexesResult =
   | Readonly<{
       ok: true;
-      /** Index of every array the pool's own bitmap lists, ascending. */
+      /** Index of every array the pool's own bitmap and its extension list, ascending. */
       indexes: readonly number[];
-      /** True when the extension lists arrays beyond that range; this package does not place them, so they are not in `indexes`. */
-      beyond: boolean;
     }>
   | Readonly<{ ok: false; error: AccountDecodeError }>;
 
+/** Arrays the pool's own bitmap holds: indexes −512 to 511. */
+const BITMAP_ARRAYS = 512;
+/** Rows of the extension for each sign, and the bytes of a row (eight words). */
+const ROWS = 12;
+const ROW_BYTES = 64;
+
 /**
- * The indexes of the pool's initialised bin arrays that its own bitmap lists (bit `i` is index `i - 512`; checked
- * against the arrays of a mainnet pool). The extension, absent until a pool needs it, is checked and read only to say
- * whether any array lies beyond: the layout of those rows is not verified, so such a pool is reported, never listed in
- * part.
+ * The indexes of the pool's initialised bin arrays, from its own bitmap (bit `i` is index `i - 512`) and from its
+ * extension, absent until a pool needs it. The extension holds the arrays outside that range as the program lays them
+ * out: 12 rows of 512 bits for the positive side, then 12 for the negative, each row as eight little-endian words; bit
+ * `b` of positive row `r` is index `(r + 1) * 512 + b`, of negative row `r` index `-((r + 1) * 512 + b) - 1`. Checked
+ * against the arrays of mainnet pools on both sides: every listed array exists at its derived address.
  */
 export function binArrayIndexes(
   pair: LbPair,
@@ -33,7 +38,6 @@ export function binArrayIndexes(
   pair.binArrayBitmap.forEach((word, w) => {
     for (let bit = 0; word !== 0n; bit++, word >>= 1n) if ((word & 1n) === 1n) indexes.push(w * 64 + bit - 512);
   });
-  let beyond = false;
   if (extension !== null) {
     const { data } = extension;
     const fail = (reason: AccountDecodeError['reason'], message: string): BinArrayIndexesResult => ({
@@ -46,7 +50,15 @@ export function binArrayIndexes(
     if (data.length !== EXTENSION_SIZE)
       return fail('malformed-data', `BinArrayBitmapExtension is ${EXTENSION_SIZE} bytes, got ${data.length}`);
     if (base58(data.subarray(8, 40)) !== poolKey) return fail('malformed-data', 'extension is of another pool');
-    beyond = data.subarray(40).some((byte) => byte !== 0);
+    for (const positive of [true, false])
+      for (let row = 0; row < ROWS; row++) {
+        const start = 40 + (positive ? 0 : ROWS * ROW_BYTES) + row * ROW_BYTES;
+        for (let bit = 0; bit < BITMAP_ARRAYS; bit++)
+          if (((data[start + (bit >> 3)] as number) >> (bit & 7)) & 1) {
+            const offset = (row + 1) * BITMAP_ARRAYS + bit;
+            indexes.push(positive ? offset : -offset - 1);
+          }
+      }
   }
-  return { ok: true, indexes, beyond };
+  return { ok: true, indexes: indexes.sort((a, b) => a - b) };
 }
