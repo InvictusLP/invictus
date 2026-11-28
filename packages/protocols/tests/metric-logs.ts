@@ -16,5 +16,5 @@ export type RecordedMetricLog = Readonly<{
   args: Readonly<Record<string, string>>;
 }>;
 
-/** Real Metric logs on Ethereum and BSC with the arguments read by hand from their words. */
+/** Real Metric logs on Ethereum, BSC and Robinhood with the arguments read by hand from their words. */
 export const metricLogs = logs as readonly RecordedMetricLog[];
