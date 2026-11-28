@@ -283,4 +283,66 @@ describe('decodeSolanaTransaction', () => {
     });
     expect(decodeSolanaTransaction(wire([swap('02')]), registry)).toMatchObject({ refusal: { reason: 'undecodable' } });
   });
+
+  it('reads a Meteora DLMM add by strategy and remove by range as the pinned IDL lays them out', () => {
+    const key = (i: number) => address(`${'1'.repeat(31)}${'123456789ABCDEFGHJKLMNPQRSTUVWXYZ'[i]}`);
+    const keys = Array.from({ length: 17 }, (_, i) => key(i));
+    const accounts = keys.map((a, i) => ({
+      address: a,
+      role: i === 9 ? AccountRole.WRITABLE_SIGNER : AccountRole.WRITABLE,
+    }));
+    const i32 = (n: number) => {
+      const b = new Uint8Array(4);
+      new DataView(b.buffer).setInt32(0, n, true);
+      return [...b];
+    };
+    const add: Instruction = {
+      programAddress: meteoraDlmmProgram.address as never,
+      accounts,
+      data: new Uint8Array([
+        ...Buffer.from('03dd95da6f8d76d5', 'hex'),
+        ...u64(1_000n),
+        ...u64(2_000n),
+        ...i32(-5),
+        ...i32(3),
+        ...i32(-10),
+        ...i32(10),
+        6,
+        ...new Uint8Array(64),
+        0,
+        0,
+        0,
+        0,
+      ]),
+    };
+    const added = decodeSolanaTransaction(wire([add]), registry);
+    expect(added.ok && added.leaves[0]).toMatchObject({
+      name: 'addLiquidityByStrategy2',
+      args: {
+        amountX: 1_000n,
+        amountY: 2_000n,
+        activeId: -5,
+        maxActiveBinSlippage: 3,
+        minBinId: -10,
+        maxBinId: 10,
+        strategyType: 6,
+        sender: keys[9],
+      },
+    });
+    const remove: Instruction = {
+      programAddress: meteoraDlmmProgram.address as never,
+      accounts,
+      data: new Uint8Array([...Buffer.from('cc02c391359191cd', 'hex'), ...i32(-2), ...i32(4), 0x10, 0x27, 0, 0, 0, 0]),
+    };
+    const removed = decodeSolanaTransaction(wire([remove]), registry);
+    expect(removed.ok && removed.leaves[0]).toMatchObject({
+      name: 'removeLiquidityByRange2',
+      args: { fromBinId: -2, toBinId: 4, bpsToRemove: 10_000 },
+    });
+    const zero = {
+      ...remove,
+      data: new Uint8Array([...Buffer.from('cc02c391359191cd', 'hex'), ...i32(-2), ...i32(4), 0, 0, 0, 0, 0, 0]),
+    };
+    expect(decodeSolanaTransaction(wire([zero]), registry)).toMatchObject({ refusal: { reason: 'undecodable' } });
+  });
 });

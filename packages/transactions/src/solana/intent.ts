@@ -32,12 +32,14 @@ export type SolanaIntent =
   | { ok: true; swap: SwapIntent }
   | { ok: false; reason: SolanaIntentRefusalReason; index: number | null };
 
-const SWAP_PROGRAMS = new Set([
-  raydiumCpmmProgram.address,
-  raydiumClmmProgram.address,
-  meteoraDlmmProgram.address,
-  meteoraDammProgram.address,
+/** The swap instructions of each listed program; any other instruction of these programs is another act. */
+const SWAPS = new Map<string, string>([
+  [raydiumCpmmProgram.address, 'swapBaseInput'],
+  [raydiumClmmProgram.address, 'swapV2'],
+  [meteoraDlmmProgram.address, 'swap2'],
+  [meteoraDammProgram.address, 'swap'],
 ]);
+const isSwap = (leaf: SolanaLeaf): boolean => SWAPS.get(leaf.program) === leaf.name;
 
 type Args = Record<string, unknown>;
 
@@ -47,10 +49,8 @@ type Args = Record<string, unknown>;
  * signer is not the wallet, a second swap, and an exact-out swap (whose bound is not an amount out) are refused.
  */
 export function swapIntent(leaves: readonly SolanaLeaf[], wallet: string): SolanaIntent {
-  const swaps = leaves.filter((leaf) => SWAP_PROGRAMS.has(leaf.program));
-  const other = leaves.find(
-    (leaf) => !SWAP_PROGRAMS.has(leaf.program) && leaf.program !== computeBudgetProgram.address,
-  );
+  const swaps = leaves.filter(isSwap);
+  const other = leaves.find((leaf) => !isSwap(leaf) && leaf.program !== computeBudgetProgram.address);
   if (other) return { ok: false, reason: 'other-instruction', index: other.index };
   const [swap, second] = swaps;
   if (swap === undefined) return { ok: false, reason: 'no-swap', index: null };
