@@ -974,6 +974,12 @@ importers:
 
   packages/transactions:
     dependencies:
+      '@invictus/protocols':
+        specifier: workspace:*
+        version: link:../protocols
+      '@solana/kit':
+        specifier: 8.6.0
+        version: 8.6.0(bufferutil@4.1.0)(typescript@7.0.2)(utf-8-validate@6.0.6)
       viem:
         specifier: 2.57.13
         version: 2.57.13(bufferutil@4.1.0)(typescript@7.0.2)(utf-8-validate@6.0.6)(zod@4.6.7)

@@ -36,3 +36,23 @@ export {
 } from './simulate/bounds.ts';
 export { ethSimulatePort, type SimulateRpc } from './simulate/eth-simulate.ts';
 export { type SimulationPort, type SimulationResult, type Verified, verifySimulation } from './simulate/verify.ts';
+export {
+  createSolanaRegistry,
+  decodeSolanaTransaction,
+  type InstructionDecoder,
+  MAX_SOLANA_INSTRUCTIONS,
+  type ProgramEntry,
+  type SolanaDecoded,
+  type SolanaLeaf,
+  type SolanaRefusal,
+  type SolanaRefusalReason,
+  type SolanaRegistry,
+} from './solana/decode.ts';
+export {
+  computeBudgetProgram,
+  meteoraDammProgram,
+  meteoraDlmmProgram,
+  raydiumCpmmProgram,
+  systemProgram,
+  tokenProgram,
+} from './solana/programs.ts';
