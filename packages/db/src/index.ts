@@ -183,6 +183,7 @@ export {
   type TraderRow,
   type TraderStatus,
 } from './queries/console/traders.ts';
+export { type FeeKind, type FeeOverride, readFeeOverride } from './queries/execution/fee-override.ts';
 export { lockPoolCandles, upsertCandles } from './queries/market/candles.ts';
 export { type CoverageSpan, recordCoverage } from './queries/market/coverage.ts';
 export { type DiscoverFigures, readDiscoverFigures } from './queries/market/discover-figures.ts';
