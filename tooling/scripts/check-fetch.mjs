@@ -8,8 +8,11 @@ import { fileURLToPath } from 'node:url';
 const ALLOWED = new Set([
   'packages/providers/src/http/guarded-fetch.ts',
   'packages/chains/src/transport/endpoint.ts',
+  'apps/telegram/src/api/client.ts', // the api's internal listener, the operator's own configuration on the private network
   'packages/chains/scripts/probe.ts', // a hand-run probe of the operator's own endpoints
   'packages/providers/src/http/ip-ranges.ts', // `node:net` for address ranges only; it opens no connection
+  'apps/console/src/settings.ts', // `node:net` for the address allowlist's ranges only; it opens no connection
+  'packages/observability/src/probes.ts', // `node:http` for the probe server only; it opens no outbound connection
 ]);
 const CLIENTS = 'undici|axios|got|ky|node-fetch|cross-fetch|superagent|request|http2|net|tls';
 // Each pattern runs over the whole text, so a call or an import split over lines is found too. `code` has comments and

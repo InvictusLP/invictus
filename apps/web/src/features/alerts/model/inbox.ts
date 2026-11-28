@@ -3,9 +3,10 @@
 // settings, keeps it in a list the bell of the top bar reads, and shows it as a toast when it is news the user did
 // not cause. So the toast, the dropdown and the settings never disagree about what was told.
 //
-// The list lives in this browser tab until the inbox of the API exists; then it is read from there.
+// What this tab raises lives in the list below; the notifications the API kept for the account are read beside it
+// (`hooks/use-server-inbox.ts`) and the bell shows both.
 
-import type { ALERT_KINDS } from '@invictus/contracts';
+import type { ALERT_KINDS, InboxPage } from '@invictus/contracts';
 
 /**
  * What an alert is about: a kind of the API's alert rules, a file the user asked for (such as the video of a share
@@ -122,6 +123,21 @@ const createInbox = (now: () => number = Date.now) => {
     markAllRead: () => set(alerts.map((item) => (item.read ? item : { ...item, read: true }))),
   };
 };
+
+/**
+ * A notification of the API's inbox as an alert of the list. Its page is opened only if it is a path of this app, even
+ * though the contract already refuses any other.
+ */
+export const fromServer = (item: InboxPage['items'][number]): Alert => ({
+  id: item.id,
+  kind: item.kind,
+  title: item.title,
+  subject: item.subject ? `${item.subject.type}:${item.subject.id}` : null,
+  href: internalPath(item.href),
+  run: null,
+  at: item.at * 1000,
+  read: item.read,
+});
 
 /** The inbox of the app. */
 export const inbox = createInbox();

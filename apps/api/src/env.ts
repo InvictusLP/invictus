@@ -1,4 +1,4 @@
-import { parseEnv } from '@invictus/config';
+import { parseEnv, telemetryEnv } from '@invictus/config';
 import { z } from 'zod';
 
 /** A variable an environment may leave empty, which then counts as unset. */
@@ -16,6 +16,7 @@ const port = z.coerce.number().int().min(1).max(65_535);
 
 /** This app's variables. This file alone reads the environment. */
 const apiEnv = {
+  ...telemetryEnv,
   /** The public listener, behind the edge proxy. */
   API_PUBLIC_PORT: port.default(8080),
   /** The internal listener, on the private network only; compose never publishes it. */
@@ -42,8 +43,14 @@ const apiEnv = {
         message: 'must be exact IP addresses, comma separated',
       }),
   ),
+  /** 32 bytes as 64 hex characters, a secret: the key a Telegram user id is HMACed with. Linking a chat is refused while unset. */
+  TELEGRAM_SUBJECT_KEY: optional(z.string().regex(/^[0-9a-f]{64}$/i)),
+  /** 32 bytes as 64 hex characters, a secret: the AES-256-GCM key a Telegram chat id is stored under. */
+  TELEGRAM_CHAT_KEY: optional(z.string().regex(/^[0-9a-f]{64}$/i)),
   /** The wallet vendor's app id, which a sign-in token must name as its audience. Sign-in is refused while unset. */
   PRIVY_APP_ID: optional(z.string().min(1).max(128)),
+  /** The wallet vendor's app secret, a secret: it reads a user's linked logins. The sync of identities is refused while unset. */
+  PRIVY_APP_SECRET: optional(z.string().min(1).max(256)),
   /** Where the vendor publishes the keys its tokens are signed with. */
   PRIVY_JWKS_URL: optional(z.url({ protocol: /^https$/ })),
   /** The secret that checks a sign-in form's challenge answer. Sign-in is refused while unset. */
