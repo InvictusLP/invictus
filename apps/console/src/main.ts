@@ -23,6 +23,7 @@ import {
   listSettings,
   listSuspensions,
   listTokenEntries,
+  listTraders,
   openConsoleSession,
   readAudit,
   readChainHealth,
@@ -37,6 +38,7 @@ import {
   revokeInvitation,
   seedFirstMaintainer,
   setFlag,
+  setTraderStatus,
   settingAt,
   settingHistory,
   stopAllFlags,
@@ -60,6 +62,7 @@ import { registerSignIn } from './sign-in.ts';
 import { registerStepUp } from './step-up.ts';
 import { registerSuspensions } from './suspensions.ts';
 import { registerTokenLists } from './token-lists.ts';
+import { registerTraders } from './traders.ts';
 
 const SETTINGS_REFRESH_MS = 30_000;
 
@@ -161,6 +164,12 @@ try {
         store: {
           list: (query) => listSuspensions(db, query),
           decide: (actor, change) => decideSuspension(db, actor, change),
+        },
+      });
+      registerTraders(instance, gate, {
+        store: {
+          list: (query) => listTraders(db, query),
+          setStatus: (actor, change) => setTraderStatus(db, actor, change),
         },
       });
       registerHooks(instance, gate, {
