@@ -73,7 +73,8 @@ pnpm --filter @invictus/transactions test
   moving, refuses.
 - `solana/build.ts` builds instructions from the same layouts the decoders read (Raydium CPMM `swap_base_input` first):
   the accounts, roles and data come from the vendor IDL, the pool authority is derived, and what is built is reviewed
-  by the same decode, intent and simulation as any other transaction.
+  by the same decode, intent and simulation as any other transaction. `composeCpmmSwap` puts a swap, the wallet's
+  derived token accounts, and wrapped SOL funding into one unsigned transaction; the blockhash is the caller's.
 - A Solana transaction is read like a call tree: every instruction's program and leading byte must be listed and its data
   must decode to the exact length, else the whole transaction is refused with the index. A message that reads accounts
   through an address lookup table is refused until its tables are resolved by the caller.

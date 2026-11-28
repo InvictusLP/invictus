@@ -24,6 +24,8 @@ export type SwapIntent = Readonly<{
   minimumAmountOut: bigint;
   /** The token accounts the transaction creates for the wallet before the swap, each with its mint. */
   created: Readonly<Record<string, string>>;
+  /** The wallet's SOL moved into the input account and synced before the swap (wrapped SOL), lamports; else 0. */
+  funded: bigint;
 }>;
 
 export type SolanaIntentRefusalReason =
@@ -76,6 +78,8 @@ export function swapIntent(leaves: readonly SolanaLeaf[], wallet: string): Solan
   // Beside the swap: a compute budget; the creation of a token account for the wallet that the swap uses; and, for a
   // wrapped SOL input, the wallet's own SOL moved into that input account and synced. Nothing else may move value.
   const created: Record<string, string> = {};
+  let moved = 0n;
+  let synced = false;
   for (const leaf of leaves) {
     if (leaf === swap || leaf.program === computeBudgetProgram.address) continue;
     const x = leaf.args as Args;
@@ -86,8 +90,10 @@ export function swapIntent(leaves: readonly SolanaLeaf[], wallet: string): Solan
     } else if (leaf.program === systemProgram.address && leaf.name === 'transfer') {
       if (x.from !== wallet || x.to !== inputAccount)
         return { ok: false, reason: 'other-instruction', index: leaf.index };
+      moved += x.lamports as bigint;
     } else if (leaf.program === tokenProgram.address && leaf.name === 'syncNative') {
       if (x.account !== inputAccount) return { ok: false, reason: 'other-instruction', index: leaf.index };
+      synced = true;
     } else return { ok: false, reason: 'other-instruction', index: leaf.index };
   }
   return {
@@ -101,6 +107,7 @@ export function swapIntent(leaves: readonly SolanaLeaf[], wallet: string): Solan
       amountIn: (a.amountIn ?? a.amount) as bigint,
       minimumAmountOut: (a.minimumAmountOut ?? a.otherAmountThreshold) as bigint,
       created,
+      funded: synced ? moved : 0n,
     },
   };
 }
