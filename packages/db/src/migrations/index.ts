@@ -51,6 +51,7 @@ import poolCardsTvlOrder from './0046_pool_cards_tvl_order.ts';
 import telegramLinkCodes from './0047_telegram_link_codes.ts';
 import positionValuations from './0048_position_valuations.ts';
 import alertRangeState from './0049_alert_range_state.ts';
+import consoleIntegrityRead from './0049_console_integrity_read.ts';
 import alertAccountOnce from './0050_alert_account_once.ts';
 import tokensWithoutDecimals from './0050_tokens_without_decimals.ts';
 import leaderboardSnapshotRead from './0051_leaderboard_snapshot_read.ts';
@@ -109,6 +110,7 @@ export const migrations: Record<string, Migration> = {
   '0047_telegram_link_codes': telegramLinkCodes,
   '0048_position_valuations': positionValuations,
   '0049_alert_range_state': alertRangeState,
+  '0049_console_integrity_read': consoleIntegrityRead,
   '0050_alert_account_once': alertAccountOnce,
   '0050_tokens_without_decimals': tokensWithoutDecimals,
   '0051_leaderboard_snapshot_read': leaderboardSnapshotRead,

@@ -98,6 +98,12 @@ export { type DeploymentFlag, listFlags, setFlag, stopAllFlags } from './queries
 export { type ChainHealth, type RpcHealth, readChainHealth, readRpcHealth } from './queries/console/health.ts';
 export { HookError, type HookReview, type HookRow, listHooks, reviewHook } from './queries/console/hooks.ts';
 export {
+  type CheckRow,
+  checkMismatches,
+  latestChecks,
+  type MismatchRow,
+} from './queries/console/integrity.ts';
+export {
   acceptInvitations,
   changeRole,
   invitationHolds,
