@@ -18,6 +18,10 @@ export type PoolRead = Readonly<{
   observedAt: Date;
   pool: SolanaAccount;
   vaults?: readonly [SolanaAccount | null, SolanaAccount | null];
+  /** A constant-product pool's trade and creator fee rates (parts per million), from its config account. */
+  rates?: Readonly<{ tradeFeeRate: bigint; creatorFeeRate: bigint }>;
+  /** A concentrated Raydium pool's trade fee rate (parts per million), from its config account. */
+  tradeFeeRate?: bigint;
 }>;
 
 const program = (variant: 'cpmm' | 'clmm') =>
@@ -56,16 +60,48 @@ export function poolState(read: PoolRead): StateResult {
     }
     // A compounding pool is constant product with no price range: its square-root price is not its state.
     if (collectFeeMode === COMPOUNDING) return { ok: false, reason: 'unsupported' };
-    const { sqrtPrice, liquidity } = decoded.pool;
-    return { ok: true, row: { ...base, sqrt_price: sqrtPrice << Q64_TO_Q96, liquidity } };
+    const { sqrtPrice, liquidity, fee } = decoded.pool;
+    const d = decoded.pool;
+    // What a quote needs beside the price and the liquidity: the range, the activation, the flags and the base fee.
+    return {
+      ok: true,
+      row: {
+        ...base,
+        sqrt_price: sqrtPrice << Q64_TO_Q96,
+        liquidity,
+        ...(fee.cliffFeeNumerator <= 1_000_000_000n && { fee_ppb: fee.cliffFeeNumerator }),
+        extra: {
+          sqrtMinPrice: d.sqrtMinPrice.toString(),
+          sqrtMaxPrice: d.sqrtMaxPrice.toString(),
+          activationPoint: d.activationPoint.toString(),
+          activationType: d.activationType,
+          poolStatus: d.poolStatus,
+          tokenAFlag: d.tokenAFlag,
+          tokenBFlag: d.tokenBFlag,
+          collectFeeMode: d.collectFeeMode,
+          feeVersion: d.feeVersion,
+          dynamicFee: fee.dynamicFee,
+          numberOfPeriod: fee.numberOfPeriod,
+          protocolFeePercent: fee.protocolFeePercent,
+        },
+      },
+    };
   }
   if (pool.owner === program('clmm')) {
     const decoded = raydium.decodeClmmPool(pool, program('clmm'));
     if (!decoded.ok) return { ok: false, reason: 'undecodable' };
-    const { sqrtPriceX64, tickCurrent, liquidity } = decoded.pool;
+    const { sqrtPriceX64, tickCurrent, liquidity, status, openTime, feeOn, hasDynamicFee, tickSpacing } = decoded.pool;
     return {
       ok: true,
-      row: { ...base, sqrt_price: sqrtPriceX64 << Q64_TO_Q96, tick: tickCurrent, liquidity },
+      row: {
+        ...base,
+        sqrt_price: sqrtPriceX64 << Q64_TO_Q96,
+        tick: tickCurrent,
+        liquidity,
+        // What a quote needs besides the price and the liquidity; without the config's rate there is no fee, no quote.
+        ...(read.tradeFeeRate !== undefined && { fee_ppb: read.tradeFeeRate * 1_000n }),
+        extra: { status, openTime: openTime.toString(), feeOn, hasDynamicFee, tickSpacing },
+      },
     };
   }
   if (pool.owner === program('cpmm')) {
@@ -79,7 +115,28 @@ export function poolState(read: PoolRead): StateResult {
     const held0 = p.protocolFees0 + p.fundFees0 + p.creatorFees0;
     const held1 = p.protocolFees1 + p.fundFees1 + p.creatorFees1;
     if (amount0 < held0 || amount1 < held1) return { ok: false, reason: 'vaults-inconsistent' };
-    return { ok: true, row: { ...base, reserve0: amount0 - held0, reserve1: amount1 - held1 } };
+    // What a quote needs besides the reserves; without the config's rates there is no fee, and no quote.
+    const { rates } = read;
+    return {
+      ok: true,
+      row: {
+        ...base,
+        reserve0: amount0 - held0,
+        reserve1: amount1 - held1,
+        ...(rates && { fee_ppb: rates.tradeFeeRate * 1_000n }),
+        extra: {
+          status: p.status,
+          openTime: p.openTime.toString(),
+          token0Program: p.token0Program,
+          token1Program: p.token1Program,
+          ...(rates && {
+            creatorFeeRate: rates.creatorFeeRate.toString(),
+            enableCreatorFee: p.enableCreatorFee,
+            creatorFeeOn: p.creatorFeeOn,
+          }),
+        },
+      },
+    };
   }
   return { ok: false, reason: 'unknown-program' };
 }

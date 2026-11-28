@@ -116,6 +116,19 @@ CREATE TABLE system.settings (                                  -- console, audi
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE system.settings_history (                          -- console; every value a setting took, to read and roll back
+  key         text NOT NULL,
+  revision    bigint NOT NULL,
+  value       types.doc NOT NULL,
+  changed_by  uuid NOT NULL REFERENCES console.maintainers,
+  changed_at  timestamptz NOT NULL DEFAULT now(),
+  reason      text NOT NULL CHECK (char_length(reason) BETWEEN 1 AND 500),
+  rollback_of bigint,                                         -- the revision whose value this one restored
+  PRIMARY KEY (key, revision)
+);
+CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON system.settings_history
+  FOR EACH ROW EXECUTE FUNCTION types.reject_change();
+
 CREATE TABLE content.announcements (                             -- console; what's new, per release
   id              uuid PRIMARY KEY DEFAULT uuidv7(),
   public_id       text NOT NULL UNIQUE DEFAULT types.new_public_id(),
@@ -192,7 +205,7 @@ async function down(db: Kysely<unknown>): Promise<void> {
     `
 DROP TABLE audit.erasures, audit.ips;
 DROP TABLE audit.log;
-DROP TABLE content.banners, content.announcement_slides, content.announcements, system.settings,
+DROP TABLE content.banners, content.announcement_slides, content.announcements, system.settings_history, system.settings,
   system.check_mismatches, system.checks, system.inbound_webhooks, system.idempotency_keys, system.queue_epoch,
   system.processed_events, system.outbox;
 DROP TABLE compliance.suspensions, compliance.screenings, compliance.sanctioned_addresses;

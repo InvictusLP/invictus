@@ -22,7 +22,7 @@ groups:
         labels: { severity: page }
         annotations:
           summary: API error budget burning at 14.4 or more
-          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/api-error-budget-burn.md
+          runbook_url: https://github.com/InvictusLP/invictus/blob/main/infra/observability/runbooks/api-error-budget-burn.md
       - alert: ReadLatencyP99
         expr: |
           histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{http_request_method="GET"}[5m]))) > 0.5
@@ -30,28 +30,28 @@ groups:
         labels: { severity: page }
         annotations:
           summary: Read latency p99 above 500 ms
-          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/read-latency-p99.md
+          runbook_url: https://github.com/InvictusLP/invictus/blob/main/infra/observability/runbooks/read-latency-p99.md
       - alert: IndexerHeadLag
         expr: max by (chain) (invictus_indexer_head_lag_seconds) > 60  # provisional
         for: 5m
         labels: { severity: page }
         annotations:
           summary: "{{ $labels.chain }} indexer is more than 60 s behind the chain head"
-          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/indexer-head-lag.md
+          runbook_url: https://github.com/InvictusLP/invictus/blob/main/infra/observability/runbooks/indexer-head-lag.md
       - alert: QueueBacklog
         expr: max by (kind) (invictus_worker_queue_oldest_age_seconds) > 300  # provisional
         for: 10m
         labels: { severity: page }
         annotations:
           summary: "The oldest {{ $labels.kind }} job has waited more than 5 minutes"
-          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/queue-backlog.md
+          runbook_url: https://github.com/InvictusLP/invictus/blob/main/infra/observability/runbooks/queue-backlog.md
       - alert: OutboxAge
         expr: max(invictus_worker_outbox_oldest_age_seconds) > 30
         for: 2m
         labels: { severity: page }
         annotations:
           summary: An outbox row has waited more than 30 s for dispatch
-          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/outbox-age.md
+          runbook_url: https://github.com/InvictusLP/invictus/blob/main/infra/observability/runbooks/outbox-age.md
       - alert: CspViolations
         # A page that violates its own policy is a bug or an injection. Every directive is a series, so one noisy
         # directive cannot hide another; the rate is per 10 minutes. The reports come from browsers and anyone can
@@ -61,7 +61,7 @@ groups:
         labels: { severity: ticket }
         annotations:
           summary: "More than 20 CSP violations of {{ $labels.directive }} in 10 minutes"
-          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/csp-violations.md
+          runbook_url: https://github.com/InvictusLP/invictus/blob/main/infra/observability/runbooks/csp-violations.md
       - alert: EventLoopDelayP99
         # The runtime instrumentation reports each Node process's event-loop delay percentiles in seconds. A lagging loop
         # slows every request of the process; the API sheds load past `api.shed.maxEventLoopDelayMs`, which is 300 ms.
@@ -70,7 +70,7 @@ groups:
         labels: { severity: ticket }
         annotations:
           summary: "The {{ $labels.service_name }} event loop lags more than 100 ms at p99"
-          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/event-loop-delay.md
+          runbook_url: https://github.com/InvictusLP/invictus/blob/main/infra/observability/runbooks/event-loop-delay.md
       - alert: PoolWaiting
         # A request waiting for a database connection is the first sign the pool, or a query holding it, is the limit.
         expr: max(invictus_pg_pool_waiting) > 0
@@ -78,4 +78,4 @@ groups:
         labels: { severity: ticket }
         annotations:
           summary: Requests have waited for a database connection for 5 minutes
-          runbook_url: https://github.com/frzxw/invictus-app/blob/main/infra/observability/runbooks/pool-waiting.md
+          runbook_url: https://github.com/InvictusLP/invictus/blob/main/infra/observability/runbooks/pool-waiting.md

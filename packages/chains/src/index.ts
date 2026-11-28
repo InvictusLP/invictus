@@ -16,6 +16,7 @@ export {
 } from './evm/token-metadata.ts';
 export { type ChainSpec, chainsEnv, endpointsFromEnv, evmChains, solanaChain } from './registry/index.ts';
 export { getAccounts, type SolanaAccount } from './svm/accounts.ts';
+export { type SimulatedAccounts, simulateAccounts } from './svm/simulate.ts';
 export { readSlot } from './svm/slot.ts';
 export {
   getBlockHash,
