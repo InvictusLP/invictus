@@ -4,6 +4,7 @@ import {
   addPasskey,
   advanceSignCount,
   changeRole,
+  changeSetting,
   type DB,
   endSession,
   findPasskey,
@@ -11,16 +12,20 @@ import {
   inviteMaintainer,
   listMaintainers,
   listPasskeyIds,
+  listSettings,
   openConsoleSession,
   readMaintainer,
   recordMaintainerAudit,
   removeMaintainer,
   seedFirstMaintainer,
+  settingAt,
+  settingHistory,
   touchSession,
 } from '@invictus/db';
 import { createLogger } from '@invictus/observability';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
+import { registerConfiguration } from './configuration.ts';
 import { loadEnv } from './env.ts';
 import { registerMaintainers } from './maintainers.ts';
 import { buildServer } from './server.ts';
@@ -82,6 +87,14 @@ try {
         },
       }),
     modules: (instance, gate) => {
+      registerConfiguration(instance, gate, {
+        store: {
+          list: () => listSettings(db),
+          history: (key, limit) => settingHistory(db, key, limit),
+          at: (key, revision) => settingAt(db, key, revision),
+          change: (actor, change) => changeSetting(db, actor, change),
+        },
+      });
       registerMaintainers(instance, gate, {
         now: () => new Date(),
         store: {
