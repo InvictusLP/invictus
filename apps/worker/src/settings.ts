@@ -37,6 +37,11 @@ export const settingSchemas = {
       maxMembers: z.int().min(1).max(1_000),
     }),
   }),
+  'worker.token_metadata': z.strictObject({
+    tick_ms: ms,
+    batch: z.int().min(1).max(1_000),
+    max_attempts: z.int().min(1).max(100),
+  }),
   'worker.anti_entropy': z.strictObject({ warm_ms: ms, cooling_ms: ms, batch: z.int().min(1).max(1_000) }),
   /** Each chain's Discover first pages are rebuilt each `tick_ms`: the top `k` of the warm pools, read `batch` at a time. */
   'worker.discover': z.strictObject({ tick_ms: ms, k: z.int().min(1).max(500), batch: z.int().min(1).max(1_000) }),
@@ -93,6 +98,12 @@ export const settingSchemas = {
   'worker.sanctions': z.strictObject({ tick_s: seconds }),
   /** Expired idempotency keys are deleted each `tick_s` seconds, `batch` rows to a statement. */
   'worker.idempotency_purge': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(100_000) }),
+  /** Open holdings are valued every `tick_s` seconds, `batch` to a page. */
+  'worker.position_valuation': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(5_000) }),
+  /** Sign-ins of the last `lookback_s` seconds are checked every `tick_s` seconds, `batch` to a page. */
+  'worker.alert_account': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(5_000), lookback_s: seconds }),
+  /** Range and stale-source alerts are evaluated every `tick_s` seconds, `batch` rules to a page; a chain head not refreshed for `stale_s` seconds is stale. */
+  'worker.alert_range': z.strictObject({ tick_s: seconds, batch: z.int().min(1).max(5_000), stale_s: seconds }),
   'worker.provider_refresh': z.strictObject({
     tick_ms: ms,
     /** Tokens one pass reads at most, and how many at once. */
@@ -132,6 +143,7 @@ export const settingDefaults = {
     done_batch: 100,
     multicall: { gasPerMember: 500_000, maxReturnBytes: 4_096, maxMembers: 200 },
   },
+  'worker.token_metadata': { tick_ms: 5_000, batch: 60, max_attempts: 3 },
   'worker.anti_entropy': { warm_ms: 300_000, cooling_ms: 3_600_000, batch: 500 },
   'worker.fx': { tick_ms: 3_600_000, currencies: ['EUR', 'IDR'] },
   'worker.candle_repair': {
@@ -155,6 +167,9 @@ export const settingDefaults = {
   'worker.sanctions': { tick_s: 86_400 },
   'worker.idempotency_purge': { tick_s: 86_400, batch: 10_000 },
   'worker.warm_up': { tick_ms: 10_000, batch: 500, concurrency: 8, max_pools: 50_000 },
+  'worker.position_valuation': { tick_s: 60, batch: 500 },
+  'worker.alert_range': { tick_s: 60, batch: 500, stale_s: 300 },
+  'worker.alert_account': { tick_s: 60, batch: 500, lookback_s: 600 },
   'worker.provider_refresh': {
     tick_ms: 60_000,
     batch: 20,

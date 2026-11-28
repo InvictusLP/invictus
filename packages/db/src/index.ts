@@ -7,14 +7,19 @@ const OUTSIDE_TRANSACTION: ReadonlySet<string> = new Set([
   '0035_live_consents',
   '0040_operations_recover_index',
   '0046_pool_cards_tvl_order',
+  '0050_tokens_without_decimals',
+]);
+
+/** A migrator over the static list of migrations, so nothing is read from disk at run time. */
+/** Migrations that build an index CONCURRENTLY: PostgreSQL runs that outside a transaction. */
+const OUTSIDE_TRANSACTION = new Set([
+  '0035_live_consents',
   '0053_operations_waiting_index',
   '0054_console_read_indexes',
   '0056_deliveries_failed_index',
   '0058_principals_created_index',
-  '0060_shares_newest_index',
 ]);
 
-/** A migrator over the static list of migrations, so nothing is read from disk at run time. */
 export const createMigrator = (db: Kysely<unknown>): Migrator =>
   new Migrator({
     db,
@@ -42,9 +47,21 @@ export const createMigrator = (db: Kysely<unknown>): Migrator =>
     },
   });
 export { type ChainBatch, chainTx, type DepthBatch, type Folded } from './chain-tx.ts';
+export {
+  type EnrichTarget,
+  readTokenByAddress,
+  type TokenEnrichment,
+  writeTokenEnrichment,
+} from './queries/asset/enrichment.ts';
 export { type FiatRateRow, upsertFiatRates } from './queries/asset/fiat-rates.ts';
 export { upsertPrices } from './queries/asset/prices.ts';
 export { type RiskRow, type RiskTarget, readRiskTargets, upsertRisks } from './queries/asset/risks.ts';
+export {
+  readTokensWithoutDecimals,
+  type TokenFacts,
+  type TokenWithoutDecimals,
+  writeTokenFacts,
+} from './queries/asset/token-facts.ts';
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
 export {
   AccessError,
@@ -147,7 +164,6 @@ export {
   settingAt,
   settingHistory,
 } from './queries/console/settings.ts';
-export { listShares, revokeShare, ShareError, type ShareRow } from './queries/console/shares.ts';
 export { readSignups, type Signups } from './queries/console/signups.ts';
 export {
   decideSuspension,
@@ -201,7 +217,13 @@ export {
 } from './queries/market/pool-risks.ts';
 export { upsertPoolStates } from './queries/market/pool-state.ts';
 export { type PoolTarget, readPoolTargets } from './queries/market/pool-targets.ts';
-export { deletePoolsAbove, type NewPool, registerPools, type TokenStandard } from './queries/market/pools.ts';
+export {
+  type Announce,
+  deletePoolsAbove,
+  type NewPool,
+  registerPools,
+  type TokenStandard,
+} from './queries/market/pools.ts';
 export { type ProviderCandleRow, writeProviderCandles } from './queries/market/provider-candles.ts';
 export {
   addLiquidityAfterSwap,

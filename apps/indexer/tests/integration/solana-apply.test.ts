@@ -95,6 +95,8 @@ describe('applying a changed Solana pool account', () => {
                   tick: 0,
                   liquidity: 5n,
                   activeBinId: null,
+                  reserve0: null,
+                  reserve1: null,
                   blockHash: new Uint8Array(32).fill(3),
                   timeMs: 1_700_000_000_000,
                 },
@@ -111,6 +113,7 @@ describe('applying a changed Solana pool account', () => {
       chainNo: SOLANA,
       pools: () => pools,
       source,
+      read: async () => [],
       now: () => 1_700_000_000_000,
       refused: () => undefined,
       gap: () => undefined,
@@ -132,6 +135,7 @@ describe('applying a changed Solana pool account', () => {
       db: database.indexer,
       chainNo: SOLANA,
       pools: () => pools,
+      read: async () => [],
       source: async (_pool, cursor) => {
         again.push(cursor);
         return { swaps: [], refused: [], cursor, gap: false, calls: 1 };

@@ -30,7 +30,6 @@ import {
   listPasskeyIds,
   listScreeningHits,
   listSettings,
-  listShares,
   listStuckOperations,
   listSuspensions,
   listTokenEntries,
@@ -53,7 +52,6 @@ import {
   reviewHook,
   revokeAccessRule,
   revokeInvitation,
-  revokeShare,
   sanctionsSummary,
   seedFirstMaintainer,
   setAnnouncementPublished,
@@ -99,7 +97,6 @@ import {
   healthSchema,
   operationsSchema,
 } from './settings.ts';
-import { registerShares } from './shares.ts';
 import { registerSignIn } from './sign-in.ts';
 import { registerStepUp } from './step-up.ts';
 import { registerSuspensions } from './suspensions.ts';
@@ -251,9 +248,6 @@ try {
           list: (review, limit) => listHooks(db, review, limit),
           review: (actor, change) => reviewHook(db, actor, change),
         },
-      });
-      registerShares(instance, gate, {
-        store: { list: (query) => listShares(db, query), revoke: (actor, change) => revokeShare(db, actor, change) },
       });
       registerAnalytics(instance, {
         now: () => new Date(),
