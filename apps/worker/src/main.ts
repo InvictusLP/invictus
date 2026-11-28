@@ -4,6 +4,7 @@ import {
   defaultTransportSettings,
   endpointsFromEnv,
   evmChains,
+  multicall,
   readTokenMetadata,
   type Transport,
 } from '@invictus/chains';
@@ -22,6 +23,7 @@ import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
 import { createAlertAccount } from './jobs/alert-account.ts';
+import { createAlertDigest } from './jobs/alert-digest.ts';
 import { createAlertRange } from './jobs/alert-range.ts';
 import { createCandleRepair } from './jobs/candle-repair/index.ts';
 import { createEnrich } from './jobs/enrich/job.ts';
@@ -35,6 +37,8 @@ import { managerSources } from './jobs/wallet-backfill/sources.ts';
 import { createAntiEntropy } from './loops/anti-entropy/job.ts';
 import { createAttentionTrim } from './loops/attention-trim/job.ts';
 import { createDiscover } from './loops/discover/job.ts';
+import { createPoolFee } from './loops/pool-fee/job.ts';
+import { feeMember, feeOf } from './loops/pool-fee/solidly.ts';
 import { createProviderRefresh } from './loops/provider-refresh/job.ts';
 import { createRefresh } from './loops/refresh/job.ts';
 import { createTokenMetadata } from './loops/token-metadata/job.ts';
@@ -42,6 +46,7 @@ import { createWarmUp } from './loops/warm-up/job.ts';
 import { createOutbox } from './outbox/dispatcher.ts';
 import { createQueues, type Handlers } from './queues.ts';
 import { loadWorkerSettings, readSettingRows } from './settings.ts';
+import { shutdownTelemetry } from './telemetry.ts';
 
 const SETTINGS_REFRESH_MS = 30_000;
 /** Spend counters outlive the month they count in, so a late read still sees them. */
@@ -143,6 +148,32 @@ async function main(): Promise<void> {
     handlers['token-metadata'] = tokenMetadata.handler;
     scheduled.push(tokenMetadata.schedule);
   }
+  if (env.WORKER_ROLES.includes('pool-fee')) {
+    const poolFee = createPoolFee({
+      db,
+      queues,
+      readers: new Map(
+        [...transports].map(([chain, transport]) => [
+          chain,
+          async (targets) => {
+            const answers = await multicall(
+              transport,
+              'live',
+              targets.map(feeMember),
+              settings.current()['worker.refresh'].multicall,
+              undefined,
+            );
+            return targets.map((_, i) => feeOf(answers[i]));
+          },
+        ]),
+      ),
+      settings: () => settings.current()['worker.pool_fee'],
+      now: systemClock.now,
+      onReport: (report) => log.info(report, 'pool fees read'),
+    });
+    handlers['pool-fee'] = poolFee.handler;
+    scheduled.push(poolFee.schedule);
+  }
   if (env.WORKER_ROLES.includes('wallet-backfill'))
     handlers['wallet-backfill'] = createWalletBackfill({
       db,
@@ -213,6 +244,17 @@ async function main(): Promise<void> {
     });
     handlers['alert-account'] = login.handler;
     scheduled.push(login.schedule);
+  }
+  if (env.WORKER_ROLES.includes('alert-digest')) {
+    const digest = createAlertDigest({
+      db,
+      queues,
+      settings: () => settings.current()['worker.alert_digest'],
+      now: systemClock.now,
+      onReport: (report) => log.info(report, 'alert digests made'),
+    });
+    handlers['alert-digest'] = digest.handler;
+    scheduled.push(digest.schedule);
   }
   let cache: Redis | undefined;
   const needsCache = [
@@ -423,6 +465,7 @@ async function main(): Promise<void> {
     cache?.disconnect();
     await db.destroy();
     await probes.close();
+    await shutdownTelemetry();
   };
   for (const signal of ['SIGINT', 'SIGTERM'] as const)
     process.once(

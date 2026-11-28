@@ -7,7 +7,7 @@ import { Redis } from 'ioredis';
 import type pg from 'pg';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { requireStepUp } from '../../src/procedures/account/step-up.ts';
+import { importDigest, requireStepUp } from '../../src/procedures/account/step-up.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
@@ -74,6 +74,25 @@ afterAll(async () => {
 });
 
 describe('startStepUp', () => {
+  it('binds an import to its Privy wallet: the challenge names it, the digest is its own, and no other action may name one', async () => {
+    const a = await openSession(reader, redis, 'did:privy:start-import');
+    const challenge = await start(a, { action: 'import-wallet', privyWalletId: 'pw-import-1' });
+    expect(challenge.challenge).toMatch(
+      /^INVICTUS step-up\naction: import-wallet\nwallet: pw-import-1\nnonce: [0-9a-f]{32}$/,
+    );
+    const stored = await owner.query<{ digest: Buffer }>('SELECT digest FROM users.step_ups WHERE public_id = $1', [
+      challenge.challengeId,
+    ]);
+    expect(stored.rows[0]?.digest).toEqual(importDigest('pw-import-1'));
+    expect(importDigest('pw-import-1')).not.toEqual(importDigest('pw-import-2'));
+    for (const body of [
+      { action: 'import-wallet' },
+      { action: 'import-wallet', privyWalletId: 'has space' },
+      { action: 'export-key', privyWalletId: 'pw-import-1' },
+    ])
+      expect((await post('/v1/me/step-up', a, body)).statusCode, JSON.stringify(body)).toBe(400);
+  });
+
   it('makes a challenge of 60 seconds that names the action, with a nonce of its own each time', async () => {
     const a = await openSession(reader, redis, 'did:privy:start');
     const first = await start(a);
