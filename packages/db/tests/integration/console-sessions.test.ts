@@ -11,7 +11,10 @@ import {
   listPasskeyIds,
   listSettings,
   openConsoleSession,
+  readAudit,
   readMaintainer,
+  recordAuditExport,
+  recordMaintainerAudit,
   requireRole,
   seedFirstMaintainer,
   setFlag,
@@ -19,6 +22,7 @@ import {
   settingHistory,
   stopAllFlags,
   touchSession,
+  verifyAuditChain,
 } from '../../src/index.ts';
 import { createTestDatabase, type TestDatabase } from '../index.ts';
 
@@ -289,5 +293,86 @@ INSERT INTO dex.deployments (deployment_id, chain_no, vm, variant_id, slug, offi
       /role operator is required/,
     );
     await expect(stopAllFlags(db, viewer)).rejects.toThrow(/role operator is required/);
+  });
+});
+
+describe('console audit viewer', () => {
+  let own: TestDatabase;
+  let owner: TestDatabase['owner'];
+  let viewerId: string;
+  let operatorId: string;
+  beforeAll(async () => {
+    own = await createTestDatabase(url);
+    owner = own.owner;
+    const add = async (role: string) =>
+      (
+        await sql<{
+          id: string;
+        }>`INSERT INTO console.maintainers (name, login, role) VALUES ('A', ${`${role}@example.org`}, ${role}) RETURNING id`.execute(
+          owner,
+        )
+      ).rows[0]?.id as string;
+    viewerId = await add('viewer');
+    operatorId = await add('operator');
+    for (const [action, subject] of [
+      ['flag_set', 'a'],
+      ['setting_change', 'b'],
+      ['flag_set', 'c'],
+    ] as const)
+      await recordMaintainerAudit(owner, {
+        maintainerId: operatorId,
+        action,
+        subject,
+        details: { n: 1 },
+        ip: '203.0.113.9',
+      });
+  });
+  afterAll(() => own.drop());
+
+  const window = { from: new Date(Date.now() - 3_600_000), to: new Date(Date.now() + 3_600_000) };
+
+  it('reads newest first, filtered, and continues after the last row of a page', async () => {
+    const all = await readAudit(owner, operatorId, { ...window, limit: 10 });
+    expect(all.map((row) => row.subject)).toEqual(['c', 'b', 'a']);
+    expect(
+      (await readAudit(owner, operatorId, { ...window, action: 'flag_set', limit: 10 })).map((row) => row.subject),
+    ).toEqual(['c', 'a']);
+    expect((await readAudit(owner, operatorId, { ...window, subject: 'b', limit: 10 })).length).toBe(1);
+    expect((await readAudit(owner, operatorId, { ...window, actorId: randomUUID(), limit: 10 })).length).toBe(0);
+    const first = await readAudit(owner, operatorId, { ...window, limit: 2 });
+    const last = first.at(-1);
+    const rest = await readAudit(owner, operatorId, {
+      ...window,
+      after: { occurredAt: last?.occurredAt as Date, id: last?.id as bigint },
+      limit: 2,
+    });
+    expect([...first, ...rest].map((row) => row.subject)).toEqual(['c', 'b', 'a']);
+    expect(await readAudit(owner, operatorId, { from: new Date(0), to: new Date(1), limit: 5 })).toEqual([]);
+  });
+
+  it('refuses a viewer', async () => {
+    await expect(readAudit(owner, viewerId, { ...window, limit: 1 })).rejects.toThrow(/role operator is required/);
+    await expect(verifyAuditChain(owner, viewerId, 10)).rejects.toThrow(/role operator is required/);
+  });
+
+  it('verifies the chain, and names the first row that no longer holds', async () => {
+    expect(await verifyAuditChain(owner, operatorId, 100)).toEqual({ checked: 3, firstBad: null });
+    const pool = own.pool();
+    const client = await pool.connect();
+    try {
+      const target = (await client.query("SELECT id FROM audit.log WHERE subject = 'b'")).rows[0]?.id;
+      // The trigger refuses an edit; a superuser bypassing triggers stands in for tampering on disk.
+      await client.query('SET session_replication_role = replica');
+      await client.query('UPDATE audit.log SET details = \'{"n": 2}\' WHERE id = $1', [target]);
+      expect(await verifyAuditChain(owner, operatorId, 100)).toEqual({ checked: 3, firstBad: BigInt(target) });
+    } finally {
+      client.release();
+    }
+  });
+
+  it('records an export by its count', async () => {
+    await recordAuditExport(owner, { actorId: operatorId, ip: '203.0.113.9' }, 2);
+    const rows = await readAudit(owner, operatorId, { ...window, action: 'audit_export', limit: 5 });
+    expect(rows[0]?.details).toEqual({ count: 2 });
   });
 });

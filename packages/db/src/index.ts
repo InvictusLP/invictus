@@ -54,6 +54,13 @@ export {
   writeTokenFacts,
 } from './queries/asset/token-facts.ts';
 export { replaceSanctioned, type SanctionedRow } from './queries/compliance/sanctions.ts';
+export {
+  type AuditFilter,
+  type AuditRow,
+  readAudit,
+  recordAuditExport,
+  verifyAuditChain,
+} from './queries/console/audit.ts';
 export { type DeploymentFlag, listFlags, setFlag, stopAllFlags } from './queries/console/flags.ts';
 export {
   acceptInvitations,
