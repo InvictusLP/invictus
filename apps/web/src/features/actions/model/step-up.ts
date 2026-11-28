@@ -17,8 +17,10 @@ export const challengeProblem = (challenge: string, request: StepUpRequest): str
   if (fields.get('action') !== request.action) return 'The step-up challenge is for another action';
   if ((fields.get('operation') ?? null) !== (request.operationId ?? null))
     return 'The step-up challenge is for another operation';
+  if ((fields.get('wallet') ?? null) !== (request.privyWalletId ?? null))
+    return 'The step-up challenge is for another wallet';
   if (!fields.get('nonce')) return 'The step-up challenge has no nonce';
-  return lines.every((line) => /^(action|operation|nonce): \S+$/.test(line)) && fields.size === lines.length
+  return lines.every((line) => /^(action|operation|wallet|nonce): \S+$/.test(line)) && fields.size === lines.length
     ? null
     : 'The step-up challenge holds more than INVICTUS asks';
 };
