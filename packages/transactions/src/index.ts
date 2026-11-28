@@ -64,6 +64,7 @@ export {
   systemProgram,
   tokenProgram,
 } from './solana/programs.ts';
+export { reviewSolanaSwap, type SolanaSwapReview } from './solana/review.ts';
 export {
   type SolanaSimulation,
   type SolanaSimulationPort,
