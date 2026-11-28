@@ -1,22 +1,25 @@
-# No run per pull request: a pull request is gated by its Done-when run locally and the maintainer's verification.
-# Every merge to main is checked once, cheaply: a burst of merges cancels the runs it overtakes, and the run that stays
-# checks everything that changed since the last green run (so no commit is skipped), only for the packages and the apps'
-# images that change touches. Mondays check every package and build and scan every image; a `v*` tag does the same and
-# pushes the images; a manual run (`gh workflow run ci --ref <branch>`) checks everything on its branch.
+# A pull request runs the `ci` job on the packages it affects (a new push cancels the run it overtakes); that run is
+# the merge gate, so no machine of ours runs the full Done-when per pull request. Every merge to main is checked once:
+# a burst of merges cancels the runs it overtakes, and the run that stays checks everything that changed since the last
+# green run, only for the packages that change touches. Images are built on main only when what goes into every image
+# changes (a Dockerfile, the lockfile, the build context rules); Mondays build and scan every image, a `v*` tag does the
+# same and pushes them, and a manual run (`gh workflow run ci --ref <branch>`) checks, builds and pushes everything.
 name: ci
 on:
   push:
     branches: [main]
     tags: ['v*']
     paths-ignore: ['**/*.md', '.github/ISSUE_TEMPLATE/**']
+  pull_request:
+    paths-ignore: ['**/*.md', '.github/ISSUE_TEMPLATE/**']
   schedule:
     - cron: '0 3 * * 1'
   workflow_dispatch:
 
-# Only the newest push to main matters; the base of its diff is the last green run, never the previous push.
+# Only the newest push to main or to a pull request matters; on main the base of the diff is the last green run.
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch') }}
 
 permissions:
   contents: read
@@ -49,6 +52,13 @@ jobs:
         uses: ./.github/actions/setup
         with:
           filter: ${{ steps.changes.outputs.code != 'true' && '.' || '' }}
+      # The title becomes the squashed commit on main.
+      - name: Pull request title
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          COMMITLINT_TITLE: 'true'
+        run: printf '%s\n' "$TITLE" | pnpm exec commitlint
       - name: Markdown
         run: pnpm run lint:md
       - name: Format and lint
@@ -101,14 +111,16 @@ jobs:
       - name: Advisories in shipped code
         if: steps.changes.outputs.deps == 'true'
         run: pnpm audit --prod --audit-level high
-      # Blacksmith serves actions/cache from its own colocated cache.
+      # A Blacksmith sticky disk: the Turbo cache stays mounted between runs, with no download or upload. Entries are
+      # keyed by the hash of their inputs, so any run's entry is valid for every other. A pull request mounts it
+      # read-only; main commits it when it changed.
       - name: Turbo cache
         if: steps.changes.outputs.code == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
         with:
+          key: ${{ github.repository }}-turbo-cache
           path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-
+          commit: ${{ github.event_name == 'pull_request' && 'false' || 'on-change' }}
       # The database tests start Postgres through Testcontainers from the image of infra/compose/base.yaml, an input of that task.
       - name: Types and build of the affected packages, or of all of them on a weekly or manual run
         if: steps.changes.outputs.code == 'true'
@@ -119,8 +131,9 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         run: pnpm exec turbo run test --concurrency=2 ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
 
-  # What this run must prove: the commit the last green run covered (none on a weekly, tag or manual run, which check
-  # everything), and which apps' images to build, as a matrix for `images`.
+  # What this run must prove: the commit the last green run covered on main, the pull request's base on a pull request
+  # (none on a weekly, tag or manual run, which check everything), and which apps' images to build, as a matrix for
+  # `images`.
   plan:
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
@@ -141,23 +154,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INCREMENTAL: ${{ github.event_name == 'push' && github.ref_type == 'branch' }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          base=
+          base=$PR_BASE
           if [ "$INCREMENTAL" = true ]; then
             base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?status=success&branch=main&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
             git cat-file -e "$base^{commit}" 2>/dev/null || base=
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "skip=$([ -n "$base" ] && [ "$base" = "$GITHUB_SHA" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      # The images the change since the last green run can alter; every image on a weekly, tag or manual run.
+      # None on a pull request; on main, the images whose shared inputs changed since the last green run; every image
+      # on a weekly, tag or manual run.
       - name: Images
         id: images
         env:
           BASE: ${{ steps.base.outputs.base }}
-        run: tooling/scripts/changes.sh "$BASE" | grep '^images=' >> "$GITHUB_OUTPUT"
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          case "$EVENT/$REF_TYPE" in
+            pull_request/*) echo 'images=[]' ;;
+            push/branch) tooling/scripts/changes.sh "$BASE" | sed -n 's/^docker=/images=/p' ;;
+            *) tooling/scripts/changes.sh "$BASE" | grep '^images=' ;;
+          esac >> "$GITHUB_OUTPUT"
 
-  # One image per changed app (every app on a weekly, tag or manual run): built, scanned, and on a push to main or a tag pushed to GHCR. The digest it prints is what the deploy
-  # promotes. The scan fails on a HIGH or CRITICAL finding that has a fix.
+  # One image per app the plan names: built, scanned, and on a push to main, a tag or a manual run pushed to GHCR. The
+  # digest it prints is what the deploy promotes. The scan fails on a HIGH or CRITICAL finding that has a fix.
   images:
     needs: plan
     if: ${{ needs.plan.outputs.images != '[]' }}
@@ -180,7 +202,7 @@ jobs:
       # And the API's origin, which the web calls and names in its CSP: the production origin unless the variable says
       # otherwise.
       API_ORIGIN: ${{ vars.API_ORIGIN || 'https://api.lpinvictus.com' }}
-      PUBLISH: ${{ github.event_name == 'push' && (matrix.app != 'web' || vars.SITE_ORIGIN != '') }}
+      PUBLISH: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (matrix.app != 'web' || vars.SITE_ORIGIN != '') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
