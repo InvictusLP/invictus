@@ -65,6 +65,8 @@ export function decodeClmmPool(
   const key = (at: number) => base58(data.subarray(at, at + 32));
   const u64 = (at: number) => v.getBigUint64(at, true);
   const u128 = (at: number) => u64(at) | (u64(at + 8) << 64n);
+  const tickSpacing = v.getUint16(235, true);
+  if (tickSpacing === 0) return fail('malformed-data', 'tick spacing must be positive');
   const feeOn = v.getUint8(390);
   if (feeOn > 2) return fail('malformed-data', 'fee mode out of range');
   const hasRewards = Array.from({ length: REWARDS }, (_, i) => REWARDS_AT + i * REWARD_SIZE + REWARD_MINT_AT).some(
@@ -80,7 +82,7 @@ export function decodeClmmPool(
       tokenVault1: key(169),
       mintDecimals0: v.getUint8(233),
       mintDecimals1: v.getUint8(234),
-      tickSpacing: v.getUint16(235, true),
+      tickSpacing,
       liquidity: u128(237),
       sqrtPriceX64: u128(253),
       tickCurrent: v.getInt32(269, true),
