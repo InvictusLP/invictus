@@ -181,6 +181,6 @@ export const positionList = (ledger: readonly LedgerPosition[], scenario: Scenar
     .map((position) => openPosition(position, now))
     // Largest deposit first, an order the live price does not change, so rows never jump while they are read.
     .sort((a, b) => Number(b.depositUsd) - Number(a.depositUsd));
-  const body: PositionList = { positions, asOf: now };
+  const body: PositionList = { positions, nextCursor: null, asOf: now };
   return { status: 200, body: positionListSchema.parse(body), delayMs: ready.delayMs };
 };

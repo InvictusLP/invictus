@@ -16,10 +16,10 @@ let reader: pg.Pool;
 let redis: Redis;
 let app: FastifyInstance;
 
-const get = (session: Opened) =>
+const get = (session: Opened, query = '') =>
   app.inject({
     method: 'GET',
-    url: '/v1/me/positions',
+    url: `/v1/me/positions${query}`,
     headers: { cookie: `__Host-invictus_session=${session.cookie}` },
   });
 const positions = async (session: Opened) => {
@@ -143,5 +143,70 @@ describe('listPositions', () => {
       valueUsd: { status: 'unavailable' },
       changePercent: { status: 'unavailable' },
     });
+  });
+
+  it('pages by a keyset cursor over the deposit, largest first and unvalued last, without a gap or a repeat', async () => {
+    const a = await openSession(reader, redis, 'did:privy:positions-pages');
+    const wallet = (
+      await owner.query<{ id: string }>(
+        "INSERT INTO wallet.wallets (principal_id, vm, address, kind, origin) VALUES ($1, 'evm', decode($2, 'hex'), 'embedded', 'created') RETURNING id",
+        [a.principal, 'd4'.repeat(20)],
+      )
+    ).rows[0]?.id;
+    // Five more open positions of the pool, held with these deposits; two are unvalued.
+    const deposits = ['300', '100', null, '200', null];
+    for (const [index, capital] of deposits.entries()) {
+      const ref = (100 + index).toString(16);
+      const position = (
+        await owner.query<{ position_id: string }>(
+          `INSERT INTO market.positions (chain_no, variant_id, position_model, pool_id, position_ref, owner, status,
+             range_lower, range_upper, liquidity, block_number)
+           VALUES (1, 1, 'nft', 1, decode($1, 'hex'), decode(repeat('aa', 20), 'hex'), 'open', -60, 60, 1000, 1)
+           RETURNING position_id`,
+          [ref],
+        )
+      ).rows[0]?.position_id;
+      const holding = (
+        await owner.query<{ id: string }>(
+          `INSERT INTO portfolio.holdings (principal_id, wallet_id, position_id, status, opened_at, capital_usd)
+           VALUES ($1, $2, $3, 'open', '2026-10-02 00:00:00+00', $4) RETURNING id`,
+          [a.principal, wallet, position, capital],
+        )
+      ).rows[0]?.id;
+      await owner.query(
+        `INSERT INTO portfolio.valuations (holding_id, principal_id, amount0, amount1, pool_tick, in_range, value_usd,
+           value_state, block_number, as_of) VALUES ($1, $2, 1, 1, 0, true, 1, 'exact', 9, now())`,
+        [holding, a.principal],
+      );
+    }
+    const order = ['300', '200', '100'];
+    const seen: (string | null)[] = [];
+    let cursor: string | null = null;
+    for (let pageNumber = 0; pageNumber < 5; pageNumber++) {
+      const res = await get(a, `?limit=2${cursor === null ? '' : `&cursor=${cursor}`}`);
+      expect(res.statusCode, res.body).toBe(200);
+      const page = positionListSchema.parse(res.json());
+      expect(page.positions.length).toBeLessThanOrEqual(2);
+      for (const position of page.positions)
+        seen.push(position.depositUsd.status === 'exact' ? position.depositUsd.value : null);
+      cursor = page.nextCursor;
+      if (cursor === null) break;
+    }
+    expect(seen).toEqual([...order, null, null]);
+    expect(cursor).toBeNull();
+    // The default page holds all five; a page the size of the list ends with no cursor.
+    const all = positionListSchema.parse((await get(a)).json());
+    expect(all.positions).toHaveLength(5);
+    expect(all.nextCursor).toBeNull();
+    expect(positionListSchema.parse((await get(a, '?limit=5')).json()).nextCursor).toBeNull();
+  });
+
+  it('refuses a cursor that is not one, one from another sort, and a limit past the bound or not a number', async () => {
+    const a = await openSession(reader, redis, 'did:privy:positions-bad');
+    const other = Buffer.from(JSON.stringify(['tvl', '1', '01900000-0000-7000-8000-000000000001'])).toString(
+      'base64url',
+    );
+    for (const query of ['?cursor=abc', `?cursor=${other}`, '?limit=0', '?limit=101', '?limit=x'])
+      expect((await get(a, query)).statusCode, query).toBe(400);
   });
 });

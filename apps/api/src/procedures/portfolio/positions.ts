@@ -9,12 +9,13 @@ import {
   subtractRatios,
 } from '@invictus/core';
 import { tickToPrice } from '@invictus/protocols';
+import { z } from 'zod';
 import { handler } from '../../http/bind.ts';
+import { AppError } from '../../http/problem.ts';
 import { missing } from '../../reads/figure.ts';
 import { poolRefs, positionIdOf, storedUsd } from '../../reads/portfolio.ts';
 import { accountWalletOf, type WalletRow } from '../../reads/wallet.ts';
 
-const MAX_POSITIONS = 100;
 const USD_PLACES = 6;
 
 type Side = 'token0' | 'token1';
@@ -78,8 +79,22 @@ JOIN asset.tokens t1 ON t1.token_id = pl.token1_id
 LEFT JOIN asset.prices pr0 ON pr0.token_id = pl.token0_id
 LEFT JOIN asset.prices pr1 ON pr1.token_id = pl.token1_id
 WHERE h.status = 'open'
+  AND ($3::boolean IS NOT TRUE OR CASE WHEN $1::numeric IS NULL
+    THEN h.capital_usd IS NULL AND h.id > $2::uuid
+    ELSE h.capital_usd IS NULL OR h.capital_usd < $1::numeric OR (h.capital_usd = $1::numeric AND h.id > $2::uuid) END)
 ORDER BY h.capital_usd DESC NULLS LAST, h.id
-LIMIT ${MAX_POSITIONS}`;
+LIMIT $4`;
+
+/** The cursor of the page after `row`: the holding's id as 16 bytes (22 characters); its deposit is read back from it. */
+const cursorOf = (row: { id: string }): string => Buffer.from(row.id.replaceAll('-', ''), 'hex').toString('base64url');
+const cursorBytes = z.base64url().length(22);
+
+/** The holding a cursor names, or a 400 for text that is not a cursor. */
+function readCursor(text: string): string {
+  if (!cursorBytes.safeParse(text).success) throw new AppError(400, 'invalid_cursor', 'Invalid cursor');
+  const hex = Buffer.from(text, 'base64url').toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 /** A figure to `places` decimals toward zero, without trailing zeros. */
 const usdText = (ratio: Ratio, places: number) => {
@@ -188,19 +203,37 @@ function openPosition(
  * ticks. What the ledger and pool state do not hold yet (unclaimed fees, APR, liquidity bars) is `unavailable` with its
  * reason, never zero. `changePercent` is the value against the deposit.
  */
-export const listPositions = handler('listPositions', async ({ settings, clock }, _request, call) => {
+export const listPositions = handler('listPositions', async ({ settings, clock }, { query }, call) => {
   const now = Math.floor(clock.now() / 1000);
   const { staleAfterSeconds, candlePlaces } = settings()['api.market'];
   const fresh = { now, staleAfter: staleAfterSeconds };
-  const { nearEdgePercent } = settings()['api.portfolio'];
+  const { nearEdgePercent, positionsPage } = settings()['api.portfolio'];
+  const limit = query.limit ?? positionsPage.default;
+  if (limit > positionsPage.max)
+    throw new AppError(400, 'out_of_bounds', `At most ${positionsPage.max} positions to a page`);
+  const after = query.cursor === undefined ? undefined : readCursor(query.cursor);
   return call.db(call.principal(), async (client) => {
-    const rows = (await client.query<Row>(OPEN)).rows;
+    // The deposit the cursor's holding sorts at; a holding that is not the account's, or is closed, is no cursor.
+    const from =
+      after === undefined
+        ? undefined
+        : (
+            await client.query<{ capital: string | null }>(
+              "SELECT capital_usd::text AS capital FROM portfolio.holdings WHERE id = $1 AND status = 'open'",
+              [after],
+            )
+          ).rows[0];
+    if (after !== undefined && from === undefined) throw new AppError(400, 'invalid_cursor', 'Invalid cursor');
+    const found = (await client.query<Row>(OPEN, [from?.capital ?? null, after ?? null, from !== undefined, limit + 1]))
+      .rows;
+    const rows = found.slice(0, limit);
     const pools = await poolRefs(client, [...new Set(rows.map((row) => row.pool_id))], fresh);
     const positions = rows.flatMap((row) => {
       const pool = pools.get(row.pool_id);
       return pool ? [openPosition(row, pool, now, staleAfterSeconds, nearEdgePercent, candlePlaces)] : [];
     });
     const asOf = rows.reduce((oldest, row) => Math.min(oldest, Number(row.valued_at)), now);
-    return { positions, asOf };
+    const last = rows.at(-1);
+    return { positions, nextCursor: found.length > limit && last ? cursorOf(last) : null, asOf };
   });
 });
