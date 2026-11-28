@@ -1,7 +1,9 @@
 // Builds the OpenAPI 3.1 document from the operation registry. Pure and deterministic: the same registry gives the
 // same document, so `scripts/generate-openapi.ts --check` can compare it with the committed file.
 import { z } from 'zod';
+import pkg from '../package.json' with { type: 'json' };
 import {
+  CACHED_READS,
   type ContractOperation,
   components,
   type ErrorStatus,
@@ -12,7 +14,11 @@ import {
 
 type Json = Record<string, unknown>;
 const COMPONENTS = '#/components/schemas/';
+const HEADERS = '#/components/headers/';
 const INLINE = '__inline';
+/** The origin the API is served from, which the document lists as its server (the docs page can replace it at run time). */
+export const API_ORIGIN = 'https://api.lpinvictus.com';
+const cached: ReadonlySet<string> = new Set(CACHED_READS);
 const ERROR_DESCRIPTIONS: Record<ErrorStatus, string> = {
   400: 'Invalid input; `errors` names the fields.',
   401: 'No session, or it ended.',
@@ -71,21 +77,17 @@ export function buildOpenApi(): Json {
       schema: property,
     }));
   };
+  const header = (name: string) => ({ $ref: `${HEADERS}${name}` });
   const problem = (status: ErrorStatus, schema: z.ZodType) => ({
     description: ERROR_DESCRIPTIONS[status],
-    ...(status === 429
-      ? {
-          headers: {
-            'Retry-After': {
-              description: 'Seconds to wait before asking again (RFC 9110).',
-              schema: { type: 'integer', minimum: 1 },
-            },
-          },
-        }
-      : {}),
+    headers: {
+      'Cache-Control': header('CacheControlNoStore'),
+      // 429 always says when; a 503 says it when the server knows (a shed request does).
+      ...(status === 429 || status === 503 ? { 'Retry-After': header('RetryAfter') } : {}),
+    },
     content: { 'application/problem+json': { schema: schemaOf(schema) } },
   });
-  const success = (response: ContractOperation['response']) => {
+  const success = (response: ContractOperation['response'], operationId: string) => {
     if (response.status === 101)
       return {
         description:
@@ -94,8 +96,15 @@ export function buildOpenApi(): Json {
         'x-client-message': schemaOf(response.clientSchema),
         'x-server-message': schemaOf(response.schema),
       };
-    if (!response.schema) return { description: 'Accepted, without a body.' };
-    return { description: 'Success.', content: { 'application/json': { schema: schemaOf(response.schema) } } };
+    const headers = cached.has(operationId)
+      ? { ETag: header('ETag'), 'Cache-Control': header('CacheControlPublic') }
+      : { 'Cache-Control': header('CacheControlNoStore') };
+    if (!response.schema) return { description: 'Accepted, without a body.', headers };
+    return {
+      description: 'Success.',
+      headers,
+      content: { 'application/json': { schema: schemaOf(response.schema) } },
+    };
   };
 
   /** The Telegram app acts for a user through this header; only a user's own operations take it. */
@@ -105,6 +114,13 @@ export function buildOpenApi(): Json {
     required: false,
     description: 'With the service credential: the linked Telegram user the call acts for.',
     schema: { type: 'string', pattern: '^[0-9]{1,20}$' },
+  };
+  const ifNoneMatch = {
+    name: 'If-None-Match',
+    in: 'header',
+    required: false,
+    description: 'An `ETag` the client holds; if it is current the answer is 304 with no body. `*` and lists are read.',
+    schema: { type: 'string', maxLength: 1024 },
   };
   const security = ({ auth, callers }: ContractOperation): Json[] => {
     if (auth === 'none') return [];
@@ -123,14 +139,19 @@ export function buildOpenApi(): Json {
       ...(operation.idempotent ? { 409: components.Problem, 422: components.Problem } : {}),
       ...operation.errors,
     };
-    const responses: Json = { [operation.response.status]: success(operation.response) };
+    const responses: Json = { [operation.response.status]: success(operation.response, operation.operationId) };
+    if (cached.has(operation.operationId))
+      responses['304'] = {
+        description: 'Not modified: the `If-None-Match` named the current `ETag`; there is no body.',
+        headers: { ETag: header('ETag'), 'Cache-Control': header('CacheControlPublic') },
+      };
     for (const status of Object.keys(errors)
       .map(Number)
       .sort((a, b) => a - b) as ErrorStatus[]) {
       const schema = errors[status];
       if (schema) responses[status] = problem(status, schema);
     }
-    const header = operation.idempotent
+    const idempotency = operation.idempotent
       ? [
           {
             name: 'Idempotency-Key',
@@ -154,7 +175,8 @@ export function buildOpenApi(): Json {
       parameters: [
         ...parameters(request.path, 'path'),
         ...parameters(request.query, 'query'),
-        ...header,
+        ...idempotency,
+        ...(cached.has(operation.operationId) ? [ifNoneMatch] : []),
         ...(operation.auth === 'session' && operation.callers.includes('service') ? [telegramUser] : []),
       ],
       ...(request.body
@@ -168,16 +190,37 @@ export function buildOpenApi(): Json {
     openapi: '3.1.0',
     info: {
       title: 'INVICTUS API',
-      version: '0.1.0',
+      version: pkg.version,
       description:
         'Generated from the zod schemas and the operation registry of @invictus/contracts. Token amounts are base ' +
         'units with the token decimals; prices, USD and percents are decimal text; a value carries its state ' +
-        '(exact, stale, provisional, disputed, unavailable). Errors are RFC 9457 problem details.',
+        '(exact, stale, provisional, disputed, unavailable). Errors are RFC 9457 problem details. A 429 carries ' +
+        '`Retry-After`, and so does a 503 when the server knows when to ask again; no `RateLimit` header is sent.',
     },
+    servers: [{ url: API_ORIGIN, description: 'Production' }],
     tags: TAGS.map((name) => ({ name, description: TAG_DESCRIPTIONS[name] })),
     paths,
     components: {
       schemas,
+      headers: {
+        ETag: {
+          description: 'The entity tag of the answer; send it back in `If-None-Match` to revalidate.',
+          schema: { type: 'string' },
+        },
+        CacheControlPublic: {
+          description: 'A public answer: `public, max-age=<seconds>, stale-while-revalidate=<seconds>`.',
+          schema: { type: 'string' },
+        },
+        CacheControlNoStore: {
+          description:
+            '`no-store`, or `private, no-store` on a response that needs a session: an account read, a write or an error is never kept by a cache.',
+          schema: { type: 'string', enum: ['no-store', 'private, no-store'] },
+        },
+        RetryAfter: {
+          description: 'Seconds to wait before asking again (RFC 9110).',
+          schema: { type: 'integer', minimum: 1 },
+        },
+      },
       securitySchemes: {
         session: {
           type: 'apiKey',

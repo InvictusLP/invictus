@@ -69,6 +69,7 @@ import {
   portfolioPerformanceSchema,
   portfolioQuerySchema,
   portfolioSummarySchema,
+  positionListQuerySchema,
   positionListSchema,
   positionPathSchema,
   positionReplaySchema,
@@ -270,6 +271,28 @@ export const TAG_DESCRIPTIONS: Record<(typeof TAGS)[number], string> = {
 
 export const CALLERS = ['session', 'service', 'key:read', 'key:trade'] as const;
 export type Caller = (typeof CALLERS)[number];
+
+/**
+ * The public reads the API answers from its response cache: they carry `ETag` and a public `Cache-Control`, and answer
+ * `304` to a matching `If-None-Match`. Every other answer carries `Cache-Control: no-store`. The API's own tests hold
+ * this list to the handlers that declare a cache policy.
+ */
+export const CACHED_READS = [
+  'getNetworkStatus',
+  'listAnnouncements',
+  'listPools',
+  'getPoolFacets',
+  'getPoolStats',
+  'getPool',
+  'getPoolDepth',
+  'quoteSwap',
+  'estimatePoolRange',
+  'getPoolAnalytics',
+  'listPoolCandles',
+  'listTokens',
+  'getToken',
+  'getExchangeRates',
+] as const;
 
 export type ContractOperation = {
   operationId: string;
@@ -837,9 +860,10 @@ export const operations = [
     'Portfolio',
     [
       'The open positions.',
-      "Lists the account's open positions, the largest deposit first, with their range, value and unclaimed fees.",
+      "Lists a page of the account's open positions, the largest deposit first, with their range, value and unclaimed fees.",
     ],
     positionListSchema,
+    { request: { query: positionListQuerySchema } },
   ),
   get(
     'getPositionReplay',

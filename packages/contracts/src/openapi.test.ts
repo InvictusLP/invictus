@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { Validator } from '@seriousme/openapi-schema-validator';
 import { describe, expect, it } from 'vitest';
-import { buildOpenApi } from './openapi.ts';
+import pkg from '../package.json' with { type: 'json' };
+import { API_ORIGIN, buildOpenApi } from './openapi.ts';
 import { OPERATION_KINDS } from './private/operations.ts';
-import { operations } from './registry.ts';
+import { CACHED_READS, operations } from './registry.ts';
 
 type Schema = {
   $ref?: string;
@@ -32,7 +33,9 @@ const document = buildOpenApi() as {
   openapi: string;
   tags: { name: string; description?: string }[];
   paths: Record<string, Record<string, Operation>>;
-  components: { schemas: Record<string, Schema> };
+  info: { version: string };
+  servers: { url: string }[];
+  components: { schemas: Record<string, Schema>; headers: Record<string, unknown> };
 };
 const allOperations = Object.values(document.paths).flatMap((methods) => Object.values(methods));
 
@@ -175,9 +178,12 @@ describe('OpenAPI document', () => {
 
   it('resolves every reference to a named schema', () => {
     const names = new Set(Object.keys(document.components.schemas));
+    const headers = new Set(Object.keys(document.components.headers));
     for (const ref of references(document)) {
-      expect(ref).toMatch(/^#\/components\/schemas\//);
-      expect(names.has(ref.slice('#/components/schemas/'.length)), ref).toBe(true);
+      expect(ref).toMatch(/^#\/components\/(schemas|headers)\//);
+      if (ref.startsWith('#/components/headers/'))
+        expect(headers.has(ref.slice('#/components/headers/'.length)), ref).toBe(true);
+      else expect(names.has(ref.slice('#/components/schemas/'.length)), ref).toBe(true);
     }
   });
 
@@ -271,5 +277,45 @@ describe('OpenAPI document', () => {
       expect.arrayContaining(['LiveClientMessage', 'LiveServerMessage']),
     );
     expect(Object.keys(doc.paths).some((path) => path.includes('{connection}'))).toBe(false);
+  });
+
+  it('versions itself from the contract package and lists the production origin', () => {
+    expect(document.info.version).toBe(pkg.version);
+    expect(document.servers).toEqual([{ url: API_ORIGIN, description: 'Production' }]);
+  });
+
+  it('declares each header once and references it: cached reads carry ETag and a public Cache-Control, the rest no-store', () => {
+    expect(Object.keys(document.components.headers).sort()).toEqual([
+      'CacheControlNoStore',
+      'CacheControlPublic',
+      'ETag',
+      'RetryAfter',
+    ]);
+    const cachedIds = new Set<string>(CACHED_READS);
+    for (const operation of allOperations as (Operation & { operationId: string; parameters?: { name: string }[] })[]) {
+      const responses = operation.responses as Record<string, { headers?: Record<string, { $ref: string }> }>;
+      const ok = responses[Object.keys(responses).find((status) => status.startsWith('2')) ?? ''];
+      if (!ok) continue; // a WebSocket upgrade has no cache headers
+      const names = Object.values(ok.headers ?? {}).map((header) => header.$ref.split('/').pop());
+      if (cachedIds.has(operation.operationId)) {
+        expect(names.sort(), operation.operationId).toEqual(['CacheControlPublic', 'ETag']);
+        expect(responses['304'], operation.operationId).toBeDefined();
+        expect(operation.parameters?.some((parameter) => parameter.name === 'If-None-Match')).toBe(true);
+      } else {
+        expect(names, operation.operationId).toEqual(['CacheControlNoStore']);
+        expect(responses['304']).toBeUndefined();
+      }
+    }
+  });
+
+  it('marks every problem no-store and gives 429 and 503 their Retry-After', () => {
+    for (const operation of allOperations) {
+      const responses = operation.responses as Record<string, { headers?: Record<string, { $ref: string }> }>;
+      for (const [status, response] of Object.entries(responses)) {
+        if (!/^[45]/.test(status)) continue;
+        expect(response.headers?.['Cache-Control']?.$ref, status).toBe('#/components/headers/CacheControlNoStore');
+        expect(response.headers?.['Retry-After'] !== undefined, status).toBe(status === '429' || status === '503');
+      }
+    }
   });
 });
