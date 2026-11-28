@@ -72,7 +72,8 @@ export async function verifySwapSimulation(
     return { ok: false, reason: 'accounts-unknown' };
   if (input.before.mint === output.before.mint) return { ok: false, reason: 'same-mint' };
 
-  const spent = input.before.amount - input.after.amount;
+  // Wrapped SOL funded in the transaction is part of what the input account holds before the swap.
+  const spent = input.before.amount + swap.funded - input.after.amount;
   const received = output.after.amount - output.before.amount;
   if (spent !== swap.amountIn) return { ok: false, reason: 'wrong-amount-in' };
   if (received < minimumOut || received < swap.minimumAmountOut) return { ok: false, reason: 'below-minimum-out' };

@@ -9,10 +9,12 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
 } from '@solana/kit';
 import { describe, expect, it } from 'vitest';
-import { buildCpmmSwapBaseInput } from './build.ts';
+import { associatedTokenAddress, buildCpmmSwapBaseInput, composeCpmmSwap, WRAPPED_SOL } from './build.ts';
 import { createSolanaRegistry, decodeSolanaTransaction } from './decode.ts';
 import { swapIntent } from './intent.ts';
-import { raydiumCpmmProgram } from './programs.ts';
+import { associatedTokenProgram, raydiumCpmmProgram, systemProgram, tokenProgram } from './programs.ts';
+import { reviewSolanaSwap, wireDigest } from './review.ts';
+import type { SolanaSimulation } from './verify.ts';
 
 // The accounts of the first instruction of the mainnet CPMM swap fixture (token 1 in, token 0 out).
 const WALLET = '4doLPpDZn8rvwDDxsvuAjXhtUAZE967r5tqhfaWv761t';
@@ -106,5 +108,67 @@ describe('buildCpmmSwapBaseInput', () => {
     await expect(build(0n)).rejects.toThrow('range');
     await expect(build(1n << 64n)).rejects.toThrow('range');
     await expect(build(1n, -1n)).rejects.toThrow('range');
+  });
+});
+
+describe('composeCpmmSwap', () => {
+  const registry = createSolanaRegistry([raydiumCpmmProgram, associatedTokenProgram, systemProgram, tokenProgram]);
+  const compose = (inputMint: string, outputMint: string, createOutputAccount: boolean) =>
+    composeCpmmSwap({
+      wallet: WALLET,
+      pool: fixture.pool,
+      ammConfig: fixture.ammConfig,
+      observation: fixture.observation,
+      input: { vault: fixture.inputVault, mint: inputMint, program: fixture.token },
+      output: { vault: fixture.outputVault, mint: outputMint, program: fixture.token },
+      amountIn: 1_000n,
+      minimumAmountOut: 900n,
+      createOutputAccount,
+      blockhash: '4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T',
+      lastValidBlockHeight: 1n,
+    });
+
+  it('derives the wallet’s token accounts as the program does (the fixture’s two accounts)', async () => {
+    expect(await associatedTokenAddress(WALLET, fixture.inputMint, fixture.token)).toBe(fixture.inputAccount);
+    expect(await associatedTokenAddress(WALLET, WRAPPED_SOL, fixture.token)).toBe(fixture.outputAccount);
+  });
+
+  it('composes a wrapped SOL swap that creates its output account, and the review accepts every instruction of it', async () => {
+    const wire = await compose(WRAPPED_SOL, fixture.inputMint, true);
+    const inAccount = await associatedTokenAddress(WALLET, WRAPPED_SOL, fixture.token);
+    const outAccount = await associatedTokenAddress(WALLET, fixture.inputMint, fixture.token);
+    const simulation: SolanaSimulation = {
+      slot: 1n,
+      failed: false,
+      accounts: {
+        [inAccount]: { before: null, after: { mint: WRAPPED_SOL, owner: WALLET, amount: 0n } },
+        [outAccount]: { before: null, after: { mint: fixture.inputMint, owner: WALLET, amount: 950n } },
+      },
+    };
+    // The wrapped account is created and funded with exactly the amount in, then the swap spends all of it.
+    const review = await reviewSolanaSwap(
+      { simulate: async () => simulation },
+      { wire, registry, wallet: WALLET, minimumOut: 900n },
+    );
+    expect(review).toMatchObject({ ok: true, spent: 1_000n, received: 950n, digest: wireDigest(wire) });
+    const decoded = decodeSolanaTransaction(wire, registry);
+    expect(decoded.ok && decoded.leaves.map((l) => l.name)).toEqual([
+      'createIdempotent',
+      'transfer',
+      'syncNative',
+      'createIdempotent',
+      'swapBaseInput',
+    ]);
+    if (!decoded.ok) throw new Error('refused');
+    expect(swapIntent(decoded.leaves, WALLET)).toMatchObject({
+      ok: true,
+      swap: { amountIn: 1_000n, created: { [inAccount]: WRAPPED_SOL, [outAccount]: fixture.inputMint } },
+    });
+  });
+
+  it('composes a plain token swap without wrapping', async () => {
+    const wire = await compose(fixture.inputMint, WRAPPED_SOL, false);
+    const decoded = decodeSolanaTransaction(wire, registry);
+    expect(decoded.ok && decoded.leaves.map((l) => l.name)).toEqual(['swapBaseInput']);
   });
 });

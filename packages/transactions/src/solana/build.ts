@@ -1,5 +1,18 @@
-import { AccountRole, address, getProgramDerivedAddress, type Instruction } from '@solana/kit';
-import { raydiumCpmmProgram } from './programs.ts';
+import {
+  AccountRole,
+  address,
+  appendTransactionMessageInstructions,
+  compileTransaction,
+  createTransactionMessage,
+  getAddressEncoder,
+  getProgramDerivedAddress,
+  getTransactionEncoder,
+  type Instruction,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from '@solana/kit';
+import { associatedTokenProgram, raydiumCpmmProgram, systemProgram, tokenProgram } from './programs.ts';
 
 /** One side of a swap: the wallet's token account, the pool's vault for the token, its mint and its token program. */
 type Side = Readonly<{ account: string; vault: string; mint: string; program: string }>;
@@ -58,4 +71,103 @@ export async function buildCpmmSwapBaseInput(
     ],
     data,
   };
+}
+
+/** The wallet's associated token account for a mint: the program's PDA of the owner, the token program and the mint. */
+export async function associatedTokenAddress(owner: string, mint: string, program: string): Promise<string> {
+  const encode = (key: string) => getAddressEncoder().encode(address(key));
+  const [found] = await getProgramDerivedAddress({
+    programAddress: address(associatedTokenProgram.address),
+    seeds: [encode(owner), encode(program), encode(mint)],
+  });
+  return found;
+}
+
+const createAccount = (wallet: string, account: string, mint: string): Instruction => ({
+  programAddress: address(associatedTokenProgram.address),
+  accounts: [
+    { address: address(wallet), role: AccountRole.WRITABLE_SIGNER },
+    { address: address(account), role: AccountRole.WRITABLE },
+    { address: address(wallet), role: AccountRole.READONLY },
+    { address: address(mint), role: AccountRole.READONLY },
+    { address: address(systemProgram.address), role: AccountRole.READONLY },
+    { address: address(tokenProgram.address), role: AccountRole.READONLY },
+  ],
+  data: new Uint8Array([1]),
+});
+
+const fund = (wallet: string, account: string, lamports: bigint): Instruction => {
+  const data = new Uint8Array(12);
+  data[0] = 2;
+  new DataView(data.buffer).setBigUint64(4, lamports, true);
+  return {
+    programAddress: address(systemProgram.address),
+    accounts: [
+      { address: address(wallet), role: AccountRole.WRITABLE_SIGNER },
+      { address: address(account), role: AccountRole.WRITABLE },
+    ],
+    data,
+  };
+};
+
+const sync = (account: string): Instruction => ({
+  programAddress: address(tokenProgram.address),
+  accounts: [{ address: address(account), role: AccountRole.WRITABLE }],
+  data: new Uint8Array([17]),
+});
+
+/** Wrapped SOL, the mint of the native token. */
+export const WRAPPED_SOL = 'So11111111111111111111111111111111111111112';
+
+/**
+ * An unsigned transaction of one CPMM exact-in swap by `wallet`, as wire bytes with empty signatures. The wallet's
+ * associated token accounts are derived, not taken. The output account is created if asked; an input of wrapped SOL
+ * is created, funded with exactly `amountIn` of the wallet's SOL and synced. The blockhash is the caller's, taken at
+ * confirmation.
+ */
+export async function composeCpmmSwap(
+  input: Readonly<{
+    wallet: string;
+    pool: string;
+    ammConfig: string;
+    observation: string;
+    input: Omit<Side, 'account'>;
+    output: Omit<Side, 'account'>;
+    amountIn: bigint;
+    minimumAmountOut: bigint;
+    createOutputAccount: boolean;
+    blockhash: string;
+    lastValidBlockHeight: bigint;
+  }>,
+): Promise<Uint8Array> {
+  const inAccount = await associatedTokenAddress(input.wallet, input.input.mint, input.input.program);
+  const outAccount = await associatedTokenAddress(input.wallet, input.output.mint, input.output.program);
+  const wraps = input.input.mint === WRAPPED_SOL;
+  const swap = await buildCpmmSwapBaseInput({
+    ...input,
+    input: { ...input.input, account: inAccount },
+    output: { ...input.output, account: outAccount },
+  });
+  const instructions = [
+    ...(wraps
+      ? [
+          createAccount(input.wallet, inAccount, WRAPPED_SOL),
+          fund(input.wallet, inAccount, input.amountIn),
+          sync(inAccount),
+        ]
+      : []),
+    ...(input.createOutputAccount ? [createAccount(input.wallet, outAccount, input.output.mint)] : []),
+    swap,
+  ];
+  const message = pipe(
+    createTransactionMessage({ version: 0 }),
+    (m) => setTransactionMessageFeePayer(address(input.wallet), m),
+    (m) =>
+      setTransactionMessageLifetimeUsingBlockhash(
+        { blockhash: input.blockhash as never, lastValidBlockHeight: input.lastValidBlockHeight },
+        m,
+      ),
+    (m) => appendTransactionMessageInstructions(instructions, m),
+  );
+  return new Uint8Array(getTransactionEncoder().encode(compileTransaction(message)));
 }
