@@ -44,9 +44,10 @@ describe('fee overrides', () => {
       dialect: new PostgresDialect({ pool: pools.open({ connectionString: testUrl.href, max: 1 }) }),
     });
     expect((await createMigrator(db as Kysely<unknown>).migrateToLatest()).error).toBeUndefined();
-    await pool.query("INSERT INTO console.maintainers (id, name, tailnet_login) VALUES ($1, 'Ops', 'ops@example')", [
-      OPS,
-    ]);
+    await pool.query(
+      "INSERT INTO console.maintainers (id, name, login, role) VALUES ($1, 'Ops', 'ops@example', 'operator')",
+      [OPS],
+    );
     await pool.query('INSERT INTO users.principals (id) VALUES ($1), ($2)', [ME, OTHER]);
   }, 60_000);
 
