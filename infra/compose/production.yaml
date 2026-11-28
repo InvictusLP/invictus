@@ -167,7 +167,7 @@ services:
   # (closed) and a deploy without a bot needs no digest. The webhook's edge route is the deployment's own.
   telegram:
     <<: *production
-    image: ghcr.io/frzxw/invictus-app-telegram@${INVICTUS_TELEGRAM_DIGEST:-sha256:0000000000000000000000000000000000000000000000000000000000000000}
+    image: ghcr.io/invictuslp/invictus-app-telegram@${INVICTUS_TELEGRAM_DIGEST:-sha256:0000000000000000000000000000000000000000000000000000000000000000}
     build: !reset null
     environment:
       INVICTUS_ENV: ${INVICTUS_ENV:?set the environment name in .env}

@@ -25,6 +25,46 @@ export const defaultAccess: AccessSettings = {
   perMinute: 120,
 };
 
+/** The `system.settings` value `console.health`: when a figure of the health screen counts as stale, and its window. */
+export const healthSchema = z
+  .object({
+    /** A head, a cursor or a provider check older than this many seconds is shown stale. */
+    staleAfterSeconds: z.int().min(5).max(86_400),
+    /** The hours of provider calls an error rate counts. */
+    windowHours: z.int().min(1).max(168),
+  })
+  .strict();
+
+export type HealthSettings = z.infer<typeof healthSchema>;
+
+export const defaultHealth: HealthSettings = { staleAfterSeconds: 120, windowHours: 24 };
+
+/** The `system.settings` value `console.operations`: when a submitted or pending operation counts as stuck. */
+export const operationsSchema = z
+  .object({
+    /** An operation still submitted or pending after this many minutes is listed as stuck. */
+    stuckAfterMinutes: z.int().min(1).max(10_080),
+    /** The most stuck operations one read lists. */
+    limit: z.int().min(1).max(500),
+  })
+  .strict();
+
+export type OperationsSettings = z.infer<typeof operationsSchema>;
+
+export const defaultOperations: OperationsSettings = { stuckAfterMinutes: 30, limit: 100 };
+
+/** The `system.settings` value `console.analytics`: the days the analytics screen counts back. */
+export const analyticsSchema = z
+  .object({
+    /** The UTC days of sign-ups one read shows, today included. */
+    windowDays: z.int().min(1).max(366),
+  })
+  .strict();
+
+export type AnalyticsSettings = z.infer<typeof analyticsSchema>;
+
+export const defaultAnalytics: AnalyticsSettings = { windowDays: 30 };
+
 /** Whether `address` may reach the console: any when the list is empty, else only an address in it. */
 export function allowed(list: readonly string[], address: string): boolean {
   if (list.length === 0) return true;
@@ -39,3 +79,14 @@ export function allowed(list: readonly string[], address: string): boolean {
   const family = isIP(plain) === 6 ? 'ipv6' : 'ipv4';
   return isIP(plain) !== 0 && block.check(plain, family);
 }
+
+/**
+ * The settings the console may change: each with its schema and the default a process uses while no row exists. A
+ * setting whose schema is not here is listed and never changed: the console does not guess what a process accepts.
+ */
+export const registry: Readonly<Record<string, { schema: z.ZodType; fallback: unknown }>> = {
+  'console.access': { schema: accessSchema, fallback: defaultAccess },
+  'console.health': { schema: healthSchema, fallback: defaultHealth },
+  'console.analytics': { schema: analyticsSchema, fallback: defaultAnalytics },
+  'console.operations': { schema: operationsSchema, fallback: defaultOperations },
+};

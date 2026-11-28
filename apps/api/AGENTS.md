@@ -64,9 +64,12 @@ pnpm --filter @invictus/api test
   pool's deployment, a price comes from the stored state of a tick or reserve pool and is otherwise `unavailable`, and
   viewing a pool asks for its figures again only through the bounded Redis mark (no outbox row).
 - `quoteSwap` computes in process from the stored state: a tick pool crosses its stored ticks, a constant-product pool
-  (Uniswap v2, Aerodrome, Ramses v2) applies the pair's `getAmountOut` to its stored reserves and fee; a Solana pool
-  (its own math is not wired in), any other grid, a missing reserve, fee, decimals or symbol answers 503 and an amount
-  too small to pay out answers 400.
+  (Uniswap v2, Aerodrome, Ramses v2) applies the pair's `getAmountOut` to its stored reserves and fee, and a Raydium
+  constant-product pool uses the program's `swap_base_input` over the stored reserves with the fee rates the indexer
+  kept in the state row, a Raydium concentrated pool its `swap` over the stored price, liquidity and whole set of
+  initialised ticks, and a Meteora DAMM v2 pool its `get_swap_result_from_exact_input` over the stored price,
+  liquidity and range. Any other Solana pool (a DLMM pool has its own rounding, fee and range), any
+  other grid, a missing reserve, fee, decimals or symbol answers 503 and an amount too small to pay out answers 400.
 - `getPoolDepth` bins a tick pool's stored distribution; a constant-product pool is shown as one position over the whole
   range holding `⌊√(r0·r1)⌋` at its exact `r1 / r0`, and a Meteora DLMM pool as its stored bins around the active one at
   the program's own bin price (token X is token0). Any other pool, missing reserves or state, or a price outside the
