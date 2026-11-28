@@ -62,6 +62,10 @@ pnpm --filter @invictus/transactions test
   landing between the reads skews the figures and the exact-amount check refuses it.
 - `solana/review.ts` is the one call that runs them in order (read, intent, simulation) and stops at the first stage
   that refuses; the simulation never runs on a transaction refused before it.
+- `solana/liquidity.ts` does the same for one liquidity add or removal of the listed programs (only a compute budget
+  beside it, the wallet as signer, two different token accounts), and holds it to its simulation: an add may spend
+  at most the confirmed amount and the instruction's own bound on each side, a removal must pay at least both (one
+  above zero); a side moving the wrong way, or nothing moving, refuses.
 - A Solana transaction is read like a call tree: every instruction's program and leading byte must be listed and its data
   must decode to the exact length, else the whole transaction is refused with the index. A message that reads accounts
   through an address lookup table is refused until its tables are resolved by the caller.
