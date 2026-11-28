@@ -131,7 +131,7 @@ services:
     profiles: [apps, worker, worker-queue]
     networks: [db, queue, default]
     environment:
-      WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge,enrich,position-valuation,alert-range,alert-account
+      WORKER_ROLES: outbox-dispatch,fx,sanctions,idempotency-purge,enrich,position-valuation,alert-range,alert-account,alert-digest
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
 
   # Loops that keep the live figures; they alone read the cache Redis.

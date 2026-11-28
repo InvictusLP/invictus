@@ -23,6 +23,7 @@ import { chainReads } from './chain-read.ts';
 import { loadEnv } from './env.ts';
 import { ensureEpoch } from './epoch.ts';
 import { createAlertAccount } from './jobs/alert-account.ts';
+import { createAlertDigest } from './jobs/alert-digest.ts';
 import { createAlertRange } from './jobs/alert-range.ts';
 import { createCandleRepair } from './jobs/candle-repair/index.ts';
 import { createEnrich } from './jobs/enrich/job.ts';
@@ -243,6 +244,17 @@ async function main(): Promise<void> {
     });
     handlers['alert-account'] = login.handler;
     scheduled.push(login.schedule);
+  }
+  if (env.WORKER_ROLES.includes('alert-digest')) {
+    const digest = createAlertDigest({
+      db,
+      queues,
+      settings: () => settings.current()['worker.alert_digest'],
+      now: systemClock.now,
+      onReport: (report) => log.info(report, 'alert digests made'),
+    });
+    handlers['alert-digest'] = digest.handler;
+    scheduled.push(digest.schedule);
   }
   let cache: Redis | undefined;
   const needsCache = [
