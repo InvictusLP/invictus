@@ -91,6 +91,11 @@ const alertsSettingsSchema = z.object({
   maxRules: z.int().min(1).max(1_000),
 });
 
+/** The `system.settings` value `api.telegram`: how long a code that links a Telegram chat stays valid. */
+const telegramSettingsSchema = z.object({
+  linkSeconds: z.int().min(60).max(3_600),
+});
+
 /** The `system.settings` value `api.quote`: the figures a swap or deposit quote is built with. */
 const quoteSettingsSchema = z
   .object({
@@ -301,6 +306,7 @@ export const settingsSchemas = {
   'api.preferences': preferencesSettingsSchema,
   'api.cache': cacheSettingsSchema,
   'api.alerts': alertsSettingsSchema,
+  'api.telegram': telegramSettingsSchema,
   'api.quote': quoteSettingsSchema,
   'api.log': logSettingsSchema,
   'api.cors': corsSettingsSchema,
@@ -356,6 +362,7 @@ export const defaultSettings = {
   },
   'api.account': { open: false, consents: [] },
   'api.alerts': { maxRules: 100 },
+  'api.telegram': { linkSeconds: 600 },
   'api.preferences': {
     defaults: {
       slippagePercent: 'auto',
