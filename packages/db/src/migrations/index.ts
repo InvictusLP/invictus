@@ -59,6 +59,7 @@ import consoleScreeningsRead from './0051_console_screenings_read.ts';
 import leaderboardSnapshotRead from './0051_leaderboard_snapshot_read.ts';
 import consoleOperationsRead from './0052_console_operations_read.ts';
 import operationsWaitingIndex from './0053_operations_waiting_index.ts';
+import consoleGrants from './0054_console_grants.ts';
 import consoleReadIndexes from './0054_console_read_indexes.ts';
 import consoleDeliveriesRead from './0055_console_deliveries_read.ts';
 import deliveriesFailedIndex from './0056_deliveries_failed_index.ts';
@@ -127,6 +128,7 @@ export const migrations: Record<string, Migration> = {
   '0051_leaderboard_snapshot_read': leaderboardSnapshotRead,
   '0052_console_operations_read': consoleOperationsRead,
   '0053_operations_waiting_index': operationsWaitingIndex,
+  '0054_console_grants': consoleGrants,
   '0054_console_read_indexes': consoleReadIndexes,
   '0055_console_deliveries_read': consoleDeliveriesRead,
   '0056_deliveries_failed_index': deliveriesFailedIndex,
