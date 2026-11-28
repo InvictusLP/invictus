@@ -34,6 +34,7 @@ import {
   readAudit,
   readChainHealth,
   readMaintainer,
+  readOverviewCounts,
   readRpcHealth,
   recordAuditExport,
   recordMaintainerAudit,
@@ -66,6 +67,7 @@ import { registerFlags } from './flags.ts';
 import { registerHealth } from './health.ts';
 import { registerHooks } from './hooks.ts';
 import { registerMaintainers } from './maintainers.ts';
+import { registerOverview } from './overview.ts';
 import { registerSanctions } from './sanctions.ts';
 import { buildServer } from './server.ts';
 import { accessSchema, defaultAccess, defaultHealth, healthSchema } from './settings.ts';
@@ -204,6 +206,7 @@ try {
           end: (actor, id, now) => endBanner(db, actor, id, now),
         },
       });
+      registerOverview(instance, { now: () => new Date(), store: { counts: (now) => readOverviewCounts(db, now) } });
       registerHooks(instance, gate, {
         store: {
           list: (review, limit) => listHooks(db, review, limit),
