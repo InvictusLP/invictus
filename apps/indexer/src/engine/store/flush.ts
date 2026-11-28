@@ -14,13 +14,20 @@ type PoolRecord = Readonly<{
   decimals0: number | null;
   decimals1: number | null;
   binStep?: number | null;
+  /** An oracle pool's swaps are priced by their own amounts. */
+  oracle?: boolean;
 }>;
 
 /** What prices a pool's swaps: its tokens' decimals, or nothing while either is unknown (its candles wait). */
 export const decimalsOf = (record: PoolRecord | undefined): Decimals | undefined =>
   record === undefined || record.decimals0 === null || record.decimals1 === null
     ? undefined
-    : { decimals0: record.decimals0, decimals1: record.decimals1, binStep: record.binStep ?? null };
+    : {
+        decimals0: record.decimals0,
+        decimals1: record.decimals1,
+        binStep: record.binStep ?? null,
+        oracle: record.oracle === true,
+      };
 
 /** The pools that have a row, by the pool key the handlers use. */
 export type PoolDirectory = ReadonlyMap<string, PoolRecord>;
