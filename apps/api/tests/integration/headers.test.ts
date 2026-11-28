@@ -20,6 +20,9 @@ let app: FastifyInstance;
 let limited: FastifyInstance;
 let shedding: FastifyInstance;
 
+// The limited server spends its one request of an address in the Redis the other test files share, so it has its own.
+const THROTTLED = '198.51.100.77';
+
 const server = (settings: Partial<typeof defaultSettings>) =>
   buildServer({
     ...serverBase,
@@ -92,8 +95,8 @@ describe('the document and the server agree on cache headers', () => {
   });
 
   it('sends Retry-After with a 429, and with a 503 from the shed', async () => {
-    await limited.inject({ method: 'GET', url: '/v1/network' });
-    const refused = await limited.inject({ method: 'GET', url: '/v1/network' });
+    await limited.inject({ method: 'GET', url: '/v1/network', remoteAddress: THROTTLED });
+    const refused = await limited.inject({ method: 'GET', url: '/v1/network', remoteAddress: THROTTLED });
     expect(refused.statusCode).toBe(429);
     expect(Number(refused.headers['retry-after'])).toBeGreaterThanOrEqual(1);
     expect(refused.headers['cache-control']).toBe('no-store');
@@ -106,7 +109,7 @@ describe('the document and the server agree on cache headers', () => {
   it('documents no RateLimit header, because the server sends none', async () => {
     const document = JSON.stringify(buildOpenApi());
     expect(document).not.toMatch(/ratelimit-/i);
-    const refused = await limited.inject({ method: 'GET', url: '/v1/network' });
+    const refused = await limited.inject({ method: 'GET', url: '/v1/network', remoteAddress: THROTTLED });
     expect(Object.keys(refused.headers).some((name) => name.startsWith('ratelimit'))).toBe(false);
   });
 });
