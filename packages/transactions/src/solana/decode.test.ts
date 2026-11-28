@@ -16,6 +16,7 @@ import {
   computeBudgetProgram,
   meteoraDammProgram,
   meteoraDlmmProgram,
+  raydiumClmmProgram,
   raydiumCpmmProgram,
   systemProgram,
   tokenProgram,
@@ -26,6 +27,7 @@ const registry = createSolanaRegistry([
   tokenProgram,
   computeBudgetProgram,
   raydiumCpmmProgram,
+  raydiumClmmProgram,
   meteoraDlmmProgram,
   meteoraDammProgram,
 ]);
@@ -232,5 +234,53 @@ describe('decodeSolanaTransaction', () => {
         minimumAmountOut: 2n,
       },
     });
+  });
+
+  it('reads a Raydium CLMM swap_v2 with the data of a real mainnet instruction', () => {
+    const keys = [
+      'Em8J3gBWapfVBGVhVipwQnLrqCvnWBnLajw6XFsFECPF',
+      '3h2e43PunVA5K34vwKCLHWhZF4aZpyaC9RmxvshGAQpL',
+      '3ucNos4NbumPLZNWztqGHNFFgkHeRMBQAVemeeomsUxv',
+      '9xBARaHwRMLVaLe3L3RfwmZt1WZ2sj4qXcbtpcyf3Nkt',
+      'GFm3aYzGPzhPgKSzDzELDxQ6BVQwKmwL3R7kxgL1sPAy',
+      '5it83u57VRrVgc51oNV19TTmAJuffPx5GtGwQr7gQNUo',
+      '4ct7br2vTPzfdmY3S5HLtTxcGSBfn6pnw98hsS6v359A',
+      '3Y695CuQ8AP4anbwAqiEBeQF9KxqHFr8piEwvw3UePnQ',
+      'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+      'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb',
+      'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr',
+      'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+      'So11111111111111111111111111111111111111112',
+      '4NFvUKqknMpoe6CWTzK758B8ojVLzURL5pC6MtiaJ8TQ',
+    ];
+    const data = (flag: string) =>
+      new Uint8Array(
+        Buffer.from(
+          `2b04ed0b1ac91e62${'50bb250100000000'}${'0000000000000000'}${'9a57694ea91a5c84b1c4feff00000000'}${flag}`,
+          'hex',
+        ),
+      );
+    const swap = (flag: string): Instruction => ({
+      programAddress: raydiumClmmProgram.address as never,
+      accounts: keys.map((a, i) => ({
+        address: address(a),
+        role: i === 0 ? AccountRole.WRITABLE_SIGNER : AccountRole.WRITABLE,
+      })),
+      data: data(flag),
+    });
+    const decoded = decodeSolanaTransaction(wire([swap('01')]), registry);
+    expect(decoded.ok && decoded.leaves[0]).toMatchObject({
+      name: 'swapV2',
+      args: {
+        pool: keys[2],
+        inputMint: keys[11],
+        outputMint: keys[12],
+        amount: 19_250_000n,
+        otherAmountThreshold: 0n,
+        sqrtPriceLimitX64: 79_226_673_521_066_979_257_578_248_090n,
+        isBaseInput: true,
+      },
+    });
+    expect(decodeSolanaTransaction(wire([swap('02')]), registry)).toMatchObject({ refusal: { reason: 'undecodable' } });
   });
 });
