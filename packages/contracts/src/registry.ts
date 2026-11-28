@@ -87,6 +87,8 @@ import {
   deliveryQuerySchema,
   telegramLinkCodeSchema,
   telegramLinkSchema,
+  telegramStatusQuerySchema,
+  telegramStatusSchema,
 } from './private/telegram.ts';
 import {
   approvalPageSchema,
@@ -235,6 +237,7 @@ export const components = {
   InboxRead: inboxReadSchema,
   InboxUnread: inboxUnreadSchema,
   DeliveryPage: deliveryPageSchema,
+  TelegramStatus: telegramStatusSchema,
   TelegramLinkCode: telegramLinkCodeSchema,
   TelegramLink: telegramLinkSchema,
 } satisfies Record<string, z.ZodType>;
@@ -1157,6 +1160,21 @@ export const operations = [
       ],
       deliveryPageSchema,
       { request: { query: deliveryQuerySchema } },
+    ),
+    auth: 'service',
+    callers: ['service'],
+  },
+  {
+    ...get(
+      'getTelegramStatus',
+      '/v1/telegram/status',
+      'Telegram',
+      [
+        'The linked account at a glance.',
+        'Answers the counts the `/status` command shows for the account a Telegram user is linked to. A user not linked to any account is 404, which tells nothing about accounts.',
+      ],
+      telegramStatusSchema,
+      { request: { query: telegramStatusQuerySchema }, errors: notFound },
     ),
     auth: 'service',
     callers: ['service'],

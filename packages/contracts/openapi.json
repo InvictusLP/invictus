@@ -8269,6 +8269,104 @@
         }
       }
     },
+    "/v1/telegram/status": {
+      "get": {
+        "operationId": "getTelegramStatus",
+        "tags": [
+          "Telegram"
+        ],
+        "summary": "The linked account at a glance.",
+        "description": "Answers the counts the `/status` command shows for the account a Telegram user is linked to. A user not linked to any account is 404, which tells nothing about accounts.",
+        "security": [
+          {
+            "service": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "telegramUser",
+            "in": "query",
+            "description": "The Telegram user id that redeems the code.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,20}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input; `errors` names the fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session, or it ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not yours.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; `retryAfterSeconds` says when to ask again.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again (RFC 9110).",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/telegram/deliveries/{id}/ack": {
       "post": {
         "operationId": "ackDelivery",
@@ -29693,6 +29791,29 @@
           "nextCursor"
         ],
         "description": "A page of pending deliveries, oldest first."
+      },
+      "TelegramStatus": {
+        "type": "object",
+        "properties": {
+          "unreadAlerts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Notifications not yet read."
+          },
+          "activeRules": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Alert rules that are not deleted."
+          }
+        },
+        "required": [
+          "unreadAlerts",
+          "activeRules"
+        ],
+        "additionalProperties": false,
+        "description": "The linked account at a glance."
       },
       "TelegramLinkCode": {
         "type": "object",

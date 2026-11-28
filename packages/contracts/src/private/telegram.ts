@@ -57,6 +57,20 @@ export const telegramLinkSchema = /* @__PURE__ */ z
   })
   .meta({ description: 'A chat redeeming a link code.' });
 
+/** The Telegram user a command comes from; the api answers only for the account that user is linked to. */
+export const telegramStatusQuerySchema = /* @__PURE__ */ z.strictObject({
+  telegramUser: telegramLinkSchema.shape.telegramUser,
+});
+
+/** What the `/status` command shows: counts only, for the account linked to the asking Telegram user. */
+export const telegramStatusSchema = /* @__PURE__ */ z
+  .strictObject({
+    unreadAlerts: z.number().int().nonnegative().meta({ description: 'Notifications not yet read.' }),
+    activeRules: z.number().int().nonnegative().meta({ description: 'Alert rules that are not deleted.' }),
+  })
+  .meta({ description: 'The linked account at a glance.' });
+
 export type TelegramLinkCode = z.infer<typeof telegramLinkCodeSchema>;
 export type Delivery = z.infer<typeof deliverySchema>;
 export type DeliveryPage = z.infer<typeof deliveryPageSchema>;
+export type TelegramStatus = z.infer<typeof telegramStatusSchema>;
