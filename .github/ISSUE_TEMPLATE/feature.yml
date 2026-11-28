@@ -1,47 +1,45 @@
-name: Feature
-description: New behaviour.
-title: "feat: "
-labels: [feature]
+name: Epic
+description: A user-facing capability made of several tasks, linked as sub-issues.
+type: Feature
 projects: ["InvictusLP/2"]
 body:
   - type: markdown
     attributes:
       value: >-
-        A choice that is costly to reverse is an ADR, not an issue.
+        Title: the capability in plain words, no prefix or code. Create its tasks from the Task form and add them as
+        sub-issues of this one.
   - type: textarea
-    id: problem
+    id: summary
     attributes:
-      label: Problem
+      label: Summary
       description: Who needs this and why; what they do today instead.
     validations:
       required: true
   - type: textarea
-    id: proposal
+    id: goal
     attributes:
-      label: Proposal
-      description: What the user sees or the system does. Leave the implementation to the plan.
-    validations:
-      required: true
-  - type: textarea
-    id: acceptance
-    attributes:
-      label: Acceptance criteria
+      label: Goal and exit criteria
+      description: Measurable outcomes that close the epic.
       placeholder: |
-        - Given ..., when ..., then ...
+        - [ ] ...
     validations:
       required: true
-  - type: dropdown
-    id: milestone
-    attributes:
-      label: Milestone
-      options: ["0.1", "1.0", "1.1", "1.2", "later", "not sure"]
   - type: textarea
-    id: alternatives
+    id: scope
     attributes:
-      label: Alternatives considered
-  - type: checkboxes
-    id: tier
+      label: Scope
+      description: A short map of the sub-issues, then an "Out of scope" list.
+    validations:
+      required: true
+  - type: textarea
+    id: risks
     attributes:
-      label: Tier hint
-      options:
-        - label: It moves money, signs or authenticates (complex; needs a plan and the owner's approval)
+      label: Risks and open decisions
+      description: Each open decision with a recommended answer.
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      value: |
+        - Blocked by: none
+        - Blocks: none
