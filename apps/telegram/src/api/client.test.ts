@@ -85,6 +85,10 @@ describe('deliveryClient', () => {
     expect((send.mock.calls[0] as unknown as [string])[0]).toBe(
       `${'http://api:8081'}/v1/telegram/deliveries/${encodeURIComponent('d/1')}/ack`,
     );
+    // The api asks every write for a key; the same delivery always gets the same one.
+    expect((send.mock.calls[0] as unknown as [string, RequestInit])[1].headers).toMatchObject({
+      'idempotency-key': 'ack-d/1',
+    });
   });
 });
 
