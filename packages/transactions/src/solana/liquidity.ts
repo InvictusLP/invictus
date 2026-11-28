@@ -21,6 +21,12 @@ export type LiquidityIntent = Readonly<{
 
 export type LiquidityIntentRefusalReason = 'no-liquidity' | 'several-liquidity' | 'other-instruction' | 'other-signer';
 
+// Beside a Meteora DLMM add or removal: the position it opens or closes.
+const isOpen = (leaf: SolanaLeaf) => leaf.program === meteoraDlmmProgram.address && leaf.name === 'initializePosition2';
+const isClose = (leaf: SolanaLeaf) =>
+  leaf.program === meteoraDlmmProgram.address &&
+  (leaf.name === 'closePosition2' || leaf.name === 'closePositionIfEmpty');
+
 export type LiquidityIntentResult =
   | { ok: true; intent: LiquidityIntent }
   | { ok: false; reason: LiquidityIntentRefusalReason; index: number | null };
@@ -105,19 +111,32 @@ const READERS = new Map<string, Reader>([
 const readerOf = (leaf: SolanaLeaf) => READERS.get(`${leaf.program}/${leaf.name}`);
 
 /**
- * Reads decoded leaves as one liquidity add or removal by `wallet`. Only a compute budget instruction may sit beside
- * it: a transfer, a swap or an account creation in the same transaction is another act and refuses it, as do a second
- * liquidity instruction, a signer that is not the wallet, and one token account named for both sides.
+ * Reads decoded leaves as one liquidity add or removal by `wallet`. Beside it may sit a compute budget and, for a
+ * Meteora DLMM add, the opening of the position it fills (the wallet pays and owns it) or, for a removal, the closing of
+ * the position it empties (rent back to the wallet). A transfer, a swap or any other instruction refuses it, as do a
+ * second liquidity instruction, a signer that is not the wallet, and one token account named for both sides.
  */
 export function liquidityIntent(leaves: readonly SolanaLeaf[], wallet: string): LiquidityIntentResult {
   const acts = leaves.filter((leaf) => readerOf(leaf) !== undefined);
-  const other = leaves.find((leaf) => readerOf(leaf) === undefined && leaf.program !== computeBudgetProgram.address);
-  if (other) return { ok: false, reason: 'other-instruction', index: other.index };
   const [act, second] = acts;
-  if (act === undefined) return { ok: false, reason: 'no-liquidity', index: null };
+  const aside = (leaf: SolanaLeaf) => leaf !== act && leaf.program !== computeBudgetProgram.address;
+  if (act === undefined) {
+    const other = leaves.find(aside);
+    return other
+      ? { ok: false, reason: 'other-instruction', index: other.index }
+      : { ok: false, reason: 'no-liquidity', index: null };
+  }
   if (second !== undefined) return { ok: false, reason: 'several-liquidity', index: second.index };
 
   const { signer, ...read } = (readerOf(act) as Reader)(act.args as Args);
+  // The position this act opens (an add) or closes (a removal) is the one it works on, for the wallet, in the pool.
+  for (const leaf of leaves.filter(aside)) {
+    const x = leaf.args as Args;
+    const fits =
+      (read.kind === 'add' && isOpen(leaf) && x.pool === read.pool && x.payer === wallet && x.owner === wallet) ||
+      (read.kind === 'remove' && isClose(leaf) && x.sender === wallet && x.rentReceiver === wallet);
+    if (!fits || x.position !== read.position) return { ok: false, reason: 'other-instruction', index: leaf.index };
+  }
   if (signer !== wallet || read.sides[0].account === read.sides[1].account)
     return { ok: false, reason: 'other-signer', index: act.index };
   return { ok: true, intent: { ...read, program: act.program, wallet } };
