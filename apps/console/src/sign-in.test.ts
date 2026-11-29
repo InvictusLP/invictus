@@ -62,7 +62,7 @@ afterEach(async () => {
 });
 
 async function make(store: SignInStore, enrolmentCode: string | null = CODE) {
-  const settings = () => defaultAccess;
+  const settings = () => ({ ...defaultAccess, ipAllowlist: ['127.0.0.1/32'] });
   const now = () => new Date('2026-11-09T12:00:00Z');
   const app = await buildServer({
     origin: ORIGIN,

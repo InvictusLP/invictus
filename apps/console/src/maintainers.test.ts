@@ -44,7 +44,7 @@ async function make(overrides: Partial<MaintainersStore> = {}, stepUp = true) {
   const now = () => new Date('2026-11-09T12:00:00Z');
   const app = await buildServer({
     origin: ORIGIN,
-    settings: () => defaultAccess,
+    settings: () => ({ ...defaultAccess, ipAllowlist: ['127.0.0.1/32'] }),
     now,
     session: async (key) => (key.tokenHash.equals(sha256('ada')) ? admin : null),
     endSession: async () => true,

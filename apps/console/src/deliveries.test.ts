@@ -3,7 +3,7 @@ import { ORIGIN } from '../tests/fixtures/authenticator.ts';
 import { type DeliveriesStore, registerDeliveries } from './deliveries.ts';
 import { buildServer } from './server.ts';
 import { SESSION_COOKIE, sha256 } from './session.ts';
-import { defaultAccess } from './settings.ts';
+import { defaultAccess, defaultDeliveries } from './settings.ts';
 
 const quiet = {
   info: vi.fn(),
@@ -29,10 +29,13 @@ const operator = {
 };
 const at = new Date('2026-11-09T00:00:00Z');
 
-async function get(backlog: DeliveriesStore['backlog']) {
+async function get(
+  backlog: DeliveriesStore['backlog'],
+  telegramLinks: DeliveriesStore['telegramLinks'] = async () => 0,
+) {
   const app = await buildServer({
     origin: ORIGIN,
-    settings: () => defaultAccess,
+    settings: () => ({ ...defaultAccess, ipAllowlist: ['127.0.0.1/32'] }),
     now: () => at,
     session: async (key) => (key.tokenHash.equals(sha256('op')) ? operator : null),
     endSession: async () => true,
@@ -40,7 +43,12 @@ async function get(backlog: DeliveriesStore['backlog']) {
     log: quiet,
     signIn: () => undefined,
     stepUp: () => ({ require: () => async () => undefined }),
-    modules: (instance) => registerDeliveries(instance, { now: () => at, store: { backlog } }),
+    modules: (instance) =>
+      registerDeliveries(instance, {
+        now: () => at,
+        settings: () => defaultDeliveries,
+        store: { backlog, telegramLinks },
+      }),
   });
   open.push(app);
   const base = await app.listen({ host: '127.0.0.1', port: 0 });
@@ -58,8 +66,9 @@ describe('deliveries', () => {
       },
       { channel: 'email', pending: 0, oldestPendingAt: null, failed: [] },
     ]);
-    expect(await (await get(backlog)).json()).toEqual({
+    expect(await (await get(backlog, async () => 7)).json()).toEqual({
       asOf: at.toISOString(),
+      windowHours: 24,
       channels: [
         {
           channel: 'telegram',
@@ -69,15 +78,35 @@ describe('deliveries', () => {
         },
         { channel: 'email', pending: 0, oldestPendingAgeSeconds: null, failed: [] },
       ],
+      telegram: { linkedChats: 7 },
     });
-    expect(backlog).toHaveBeenCalledWith(20);
+    expect(backlog).toHaveBeenCalledWith(20, new Date(at.getTime() - 24 * 3_600_000));
   });
 
   it('lists no channel when nothing waits or failed', async () => {
     expect(((await (await get(async () => [])).json()) as { channels: unknown[] }).channels).toEqual([]);
   });
 
+  it('gives the linked chats as a count only', async () => {
+    const body = (await (
+      await get(
+        async () => [],
+        async () => 0,
+      )
+    ).json()) as Record<string, unknown>;
+    expect(body.telegram).toEqual({ linkedChats: 0 });
+    expect(Object.keys(body.telegram as object)).toEqual(['linkedChats']);
+  });
+
   it('is an error, never zeros, when the database cannot answer', async () => {
     expect((await get(async () => Promise.reject(new Error('down')))).status).toBe(500);
+    expect(
+      (
+        await get(
+          async () => [],
+          async () => Promise.reject(new Error('down')),
+        )
+      ).status,
+    ).toBe(500);
   });
 });

@@ -8,7 +8,7 @@ export const accessSchema = z
   .object({
     sessionIdleMs: z.int().min(60_000).max(86_400_000),
     sessionAbsoluteMs: z.int().min(60_000).max(86_400_000),
-    /** Addresses and ranges allowed to reach the console; empty allows every address. */
+    /** Addresses and ranges allowed to reach the console; empty refuses every address (default-deny). */
     ipAllowlist: z.array(cidr).max(200),
     /** Requests one address may make a minute before it is refused with 429. */
     perMinute: z.int().min(1).max(10_000),
@@ -65,9 +65,21 @@ export type AnalyticsSettings = z.infer<typeof analyticsSchema>;
 
 export const defaultAnalytics: AnalyticsSettings = { windowDays: 30 };
 
-/** Whether `address` may reach the console: any when the list is empty, else only an address in it. */
+/** The `system.settings` value `console.deliveries`: the hours back a failed alert delivery counts. */
+export const deliveriesSchema = z
+  .object({
+    /** Failed deliveries are counted for the channel when they failed within this many hours. */
+    windowHours: z.int().min(1).max(720),
+  })
+  .strict();
+
+export type DeliveriesSettings = z.infer<typeof deliveriesSchema>;
+
+export const defaultDeliveries: DeliveriesSettings = { windowHours: 24 };
+
+/** Whether `address` may reach the console: only an address in the list; an empty list refuses every address. */
 export function allowed(list: readonly string[], address: string): boolean {
-  if (list.length === 0) return true;
+  if (list.length === 0) return false;
   const block = new BlockList();
   for (const entry of list) {
     const [base = '', bits] = entry.split('/');
@@ -89,4 +101,5 @@ export const registry: Readonly<Record<string, { schema: z.ZodType; fallback: un
   'console.health': { schema: healthSchema, fallback: defaultHealth },
   'console.analytics': { schema: analyticsSchema, fallback: defaultAnalytics },
   'console.operations': { schema: operationsSchema, fallback: defaultOperations },
+  'console.deliveries': { schema: deliveriesSchema, fallback: defaultDeliveries },
 };

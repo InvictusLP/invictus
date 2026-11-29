@@ -17,8 +17,10 @@ describe('the access setting', () => {
 });
 
 describe('the address allowlist', () => {
-  it('allows every address while it is empty', () => {
-    expect(allowed([], '203.0.113.9')).toBe(true);
+  it('refuses every address while it is empty (default-deny)', () => {
+    expect(allowed([], '203.0.113.9')).toBe(false);
+    expect(allowed([], '100.100.1.1')).toBe(false);
+    expect(allowed([], '::1')).toBe(false);
   });
 
   it('allows an exact address and a range, IPv4 and IPv6, and nothing else', () => {

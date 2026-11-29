@@ -10,7 +10,7 @@ After=docker.service
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/invictus/backup.env
-WorkingDirectory=/opt/invictus-app
+WorkingDirectory=/opt/invictus
 ExecStart=/bin/sh tooling/scripts/backup.sh
 # Allow up to two hours for the database dump, validation and remote copies.
 TimeoutStartSec=2h

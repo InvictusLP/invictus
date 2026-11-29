@@ -35,7 +35,7 @@ const make = async (
 ) => {
   const app = await buildServer({
     origin: ORIGIN,
-    settings: () => ({ ...defaultAccess, ...access }),
+    settings: () => ({ ...defaultAccess, ipAllowlist: ['127.0.0.1/32'], ...access }),
     now: () => new Date('2026-11-09T12:00:00Z'),
     session: async (key) => (key.tokenHash.equals(sha256('good')) ? alice : null),
     endSession: async () => true,
@@ -93,6 +93,7 @@ describe('the console listener', () => {
 
   it('refuses an address outside the allowlist and a change from another origin', async () => {
     expect((await (await make({}, { ipAllowlist: ['203.0.113.0/24'] })).call('/me')).status).toBe(403);
+    expect((await (await make({}, { ipAllowlist: [] })).call('/me')).status).toBe(403);
     const { call } = await make();
     expect((await call('/sign-out', { method: 'POST' })).status).toBe(403);
     expect((await call('/sign-out', { method: 'POST', headers: { origin: 'https://evil.example' } })).status).toBe(403);
