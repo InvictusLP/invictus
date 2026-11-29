@@ -35,7 +35,7 @@ async function make(clock = { at: new Date('2026-11-09T12:00:00Z') }) {
   const audit = vi.fn(async () => undefined);
   const publicKeys = new Map<string, Buffer>();
   const changed = vi.fn();
-  const settings = () => defaultAccess;
+  const settings = () => ({ ...defaultAccess, ipAllowlist: ['127.0.0.1/32'] });
   const now = () => clock.at;
   const app = await buildServer({
     origin: ORIGIN,
