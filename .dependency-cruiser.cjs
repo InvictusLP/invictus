@@ -179,11 +179,14 @@ module.exports = {
   options: {
     parser: 'swc',
     doNotFollow: { path: 'node_modules' },
-    exclude: { path: '/\\.next/' },
+    // Build output is not source: the web's static export is cruised only if it is excluded here.
+    exclude: { path: '/\\.next/|^apps/web/out/' },
     // The web's `@/` import alias (its tsconfig `paths`): TypeScript 7 has no compiler API for the resolver to read
     // them, so the alias is stated once in a small webpack-style file.
     webpackConfig: { fileName: 'tooling/depcruise-alias.cjs' },
-    tsPreCompilationDeps: true,
+    // Off: the TypeScript compiler it needs is not compatible with the pinned typescript 7.0, so the extraction never
+    // ran; swc (above) reads the same import edges, type-only and dynamic imports included.
+    tsPreCompilationDeps: false,
     combinedDependencies: false,
     enhancedResolveOptions: {
       exportsFields: ['exports'],
