@@ -75,7 +75,7 @@ cosign() {
 printf '%s\n' "$new" | while IFS='=' read -r name digest; do
   app=$(printf '%s' "$name" | sed -E 's/^INVICTUS_(.*)_DIGEST$/\1/' | tr '[:upper:]' '[:lower:]')
   owner=$(printf "%s" "${repo%%/*}" | tr "[:upper:]" "[:lower:]")
-  image="ghcr.io/$owner/invictus-app-$app@$digest"
+  image="ghcr.io/$owner/invictus-$app@$digest"
   cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "$image" >/dev/null ||
     { echo "refused: $image has no signature from $identity" >&2; exit 1; }
   echo "verified $image"
