@@ -163,11 +163,12 @@ Turborepo follows its installed version: read `node_modules/turbo/docs` before c
    pnpm lint && pnpm check-types && pnpm test && pnpm run boundaries && pnpm exec knip && pnpm run lint:md
    ```
 
-- Branch from `main`; `main` takes squash-merged pull requests that pass their Done-when, the maintainer's own run of
-  it. GitHub Actions does not run per pull request: each merge to `main` is checked once, incrementally
-  (what changed since the last green run, a burst of merges cancelling the runs it overtakes), a Monday run checks every
-  package and builds and scans every image, a `v*` tag pushes the images, and a branch can be checked on demand
-  (`gh workflow run ci --ref <branch>`).
+- Branch from `main`; `main` takes squash-merged pull requests that pass their Done-when and whose `ci` run is green
+  (`.github/workflows/ci.yml`, triggered by `pull_request`; a convention until GitHub can require the check, see
+  CONTRIBUTING.md). The `ci` run on a pull request checks the packages it affects. Each merge to `main` is checked
+  again, incrementally (what changed since the last green run, a burst of merges cancelling the runs it overtakes), a
+  Monday run checks every package and builds and scans every image, a `v*` tag pushes the images, and a branch can be
+  checked on demand (`gh workflow run ci --ref <branch>`).
 - Commits and pull request titles: `type(scope): outcome`; the scope is an app or package name, `deps` or `ci`, or
   none.
 - A pull request stays near 400 changed lines, closes its issue and follows `.github/pull_request_template.md`. One
