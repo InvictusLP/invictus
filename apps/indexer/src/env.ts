@@ -14,7 +14,7 @@ const chainId = z.string().refine((text) => {
 });
 
 /** This app's variables, composed with the fragments of the packages it uses. This file alone reads the environment. */
-const indexerEnv = {
+export const indexerEnv = {
   ...chainsEnv,
   ...probeEnv,
   ...telemetryEnv,

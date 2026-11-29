@@ -20,6 +20,9 @@
     "check:names": "node tooling/scripts/check-names.mjs",
     "check:compose": "node tooling/scripts/check-compose.mjs",
     "check:deploy": "node --test tooling/scripts/deploy.test.mjs",
+    "env:example": "node tooling/scripts/env-example.mjs",
+    "check:env-example": "node tooling/scripts/env-example.mjs --check",
+    "test:env-example": "node --test tooling/scripts/env-example.test.mjs",
     "check:boundaries": "node --test tooling/depcruise/boundaries.test.mjs",
     "check:fetch": "node tooling/scripts/check-fetch.mjs",
     "stack": "docker compose -f infra/compose/base.yaml -f infra/compose/local.yaml"

@@ -87,6 +87,11 @@ jobs:
         run: pnpm run check:openapi
       - name: Deploy script refuses what it should
         run: pnpm run check:deploy
+      - name: Env examples match their schemas
+        if: steps.changes.outputs.code == 'true'
+        run: |
+          pnpm run test:env-example
+          pnpm run check:env-example
       - name: Compose renders for local and production
         if: steps.changes.outputs.compose == 'true'
         env:
