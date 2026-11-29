@@ -33,7 +33,7 @@ const REASON = 'a recorded reason';
 async function get(counts: () => Promise<unknown>) {
   const app = await buildServer({
     origin: ORIGIN,
-    settings: () => defaultAccess,
+    settings: () => ({ ...defaultAccess, ipAllowlist: ['127.0.0.1/32'] }),
     now: () => at,
     session: async (key) => (key.tokenHash.equals(sha256('op')) ? operator : null),
     endSession: async () => true,

@@ -25,6 +25,8 @@ pnpm --filter @invictus/console test
 - A role (viewer, operator, admin) is checked at the data layer, not only in the route. Every change needs a fresh
   passkey assertion bound to the action (made within five minutes), a reason, and an audit record (who, what, before
   and after, when; never a secret) through `audit.append`.
+- The address allowlist is default-deny: an empty `ipAllowlist` refuses every address. `CONSOLE_HOST` has no default and
+  names the host's tailnet address.
 - A change from another origin is refused; a response is never cached or indexed; the CSP names only hashed scripts.
 - Its own database role writes only its duties' tables and reads accounts only through support views. One writer per
   table: a table another process writes is read here, or changed only through its repair trigger.
