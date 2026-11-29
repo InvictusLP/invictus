@@ -76,6 +76,9 @@ jobs:
       - name: Import graph
         if: steps.changes.outputs.code == 'true'
         run: pnpm run boundaries
+      - name: Import-graph rules still catch a deliberate violation
+        if: steps.changes.outputs.code == 'true'
+        run: pnpm run check:boundaries
       - name: Unused files, exports and dependencies
         if: steps.changes.outputs.code == 'true'
         run: pnpm exec knip
