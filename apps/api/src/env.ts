@@ -15,12 +15,13 @@ const ipAddress = z.union([
 const port = z.coerce.number().int().min(1).max(65_535);
 
 /** This app's variables. This file alone reads the environment. */
-const apiEnv = {
+export const apiEnv = {
   ...telemetryEnv,
   /** The public listener, behind the edge proxy. */
   API_PUBLIC_PORT: port.default(8080),
   /** The internal listener, on the private network only; compose never publishes it. */
   API_INTERNAL_PORT: port.default(8081),
+  /** The address both listeners bind to inside the container. */
   API_HOST: z.string().min(1).default('0.0.0.0'),
   /** The origin of the web app, the only origin that may write. */
   WEB_ORIGIN: z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin),
@@ -30,6 +31,7 @@ const apiEnv = {
     .transform((value) => new URL(value).origin)
     .optional(),
   /** The Telegram app's bearer credential, accepted on the internal listener only. */
+  /** The bearer credential the Telegram app presents on the internal listener, a secret of at least 32 characters. */
   SERVICE_TOKEN: z.string().min(32),
   /**
    * The edge proxy's exact addresses, comma separated, whose forwarded client address is trusted; absent trusts none.
@@ -62,6 +64,7 @@ const apiEnv = {
       return url !== null && url.username.length > 0 && /^\d+$/.test(url.pathname.split('/').at(-1) ?? '');
     }, 'Invalid Sentry DSN'),
   ),
+  /** The Postgres the api reads and writes, as its connection URL. */
   DATABASE_URL: z.url(),
   /** The cache Redis. */
   REDIS_URL: z.url(),

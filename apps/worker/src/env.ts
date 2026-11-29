@@ -15,13 +15,15 @@ const roles = z
   .transform((list) => [...new Set(list)]);
 
 /** This app's variables, composed with the fragments of the packages it uses. This file alone reads the environment. */
-const workerEnv = {
+export const workerEnv = {
   ...chainsEnv,
   ...probeEnv,
   ...telemetryEnv,
   /** Comma-separated job kinds this process runs. */
   WORKER_ROLES: roles,
+  /** The Postgres the worker reads and writes. */
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  /** The queue Redis, where the job queues are kept. */
   QUEUE_REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   /** The cache Redis, where live pool fields and the due sets are kept. */
   CACHE_REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
