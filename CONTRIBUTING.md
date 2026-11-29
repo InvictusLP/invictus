@@ -34,10 +34,20 @@ first day and the organisation's shared conventions are in the
 ## Review and merge
 
 - CodeRabbit reviews every pull request. Every thread is fixed or answered with a reason, then resolved.
-- GitHub Actions does not run on pull requests. A maintainer re-runs the full gate (tests, build, licences, audit,
-  secrets, Compose) on the branch and squash-merges; CI then checks `main` and publishes the images.
+- A pull request merges only when its `ci` run (`.github/workflows/ci.yml`, triggered by `pull_request`) is green on
+  its latest commit. This is a convention until GitHub can require the check; see the two paragraphs below.
+- The `ci` run on a pull request checks the packages the pull request affects. `main` is checked again after each
+  merge, and CI then publishes the images.
 - `main` takes squash merges only, with linear history and no direct or force pushes. An organisation ruleset enforces
   this where the GitHub plan allows; until it does, maintainers hold to it by hand.
+
+GitHub cannot enforce the `ci` check on this private repository today: branch protection and rulesets return HTTP 403
+on the current free plan, so nothing stops a merge before a green run. The merge rule above is therefore kept by the
+maintainers, and the landing script they use checks for a green `ci` run before it merges.
+
+The owner chooses one of two ways to make the check required: (a) move the organisation to GitHub Team, which enables
+required checks on private repositories, or (b) make the repository public. For a repository that stays private, (a)
+is the recommended option; its cost is the owner's to weigh.
 
 ## Releases
 
