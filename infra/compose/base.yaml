@@ -49,6 +49,16 @@ services:
     <<: *hardened
     image: timescale/timescaledb:latest-pg18@sha256:0fcff5761363809d1242f2261a3482197b5a5337407f8b97a976fb174206d579
     user: postgres
+    # TimescaleDB stays preloaded. pg_stat_statements (infra/runbooks/measure.md) and auto_explain log the plan of each
+    # statement slower than the threshold, in milliseconds; log_analyze stays off so writes are not timed.
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=timescaledb,pg_stat_statements,auto_explain
+      - -c
+      - auto_explain.log_min_duration=1000
+      - -c
+      - auto_explain.log_analyze=off
     tmpfs: [/tmp, /var/run/postgresql]
     shm_size: 256m
     networks: [db]
