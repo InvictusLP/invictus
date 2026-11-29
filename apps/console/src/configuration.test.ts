@@ -102,6 +102,7 @@ describe('configuration', () => {
       ['api.runtime', false, '1'],
       [KEY, true, '0'],
       ['console.analytics', true, '0'],
+      ['console.deliveries', true, '0'],
       ['console.health', true, '0'],
       ['console.operations', true, '0'],
     ]);

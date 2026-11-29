@@ -93,7 +93,7 @@ export {
   endBanner,
   listBanners,
 } from './queries/console/banners.ts';
-export { type DeliveryBacklog, readDeliveryBacklog } from './queries/console/deliveries.ts';
+export { countTelegramLinks, type DeliveryBacklog, readDeliveryBacklog } from './queries/console/deliveries.ts';
 export {
   ExplorerError,
   type ExplorerRow,
