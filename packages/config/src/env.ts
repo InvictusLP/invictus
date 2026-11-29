@@ -9,13 +9,19 @@ export const baseEnv = { INVICTUS_ENV: invictusEnv };
  * timeout is deployment's, since it must stay under the orchestrator's own probe timeout.
  */
 export const probeEnv = {
+  /** The address the health listener binds to inside the container. */
   HEALTH_HOST: z.string().min(1).default('0.0.0.0'),
+  /** The port of the private health listener, which Compose never publishes. */
   HEALTH_PORT: z.coerce.number().int().min(1).max(65_535).default(8081),
+  /** The time a health check may take before it counts as not ready, in milliseconds. */
   HEALTH_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2000),
 };
 
 /** The Collector a process sends its telemetry to; without it a process sends to a Collector on its own host. */
-export const telemetryEnv = { OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: /^https?$/ }).optional() };
+export const telemetryEnv = {
+  /** The Collector a process sends its telemetry to; without it a process sends to a Collector on its own host. */
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+};
 
 /** Names the variables that failed and why in a word, never what they held. */
 export class EnvError extends Error {
