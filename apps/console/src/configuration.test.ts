@@ -59,7 +59,7 @@ async function make(overrides: Partial<ConfigurationStore> = {}, stepUp = true) 
   const required = vi.fn();
   const app = await buildServer({
     origin: ORIGIN,
-    settings: () => defaultAccess,
+    settings: () => ({ ...defaultAccess, ipAllowlist: ['127.0.0.1/32'] }),
     now: () => new Date('2026-11-09T12:00:00Z'),
     session: async (key) => (key.tokenHash.equals(sha256('ada')) ? admin : null),
     endSession: async () => true,

@@ -42,7 +42,7 @@ async function make(overrides: Partial<BannersStore> = {}, stepUp = true) {
   const required = vi.fn();
   const app = await buildServer({
     origin: ORIGIN,
-    settings: () => defaultAccess,
+    settings: () => ({ ...defaultAccess, ipAllowlist: ['127.0.0.1/32'] }),
     now: () => at,
     session: async (key) => (key.tokenHash.equals(sha256('op')) ? operator : null),
     endSession: async () => true,
