@@ -8,6 +8,7 @@ import {
   changeRole,
   changeSetting,
   checkMismatches,
+  countTelegramLinks,
   createAnnouncement,
   createBanner,
   createInvitation,
@@ -92,8 +93,10 @@ import {
   analyticsSchema,
   defaultAccess,
   defaultAnalytics,
+  defaultDeliveries,
   defaultHealth,
   defaultOperations,
+  deliveriesSchema,
   healthSchema,
   operationsSchema,
 } from './settings.ts';
@@ -131,12 +134,14 @@ try {
       'console.analytics': analyticsSchema,
       'console.health': healthSchema,
       'console.operations': operationsSchema,
+      'console.deliveries': deliveriesSchema,
     },
     defaults: {
       'console.access': defaultAccess,
       'console.analytics': defaultAnalytics,
       'console.health': defaultHealth,
       'console.operations': defaultOperations,
+      'console.deliveries': defaultDeliveries,
     },
     read: async () => (await pool.query<SettingsRow>('select key, value from system.settings')).rows,
     onInvalid: (key) => log.warn({ key }, 'setting missing or invalid, default used'),
@@ -256,7 +261,11 @@ try {
       });
       registerDeliveries(instance, {
         now: () => new Date(),
-        store: { backlog: (reasons) => readDeliveryBacklog(db, reasons) },
+        settings: () => settings.current()['console.deliveries'],
+        store: {
+          backlog: (reasons, since) => readDeliveryBacklog(db, reasons, since),
+          telegramLinks: () => countTelegramLinks(db),
+        },
       });
       registerOperations(instance, {
         now: () => new Date(),

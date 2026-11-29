@@ -65,6 +65,18 @@ export type AnalyticsSettings = z.infer<typeof analyticsSchema>;
 
 export const defaultAnalytics: AnalyticsSettings = { windowDays: 30 };
 
+/** The `system.settings` value `console.deliveries`: the hours back a failed alert delivery counts. */
+export const deliveriesSchema = z
+  .object({
+    /** Failed deliveries are counted for the channel when they failed within this many hours. */
+    windowHours: z.int().min(1).max(720),
+  })
+  .strict();
+
+export type DeliveriesSettings = z.infer<typeof deliveriesSchema>;
+
+export const defaultDeliveries: DeliveriesSettings = { windowHours: 24 };
+
 /** Whether `address` may reach the console: any when the list is empty, else only an address in it. */
 export function allowed(list: readonly string[], address: string): boolean {
   if (list.length === 0) return true;
@@ -89,4 +101,5 @@ export const registry: Readonly<Record<string, { schema: z.ZodType; fallback: un
   'console.health': { schema: healthSchema, fallback: defaultHealth },
   'console.analytics': { schema: analyticsSchema, fallback: defaultAnalytics },
   'console.operations': { schema: operationsSchema, fallback: defaultOperations },
+  'console.deliveries': { schema: deliveriesSchema, fallback: defaultDeliveries },
 };
