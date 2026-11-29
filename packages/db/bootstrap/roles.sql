@@ -34,3 +34,6 @@ ALTER ROLE migrator SET lock_timeout = '10s';
 
 -- The database the migrations run in: migrator creates its schemas there.
 DO $$ BEGIN EXECUTE format('GRANT CONNECT, CREATE ON DATABASE %I TO migrator', current_database()); END $$;
+
+-- The statement statistics of infra/runbooks/measure.md. The library is preloaded by infra/compose/base.yaml.
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
