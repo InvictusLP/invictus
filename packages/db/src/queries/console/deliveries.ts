@@ -10,13 +10,21 @@ export type DeliveryBacklog = Readonly<{
   failed: readonly Readonly<{ reason: string | null; count: number }>[];
 }>;
 
-/** Per channel: how many deliveries wait and since when, and why the failed ones failed. Each part reads its own index. */
-export const readDeliveryBacklog = async (db: Kysely<DB>, reasons: number): Promise<DeliveryBacklog[]> => {
+/**
+ * Per channel: how many deliveries wait and since when, and why the deliveries that failed since `failedSince` failed.
+ * Each part reads its own index; the failure time is when the channel answered (`acked_at`).
+ */
+export const readDeliveryBacklog = async (
+  db: Kysely<DB>,
+  reasons: number,
+  failedSince: Date,
+): Promise<DeliveryBacklog[]> => {
   const pending = await sql<{ channel: string; pending: string; oldest: Date }>`
     SELECT channel, count(*) AS pending, min(uuid_extract_timestamp(id)) AS oldest
     FROM alert.deliveries WHERE status = 'pending' GROUP BY channel`.execute(db);
   const failed = await sql<{ channel: string; error: string | null; count: string }>`
-    SELECT channel, error, count(*) AS count FROM alert.deliveries WHERE status = 'failed'
+    SELECT channel, error, count(*) AS count FROM alert.deliveries
+    WHERE status = 'failed' AND acked_at >= ${failedSince}
     GROUP BY channel, error ORDER BY count(*) DESC, error LIMIT ${reasons}`.execute(db);
   const channels = new Map<
     string,
@@ -39,4 +47,12 @@ export const readDeliveryBacklog = async (db: Kysely<DB>, reasons: number): Prom
   return [...channels]
     .map(([channel, value]) => ({ channel, ...value }))
     .sort((a, b) => a.channel.localeCompare(b.channel));
+};
+
+/** How many Telegram chats are linked now, counted by `users.count_telegram_links`: the number only, no identity. */
+export const countTelegramLinks = async (db: Kysely<DB>): Promise<number> => {
+  const { rows } = await sql<{ linked: string }>`SELECT users.count_telegram_links() AS linked`.execute(db);
+  const linked = rows[0]?.linked;
+  if (linked === undefined) throw new Error('count of telegram links returned no row');
+  return Number(linked);
 };
