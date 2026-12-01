@@ -36,9 +36,11 @@ NEXT_PUBLIC_MOCK_MODE=true NEXT_PUBLIC_API_ORIGIN='' NEXT_TELEMETRY_DISABLED=1 R
 pnpm dlx wrangler@4.160.1 deploy --config apps/web/cloudflare/wrangler.jsonc --no-autoconfig
 ```
 
-`PREVIEW_TOKEN_SHA256` is a Worker runtime secret. Its value is the SHA-256 hex digest of a random 32-byte token
-encoded as unpadded base64url. Reviewers enter `preview` as the username and the original token as the password.
-After deployment, verify the homepage, a pool URL, and a direct asset all require authentication.
+Enable Cloudflare Zero Trust and apply Access to all traffic on this Worker with an explicit reviewer allow policy.
+Set the Worker runtime variables `ACCESS_TEAM_DOMAIN` to the HTTPS team URL and `ACCESS_AUD` to the Access application's
+audience tag before switching from the temporary shared-token deployment. The Worker verifies the Access assertion
+before looking up any file. Verify the homepage, a pool URL, and direct JavaScript with a signed-out browser and an
+approved reviewer after the first Git-triggered deployment. Retire the old shared token after those checks pass.
 
 ## Commands
 

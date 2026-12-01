@@ -617,6 +617,9 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      jose:
+        specifier: 6.2.18
+        version: 6.2.18
       postcss:
         specifier: 8.5.33
         version: 8.5.33
