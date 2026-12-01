@@ -156,6 +156,17 @@ describe('deploy.sh', () => {
     assert.equal(file('up.log'), 'up\n');
   });
 
+  it('verifies each target against its own web image repository', () => {
+    const candidate = digests([line('WEB', '2')]);
+    assert.equal(run('--dry-run', candidate).status, 0);
+    assert.match(file('cosign.log'), /invictus-web-staging@sha256:/);
+    writeFileSync(join(dir, '.env'), 'INVICTUS_ENV=production\n');
+    writeFileSync(join(dir, 'cosign.log'), '');
+    assert.equal(run('--dry-run', candidate).status, 0);
+    assert.match(file('cosign.log'), /invictus-web@sha256:/);
+    assert.doesNotMatch(file('cosign.log'), /invictus-web-staging/);
+  });
+
   it('drops a stale rollback point when the deploy replaces no digest', () => {
     writeFileSync(join(dir, '.env'), 'INVICTUS_ENV=staging\n');
     writeFileSync(join(dir, '.deploy-previous'), `${line('API', '0')}\n`);

@@ -3,6 +3,15 @@
 set -eu
 cd "$(dirname "$0")/../.."
 umask 077
+staging=false
+if [ -f .env ] && grep -Fxq 'INVICTUS_ENV=staging' .env; then
+  staging=true
+fi
+case "${INVICTUS_ENV:-}" in
+  staging) [ "$staging" = true ] || { echo 'Staging requires INVICTUS_ENV=staging in .env' >&2; exit 1; } ;;
+  '') ;;
+  *) [ "$staging" = false ] || { echo 'The shell environment disagrees with the staging .env' >&2; exit 1; } ;;
+esac
 # A directory this script makes is private to its user; one that already exists (for instance root-owned, mode 700, for
 # an operator who may only run Docker) is the deployment's own and is left as it is.
 [ -d .secrets ] || mkdir .secrets
@@ -26,5 +35,8 @@ fi
 set -- --profile apps up -d --wait "$@"
 if [ -n "${INVICTUS_COMPOSE_OVERLAY:-}" ]; then
   set -- -f "$INVICTUS_COMPOSE_OVERLAY" "$@"
+fi
+if [ "$staging" = true ]; then
+  set -- -f infra/compose/staging.yaml "$@"
 fi
 docker compose --env-file .env -f infra/compose/base.yaml -f infra/compose/production.yaml "$@"

@@ -15,10 +15,15 @@ on:
   schedule:
     - cron: '0 3 * * 1'
   workflow_dispatch:
+    inputs:
+      staging_web:
+        description: Build only the web image with staging origins
+        type: boolean
+        default: false
 
 # Only the newest push to main or to a pull request matters; on main the base of the diff is the last green run.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}${{ inputs.staging_web && '-staging-web' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch') }}
 
 permissions:
@@ -166,7 +171,7 @@ jobs:
         run: |
           base=$PR_BASE
           if [ "$INCREMENTAL" = true ]; then
-            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?status=success&branch=main&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?status=success&event=push&branch=main&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
             git cat-file -e "$base^{commit}" 2>/dev/null || base=
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
@@ -179,7 +184,12 @@ jobs:
           BASE: ${{ steps.base.outputs.base }}
           EVENT: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
+          STAGING_WEB: ${{ inputs.staging_web }}
         run: |
+          if [ "$STAGING_WEB" = true ]; then
+            echo 'images=["web"]' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           case "$EVENT/$REF_TYPE" in
             pull_request/*) echo 'images=[]' ;;
             push/branch) tooling/scripts/changes.sh "$BASE" | sed -n 's/^docker=/images=/p' ;;
@@ -203,15 +213,36 @@ jobs:
       matrix:
         app: ${{ fromJSON(needs.plan.outputs.images) }}
     env:
-      IMAGE: ghcr.io/${{ vars.IMAGE_OWNER || 'invictuslp' }}/invictus-${{ matrix.app }}
+      IMAGE: ghcr.io/${{ vars.IMAGE_OWNER || 'invictuslp' }}/invictus-${{ inputs.staging_web && 'web-staging' || matrix.app }}
       # The web bakes in the site's origin. Without the repository variable it builds and scans with a stand-in origin
       # and is not pushed: an image naming a stand-in origin is never deployable.
       SITE_ORIGIN: ${{ vars.SITE_ORIGIN || 'https://app.example.com' }}
       # And the API's origin, which the web calls and names in its CSP: the production origin unless the variable says
       # otherwise.
       API_ORIGIN: ${{ vars.API_ORIGIN || 'https://api.lpinvictus.com' }}
-      PUBLISH: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (matrix.app != 'web' || vars.SITE_ORIGIN != '') }}
+      PUBLISH: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (matrix.app != 'web' || vars.SITE_ORIGIN != '' || inputs.staging_web) }}
     steps:
+      - name: Select staging origins
+        if: ${{ inputs.staging_web }}
+        env:
+          STAGING_SITE_ORIGIN: ${{ vars.STAGING_SITE_ORIGIN }}
+          STAGING_API_ORIGIN: ${{ vars.STAGING_API_ORIGIN }}
+          PRODUCTION_SITE_ORIGIN: ${{ vars.SITE_ORIGIN }}
+          PRODUCTION_API_ORIGIN: ${{ vars.API_ORIGIN || 'https://api.lpinvictus.com' }}
+        shell: bash
+        run: |
+          origin='^https://[a-z0-9-]+(\.[a-z0-9-]+)+$'
+          if [[ "$GITHUB_REF" != refs/heads/main ||
+                ! "$STAGING_SITE_ORIGIN" =~ $origin || ! "$STAGING_API_ORIGIN" =~ $origin ||
+                "$STAGING_SITE_ORIGIN" == "$STAGING_API_ORIGIN" ||
+                "$STAGING_SITE_ORIGIN" == "$PRODUCTION_SITE_ORIGIN" ||
+                "$STAGING_SITE_ORIGIN" == https://app.lpinvictus.com ||
+                "$STAGING_API_ORIGIN" == "$PRODUCTION_API_ORIGIN" ||
+                "$STAGING_API_ORIGIN" == https://api.lpinvictus.com ]]; then
+            echo 'Select main and configure separate staging HTTPS origins.'
+            exit 1
+          fi
+          printf 'SITE_ORIGIN=%s\nAPI_ORIGIN=%s\n' "$STAGING_SITE_ORIGIN" "$STAGING_API_ORIGIN" >> "$GITHUB_ENV"
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Docker builder with layer cache

@@ -103,6 +103,14 @@ const configs = {
   production: resolve('base', 'production'),
   staging: resolve('base', 'production', 'staging'),
 };
+for (const [environment, name] of [
+  ['production', 'invictus-web'],
+  ['staging', 'invictus-web-staging'],
+]) {
+  if (configs[environment].services.web.image !== `ghcr.io/invictuslp/${name}@${digest}`) {
+    fail(`${environment}: web uses an image from the wrong registry repository`);
+  }
+}
 for (const [environment, config] of Object.entries(configs)) {
   for (const [name, service] of Object.entries(config.services)) {
     const expected = stores[name];
