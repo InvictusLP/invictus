@@ -28,9 +28,8 @@ import { closeSession, openSession } from './api-session';
 
 /** Who is signed in, as the top bar shows them. Every field comes from the account the vendor returned. */
 import type { Account, AuthState, Linkable, Signed, SignInMethod } from './auth-types.ts';
-import { DemoEntry } from './demo-entry.tsx';
 
-type BridgeProps = { demoAvailable: boolean; loginRequest: number; onState: (state: AuthState) => void };
+type BridgeProps = { loginRequest: number; onState: (state: AuthState) => void };
 
 const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
 
@@ -195,7 +194,7 @@ function methodsOf(user: User, privy: Privy): SignInMethod[] {
   });
 }
 
-function PrivyBridge({ demoAvailable, loginRequest, onState }: BridgeProps) {
+function PrivyBridge({ loginRequest, onState }: BridgeProps) {
   const privy = usePrivy();
   const { ready, authenticated, user, login } = privy;
   const session = useApiSession(privy);
@@ -329,7 +328,7 @@ function PrivyBridge({ demoAvailable, loginRequest, onState }: BridgeProps) {
     });
     return () => cancelAnimationFrame(frame);
   }, [ready, authenticated, loginRequest, login]);
-  return demoAvailable && value.status === 'signed-out' ? <DemoEntry /> : null;
+  return null;
 }
 
 // Read once: the connectors of the Solana wallets the browser has (Phantom, Solflare, Backpack).
