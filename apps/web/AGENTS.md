@@ -27,6 +27,19 @@ expire in seven days. Extract the archive from `apps/web` and run `pnpm preview`
 The mock preview uses the sample session when a reviewer selects Sign in. To test an already running mock preview,
 point `WEB_PREVIEW_ORIGIN` at its origin when running `pnpm e2e`.
 
+The shared mock preview uses the dedicated `invictus-web-preview` Worker. In Cloudflare Workers Builds, select the
+repository root and `main` as the production branch, and keep automatic branch previews disabled. Set the Node and
+pnpm versions to the repository pins. Use these build and deploy commands, respectively:
+
+```sh
+NEXT_PUBLIC_MOCK_MODE=true NEXT_PUBLIC_API_ORIGIN='' NEXT_TELEMETRY_DISABLED=1 RELEASE_BUILD=false pnpm --filter @invictus/web build
+pnpm dlx wrangler@4.160.1 deploy --config apps/web/cloudflare/wrangler.jsonc --no-autoconfig
+```
+
+`PREVIEW_TOKEN_SHA256` is a Worker runtime secret. Its value is the SHA-256 hex digest of a random 32-byte token
+encoded as unpadded base64url. Reviewers enter `preview` as the username and the original token as the password.
+After deployment, verify the homepage, a pool URL, and a direct asset all require authentication.
+
 ## Commands
 
 ```sh
