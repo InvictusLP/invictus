@@ -1,15 +1,23 @@
-const encoder = new TextEncoder();
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 
-const isAuthorized = async (header, digest) => {
-  if (typeof digest !== 'string' || !/^[a-f0-9]{64}$/i.test(digest)) return false;
-  const basic = /^Basic ([A-Za-z0-9+/]{68})$/i.exec(header ?? '');
-  if (!basic) return false;
-  // A 32-byte unpadded base64url string ends with four data bits and two zero bits.
-  const credentials = /^preview:([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/.exec(atob(basic[1]));
-  if (!credentials) return false;
-  const actual = await crypto.subtle.digest('SHA-256', encoder.encode(credentials[1]));
-  const expected = Uint8Array.from(digest.match(/../g), (octet) => Number.parseInt(octet, 16));
-  return crypto.subtle.timingSafeEqual(actual, expected);
+const accessHeader = 'cf-access-jwt-assertion';
+let accessKeys;
+
+const isAuthorized = async (request, { ACCESS_TEAM_DOMAIN: issuer, ACCESS_AUD: audience }) => {
+  const token = request.headers.get(accessHeader);
+  if (!token || !audience || !/^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.cloudflareaccess\.com$/.test(issuer)) {
+    return false;
+  }
+  if (accessKeys?.issuer !== issuer) {
+    // The operator's Access tenant owns this endpoint. The request and JWT cannot change it.
+    accessKeys = { issuer, jwks: createRemoteJWKSet(new URL('/cdn-cgi/access/certs', issuer)) };
+  }
+  try {
+    await jwtVerify(token, accessKeys.jwks, { issuer, audience, algorithms: ['RS256'], requiredClaims: ['exp'] });
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 const privateHeaders = (source) => {
@@ -25,16 +33,15 @@ const privateHeaders = (source) => {
 const assetRequest = (url, request) => {
   const asset = new Request(url, request);
   asset.headers.delete('authorization');
+  asset.headers.delete(accessHeader);
+  asset.headers.delete('cookie');
   return asset;
 };
 
 export const previewWorker = (manifest) => ({
   async fetch(request, env) {
-    if (!(await isAuthorized(request.headers.get('authorization'), env.PREVIEW_TOKEN_SHA256))) {
-      return new Response(null, {
-        status: 401,
-        headers: privateHeaders({ 'www-authenticate': 'Basic realm="INVICTUS Preview"' }),
-      });
+    if (!(await isAuthorized(request, env))) {
+      return new Response(null, { status: 403, headers: privateHeaders() });
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response(null, { status: 405, headers: privateHeaders({ allow: 'GET, HEAD' }) });

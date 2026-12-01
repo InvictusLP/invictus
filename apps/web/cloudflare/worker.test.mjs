@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { afterAll, beforeAll, test } from 'vitest';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { afterAll, beforeAll, test, vi } from 'vitest';
 import { previewWorker } from './worker.mjs';
 
-// Node has the same constant-time primitive outside its SubtleCrypto implementation.
-beforeAll(() => {
-  Object.defineProperty(crypto.subtle, 'timingSafeEqual', { value: timingSafeEqual, configurable: true });
+const issuer = 'https://reviewers.cloudflareaccess.com';
+const audience = 'preview-audience';
+const key = await generateKeyPair('RS256', { extractable: true });
+const otherKey = await generateKeyPair('RS256');
+const publicJwk = await exportJWK(key.publicKey);
+const keyEndpoint = vi.fn(async (url) => {
+  assert.equal(String(url), `${issuer}/cdn-cgi/access/certs`);
+  return Response.json({ keys: [{ ...publicJwk, kid: 'reviewer-key' }] });
 });
-afterAll(() => {
-  delete crypto.subtle.timingSafeEqual;
-});
+beforeAll(() => vi.stubGlobal('fetch', keyEndpoint));
+afterAll(() => vi.unstubAllGlobals());
 
 const manifest = {
   shells: [{ prefix: '/pool/', shell: '/pool/' }],
@@ -21,10 +25,14 @@ const manifest = {
 };
 const worker = previewWorker(manifest);
 
-const token = randomBytes(32).toString('base64url');
-const digest = createHash('sha256').update(token).digest('hex');
-const auth = (value) => `Basic ${Buffer.from(value).toString('base64')}`;
-const valid = auth(`preview:${token}`);
+const sign = ({ iss = issuer, aud = audience, expires = '1h', signer = key.privateKey } = {}) =>
+  new SignJWT({})
+    .setProtectedHeader({ alg: 'RS256', kid: 'reviewer-key' })
+    .setIssuer(iss)
+    .setAudience(aud)
+    .setExpirationTime(expires)
+    .sign(signer);
+const valid = await sign();
 const deepPath = '/pool/ethereum/pancake/v3/main/0x07bec4f2d2de69b36876ed56b0733c86f2b06634';
 const scriptPath = '/_next/static/example.js';
 
@@ -38,11 +46,14 @@ const setup = () => {
   ]);
   const fetched = [];
   const env = {
-    PREVIEW_TOKEN_SHA256: digest,
+    ACCESS_TEAM_DOMAIN: issuer,
+    ACCESS_AUD: audience,
     ASSETS: {
       async fetch(request) {
         const path = new URL(request.url).pathname;
         assert.equal(request.headers.has('authorization'), false);
+        assert.equal(request.headers.has('cf-access-jwt-assertion'), false);
+        assert.equal(request.headers.has('cookie'), false);
         fetched.push(path);
         if (!files.has(path)) return new Response(null, { status: 404 });
         return new Response(files.get(path), {
@@ -55,9 +66,16 @@ const setup = () => {
       },
     },
   };
-  const fetch = (path, authorization, method = 'GET') =>
+  const fetch = (path, assertion, method = 'GET') =>
     worker.fetch(
-      new Request(`https://preview.example${path}`, { method, headers: authorization ? { authorization } : {} }),
+      new Request(`https://preview.example${path}`, {
+        method,
+        headers: {
+          authorization: 'Basic retired-preview-credential',
+          cookie: 'CF_Authorization=access-cookie',
+          ...(assertion ? { 'cf-access-jwt-assertion': assertion } : {}),
+        },
+      }),
       env,
     );
   return { env, fetch, fetched };
@@ -69,7 +87,7 @@ const assertPrivate = (response) => {
   assert.equal(response.headers.get('cloudflare-cdn-cache-control'), null);
 };
 
-test('challenges signed-out requests before inspecting HTML, scripts, or methods', async () => {
+test('denies requests without an Access assertion before inspecting HTML, scripts, or methods', async () => {
   const { fetch, fetched } = setup();
   for (const [path, method] of [
     ['/', 'GET'],
@@ -79,30 +97,34 @@ test('challenges signed-out requests before inspecting HTML, scripts, or methods
     ['/', 'POST'],
   ]) {
     const response = await fetch(path, undefined, method);
-    assert.equal(response.status, 401);
-    assert.match(response.headers.get('www-authenticate'), /^Basic /);
+    assert.equal(response.status, 403);
     assertPrivate(response);
     assert.equal(await response.text(), '');
   }
   assert.deepEqual(fetched, []);
+  assert.equal(keyEndpoint.mock.calls.length, 0);
 });
 
-test('rejects malformed credentials, incorrect tokens, and invalid configuration', async () => {
+test('rejects malformed, expired and mismatched assertions and fails closed without configuration', async () => {
   const { env, fetch, fetched } = setup();
   for (const header of [
-    'Bearer anything',
-    'Basic ???',
-    `${valid}, ${valid}`,
-    auth(`other:${token}`),
-    auth('preview:short'),
-    auth(`preview:${randomBytes(32).toString('base64url')}`),
+    'invalid',
+    await sign({ expires: 1 }),
+    await sign({ aud: 'another-access-application' }),
+    await sign({ iss: 'https://other.cloudflareaccess.com' }),
+    await sign({ signer: otherKey.privateKey }),
   ]) {
-    assert.equal((await fetch('/', header)).status, 401);
+    assert.equal((await fetch('/', header)).status, 403);
   }
-  for (const value of [undefined, '', '0'.repeat(63), 'x'.repeat(64)]) {
-    env.PREVIEW_TOKEN_SHA256 = value;
-    assert.equal((await fetch('/', valid)).status, 401);
-  }
+  env.ACCESS_TEAM_DOMAIN = 'https://reviewers.cloudflareaccess.com.example.org';
+  assert.equal((await fetch('/', valid)).status, 403);
+  env.ACCESS_TEAM_DOMAIN = issuer;
+  delete env.ACCESS_AUD;
+  assert.equal((await fetch('/', valid)).status, 403);
+  env.ACCESS_TEAM_DOMAIN = 'https://unavailable.cloudflareaccess.com';
+  env.ACCESS_AUD = audience;
+  keyEndpoint.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  assert.equal((await fetch('/', valid)).status, 403);
   assert.deepEqual(fetched, []);
 });
 
