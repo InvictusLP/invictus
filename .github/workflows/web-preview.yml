@@ -1,0 +1,67 @@
+name: Web PR preview
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'packages/core/**'
+      - 'packages/schemas/**'
+      - 'packages/typescript-config/**'
+      - 'patches/**'
+      - '.github/actions/setup/**'
+      - '.github/workflows/web-preview.yml'
+      - '.nvmrc'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+
+concurrency:
+  group: web-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Setup
+        uses: ./.github/actions/setup
+      - name: Build the mock export
+        env:
+          NEXT_PUBLIC_MOCK_MODE: 'true'
+          NEXT_PUBLIC_API_ORIGIN: ''
+          NEXT_TELEMETRY_DISABLED: '1'
+          RELEASE_BUILD: 'false'
+        run: pnpm --filter @invictus/web build
+      - name: Install Chromium
+        run: pnpm --filter @invictus/web exec playwright install --with-deps chromium
+      - name: Test the export in Chromium
+        id: browser
+        run: pnpm --filter @invictus/web e2e
+      - name: Upload screenshots and traces
+        if: ${{ !cancelled() && (steps.browser.outcome == 'success' || steps.browser.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-preview-browser-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: apps/web/test-results/
+          if-no-files-found: ${{ steps.browser.outcome == 'success' && 'error' || 'warn' }}
+          retention-days: 7
+      - name: Archive the tested export
+        run: tar -C apps/web -czf "$RUNNER_TEMP/web-preview-out.tar.gz" out
+      - name: Upload the tested export
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-preview-out-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web-preview-out.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

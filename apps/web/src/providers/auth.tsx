@@ -117,7 +117,7 @@ export function AuthProvider({ children, demoAvailable = false }: { children: Re
     try {
       if (entering) localStorage.setItem(DEMO_KEY, '1');
       setDemo(demoAvailable && localStorage.getItem(DEMO_KEY) === '1');
-      if (localStorage.getItem('invictus.privy-session') === '1') setVendorEnabled(true);
+      if (!demoAvailable && localStorage.getItem('invictus.privy-session') === '1') setVendorEnabled(true);
     } catch {
       if (entering) setDemo(true);
     }
@@ -138,9 +138,13 @@ export function AuthProvider({ children, demoAvailable = false }: { children: Re
     });
   }, [demo]);
   const signIn = useCallback(() => {
+    if (demoAvailable) {
+      router.push(routes.demo);
+      return;
+    }
     setVendorEnabled(true);
     setLoginRequest((request) => request + 1);
-  }, []);
+  }, [demoAvailable, router]);
   const acceptVendor = useCallback((state: AuthState) => {
     setVendor(state);
     try {
@@ -184,8 +188,8 @@ export function AuthProvider({ children, demoAvailable = false }: { children: Re
     <AuthContext.Provider value={value}>
       <PrivateCache>{children}</PrivateCache>
       <SessionTransition />
-      {vendorEnabled && !demo && privyAppId ? (
-        <VendorProvider demoAvailable={demoAvailable} loginRequest={loginRequest} onState={acceptVendor} />
+      {vendorEnabled && !demoAvailable && privyAppId ? (
+        <VendorProvider loginRequest={loginRequest} onState={acceptVendor} />
       ) : null}
     </AuthContext.Provider>
   );

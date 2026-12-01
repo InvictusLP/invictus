@@ -18,6 +18,15 @@ Browser tests (`tests/e2e/*.e2e.ts`, Playwright, a dev dependency of this app on
 lines of plain code) run the exported shells as the edge serves them. `shells.e2e.ts` loads each shell at 375, 768 and
 1280 px and requires: status 200, no page error, no sideways scroll, and no request to any origin but its own.
 
+## Pull request preview
+
+The Web PR preview workflow checks the exact PR head in Chromium. Open the run's artifacts for the tested static
+export and desktop and phone screenshots of the market and a pool. Failed runs retain browser traces. The artifacts
+expire in seven days. Extract the archive from `apps/web` and run `pnpm preview` there to review it locally.
+
+The mock preview uses the sample session when a reviewer selects Sign in. To test an already running mock preview,
+point `WEB_PREVIEW_ORIGIN` at its origin when running `pnpm e2e`.
+
 ## Commands
 
 ```sh
