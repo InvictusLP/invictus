@@ -119,6 +119,18 @@ jobs:
       - name: Advisories in shipped code
         if: steps.changes.outputs.deps == 'true'
         run: pnpm audit --prod --audit-level high
+      # Install the pinned Rust toolchain before any Cargo or Turbo command runs.
+      - name: Read Rust toolchain pin
+        id: rust_pin
+        if: steps.changes.outputs.rust == 'true'
+        run: |
+          python3 -c 'import tomllib; t = tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]; print("channel=" + t["channel"]); print("components=" + ",".join(t.get("components", [])))' >> "$GITHUB_OUTPUT"
+      - name: Rust toolchain
+        if: steps.changes.outputs.rust == 'true'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ steps.rust_pin.outputs.channel }}
+          components: ${{ steps.rust_pin.outputs.components }}
       # A Blacksmith sticky disk: the Turbo cache stays mounted between runs, with no download or upload. Entries are
       # keyed by the hash of their inputs, so any run's entry is valid for every other. A pull request mounts it
       # read-only; main commits it when it changed.
@@ -138,14 +150,11 @@ jobs:
       - name: Tests of the affected packages, or of all of them on a weekly or manual run
         if: steps.changes.outputs.node == 'true'
         run: pnpm exec turbo run test --concurrency=2 ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
-      - name: Rust policy and test network guard
+      - name: Rust workspace check and CI tests
         if: steps.changes.outputs.rust == 'true'
         run: |
           pnpm run check:rust
           pnpm run test:rust-ci
-      - name: Rust toolchain
-        if: steps.changes.outputs.rust == 'true'
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
       - name: Rust workspace metadata
         id: rust_meta
         if: steps.changes.outputs.rust == 'true'

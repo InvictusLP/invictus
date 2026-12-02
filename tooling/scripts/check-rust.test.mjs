@@ -94,15 +94,36 @@ test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolch
     );
     writeFileSync(
       join(dir, 'crates/reader/src/main.rs'),
-      'fn main() { print!("{}", include_str!("../../../shared/fixture.txt").trim()); }\n',
+      'fn main() {\n    print!("{}", include_str!("../../../shared/fixture.txt").trim());\n}\n',
     );
     writeFileSync(join(dir, 'shared/fixture.txt'), 'alpha\n');
     writeFileSync(
       join(dir, 'turbo.json'),
       JSON.stringify({
-        futureFlags: { experimentalCargoWorkspaces: true, affectedUsingTaskInputs: true },
+        futureFlags: {
+          experimentalCargoWorkspaces: true,
+          experimentalTaskCommand: true,
+          affectedUsingTaskInputs: true,
+        },
         tasks: {
           build: { dependsOn: ['^build'], outputs: ['.next/**', 'out/**'] },
+          'probe-rust#lint': {
+            command: [
+              'cargo',
+              'clippy',
+              '--workspace',
+              '--all-targets',
+              '--all-features',
+              '--locked',
+              '--',
+              '-D',
+              'warnings',
+            ],
+          },
+          'probe-rust#format': {
+            command: ['cargo', 'fmt', '--all', '--', '--check'],
+            cache: false,
+          },
           'probe-reader#build': { inputs: ['$TURBO_DEFAULT$', '$TURBO_ROOT$/shared/fixture.txt'] },
         },
       }),
@@ -119,6 +140,15 @@ test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolch
     const listing = JSON.parse(turbo(['ls', '--output=json']));
     const names = listing.packages.items.map((p) => p.name).sort();
     assert.deepEqual(names, ['probe-js', 'probe-reader', 'probe-rust']);
+
+    const dryAll = JSON.parse(turbo(['run', 'format', 'lint', 'test', '--filter=probe-rust', '--dry=json']));
+    assert.equal(dryAll.tasks.find((t) => t.taskId === 'probe-rust#format').command, 'cargo fmt --all -- --check');
+    assert.equal(
+      dryAll.tasks.find((t) => t.taskId === 'probe-rust#lint').command,
+      'cargo clippy --workspace --all-targets --all-features --locked -- -D warnings',
+    );
+    assert.equal(dryAll.tasks.find((t) => t.taskId === 'probe-rust#test').command, 'cargo test --workspace --locked');
+    turbo(['run', 'format', 'lint', 'test', '--filter=probe-rust']);
 
     const before = JSON.parse(turbo(['run', 'build', '--filter=probe-reader', '--dry=json']));
     const beforeHash = before.tasks.find((t) => t.taskId === 'probe-reader#build').hash;
