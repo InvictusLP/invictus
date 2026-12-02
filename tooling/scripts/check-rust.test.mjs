@@ -8,6 +8,7 @@ import { test } from 'node:test';
 const CHANGES_SH = resolve('tooling/scripts/changes.sh');
 const TURBO_JSON = resolve('turbo.json');
 const TURBO_BIN = resolve('node_modules/.bin/turbo');
+const SOLANA_FIXTURE = 'packages/protocols/tests/fixtures/raydium-clmm-swaps.json';
 
 function changesFor(files) {
   const dir = mkdtempSync(join(tmpdir(), 'invictus-changes-'));
@@ -71,6 +72,10 @@ test('changes.sh keeps doc-only, node-only, and rust-only gates separate', () =>
   assert.equal(abiOnly.node, 'true');
   assert.equal(abiOnly.rust, 'true');
 
+  const replayOnly = changesFor([SOLANA_FIXTURE]);
+  assert.equal(replayOnly.node, 'true');
+  assert.equal(replayOnly.rust, 'true');
+
   const protocolTsOnly = changesFor(['packages/protocols/src/uniswap/v3.ts']);
   assert.equal(protocolTsOnly.code, 'true');
   assert.equal(protocolTsOnly.node, 'true');
@@ -94,7 +99,7 @@ test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolch
     mkdirSync(join(dir, 'shared'), { recursive: true });
     const abi = 'packages/protocols/src/uniswap/abi/v3-pool.json';
     const idl = 'packages/protocols/src/meteora/idl/sources.json';
-    for (const file of [abi, idl]) {
+    for (const file of [abi, idl, SOLANA_FIXTURE]) {
       mkdirSync(join(dir, file, '..'), { recursive: true });
       writeFileSync(join(dir, file), '{}');
     }
@@ -206,6 +211,22 @@ test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolch
         assert.notEqual(hash, rustTasks.get(taskId));
         rustTasks.set(taskId, hash);
       }
+    }
+
+    const fixtureBase = git(['rev-parse', 'HEAD']);
+    writeFileSync(join(dir, SOLANA_FIXTURE), '{"changed":true}');
+    git(['add', SOLANA_FIXTURE]);
+    git(['commit', '-qm', 'replay fixture change']);
+    const fixtureTasks = JSON.parse(
+      turbo(['run', 'lint', 'test', '--filter=probe-rust', '--affected', '--dry=json'], {
+        TURBO_SCM_BASE: fixtureBase,
+        TURBO_SCM_HEAD: 'HEAD',
+      }),
+    );
+    for (const id of ['probe-rust#lint', 'probe-rust#test']) {
+      const replay = fixtureTasks.tasks.find(({ taskId }) => taskId === id);
+      assert.ok(replay);
+      assert.notEqual(replay.hash, rustTasks.get(id));
     }
 
     // Cargo.lock change marks probe-reader affected.
