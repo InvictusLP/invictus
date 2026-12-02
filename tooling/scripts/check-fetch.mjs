@@ -63,7 +63,14 @@ export function withoutComments(text, blankStrings = false) {
 
 /** What the text does that bypasses the guarded fetch, by description. */
 export const bypassesIn = (text) => {
-  const views = { code: withoutComments(text, true), named: withoutComments(text) };
+  const views = {
+    code: withoutComments(text, true),
+    // Only the inbound listener and its request type. Additional HTTP imports still go through BYPASSES.
+    named: withoutComments(text).replace(
+      /^ *import \{ createServer, type IncomingMessage \} from ['"]node:http['"];? *$/gm,
+      '',
+    ),
+  };
   return BYPASSES.filter(([view, pattern]) => pattern.test(views[view])).map(([, , what]) => what);
 };
 
@@ -80,6 +87,8 @@ const MUST_CATCH = [
   "const h = require('http')",
   "import got from 'got'",
   "import net from 'node:net'",
+  "import { createServer, request, type IncomingMessage } from 'node:http'",
+  "import { createServer, type IncomingMessage } from 'node:http';\nconst h = require('node:http')",
   'new XMLHttpRequest()',
 ];
 const MUST_PASS = [
@@ -88,6 +97,7 @@ const MUST_PASS = [
   'deps.fetch(url)',
   "const text = 'fetch(url)';",
   'await guardedFetch(url)',
+  "import { createServer, type IncomingMessage } from 'node:http';",
   "const u = 'https://example.com'; // fetch(u)",
 ];
 for (const sample of MUST_CATCH)
