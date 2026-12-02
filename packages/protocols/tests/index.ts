@@ -18,6 +18,7 @@ export type { RecordedRamsesPairCreated, RecordedRamsesSwap } from './ramses-v2-
 export { ramsesCreated, ramsesSwaps } from './ramses-v2-logs.ts';
 export { raydiumClmmExtension, raydiumClmmPool, raydiumCpmm } from './raydium-accounts.ts';
 export { raydiumClmmSwaps, raydiumCpmmSwaps } from './raydium-swaps.ts';
+export { canonicalIdlSha256, idlAccountLayout, idlEventLayout } from './solana-idl.ts';
 export type { RecordedLog } from './uniswap-logs.ts';
 export { uniswapLogs } from './uniswap-logs.ts';
 export { uniswapPositionLogs } from './uniswap-position-logs.ts';
