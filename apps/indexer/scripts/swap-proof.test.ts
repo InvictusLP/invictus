@@ -17,6 +17,7 @@ import {
 } from './swap-proof.ts';
 
 const PROTOCOLS = resolve(dirname(fileURLToPath(import.meta.url)), '../../../packages/protocols/src');
+const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), '../../../packages/protocols/tests/fixtures');
 const ABI_PATHS: Record<EthereumSwapVariant, string> = {
   'uniswap/v2': 'uniswap/abi/v2-pair.json',
   'uniswap/v3': 'uniswap/abi/v3-pool.json',
@@ -67,15 +68,17 @@ const packInt128Pair = (high: bigint, low: bigint): bigint => {
   return ((high & mask) << 128n) | (low & mask);
 };
 
-const toStored = (s: ChainSwap, poolId = '1'): StoredSwap => ({
+const toStored = (s: ChainSwap, poolId = '1', eventOrdinal = s.eventIndex + 1): StoredSwap => ({
   poolId,
   poolRef: s.poolRef,
+  poolManager: s.variant === 'uniswap/v4' ? s.emitter : null,
   variant: s.variant,
   blockNumber: s.blockNumber,
   blockHash: s.blockHash,
   txHash: s.txHash,
+  txIndex: s.txIndex,
   eventIndex: s.eventIndex,
-  eventOrdinal: 0,
+  eventOrdinal,
   amount0: s.amount0,
   amount1: s.amount1,
   sqrtPrice: s.sqrtPrice,
@@ -229,6 +232,114 @@ describe('decodeSwapLog & compareSwaps', () => {
     const mismatch = compareSwaps({ chainSwaps: [swapA], storedSwaps: [badStored] });
     expect(mismatch.ok).toBe(false);
     expect(mismatch.mismatches.map((m) => m.field)).toEqual(['amount0', 'amount1', 'sqrt_price', 'tick', 'liquidity']);
+  });
+
+  it('supports legacy ordinal 0, rejects mixed-ordinal duplicates, and checks block hash and v4 manager identity', () => {
+    const v4 = decodeSwapLog(
+      'uniswap/v4',
+      makeLog('uniswap/v4', 300, TX1, 4, {
+        id: V4_ID,
+        sender: SENDER,
+        amount0: -300n,
+        amount1: 450n,
+        sqrtPriceX96: 79228162514264337593543950336n,
+        liquidity: 999n,
+        tick: 15,
+        fee: 3000,
+      }),
+    );
+
+    expect(compareSwaps({ chainSwaps: [v4], storedSwaps: [toStored(v4, '10', 0)] })).toMatchObject({
+      ok: true,
+      matched: 1,
+    });
+
+    const mixedDup = compareSwaps({
+      chainSwaps: [v4],
+      storedSwaps: [toStored(v4, '10', 0), toStored(v4, '10', v4.eventIndex + 1)],
+    });
+    expect(mixedDup.ok).toBe(false);
+    expect(mixedDup.dbDuplicates).toHaveLength(1);
+
+    const wrongIdentity = compareSwaps({
+      chainSwaps: [v4],
+      storedSwaps: [
+        {
+          ...toStored(v4, '10', 99),
+          blockHash: `0x${'e'.repeat(64)}`,
+          poolRef: `0x${'f'.repeat(64)}`,
+          poolManager: SENDER,
+        },
+      ],
+    });
+    expect(wrongIdentity.ok).toBe(false);
+    expect(wrongIdentity.mismatches.map((m) => m.field)).toEqual([
+      'event_ordinal',
+      'block_hash',
+      'pool_ref',
+      'pool_manager',
+    ]);
+
+    const wrongTxPos = compareSwaps({
+      chainSwaps: [v4],
+      storedSwaps: [{ ...toStored(v4, '10'), txIndex: 7 }],
+    });
+    expect(wrongTxPos.ok).toBe(false);
+    expect(wrongTxPos.missing).toHaveLength(1);
+    expect(wrongTxPos.extra).toHaveLength(1);
+  });
+
+  it('decodes and matches workspace-shaped recorded fixtures', () => {
+    type RecordedLog = {
+      address: string;
+      topics: string[];
+      data: string;
+      blockNumber: number;
+      logIndex: number;
+      transactionHash: string;
+    };
+    const toProofLog = (raw: RecordedLog, txIndex: number): SwapProofLog => ({
+      address: raw.address,
+      topics: raw.topics,
+      data: raw.data,
+      blockNumber: `0x${raw.blockNumber.toString(16)}`,
+      blockHash: `0x${raw.blockNumber.toString(16).padStart(64, '0')}`,
+      transactionHash: raw.transactionHash,
+      transactionIndex: `0x${txIndex.toString(16)}`,
+      logIndex: `0x${raw.logIndex.toString(16)}`,
+    });
+
+    const v2Raw = JSON.parse(readFileSync(resolve(FIXTURES, 'uniswap-v2-swaps.json'), 'utf8')) as Array<{
+      swap: { log: RecordedLog };
+    }>;
+    const v3Raw = JSON.parse(readFileSync(resolve(FIXTURES, 'uniswap-logs.json'), 'utf8')) as Array<{
+      variant: string;
+      event: string;
+      log: RecordedLog;
+    }>;
+    const cakeRaw = JSON.parse(readFileSync(resolve(FIXTURES, 'pancake-v3-logs.json'), 'utf8')) as Array<{
+      event: string;
+      log: RecordedLog;
+    }>;
+    const metricRaw = JSON.parse(readFileSync(resolve(FIXTURES, 'metric-logs.json'), 'utf8')) as Array<{
+      event: string;
+      log: RecordedLog;
+    }>;
+
+    const v2 = decodeSwapLog('uniswap/v2', toProofLog(v2Raw[0]!.swap.log, 1));
+    const v3 = decodeSwapLog(
+      'uniswap/v3',
+      toProofLog(v3Raw.find((e) => e.variant === 'v3' && e.event === 'Swap')!.log, 2),
+    );
+    const cake = decodeSwapLog('pancake/v3', toProofLog(cakeRaw.find((e) => e.event === 'Swap')!.log, 3));
+    const metric = decodeSwapLog('metric/omm', toProofLog(metricRaw.find((e) => e.event === 'Swap')!.log, 4));
+
+    const chainSwaps = [v2, v3, cake, metric];
+    const report = compareSwaps({
+      chainSwaps,
+      storedSwaps: chainSwaps.map((s, idx) => toStored(s, String(idx + 1))),
+    });
+    expect(report).toMatchObject({ ok: true, reason: 'ok', matched: 4, skippedByRule: 0 });
   });
 });
 
