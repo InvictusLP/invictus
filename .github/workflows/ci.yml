@@ -183,6 +183,23 @@ jobs:
         with:
           command: check
           arguments: --all-features
+      - name: Check out the pinned Carbon generator
+        if: steps.changes.outputs.carbon == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: sevenlabs-hq/carbon
+          ref: e901103c93833c9c79407cb4321561e30796ad51 # v2.0.0
+          path: .carbon-generator
+          persist-credentials: false
+      - name: Regenerate Solana readers and check for drift
+        if: steps.changes.outputs.carbon == 'true'
+        run: |
+          (
+            cd .carbon-generator
+            corepack pnpm install --frozen-lockfile --ignore-scripts
+            corepack pnpm -r build
+          )
+          bash packages/protocols/rust/regenerate.sh "$GITHUB_WORKSPACE/.carbon-generator" --check
 
   # What this run must prove: the commit the last green run covered on main, the pull request's base on a pull request
   # (none on a weekly, tag or manual run, which check everything), and which apps' images to build, as a matrix for

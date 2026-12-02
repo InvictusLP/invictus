@@ -1,4 +1,4 @@
-import { hexToBytes, sha256, stringToBytes } from 'viem';
+import { createHash } from 'node:crypto';
 
 export type IdlField = Readonly<{ name: string; type: unknown }>;
 
@@ -65,7 +65,7 @@ function structByteSize(
 }
 
 function anchorDiscriminator(prefix: 'event' | 'account', name: string): readonly number[] {
-  const hash = hexToBytes(sha256(stringToBytes(`${prefix}:${name}`)));
+  const hash = createHash('sha256').update(`${prefix}:${name}`).digest();
   return Array.from(hash.subarray(0, 8));
 }
 
@@ -75,7 +75,7 @@ function buildTypeMap(idl: AnchorIdl) {
 
 /** Computes the lowercase hex SHA-256 of an IDL's canonical JSON representation. */
 export function canonicalIdlSha256(idl: unknown): string {
-  return sha256(stringToBytes(JSON.stringify(idl))).slice(2);
+  return createHash('sha256').update(JSON.stringify(idl)).digest('hex');
 }
 
 /** Computes and verifies the Anchor discriminator, fields, and exact byte size of an IDL event. */

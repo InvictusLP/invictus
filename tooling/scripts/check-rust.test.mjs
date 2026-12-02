@@ -10,7 +10,7 @@ const TURBO_JSON = resolve('turbo.json');
 const TURBO_BIN = resolve('node_modules/.bin/turbo');
 const SOLANA_FIXTURE = 'packages/protocols/tests/fixtures/raydium-clmm-swaps.json';
 
-function changesFor(files) {
+function changesFor(files, carbon = false) {
   const dir = mkdtempSync(join(tmpdir(), 'invictus-changes-'));
   try {
     const git = (args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
@@ -18,7 +18,11 @@ function changesFor(files) {
     git(['config', 'user.email', 'test@example.com']);
     git(['config', 'user.name', 'Test']);
     writeFileSync(join(dir, 'README.md'), 'init\n');
-    git(['add', 'README.md']);
+    if (carbon) {
+      mkdirSync(join(dir, 'packages/protocols/rust'), { recursive: true });
+      writeFileSync(join(dir, 'packages/protocols/rust/Cargo.toml'), '');
+    }
+    git(['add', '.']);
     git(['commit', '-q', '-m', 'init']);
     const base = git(['rev-parse', 'HEAD']).trim();
 
@@ -85,6 +89,26 @@ test('changes.sh keeps doc-only, node-only, and rust-only gates separate', () =>
   assert.equal(abiDocOnly.code, 'false');
   assert.equal(abiDocOnly.node, 'false');
   assert.equal(abiDocOnly.rust, 'false');
+});
+
+test('Carbon regeneration needs a crate and a generator, IDL or generated source change', () => {
+  const inputs = [
+    '.github/actions/setup/action.yml',
+    '.nvmrc',
+    'packages/protocols/rust/regenerate.sh',
+    'packages/protocols/rust/decoder.sha256',
+    'packages/protocols/rust/src/generated/clmm.rs',
+    'packages/protocols/src/raydium/idl/clmm.json',
+    'packages/protocols/tests/solana-idl.ts',
+  ];
+  for (const file of inputs) {
+    const changes = changesFor([file], true);
+    assert.equal(changes.rust, 'true');
+    assert.equal(changes.carbon, 'true');
+  }
+  assert.equal(changesFor(['packages/protocols/src/raydium/idl/clmm.json']).carbon, 'false');
+  assert.equal(changesFor(['packages/core/src/example.ts'], true).carbon, 'false');
+  assert.equal(changesFor(['apps/indexer-evm/src/main.rs'], true).carbon, 'false');
 });
 
 test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolchain invalidation work', () => {

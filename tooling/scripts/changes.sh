@@ -16,9 +16,19 @@ any() {
 RUST_FILES='(^|/)(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml)$|\.rs$|^tooling/scripts/check-rust(\.test)?\.mjs$'
 PROTOCOL_ABI_IDL='^packages/protocols/src/[^/]+/(abi|idl)/.*\.json$'
 SOLANA_REPLAY_FIXTURES='^packages/protocols/tests/fixtures/(meteora-(damm|dlmm)|raydium-(clmm|cpmm))-swaps\.json$'
+CARBON_INPUTS='^packages/protocols/(rust/(Cargo\.toml|decoder\.sha256|regenerate\.sh|src/.*\.rs)|tests/solana-idl\.ts|src/(meteora/idl/(dlmm|damm-v2)|raydium/idl/(clmm|cpmm))\.json)$'
 echo "code=$(any '.' '(\.md$|^\.github/ISSUE_TEMPLATE/)')"
 echo "node=$(any '.' "(\\.md$|^\\.github/ISSUE_TEMPLATE/|$RUST_FILES)")"
-echo "rust=$(any "$RUST_FILES|$PROTOCOL_ABI_IDL|$SOLANA_REPLAY_FIXTURES|^\.github/(workflows/ci\.yml|dependabot\.yml)$|^tooling/scripts/changes\.sh$|^turbo\.json$")"
+carbon=false
+if [ -f packages/protocols/rust/Cargo.toml ]; then
+  carbon=$(any "$CARBON_INPUTS|^\.github/(workflows/ci\.yml|actions/setup/action\.yml)$|^\.nvmrc$|^rust-toolchain\.toml$|^tooling/scripts/changes\.sh$")
+fi
+echo "carbon=$carbon"
+if [ "$carbon" = true ]; then
+  echo 'rust=true'
+else
+  echo "rust=$(any "$RUST_FILES|$PROTOCOL_ABI_IDL|$SOLANA_REPLAY_FIXTURES|^\.github/(workflows/ci\.yml|dependabot\.yml)$|^tooling/scripts/changes\.sh$|^turbo\.json$")"
+fi
 echo "deps=$(any '(^|/)package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$|^tooling/scripts/check-(licenses|audit-ignores)\.mjs$')"
 echo "schemas=$(any '^packages/schemas/')"
 echo "compose=$(any '^(compose[^/]*|infra/compose/[^/]*)\.ya?ml$')"

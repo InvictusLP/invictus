@@ -39,5 +39,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
   }
 
+  if (parsed.packages.some(({ name }) => name === 'invictus-carbon-events')) {
+    const fingerprints = spawnSync('bash', ['packages/protocols/rust/regenerate.sh', '--fingerprints'], {
+      stdio: 'inherit',
+    });
+    if (fingerprints.status !== 0) {
+      console.error('Carbon decoder or IDL changed. Regenerate the Solana event readers.');
+      process.exit(1);
+    }
+  }
+
   console.log(`Rust workspace check passed (${members.length} crates, ${rustFiles.length} tracked .rs files).`);
 }

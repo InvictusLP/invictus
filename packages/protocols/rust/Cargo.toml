@@ -1,0 +1,18 @@
+[package]
+name = "invictus-carbon-events"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+borsh = { version = "=1.8.1", features = ["derive"] }
+solana-pubkey = { version = "=4.2.1", features = ["borsh"] }
+
+[dev-dependencies]
+base64 = "=0.22.1"
+serde_json = "=1.0.154"
