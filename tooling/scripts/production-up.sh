@@ -22,9 +22,9 @@ if [ -z "${WORKER_CODEX_API_KEY_FILE:-}" ] && [ -f .secrets/worker_codex_api_key
   export WORKER_CODEX_API_KEY_FILE
 fi
 # An optional deployment overlay supplies chain-specific RPC secret mounts (see production.yaml).
-# Relative overlay paths are from the repository root; Compose resource paths remain relative to base.yaml.
+# Relative overlay paths are from the repository root; Compose resource paths remain relative to compose-base.yaml.
 set -- --profile apps up -d --wait "$@"
 if [ -n "${INVICTUS_COMPOSE_OVERLAY:-}" ]; then
   set -- -f "$INVICTUS_COMPOSE_OVERLAY" "$@"
 fi
-docker compose --env-file .env -f infra/compose/base.yaml -f infra/compose/production.yaml "$@"
+docker compose --env-file .env -f infra/compose/compose-base.yaml -f infra/compose/production.yaml "$@"
