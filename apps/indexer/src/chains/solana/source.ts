@@ -9,7 +9,11 @@ export type SwapReads = Readonly<{
     options: { limit: number; before?: string; minContextSlot?: number },
   ) => Promise<readonly SignatureInfo[]>;
   /** `null` when the node does not have the transaction yet. */
-  transaction: (signature: string, requiredData: 'logs' | 'inner') => Promise<SolanaTransaction | null>;
+  transaction: (
+    signature: string,
+    requiredData: 'logs' | 'inner',
+    expected: Pick<SignatureInfo, 'slot' | 'failed'>,
+  ) => Promise<SolanaTransaction | null>;
   block: (slot: number) => Promise<Readonly<{ hash: Uint8Array; blockTime: number | null }> | null>;
 }>;
 
@@ -106,6 +110,7 @@ export function createPollingSwapSource(options: PollingOptions): SwapSource {
         tx: await reads.transaction(
           row.signature,
           pool.variant === 'dlmm' || pool.variant === 'damm' ? 'inner' : 'logs',
+          row,
         ),
       };
     });

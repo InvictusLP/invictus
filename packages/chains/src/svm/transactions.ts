@@ -96,7 +96,10 @@ const instruction = z.object({ programIdIndex: z.number().int().nonnegative(), d
 const transactionSchema = z.object({
   slot,
   blockTime,
-  transaction: z.object({ message: z.object({ accountKeys: z.array(key) }) }),
+  transaction: z.object({
+    signatures: z.array(z.string().regex(SIGNATURE)).min(1),
+    message: z.object({ accountKeys: z.array(key) }),
+  }),
   meta: z.object({
     err: z.unknown().nullable(),
     loadedAddresses: z.object({ writable: z.array(key), readonly: z.array(key) }).optional(),
@@ -136,7 +139,8 @@ export function transactionLogsTruncated(logs: readonly string[] | null | undefi
  * One finalized or confirmed transaction by signature, or `null` when the node has none (not yet, or pruned). Account
  * keys are the transaction's own followed by the ones its address tables loaded, so an instruction's program index
  * always resolves; an index past them refuses the answer. Successful transactions must include the requested event
- * data (both sources by default). A missing source or truncated requested logs make the transport try another endpoint.
+ * data (both sources by default). The first signature identifies the transaction. An incorrect identifier, disagreeing
+ * signature-page metadata, or missing or truncated required event data makes the transport try another endpoint.
  */
 export async function getTransaction(
   transport: Transport,
@@ -144,14 +148,21 @@ export async function getTransaction(
   signature: string,
   commitment: Commitment,
   requiredData: 'logs' | 'inner' | 'both' = 'both',
+  expected?: Pick<SignatureInfo, 'slot' | 'failed'>,
 ): Promise<SolanaTransaction | null> {
   if (!SIGNATURE.test(signature)) throw new ChainError('request', 'transaction: malformed signature');
+  if (expected !== undefined && !slot.safeParse(expected.slot).success)
+    throw new ChainError('request', 'transaction: malformed expected slot');
   const parse = (answer: unknown): SolanaTransaction | null => {
     if (answer === null) return null;
     const parsed = transactionSchema.safeParse(answer);
     if (!parsed.success) return fail('transaction');
     const { slot: at, blockTime: time, transaction, meta } = parsed.data;
-    if (meta.err === null) {
+    if (transaction.signatures[0] !== signature) return fail('transaction signature');
+    const failed = meta.err !== null;
+    if (expected !== undefined && (expected.slot !== at || expected.failed !== failed))
+      return fail('transaction slot or status');
+    if (!failed) {
       if (requiredData !== 'inner' && (meta.logMessages == null || transactionLogsTruncated(meta.logMessages)))
         return fail('transaction logs');
       if (requiredData !== 'logs' && meta.innerInstructions == null) return fail('transaction inner instructions');
@@ -176,20 +187,22 @@ export async function getTransaction(
     return {
       slot: at,
       blockTime: time,
-      failed: meta.err !== null,
+      failed,
       logs: meta.logMessages ?? null,
       inner: inner ?? null,
     };
   };
-  return parse(
-    await transport.call({
-      channel,
-      methodClass: 'logs',
-      method: 'getTransaction',
-      params: [signature, { commitment, encoding: 'json', maxSupportedTransactionVersion: MAX_VERSION }],
-      validate: (answer) => void parse(answer),
-    }),
-  );
+  let transaction: SolanaTransaction | null | undefined;
+  await transport.call({
+    channel,
+    methodClass: 'logs',
+    method: 'getTransaction',
+    params: [signature, { commitment, encoding: 'json', maxSupportedTransactionVersion: MAX_VERSION }],
+    validate(answer) {
+      transaction = parse(answer);
+    },
+  });
+  return transaction === undefined ? fail('transaction') : transaction;
 }
 
 const blockSchema = z.object({ blockhash: key, blockTime });

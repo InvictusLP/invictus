@@ -138,7 +138,7 @@ describe('getTransaction', () => {
   const answer = (over: Record<string, unknown> = {}) => ({
     slot: 77,
     blockTime: 1_700_000_001,
-    transaction: { message: { accountKeys: [POOL, PROGRAM] } },
+    transaction: { signatures: [sig(1)], message: { accountKeys: [POOL, PROGRAM] } },
     meta: {
       err: null,
       loadedAddresses: { writable: [LOADED], readonly: [] },
@@ -173,6 +173,36 @@ describe('getTransaction', () => {
       sig(1),
       { commitment: 'finalized', encoding: 'json', maxSupportedTransactionVersion: 1 },
     ]);
+  });
+
+  it.each([{ signatures: undefined }, { signatures: [] }, { signatures: [sig(2), sig(1)] }])(
+    'fails over when the returned transaction identifier is missing or wrong',
+    async ({ signatures }) => {
+      const good = answer();
+      const wrong = { ...good, transaction: { ...good.transaction, signatures } };
+      const { transport, calls } = transportOf((call) => result(call.url.endsWith('/primary') ? wrong : good), true);
+      await expect(getTransaction(transport, 'live', sig(1), 'finalized')).resolves.toMatchObject({ slot: 77 });
+      expect(calls.map(({ url }) => url)).toEqual(['https://rpc.example/primary', 'https://rpc.example/secondary']);
+      expect(transport.stats()['solana-primary']?.invalid).toBe(1);
+    },
+  );
+
+  it.each([
+    { slot: 78, failed: false },
+    { slot: 77, failed: true },
+  ])('fails over when the returned transaction conflicts with the signature page', async (page) => {
+    const wrong = answer();
+    const good = { ...answer(page.failed ? { err: { InstructionError: [0, 'x'] } } : {}), slot: page.slot };
+    const { transport, calls } = transportOf((call) => result(call.url.endsWith('/primary') ? wrong : good), true);
+    await expect(getTransaction(transport, 'live', sig(1), 'finalized', 'both', page)).resolves.toMatchObject(page);
+    expect(calls.map(({ url }) => url)).toEqual(['https://rpc.example/primary', 'https://rpc.example/secondary']);
+  });
+
+  it('returns an availability error when every endpoint returns the wrong transaction', async () => {
+    const wrong = { ...answer(), transaction: { ...answer().transaction, signatures: [sig(2)] } };
+    const { transport, calls } = transportOf(() => result(wrong), true);
+    await expect(getTransaction(transport, 'live', sig(1), 'finalized')).rejects.toMatchObject({ kind: 'unavailable' });
+    expect(calls).toHaveLength(2);
   });
 
   it('returns null for a transaction the node does not have and marks a failed one', async () => {
