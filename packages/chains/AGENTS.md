@@ -30,6 +30,9 @@ without making RPC calls.
   hash and time without its transactions). Each answer is parsed once and refused if it breaks its own bounds.
 - A logs query may filter topic1 to topic3 (`indexed`): each one `null` (any) or an OR list of 1 to 32 values, checked
   before the call, and an answer with a log outside the filter is refused like one outside the range.
+- Base proof reads use an independently operated header witness and a guarded body reader. The reader requests
+  full transactions and receipts by the witnessed hash, checking block metadata and transaction positions before
+  handing the raw consensus inputs to the Rust verifier.
 - Multicall plans respect each chain's size and gas caps, with `allowFailure`.
 - A broadcast sends the same bytes to every path, private where the chain has one.
 - Endpoints come from `registry/`: one optional URL per chain and tier in the environment fragment `chainsEnv`, parsed
