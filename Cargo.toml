@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["packages/protocols/rust"]
+members = ["packages/chains/rust", "packages/protocols/rust"]
 
 [workspace.metadata]
 name = "invictus-rust"
