@@ -85,6 +85,8 @@ const cacheSettingsSchema = z
   .object({
     maxBytes: z.int().min(1_000_000),
     compressMinBytes: z.int().min(0),
+    /** Maximum number of distinct keys building concurrently; excess misses are refused (503). */
+    maxInFlight: z.int().min(1).max(10_000).default(1024),
   })
   .strict();
 
@@ -418,7 +420,7 @@ export const defaultSettings = {
       exitAsset: { options: ['auto', 'native', 'stable'] },
     },
   },
-  'api.cache': { maxBytes: 64_000_000, compressMinBytes: 1024 },
+  'api.cache': { maxBytes: 64_000_000, compressMinBytes: 1024, maxInFlight: 1024 },
   'api.quote': {
     autoSlippagePercent: { pegged: '0.1', high: '0.5', mid: '1', low: '2', micro: '5', fresh: '5' },
     swapGasUnits: defaultSwapGasUnits,

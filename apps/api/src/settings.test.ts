@@ -125,6 +125,24 @@ describe('api settings', () => {
     });
   });
 
+  describe('api.cache', () => {
+    const schema = settingsSchemas['api.cache'];
+
+    it('keeps a stored api.cache row that predates maxInFlight', () => {
+      expect(schema.parse({ maxBytes: 1_000_000, compressMinBytes: 1024 })).toEqual({
+        maxBytes: 1_000_000,
+        compressMinBytes: 1024,
+        maxInFlight: 1024,
+      });
+    });
+
+    it.each([0, 1, 10_000, 10_001, 1.5])('bounds maxInFlight at 1..10000 (%s)', (maxInFlight) => {
+      expect(schema.safeParse({ ...defaultSettings['api.cache'], maxInFlight }).success).toBe(
+        Number.isInteger(maxInFlight) && maxInFlight >= 1 && maxInFlight <= 10_000,
+      );
+    });
+  });
+
   describe('api.preferences', () => {
     const { defaults, bounds } = defaultSettings['api.preferences'];
 
