@@ -16,7 +16,17 @@ export type CacheLimits = {
   readonly maxBytes: number;
   /** A body smaller than this is sent uncompressed. */
   readonly compressMinBytes: number;
+  /** Maximum number of distinct keys building concurrently; excess misses reject with `InFlightLimitError`. */
+  readonly maxInFlight?: number;
 };
+
+/** Raised when a cache miss would exceed `maxInFlight` concurrent distinct builds. */
+export class InFlightLimitError extends Error {
+  constructor() {
+    super('Too many concurrent cache builds');
+    this.name = 'InFlightLimitError';
+  }
+}
 
 type Entry = {
   readonly identity: Buffer;
@@ -67,6 +77,10 @@ export function createResponseCache(limits: () => CacheLimits): ResponseCache {
     if (kept) return Promise.resolve(kept);
     let flight = flights.get(etag);
     if (!flight) {
+      const { maxInFlight } = limits();
+      if (maxInFlight !== undefined && flights.size >= maxInFlight) {
+        return Promise.reject(new InFlightLimitError());
+      }
       flight = build()
         .then((identity) => {
           const entry: Entry = { identity, encoded: new Map(), bytes: identity.length };

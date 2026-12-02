@@ -42,3 +42,51 @@ export async function findPool(db: Pick<pg.Pool, 'query'>, path: PoolPath): Prom
   if (!row) throw new AppError(404, 'not_found', 'No such pool');
   return { poolId: row.pool_id, createdAt: row.created_at === null ? null : Number(row.created_at) };
 }
+
+const QUOTE_VERSION = `
+SELECT coalesce(ps.block_number::text, '0') AS state_block,
+       coalesce(ps.revision::text, '0') AS state_rev,
+       coalesce(pd.block_number::text, '0') AS depth_block,
+       coalesce(pd.revision::text, '0') AS depth_rev,
+       coalesce(bp.revision::text, '0') AS base_rev,
+       coalesce(qp.revision::text, '0') AS quote_rev
+FROM market.pools p
+JOIN network.chains ch ON ch.chain_no = p.chain_no AND ch.enabled
+JOIN dex.deployments d ON d.deployment_id = p.deployment_id
+JOIN dex.variants v ON v.variant_id = p.variant_id
+JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
+JOIN market.pool_cards c ON c.pool_id = p.pool_id
+LEFT JOIN market.pool_state ps ON ps.pool_id = p.pool_id
+LEFT JOIN market.pool_depth pd ON pd.pool_id = p.pool_id
+LEFT JOIN asset.prices bp ON bp.token_id = c.base_token_id
+LEFT JOIN asset.prices qp ON qp.token_id = c.quote_token_id
+WHERE ch.caip2 = $1 AND pr.slug = $2 AND v.slug = $3 AND d.slug = $4 AND p.pool_ref = $5
+  AND p.status IN ('discovered', 'verified')`;
+
+type QuoteVersionRow = {
+  state_block: string;
+  state_rev: string;
+  depth_block: string;
+  depth_rev: string;
+  base_rev: string;
+  quote_rev: string;
+};
+
+/**
+ * The observed block and revisions a pool's quote depends on, so quotes share a cache entry only within the same
+ * stored state, depth and token-price revision.
+ */
+export async function poolQuoteVersion(db: Pick<pg.Pool, 'query'>, path: PoolPath): Promise<string> {
+  const reference = referenceOf(path.chain, path.poolKey);
+  if (!reference) return '0.0.0.0.0.0';
+  const { rows } = await db.query<QuoteVersionRow>(QUOTE_VERSION, [
+    chainIdOf(path.chain),
+    path.protocol,
+    path.variant,
+    path.deployment,
+    reference,
+  ]);
+  const r = rows[0];
+  if (!r) return '0.0.0.0.0.0';
+  return `${r.state_block}.${r.state_rev}.${r.depth_block}.${r.depth_rev}.${r.base_rev}.${r.quote_rev}`;
+}
