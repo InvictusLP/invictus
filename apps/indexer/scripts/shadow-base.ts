@@ -31,6 +31,13 @@ const cases = [
     decode: uniswap.v3.decode.pool,
     count: 2,
   },
+  {
+    event: 'Mint',
+    address: '0x9331f571f79d1e186a095c93756b5680a43932ac',
+    abi: uniswap.v3.abi.pool,
+    decode: uniswap.v3.decode.pool,
+    count: 0,
+  },
 ];
 
 async function verifyExecutable(path: string) {
@@ -178,7 +185,8 @@ const directory = mkdtempSync(join(scratch, 'base-shadow-'));
 try {
   for (const test of cases) {
     await verifyCase(join(directory, test.event), rindexer, verifier, input, test, false);
-    await verifyCase(join(directory, `omitted-${test.event}`), rindexer, verifier, input, test, true);
+    if (test.count > 0)
+      await verifyCase(join(directory, `omitted-${test.event}`), rindexer, verifier, input, test, true);
   }
 } finally {
   rmSync(directory, { recursive: true });

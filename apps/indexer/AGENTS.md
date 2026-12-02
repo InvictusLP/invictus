@@ -168,8 +168,9 @@ unshare --user --map-root-user --net sh -ec \
   sh "$RINDEXER_BIN" "$BASE_PROOF_BIN" "$BASE_SCRATCH"
 ```
 
-The shadow smoke compares the recorded event values with the committed ABI decoder. It rejects omitted events and
-requires an unchanged scratch cursor on rejection. It cleans its scratch subdirectory on exit.
+The shadow smoke compares the recorded event values with the committed ABI decoder. A verified empty Mint filter
+produces no rows and advances the scratch cursor. Omitting a committed event rejects the interval and leaves no
+scratch cursor. The smoke cleans its scratch subdirectory on exit.
 
 ## Rules here
 
