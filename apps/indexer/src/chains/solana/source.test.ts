@@ -83,6 +83,7 @@ describe('createPollingSwapSource', () => {
     expect(transaction).toHaveBeenCalledWith(
       row.signature,
       variant === 'dlmm' || variant === 'damm' ? 'inner' : 'logs',
+      expect.objectContaining({ signature: row.signature, slot: row.tx.slot, failed: false }),
     );
   });
 
@@ -224,8 +225,10 @@ describe('createPollingSwapSource', () => {
       const source = createPollingSwapSource({
         reads: {
           ...reads,
-          transaction: async (signature) =>
-            signature === first.signature ? { ...first.tx, ...change } : reads.transaction(signature, 'logs'),
+          transaction: async (signature, required, expected) =>
+            signature === first.signature
+              ? { ...first.tx, ...change }
+              : reads.transaction(signature, required, expected),
         },
         settings,
       });
