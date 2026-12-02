@@ -22,7 +22,8 @@ pnpm --filter @invictus/chains test
 - Solana's swap history is read with `getSignatures` (`getSignaturesForAddress`, newest first, `until` the last signature
   handled, at most 1,000), `getTransaction` (the program log lines and the inner instructions with their program
   addresses resolved through the loaded address tables; `null` when the node has none) and `getBlockHash` (the block's
-  hash and time without its transactions). Each answer is parsed once and refused if it breaks its own bounds.
+  hash and time without its transactions). Missing required event data or truncated requested logs make the transport
+  try another endpoint. Each answer is refused if it breaks its bounds.
 - A logs query may filter topic1 to topic3 (`indexed`): each one `null` (any) or an OR list of 1 to 32 values, checked
   before the call, and an answer with a log outside the filter is refused like one outside the range.
 - Multicall plans respect each chain's size and gas caps, with `allowFailure`.
