@@ -171,6 +171,10 @@ DATABASE_URL=… RPC_ROBINHOOD_SECONDARY=… pnpm --filter @invictus/indexer ver
 - Handlers are synchronous and deterministic and never read the chain: the engine loads each touched pool once per
   batch and the handlers change it in memory.
 - A pool counts only once its factory verifies it.
+- A Base shadow job runs a pinned executable in a fresh directory and an isolated network with loopback only.
+  Its RPC bridge accepts one fixed block and filter. It releases logs only after the commitment verifier
+  acknowledges the exact result, then requires successful child exit. The deadline signal also reaches the
+  candidate read. On failure the job reaps its subprocesses. Domain writes use the fenced engine.
 - A chain is owned through a lease row renewed every 5 s for 15 s; the checkpoint compare-and-set is the second fence.
   A holder stops 10 s after its last confirmed renewal. A new holder moves the checkpoint's revision once
   (`takeCheckpoint`), after which a writer that read the old revision fails its next flush with `CasError`; between the
