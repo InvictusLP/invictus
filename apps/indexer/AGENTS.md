@@ -80,6 +80,9 @@ calls no other third party and serves no client.
   The first block of the oldest range still owed (held, or waiting to be read again) is the checkpoint `audit_held`
   (`audit/owed.ts`), saved after each audit step; a start reads that range again from there to the head, so a restart
   forgets nothing.
+- `pnpm --filter @invictus/indexer seed` adds the Solana chain and its Meteora and Raydium program deployments
+  alongside the EVM registry. Run it with the seed connection after migrations. The seed leaves existing rows alone
+  and keeps retired deployments for history. Solana registration only loads programs from active deployments.
 - Solana is not log-driven: `src/chains/solana/tail.ts` follows a capped, hottest-first set of accounts in batches of
   100 (⌈n/100⌉ reads per poll), reports the accounts whose bytes changed and, after consecutive failed polls, runs
   degraded on a smaller set until a read succeeds (`indexer.solana` setting).
