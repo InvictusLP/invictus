@@ -107,8 +107,8 @@ jobs:
           INVICTUS_WEB_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
         run: |
           pnpm stack config -q
-          docker compose -f infra/compose/base.yaml -f infra/compose/production.yaml config -q
-          docker compose -f infra/compose/base.yaml -f infra/compose/production.yaml -f infra/compose/staging.yaml config -q
+          docker compose -f infra/compose/compose-base.yaml -f infra/compose/production.yaml config -q
+          docker compose -f infra/compose/compose-base.yaml -f infra/compose/production.yaml -f infra/compose/staging.yaml config -q
           pnpm run check:compose
       - name: Ignored advisories within their review dates
         if: steps.changes.outputs.deps == 'true'
@@ -141,7 +141,7 @@ jobs:
           key: ${{ github.repository }}-turbo-cache
           path: .turbo/cache
           commit: ${{ github.event_name == 'pull_request' && 'false' || 'on-change' }}
-      # The database tests start Postgres through Testcontainers from the image of infra/compose/base.yaml, an input of that task.
+      # The database tests start Postgres through Testcontainers from the image of infra/compose/compose-base.yaml, an input of that task.
       - name: Types and build of the affected packages, or of all of them on a weekly or manual run
         if: steps.changes.outputs.node == 'true'
         run: pnpm exec turbo run check-types build ${{ env.TURBO_SCM_BASE && '--affected' || '' }}

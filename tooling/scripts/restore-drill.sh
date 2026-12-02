@@ -1,6 +1,6 @@
 #!/bin/sh
 # restore-drill.sh <dump-file>: restores a backup into a fresh, throwaway Postgres (the image and the role bootstrap
-# of infra/compose/base.yaml) and prints the time it took and a fingerprint of every table. Fails (non-zero) when the
+# of infra/compose/compose-base.yaml) and prints the time it took and a fingerprint of every table. Fails (non-zero) when the
 # checksum file does not match, the restore reports an error or a table is missing. A real restore is the same
 # steps, into the new environment's database. Docker must run; nothing of the running stack is touched.
 #   restore-drill.sh .backups/invictus-<stamp>.dump           # restore, verify the checksum, print the fingerprint
@@ -12,8 +12,8 @@ dump=${1:?usage: restore-drill.sh <dump-file>}
 [ -f "$dump" ] || { echo "no such file: $dump" >&2; exit 1; }
 dump=$(cd "$(dirname "$dump")" && pwd)/$(basename "$dump")
 (cd "$(dirname "$dump")" && sha256sum -c "$(basename "$dump").sha256" > /dev/null) || { echo "checksum does not match: $dump" >&2; exit 1; }
-image=$(sed -n 's|^ *image: *\(timescale/timescaledb:[^ ]*\) *$|\1|p' "$root/infra/compose/base.yaml" | head -1)
-[ -n "$image" ] || { echo "no Postgres image in infra/compose/base.yaml" >&2; exit 1; }
+image=$(sed -n 's|^ *image: *\(timescale/timescaledb:[^ ]*\) *$|\1|p' "$root/infra/compose/compose-base.yaml" | head -1)
+[ -n "$image" ] || { echo "no Postgres image in infra/compose/compose-base.yaml" >&2; exit 1; }
 
 # One query per user table: its name, its row count and an order-independent hash of its rows.
 # shellcheck disable=SC2016
