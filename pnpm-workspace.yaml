@@ -47,7 +47,7 @@ overrides:
   # Pulled in by the web's Privy, x402, wagmi and porto chain; no hono server code runs in INVICTUS.
   hono@<4.13.16: 4.13.16
   katex@<0.18.2: '>=0.18.2'
-  minimatch@<11.0.1: 11.0.1
+  minimatch@<11.0.8: 11.0.9
   node-fetch@<2.6.7: '>=2.6.7'
   re2js@<2.8.7: '>=2.8.7'
   semver@<7.6.3: '>=7.6.3'
@@ -57,7 +57,7 @@ overrides:
   stream-json@<=3.4.0: '>=3.5.0'
   toml@<4.2.0: '>=4.2.0'
   uuid@<11.1.1: '>=11.1.1'
-  ws@<8.21.0: '>=8.21.0'
+  ws@<8.23.0: '>=8.23.0'
   # zod 3 has no fix; the wallet library on it (appkit) uses only schema calls zod 4 keeps.
   zod@<4.6.6: 4.6.7
 
