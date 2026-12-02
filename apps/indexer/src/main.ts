@@ -63,7 +63,7 @@ function describeSolana(
     case 'refused':
       return ['warn', { pool: event.pool, count: event.count, reason: event.reason }, 'swaps refused'];
     case 'gap':
-      return ['warn', { pool: event.pool }, 'swaps outran the pages read, a history read repairs them'];
+      return ['warn', { pool: event.pool }, 'Solana swap history is unproven, holding the cursor'];
     case 'unresolved':
       return ['warn', { pool: event.pool, attempts: event.attempts }, 'finalized swap reads exhausted'];
     case 'depth-unavailable':

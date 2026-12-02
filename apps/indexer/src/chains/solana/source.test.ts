@@ -36,20 +36,17 @@ function chain(history: readonly { signature: string; tx: SolanaTransaction | nu
   const calls = { signatures: 0, transaction: 0, block: 0 };
   const newestFirst = [...history].reverse();
   const reads: SwapReads = {
-    signatures: async (_address, { limit, before, until }) => {
+    signatures: async (_address, { limit, before }) => {
       calls.signatures++;
-      let rows = newestFirst;
-      if (before !== undefined) rows = rows.slice(rows.findIndex((r) => r.signature === before) + 1);
-      if (until !== undefined)
-        rows = rows.slice(
-          0,
-          rows.findIndex((r) => r.signature === until),
-        );
+      const rows =
+        before === undefined
+          ? newestFirst
+          : newestFirst.slice(newestFirst.findIndex((r) => r.signature === before) + 1);
       // Slots fall down the list, as the RPC's do; the time is read from the block.
       return rows.slice(0, limit).map(
-        (r, at): SignatureInfo => ({
+        (r): SignatureInfo => ({
           signature: r.signature,
-          slot: 1_000_000 - at,
+          slot: 1_000_000 - newestFirst.indexOf(r),
           blockTime: null,
           failed: r.failed === true,
         }),
@@ -161,14 +158,58 @@ describe('createPollingSwapSource', () => {
     expect(caught.pending).toBe(false);
   });
 
-  it('reports a gap when more is new than the pages allow, and reads no more than the pages', async () => {
+  it('holds a capped cursor and recovers every swap when the scan reaches it', async () => {
     const { reads, calls } = chain(history);
-    const small = () => ({ swapPage: 1, swapPages: 2, swapConcurrency: 1 });
-    const polled = await createPollingSwapSource({ reads, settings: small })(pool, 'older-than-all');
-    expect(polled.gap).toBe(true);
-    expect(calls.signatures).toBe(2);
-    expect(polled.cursor).toBe(second.signature);
+    let swapPages = 2;
+    const source = createPollingSwapSource({
+      reads: {
+        ...reads,
+        // Equal slots can span multiple pages. The signatures still have to be distinct.
+        signatures: async (address, options) =>
+          (await reads.signatures(address, options)).map((row) => ({ ...row, slot: 1_000_000 })),
+      },
+      settings: () => ({ swapPage: 1, swapPages, swapConcurrency: 1 }),
+    });
+    const polled = await source(pool, other.signature);
+    expect(polled).toMatchObject({ gap: true, cursor: other.signature, swaps: [], calls: 2 });
+    expect(calls).toEqual({ signatures: 2, transaction: 0, block: 0 });
+
+    swapPages = 4;
+    const recovered = await source(pool, polled.cursor);
+    expect(recovered.gap).toBe(false);
+    expect(recovered.swaps.map((swap) => swap.signature)).toEqual([first.signature, second.signature]);
+    expect(recovered.cursor).toBe(second.signature);
+    expect(calls).toEqual({ signatures: 6, transaction: 2, block: 2 });
   });
+
+  it.each([{ rows: [] }, { rows: history.slice(1) }])(
+    'holds the cursor when a short page lacks the anchor',
+    async ({ rows }) => {
+      const { reads, calls } = chain(rows);
+      const polled = await createPollingSwapSource({ reads, settings })(pool, other.signature);
+      expect(polled).toMatchObject({ gap: true, cursor: other.signature, swaps: [], calls: 1 });
+      expect(calls).toEqual({ signatures: 1, transaction: 0, block: 0 });
+    },
+  );
+
+  it.each(['overlap', 'rising slot'] as const)(
+    'rejects %s between pages before fetching transactions',
+    async (kind) => {
+      const { reads, calls } = chain(history);
+      const inconsistent: SwapReads = {
+        ...reads,
+        signatures: async (address, options) => {
+          if (kind === 'overlap') return reads.signatures(address, { limit: options.limit });
+          const rows = await reads.signatures(address, options);
+          return options.before === undefined ? rows : rows.map((row) => ({ ...row, slot: row.slot + 10 }));
+        },
+      };
+      const small = () => ({ swapPage: 2, swapPages: 3, swapConcurrency: 1 });
+      const polled = await createPollingSwapSource({ reads: inconsistent, settings: small })(pool, other.signature);
+      expect(polled).toMatchObject({ gap: true, cursor: other.signature, swaps: [], calls: 2 });
+      expect(calls).toEqual({ signatures: 2, transaction: 0, block: 0 });
+    },
+  );
 
   it('holds the cursor before a missing block even when a later swap is ready', async () => {
     const { reads } = chain(history);

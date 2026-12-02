@@ -88,10 +88,12 @@ calls no other third party and serves no client.
   ends the run for the supervisor to restart (a restarted tail reports every account again, so a replay writes the same
   rows).
 - Solana swaps come through a `SwapSource` (`src/chains/solana/source.ts`): the polling one reads a pool's new
-  signatures after a cursor (`swapPage` per read, at most `swapPages` reads; more new than that sets `gap`, which a
-  history read repairs), then each successful transaction oldest first at finalized commitment, and one block read per
-  slot that held a swap for the hash and time the row is keyed by. If the transaction, block hash or time is missing,
-  the poll stops before that signature and the existing bounded retry reads it again. `swaps.ts` uses the protocol
+  signatures newest first (`swapPage` per read, at most `swapPages` reads). A pool with a committed cursor must
+  reach it in order before any new transaction is read. A missing cursor or inconsistent page reports a gap and
+  holds swap writes. A pool without a cursor starts from one page. Read each new successful transaction oldest first
+  at finalized commitment and one block per slot that held a swap for its hash and time. If the transaction, block
+  hash or time is missing, the poll stops before that signature and the existing bounded retry reads it again.
+  `swaps.ts` uses the protocol
   decoders, so the same transaction gives the same rows live, in backfill and in replay. An event it cannot store (a
   token transfer fee, a mint that is not the pool's) is reported as refused. The place of a swap inside its slot is not
   read.
