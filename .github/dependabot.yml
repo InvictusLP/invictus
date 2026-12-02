@@ -38,7 +38,9 @@ updates:
     commit-message:
       prefix: chore(ci)
   - package-ecosystem: docker-compose
-    directory: /
+    directory: /infra/compose
+    ignore:
+      - dependency-name: invictus-worker
     schedule:
       interval: monthly
     cooldown:
