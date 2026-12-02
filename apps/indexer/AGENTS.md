@@ -160,6 +160,10 @@ pnpm --filter @invictus/indexer solana-failover -- --accounts <key>,<key> --seco
 # Diff a block range of stored swaps against another operator: point the endpoint variables at that operator.
 DATABASE_URL=… RPC_ROBINHOOD_SECONDARY=… pnpm --filter @invictus/indexer verify-range -- \
   --chain eip155:4663 --from 1000 --to 2000
+
+# Independently check stored Ethereum swaps (keys, amounts, tick state) against bounded ordered log ranges:
+DATABASE_URL=… RPC_ETHEREUM_FREE=… pnpm --filter @invictus/indexer check-run -- \
+  --from 21000000 --to 21000200 --span 100 --timeout-ms 60000
 ```
 
 ## Rules here
