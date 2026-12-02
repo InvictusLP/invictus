@@ -31,7 +31,7 @@ jobs:
     if: ${{ needs.plan.outputs.skip != 'true' }}
     # Blacksmith runners (the app must be installed on the organisation); a repository variable can name another label.
     runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       # What changed since the last green run decides the steps and the packages checked; empty on a weekly, tag or
       # manual run, so all of them run.
@@ -51,7 +51,7 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
         with:
-          filter: ${{ steps.changes.outputs.code != 'true' && '.' || '' }}
+          filter: ${{ steps.changes.outputs.node != 'true' && '.' || '' }}
       # The title becomes the squashed commit on main.
       - name: Pull request title
         if: github.event_name == 'pull_request'
@@ -62,25 +62,25 @@ jobs:
       - name: Markdown
         run: pnpm run lint:md
       - name: Format and lint
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.node == 'true'
         run: pnpm exec biome ci
       - name: Security lint rules still catch their fixture
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.node == 'true'
         run: pnpm run check:lint-rules
       - name: No file named after its folder
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.node == 'true'
         run: pnpm run check:names
       - name: Server code reaches the network only through the guarded fetch
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.node == 'true'
         run: pnpm run check:fetch
       - name: Import graph
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.node == 'true'
         run: pnpm run boundaries
       - name: Import-graph rules still catch a deliberate violation
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.node == 'true'
         run: pnpm run check:boundaries
       - name: Unused files, exports and dependencies
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.node == 'true'
         run: pnpm exec knip
       - name: OpenAPI document matches the contract registry
         if: steps.changes.outputs.schemas == 'true'
@@ -88,7 +88,7 @@ jobs:
       - name: Deploy script refuses what it should
         run: pnpm run check:deploy
       - name: Env examples match their schemas
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.node == 'true'
         run: |
           pnpm run test:env-example
           pnpm run check:env-example
@@ -131,13 +131,50 @@ jobs:
           commit: ${{ github.event_name == 'pull_request' && 'false' || 'on-change' }}
       # The database tests start Postgres through Testcontainers from the image of infra/compose/base.yaml, an input of that task.
       - name: Types and build of the affected packages, or of all of them on a weekly or manual run
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.node == 'true'
         run: pnpm exec turbo run check-types build ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
       # Apart from the build and two packages at a time: timing tests (lease renewal, property tests) starved of CPU
       # beside a Next build and several database containers.
       - name: Tests of the affected packages, or of all of them on a weekly or manual run
-        if: steps.changes.outputs.code == 'true'
+        if: steps.changes.outputs.node == 'true'
         run: pnpm exec turbo run test --concurrency=2 ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
+      - name: Rust policy and test network guard
+        if: steps.changes.outputs.rust == 'true'
+        run: |
+          pnpm run check:rust
+          pnpm run test:rust-ci
+      - name: Rust toolchain
+        if: steps.changes.outputs.rust == 'true'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+      - name: Rust workspace metadata
+        id: rust_meta
+        if: steps.changes.outputs.rust == 'true'
+        run: |
+          crates=$(cargo metadata --no-deps --format-version 1 | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log((d.workspace_members ?? []).length)')
+          rs_files=$(git ls-files -- '*.rs' | wc -l)
+          if [ "$rs_files" -gt 0 ] && [ "$crates" -eq 0 ]; then
+            echo "::error::Tracked .rs files exist but Cargo workspace has no members"
+            exit 1
+          fi
+          echo "has_crates=$([ "$crates" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Rust cache
+        if: steps.changes.outputs.rust == 'true' && steps.rust_meta.outputs.has_crates == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: cargo
+          cache-on-failure: false
+      - name: Rust format, lint and tests
+        if: steps.changes.outputs.rust == 'true' && steps.rust_meta.outputs.has_crates == 'true'
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --all-features -- -D warnings
+          cargo test --workspace --locked
+      - name: Rust licenses and advisories
+        if: steps.changes.outputs.rust == 'true' && steps.rust_meta.outputs.has_crates == 'true'
+        uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
+        with:
+          command: check
+          arguments: --all-features
 
   # What this run must prove: the commit the last green run covered on main, the pull request's base on a pull request
   # (none on a weekly, tag or manual run, which check everything), and which apps' images to build, as a matrix for
