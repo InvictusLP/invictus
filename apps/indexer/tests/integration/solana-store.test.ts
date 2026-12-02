@@ -48,7 +48,7 @@ describe('storing Solana swaps', () => {
       chainNo: CHAIN_NO,
       pool: 'pool',
       expect,
-      cursor: signature(9),
+      advance: { signature: signature(9), slot: 1009 },
       swaps,
       directory,
     });
@@ -68,7 +68,7 @@ describe('storing Solana swaps', () => {
     ]);
     const checkpoint = await getCheckpoint(database.indexer, key);
     expect([checkpoint?.cursor_block, checkpoint?.revision, checkpoint?.cursor_hash?.length]).toEqual([
-      '1002',
+      '1009',
       '1',
       64,
     ]);
@@ -81,6 +81,7 @@ describe('storing Solana swaps', () => {
     const database = await open();
     await write(database, 0n, [swap(1)]);
     await expect(write(database, 0n, [swap(1)])).rejects.toBeInstanceOf(CasError);
+    await expect(write(database, 0n, [])).rejects.toBeInstanceOf(CasError);
     await write(database, 1n, [swap(1)]);
     const { rows } = await sql`SELECT 1 FROM market.swaps`.execute(database.owner);
     expect(rows).toHaveLength(1);

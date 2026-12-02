@@ -16,12 +16,14 @@ export type SwapReads = Readonly<{
 /** A swap with where and when it happened, as the store takes it. */
 type TimedSwap = SolanaSwap & Readonly<{ blockHash: Uint8Array; timeMs: number }>;
 
+export type CompletedSignature = Readonly<{ signature: string; slot: number }>;
+
 type Polled = Readonly<{
   /** Oldest first, in the order a replay of the same slots gives. */
   swaps: readonly TimedSwap[];
   refused: readonly RefusedSwap[];
-  /** The newest signature fully handled: the next poll asks for what comes after it. */
-  cursor: string | undefined;
+  /** Present only when a new prefix was fully handled. */
+  advance?: CompletedSignature;
   /** The scan could not establish continuity with the previous cursor. */
   gap: boolean;
   /** RPC calls this poll made, for the cost of a pool. */
@@ -70,7 +72,7 @@ export function createPollingSwapSource(options: PollingOptions): SwapSource {
     const seen = new Set<string>();
     let previousSlot = Number.POSITIVE_INFINITY;
     let reached = cursor === undefined;
-    const gap = () => ({ swaps: [], refused: [], cursor, gap: true, calls });
+    const gap = () => ({ swaps: [], refused: [], gap: true, calls });
     // With no cursor there is no history to catch up on: one page is the start.
     const pages = cursor === undefined ? 1 : swapPages;
     for (let page = 0; page < pages; page++) {
@@ -111,19 +113,22 @@ export function createPollingSwapSource(options: PollingOptions): SwapSource {
     const blocks = new Map<number, Awaited<ReturnType<SwapReads['block']>>>();
     const swaps: TimedSwap[] = [];
     const refused: RefusedSwap[] = [];
-    let completed = cursor;
+    let advance: CompletedSignature | undefined;
     let pending = false;
 
     for (const row of ordered) {
       if (!row.failed) {
         const tx = txs.get(row.signature);
-        if (tx == null) {
+        if (tx == null || tx.slot !== row.slot || tx.failed) {
           pending = true;
           break;
         }
 
         const result = extractSwaps(pool, row.signature, tx);
-        refused.push(...result.refused);
+        if (result.refused.length > 0) {
+          refused.push(...result.refused);
+          break;
+        }
         if (result.swaps.length > 0) {
           if (!blocks.has(tx.slot)) {
             calls++;
@@ -144,8 +149,8 @@ export function createPollingSwapSource(options: PollingOptions): SwapSource {
           for (const swap of result.swaps) swaps.push({ ...swap, blockHash: block.hash, timeMs: seconds * 1000 });
         }
       }
-      completed = row.signature;
+      advance = { signature: row.signature, slot: row.slot };
     }
-    return { swaps, refused, cursor: completed, gap: false, calls, pending };
+    return { swaps, refused, ...(advance && { advance }), gap: false, calls, pending };
   };
 }

@@ -255,17 +255,17 @@ export function createApply(deps: ApplyDeps) {
           deps.gap(pool.key);
           break;
         }
-        if (polled.swaps.length > 0 && polled.cursor !== undefined) {
+        if (polled.advance !== undefined && polled.advance.signature !== held.cursor) {
           await writeSolanaSwaps({
             db,
             chainNo,
             pool: pool.key,
             expect: held.revision,
-            cursor: polled.cursor,
+            advance: polled.advance,
             swaps: polled.swaps,
             directory,
           });
-          revisions.set(pool.key, { revision: held.revision + 1n, cursor: polled.cursor });
+          revisions.set(pool.key, { revision: held.revision + 1n, cursor: polled.advance.signature });
         }
         if (!polled.pending) break;
         if (attempt === limits.swapAttempts) deps.retry?.exhausted(pool.key, attempt);
