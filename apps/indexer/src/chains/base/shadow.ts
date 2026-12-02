@@ -45,19 +45,24 @@ type Command = { file: string; args: string[]; cwd?: string };
 function start(command: Command, signal: AbortSignal, maxBuffer: number, input?: string) {
   const { file, args, cwd } = command;
   if (!isAbsolute(file)) throw new Error('Shadow executable must have an absolute path');
+  signal.throwIfAborted();
   return new Promise<string>((resolve, reject) => {
     let output: string | undefined;
     let inputFailed = false;
-    const child = execFile(file, args, { cwd, signal, killSignal: 'SIGKILL', env: {}, maxBuffer }, (error, stdout) => {
+    const child = execFile(file, args, { cwd, killSignal: 'SIGKILL', env: {}, maxBuffer }, (error, stdout) => {
       if (!error) output = stdout;
     });
+    // execFile's killSignal applies to its own limits. Its AbortSignal path uses spawn's default.
+    const kill = () => child.kill('SIGKILL');
+    signal.addEventListener('abort', kill, { once: true });
     child.once('close', (code) => {
+      signal.removeEventListener('abort', kill);
       if (code !== 0 || inputFailed || output === undefined) reject(new Error('Shadow executable failed'));
       else resolve(output);
     });
     child.stdin?.on('error', () => {
       inputFailed = true;
-      child.kill('SIGKILL');
+      kill();
     });
     child.stdin?.end(input);
   });
