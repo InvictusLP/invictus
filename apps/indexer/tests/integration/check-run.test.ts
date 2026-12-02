@@ -158,10 +158,27 @@ describe('scripts/check-run.ts against a historical local chain', () => {
     expect(report).toMatchObject({
       ok: true,
       reason: 'ok',
+      checkpointBlock: String(LAST),
       chainSwaps: 2,
       storedSwaps: 2,
       matched: 2,
     });
+  });
+
+  it('refuses a range beyond the stored swap checkpoint even when the operator returns no more logs', async () => {
+    const error = await run(
+      'node',
+      ['scripts/check-run.ts', '--chain', 'eip155:4663', '--from', String(FIRST), '--to', String(LAST + 1)],
+      {
+        env: {
+          ...process.env,
+          INVICTUS_ENV: 'local',
+          DATABASE_URL: database.url,
+          RPC_ROBINHOOD_FREE: url,
+        },
+      },
+    ).catch((err: unknown) => err);
+    expect(error).toMatchObject({ code: 2, stderr: expect.stringContaining('past the stored swap checkpoint') });
   });
 
   it('exits 2 when the total timeout budget expires during head or log reads', async () => {
