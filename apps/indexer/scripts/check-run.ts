@@ -15,7 +15,7 @@ import {
   readHeaderAt,
 } from '@invictus/chains';
 import { createChainId } from '@invictus/core';
-import type { DB } from '@invictus/db';
+import { type DB, getCheckpoint } from '@invictus/db';
 import { systemClock } from '@invictus/observability';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
@@ -79,6 +79,94 @@ const remainingBudgetMs = (deadlineMs: number, timeoutMs: number): number => {
   return remaining;
 };
 
+function readSnapshot(db: Kysely<DB>, chain: string, from: number, to: number) {
+  return db
+    .transaction()
+    .setIsolationLevel('repeatable read')
+    .setAccessMode('read only')
+    .execute(async (trx) => {
+      const found = await sql<{ chain_no: number }>`SELECT chain_no FROM network.chains WHERE caip2 = ${chain}`.execute(
+        trx,
+      );
+      const chainNo = found.rows[0]?.chain_no;
+      if (chainNo === undefined) throw new Error(`${chain} is not in network.chains`);
+
+      const checkpoint = await getCheckpoint(trx, { chainNo, dataset: 'swaps' });
+      if (checkpoint === undefined || checkpoint.cursor_hash === null) {
+        throw new Error(`no stored swap checkpoint for ${chain}`);
+      }
+      const checkpointBlock = String(checkpoint.cursor_block);
+      if (BigInt(to) > BigInt(checkpointBlock)) {
+        throw new Error(`--to ${to} is past the stored swap checkpoint ${checkpointBlock}`);
+      }
+
+      const poolRows = await sql<{
+        pool_id: string;
+        pool_ref: string;
+        protocol_slug: string;
+        variant_slug: string;
+        pool_manager: string | null;
+      }>`
+        SELECT
+          p.pool_id::text AS pool_id,
+          '0x' || p.pool_ref_hex AS pool_ref,
+          pr.slug AS protocol_slug,
+          v.slug AS variant_slug,
+          CASE WHEN m.address IS NOT NULL THEN '0x' || encode(m.address, 'hex') ELSE NULL END AS pool_manager
+        FROM market.pools p
+        JOIN dex.variants v ON v.variant_id = p.variant_id
+        JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
+        LEFT JOIN dex.contracts m ON m.deployment_id = p.deployment_id AND m.role = 'pool_manager'
+        WHERE p.chain_no = ${chainNo}
+      `.execute(trx);
+
+      const scopedPools: ScopedPool[] = [];
+      for (const row of poolRows.rows) {
+        const key = `${row.protocol_slug}/${row.variant_slug}`;
+        if (!isEthereumVariant(key)) continue;
+        scopedPools.push({
+          poolId: row.pool_id,
+          poolRef: row.pool_ref.toLowerCase(),
+          variant: key,
+          poolManager: row.pool_manager?.toLowerCase() ?? null,
+        });
+      }
+      if (scopedPools.length === 0) throw new Error(`no scoped Ethereum pools found in market.pools for ${chain}`);
+
+      const storedRows = await trx
+        .selectFrom('market.swaps')
+        .select([
+          'pool_id',
+          'block_number',
+          'block_hash',
+          'tx_hash',
+          'tx_index',
+          'event_index',
+          'event_ordinal',
+          'amount0',
+          'amount1',
+          'sqrt_price',
+          'tick',
+          'liquidity',
+        ])
+        .where('chain_no', '=', chainNo)
+        .where(
+          'pool_id',
+          'in',
+          scopedPools.map((pool) => pool.poolId),
+        )
+        .where('block_number', '>=', String(from))
+        .where('block_number', '<=', String(to))
+        .orderBy('block_number', 'asc')
+        .orderBy('tx_index', 'asc')
+        .orderBy('event_index', 'asc')
+        .orderBy('event_ordinal', 'asc')
+        .execute();
+
+      return { checkpointBlock, scopedPools, storedRows };
+    });
+}
+
 async function main(): Promise<number> {
   const startedAt = Date.now();
   const env = loadEnv();
@@ -122,205 +210,138 @@ async function main(): Promise<number> {
 
   const pool = new pg.Pool({
     connectionString: env.DATABASE_URL,
-    max: 2,
+    max: 1,
+    connectionTimeoutMillis: remainingBudgetMs(deadlineMs, timeoutMs),
     options: `-c statement_timeout=${timeoutMs}`,
   });
   const db = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
 
-  try {
-    const found = await withDeadline(deadlineMs, timeoutMs, () =>
-      sql<{ chain_no: number }>`SELECT chain_no FROM network.chains WHERE caip2 = ${chain}`.execute(db),
-    );
-    const chainNo = found.rows[0]?.chain_no;
-    if (chainNo === undefined) throw new Error(`${chain} is not in network.chains`);
+  const { checkpointBlock, scopedPools, storedRows } = await withDeadline(deadlineMs, timeoutMs, () =>
+    readSnapshot(db, chain, from, to),
+  ).finally(() => db.destroy());
 
-    const poolRows = await withDeadline(deadlineMs, timeoutMs, () =>
-      sql<{
-        pool_id: string;
-        pool_ref: string;
-        protocol_slug: string;
-        variant_slug: string;
-        pool_manager: string | null;
-      }>`
-        SELECT
-          p.pool_id::text AS pool_id,
-          '0x' || p.pool_ref_hex AS pool_ref,
-          pr.slug AS protocol_slug,
-          v.slug AS variant_slug,
-          CASE WHEN m.address IS NOT NULL THEN '0x' || encode(m.address, 'hex') ELSE NULL END AS pool_manager
-        FROM market.pools p
-        JOIN dex.variants v ON v.variant_id = p.variant_id
-        JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
-        LEFT JOIN dex.contracts m ON m.deployment_id = p.deployment_id AND m.role = 'pool_manager'
-        WHERE p.chain_no = ${chainNo}
-      `.execute(db),
-    );
-
-    const scopedPools: ScopedPool[] = [];
-    for (const row of poolRows.rows) {
-      const key = `${row.protocol_slug}/${row.variant_slug}`;
-      if (!isEthereumVariant(key)) continue;
-      scopedPools.push({
-        poolId: row.pool_id,
-        poolRef: row.pool_ref.toLowerCase(),
-        variant: key,
-        poolManager: row.pool_manager?.toLowerCase() ?? null,
-      });
+  const contractPools = new Map<string, ScopedPool>();
+  const singletonManagers = new Map<string, ScopedPool[]>();
+  const poolById = new Map<string, ScopedPool>();
+  for (const p of scopedPools) {
+    poolById.set(p.poolId, p);
+    if (p.variant === 'uniswap/v4') {
+      if (p.poolManager === null) throw new Error(`uniswap/v4 pool ${p.poolRef} has no pool_manager contract`);
+      const list = singletonManagers.get(p.poolManager) ?? [];
+      list.push(p);
+      singletonManagers.set(p.poolManager, list);
+    } else {
+      contractPools.set(p.poolRef, p);
     }
-    if (scopedPools.length === 0) throw new Error(`no scoped Ethereum pools found in market.pools for ${chain}`);
+  }
 
-    const contractPools = new Map<string, ScopedPool>();
-    const singletonManagers = new Map<string, ScopedPool[]>();
-    const poolById = new Map<string, ScopedPool>();
-    for (const p of scopedPools) {
-      poolById.set(p.poolId, p);
-      if (p.variant === 'uniswap/v4') {
-        if (p.poolManager === null) throw new Error(`uniswap/v4 pool ${p.poolRef} has no pool_manager contract`);
-        const list = singletonManagers.get(p.poolManager) ?? [];
-        list.push(p);
-        singletonManagers.set(p.poolManager, list);
-      } else {
-        contractPools.set(p.poolRef, p);
-      }
+  const chainSwaps: ChainSwap[] = [];
+  const contractAddresses = [...contractPools.keys()];
+  const contractTopics = [
+    ETHEREUM_SWAP_SELECTORS['uniswap/v2'],
+    ETHEREUM_SWAP_SELECTORS['uniswap/v3'],
+    ETHEREUM_SWAP_SELECTORS['pancake/v3'],
+    ETHEREUM_SWAP_SELECTORS['metric/omm'],
+  ];
+
+  const readHistoricalLogs = (query: {
+    fromBlock: number;
+    toBlock: number;
+    address: readonly string[];
+    topics: readonly string[];
+    indexed?: readonly (readonly string[] | null)[];
+  }) =>
+    getLogsWithHeaders(
+      transport,
+      'live',
+      query,
+      ring,
+      (block) => readHeaderAt(transport, 'live', block, ring),
+      HEADER_CONCURRENCY,
+    ).then(({ logs }) => logs);
+
+  for (const addresses of chunk(contractAddresses, ADDRESS_BATCH)) {
+    const logs = await readOrderedLogRanges({
+      fromBlock: from,
+      toBlock: to,
+      span,
+      timeoutMs: remainingBudgetMs(deadlineMs, timeoutMs),
+      fetchLogs: (start, end) =>
+        readHistoricalLogs({ fromBlock: start, toBlock: end, address: addresses, topics: contractTopics }),
+    });
+    for (const log of logs) {
+      const scoped = contractPools.get(log.address.toLowerCase());
+      if (scoped === undefined) continue;
+      const expectedSelector = ETHEREUM_SWAP_SELECTORS[scoped.variant];
+      if (log.topics[0]?.toLowerCase() !== expectedSelector) continue;
+      chainSwaps.push(decodeSwapLog(scoped.variant, log));
     }
+  }
 
-    const chainSwaps: ChainSwap[] = [];
-    const contractAddresses = [...contractPools.keys()];
-    const contractTopics = [
-      ETHEREUM_SWAP_SELECTORS['uniswap/v2'],
-      ETHEREUM_SWAP_SELECTORS['uniswap/v3'],
-      ETHEREUM_SWAP_SELECTORS['pancake/v3'],
-      ETHEREUM_SWAP_SELECTORS['metric/omm'],
-    ];
-
-    const readHistoricalLogs = (query: {
-      fromBlock: number;
-      toBlock: number;
-      address: readonly string[];
-      topics: readonly string[];
-      indexed?: readonly (readonly string[] | null)[];
-    }) =>
-      getLogsWithHeaders(
-        transport,
-        'live',
-        query,
-        ring,
-        (block) => readHeaderAt(transport, 'live', block, ring),
-        HEADER_CONCURRENCY,
-      ).then(({ logs }) => logs);
-
-    for (const addresses of chunk(contractAddresses, ADDRESS_BATCH)) {
+  const v4Selector = ETHEREUM_SWAP_SELECTORS['uniswap/v4'];
+  for (const [manager, pools] of singletonManagers) {
+    const poolIds = pools.map((p) => p.poolRef);
+    const v4Set = new Set(poolIds);
+    for (const idBatch of chunk(poolIds, MAX_TOPIC_VALUES)) {
       const logs = await readOrderedLogRanges({
         fromBlock: from,
         toBlock: to,
         span,
         timeoutMs: remainingBudgetMs(deadlineMs, timeoutMs),
         fetchLogs: (start, end) =>
-          readHistoricalLogs({ fromBlock: start, toBlock: end, address: addresses, topics: contractTopics }),
+          readHistoricalLogs({
+            fromBlock: start,
+            toBlock: end,
+            address: [manager],
+            topics: [v4Selector],
+            indexed: [idBatch],
+          }),
       });
       for (const log of logs) {
-        const scoped = contractPools.get(log.address.toLowerCase());
-        if (scoped === undefined) continue;
-        const expectedSelector = ETHEREUM_SWAP_SELECTORS[scoped.variant];
-        if (log.topics[0]?.toLowerCase() !== expectedSelector) continue;
-        chainSwaps.push(decodeSwapLog(scoped.variant, log));
+        const decoded = decodeSwapLog('uniswap/v4', log);
+        if (v4Set.has(decoded.poolRef)) chainSwaps.push(decoded);
       }
     }
-
-    const v4Selector = ETHEREUM_SWAP_SELECTORS['uniswap/v4'];
-    for (const [manager, pools] of singletonManagers) {
-      const poolIds = pools.map((p) => p.poolRef);
-      const v4Set = new Set(poolIds);
-      for (const idBatch of chunk(poolIds, MAX_TOPIC_VALUES)) {
-        const logs = await readOrderedLogRanges({
-          fromBlock: from,
-          toBlock: to,
-          span,
-          timeoutMs: remainingBudgetMs(deadlineMs, timeoutMs),
-          fetchLogs: (start, end) =>
-            readHistoricalLogs({
-              fromBlock: start,
-              toBlock: end,
-              address: [manager],
-              topics: [v4Selector],
-              indexed: [idBatch],
-            }),
-        });
-        for (const log of logs) {
-          const decoded = decodeSwapLog('uniswap/v4', log);
-          if (v4Set.has(decoded.poolRef)) chainSwaps.push(decoded);
-        }
-      }
-    }
-
-    const storedRows = await withDeadline(deadlineMs, timeoutMs, () =>
-      db
-        .selectFrom('market.swaps')
-        .select([
-          'pool_id',
-          'block_number',
-          'block_hash',
-          'tx_hash',
-          'tx_index',
-          'event_index',
-          'event_ordinal',
-          'amount0',
-          'amount1',
-          'sqrt_price',
-          'tick',
-          'liquidity',
-        ])
-        .where('chain_no', '=', chainNo)
-        .where('pool_id', 'in', [...poolById.keys()])
-        .where('block_number', '>=', String(from))
-        .where('block_number', '<=', String(to))
-        .orderBy('block_number', 'asc')
-        .orderBy('tx_index', 'asc')
-        .orderBy('event_index', 'asc')
-        .orderBy('event_ordinal', 'asc')
-        .execute(),
-    );
-
-    const storedSwaps: StoredSwap[] = storedRows.map((row) => {
-      const scoped = poolById.get(row.pool_id);
-      if (scoped === undefined) throw new Error(`unexpected pool_id ${row.pool_id}`);
-      return {
-        poolId: row.pool_id,
-        poolRef: scoped.poolRef,
-        poolManager: scoped.poolManager,
-        variant: scoped.variant,
-        blockNumber: BigInt(row.block_number),
-        blockHash: `0x${row.block_hash.toString('hex').toLowerCase()}`,
-        txHash: `0x${row.tx_hash.toString('hex').toLowerCase()}`,
-        txIndex: row.tx_index,
-        eventIndex: row.event_index,
-        eventOrdinal: row.event_ordinal,
-        amount0: BigInt(row.amount0),
-        amount1: BigInt(row.amount1),
-        sqrtPrice: row.sqrt_price === null ? null : BigInt(row.sqrt_price),
-        tick: row.tick,
-        liquidity: row.liquidity === null ? null : BigInt(row.liquidity),
-      };
-    });
-
-    const report = compareSwaps({ chainSwaps, storedSwaps, allowEmpty });
-    process.stdout.write(
-      `${JSON.stringify({
-        chain,
-        from,
-        to,
-        span,
-        timeoutMs,
-        elapsedMs: Date.now() - startedAt,
-        pools: scopedPools.length,
-        ...report,
-        rpcStats: transport.stats(),
-      })}\n`,
-    );
-    return report.ok ? 0 : 1;
-  } finally {
-    await db.destroy();
   }
+
+  const storedSwaps: StoredSwap[] = storedRows.map((row) => {
+    const scoped = poolById.get(row.pool_id);
+    if (scoped === undefined) throw new Error(`unexpected pool_id ${row.pool_id}`);
+    return {
+      poolId: row.pool_id,
+      poolRef: scoped.poolRef,
+      poolManager: scoped.poolManager,
+      variant: scoped.variant,
+      blockNumber: BigInt(row.block_number),
+      blockHash: `0x${row.block_hash.toString('hex').toLowerCase()}`,
+      txHash: `0x${row.tx_hash.toString('hex').toLowerCase()}`,
+      txIndex: row.tx_index,
+      eventIndex: row.event_index,
+      eventOrdinal: row.event_ordinal,
+      amount0: BigInt(row.amount0),
+      amount1: BigInt(row.amount1),
+      sqrtPrice: row.sqrt_price === null ? null : BigInt(row.sqrt_price),
+      tick: row.tick,
+      liquidity: row.liquidity === null ? null : BigInt(row.liquidity),
+    };
+  });
+
+  const report = compareSwaps({ chainSwaps, storedSwaps, allowEmpty });
+  process.stdout.write(
+    `${JSON.stringify({
+      chain,
+      from,
+      to,
+      span,
+      timeoutMs,
+      elapsedMs: Date.now() - startedAt,
+      pools: scopedPools.length,
+      checkpointBlock,
+      ...report,
+      rpcStats: transport.stats(),
+    })}\n`,
+  );
+  return report.ok ? 0 : 1;
 }
 
 main().then(
