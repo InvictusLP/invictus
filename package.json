@@ -27,7 +27,7 @@
     "check:fetch": "node tooling/scripts/check-fetch.mjs",
     "check:rust": "node tooling/scripts/check-rust.mjs",
     "test:rust-ci": "node --test tooling/scripts/check-rust.test.mjs",
-    "stack": "docker compose -f infra/compose/base.yaml -f infra/compose/local.yaml"
+    "stack": "docker compose -f infra/compose/compose-base.yaml -f infra/compose/local.yaml"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
