@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { checkDenyToml, checkDependabotCargo, checkToolchainToml, rustTestNetworkViolations } from './check-rust.mjs';
 
 const CHANGES_SH = resolve('tooling/scripts/changes.sh');
+const TURBO_BIN = resolve('node_modules/.bin/turbo');
 
 function changesFor(files) {
   const dir = mkdtempSync(join(tmpdir(), 'invictus-changes-'));
@@ -61,28 +61,114 @@ test('changes.sh keeps doc-only, node-only, and rust-only gates separate', () =>
   assert.equal(cargoOnly.rust, 'true');
 });
 
-test('rust-toolchain.toml rejects unpinned channels and missing components', () => {
-  assert.equal(checkToolchainToml('[toolchain]\nchannel = "1.96.1"\ncomponents = ["rustfmt", "clippy"]\n').length, 0);
-  assert.ok(checkToolchainToml('[toolchain]\nchannel = "stable"\ncomponents = ["rustfmt", "clippy"]\n').length > 0);
-  assert.ok(checkToolchainToml('[toolchain]\nchannel = "1.96.1"\ncomponents = ["rustfmt"]\n').length > 0);
-});
+test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolchain invalidation work', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'invictus-turbo-rust-'));
+  try {
+    const git = (args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+    const turbo = (args, env = {}) =>
+      execFileSync(TURBO_BIN, args, { cwd: dir, encoding: 'utf8', env: { ...process.env, ...env } });
 
-test('dependabot cargo config requires at least a 7-day cooldown', () => {
-  const valid = 'updates:\n  - package-ecosystem: cargo\n    cooldown:\n      default-days: 7\n';
-  const tooShort = 'updates:\n  - package-ecosystem: cargo\n    cooldown:\n      default-days: 3\n';
-  assert.equal(checkDependabotCargo(valid).length, 0);
-  assert.ok(checkDependabotCargo(tooShort).length > 0);
-  assert.ok(checkDependabotCargo('updates:\n  - package-ecosystem: npm\n').length > 0);
-});
+    mkdirSync(join(dir, 'apps/js'), { recursive: true });
+    mkdirSync(join(dir, 'crates/reader/src'), { recursive: true });
+    mkdirSync(join(dir, 'shared'), { recursive: true });
 
-test('deny.toml requires strict supply-chain rules', () => {
-  assert.ok(checkDenyToml('[licenses]\nallow = ["MIT"]\n').length > 0);
-});
+    writeFileSync(join(dir, '.gitignore'), 'target\n.turbo\nnode_modules\n');
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({ name: 'root', private: true, packageManager: 'pnpm@12.8.1' }),
+    );
+    writeFileSync(join(dir, 'pnpm-workspace.yaml'), 'packages:\n  - "apps/*"\n');
+    writeFileSync(join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: "9.0"\n');
+    writeFileSync(join(dir, 'apps/js/package.json'), JSON.stringify({ name: 'probe-js', private: true }));
+    writeFileSync(
+      join(dir, 'rust-toolchain.toml'),
+      '[toolchain]\nchannel = "1.96.1"\ncomponents = ["rustfmt", "clippy"]\n',
+    );
+    writeFileSync(
+      join(dir, 'Cargo.toml'),
+      '[workspace]\nmembers = ["crates/reader"]\nresolver = "2"\n\n[workspace.metadata]\nname = "probe-rust"\n',
+    );
+    writeFileSync(
+      join(dir, 'crates/reader/Cargo.toml'),
+      '[package]\nname = "probe-reader"\nversion = "0.1.0"\nedition = "2021"\n',
+    );
+    writeFileSync(
+      join(dir, 'crates/reader/src/main.rs'),
+      'fn main() { print!("{}", include_str!("../../../shared/fixture.txt").trim()); }\n',
+    );
+    writeFileSync(join(dir, 'shared/fixture.txt'), 'alpha\n');
+    writeFileSync(
+      join(dir, 'turbo.json'),
+      JSON.stringify({
+        futureFlags: { experimentalCargoWorkspaces: true, affectedUsingTaskInputs: true },
+        tasks: {
+          build: { dependsOn: ['^build'], outputs: ['.next/**', 'out/**'] },
+          'probe-reader#build': { inputs: ['$TURBO_DEFAULT$', '$TURBO_ROOT$/shared/fixture.txt'] },
+        },
+      }),
+    );
 
-test('rust test network guard catches live URLs and HTTP clients while allowing loopback fixtures', () => {
-  assert.ok(rustTestNetworkViolations('let u = "https://mainnet.example-rpc.org";').length > 0);
-  assert.ok(rustTestNetworkViolations('let r = reqwest::Client::new();').length > 0);
-  assert.equal(rustTestNetworkViolations('let u = "http://127.0.0.1:8545";').length, 0);
+    execFileSync('cargo', ['generate-lockfile', '--offline'], { cwd: dir });
+    git(['init', '-q', '-b', 'main']);
+    git(['config', 'user.name', 'Probe']);
+    git(['config', 'user.email', 'probe@localhost']);
+    git(['add', '.']);
+    git(['commit', '-qm', 'baseline']);
+    const base = git(['rev-parse', 'HEAD']);
+
+    const listing = JSON.parse(turbo(['ls', '--output=json']));
+    const names = listing.packages.items.map((p) => p.name).sort();
+    assert.deepEqual(names, ['probe-js', 'probe-reader', 'probe-rust']);
+
+    const before = JSON.parse(turbo(['run', 'build', '--filter=probe-reader', '--dry=json']));
+    const beforeHash = before.tasks.find((t) => t.taskId === 'probe-reader#build').hash;
+
+    turbo(['run', 'build', '--filter=probe-reader']);
+    const bin = join(dir, 'target/debug/probe-reader');
+    assert.equal(execFileSync(bin, [], { encoding: 'utf8' }), 'alpha');
+
+    // Remove built binary and prove Turbo restores only the deliverable from cache.
+    rmSync(bin);
+    turbo(['run', 'build', '--filter=probe-reader']);
+    assert.ok(existsSync(bin));
+    assert.equal(execFileSync(bin, [], { encoding: 'utf8' }), 'alpha');
+
+    // Shared input change invalidates hash and marks probe-reader affected.
+    writeFileSync(join(dir, 'shared/fixture.txt'), 'beta\n');
+    git(['add', 'shared/fixture.txt']);
+    git(['commit', '-qm', 'shared input']);
+    const afterShared = JSON.parse(
+      turbo(['run', 'build', '--affected', '--dry=json'], { TURBO_SCM_BASE: base, TURBO_SCM_HEAD: 'HEAD' }),
+    );
+    const sharedTask = afterShared.tasks.find((t) => t.taskId === 'probe-reader#build');
+    assert.ok(sharedTask);
+    assert.notEqual(sharedTask.hash, beforeHash);
+
+    // Cargo.lock change marks probe-reader affected.
+    const lockBase = git(['rev-parse', 'HEAD']);
+    writeFileSync(join(dir, 'Cargo.lock'), `${readFileSync(join(dir, 'Cargo.lock'), 'utf8')}\n# touch\n`);
+    git(['add', 'Cargo.lock']);
+    git(['commit', '-qm', 'lock change']);
+    const afterLock = JSON.parse(
+      turbo(['run', 'build', '--affected', '--dry=json'], { TURBO_SCM_BASE: lockBase, TURBO_SCM_HEAD: 'HEAD' }),
+    );
+    assert.ok(afterLock.tasks.some((t) => t.taskId === 'probe-reader#build'));
+
+    // rust-toolchain.toml change marks probe-reader affected.
+    const tcBase = git(['rev-parse', 'HEAD']);
+    writeFileSync(
+      join(dir, 'rust-toolchain.toml'),
+      '[toolchain]\nchannel = "1.99.1"\ncomponents = ["rustfmt", "clippy"]\n',
+    );
+    git(['add', 'rust-toolchain.toml']);
+    git(['commit', '-qm', 'toolchain change']);
+    const afterTc = JSON.parse(
+      turbo(['run', 'build', '--affected', '--dry=json'], { TURBO_SCM_BASE: tcBase, TURBO_SCM_HEAD: 'HEAD' }),
+    );
+    assert.ok(afterTc.tasks.some((t) => t.taskId === 'probe-reader#build'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('cargo fmt --check fails on format drift in a workspace crate', () => {

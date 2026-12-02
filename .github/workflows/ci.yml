@@ -166,9 +166,8 @@ jobs:
       - name: Rust format, lint and tests
         if: steps.changes.outputs.rust == 'true' && steps.rust_meta.outputs.has_crates == 'true'
         run: |
-          cargo fmt --all --check
-          cargo clippy --workspace --all-targets --all-features -- -D warnings
-          cargo test --workspace --locked
+          pnpm exec turbo run format lint test --filter=invictus-rust ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
+          pnpm exec turbo run build --filter=!@invictus/* ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
       - name: Rust licenses and advisories
         if: steps.changes.outputs.rust == 'true' && steps.rust_meta.outputs.has_crates == 'true'
         uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
