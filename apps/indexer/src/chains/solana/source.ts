@@ -1,5 +1,5 @@
 import type { SignatureInfo, SolanaTransaction } from '@invictus/chains';
-import { type Extracted, extractSwaps, type RefusedSwap, type SolanaPool, type SolanaSwap } from './swaps.ts';
+import { extractSwaps, type RefusedSwap, type SolanaPool, type SolanaSwap } from './swaps.ts';
 
 /** The reads a swap source makes; the composition root binds them to the Solana transport. */
 export type SwapReads = Readonly<{
@@ -29,7 +29,7 @@ type Polled = Readonly<{
   gap: boolean;
   /** RPC calls this poll made, for the cost of a pool. */
   calls: number;
-  /** A transaction is not available yet; keep this pool eligible for another read. */
+  /** A transaction or its block metadata is unavailable; keep this pool eligible for another read. */
   pending?: boolean;
 }>;
 
@@ -57,8 +57,8 @@ async function mapLimited<T, R>(items: readonly T[], limit: number, task: (item:
 
 /**
  * Polls a pool's history: new signatures after the cursor (at most `swapPages` pages of `swapPage`, newest first), then
- * each successful transaction oldest first. A transaction the node does not have yet ends the poll there, so the
- * cursor stops before it and the next poll retries it; the cursor never moves past a swap that was not read.
+ * each successful transaction oldest first. A missing transaction or block hash/time stops progress before that
+ * signature, so the next poll can retry it.
  *
  * Calls per poll and pool: one signatures read when nothing is new (a page when the pool is idle), plus one transaction
  * read per new successful transaction and one block read per slot that held a swap.
@@ -99,46 +99,45 @@ export function createPollingSwapSource(options: PollingOptions): SwapSource {
         ),
       };
     });
-    const txs = new Map<string, SolanaTransaction>();
-    let stopAt: string | undefined;
-    for (const { row, tx } of fetched) {
-      if (tx === null) {
-        stopAt = row.signature;
-        break;
-      }
-      txs.set(row.signature, tx);
-    }
-    const handled =
-      stopAt === undefined
-        ? ordered
-        : ordered.slice(
-            0,
-            ordered.findIndex((r) => r.signature === stopAt),
-          );
-    const extracted: { signature: string; result: Extracted }[] = [];
-    for (const row of handled) {
-      const tx = txs.get(row.signature);
-      if (tx !== undefined) extracted.push({ signature: row.signature, result: extractSwaps(pool, row.signature, tx) });
-    }
-    const slots = [...new Set(extracted.flatMap(({ result }) => result.swaps.map((swap) => swap.slot)))];
+    const txs = new Map(fetched.map(({ row, tx }) => [row.signature, tx]));
     const blocks = new Map<number, Awaited<ReturnType<SwapReads['block']>>>();
-    for (const slot of slots) {
-      calls++;
-      blocks.set(slot, await reads.block(slot));
-    }
     const swaps: TimedSwap[] = [];
-    const refused: RefusedSwap[] = extracted.flatMap(({ result }) => result.refused);
-    for (const { result } of extracted)
-      for (const swap of result.swaps) {
-        const block = blocks.get(swap.slot);
-        const seconds = block?.blockTime ?? txs.get(swap.signature)?.blockTime ?? null;
-        if (block == null || seconds === null) {
-          // No hash or time means the row cannot be keyed: report it, never invent either.
-          refused.push({ signature: swap.signature, ordinal: swap.ordinal, reason: 'the block has no hash or time' });
-          continue;
+    const refused: RefusedSwap[] = [];
+    let completed = cursor;
+    let pending = false;
+
+    for (const row of ordered) {
+      if (!row.failed) {
+        const tx = txs.get(row.signature);
+        if (tx == null) {
+          pending = true;
+          break;
         }
-        swaps.push({ ...swap, blockHash: block.hash, timeMs: seconds * 1000 });
+
+        const result = extractSwaps(pool, row.signature, tx);
+        refused.push(...result.refused);
+        if (result.swaps.length > 0) {
+          if (!blocks.has(tx.slot)) {
+            calls++;
+            blocks.set(tx.slot, await reads.block(tx.slot));
+          }
+          const block = blocks.get(tx.slot);
+          const seconds = block?.blockTime ?? tx.blockTime;
+          if (block == null || seconds === null) {
+            for (const swap of result.swaps)
+              refused.push({
+                signature: row.signature,
+                ordinal: swap.ordinal,
+                reason: 'the block has no hash or time',
+              });
+            pending = true;
+            break;
+          }
+          for (const swap of result.swaps) swaps.push({ ...swap, blockHash: block.hash, timeMs: seconds * 1000 });
+        }
       }
-    return { swaps, refused, cursor: handled.at(-1)?.signature ?? cursor, gap, calls, pending: stopAt !== undefined };
+      completed = row.signature;
+    }
+    return { swaps, refused, cursor: completed, gap, calls, pending };
   };
 }
