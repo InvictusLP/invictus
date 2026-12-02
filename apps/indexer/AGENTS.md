@@ -160,7 +160,16 @@ pnpm --filter @invictus/indexer solana-failover -- --accounts <key>,<key> --seco
 # Diff a block range of stored swaps against another operator: point the endpoint variables at that operator.
 DATABASE_URL=… RPC_ROBINHOOD_SECONDARY=… pnpm --filter @invictus/indexer verify-range -- \
   --chain eip155:4663 --from 1000 --to 2000
+
+# Recorded Base shadow smoke. Use the pinned Linux x86-64 framework binary and the built proof executable.
+# Set absolute RINDEXER_BIN, BASE_PROOF_BIN and BASE_SCRATCH. Create BASE_SCRATCH on the home disk first.
+unshare --user --map-root-user --net sh -ec \
+  'ip link set lo up && exec pnpm --filter @invictus/indexer shadow-base "$@"' \
+  sh "$RINDEXER_BIN" "$BASE_PROOF_BIN" "$BASE_SCRATCH"
 ```
+
+The shadow smoke compares the recorded event values with the committed ABI decoder. It rejects omitted events and
+requires an unchanged scratch cursor on rejection. It cleans its scratch subdirectory on exit.
 
 ## Rules here
 
