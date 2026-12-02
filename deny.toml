@@ -24,6 +24,9 @@ unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 
 [licenses]
+# First-party workspace crates are unpublished. All dependencies still use this allowlist.
+private = { ignore = true }
+include-dev = true
 confidence-threshold = 0.93
 allow = [
   "MIT",
