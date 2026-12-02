@@ -211,6 +211,29 @@ describe('getTransaction', () => {
     }
   });
 
+  it('fails over when the requested program logs are truncated', async () => {
+    const truncated = answer({ logMessages: ['Log truncated'] });
+    const { transport, calls } = transportOf(
+      (call) => result(call.url.endsWith('/primary') ? truncated : answer()),
+      true,
+    );
+
+    expect((await getTransaction(transport, 'live', sig(1), 'finalized', 'logs'))?.logs).toEqual(['Program log: hi']);
+    expect(calls.map(({ url }) => url)).toEqual(['https://rpc.example/primary', 'https://rpc.example/secondary']);
+  });
+
+  it('refuses truncated logs when there is no fallback but can still read inner instructions', async () => {
+    const { transport, calls } = transportOf(() => result(answer({ logMessages: ['Log truncated'] })));
+
+    await expect(getTransaction(transport, 'live', sig(1), 'finalized', 'logs')).rejects.toMatchObject({
+      kind: 'unavailable',
+    });
+    expect(await getTransaction(transport, 'live', sig(1), 'finalized', 'inner')).toMatchObject({
+      inner: expect.any(Array),
+    });
+    expect(calls).toHaveLength(2);
+  });
+
   it.each(['logs', 'inner'] as const)('allows missing unused data and recorded empty %s', async (required) => {
     const meta =
       required === 'logs' ? { logMessages: [], innerInstructions: null } : { logMessages: null, innerInstructions: [] };

@@ -127,11 +127,16 @@ export type SolanaTransaction = Readonly<{
   inner: readonly Readonly<{ program: string; data: Uint8Array }>[] | null;
 }>;
 
+/** Whether the runtime marked the transaction's recorded logs incomplete. */
+export function transactionLogsTruncated(logs: readonly string[] | null | undefined): boolean {
+  return logs?.includes('Log truncated') === true;
+}
+
 /**
  * One finalized or confirmed transaction by signature, or `null` when the node has none (not yet, or pruned). Account
  * keys are the transaction's own followed by the ones its address tables loaded, so an instruction's program index
  * always resolves; an index past them refuses the answer. Successful transactions must include the requested event
- * data (both sources by default); a missing source refuses the answer during transport validation for failover.
+ * data (both sources by default). A missing source or truncated requested logs make the transport try another endpoint.
  */
 export async function getTransaction(
   transport: Transport,
@@ -147,7 +152,8 @@ export async function getTransaction(
     if (!parsed.success) return fail('transaction');
     const { slot: at, blockTime: time, transaction, meta } = parsed.data;
     if (meta.err === null) {
-      if (requiredData !== 'inner' && meta.logMessages == null) return fail('transaction logs');
+      if (requiredData !== 'inner' && (meta.logMessages == null || transactionLogsTruncated(meta.logMessages)))
+        return fail('transaction logs');
       if (requiredData !== 'logs' && meta.innerInstructions == null) return fail('transaction inner instructions');
     }
     const keys = [
