@@ -11,7 +11,8 @@ pnpm --filter @invictus/chains test
 ```
 
 The Cargo crate under `rust/` verifies Base block commitments and derives log identities. Its caller supplies the
-canonical block hash and size-bounded, ordered transaction and receipt envelopes. Tests replay a recorded Base block
+canonical block hash and size-bounded, ordered transaction and receipt envelopes. Interval verification also requires
+all planned heights, matching parent links and exact ordered log candidates. Tests replay a recorded Base block
 without making RPC calls.
 
 ## Rules here
