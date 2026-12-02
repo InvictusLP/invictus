@@ -15,10 +15,12 @@ export type SwapProofLog = Readonly<{
 
 export type ChainSwap = Readonly<{
   variant: EthereumSwapVariant;
+  emitter: string;
   poolRef: string;
   blockNumber: bigint;
   blockHash: string;
   txHash: string;
+  txIndex: number;
   eventIndex: number;
   amount0: bigint;
   amount1: bigint;
@@ -31,10 +33,12 @@ export type ChainSwap = Readonly<{
 export type StoredSwap = Readonly<{
   poolId: string;
   poolRef: string;
+  poolManager: string | null;
   variant: EthereumSwapVariant;
   blockNumber: bigint;
   blockHash: string;
   txHash: string;
+  txIndex: number;
   eventIndex: number;
   eventOrdinal: number;
   amount0: bigint;
@@ -48,7 +52,17 @@ export type SwapMismatch = Readonly<{
   key: string;
   poolRef: string;
   variant: EthereumSwapVariant;
-  field: 'amount0' | 'amount1' | 'sqrt_price' | 'tick' | 'liquidity';
+  field:
+    | 'block_hash'
+    | 'variant'
+    | 'pool_ref'
+    | 'pool_manager'
+    | 'event_ordinal'
+    | 'amount0'
+    | 'amount1'
+    | 'sqrt_price'
+    | 'tick'
+    | 'liquidity';
   expected: string;
   actual: string;
 }>;
@@ -110,8 +124,8 @@ export const ETHEREUM_SWAP_SELECTORS: Record<EthereumSwapVariant, Hex> = {
 };
 
 const signed128 = (bits: bigint): bigint => (bits >= SIGN_128 ? bits - MOD_128 : bits);
-const swapKey = (blockNumber: bigint, txHash: string, eventIndex: number, eventOrdinal = 0): string =>
-  `${blockNumber}:${txHash.toLowerCase()}:${eventIndex}:${eventOrdinal}`;
+const swapKey = (blockNumber: bigint, txHash: string, txIndex: number, eventIndex: number): string =>
+  `${blockNumber}:${txHash.toLowerCase()}:${txIndex}:${eventIndex}`;
 
 /** Decodes one raw Ethereum Swap log using the variant's independently declared ABI event inputs. */
 export function decodeSwapLog(variant: EthereumSwapVariant, log: SwapProofLog): ChainSwap {
@@ -121,12 +135,15 @@ export function decodeSwapLog(variant: EthereumSwapVariant, log: SwapProofLog): 
     topics: log.topics as [Hex, ...Hex[]],
     strict: true,
   }) as { args: Record<string, unknown> };
+  const emitter = log.address.toLowerCase();
   const base = {
     variant,
-    poolRef: log.address.toLowerCase(),
+    emitter,
+    poolRef: emitter,
     blockNumber: BigInt(log.blockNumber),
     blockHash: log.blockHash.toLowerCase(),
     txHash: log.transactionHash.toLowerCase(),
+    txIndex: Number(BigInt(log.transactionIndex)),
     eventIndex: Number(BigInt(log.logIndex)),
   };
 
@@ -180,7 +197,7 @@ export function compareSwaps(input: {
       skippedByRule++;
       continue;
     }
-    const key = swapKey(swap.blockNumber, swap.txHash, swap.eventIndex);
+    const key = swapKey(swap.blockNumber, swap.txHash, swap.txIndex, swap.eventIndex);
     if (chainMap.has(key)) chainDuplicates.push(key);
     else chainMap.set(key, swap);
   }
@@ -188,7 +205,7 @@ export function compareSwaps(input: {
   const storedMap = new Map<string, StoredSwap>();
   const dbDuplicates: string[] = [];
   for (const row of input.storedSwaps) {
-    const key = swapKey(row.blockNumber, row.txHash, row.eventIndex, row.eventOrdinal);
+    const key = swapKey(row.blockNumber, row.txHash, row.txIndex, row.eventIndex);
     if (storedMap.has(key)) dbDuplicates.push(key);
     else storedMap.set(key, row);
   }
@@ -216,6 +233,18 @@ export function compareSwaps(input: {
       continue;
     }
     matched++;
+    if (stored.eventOrdinal !== chainSwap.eventIndex + 1 && stored.eventOrdinal !== 0) {
+      pushMismatch(chainSwap, key, 'event_ordinal', `${chainSwap.eventIndex + 1} | 0`, stored.eventOrdinal);
+    }
+    pushMismatch(chainSwap, key, 'block_hash', chainSwap.blockHash, stored.blockHash.toLowerCase());
+    pushMismatch(chainSwap, key, 'variant', chainSwap.variant, stored.variant);
+    pushMismatch(chainSwap, key, 'pool_ref', chainSwap.poolRef, stored.poolRef.toLowerCase());
+    if (chainSwap.variant === 'uniswap/v4' || stored.variant === 'uniswap/v4') {
+      const expectedManager = chainSwap.variant === 'uniswap/v4' ? chainSwap.emitter : 'null';
+      pushMismatch(chainSwap, key, 'pool_manager', expectedManager, stored.poolManager?.toLowerCase() ?? 'null');
+    } else if (stored.poolManager !== null) {
+      pushMismatch(chainSwap, key, 'pool_manager', 'null', stored.poolManager.toLowerCase());
+    }
     pushMismatch(chainSwap, key, 'amount0', chainSwap.amount0, stored.amount0);
     pushMismatch(chainSwap, key, 'amount1', chainSwap.amount1, stored.amount1);
     if (TICK_VARIANTS.has(chainSwap.variant)) {
@@ -254,6 +283,28 @@ export function compareSwaps(input: {
   };
 }
 
+/** Races `work()` against the remaining `deadlineMs` budget and throws `ProofTimeoutError` on expiry. */
+export async function withDeadline<T>(
+  deadlineMs: number,
+  timeoutMs: number,
+  work: () => Promise<T>,
+  now: () => number = Date.now,
+): Promise<T> {
+  const remaining = deadlineMs - now();
+  if (remaining <= 0) throw new ProofTimeoutError(timeoutMs);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new ProofTimeoutError(timeoutMs)), remaining);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 /** Reads logs across `[fromBlock, toBlock]` in ascending bounded spans under a hard timeout budget. */
 export async function readOrderedLogRanges(input: {
   fromBlock: number;
@@ -275,18 +326,8 @@ export async function readOrderedLogRanges(input: {
   const collected: SwapProofLog[] = [];
 
   for (let start = input.fromBlock; start <= input.toBlock; start += input.span) {
-    const remaining = deadline - now();
-    if (remaining <= 0) throw new ProofTimeoutError(input.timeoutMs);
     const end = Math.min(input.toBlock, start + input.span - 1);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const logs = await Promise.race([
-      input.fetchLogs(start, end),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new ProofTimeoutError(input.timeoutMs)), remaining);
-      }),
-    ]).finally(() => {
-      if (timer !== undefined) clearTimeout(timer);
-    });
+    const logs = await withDeadline(deadline, input.timeoutMs, () => input.fetchLogs(start, end), now);
     for (const log of logs) {
       const block = Number(BigInt(log.blockNumber));
       if (block < start || block > end) throw new RangeError(`log block ${block} outside [${start}, ${end}]`);
