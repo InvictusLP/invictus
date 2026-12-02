@@ -10,8 +10,9 @@ import {
   defaultTransportSettings,
   endpointsFromEnv,
   evmChains,
-  getLogs,
+  getLogsWithHeaders,
   readHead,
+  readHeaderAt,
 } from '@invictus/chains';
 import { createChainId } from '@invictus/core';
 import type { DB } from '@invictus/db';
@@ -26,11 +27,14 @@ import {
   ETHEREUM_SWAP_SELECTORS,
   type EthereumSwapVariant,
   MAX_SPAN,
+  ProofTimeoutError,
   readOrderedLogRanges,
   type StoredSwap,
+  withDeadline,
 } from './swap-proof.ts';
 
 const ADDRESS_BATCH = 100;
+const HEADER_CONCURRENCY = 4;
 const MAX_TOPIC_VALUES = 32;
 
 type ScopedPool = Readonly<{
@@ -69,6 +73,12 @@ const chunk = <T>(items: readonly T[], size: number): T[][] => {
 
 const isEthereumVariant = (key: string): key is EthereumSwapVariant => Object.hasOwn(ETHEREUM_SWAP_SELECTORS, key);
 
+const remainingBudgetMs = (deadlineMs: number, timeoutMs: number): number => {
+  const remaining = deadlineMs - Date.now();
+  if (remaining <= 0) throw new ProofTimeoutError(timeoutMs);
+  return remaining;
+};
+
 async function main(): Promise<number> {
   const startedAt = Date.now();
   const env = loadEnv();
@@ -82,6 +92,7 @@ async function main(): Promise<number> {
   if (span < 1 || span > MAX_SPAN) throw new Error(`--span must be between 1 and ${MAX_SPAN}`);
   const timeoutMs = positiveInt('timeout-ms', 60_000);
   if (timeoutMs < 1) throw new Error('--timeout-ms must be positive');
+  const deadlineMs = startedAt + timeoutMs;
   const allowEmpty = hasFlag('allow-empty');
 
   const spec = evmChains.find((candidate) => candidate.id === chain);
@@ -106,38 +117,44 @@ async function main(): Promise<number> {
   });
 
   const ring = createHeaderRing(MAX_SPAN * 2);
-  const head = await readHead(transport, 'live', ring);
+  const head = await withDeadline(deadlineMs, timeoutMs, () => readHead(transport, 'live', ring));
   if (to > head.number) throw new Error(`--to ${to} is past the operator head ${head.number}`);
 
-  const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 2 });
+  const pool = new pg.Pool({
+    connectionString: env.DATABASE_URL,
+    max: 2,
+    options: `-c statement_timeout=${timeoutMs}`,
+  });
   const db = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
 
   try {
-    const found = await sql<{ chain_no: number }>`SELECT chain_no FROM network.chains WHERE caip2 = ${chain}`.execute(
-      db,
+    const found = await withDeadline(deadlineMs, timeoutMs, () =>
+      sql<{ chain_no: number }>`SELECT chain_no FROM network.chains WHERE caip2 = ${chain}`.execute(db),
     );
     const chainNo = found.rows[0]?.chain_no;
     if (chainNo === undefined) throw new Error(`${chain} is not in network.chains`);
 
-    const poolRows = await sql<{
-      pool_id: string;
-      pool_ref: string;
-      protocol_slug: string;
-      variant_slug: string;
-      pool_manager: string | null;
-    }>`
-      SELECT
-        p.pool_id::text AS pool_id,
-        '0x' || p.pool_ref_hex AS pool_ref,
-        pr.slug AS protocol_slug,
-        v.slug AS variant_slug,
-        CASE WHEN m.address IS NOT NULL THEN '0x' || encode(m.address, 'hex') ELSE NULL END AS pool_manager
-      FROM market.pools p
-      JOIN dex.variants v ON v.variant_id = p.variant_id
-      JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
-      LEFT JOIN dex.contracts m ON m.deployment_id = p.deployment_id AND m.role = 'pool_manager'
-      WHERE p.chain_no = ${chainNo}
-    `.execute(db);
+    const poolRows = await withDeadline(deadlineMs, timeoutMs, () =>
+      sql<{
+        pool_id: string;
+        pool_ref: string;
+        protocol_slug: string;
+        variant_slug: string;
+        pool_manager: string | null;
+      }>`
+        SELECT
+          p.pool_id::text AS pool_id,
+          '0x' || p.pool_ref_hex AS pool_ref,
+          pr.slug AS protocol_slug,
+          v.slug AS variant_slug,
+          CASE WHEN m.address IS NOT NULL THEN '0x' || encode(m.address, 'hex') ELSE NULL END AS pool_manager
+        FROM market.pools p
+        JOIN dex.variants v ON v.variant_id = p.variant_id
+        JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
+        LEFT JOIN dex.contracts m ON m.deployment_id = p.deployment_id AND m.role = 'pool_manager'
+        WHERE p.chain_no = ${chainNo}
+      `.execute(db),
+    );
 
     const scopedPools: ScopedPool[] = [];
     for (const row of poolRows.rows) {
@@ -176,20 +193,30 @@ async function main(): Promise<number> {
       ETHEREUM_SWAP_SELECTORS['metric/omm'],
     ];
 
+    const readHistoricalLogs = (query: {
+      fromBlock: number;
+      toBlock: number;
+      address: readonly string[];
+      topics: readonly string[];
+      indexed?: readonly (readonly string[] | null)[];
+    }) =>
+      getLogsWithHeaders(
+        transport,
+        'live',
+        query,
+        ring,
+        (block) => readHeaderAt(transport, 'live', block, ring),
+        HEADER_CONCURRENCY,
+      ).then(({ logs }) => logs);
+
     for (const addresses of chunk(contractAddresses, ADDRESS_BATCH)) {
-      const remainingMs = Math.max(1, timeoutMs - (Date.now() - startedAt));
       const logs = await readOrderedLogRanges({
         fromBlock: from,
         toBlock: to,
         span,
-        timeoutMs: remainingMs,
+        timeoutMs: remainingBudgetMs(deadlineMs, timeoutMs),
         fetchLogs: (start, end) =>
-          getLogs(
-            transport,
-            'live',
-            { fromBlock: start, toBlock: end, address: addresses, topics: contractTopics },
-            ring,
-          ),
+          readHistoricalLogs({ fromBlock: start, toBlock: end, address: addresses, topics: contractTopics }),
       });
       for (const log of logs) {
         const scoped = contractPools.get(log.address.toLowerCase());
@@ -205,25 +232,19 @@ async function main(): Promise<number> {
       const poolIds = pools.map((p) => p.poolRef);
       const v4Set = new Set(poolIds);
       for (const idBatch of chunk(poolIds, MAX_TOPIC_VALUES)) {
-        const remainingMs = Math.max(1, timeoutMs - (Date.now() - startedAt));
         const logs = await readOrderedLogRanges({
           fromBlock: from,
           toBlock: to,
           span,
-          timeoutMs: remainingMs,
+          timeoutMs: remainingBudgetMs(deadlineMs, timeoutMs),
           fetchLogs: (start, end) =>
-            getLogs(
-              transport,
-              'live',
-              {
-                fromBlock: start,
-                toBlock: end,
-                address: [manager],
-                topics: [v4Selector],
-                indexed: [idBatch],
-              },
-              ring,
-            ),
+            readHistoricalLogs({
+              fromBlock: start,
+              toBlock: end,
+              address: [manager],
+              topics: [v4Selector],
+              indexed: [idBatch],
+            }),
         });
         for (const log of logs) {
           const decoded = decodeSwapLog('uniswap/v4', log);
@@ -232,30 +253,33 @@ async function main(): Promise<number> {
       }
     }
 
-    const storedRows = await db
-      .selectFrom('market.swaps')
-      .select([
-        'pool_id',
-        'block_number',
-        'block_hash',
-        'tx_hash',
-        'event_index',
-        'event_ordinal',
-        'amount0',
-        'amount1',
-        'sqrt_price',
-        'tick',
-        'liquidity',
-      ])
-      .where('chain_no', '=', chainNo)
-      .where('pool_id', 'in', [...poolById.keys()])
-      .where('block_number', '>=', String(from))
-      .where('block_number', '<=', String(to))
-      .orderBy('block_number', 'asc')
-      .orderBy('tx_index', 'asc')
-      .orderBy('event_index', 'asc')
-      .orderBy('event_ordinal', 'asc')
-      .execute();
+    const storedRows = await withDeadline(deadlineMs, timeoutMs, () =>
+      db
+        .selectFrom('market.swaps')
+        .select([
+          'pool_id',
+          'block_number',
+          'block_hash',
+          'tx_hash',
+          'tx_index',
+          'event_index',
+          'event_ordinal',
+          'amount0',
+          'amount1',
+          'sqrt_price',
+          'tick',
+          'liquidity',
+        ])
+        .where('chain_no', '=', chainNo)
+        .where('pool_id', 'in', [...poolById.keys()])
+        .where('block_number', '>=', String(from))
+        .where('block_number', '<=', String(to))
+        .orderBy('block_number', 'asc')
+        .orderBy('tx_index', 'asc')
+        .orderBy('event_index', 'asc')
+        .orderBy('event_ordinal', 'asc')
+        .execute(),
+    );
 
     const storedSwaps: StoredSwap[] = storedRows.map((row) => {
       const scoped = poolById.get(row.pool_id);
@@ -263,10 +287,12 @@ async function main(): Promise<number> {
       return {
         poolId: row.pool_id,
         poolRef: scoped.poolRef,
+        poolManager: scoped.poolManager,
         variant: scoped.variant,
         blockNumber: BigInt(row.block_number),
         blockHash: `0x${row.block_hash.toString('hex').toLowerCase()}`,
         txHash: `0x${row.tx_hash.toString('hex').toLowerCase()}`,
+        txIndex: row.tx_index,
         eventIndex: row.event_index,
         eventOrdinal: row.event_ordinal,
         amount0: BigInt(row.amount0),
