@@ -12,7 +12,7 @@ Production runs the images CI pushed to GHCR, by digest, on one Compose host. Th
 3. `sh tooling/scripts/deploy.sh --dry-run digests.env` verifies every digest and prints what would change.
 4. `sh tooling/scripts/deploy.sh digests.env` verifies again, saves the digests it replaces in `.deploy-previous`,
    writes the new ones into `.env` and runs `tooling/scripts/production-up.sh`, which waits for every healthcheck.
-5. Check `docker compose -f infra/compose/base.yaml -f infra/compose/production.yaml ps`: every service `healthy`.
+5. Check `docker compose -f infra/compose/compose-base.yaml -f infra/compose/production.yaml ps`: every service `healthy`.
 
 A digest with no signature from CI's workflow on `main` (cosign, keyless: this repository, `ci.yml`, `refs/heads/main`)
 is refused before `.env` changes. Do not work around a refusal: build and push the image through CI.
