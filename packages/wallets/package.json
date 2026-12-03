@@ -15,12 +15,12 @@
   "dependencies": {
     "@solana/kit": "8.6.0",
     "jose": "6.2.18",
-    "viem": "2.58.4",
+    "viem": "2.58.6",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@invictus/typescript-config": "workspace:*",
-    "@types/node": "26.6.6",
-    "vitest": "5.1.1"
+    "@types/node": "26.6.11",
+    "vitest": "5.1.2"
   }
 }
