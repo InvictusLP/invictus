@@ -78,7 +78,7 @@ services:
   # BullMQ's queue: no job is evicted or lost on restart.
   queue:
     <<: *hardened
-    image: redis:8.10.3-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
+    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
     user: redis
     # redis-server directly: the image's entrypoint would load the bundled modules (search, JSON, ...), unused here.
     entrypoint: [redis-server]
@@ -97,7 +97,7 @@ services:
   cache:
     <<: *hardened
     # Spelled out, not a YAML alias: Dependabot rewrites each image line and fails on an alias.
-    image: redis:8.10.3-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
+    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
     user: redis
     entrypoint: [redis-server]
     command: [--maxmemory, 512mb, --maxmemory-policy, allkeys-lru, --save, "", --appendonly, "no"]
@@ -108,7 +108,7 @@ services:
   # On no store network: it needs the default network's route out to Grafana, and no store.
   collector:
     <<: *hardened
-    image: otel/opentelemetry-collector-contrib:0.164.0@sha256:340c9ca6a36617084c6661bdc4f0fe92b7cda5a805d61673ec8db375fddc522b
+    image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
     # Root so the new queue volume (owned by root) is writable; every capability is dropped and the root is read-only.
     user: "0"
     command: [--config=/etc/otelcol/collector.yaml]
