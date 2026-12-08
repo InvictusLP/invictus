@@ -13,7 +13,12 @@ any() {
   if printf '%s\n' "$files" | grep -E "$1" | grep -Evq "${2:-^\$}"; then echo true; else echo false; fi
 }
 
+RUST_FILES='(^|/)(Cargo\.(toml|lock)|rust-toolchain\.toml|deny\.toml)$|\.rs$|^tooling/scripts/check-rust(\.test)?\.mjs$'
+PROTOCOL_ABI_IDL='^packages/protocols/src/[^/]+/(abi|idl)/.*\.json$'
+SOLANA_REPLAY_FIXTURES='^packages/protocols/tests/fixtures/(meteora-(damm|dlmm)|raydium-(clmm|cpmm))-swaps\.json$'
 echo "code=$(any '.' '(\.md$|^\.github/ISSUE_TEMPLATE/)')"
+echo "node=$(any '.' "(\\.md$|^\\.github/ISSUE_TEMPLATE/|$RUST_FILES)")"
+echo "rust=$(any "$RUST_FILES|$PROTOCOL_ABI_IDL|$SOLANA_REPLAY_FIXTURES|^\.github/(workflows/ci\.yml|dependabot\.yml)$|^tooling/scripts/changes\.sh$|^turbo\.json$")"
 echo "deps=$(any '(^|/)package\.json$|^pnpm-lock\.yaml$|^pnpm-workspace\.yaml$|^tooling/scripts/check-(licenses|audit-ignores)\.mjs$')"
 echo "schemas=$(any '^packages/schemas/')"
 echo "compose=$(any '^(compose[^/]*|infra/compose/[^/]*)\.ya?ml$')"
