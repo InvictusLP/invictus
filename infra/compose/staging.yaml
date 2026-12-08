@@ -1,5 +1,5 @@
 # Staging, on its own server, after production.yaml: the same services, secrets, networks and hardening with smaller
-# limits. Run `base.yaml`, `production.yaml` and this file in that order, with the staging .env and .secrets of that
+# limits. Run `compose-base.yaml`, `production.yaml` and this file in that order, with the staging .env and .secrets of that
 # server; staging shares no database, Redis, key or wallet-vendor app with production. The limits are sized by the
 # decision that a staging server is a quarter of production's (2 vCPU / 8 GB), not by a measurement.
 services:
