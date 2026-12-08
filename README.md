@@ -135,7 +135,7 @@ A pull request is checked once, locally, before it merges; CI then checks every 
 flowchart LR
   pr[Pull request] --> verify[Local verify gate<br/>lint, types, tests,<br/>boundaries, knip, audit,<br/>licences, secrets, compose]
   verify -->|no open thread| merge[Squash merge<br/>to main]
-  merge --> ci[CI on Blacksmith<br/>what changed since the<br/>last green run, cached]
+  merge --> ci[CI on GitHub Actions<br/>what changed since the<br/>last green run, cached]
   ci --> img[Image per changed app<br/>build, scan, SBOM,<br/>cosign signature]
   img --> ghcr[(GHCR<br/>by digest)]
   tag([v* tag]) -.->|every package and image| ci
@@ -152,13 +152,14 @@ flowchart LR
 
 ## Environments
 
-The Compose files live in `infra/compose/`. Environments share `base.yaml`; they never share a database, Redis or key:
+The Compose files live in `infra/compose/`. Environments share `compose-base.yaml`. Each has its own database, Redis
+and keys.
 
 | Environment | Files | Notes |
 | --- | --- | --- |
-| Local | `base.yaml` + `local.yaml` | `pnpm stack up -d --wait`; loopback ports, no passwords |
-| Staging | `base.yaml` + `production.yaml` + `staging.yaml` | The production shape with smaller limits |
-| Production | `base.yaml` + `production.yaml` | `tooling/scripts/production-up.sh`; one secret per file in `.secrets/`; only the edge proxy publishes a port |
+| Local | `compose-base.yaml` + `local.yaml` | `pnpm stack up -d --wait`; loopback ports, no passwords |
+| Staging | `compose-base.yaml` + `production.yaml` + `staging.yaml` | The production shape with smaller limits |
+| Production | `compose-base.yaml` + `production.yaml` | `tooling/scripts/production-up.sh`; one secret per file in `.secrets/`; only the edge proxy publishes a port |
 
 `INVICTUS_ENV` (`local`, `staging`, `production`) names the environment and prefixes every Redis key. Every service has
 a memory, CPU and process limit; the api, the worker and the indexer answer `/livez` and `/readyz` on a private port.
