@@ -38,7 +38,9 @@ updates:
     commit-message:
       prefix: chore(ci)
   - package-ecosystem: docker-compose
-    directory: /
+    directory: /infra/compose
+    ignore:
+      - dependency-name: invictus-worker
     schedule:
       interval: monthly
     cooldown:
@@ -59,5 +61,18 @@ updates:
     groups:
       images:
         patterns: ['*']
+    commit-message:
+      prefix: chore(deps)
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    rebase-strategy: disabled
+    groups:
+      rust:
+        patterns: ['*']
+        update-types: [minor, patch]
     commit-message:
       prefix: chore(deps)
