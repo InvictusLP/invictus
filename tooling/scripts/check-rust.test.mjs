@@ -6,7 +6,9 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
 const CHANGES_SH = resolve('tooling/scripts/changes.sh');
+const TURBO_JSON = resolve('turbo.json');
 const TURBO_BIN = resolve('node_modules/.bin/turbo');
+const SOLANA_FIXTURE = 'packages/protocols/tests/fixtures/raydium-clmm-swaps.json';
 
 function changesFor(files) {
   const dir = mkdtempSync(join(tmpdir(), 'invictus-changes-'));
@@ -59,6 +61,30 @@ test('changes.sh keeps doc-only, node-only, and rust-only gates separate', () =>
   assert.equal(cargoOnly.code, 'true');
   assert.equal(cargoOnly.node, 'false');
   assert.equal(cargoOnly.rust, 'true');
+
+  const idlOnly = changesFor(['packages/protocols/src/meteora/idl/sources.json']);
+  assert.equal(idlOnly.code, 'true');
+  assert.equal(idlOnly.node, 'true');
+  assert.equal(idlOnly.rust, 'true');
+
+  const abiOnly = changesFor(['packages/protocols/src/uniswap/abi/v3-pool.json']);
+  assert.equal(abiOnly.code, 'true');
+  assert.equal(abiOnly.node, 'true');
+  assert.equal(abiOnly.rust, 'true');
+
+  const replayOnly = changesFor([SOLANA_FIXTURE]);
+  assert.equal(replayOnly.node, 'true');
+  assert.equal(replayOnly.rust, 'true');
+
+  const protocolTsOnly = changesFor(['packages/protocols/src/uniswap/v3.ts']);
+  assert.equal(protocolTsOnly.code, 'true');
+  assert.equal(protocolTsOnly.node, 'true');
+  assert.equal(protocolTsOnly.rust, 'false');
+
+  const abiDocOnly = changesFor(['packages/protocols/src/uniswap/abi/README.md']);
+  assert.equal(abiDocOnly.code, 'false');
+  assert.equal(abiDocOnly.node, 'false');
+  assert.equal(abiDocOnly.rust, 'false');
 });
 
 test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolchain invalidation work', () => {
@@ -71,13 +97,23 @@ test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolch
     mkdirSync(join(dir, 'apps/js'), { recursive: true });
     mkdirSync(join(dir, 'crates/reader/src'), { recursive: true });
     mkdirSync(join(dir, 'shared'), { recursive: true });
+    const abi = 'packages/protocols/src/uniswap/abi/v3-pool.json';
+    const idl = 'packages/protocols/src/meteora/idl/sources.json';
+    for (const file of [abi, idl, SOLANA_FIXTURE]) {
+      mkdirSync(join(dir, file, '..'), { recursive: true });
+      writeFileSync(join(dir, file), '{}');
+    }
 
     writeFileSync(join(dir, '.gitignore'), 'target\n.turbo\nnode_modules\n');
     writeFileSync(
       join(dir, 'package.json'),
       JSON.stringify({ name: 'root', private: true, packageManager: 'pnpm@12.8.1' }),
     );
-    writeFileSync(join(dir, 'pnpm-workspace.yaml'), 'packages:\n  - "apps/*"\n');
+    writeFileSync(join(dir, 'pnpm-workspace.yaml'), 'packages:\n  - "apps/*"\n  - "packages/*"\n');
+    writeFileSync(
+      join(dir, 'packages/protocols/package.json'),
+      JSON.stringify({ name: '@invictus/protocols', private: true }),
+    );
     writeFileSync(join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: "9.0"\n');
     writeFileSync(join(dir, 'apps/js/package.json'), JSON.stringify({ name: 'probe-js', private: true }));
     writeFileSync(
@@ -97,33 +133,17 @@ test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolch
       'fn main() {\n    print!("{}", include_str!("../../../shared/fixture.txt").trim());\n}\n',
     );
     writeFileSync(join(dir, 'shared/fixture.txt'), 'alpha\n');
+    const { futureFlags, tasks } = JSON.parse(readFileSync(TURBO_JSON, 'utf8'));
     writeFileSync(
       join(dir, 'turbo.json'),
       JSON.stringify({
-        futureFlags: {
-          experimentalCargoWorkspaces: true,
-          experimentalTaskCommand: true,
-          affectedUsingTaskInputs: true,
-        },
+        futureFlags,
         tasks: {
-          build: { dependsOn: ['^build'], outputs: ['.next/**', 'out/**'] },
-          'probe-rust#lint': {
-            command: [
-              'cargo',
-              'clippy',
-              '--workspace',
-              '--all-targets',
-              '--all-features',
-              '--locked',
-              '--',
-              '-D',
-              'warnings',
-            ],
-          },
-          'probe-rust#format': {
-            command: ['cargo', 'fmt', '--all', '--', '--check'],
-            cache: false,
-          },
+          build: tasks.build,
+          test: tasks.test,
+          'probe-rust#lint': tasks['invictus-rust#lint'],
+          'probe-rust#format': tasks['invictus-rust#format'],
+          'probe-rust#test': tasks['invictus-rust#test'],
           'probe-reader#build': { inputs: ['$TURBO_DEFAULT$', '$TURBO_ROOT$/shared/fixture.txt'] },
         },
       }),
@@ -139,7 +159,7 @@ test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolch
 
     const listing = JSON.parse(turbo(['ls', '--output=json']));
     const names = listing.packages.items.map((p) => p.name).sort();
-    assert.deepEqual(names, ['probe-js', 'probe-reader', 'probe-rust']);
+    assert.deepEqual(names, ['@invictus/protocols', 'probe-js', 'probe-reader', 'probe-rust']);
 
     const dryAll = JSON.parse(turbo(['run', 'format', 'lint', 'test', '--filter=probe-rust', '--dry=json']));
     assert.equal(dryAll.tasks.find((t) => t.taskId === 'probe-rust#format').command, 'cargo fmt --all -- --check');
@@ -173,6 +193,41 @@ test('turbo native Cargo discovery, binary cache restore, and shared/lock/toolch
     const sharedTask = afterShared.tasks.find((t) => t.taskId === 'probe-reader#build');
     assert.ok(sharedTask);
     assert.notEqual(sharedTask.hash, beforeHash);
+
+    const rustTasks = new Map(dryAll.tasks.map(({ taskId, hash }) => [taskId, hash]));
+    for (const file of [abi, idl]) {
+      const before = git(['rev-parse', 'HEAD']);
+      writeFileSync(join(dir, file), '{"changed":true}');
+      git(['add', file]);
+      git(['commit', '-qm', 'protocol interface change']);
+      const affected = JSON.parse(
+        turbo(['run', 'format', 'lint', 'test', '--filter=probe-rust', '--affected', '--dry=json'], {
+          TURBO_SCM_BASE: before,
+          TURBO_SCM_HEAD: 'HEAD',
+        }),
+      );
+      assert.deepEqual(affected.tasks.map(({ taskId }) => taskId).sort(), [...rustTasks.keys()].sort());
+      for (const { taskId, hash } of affected.tasks) {
+        assert.notEqual(hash, rustTasks.get(taskId));
+        rustTasks.set(taskId, hash);
+      }
+    }
+
+    const fixtureBase = git(['rev-parse', 'HEAD']);
+    writeFileSync(join(dir, SOLANA_FIXTURE), '{"changed":true}');
+    git(['add', SOLANA_FIXTURE]);
+    git(['commit', '-qm', 'replay fixture change']);
+    const fixtureTasks = JSON.parse(
+      turbo(['run', 'lint', 'test', '--filter=probe-rust', '--affected', '--dry=json'], {
+        TURBO_SCM_BASE: fixtureBase,
+        TURBO_SCM_HEAD: 'HEAD',
+      }),
+    );
+    for (const id of ['probe-rust#lint', 'probe-rust#test']) {
+      const replay = fixtureTasks.tasks.find(({ taskId }) => taskId === id);
+      assert.ok(replay);
+      assert.notEqual(replay.hash, rustTasks.get(id));
+    }
 
     // Cargo.lock change marks probe-reader affected.
     const lockBase = git(['rev-parse', 'HEAD']);
