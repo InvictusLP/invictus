@@ -35,11 +35,31 @@
         "--",
         "-D",
         "warnings"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/protocols/src/*/abi/**/*.json",
+        "$TURBO_ROOT$/packages/protocols/src/*/idl/**/*.json",
+        "$TURBO_ROOT$/packages/protocols/tests/fixtures/{meteora-damm,meteora-dlmm,raydium-clmm,raydium-cpmm}-swaps.json"
       ]
     },
     "invictus-rust#format": {
       "command": ["cargo", "fmt", "--all", "--", "--check"],
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/protocols/src/*/abi/**/*.json",
+        "$TURBO_ROOT$/packages/protocols/src/*/idl/**/*.json"
+      ]
+    },
+    "invictus-rust#test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/protocols/src/*/abi/**/*.json",
+        "$TURBO_ROOT$/packages/protocols/src/*/idl/**/*.json",
+        "$TURBO_ROOT$/packages/protocols/tests/fixtures/{meteora-damm,meteora-dlmm,raydium-clmm,raydium-cpmm}-swaps.json"
+      ],
+      "outputs": []
     }
   }
 }

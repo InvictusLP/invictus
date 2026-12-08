@@ -170,6 +170,52 @@ describe('createPollingSwapSource', () => {
     expect(polled.cursor).toBe(second.signature);
   });
 
+  it('holds the cursor before a missing block even when a later swap is ready', async () => {
+    const { reads } = chain(history);
+    let available = false;
+    const source = createPollingSwapSource({
+      reads: {
+        ...reads,
+        block: async (slot) => (!available && slot === first.tx.slot ? null : reads.block(slot)),
+      },
+      settings,
+    });
+
+    const held = await source(pool, other.signature);
+    expect(held).toMatchObject({
+      swaps: [],
+      refused: [{ signature: first.signature, ordinal: 0, reason: 'the block has no hash or time' }],
+      cursor: failedSignature,
+      pending: true,
+    });
+
+    available = true;
+    const recovered = await source(pool, held.cursor);
+    expect(recovered.swaps.map((swap) => swap.signature)).toEqual([first.signature, second.signature]);
+    expect(recovered).toMatchObject({ cursor: second.signature, pending: false });
+  });
+
+  it('uses the transaction time when the block has none and holds when neither has a time', async () => {
+    const { reads } = chain([first]);
+    let blockTime: number | null = null;
+    const hash = new Uint8Array(32).fill(1);
+    const source = createPollingSwapSource({
+      reads: {
+        ...reads,
+        transaction: async () => ({ ...first.tx, blockTime }),
+        block: async () => ({ hash, blockTime: null }),
+      },
+      settings,
+    });
+
+    const held = await source(pool, undefined);
+    expect(held).toMatchObject({ swaps: [], cursor: undefined, pending: true });
+    blockTime = 1_700_000_000;
+    const recovered = await source(pool, held.cursor);
+    expect(recovered).toMatchObject({ cursor: first.signature, pending: false });
+    expect(recovered.swaps).toMatchObject([{ blockHash: hash, timeMs: 1_700_000_000_000 }]);
+  });
+
   it('reports a swap whose block has no hash instead of keying it with an invented one', async () => {
     const { reads } = chain(history);
     const noBlock: SwapReads = { ...reads, block: async () => null };
@@ -177,7 +223,6 @@ describe('createPollingSwapSource', () => {
     expect(polled.swaps).toEqual([]);
     expect(polled.refused).toEqual([
       { signature: first.signature, ordinal: 0, reason: 'the block has no hash or time' },
-      { signature: second.signature, ordinal: 0, reason: 'the block has no hash or time' },
     ]);
   });
 });
