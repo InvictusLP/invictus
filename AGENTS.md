@@ -44,7 +44,7 @@ infra/     runtime configuration the Compose files mount (observability: Collect
 tooling/   repository checks: scripts/ (the check:* commands, CI helpers), biome/ (lint plugins and their fixture)
 ```
 
-The Compose files live in `infra/compose/`: `base.yaml` (what every environment runs), `local.yaml` and
+The Compose files live in `infra/compose/`: `compose-base.yaml` (what every environment runs), `local.yaml` and
 `production.yaml`. `pnpm stack <command>` runs Compose with the local pair.
 
 - `pnpm run boundaries` (`.dependency-cruiser.cjs`) holds the import graph; it is the authority, this map is a guide.
@@ -90,7 +90,7 @@ roles own nothing and get only the grants their writes need.
 
 ## Environments
 
-`infra/compose/base.yaml` runs Postgres with TimescaleDB, the queue Redis (`noeviction`, AOF) and the cache Redis
+`infra/compose/compose-base.yaml` runs Postgres with TimescaleDB, the queue Redis (`noeviction`, AOF) and the cache Redis
 (bounded, LRU).
 
 - **Local:** `pnpm stack up -d --wait`; Postgres on `127.0.0.1:5442`, Redis on `6389` (queue) and `6390` (cache),
