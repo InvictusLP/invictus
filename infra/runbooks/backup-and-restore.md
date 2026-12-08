@@ -34,7 +34,7 @@ works.
 ## Restore
 
 Rehearse with `tooling/scripts/restore-drill.sh <dump>`: it checks the checksum, starts a throwaway Postgres from the image
-and `roles.sql` of `infra/compose/base.yaml`, runs `timescaledb_pre_restore()`, `pg_restore --exit-on-error`,
+and `roles.sql` of `infra/compose/compose-base.yaml`, runs `timescaledb_pre_restore()`, `pg_restore --exit-on-error`,
 `timescaledb_post_restore()`, prints the seconds taken and a fingerprint (row count and an order-independent hash) of every
 table, and with `DRILL_SOURCE=<container>` compares them with a live database that is not being written.
 
