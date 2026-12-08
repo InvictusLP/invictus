@@ -29,8 +29,8 @@ jobs:
     needs: plan
     # Nothing landed since the last green run: nothing to prove.
     if: ${{ needs.plan.outputs.skip != 'true' }}
-    # Blacksmith runners (the app must be installed on the organisation); a repository variable can name another label.
-    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
+    # A repository variable moves the job to a self-hosted runner (its label) while hosted minutes run out.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
       # What changed since the last green run decides the steps and the packages checked; empty on a weekly, tag or
@@ -131,16 +131,15 @@ jobs:
         with:
           toolchain: ${{ steps.rust_pin.outputs.channel }}
           components: ${{ steps.rust_pin.outputs.components }}
-      # A Blacksmith sticky disk: the Turbo cache stays mounted between runs, with no download or upload. Entries are
-      # keyed by the hash of their inputs, so any run's entry is valid for every other. A pull request mounts it
-      # read-only; main commits it when it changed.
+      # Hosted runners only, like the pnpm cache.
       - name: Turbo cache
-        if: steps.changes.outputs.code == 'true'
-        uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
+        if: steps.changes.outputs.code == 'true' && runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: ${{ github.repository }}-turbo-cache
           path: .turbo/cache
-          commit: ${{ github.event_name == 'pull_request' && 'false' || 'on-change' }}
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
       # The database tests start Postgres through Testcontainers from the image of infra/compose/compose-base.yaml, an input of that task.
       - name: Types and build of the affected packages, or of all of them on a weekly or manual run
         if: steps.changes.outputs.node == 'true'
@@ -188,7 +187,7 @@ jobs:
   # (none on a weekly, tag or manual run, which check everything), and which apps' images to build, as a matrix for
   # `images`.
   plan:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -236,7 +235,7 @@ jobs:
   images:
     needs: plan
     if: ${{ needs.plan.outputs.images != '[]' }}
-    runs-on: ${{ vars.CI_RUNNER || 'blacksmith-4vcpu-ubuntu-2404' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -259,12 +258,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Docker builder with layer cache
-        uses: useblacksmith/setup-docker-builder@06dd9c83a5d541274d2e3ac67625560979275267 # v2.3.0
-        with:
-          cache-key: ${{ matrix.app }}
+      - name: Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build
-        uses: useblacksmith/build-push-action@9b0579bbec7a6cad2f171596c57e7ac1e7658850 # v2.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/${{ matrix.app }}/Dockerfile
@@ -275,6 +272,8 @@ jobs:
           build-args: |
             NEXT_PUBLIC_SITE_ORIGIN=${{ env.SITE_ORIGIN }}
             NEXT_PUBLIC_API_ORIGIN=${{ env.API_ORIGIN }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,scope=${{ matrix.app }},mode=max
       # The scanner's image, not its action: the action installs a binary, and that download fails on the runner.
       - name: Scan
         run: >-
@@ -296,7 +295,7 @@ jobs:
       - name: Push
         id: push
         if: env.PUBLISH == 'true'
-        uses: useblacksmith/build-push-action@9b0579bbec7a6cad2f171596c57e7ac1e7658850 # v2.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/${{ matrix.app }}/Dockerfile
@@ -307,6 +306,7 @@ jobs:
           build-args: |
             NEXT_PUBLIC_SITE_ORIGIN=${{ env.SITE_ORIGIN }}
             NEXT_PUBLIC_API_ORIGIN=${{ env.API_ORIGIN }}
+          cache-from: type=gha,scope=${{ matrix.app }}
       - name: Digest
         if: env.PUBLISH == 'true'
         env:
