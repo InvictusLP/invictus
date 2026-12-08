@@ -25,7 +25,9 @@
     "test:env-example": "node --test tooling/scripts/env-example.test.mjs",
     "check:boundaries": "node --test tooling/depcruise/boundaries.test.mjs",
     "check:fetch": "node tooling/scripts/check-fetch.mjs",
-    "stack": "docker compose -f infra/compose/base.yaml -f infra/compose/local.yaml"
+    "check:rust": "node tooling/scripts/check-rust.mjs",
+    "test:rust-ci": "node --test tooling/scripts/check-rust.test.mjs",
+    "stack": "docker compose -f infra/compose/compose-base.yaml -f infra/compose/local.yaml"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
