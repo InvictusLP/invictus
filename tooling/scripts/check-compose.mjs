@@ -99,9 +99,9 @@ const fail = (message) => problems.push(message);
 const own = (config, name) => Object.keys(config.services[name].networks ?? { default: null }).sort();
 
 const configs = {
-  local: resolve('base', 'local'),
-  production: resolve('base', 'production'),
-  staging: resolve('base', 'production', 'staging'),
+  local: resolve('compose-base', 'local'),
+  production: resolve('compose-base', 'production'),
+  staging: resolve('compose-base', 'production', 'staging'),
 };
 for (const [environment, config] of Object.entries(configs)) {
   for (const [name, service] of Object.entries(config.services)) {

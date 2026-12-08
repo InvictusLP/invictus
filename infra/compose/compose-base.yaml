@@ -28,7 +28,7 @@ x-app: &app
 # Not the web, whose image checks its own port.
 x-probed: &probed
   healthcheck:
-    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/readyz"]
+    test: ["CMD", "node", "-e", "fetch(process.argv[1]).then(res => process.exit(res.ok ? 0 : 1), () => process.exit(1))", "http://127.0.0.1:8081/readyz"]
     interval: 5s
     timeout: 3s
     retries: 6
@@ -192,7 +192,7 @@ services:
     build: { context: ../.., dockerfile: apps/telegram/Dockerfile }
     networks: [default]
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/livez"]
+      test: ["CMD", "node", "-e", "fetch(process.argv[1]).then(res => process.exit(res.ok ? 0 : 1), () => process.exit(1))", "http://127.0.0.1:8082/livez"]
       interval: 5s
       timeout: 3s
       retries: 6
