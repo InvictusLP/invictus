@@ -8,16 +8,16 @@ import pg from 'pg';
 import { createMigrator } from '../src/index.ts';
 import type { DB } from '../src/schema.ts';
 
-const COMPOSE = new URL('../../../infra/compose/base.yaml', import.meta.url);
+const COMPOSE = new URL('../../../infra/compose/compose-base.yaml', import.meta.url);
 const ROLES = fileURLToPath(new URL('../bootstrap/roles.sql', import.meta.url));
 const SHARED_MEMORY = 256 * 1024 * 1024;
 
-// The image is the one the `postgres` service of infra/compose/base.yaml runs, read from that file so the tests and the
+// The image is the one the `postgres` service of infra/compose/compose-base.yaml runs, read from that file so the tests and the
 // local stack never drift.
 function composeImage(): string {
   const service = /^ {2}postgres:\n((?: {4}.*\n|\n)+)/m.exec(readFileSync(COMPOSE, 'utf8'));
   const image = service?.[1]?.match(/^ {4}image:\s*(\S+)\s*$/m)?.[1];
-  if (!image) throw new Error('infra/compose/base.yaml: the postgres service has no image');
+  if (!image) throw new Error('infra/compose/compose-base.yaml: the postgres service has no image');
   return image;
 }
 
