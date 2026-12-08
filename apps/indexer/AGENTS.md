@@ -90,10 +90,11 @@ calls no other third party and serves no client.
 - Solana swaps come through a `SwapSource` (`src/chains/solana/source.ts`): the polling one reads a pool's new
   signatures after a cursor (`swapPage` per read, at most `swapPages` reads; more new than that sets `gap`, which a
   history read repairs), then each successful transaction oldest first at finalized commitment, and one block read per
-  slot that held a swap for the hash and time the row is keyed by. A transaction the node lacks ends the poll before it,
-  so the cursor never passes an unread swap. `swaps.ts` turns the transaction into swaps with the protocol decoders:
-  the same transaction gives the same rows live, in backfill and in replay; an event it cannot store (a token transfer
-  fee, a mint that is not the pool's) is reported as refused. The place of a swap inside its slot is not read.
+  slot that held a swap for the hash and time the row is keyed by. If the transaction, block hash or time is missing,
+  the poll stops before that signature and the existing bounded retry reads it again. `swaps.ts` uses the protocol
+  decoders, so the same transaction gives the same rows live, in backfill and in replay. An event it cannot store (a
+  token transfer fee, a mint that is not the pool's) is reported as refused. The place of a swap inside its slot is not
+  read.
 - `src/chains/solana/state.ts` turns a pool account into its `market.pool_state` row: block number and revision are
   the slot, block time is when it was read. A tick or price-range pool (Raydium CLMM, Meteora DAMM v2) keeps
   `sqrt_price` as Q96 (Q64.64 shifted left 32 bits, exact), a bin pool its `active_bin_id` with the step in `extra`, a
