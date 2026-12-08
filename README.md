@@ -135,7 +135,7 @@ A pull request is checked once, locally, before it merges; CI then checks every 
 flowchart LR
   pr[Pull request] --> verify[Local verify gate<br/>lint, types, tests,<br/>boundaries, knip, audit,<br/>licences, secrets, compose]
   verify -->|no open thread| merge[Squash merge<br/>to main]
-  merge --> ci[CI on Blacksmith<br/>what changed since the<br/>last green run, cached]
+  merge --> ci[CI on GitHub Actions<br/>what changed since the<br/>last green run, cached]
   ci --> img[Image per changed app<br/>build, scan, SBOM,<br/>cosign signature]
   img --> ghcr[(GHCR<br/>by digest)]
   tag([v* tag]) -.->|every package and image| ci
