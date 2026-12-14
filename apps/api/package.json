@@ -12,11 +12,11 @@
   "dependencies": {
     "@fastify/cookie": "11.1.5",
     "@fastify/cors": "11.4.3",
-    "@fastify/helmet": "13.2.0",
+    "@fastify/helmet": "13.2.1",
     "@fastify/swagger": "9.9.5",
     "@fastify/swagger-ui": "6.1.5",
     "@fastify/under-pressure": "9.2.2",
-    "@fastify/websocket": "11.3.7",
+    "@fastify/websocket": "11.3.8",
     "@invictus/config": "workspace:*",
     "@invictus/schemas": "workspace:*",
     "@invictus/core": "workspace:*",
@@ -27,8 +27,8 @@
     "@invictus/wallets": "workspace:*",
     "@opentelemetry/api": "1.10.0",
     "fastify": "5.12.8",
-    "ioredis": "6.0.0",
-    "lru-cache": "11.5.3",
+    "ioredis": "6.1.1",
+    "lru-cache": "11.5.4",
     "pg": "8.23.1",
     "zod": "4.6.7"
   },
@@ -36,13 +36,13 @@
     "@invictus/db": "workspace:*",
     "@invictus/typescript-config": "workspace:*",
     "@testcontainers/redis": "12.2.2",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
     "@types/ws": "8.18.2",
-    "fast-check": "4.10.3",
-    "jose": "6.2.18",
-    "viem": "2.58.4",
-    "vitest": "5.1.1",
-    "ws": "8.23.0"
+    "fast-check": "4.11.0",
+    "jose": "6.3.0",
+    "viem": "2.58.10",
+    "vitest": "5.1.2",
+    "ws": "8.23.1"
   }
 }
