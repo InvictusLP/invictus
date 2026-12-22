@@ -11,20 +11,22 @@ use super::{
 };
 
 const READ: &str = include_str!("pools.sql");
-const CENSUS: &str = "SELECT d.total FROM market.directory_counts d LEFT JOIN network.chains c USING (chain_no) WHERE d.tab='all' AND c.caip2 IS NOT DISTINCT FROM $1::text";
+const CENSUS: &str = "SELECT d.total, floor(extract(epoch FROM d.as_of))::bigint FROM market.directory_counts d LEFT JOIN network.chains c USING (chain_no) WHERE d.tab='all' AND c.caip2 IS NOT DISTINCT FROM $1::text";
 // For a filtered empty page, require the producer's positive hook-census witness, not all pools.
 const HOOK_CENSUS: &str = "
  SELECT CASE WHEN jsonb_typeof(d.facets->'hooked') = 'number'
      AND (d.facets->>'hooked') ~ '^(0|[1-9][0-9]{0,9})$'
    THEN CASE WHEN (d.facets->>'hooked')::bigint <= d.total
-      THEN (d.facets->>'hooked')::integer END END
+      THEN (d.facets->>'hooked')::integer END END,
+   floor(extract(epoch FROM d.as_of))::bigint
  FROM market.directory_counts d LEFT JOIN network.chains c USING (chain_no)
  WHERE d.tab='all' AND c.caip2 IS NOT DISTINCT FROM $1::text";
 const PROTOCOL_CENSUS: &str = "
  SELECT CASE WHEN jsonb_typeof(d.facets->'protocols'->$2::text) = 'number'
      AND (d.facets->'protocols'->>$2::text) ~ '^(0|[1-9][0-9]{0,9})$'
    THEN CASE WHEN (d.facets->'protocols'->>$2::text)::bigint <= d.total
-      THEN (d.facets->'protocols'->>$2::text)::integer END END
+      THEN (d.facets->'protocols'->>$2::text)::integer END END,
+   floor(extract(epoch FROM d.as_of))::bigint
  FROM market.directory_counts d LEFT JOIN network.chains c USING (chain_no)
  WHERE d.tab='all' AND c.caip2 IS NOT DISTINCT FROM $1::text";
 const REFUSE_FILTERING: &str = "SET LOCAL row_security = off";
@@ -315,13 +317,35 @@ impl Row {
     }
 }
 
-fn validate_empty_census(is_empty: bool, continued: bool, census: Option<i32>) -> Result<(), ReadError> {
-    // Counts do not carry finalized coverage. A stored zero cannot prove an empty scope,
-    // including when an earlier page provided a cursor. Do not expose contradictory totals.
-    if census == Some(0) || (is_empty && !(continued && census.is_some_and(|count| count > 0))) {
+type StoredCensus = (Option<i32>, i64);
+type Census = (i32, u64);
+
+fn admit_census(stored: Option<StoredCensus>, now: u64) -> Result<Option<Census>, ReadError> {
+    let Some((Some(count), at)) = stored else { return Ok(None) };
+    let at = nonnegative_integer(at)?;
+    if count < 0 {
+        return Err(ReadError::InvalidOutput);
+    }
+    if at > now {
         return Err(ReadError::Unavailable);
     }
-    Ok(())
+    Ok(Some((count, at)))
+}
+
+fn page_watermark(rows: impl Iterator<Item = i64>, census: Option<Census>) -> Result<u64, ReadError> {
+    // This cursor has no directory-generation identity. A positive count cannot certify that an
+    // empty continuation is the end of the same directory seen on the preceding request.
+    let mut oldest = None;
+    for at in rows {
+        let at = nonnegative_integer(at)?;
+        oldest = Some(oldest.map_or(at, |old: u64| old.min(at)));
+    }
+    let oldest = oldest.ok_or(ReadError::Unavailable)?;
+    match census {
+        Some((0, _)) => Err(ReadError::Unavailable),
+        Some((_, at)) => Ok(oldest.min(at)),
+        None => Ok(oldest),
+    }
 }
 
 pub(super) async fn handle(extract::State(state): extract::State<State>, extract::RawQuery(raw): extract::RawQuery) -> Response {
@@ -338,17 +362,17 @@ async fn list(store: &Store, query: Query) -> Result<Value, ReadError> {
         (false, None) => CENSUS,
         (true, Some(_)) => return Err(ReadError::UnsupportedScope),
     };
-    let (rows,census):(Vec<String>, Option<i32>) = match store {
+    let (rows,census):(Vec<String>, Option<StoredCensus>) = match store {
         Store::Sqlx(pool) => {
             let mut tx = read_transaction(pool).await?;
             sqlx::query(REFUSE_FILTERING).execute(&mut *tx).await?;
             let rows = sqlx::query_scalar(READ).bind(&query.timeframe).bind(query.chain)
                 .bind(query.asc).bind(value).bind(id).bind(take).bind(query.hooked).bind(query.protocol).fetch_all(&mut *tx).await?;
-            let mut census_query = sqlx::query_scalar::<_, Option<i32>>(census_read).bind(query.chain);
+            let mut census_query = sqlx::query_as::<_, StoredCensus>(census_read).bind(query.chain);
             if let Some(protocol) = query.protocol {
                 census_query = census_query.bind(protocol);
             }
-            let census = census_query.fetch_optional(&mut *tx).await?.flatten();
+            let census = census_query.fetch_optional(&mut *tx).await?;
             tx.commit().await?;
             (rows,census)
         }
@@ -363,18 +387,22 @@ async fn list(store: &Store, query: Query) -> Result<Value, ReadError> {
                 Some(protocol) => tx.query_opt(census_read,&[&query.chain,&protocol]).await?,
                 None => tx.query_opt(census_read,&[&query.chain]).await?,
             };
-            let census = count.map(|r| r.try_get::<_, Option<i32>>(0)).transpose()?.flatten();
+            let census = count.map(|r| -> Result<StoredCensus, ReadError> {
+                Ok((r.try_get(0)?, r.try_get(1)?))
+            }).transpose()?;
             tx.commit().await?;
             (rows,census)
         }
     };
     let mut rows = rows.iter().map(|s| serde_json::from_str::<Row>(s).map_err(|_| ReadError::InvalidOutput))
         .collect::<Result<Vec<_>,_>>()?;
-    if rows.len() > query.limit + 1 || rows.iter().any(|r| r.pool_id <= 0) || census.is_some_and(|n| n < 0) {
+    if rows.len() > query.limit + 1 || rows.iter().any(|r| r.pool_id <= 0) {
         return Err(ReadError::InvalidOutput);
     }
+    let fresh = Freshness::new(unix_seconds()?, MARKET_STALE_SECONDS)?;
+    let census = admit_census(census, fresh.now)?;
     if filtered {
-        let count = usize::try_from(census.ok_or(ReadError::Unavailable)?)
+        let count = usize::try_from(census.ok_or(ReadError::Unavailable)?.0)
             .map_err(|_| ReadError::InvalidOutput)?;
         if count < rows.len() || (query.continuation.is_none() && rows.len() <= query.limit && count != rows.len())
             || rows.iter().any(|r| (query.hooked && r.hook.is_none())
@@ -383,12 +411,9 @@ async fn list(store: &Store, query: Query) -> Result<Value, ReadError> {
             return Err(ReadError::Unavailable);
         }
     }
-    validate_empty_census(rows.is_empty(), query.continuation.is_some(), census)?;
     let more = rows.len() > query.limit;
     rows.truncate(query.limit);
-    let fresh = Freshness::new(unix_seconds()?, MARKET_STALE_SECONDS)?;
-    let as_of = rows.iter().map(|r| nonnegative_integer(r.as_of)).collect::<Result<Vec<_>,_>>()?
-        .into_iter().min().unwrap_or(fresh.now);
+    let as_of = page_watermark(rows.iter().map(|r| r.as_of), census)?;
     let items = rows.iter().map(|r| r.wire(fresh)).collect::<Result<Vec<_>,_>>()?;
     let next_cursor = if more {
         let last = rows.last().ok_or(ReadError::InvalidOutput)?;
@@ -397,7 +422,7 @@ async fn list(store: &Store, query: Query) -> Result<Value, ReadError> {
         let buf = serde_json::to_vec(&body).map_err(|_| ReadError::InvalidOutput)?;
         Some(URL_SAFE_NO_PAD.encode(buf))
     } else { None };
-    Ok(json!({"items":items,"nextCursor":next_cursor,"truncated":false,"total":if filtered {None} else {census},"asOf":as_of}))
+    Ok(json!({"items":items,"nextCursor":next_cursor,"truncated":false,"total":if filtered {None} else {census.map(|(count, _)| count)},"asOf":as_of}))
 }
 
 
@@ -406,15 +431,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn unwitnessed_zero_is_unavailable_even_on_continuation() {
-        for continued in [false, true] {
-            assert!(matches!(validate_empty_census(true, continued, None), Err(ReadError::Unavailable)));
-            assert!(matches!(validate_empty_census(true, continued, Some(0)), Err(ReadError::Unavailable)));
-            assert!(matches!(validate_empty_census(false, continued, Some(0)), Err(ReadError::Unavailable)));
+    fn empty_page_is_not_certified_by_any_current_count() {
+        for census in [None, Some((0, 10)), Some((4, 10))] {
+            assert_eq!(page_watermark(std::iter::empty(), census), Err(ReadError::Unavailable));
         }
-        assert!(matches!(validate_empty_census(true, false, Some(4)), Err(ReadError::Unavailable)));
-        assert!(validate_empty_census(true, true, Some(4)).is_ok());
-        assert!(validate_empty_census(false, false, None).is_ok());
+        assert_eq!(page_watermark([15].into_iter(), Some((0, 10))), Err(ReadError::Unavailable));
+    }
+
+    #[test]
+    fn reports_the_oldest_source_without_substituting_the_request_clock() {
+        assert_eq!(admit_census(Some((Some(4), 19)), 20), Ok(Some((4, 19))));
+        assert_eq!(admit_census(Some((Some(4), 21)), 20), Err(ReadError::Unavailable));
+        assert_eq!(admit_census(Some((Some(4), -1)), 20), Err(ReadError::InvalidOutput));
+        assert_eq!(admit_census(Some((None, 10)), 20), Ok(None));
+        assert_eq!(page_watermark([20, 18].into_iter(), None), Ok(18));
+        assert_eq!(page_watermark([20, 18].into_iter(), Some((4, 16))), Ok(16));
+        assert_eq!(page_watermark([20, 18].into_iter(), Some((4, 19))), Ok(18));
     }
 
     #[test]
