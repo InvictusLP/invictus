@@ -2202,6 +2202,8 @@ version = "0.1.0"
 dependencies = [
  "alloy-primitives",
  "alloy-sol-types",
+ "bs58",
+ "invictus-carbon-events",
  "serde",
  "serde_json",
  "sha2 0.11.3",

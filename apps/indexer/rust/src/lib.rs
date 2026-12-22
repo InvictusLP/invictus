@@ -7,3 +7,6 @@ pub mod solana_coverage;
 
 #[cfg(feature = "fixture-robinhood-held")]
 pub mod robinhood_held;
+
+#[cfg(feature = "solana-clmm-rpc")]
+pub mod solana_clmm_rpc;

@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [features]
+solana-clmm-rpc = ["dep:bs58", "dep:invictus-carbon-events", "dep:serde", "dep:serde_json"]
 configured-scope-audit = ["dep:serde", "dep:serde_json"]
 fixture-robinhood-held = ["dep:serde", "dep:serde_json", "dep:sha2", "dep:sqlx", "dep:tokio"]
 
@@ -24,8 +25,10 @@ path = "src/bin/configured_scope_audit.rs"
 required-features = ["configured-scope-audit"]
 
 [dependencies]
+bs58 = { version = "=0.5.1", optional = true }
+invictus-carbon-events = { path = "../../../packages/protocols/rust", optional = true }
 serde = { version = "=1.0.228", features = ["derive"], optional = true }
-serde_json = { version = "=1.0.157", optional = true }
+serde_json = { version = "=1.0.157", features = ["raw_value"], optional = true }
 sha2 = { version = "=0.11.3", optional = true }
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "postgres"], optional = true }
 tokio = { version = "=1.54.1", features = ["rt", "macros", "time"], optional = true }
