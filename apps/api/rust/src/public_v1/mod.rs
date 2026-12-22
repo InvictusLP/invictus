@@ -40,6 +40,20 @@ fn chain_id(slug: &str) -> Option<&'static str> {
     CHAINS.iter().find_map(|&(name, id)| (name == slug).then_some(id))
 }
 
+// Discover list/drawer scope only; identity and private routes remain scalar.
+fn discover_chains(value: &str) -> Option<Vec<&'static str>> {
+    let mut ids = Vec::new();
+    for slug in value.split(',') {
+        let id = chain_id(slug)?;
+        if ids.len() == CHAINS.len() || ids.contains(&id) {
+            return None;
+        }
+        ids.push(id);
+    }
+    ids.sort_unstable();
+    Some(ids)
+}
+
 const REQUEST_LIMIT: Duration = Duration::from_secs(2);
 const SET_READ_ONLY: &str = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY";
 const SET_STATEMENT_TIMEOUT: &str = "SET LOCAL statement_timeout = '1000ms'";

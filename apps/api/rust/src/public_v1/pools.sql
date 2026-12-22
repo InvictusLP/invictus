@@ -50,9 +50,9 @@ SELECT row_to_json(selected)::text FROM (
      END
    END AS metric
  ) rank
- WHERE ($2::text IS NULL OR ch.caip2 = $2)
+ WHERE ($2::text IS NULL OR ch.caip2 = ANY(string_to_array($2::text, ',')))
   AND (NOT $7::boolean OR c.has_hook)
-  AND ($8::text IS NULL OR pr.slug = $8)
+  AND ($8::text IS NULL OR pr.slug = ANY(string_to_array($8::text, ',')))
   AND ($5::bigint IS NULL
     OR ($4::text IS NULL AND rank.metric IS NULL AND c.pool_id > $5)
     OR ($4 IS NOT NULL AND (rank.metric IS NULL

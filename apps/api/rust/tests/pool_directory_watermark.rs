@@ -72,6 +72,38 @@ async fn seven_chains_report_their_stored_census_time_and_refuse_unwitnessed_emp
             .all(|row| row["volumeUsd"]["status"] == "unavailable"), "{chain}");
     }
 
+    let scope = "/v1/pools?chain=bsc,arc&protocols=uniswap,pancake&limit=2";
+    let mixed = read(&app, scope, StatusCode::OK).await;
+    assert!(mixed["total"].is_null());
+    let mixed_cursor = mixed["nextCursor"].as_str().unwrap();
+    let next = read(
+        &app,
+        &format!("/v1/pools?chain=arc,bsc&protocols=pancake,uniswap&limit=2&cursor={mixed_cursor}"),
+        StatusCode::OK,
+    ).await;
+    let identities: Vec<_> = mixed["items"].as_array().unwrap().iter()
+        .chain(next["items"].as_array().unwrap())
+        .map(|item| (item["identity"]["chain"].as_str().unwrap(), item["identity"]["protocol"].as_str().unwrap()))
+        .collect();
+    assert_eq!(identities.iter().filter(|id| **id == ("bsc", "uniswap")).count(), 2);
+    assert_eq!(identities.iter().filter(|id| **id == ("arc", "uniswap")).count(), 1);
+    assert_eq!(identities.len(), 3);
+    assert!(next["nextCursor"].is_null());
+
+    let union_path = "/v1/pools?chain=bsc&protocols=pancake,uniswap&limit=1";
+    let union = read(&app, union_path, StatusCode::OK).await;
+    assert_eq!(union["items"][0]["identity"]["protocol"], "uniswap");
+    assert!(union["total"].is_null());
+    let union_cursor = union["nextCursor"].as_str().unwrap();
+    let next = read(
+        &app,
+        &format!("/v1/pools?chain=bsc&protocols=uniswap,pancake&limit=1&cursor={union_cursor}"),
+        StatusCode::OK,
+    ).await;
+    assert_eq!(next["items"][0]["identity"]["protocol"], "uniswap");
+    assert_ne!(union["items"][0]["identity"]["poolKey"], next["items"][0]["identity"]["poolKey"]);
+    assert!(next["nextCursor"].is_null());
+
     let first = read(&app, "/v1/pools?chain=bsc&limit=1", StatusCode::OK).await;
     let cursor = first["nextCursor"].as_str().expect("normal first-page cursor");
     let mut admin = PgConnection::connect_with(&connect(port, "postgres")).await.unwrap();

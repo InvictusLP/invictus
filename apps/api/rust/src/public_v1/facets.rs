@@ -26,7 +26,12 @@ fn parse_query(raw: Option<String>) -> Result<Query, ReadError> {
     for (name, value) in url::form_urlencoded::parse(raw.as_bytes()) {
         match name.as_ref() {
             "chain" if chain.is_none() => {
-                chain = Some(super::chain_id(&value).ok_or(ReadError::InvalidInput)?);
+                let chains = super::discover_chains(&value).ok_or(ReadError::InvalidInput)?;
+                // Separate counters cannot witness one common generation across chains.
+                if chains.len() > 1 {
+                    return Err(ReadError::Unavailable);
+                }
+                chain = chains.first().copied();
             }
             "tab" if tab.is_none() && value == "all" => tab = Some("all"),
             "chain" | "tab" => return Err(ReadError::InvalidInput),
