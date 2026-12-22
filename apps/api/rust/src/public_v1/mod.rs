@@ -6,6 +6,8 @@ mod network;
 mod pools;
 mod tokens;
 mod rates;
+#[cfg(feature = "solana-clmm-read")]
+pub mod solana_clmm_candles;
 #[cfg(feature = "public-runtime")]
 mod runtime;
 #[cfg(feature = "public-runtime")]

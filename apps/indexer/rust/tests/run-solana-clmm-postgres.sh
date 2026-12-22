@@ -31,3 +31,7 @@ after=$(start_time)
 test "$before" != "$after"
 printf 'PostgreSQL postmaster start time changed from %s to %s\n' "$before" "$after"
 verify read
+if [[ "${INVICTUS_VERIFY_CLMM_API:-0}" == 1 ]]; then
+  cargo test --offline --locked -p invictus-api --features solana-clmm-read \
+    --test solana_clmm_candles -- --ignored --nocapture
+fi
