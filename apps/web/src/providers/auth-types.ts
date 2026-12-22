@@ -39,6 +39,8 @@ export type AuthState =
   | {
       status: 'signed-in';
       account: Account;
+      /** Issuer response, kept in memory and sent only to the bound Positions read. Not a credential. */
+      positionsBinding?: string;
       methods: readonly SignInMethod[];
       link: (method: Linkable) => void;
       signOut: () => Promise<void>;

@@ -1,5 +1,6 @@
 import { problemSchema } from '@invictus/schemas';
 import { ApiError } from './errors';
+import { POSITIONS_BINDING_REQUEST, validPositionsBinding } from './positions-binding';
 
 /** What the client needs of a zod shape: check a value, and say whether it passed. */
 type Shape<T> = {
@@ -38,12 +39,20 @@ async function answerOf<T>(response: Response, shape: Shape<T>) {
 }
 
 /** The request itself; a failure to reach the API is `network`, and a cancel by the caller is passed on as it is. */
-async function reach(url: string, init: RequestInit) {
+async function reach(url: string, init: RequestInit, boundSession = false) {
+  if (boundSession) {
+    const method = init.method ?? 'GET';
+    const fixedRoute = (url === '/v1/session' && (method === 'POST' || method === 'DELETE')) ||
+      (url === '/v1/me/positions' && method === 'GET');
+    if (!fixedRoute || process.env.NEXT_PUBLIC_MOCK_MODE !== 'false')
+      throw new ApiError('rejected', { status: 400 });
+  }
   try {
-    if (process.env.NEXT_PUBLIC_MOCK_MODE !== 'false') {
-      const { mockFetch } = await import('../../mocks/browser/client.ts');
-      return await mockFetch(url, init);
-    }
+    // The session issuer, logout, and guarded read must share the web origin.
+    // A redirect is an error, even if the destination would still be on that origin.
+    if (boundSession) return await fetch(url, {
+      ...init, credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store',
+    });
     const origin = (process.env.NEXT_PUBLIC_API_ORIGIN ?? '').replace(/\/$/, '');
     return await fetch(origin + url, { ...init, credentials: 'include' });
   } catch (cause) {
@@ -66,6 +75,27 @@ export async function get<T>(path: string, shape: Shape<T>, options: { params?: 
   return answerOf(response, shape);
 }
 
+/** The Rust guard uses the HttpOnly cookie as authority and checks this second, in-memory value for the active account. */
+export async function getBoundPositions<T>(
+  shape: Shape<T>,
+  binding: string | null | undefined,
+  signal?: AbortSignal,
+) {
+  if (!validPositionsBinding(binding)) throw new ApiError('rejected', { status: 428 });
+  const response = await reach('/v1/me/positions', {
+    cache: 'no-store',
+    headers: { accept: 'application/json', [POSITIONS_BINDING_REQUEST]: binding },
+    ...(signal ? { signal } : {}),
+  }, true);
+  // The guard deliberately does not include a private problem body on refusal.
+  signal?.throwIfAborted();
+  if ([400, 401, 412, 428].includes(response.status))
+    throw new ApiError('rejected', { status: response.status });
+  const value = await answerOf(response, shape);
+  signal?.throwIfAborted();
+  return value;
+}
+
 /**
  * Sends one write of a JSON body, for a route that changes something (docs/web-api.md, Limits): it carries an
  * `Idempotency-Key`, so the same request sent twice, after a timeout or a double press, does the change once.
@@ -75,7 +105,12 @@ async function write<T>(
   path: string,
   body: unknown,
   shape: Shape<T>,
-  options: { idempotencyKey: string },
+  options: {
+    idempotencyKey: string;
+    signal?: AbortSignal;
+    boundSession?: boolean;
+    afterAccepted?: (headers: Headers) => void;
+  },
 ) {
   const response = await reach(path, {
     method,
@@ -85,12 +120,16 @@ async function write<T>(
       'idempotency-key': options.idempotencyKey,
     },
     body: JSON.stringify(body),
-  });
-  return answerOf(response, shape);
+    ...(options.signal ? { signal: options.signal } : {}),
+  }, options.boundSession);
+  const value = await answerOf(response, shape);
+  options.signal?.throwIfAborted();
+  options.afterAccepted?.(response.headers);
+  return value;
 }
 
 /** Creates or does something: `POST` of a JSON body, answered in `shape`. */
-export const post = <T>(path: string, body: unknown, shape: Shape<T>, options: { idempotencyKey: string }) =>
+export const post = <T>(path: string, body: unknown, shape: Shape<T>, options: Parameters<typeof write>[4]) =>
   write('POST', path, body, shape, options);
 
 /** Changes part of something: `PATCH` of a JSON body, answered in `shape`. */
@@ -98,8 +137,8 @@ export const patch = <T>(path: string, body: unknown, shape: Shape<T>, options: 
   write('PATCH', path, body, shape, options);
 
 /** Removes something: `DELETE`, answered with no body (204). A failure throws an `ApiError` as every other call. */
-export async function remove(path: string) {
-  const response = await reach(path, { method: 'DELETE', headers: { accept: 'application/json' } });
+export async function remove(path: string, boundSession = false) {
+  const response = await reach(path, { method: 'DELETE', headers: { accept: 'application/json' } }, boundSession);
   if (response.status === 204) return;
   await answerOf(response, { safeParse: () => ({ success: false }) });
 }

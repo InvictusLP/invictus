@@ -17,7 +17,11 @@ const account = {
   asOf: 2,
 };
 
-beforeEach(() => vi.stubEnv('NEXT_PUBLIC_MOCK_MODE', 'false'));
+beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_MOCK_MODE', 'false');
+  vi.stubEnv('NEXT_PUBLIC_POSITIONS_BOUND_SESSION', 'false');
+  vi.stubEnv('NEXT_PUBLIC_API_ORIGIN', '');
+});
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -69,5 +73,52 @@ describe('closeSession', () => {
     vi.stubGlobal('fetch', fetcher);
     await closeSession();
     expect((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].method).toBe('DELETE');
+  });
+});
+
+describe('account-bound session opening', () => {
+  it('keeps the issuer and logout on this origin and retains the exact marker', async () => {
+    vi.stubEnv('NEXT_PUBLIC_POSITIONS_BOUND_SESSION', 'true');
+    vi.stubEnv('NEXT_PUBLIC_API_ORIGIN', 'https://api.example.test');
+    const binding = 'b'.repeat(64);
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => init.method === 'DELETE'
+      ? new Response(null, { status: 204 })
+      : Response.json(account, { status: 201, headers: { 'Invictus-Account-Binding': binding } }));
+    vi.stubGlobal('fetch', fetcher);
+    await expect(openSession(async () => 'privy-token', 'site-key')).resolves.toMatchObject({
+      id: account.id, positionsBinding: binding,
+    });
+    await closeSession();
+    expect(fetcher.mock.calls.map(([url, init]) => [url, init.method, init.mode, init.redirect])).toEqual([
+      ['/v1/session', 'POST', 'same-origin', 'error'],
+      ['/v1/session', 'DELETE', 'same-origin', 'error'],
+    ]);
+  });
+
+  it.each([undefined, 'NOT-A-MARKER', `${'c'.repeat(64)}, ${'d'.repeat(64)}`])(
+    'does not accept successful account JSON without exactly one valid marker',
+    async (binding) => {
+      vi.stubEnv('NEXT_PUBLIC_POSITIONS_BOUND_SESSION', 'true');
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(account, {
+        status: 201,
+        ...(binding ? { headers: { 'Invictus-Account-Binding': binding } } : {}),
+      })));
+      await expect(openSession(async () => 'privy-token', 'site-key')).rejects.toThrow('confirm the Positions account');
+    },
+  );
+
+  it('discards an old response even if fetch finishes after cancellation', async () => {
+    vi.stubEnv('NEXT_PUBLIC_POSITIONS_BOUND_SESSION', 'true');
+    const controller = new AbortController();
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      controller.abort();
+      return Response.json(account, {
+        status: 201,
+        headers: { 'Invictus-Account-Binding': 'e'.repeat(64) },
+      });
+    }));
+    await expect(openSession(async () => 'privy-token', 'site-key', controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
   });
 });

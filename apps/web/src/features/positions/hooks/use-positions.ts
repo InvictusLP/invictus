@@ -1,7 +1,9 @@
 import { positionListSchema } from '@invictus/schemas';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, get, LANES, laneOptions, newestFirst, queryKeys } from '@/api';
-import { useAccountId } from '@/providers/auth';
+import { getBoundPositions } from '@/api/client';
+import { positionsBindingEnabled } from '@/api/positions-binding';
+import { useAuth } from '@/providers/auth';
 
 /**
  * The open positions of the account. With live updates on, read again in the `visible` lane while the page is open, so
@@ -11,11 +13,16 @@ import { useAccountId } from '@/providers/auth';
 
 /** `enabled` false only listens: the answers another reader of the list asks for still arrive. */
 export const usePositions = (live: boolean, enabled = true) => {
-  const account = useAccountId();
-  return useQuery({
+  const auth = useAuth();
+  const bound = positionsBindingEnabled();
+  const binding = auth.status === 'signed-in' ? auth.positionsBinding : undefined;
+  const account = auth.status === 'signed-in' && (!bound || binding) ? auth.account.id : null;
+  const result = useQuery({
     enabled: enabled && account !== null,
     queryKey: queryKeys.positions(account ?? ''),
-    queryFn: ({ signal }) => get('/v1/me/positions', positionListSchema, { signal }),
+    queryFn: ({ signal }) => bound
+      ? getBoundPositions(positionListSchema, binding, signal)
+      : get('/v1/me/positions', positionListSchema, { signal }),
     staleTime: LANES.visible.everyMs,
     ...laneOptions('visible', live),
     structuralSharing: newestFirst,
@@ -23,4 +30,6 @@ export const usePositions = (live: boolean, enabled = true) => {
     retry: (failures, error) =>
       failures < 1 && error instanceof ApiError && (error.kind === 'network' || error.kind === 'server'),
   });
+  // Never keep rendering previously accepted private values after the guard stops accepting this session.
+  return bound && result.isError ? { ...result, data: undefined } : result;
 };
