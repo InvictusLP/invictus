@@ -1094,3 +1094,54 @@ async fn expired_final_enrichment_leases_park_without_replay() {
     assert_eq!(parked, 1);
     assert_eq!(lease.mint(), svm(19));
 }
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires the explicitly seeded disposable PostgreSQL fixture"]
+async fn evm_claim_parks_corrupt_historical_receipts_without_blocking_bsc() {
+    let admin = fixture("postgres").await;
+    let worker = fixture(ROLE).await;
+    let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
+    sql(&admin,
+        "UPDATE worker_job.control SET owner='rust' WHERE singleton;
+         GRANT SELECT(attempts,due_at,lease_until),UPDATE(attempts,lease_until,state,terminal_code)
+          ON worker_job.jobs TO marker_fixture_worker;",
+    ).await;
+    let payload = serde_json::json!({
+        "type":"token.discovered","v":1,"chain":"eip155:56",
+        "token": "0x".to_owned() + &"12".repeat(20), "block":{"number":10}
+    }).to_string();
+    sqlx::query(
+        "INSERT INTO worker_job.jobs(kind,key,outbox_id,payload,state,due_at)
+         SELECT 'enrich','bad-historical-key-'||id,id,$1,'queued',clock_timestamp()-interval '1 hour'
+         FROM generate_series(101,109) id",
+    ).bind(&payload).execute(&admin).await.unwrap();
+    let source = outbox(&admin, "token.discovered", &payload).await;
+    assert_eq!(intake.dispatch_one(source).await.unwrap(), Outcome::Recorded);
+
+    let parked = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM worker_job.jobs
+          WHERE outbox_id BETWEEN 101 AND 109 AND attempts=0 AND state='dead'
+            AND lease_until IS NULL AND terminal_code='corrupt_job'")
+            .fetch_one(&admin).await.unwrap()
+    };
+
+    sql(&admin, "CREATE FUNCTION worker_job.fixture_change_parked() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.outbox_id=105 AND NEW.state='dead' AND NEW.terminal_code='corrupt_job' THEN
+        UPDATE worker_job.jobs SET terminal_code='fixture_changed' WHERE outbox_id=NEW.outbox_id;
+      END IF; RETURN NEW; END; $$;
+      CREATE CONSTRAINT TRIGGER fixture_change_parked AFTER UPDATE ON worker_job.jobs
+       DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION worker_job.fixture_change_parked();").await;
+    assert!(matches!(intake.claim_enrich().await, Err(Error::ReceiptNotRecorded)));
+    assert_eq!(parked().await, 0);
+    sql(&admin,"DROP TRIGGER fixture_change_parked ON worker_job.jobs;").await;
+
+    assert!(intake.claim_enrich().await.unwrap().is_none());
+    assert_eq!(parked().await, 8);
+    let lease = intake.claim_enrich().await.unwrap().unwrap();
+    assert_eq!(lease.caip2(), "eip155:56");
+    assert_eq!(lease.address(), "0x".to_owned() + &"12".repeat(20));
+    assert_eq!(parked().await, 9);
+    let attempts: i32 = sqlx::query_scalar("SELECT attempts FROM worker_job.jobs WHERE outbox_id=$1")
+        .bind(source).fetch_one(&admin).await.unwrap();
+    assert_eq!(attempts, 1);
+}

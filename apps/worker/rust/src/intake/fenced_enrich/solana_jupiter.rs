@@ -3,7 +3,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use super::{
     *,
-    final_expiry::{FINAL_PASS_LIMIT, expired_final_visible},
+    final_expiry::expired_final_visible,
 };
 
 pub(super) const MAINNET: &str = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
@@ -155,32 +155,6 @@ pub enum SolanaJupiterClaim {
     Empty,
 }
 
-type CandidateRow = (String, i64, i32, String, String, String, Option<String>);
-
-struct Candidate {
-    key: String,
-    source_id: i64,
-    attempts: i32,
-    payload: String,
-    state: String,
-    due: String,
-    lease_until: Option<String>,
-}
-
-impl From<CandidateRow> for Candidate {
-    fn from((key, source_id, attempts, payload, state, due, lease_until): CandidateRow) -> Self {
-        Self {
-            key,
-            source_id,
-            attempts,
-            payload,
-            state,
-            due,
-            lease_until,
-        }
-    }
-}
-
 impl Candidate {
     fn token(&self) -> Option<(Token, [u8; 32])> {
         if admit("token.discovered", Some(&self.payload)) != Ok(Admitted::Token(self.key.clone())) {
@@ -196,104 +170,10 @@ impl Candidate {
         }
         Some((token, mint))
     }
-
-    async fn park(&self, tx: &mut Transaction<'_, Postgres>) -> Result<(), Error> {
-        let changed: Option<bool> = sqlx::query_scalar(
-            "UPDATE worker_job.jobs SET state='dead', lease_until=NULL, terminal_code='corrupt_job'
-             WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3 AND payload=$4
-               AND state=$5 AND due_at::text=$6 AND lease_until::text IS NOT DISTINCT FROM $7
-               AND ((state='queued' AND due_at<=clock_timestamp())
-                 OR (state='leased' AND lease_until<=clock_timestamp()))
-             RETURNING key=$1 AND outbox_id=$2 AND attempts=$3 AND payload=$4 AND due_at::text=$6
-               AND state='dead' AND lease_until IS NULL AND terminal_code='corrupt_job'",
-        )
-        .bind(&self.key)
-        .bind(self.source_id)
-        .bind(self.attempts)
-        .bind(&self.payload)
-        .bind(&self.state)
-        .bind(&self.due)
-        .bind(self.lease_until.as_deref())
-        .fetch_optional(&mut **tx)
-        .await?;
-        if changed == Some(true) {
-            Ok(())
-        } else {
-            Err(Error::ReceiptNotRecorded)
-        }
-    }
-
-    async fn witness_parked(&self, tx: &mut Transaction<'_, Postgres>) -> Result<(), Error> {
-        let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT FROM worker_job.jobs
-             WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3 AND payload=$4
-               AND due_at::text=$5 AND state='dead' AND lease_until IS NULL
-               AND terminal_code='corrupt_job')",
-        )
-        .bind(&self.key)
-        .bind(self.source_id)
-        .bind(self.attempts)
-        .bind(&self.payload)
-        .bind(&self.due)
-        .fetch_one(&mut **tx)
-        .await?;
-        if exists {
-            Ok(())
-        } else {
-            Err(Error::ReceiptNotRecorded)
-        }
-    }
-
-    async fn lease(
-        self,
-        tx: &mut Transaction<'_, Postgres>,
-        token: Token,
-        mint: [u8; 32],
-    ) -> Result<(SolanaEnrichLease, String, String), Error> {
-        let attempt = self.attempts + 1;
-        let confirmed: Option<String> = sqlx::query_scalar(
-            "UPDATE worker_job.jobs SET state='leased',attempts=$8,terminal_code=NULL,
-               lease_until=clock_timestamp()+make_interval(secs=>$9::bigint::double precision)
-             WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3 AND payload=$4
-               AND state=$5 AND due_at::text=$6 AND lease_until::text IS NOT DISTINCT FROM $7
-               AND ((state='queued' AND due_at<=clock_timestamp())
-                 OR (state='leased' AND lease_until<=clock_timestamp()))
-             RETURNING CASE WHEN key=$1 AND outbox_id=$2 AND attempts=$8 AND payload=$4
-               AND due_at::text=$6 AND state='leased' AND terminal_code IS NULL
-               AND lease_until>clock_timestamp() THEN lease_until::text END",
-        )
-        .bind(&self.key)
-        .bind(self.source_id)
-        .bind(self.attempts)
-        .bind(&self.payload)
-        .bind(&self.state)
-        .bind(&self.due)
-        .bind(self.lease_until.as_deref())
-        .bind(attempt)
-        .bind(LEASE_SECONDS)
-        .fetch_optional(&mut **tx)
-        .await?
-        .flatten();
-        let confirmed = confirmed.ok_or(Error::ReceiptNotRecorded)?;
-        Ok((
-            SolanaEnrichLease {
-                lease: EnrichLease {
-                    key: self.key,
-                    source_id: self.source_id,
-                    attempt,
-                    payload: self.payload,
-                    token,
-                },
-                mint,
-            },
-            self.due,
-            confirmed,
-        ))
-    }
 }
 
 impl Intake {
-    /// A distinct Solana mainnet lane. The original EVM claimant is not changed.
+    /// A distinct Solana mainnet lane with its own token admission.
     pub async fn claim_solana_jupiter(&self) -> Result<SolanaJupiterClaim, Error> {
         let mut tx = self.pool.begin().await?;
         set_transaction_limits(&mut tx).await?;
@@ -324,7 +204,8 @@ impl Intake {
         let mut claimed = None;
         for candidate in rows.into_iter().map(Candidate::from) {
             if let Some((token, mint)) = candidate.token() {
-                claimed = Some(candidate.lease(&mut tx, token, mint).await?);
+                let (lease, due, expires) = candidate.lease(&mut tx, token).await?;
+                claimed = Some((SolanaEnrichLease { lease, mint }, due, expires));
                 break;
             }
             candidate.park(&mut tx).await?;
@@ -339,23 +220,7 @@ impl Intake {
         witness_final_leases(&mut tx, &expired).await?;
         let count = u8::try_from(parked.len() + expired.len()).map_err(|_| Error::ReceiptNotRecorded)?;
         let outcome = if let Some((lease, due, expires)) = claimed {
-            let live: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT FROM worker_job.jobs
-                 WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3
-                   AND payload=$4 AND state='leased' AND terminal_code IS NULL
-                   AND due_at::text=$5 AND lease_until::text=$6 AND lease_until>clock_timestamp())",
-            )
-            .bind(&lease.lease.key)
-            .bind(lease.lease.source_id)
-            .bind(lease.lease.attempt)
-            .bind(&lease.lease.payload)
-            .bind(due)
-            .bind(expires)
-            .fetch_one(&mut *tx)
-            .await?;
-            if !live {
-                return Err(Error::ReceiptNotRecorded);
-            }
+            witness_live_claim(&mut tx, &lease.lease, &due, &expires).await?;
             SolanaJupiterClaim::Claimed {
                 lease,
                 parked: count,
