@@ -1,9 +1,12 @@
 //! Prepared Jupiter observations only; no provider, finality or live ownership authority.
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::*;
+use super::{
+    *,
+    final_expiry::{FINAL_PASS_LIMIT, expired_final_visible},
+};
 
-const MAINNET: &str = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
+pub(super) const MAINNET: &str = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 const MAX_BODY: usize = 128 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -131,7 +134,7 @@ const CANDIDATES: &str = concat!(
     "SELECT key,outbox_id,attempts,payload,state,due_at::text,lease_until::text",
     due_solana!(),
     "ORDER BY CASE WHEN state='leased' THEN lease_until ELSE due_at END, outbox_id
-     LIMIT 8 FOR UPDATE OF j SKIP LOCKED",
+     LIMIT $2 FOR UPDATE OF j SKIP LOCKED",
 );
 const VISIBLE: &str = concat!("SELECT EXISTS (SELECT 1", due_solana!(), ")");
 
@@ -295,15 +298,21 @@ impl Intake {
         let mut tx = self.pool.begin().await?;
         set_transaction_limits(&mut tx).await?;
         self.require_owner(&mut tx, true).await?;
+        let expired = park_final_leases(&mut tx, FinalLeaseLane::Solana).await?;
+        // Final expiries and normal claims share this lane's existing eight-row budget.
+        let remaining = FINAL_PASS_LIMIT
+            - i64::try_from(expired.len()).map_err(|_| Error::ReceiptNotRecorded)?;
         let rows: Vec<CandidateRow> = sqlx::query_as(CANDIDATES)
             .bind(MAINNET)
+            .bind(remaining)
             .fetch_all(&mut *tx)
             .await?;
-        if rows.is_empty() {
+        if rows.is_empty() && expired.is_empty() {
             let visible: bool = sqlx::query_scalar(VISIBLE)
                 .bind(MAINNET)
                 .fetch_one(&mut *tx)
                 .await?;
+            let visible = visible || expired_final_visible(&mut tx, FinalLeaseLane::Solana).await?;
             tx.rollback().await?;
             return Ok(if visible {
                 SolanaJupiterClaim::Retry
@@ -327,7 +336,8 @@ impl Intake {
         for candidate in &parked {
             candidate.witness_parked(&mut tx).await?;
         }
-        let count = u8::try_from(parked.len()).map_err(|_| Error::ReceiptNotRecorded)?;
+        witness_final_leases(&mut tx, &expired).await?;
+        let count = u8::try_from(parked.len() + expired.len()).map_err(|_| Error::ReceiptNotRecorded)?;
         let outcome = if let Some((lease, due, expires)) = claimed {
             let live: bool = sqlx::query_scalar(
                 "SELECT EXISTS (SELECT FROM worker_job.jobs

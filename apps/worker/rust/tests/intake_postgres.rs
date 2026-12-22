@@ -814,7 +814,7 @@ async fn solana_claim_parks_bad_historical_receipts_in_bounded_passes() {
     sqlx::query("INSERT INTO worker_job.jobs(kind,key,outbox_id,payload,state,attempts,due_at,lease_until)
       VALUES ('enrich','future',201,$1,'queued',1,clock_timestamp()+interval '1 hour',NULL),
              ('enrich','active',202,$1,'leased',1,clock_timestamp()-interval '2 hours',clock_timestamp()+interval '1 hour'),
-             ('enrich','expired-final',203,$1,'leased',5,clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour'),
+             ('enrich','active-final',203,$1,'leased',5,clock_timestamp()-interval '2 hours',clock_timestamp()+interval '1 hour'),
              ('enrich','other-solana',204,$2,'queued',0,clock_timestamp()-interval '2 hours',NULL),
              ('enrich','other-evm',205,$3,'queued',0,clock_timestamp()-interval '2 hours',NULL),
              ('enrich','non-mint',206,$4,'queued',0,clock_timestamp()-interval '2 hours',NULL)")
@@ -924,4 +924,173 @@ async fn solana_claim_parks_bad_historical_receipts_in_bounded_passes() {
     assert!(valid);
     assert_eq!(read_controls().await, controls);
     assert_eq!(state(&admin).await, (16, 0, 1));
+}
+
+#[cfg(feature = "solana-jupiter-enrich")]
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires the explicitly seeded disposable PostgreSQL fixture"]
+async fn expired_final_enrichment_leases_park_without_replay() {
+    use invictus_rust_worker::intake::{
+        MetadataObservation, OtherSources, PreparedDisplayStatus, SolanaJupiterClaim,
+        SolanaJupiterOutcome, StoreObservation,
+    };
+    use std::num::NonZeroU8;
+
+    const SOLANA: &str = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
+    let admin = fixture("postgres").await;
+    let worker = fixture(ROLE).await;
+    let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
+    sql(
+        &admin,
+        "UPDATE worker_job.control SET owner='rust';
+         GRANT SELECT(attempts,due_at,lease_until), UPDATE(attempts,lease_until,state,terminal_code)
+           ON worker_job.jobs TO marker_fixture_worker;
+         CREATE SCHEMA network; CREATE SCHEMA asset;
+         CREATE TABLE network.chains(chain_no smallint PRIMARY KEY,caip2 text UNIQUE,vm text);
+         CREATE TABLE asset.tokens(token_id bigint PRIMARY KEY,chain_no smallint,vm text,address bytea,
+           created_on_chain_at timestamptz,UNIQUE(chain_no,address));
+         CREATE TABLE asset.metadata(token_id bigint REFERENCES asset.tokens,source text,extra jsonb,
+           fetched_at timestamptz,PRIMARY KEY(token_id,source));
+         INSERT INTO network.chains VALUES (1,'eip155:8453','evm'),
+           (2,'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp','svm');
+         INSERT INTO asset.tokens VALUES (1,1,'evm',decode(repeat('02',20),'hex'),NULL),
+           (2,2,'svm',decode(repeat('04',32),'hex'),NULL);
+         GRANT USAGE ON SCHEMA network,asset TO marker_fixture_worker;
+         GRANT SELECT ON network.chains,asset.tokens TO marker_fixture_worker;
+         GRANT UPDATE(created_on_chain_at) ON asset.tokens TO marker_fixture_worker;
+         GRANT SELECT,INSERT,UPDATE ON asset.metadata TO marker_fixture_worker;",
+    ).await;
+    let event = |chain: &str, token: String| serde_json::json!({
+        "type":"token.discovered","v":1,"chain":chain,"token":token,"block":{"number":10}
+    }).to_string();
+    let evm = |n: u8| format!("0x{}", format!("{n:02x}").repeat(20));
+    let svm = |n: u8| bs58::encode([n; 32]).into_string();
+    let mut ids = Vec::new();
+    for payload in [
+        event("eip155:8453", evm(1)), event("eip155:8453", evm(2)),
+        event(SOLANA, svm(3)), event(SOLANA, svm(4)),
+        event("solana:fixture-dev", svm(5)), event(SOLANA, svm(6)),
+    ] {
+        ids.push(outbox(&admin, "token.discovered", &payload).await);
+    }
+    assert_eq!(intake.drain(NonZeroU8::new(8).unwrap()).await.unwrap().committed, 6);
+    sql(&admin, "UPDATE worker_job.jobs SET attempts=4;").await;
+    sqlx::query("UPDATE worker_job.jobs SET attempts=5,state='leased',
+       lease_until=clock_timestamp()-interval '1 second' WHERE outbox_id=$1")
+        .bind(ids[4]).execute(&admin).await.unwrap();
+    sqlx::query("UPDATE worker_job.jobs SET attempts=5 WHERE outbox_id=$1")
+        .bind(ids[5]).execute(&admin).await.unwrap();
+    let expired_evm = intake.claim_enrich().await.unwrap().unwrap();
+    let active_evm = intake.claim_enrich().await.unwrap().unwrap();
+    assert_eq!(expired_evm.address(), evm(1));
+    assert_eq!(active_evm.address(), evm(2));
+    let SolanaJupiterClaim::Claimed { lease: expired_sol, parked: 0 } =
+        intake.claim_solana_jupiter().await.unwrap() else { panic!("fifth Solana lease") };
+    let SolanaJupiterClaim::Claimed { lease: active_sol, parked: 0 } =
+        intake.claim_solana_jupiter().await.unwrap() else { panic!("second fifth Solana lease") };
+    assert_eq!(expired_sol.mint(), svm(3));
+    assert_eq!(active_sol.mint(), svm(4));
+    sqlx::query("UPDATE worker_job.jobs SET lease_until=clock_timestamp()-interval '1 second'
+       WHERE outbox_id=ANY($1)").bind(&[ids[0], ids[2]][..]).execute(&admin).await.unwrap();
+
+    // A concurrent lock does not transform an expired fifth into a false idle report.
+    let mut held = admin.begin().await.unwrap();
+    sqlx::query("SELECT key FROM worker_job.jobs WHERE outbox_id=$1 FOR UPDATE")
+        .bind(ids[2]).execute(&mut *held).await.unwrap();
+    assert!(matches!(intake.claim_solana_jupiter().await.unwrap(), SolanaJupiterClaim::Retry));
+    held.rollback().await.unwrap();
+
+    // Post-deferred mismatch must roll back the terminal transition as well.
+    sql(&admin, "CREATE FUNCTION worker_job.rewrite_expiry() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN UPDATE worker_job.jobs SET terminal_code='changed' WHERE outbox_id=NEW.outbox_id; RETURN NULL; END; $$;
+      CREATE CONSTRAINT TRIGGER rewrite_expiry AFTER UPDATE ON worker_job.jobs
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.terminal_code='final_lease_expired')
+        EXECUTE FUNCTION worker_job.rewrite_expiry();").await;
+    for which in [false, true] {
+        let failed = if which {
+            matches!(intake.claim_solana_jupiter().await, Err(Error::ReceiptNotRecorded))
+        } else {
+            matches!(intake.claim_enrich().await, Err(Error::ReceiptNotRecorded))
+        };
+        assert!(failed);
+    }
+    let expired_before: Vec<(i64, String, String, i32, String, Option<String>)> = sqlx::query_as(
+        "SELECT outbox_id,key,payload,attempts,due_at::text,lease_until::text
+         FROM worker_job.jobs WHERE outbox_id=ANY($1) AND state='leased' AND terminal_code IS NULL
+         ORDER BY outbox_id",
+    ).bind(&[ids[0],ids[2]][..]).fetch_all(&admin).await.unwrap();
+    assert_eq!(expired_before.len(), 2);
+    sql(&admin, "DROP TRIGGER rewrite_expiry ON worker_job.jobs;").await;
+
+    assert!(intake.claim_enrich().await.unwrap().is_none());
+    let SolanaJupiterClaim::Progress { parked } = intake.claim_solana_jupiter().await.unwrap()
+      else { panic!("durable final-attempt progress") };
+    assert_eq!(parked.get(), 1);
+    assert!(matches!(intake.claim_solana_jupiter().await.unwrap(), SolanaJupiterClaim::Empty));
+    let expired_after: Vec<(i64, String, String, i32, String, Option<String>)> = sqlx::query_as(
+        "SELECT outbox_id,key,payload,attempts,due_at::text,lease_until::text
+         FROM worker_job.jobs WHERE outbox_id=ANY($1) AND state='dead'
+           AND terminal_code='final_lease_expired' ORDER BY outbox_id",
+    ).bind(&[ids[0],ids[2]][..]).fetch_all(&admin).await.unwrap();
+    assert_eq!(expired_after, expired_before.into_iter().map(|mut row| { row.5 = None; row }).collect::<Vec<_>>());
+
+    let observation = || ["geckoterminal", "trust-wallet"].map(|source| MetadataObservation {
+      source: source.into(), observed_at: 1_700_000_001, extra: serde_json::json!({"description":"fixture"}),
+    });
+    let jupiter = |mint:&str| serde_json::json!([{"id":mint,"launchpad":"fixture"}]).to_string();
+    let not_found = || OtherSources {
+        geckoterminal: PreparedDisplayStatus::WitnessedNotFound,
+        trust_wallet: PreparedDisplayStatus::WitnessedNotFound,
+    };
+    assert_eq!(intake.store_enrichment(expired_evm, observation()).await.unwrap(), StoreObservation::LeaseLost);
+    assert_eq!(intake.store_solana_jupiter(&expired_sol, jupiter(expired_sol.mint()).as_bytes(), 1_700_000_001, not_found()).await.unwrap(), SolanaJupiterOutcome::LeaseLost);
+    let effects: i64 = sqlx::query_scalar("SELECT count(*) FROM asset.metadata").fetch_one(&admin).await.unwrap();
+    assert_eq!(effects, 0);
+    assert_eq!(intake.store_enrichment(active_evm, observation()).await.unwrap(), StoreObservation::Stored);
+    assert_eq!(intake.store_solana_jupiter(&active_sol, jupiter(active_sol.mint()).as_bytes(), 1_700_000_001, not_found()).await.unwrap(), SolanaJupiterOutcome::Stored);
+    let final_rows: Vec<(String, i32, Option<String>, bool)> = sqlx::query_as(
+        "SELECT state,attempts,terminal_code,lease_until IS NULL
+         FROM worker_job.jobs ORDER BY outbox_id",
+    ).fetch_all(&admin).await.unwrap();
+    assert_eq!(final_rows, [
+      ("dead".into(),5,Some("final_lease_expired".into()),true), ("done".into(),5,None,true),
+      ("dead".into(),5,Some("final_lease_expired".into()),true), ("done".into(),5,None,true),
+      ("leased".into(),5,None,false), ("queued".into(),5,None,true),
+    ]);
+
+    let mut tail_ids = Vec::new();
+    for n in 10..20 {
+        tail_ids.push(outbox(&admin, "token.discovered", &event(SOLANA, svm(n))).await);
+    }
+    assert_eq!(
+        intake.drain(NonZeroU8::new(16).unwrap()).await.unwrap().committed,
+        10
+    );
+    sqlx::query(
+        "UPDATE worker_job.jobs SET attempts=5,state='leased',
+          lease_until=clock_timestamp()-interval '1 second' WHERE outbox_id=ANY($1)",
+    )
+    .bind(&tail_ids[..9])
+    .execute(&admin)
+    .await
+    .unwrap();
+    let SolanaJupiterClaim::Progress { parked } = intake.claim_solana_jupiter().await.unwrap()
+    else {
+        panic!("a full expiry pass must not lease a ninth row");
+    };
+    assert_eq!(parked.get(), 8);
+    let remaining: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM worker_job.jobs WHERE outbox_id=ANY($1) AND state='leased'",
+    )
+    .bind(&tail_ids[..9])
+    .fetch_one(&admin)
+    .await
+    .unwrap();
+    assert_eq!(remaining, 1);
+    let SolanaJupiterClaim::Claimed { lease, parked } = intake.claim_solana_jupiter().await.unwrap()
+    else {
+        panic!("remaining expiry and queued known mint must fit the next pass");
+    };
+    assert_eq!(parked, 1);
+    assert_eq!(lease.mint(), svm(19));
 }

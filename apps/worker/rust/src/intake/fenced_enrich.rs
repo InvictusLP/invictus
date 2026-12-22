@@ -3,6 +3,9 @@ use serde_json::Value;
 
 use super::*;
 
+mod final_expiry;
+use final_expiry::{FinalLeaseLane, park_final_leases, witness_final_leases};
+
 #[cfg(feature = "solana-jupiter-enrich")]
 mod solana_jupiter;
 #[cfg(feature = "solana-jupiter-enrich")]
@@ -82,11 +85,19 @@ impl Intake {
         let mut tx = self.pool.begin().await?;
         set_transaction_limits(&mut tx).await?;
         self.require_owner(&mut tx, true).await?;
+        let expired = park_final_leases(&mut tx, FinalLeaseLane::Evm).await?;
         let row: Option<(String, i64, i32, String, Option<bool>)> = sqlx::query_as(CLAIM)
             .bind(LEASE_SECONDS)
             .fetch_optional(&mut *tx)
             .await?;
         let Some((key, source_id, attempt, payload, confirmed)) = row else {
+            if !expired.is_empty() {
+                sqlx::query("SET CONSTRAINTS ALL IMMEDIATE")
+                    .execute(&mut *tx)
+                    .await?;
+                witness_final_leases(&mut tx, &expired).await?;
+                tx.commit().await?;
+            }
             return Ok(None);
         };
         if confirmed != Some(true)
@@ -97,6 +108,22 @@ impl Intake {
         let token: Token = serde_json::from_str(&payload).map_err(|_| Error::ReceiptNotRecorded)?;
         if evm_hex(&token).is_none() {
             return Err(Error::ReceiptNotRecorded);
+        }
+        if !expired.is_empty() {
+            sqlx::query("SET CONSTRAINTS ALL IMMEDIATE")
+                .execute(&mut *tx)
+                .await?;
+            witness_final_leases(&mut tx, &expired).await?;
+            let live: bool = sqlx::query_scalar(FIND_ACTIVE)
+                .bind(&key)
+                .bind(source_id)
+                .bind(attempt)
+                .bind(&payload)
+                .fetch_one(&mut *tx)
+                .await?;
+            if !live {
+                return Err(Error::ReceiptNotRecorded);
+            }
         }
         tx.commit().await?;
         Ok(Some(EnrichLease {
