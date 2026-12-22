@@ -32,6 +32,40 @@ const PROTOCOL_CENSUS: &str = "
 const REFUSE_FILTERING: &str = "SET LOCAL row_security = off";
 const MARKET_STALE_SECONDS: u64 = 900; // Pinned apps/api/src/settings.ts: api.market default.
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Sort {
+    #[default]
+    Tvl,
+    Volume,
+    Fees,
+    Apr,
+    Price,
+    Fdv,
+    #[serde(rename = "marketCap")]
+    MarketCap,
+    Age,
+}
+
+impl Sort {
+    const fn sql_key(self) -> &'static str {
+        match self {
+            Self::Tvl => "tvl",
+            Self::Volume => "volume",
+            Self::Fees => "fees",
+            Self::Apr => "apr",
+            Self::Price => "price",
+            Self::Fdv => "fdv",
+            Self::MarketCap => "marketCap",
+            Self::Age => "age",
+        }
+    }
+
+    const fn uses_window(self) -> bool {
+        matches!(self, Self::Volume | Self::Fees | Self::Apr)
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Continuation {
@@ -39,7 +73,10 @@ struct Continuation {
     chain: Option<String>,
     timeframe: String,
     asc: bool,
-    tvl: Option<String>,
+    #[serde(alias = "tvl")]
+    value: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sort: Option<Sort>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     hooked: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -50,6 +87,7 @@ struct Continuation {
 struct Query {
     chain: Option<&'static str>,
     timeframe: String,
+    sort: Sort,
     asc: bool,
     limit: usize,
     hooked: bool,
@@ -65,6 +103,7 @@ fn parse_query(raw: Option<String>) -> Result<Query, ReadError> {
     let mut seen = BTreeSet::new();
     let mut chain = None;
     let mut timeframe = "1d".to_owned();
+    let mut sort = Sort::default();
     let mut asc = false;
     let mut hooked = false;
     let mut protocol = None;
@@ -76,9 +115,14 @@ fn parse_query(raw: Option<String>) -> Result<Query, ReadError> {
         }
         match name.as_ref() {
             "tab" if value == "all" => {}
-            "sort" if value == "tvl" => {}
-            "sort" if matches!(value.as_ref(), "volume"|"fees"|"apr"|"price"|"marketCap"|"fdv"|"age") =>
-                return Err(ReadError::UnsupportedScope),
+            "sort" if value == "tvl" => sort = Sort::Tvl,
+            "sort" if value == "volume" => sort = Sort::Volume,
+            "sort" if value == "fees" => sort = Sort::Fees,
+            "sort" if value == "apr" => sort = Sort::Apr,
+            "sort" if value == "price" => sort = Sort::Price,
+            "sort" if value == "fdv" => sort = Sort::Fdv,
+            "sort" if value == "marketCap" => sort = Sort::MarketCap,
+            "sort" if value == "age" => sort = Sort::Age,
             "protocols" => {
                 let mut values = value.split(',');
                 let first = values.next().ok_or(ReadError::InvalidPoolQuery)?;
@@ -112,15 +156,20 @@ fn parse_query(raw: Option<String>) -> Result<Query, ReadError> {
     let continuation = token.as_deref().map(|token| {
         let bytes = URL_SAFE_NO_PAD.decode(token).map_err(|_| ReadError::InvalidPoolQuery)?;
         let c: Continuation = serde_json::from_slice(&bytes).map_err(|_| ReadError::InvalidPoolQuery)?;
-        if c.version != 1 || c.chain.as_deref() != chain || c.timeframe != timeframe || c.asc != asc
+        let cursor_sort = match (c.version, c.sort) {
+            (1, None) => Sort::Tvl,
+            (2, Some(sort)) => sort,
+            _ => return Err(ReadError::InvalidPoolQuery),
+        };
+        if cursor_sort != sort || c.chain.as_deref() != chain || c.timeframe != timeframe || c.asc != asc
             || c.hooked != hooked.then_some(true)
             || c.protocol.as_deref() != protocol
-            || c.id <= 0 || c.tvl.as_deref().is_some_and(|v| decimal(v).is_err()) {
+            || c.id <= 0 || c.value.as_deref().is_some_and(|v| decimal(v).is_err()) {
             return Err(ReadError::InvalidPoolQuery);
         }
         Ok(c)
     }).transpose()?;
-    Ok(Query { chain, timeframe, asc, limit, hooked, protocol, continuation })
+    Ok(Query { chain, timeframe, sort, asc, limit, hooked, protocol, continuation })
 }
 
 #[derive(Deserialize)]
@@ -169,6 +218,8 @@ struct Row {
     fdv: Option<String>,
     circulating: Option<String>,
     tvl: Option<String>,
+    sort_key: Option<String>,
+    future_rank: bool,
     gaps: BTreeMap<String, String>,
     sources: Sources,
     managed: bool,
@@ -353,9 +404,10 @@ pub(super) async fn handle(extract::State(state): extract::State<State>, extract
 }
 async fn list(store: &Store, query: Query) -> Result<Value, ReadError> {
     let take = i64::try_from(query.limit + 1).map_err(|_| ReadError::InvalidPoolQuery)?;
-    let value = query.continuation.as_ref().and_then(|c| c.tvl.as_deref());
+    let value = query.continuation.as_ref().and_then(|c| c.value.as_deref());
     let id = query.continuation.as_ref().map(|c| c.id);
     let filtered = query.hooked || query.protocol.is_some();
+    let sort_key = query.sort.sql_key();
     let census_read = match (query.hooked, query.protocol) {
         (true, None) => HOOK_CENSUS,
         (false, Some(_)) => PROTOCOL_CENSUS,
@@ -367,7 +419,8 @@ async fn list(store: &Store, query: Query) -> Result<Value, ReadError> {
             let mut tx = read_transaction(pool).await?;
             sqlx::query(REFUSE_FILTERING).execute(&mut *tx).await?;
             let rows = sqlx::query_scalar(READ).bind(&query.timeframe).bind(query.chain)
-                .bind(query.asc).bind(value).bind(id).bind(take).bind(query.hooked).bind(query.protocol).fetch_all(&mut *tx).await?;
+                .bind(query.asc).bind(value).bind(id).bind(take).bind(query.hooked).bind(query.protocol)
+                .bind(sort_key).fetch_all(&mut *tx).await?;
             let mut census_query = sqlx::query_as::<_, StoredCensus>(census_read).bind(query.chain);
             if let Some(protocol) = query.protocol {
                 census_query = census_query.bind(protocol);
@@ -381,7 +434,7 @@ async fn list(store: &Store, query: Query) -> Result<Value, ReadError> {
             let mut client = reader.client.lock().await;
             let tx = reader.transaction(&mut client).await?;
             tx.batch_execute(REFUSE_FILTERING).await?;
-            let rows = tx.query(READ,&[&query.timeframe,&query.chain,&query.asc,&value,&id,&take,&query.hooked,&query.protocol]).await?
+            let rows = tx.query(READ,&[&query.timeframe,&query.chain,&query.asc,&value,&id,&take,&query.hooked,&query.protocol,&sort_key]).await?
                 .into_iter().map(|r|r.try_get(0)).collect::<Result<_,_>>()?;
             let count = match query.protocol {
                 Some(protocol) => tx.query_opt(census_read,&[&query.chain,&protocol]).await?,
@@ -413,12 +466,26 @@ async fn list(store: &Store, query: Query) -> Result<Value, ReadError> {
     }
     let more = rows.len() > query.limit;
     rows.truncate(query.limit);
-    let as_of = page_watermark(rows.iter().map(|r| r.as_of), census)?;
+    let mut as_of = page_watermark(rows.iter().map(|r| r.as_of), census)?;
+    for row in rows.iter().filter(|r| r.sort_key.is_some()) {
+        let rank_at = if query.sort.uses_window() {
+            row.window_at.ok_or(ReadError::InvalidOutput)?
+        } else {
+            row.as_of
+        };
+        let rank_at = nonnegative_integer(rank_at)?;
+        if rank_at > fresh.now || row.future_rank {
+            return Err(ReadError::Unavailable);
+        }
+        as_of = as_of.min(rank_at);
+    }
     let items = rows.iter().map(|r| r.wire(fresh)).collect::<Result<Vec<_>,_>>()?;
     let next_cursor = if more {
         let last = rows.last().ok_or(ReadError::InvalidOutput)?;
-        let body = Continuation { version:1, chain:query.chain.map(str::to_owned), timeframe:query.timeframe,
-            asc:query.asc, tvl:last.tvl.clone(), hooked:query.hooked.then_some(true), protocol:query.protocol.map(str::to_owned), id:last.pool_id };
+        let value = last.sort_key.as_deref().map(decimal).transpose()?;
+        let body = Continuation { version:2, chain:query.chain.map(str::to_owned), timeframe:query.timeframe,
+            asc:query.asc, value, sort:Some(query.sort), hooked:query.hooked.then_some(true),
+            protocol:query.protocol.map(str::to_owned), id:last.pool_id };
         let buf = serde_json::to_vec(&body).map_err(|_| ReadError::InvalidOutput)?;
         Some(URL_SAFE_NO_PAD.encode(buf))
     } else { None };
@@ -450,14 +517,53 @@ mod tests {
     }
 
     #[test]
+    fn fees_and_apr_cursors_remain_scoped_to_their_own_stored_figure() {
+        for (sort, other) in [(Sort::Fees, Sort::Apr), (Sort::Apr, Sort::Fees)] {
+            let cursor = Continuation {
+                version: 2,
+                chain: None,
+                timeframe: "4h".to_owned(),
+                asc: false,
+                value: Some("20.00000000000000000001".to_owned()),
+                sort: Some(sort),
+                hooked: None,
+                protocol: None,
+                id: 42,
+            };
+            let token = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&cursor).unwrap());
+            let input = format!("sort={}&timeframe=4h&cursor={token}", sort.sql_key());
+            let query = parse_query(Some(input)).unwrap();
+            assert_eq!(query.sort, sort);
+            assert_eq!(query.continuation.unwrap().value, cursor.value);
+            let wrong = format!("sort={}&timeframe=4h&cursor={token}", other.sql_key());
+            assert!(matches!(parse_query(Some(wrong)), Err(ReadError::InvalidPoolQuery)));
+        }
+    }
+
+    #[test]
+    fn card_rank_cursors_bind_each_exact_wire_sort() {
+        for (value, sort) in [
+            ("price", Sort::Price),
+            ("fdv", Sort::Fdv),
+            ("marketCap", Sort::MarketCap),
+            ("age", Sort::Age),
+        ] {
+            let parsed = parse_query(Some(format!("sort={value}"))).unwrap();
+            assert_eq!(parsed.sort, sort);
+            assert!(!parsed.sort.uses_window());
+            assert_eq!(serde_json::to_value(sort).unwrap(), value);
+        }
+    }
+
+    #[test]
     fn phase_one_refuses_unported_scopes_and_opaque_cursor_mismatch() {
-        for input in ["sort=apr", "protocols=uniswap,pancake", "protocols=uniswap&hasHook=true", "minTvlUsd=10"] {
+        for input in ["protocols=uniswap,pancake", "protocols=uniswap&hasHook=true", "minTvlUsd=10"] {
             assert!(matches!(
                 parse_query(Some(input.into())),
                 Err(ReadError::UnsupportedScope)
             ));
         }
-        for input in ["timeframe=2h", "chain=base,solana", "tab=top", "limit=0", "chain=base&chain=bsc", "hasHook=false"] {
+        for input in ["sort=unknown", "timeframe=2h", "chain=base,solana", "tab=top", "limit=0", "chain=base&chain=bsc", "hasHook=false"] {
             assert!(matches!(
                 parse_query(Some(input.into())),
                 Err(ReadError::InvalidPoolQuery)
@@ -465,11 +571,30 @@ mod tests {
         }
         let cursor = Continuation {
             version: 1, chain: Some("eip155:8453".to_owned()),
-            timeframe: "1d".to_owned(), asc: false, tvl: None, hooked: None, protocol: None, id: 42,
+            timeframe: "1d".to_owned(), asc: false, value: None, sort: None, hooked: None, protocol: None, id: 42,
         };
         let encoded = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&cursor).unwrap());
         let query = parse_query(Some(format!("chain=base&cursor={encoded}"))).unwrap();
         assert_eq!(query.continuation.unwrap().id, 42);
+        assert!(matches!(parse_query(Some(format!("chain=base&sort=volume&cursor={encoded}"))),
+            Err(ReadError::InvalidPoolQuery)));
+        let volume = Continuation {
+            version: 2, sort: Some(Sort::Volume), value: Some("123456789.00000000000001".to_owned()),
+            ..cursor
+        };
+        let volume_cursor = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&volume).unwrap());
+        assert_eq!(
+            parse_query(Some(format!("chain=base&sort=volume&cursor={volume_cursor}")))
+                .unwrap().continuation.unwrap().value,
+            volume.value
+        );
+        for scope in ["chain=base", "chain=bsc&sort=volume", "chain=base&sort=volume&timeframe=4h"] {
+            assert!(matches!(parse_query(Some(format!("{scope}&cursor={volume_cursor}"))),
+                Err(ReadError::InvalidPoolQuery)));
+        }
+        let legacy = URL_SAFE_NO_PAD.encode(br#"{"version":1,"chain":"eip155:8453","timeframe":"1d","asc":false,"tvl":"10.25","id":42}"#);
+        assert_eq!(parse_query(Some(format!("chain=base&cursor={legacy}"))).unwrap().continuation.unwrap().value.as_deref(),
+            Some("10.25"));
         assert!(parse_query(Some("hasHook=true".into())).unwrap().hooked);
         assert_eq!(parse_query(Some("protocols=uniswap".into())).unwrap().protocol, Some("uniswap"));
         assert!(matches!(parse_query(Some("protocols=unknown".into())), Err(ReadError::InvalidPoolQuery)));

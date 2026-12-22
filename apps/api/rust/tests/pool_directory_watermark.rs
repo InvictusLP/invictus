@@ -66,6 +66,10 @@ async fn seven_chains_report_their_stored_census_time_and_refuse_unwitnessed_emp
         let data = read(&app, &format!("{path}&protocols={protocol}"), StatusCode::OK).await;
         assert!(data["total"].is_null(), "{chain}");
         assert_eq!(data["asOf"], STAMP, "{chain}");
+        let volume = read(&app, &format!("{path}&protocols={protocol}&sort=volume"), StatusCode::OK).await;
+        assert_eq!(volume["asOf"], STAMP, "{chain}");
+        assert!(volume["items"].as_array().unwrap().iter()
+            .all(|row| row["volumeUsd"]["status"] == "unavailable"), "{chain}");
     }
 
     let first = read(&app, "/v1/pools?chain=bsc&limit=1", StatusCode::OK).await;
@@ -76,6 +80,48 @@ async fn seven_chains_report_their_stored_census_time_and_refuse_unwitnessed_emp
          AND host(inet_server_addr())='127.0.0.1'",
     ).bind(DATABASE).fetch_one(&mut admin).await.unwrap();
     assert!(marked, "fixture only");
+    sqlx::query(
+        "INSERT INTO market.pool_windows (pool_id,timeframe,fees_usd,fee_apr,as_of)
+         VALUES (1,'4h',0,7.00000000000000000002,'2019-01-01T00:00:00Z'),
+                (8,'4h',20.00000000000000000002,0,'2019-01-01T00:00:00Z')",
+    ).execute(&mut admin).await.unwrap();
+
+    for (sort, field, first_value) in [
+        ("fees", "feesUsd", "20.00000000000000000002"),
+        ("apr", "feeAprPercent", "7.00000000000000000002"),
+    ] {
+        let path = format!("/v1/pools?chain=bsc&timeframe=4h&sort={sort}&limit=1");
+        let first = read(&app, &path, StatusCode::OK).await;
+        assert_eq!(first["items"][0][field]["value"], first_value);
+        assert_eq!(first["asOf"], 1_546_300_800);
+        let cursor = first["nextCursor"].as_str().expect("stored figure cursor");
+        let second = read(&app, &format!("{path}&cursor={cursor}"), StatusCode::OK).await;
+        assert_eq!(second["items"][0][field]["value"], "0");
+        assert!(second["nextCursor"].is_null());
+    }
+
+    sqlx::query(
+        "UPDATE market.pool_cards SET
+          price_usd=CASE pool_id WHEN 1 THEN 9.00000000000000000001 ELSE 9.00000000000000000002 END,
+          market_cap_usd=CASE pool_id WHEN 1 THEN 100 ELSE 999 END,
+          sources=CASE pool_id WHEN 1 THEN '{\"exclusions\":\"reviewed\"}'::jsonb ELSE '{}'::jsonb END,
+          pool_created_at=CASE pool_id WHEN 1 THEN '2020-01-01T00:00:00.2Z'::timestamptz
+                                       ELSE '2020-01-01T00:00:00.1Z' END
+         WHERE pool_id IN (1,8)",
+    ).execute(&mut admin).await.unwrap();
+    let ranked = read(&app, "/v1/pools?chain=bsc&sort=price&limit=1", StatusCode::OK).await;
+    assert_eq!(ranked["items"][0]["priceUsd"]["value"], "9.00000000000000000002");
+    let ranked = read(&app, "/v1/pools?chain=bsc&sort=marketCap&limit=2", StatusCode::OK).await;
+    assert_eq!(ranked["items"][0]["marketCapUsd"]["value"], "100");
+    assert_eq!(ranked["items"][1]["marketCapUsd"]["status"], "unavailable");
+    let age = "/v1/pools?chain=bsc&sort=age&limit=1";
+    let ranked = read(&app, age, StatusCode::OK).await;
+    assert_eq!(ranked["items"][0]["identity"]["poolKey"]["value"], format!("0x{}", "01".repeat(20)));
+    let age_cursor = ranked["nextCursor"].as_str().unwrap();
+    let ranked = read(&app, &format!("{age}&cursor={age_cursor}"), StatusCode::OK).await;
+    assert_eq!(ranked["items"][0]["identity"]["poolKey"]["value"], format!("0x{}", "88".repeat(20)));
+    assert!(ranked["nextCursor"].is_null());
+
     sqlx::query("DELETE FROM market.pool_cards WHERE pool_id=8").execute(&mut admin).await.unwrap();
     let next = read(&app, &format!("/v1/pools?chain=bsc&limit=1&cursor={cursor}"), StatusCode::SERVICE_UNAVAILABLE).await;
     assert_eq!(next["code"], "unavailable");
