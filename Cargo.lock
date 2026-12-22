@@ -2202,6 +2202,7 @@ version = "0.1.0"
 dependencies = [
  "alloy-primitives",
  "alloy-sol-types",
+ "base64 0.22.1",
  "bs58",
  "invictus-carbon-events",
  "serde",
