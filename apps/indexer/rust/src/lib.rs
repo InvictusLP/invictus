@@ -1,0 +1,8 @@
+//! Native indexing inputs. Sparse archival observations do not carry a
+//! canonical-range capability and may not drive a live writer or public data.
+pub mod bsc_infinity_archive;
+pub mod robinhood_archive;
+pub mod solana_coverage;
+
+#[cfg(feature = "fixture-robinhood-held")]
+pub mod robinhood_held;

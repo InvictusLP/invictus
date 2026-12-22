@@ -1,14 +1,19 @@
 //! Consensus proofs for chain ingestion.
 
+pub mod market_batch;
+pub mod solana_trace;
+
 use std::collections::HashSet;
 
 use alloy_consensus::{
-    Header,
+    Header, Transaction, TxReceipt,
     proofs::{calculate_receipt_root, calculate_transaction_root},
 };
 use alloy_eips::{Encodable2718, Typed2718};
-use alloy_primitives::{B256, Log, keccak256};
+use alloy_primitives::{B256, Bloom, Log, keccak256, logs_bloom};
 use op_alloy_consensus::{OpReceiptEnvelope, OpTxEnvelope};
+
+const BASE_CHAIN_ID: u64 = 8453;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProofError {
@@ -17,7 +22,17 @@ pub enum ProofError {
     TransactionRoot,
     ReceiptRoot,
     DuplicateTransaction { transaction_index: usize },
+    ChainId { transaction_index: usize },
     ReceiptType { transaction_index: usize },
+    ReceiptStatus { transaction_index: usize },
+    ReceiptBloom { transaction_index: usize },
+    ReceiptLogTopics { transaction_index: usize, receipt_log_index: usize },
+    BlockBloom,
+    FailedReceiptLogs { transaction_index: usize },
+    ReceiptGasOrder { transaction_index: usize },
+    TransactionGasLimit { transaction_index: usize },
+    BlockGasUsed,
+    BlockGasLimit,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -34,7 +49,8 @@ pub struct VerifiedLog<'a> {
 /// Input envelopes are ordered by transaction position. RPC-assigned transaction
 /// hashes and log indices cannot authenticate a receipt, so identities come
 /// from the committed envelopes and positions. The caller bounds and decodes
-/// the input and supplies the canonical anchor.
+/// the input and supplies its independently established canonical anchor. A
+/// self-computed header hash is not evidence of canonicality or finality.
 pub fn verify_base_block<'a>(
     anchored_hash: B256,
     header: &Header,
@@ -56,8 +72,14 @@ pub fn verify_base_block<'a>(
 
     let mut transaction_hashes = HashSet::with_capacity(transactions.len());
     let mut logs = Vec::new();
+    let mut cumulative_gas = 0u64;
+    let mut block_bloom = Bloom::ZERO;
     for (transaction_index, (transaction, receipt)) in transactions.iter().zip(receipts).enumerate()
     {
+        // OP system envelopes and unprotected legacy transactions have no committed chain ID.
+        if transaction.chain_id().is_some_and(|id| id != BASE_CHAIN_ID) {
+            return Err(ProofError::ChainId { transaction_index });
+        }
         let transaction_hash = keccak256(transaction.encoded_2718());
         if !transaction_hashes.insert(transaction_hash) {
             return Err(ProofError::DuplicateTransaction { transaction_index });
@@ -65,6 +87,32 @@ pub fn verify_base_block<'a>(
         if transaction.ty() != receipt.ty() {
             return Err(ProofError::ReceiptType { transaction_index });
         }
+        // Base receipts commit an EIP-658 status. The generic envelope's
+        // boolean adapter coerces a legacy post-state receipt into success.
+        let status = receipt
+            .status_or_post_state()
+            .as_eip658()
+            .ok_or(ProofError::ReceiptStatus { transaction_index })?;
+        if !status && !receipt.logs().is_empty() {
+            return Err(ProofError::FailedReceiptLogs { transaction_index });
+        }
+        let next_cumulative = receipt.cumulative_gas_used();
+        let gas_used = next_cumulative
+            .checked_sub(cumulative_gas)
+            .ok_or(ProofError::ReceiptGasOrder { transaction_index })?;
+        if gas_used > transaction.gas_limit() {
+            return Err(ProofError::TransactionGasLimit { transaction_index });
+        }
+        cumulative_gas = next_cumulative;
+        // LOG0 through LOG4 bound all logs, not only the pool event we retain.
+        if let Some(receipt_log_index) = receipt.logs().iter().position(|log| !log.data.is_valid()) {
+            return Err(ProofError::ReceiptLogTopics { transaction_index, receipt_log_index });
+        }
+        let receipt_bloom = logs_bloom(receipt.logs());
+        if &receipt_bloom != receipt.logs_bloom() {
+            return Err(ProofError::ReceiptBloom { transaction_index });
+        }
+        block_bloom.accrue_bloom(&receipt_bloom);
         for log in receipt.logs() {
             logs.push(VerifiedLog {
                 block_number: header.number,
@@ -75,6 +123,15 @@ pub fn verify_base_block<'a>(
                 log,
             });
         }
+    }
+    if cumulative_gas != header.gas_used {
+        return Err(ProofError::BlockGasUsed);
+    }
+    if cumulative_gas > header.gas_limit {
+        return Err(ProofError::BlockGasLimit);
+    }
+    if block_bloom != header.logs_bloom {
+        return Err(ProofError::BlockBloom);
     }
     Ok(logs)
 }
