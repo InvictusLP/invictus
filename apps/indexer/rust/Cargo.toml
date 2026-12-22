@@ -10,12 +10,18 @@ publish.workspace = true
 workspace = true
 
 [features]
+configured-scope-audit = ["dep:serde", "dep:serde_json"]
 fixture-robinhood-held = ["dep:serde", "dep:serde_json", "dep:sha2", "dep:sqlx", "dep:tokio"]
 
 [[bin]]
 name = "invictus-robinhood-held"
 path = "src/bin/robinhood_held.rs"
 required-features = ["fixture-robinhood-held"]
+
+[[bin]]
+name = "invictus-configured-scope-audit"
+path = "src/bin/configured_scope_audit.rs"
+required-features = ["configured-scope-audit"]
 
 [dependencies]
 serde = { version = "=1.0.228", features = ["derive"], optional = true }
