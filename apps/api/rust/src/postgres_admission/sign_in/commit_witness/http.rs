@@ -159,3 +159,6 @@ mod account_read;
 
 pub(in crate::postgres_admission::sign_in) use self::logout::delete_session;
 mod logout;
+
+pub(in crate::postgres_admission::sign_in) use self::positions::get_positions;
+mod positions;

@@ -117,65 +117,125 @@ pub(super) async fn cached(
     )))
 }
 
+pub(super) struct BoundRead {
+    pub(super) tx: Transaction<'static, Postgres>,
+    key: String,
+    digest: [u8; 32],
+    cache: Witness,
+}
+
+pub(super) enum ReadRefusal {
+    Unauthorized,
+    BindingRequired,
+    Unavailable,
+}
+
+impl ReadRefusal {
+    pub(super) fn response(self) -> Response {
+        match self {
+            Self::Unauthorized => problem(StatusCode::UNAUTHORIZED, "unauthorized"),
+            Self::BindingRequired => problem(
+                StatusCode::PRECONDITION_REQUIRED,
+                "account_binding_required",
+            ),
+            Self::Unavailable => unavailable(),
+        }
+    }
+}
+
+impl BoundRead {
+    pub(super) async fn begin(
+        pool: &PgPool,
+        reader: &redis::Client,
+        headers: &HeaderMap,
+    ) -> Result<Self, ReadRefusal> {
+        let digest = inbound_digest(headers).ok_or(ReadRefusal::Unauthorized)?;
+        let expected = expected(headers).ok_or(ReadRefusal::BindingRequired)?;
+        let key = format!("{REDIS_SCOPE}{}", hex(&digest));
+        let (cache, _) = cached(reader, &key, None, false)
+            .await
+            .map_err(|_| ReadRefusal::Unavailable)?
+            .ok_or(ReadRefusal::Unauthorized)?;
+        let mut tx = owner_transaction(pool, &cache.0, true)
+            .await
+            .map_err(|_| ReadRefusal::Unavailable)?;
+        if !matches_session(&mut tx, &digest, &cache)
+            .await
+            .map_err(|_| ReadRefusal::Unavailable)?
+            || binding(&digest, &cache.0) != expected
+        {
+            return Err(ReadRefusal::Unauthorized);
+        }
+        Ok(Self {
+            tx,
+            key,
+            digest,
+            cache,
+        })
+    }
+
+    pub(super) fn principal(&self) -> &str {
+        &self.cache.0
+    }
+
+    pub(super) async fn finish(
+        self,
+        pool: &PgPool,
+        reader: &redis::Client,
+    ) -> Result<(), ReadRefusal> {
+        let Self {
+            tx,
+            key,
+            digest,
+            cache,
+        } = self;
+        tx.commit().await.map_err(|_| ReadRefusal::Unavailable)?;
+        let (observed, deadline) = cached(reader, &key, Some(&cache.1), false)
+            .await
+            .map_err(|_| ReadRefusal::Unavailable)?
+            .ok_or(ReadRefusal::Unauthorized)?;
+        if observed != cache {
+            return Err(ReadRefusal::Unauthorized);
+        }
+        let mut after = owner_transaction(pool, &cache.0, true)
+            .await
+            .map_err(|_| ReadRefusal::Unavailable)?;
+        if !matches_session(&mut after, &digest, &cache)
+            .await
+            .map_err(|_| ReadRefusal::Unavailable)?
+        {
+            return Err(ReadRefusal::Unauthorized);
+        }
+        after.commit().await.map_err(|_| ReadRefusal::Unavailable)?;
+        if Instant::now() >= deadline {
+            return Err(ReadRefusal::Unauthorized);
+        }
+        Ok(())
+    }
+}
+
 pub(in crate::postgres_admission::sign_in) async fn get_account(
     pool: &PgPool,
     reader: &redis::Client,
     headers: &HeaderMap,
 ) -> Response {
-    let Some(digest) = inbound_digest(headers) else {
-        return problem(StatusCode::UNAUTHORIZED, "unauthorized");
+    let mut scope = match BoundRead::begin(pool, reader, headers).await {
+        Ok(scope) => scope,
+        Err(refusal) => return refusal.response(),
     };
-    let Some(expected) = expected(headers) else {
-        return problem(
-            StatusCode::PRECONDITION_REQUIRED,
-            "account_binding_required",
-        );
+    let principal = scope.principal().to_owned();
+    let Ok(value) = account::read_scoped(&mut scope.tx, &principal).await else {
+        return unavailable();
     };
-    let key = format!("{REDIS_SCOPE}{}", hex(&digest));
-    let initial = match cached(reader, &key, None, false).await {
-        Ok(Some((v, _))) => v,
-        Ok(None) => return problem(StatusCode::UNAUTHORIZED, "unauthorized"),
-        Err(_) => return unavailable(),
-    };
-    let outcome = read_account(pool, reader, &key, digest, expected, initial).await;
-    match outcome {
-        Ok(Some(value)) => (
-            StatusCode::OK,
-            [(header::CACHE_CONTROL, "no-store")],
-            Json(value),
-        )
-            .into_response(),
-        Ok(None) => problem(StatusCode::UNAUTHORIZED, "unauthorized"),
-        Err(_) => unavailable(),
+    if let Err(refusal) = scope.finish(pool, reader).await {
+        return refusal.response();
     }
-}
-
-async fn read_account(
-    pool: &PgPool,
-    reader: &redis::Client,
-    key: &str,
-    digest: [u8; 32],
-    expected: &str,
-    cache: Witness,
-) -> Result<Option<serde_json::Value>, SignInRefusal> {
-    let mut tx = owner_transaction(pool, &cache.0, true).await?;
-    if !matches_session(&mut tx, &digest, &cache).await? || binding(&digest, &cache.0) != expected {
-        return Ok(None);
-    }
-    let body = account::read_scoped(&mut tx, &cache.0).await?;
-    tx.commit().await.map_err(db_unavailable)?;
-    let Some((observed, deadline)) = cached(reader, key, Some(&cache.1), false).await? else {
-        return Ok(None);
-    };
-    if observed != cache {
-        return Ok(None);
-    }
-    let mut after = owner_transaction(pool, &cache.0, true).await?;
-    if !matches_session(&mut after, &digest, &cache).await? {
-        return Ok(None);
-    }
-    after.commit().await.map_err(db_unavailable)?;
-    Ok((Instant::now() < deadline).then_some(body))
+    (
+        StatusCode::OK,
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(value),
+    )
+        .into_response()
 }
 
 pub(super) async fn owner_transaction(
