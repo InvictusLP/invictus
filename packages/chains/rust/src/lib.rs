@@ -3,10 +3,10 @@
 use std::collections::HashSet;
 
 use alloy_consensus::{
-    Header,
+    Header, ReceiptEnvelope, TxEnvelope, TxReceipt,
     proofs::{calculate_receipt_root, calculate_transaction_root},
 };
-use alloy_eips::{Encodable2718, Typed2718};
+use alloy_eips::Encodable2718;
 use alloy_primitives::{B256, Log, keccak256};
 use op_alloy_consensus::{OpReceiptEnvelope, OpTxEnvelope};
 
@@ -40,6 +40,26 @@ pub fn verify_base_block<'a>(
     header: &Header,
     transactions: &[OpTxEnvelope],
     receipts: &'a [OpReceiptEnvelope],
+) -> Result<Vec<VerifiedLog<'a>>, ProofError> {
+    verify_block(anchored_hash, header, transactions, receipts)
+}
+
+/// Verifies an Ethereum block against the caller's canonical hash using
+/// size-bounded, ordered Ethereum transaction and receipt envelopes.
+pub fn verify_ethereum_block<'a>(
+    anchored_hash: B256,
+    header: &Header,
+    transactions: &[TxEnvelope],
+    receipts: &'a [ReceiptEnvelope],
+) -> Result<Vec<VerifiedLog<'a>>, ProofError> {
+    verify_block(anchored_hash, header, transactions, receipts)
+}
+
+fn verify_block<'a>(
+    anchored_hash: B256,
+    header: &Header,
+    transactions: &[impl Encodable2718],
+    receipts: &'a [impl Encodable2718 + TxReceipt<Log = Log>],
 ) -> Result<Vec<VerifiedLog<'a>>, ProofError> {
     if header.hash_slow() != anchored_hash {
         return Err(ProofError::AnchorMismatch);

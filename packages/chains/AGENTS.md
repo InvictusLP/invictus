@@ -10,9 +10,9 @@ pnpm --filter @invictus/chains check-types
 pnpm --filter @invictus/chains test
 ```
 
-The Cargo crate under `rust/` verifies Base block commitments and derives log identities. Its caller supplies the
-canonical block hash and size-bounded, ordered transaction and receipt envelopes. Tests replay a recorded Base block
-without making RPC calls.
+The Cargo crate under `rust/` verifies Ethereum and Base block commitments and derives log identities. Its caller
+supplies the canonical block hash and size-bounded, ordered transaction and receipt envelopes. Tests replay a recorded
+Base block and verify a synthetic Ethereum block without making RPC calls.
 
 ## Rules here
 
