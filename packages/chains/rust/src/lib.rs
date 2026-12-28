@@ -1,5 +1,12 @@
 //! Consensus proofs for chain ingestion.
 
+mod interval;
+pub mod packet;
+pub mod rpc;
+
+pub use interval::{
+    BaseInterval, BlockInput, IntervalError, VerifiedInterval, verify_base_interval,
+};
 pub mod market_batch;
 pub mod solana_trace;
 
@@ -54,8 +61,8 @@ pub enum ProofError {
     BlockGasLimit,
 }
 
-#[derive(Debug, Eq, PartialEq)]
-pub struct VerifiedLog<'a> {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BlockLog<'a> {
     pub block_number: u64,
     pub block_hash: B256,
     pub transaction_hash: B256,
@@ -75,7 +82,7 @@ pub fn verify_base_block<'a>(
     header: &Header,
     transactions: &[OpTxEnvelope],
     receipts: &'a [OpReceiptEnvelope],
-) -> Result<Vec<VerifiedLog<'a>>, ProofError> {
+) -> Result<Vec<BlockLog<'a>>, ProofError> {
     if header.hash_slow() != anchored_hash {
         return Err(ProofError::AnchorMismatch);
     }
@@ -137,7 +144,7 @@ pub fn verify_base_block<'a>(
         }
         block_bloom.accrue_bloom(&receipt_bloom);
         for log in receipt.logs() {
-            logs.push(VerifiedLog {
+            logs.push(BlockLog {
                 block_number: header.number,
                 block_hash: anchored_hash,
                 transaction_hash,
