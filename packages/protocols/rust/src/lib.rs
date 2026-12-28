@@ -38,3 +38,26 @@ impl Ratio {
         })
     }
 }
+pub mod evm;
+pub mod uniswap {
+    pub mod v2;
+    pub mod v3;
+    pub mod v4;
+}
+pub mod aerodrome {
+    pub mod slipstream;
+    pub mod v2;
+}
+pub mod metric {
+    pub mod omm;
+}
+pub mod pancake {
+    pub mod infinity_bin;
+    pub mod infinity_cl;
+    pub mod v3;
+}
+pub mod ramses {
+    pub mod dlmm;
+    pub mod v2;
+    pub mod v3;
+}

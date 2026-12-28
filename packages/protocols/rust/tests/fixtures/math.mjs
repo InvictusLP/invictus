@@ -23,7 +23,8 @@ for (const id of [-1048576, -524288, -443636, -20, 0, 1, 23, 443636, 524288, 104
   }
 }
 for (const a of [0n, 1n, 1234567n, 1n << 256n]) {
-  for (const name of ['amountIn', 'amountOut']) vector(name, [a], () => p[name](a, 100000000n, 300000000n, 3000000n));
+  for (const [name, fn] of Object.entries({ amountIn: p.amountIn, amountOut: p.amountOut }))
+    vector(name, [a], () => fn(a, 100000000n, 300000000n, 3000000n));
   for (const stable of [true, false]) {
     const pool = {
       stable,
