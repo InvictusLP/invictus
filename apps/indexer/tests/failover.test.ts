@@ -11,6 +11,8 @@ vi.mock('@invictus/chains', () => ({
   solanaChain: {},
 }));
 vi.mock('@invictus/observability', () => ({ systemClock: {} }));
+// The fake transport never fetches. Keep the providers module graph out of the timed CLI import.
+vi.mock('@invictus/providers', () => ({ guardedFetch: vi.fn() }));
 vi.mock('../src/chains/solana/settings.ts', () => ({ defaultSolanaSettings: { pollMs: 1000 } }));
 vi.mock('../src/chains/solana/tail.ts', () => ({
   createAccountTail: () => ({ watch: vi.fn(), poll: fakes.poll }),
