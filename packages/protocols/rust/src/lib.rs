@@ -61,3 +61,12 @@ pub mod ramses {
     pub mod v2;
     pub mod v3;
 }
+pub mod solana;
+pub mod meteora {
+    pub mod damm;
+    pub mod dlmm;
+}
+pub mod raydium {
+    pub mod clmm;
+    pub mod cpmm;
+}

@@ -13,6 +13,15 @@ fn eval(v: &[&str]) -> Result<String> {
         token_in_is_token0: true,
     };
     Ok(match v[0] {
+        "ray" => {
+            invictus_protocols::raydium::clmm::sqrt_price_at_tick(v[1].parse().unwrap())?.into()
+        }
+        "dlmm" => invictus_protocols::meteora::dlmm::bin_price(
+            v[1].parse().unwrap(),
+            v[2].parse().unwrap(),
+        )?
+        .ok_or("undefined")?
+        .into(),
         "tick" => tick_to_sqrt_price(v[1].parse().unwrap())?,
         "bin" => bin::bin_price_x128(
             (v[1].parse::<i32>().unwrap() + 8388608) as u32,
@@ -56,9 +65,7 @@ fn typescript() {
     for line in include_str!("fixtures/math.txt").lines() {
         let (args, expected) = line.rsplit_once('|').unwrap();
         let v: Vec<_> = args.split('|').collect();
-        if matches!(v[0], "ray" | "dlmm") {
-            continue;
-        }
+
         assert_eq!(eval(&v).unwrap_or_else(String::from), expected, "{line}");
     }
 }
