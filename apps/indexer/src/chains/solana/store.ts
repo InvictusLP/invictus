@@ -1,9 +1,10 @@
-import { type ChainBatch, chainTx, type DB } from '@invictus/db';
+import { type ChainBatch, chainTx, type DB, moveCheckpoint } from '@invictus/db';
 import { fromBase58 } from '@invictus/protocols';
 import type { Insertable, Kysely } from 'kysely';
 import { coverageSpans } from '../../engine/candles/coverage.ts';
 import { candleRows } from '../../engine/candles/ingest.ts';
 import { decimalsOf, type PoolDirectory } from '../../engine/store/flush.ts';
+import type { CompletedSignature } from './source.ts';
 import type { SolanaSwap } from './swaps.ts';
 
 /** The version of the decoding a row was written with; a change of what is stored raises it. */
@@ -23,7 +24,7 @@ export type WriteSwapsInput = Readonly<{
   /** The checkpoint revision the writer holds; another writer that moved it makes the write fail. */
   expect: bigint;
   /** The newest signature fully handled: the checkpoint holds it, and the next poll asks for what comes after it. */
-  cursor: string;
+  advance: CompletedSignature;
   swaps: readonly StoredSwap[];
   directory: PoolDirectory;
 }>;
@@ -41,8 +42,19 @@ const bytes = (text: string, length: number): Buffer => {
  * of a pool with no row is refused too. Both refuse before anything is written, so the checkpoint never passes them.
  */
 export async function writeSolanaSwaps(input: WriteSwapsInput): Promise<number> {
-  const { db, chainNo, pool, expect, cursor, swaps, directory } = input;
-  if (swaps.length === 0) throw new Error('no swaps to write');
+  const { db, chainNo, pool, expect, advance, swaps, directory } = input;
+  const checkpoint = {
+    chainNo,
+    dataset: 'swaps',
+    scope: pool,
+    expect,
+    block: BigInt(advance.slot),
+    hash: bytes(advance.signature, 64),
+  };
+  if (swaps.length === 0) {
+    await moveCheckpoint(db, checkpoint, checkpoint);
+    return 0;
+  }
   const unregistered = new Set<string>();
   const unpriced: string[] = [];
   const rows: Insertable<DB['market.swaps']>[] = [];
@@ -82,15 +94,7 @@ export async function writeSolanaSwaps(input: WriteSwapsInput): Promise<number> 
 
   const byId = new Map([...directory.values()].map((record) => [record.poolId, record]));
   const batch: ChainBatch = {
-    // The block is the newest slot written; the hash is the cursor signature (64 bytes).
-    checkpoint: {
-      chainNo,
-      dataset: 'swaps',
-      scope: pool,
-      expect,
-      block: BigInt(Math.max(...swaps.map((swap) => swap.slot))),
-      hash: bytes(cursor, 64),
-    },
+    checkpoint,
     swaps: rows,
     poolStates: [],
     fold: async (inserted, trx) => ({

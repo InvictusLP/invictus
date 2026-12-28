@@ -83,7 +83,7 @@ export type ApplyDeps = Readonly<{
   }>;
   /** What a poll could not store; nothing is dropped without this. */
   refused: (pool: string, swaps: readonly RefusedSwap[]) => void;
-  /** A pool whose new swaps outran the pages read: a history read repairs it. */
+  /** A pool whose signatures scan did not reach its saved cursor in order. */
   gap: (pool: string) => void;
 }>;
 
@@ -251,18 +251,21 @@ export function createApply(deps: ApplyDeps) {
         }
         if (signal.aborted) return;
         if (polled.refused.length > 0) deps.refused(pool.key, polled.refused);
-        if (polled.gap) deps.gap(pool.key);
-        if (polled.swaps.length > 0 && polled.cursor !== undefined) {
+        if (polled.gap) {
+          deps.gap(pool.key);
+          break;
+        }
+        if (polled.advance !== undefined && polled.advance.signature !== held.cursor) {
           await writeSolanaSwaps({
             db,
             chainNo,
             pool: pool.key,
             expect: held.revision,
-            cursor: polled.cursor,
+            advance: polled.advance,
             swaps: polled.swaps,
             directory,
           });
-          revisions.set(pool.key, { revision: held.revision + 1n, cursor: polled.cursor });
+          revisions.set(pool.key, { revision: held.revision + 1n, cursor: polled.advance.signature });
         }
         if (!polled.pending) break;
         if (attempt === limits.swapAttempts) deps.retry?.exhausted(pool.key, attempt);
