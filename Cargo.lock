@@ -649,6 +649,7 @@ dependencies = [
  "alloy-eips",
  "alloy-primitives",
  "op-alloy-consensus",
+ "serde",
  "serde_json",
 ]
 
