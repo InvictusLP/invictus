@@ -8,6 +8,9 @@ pub mod solana_coverage;
 #[cfg(feature = "fixture-robinhood-held")]
 pub mod robinhood_held;
 
+pub mod audit;
+pub mod fork;
+pub mod runtime;
 #[cfg(feature = "solana-clmm-rpc")]
 pub mod solana_clmm_rpc;
 pub mod swaps;
