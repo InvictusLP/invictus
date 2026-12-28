@@ -9,6 +9,7 @@ members = [
     "packages/chains/rust",
     "packages/db/rust",
     "packages/protocols/rust",
+    "packages/providers/rust",
     "packages/transactions/rust",
 ]
 
