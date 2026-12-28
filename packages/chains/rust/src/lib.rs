@@ -1,6 +1,8 @@
 //! Consensus proofs for chain ingestion.
 
 mod interval;
+pub mod packet;
+pub mod rpc;
 
 pub use interval::{
     BaseInterval, BlockInput, IntervalError, VerifiedInterval, verify_base_interval,
@@ -68,7 +70,7 @@ pub fn verify_base_block<'a>(
         if !transaction_hashes.insert(transaction_hash) {
             return Err(ProofError::DuplicateTransaction { transaction_index });
         }
-        if transaction.ty() != receipt.ty() {
+        if !matches!(receipt.ty(), 0 | 1 | 2 | 126) || transaction.ty() != receipt.ty() {
             return Err(ProofError::ReceiptType { transaction_index });
         }
         for log in receipt.logs() {

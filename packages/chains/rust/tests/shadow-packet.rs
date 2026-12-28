@@ -111,3 +111,31 @@ fn fails_closed_on_removed_logs_unknown_fields_and_oversize_input() {
             .contains("exceeds the byte limit")
     );
 }
+
+#[test]
+fn quantity_matches_typescript() {
+    for line in include_str!("fixtures/quantities.jsonl").lines() {
+        let (input, expected): (String, Value) = serde_json::from_str(line).unwrap();
+        let actual =
+            invictus_chain_proof::packet::quantity(&input).map_or(json!("invalid"), Value::from);
+        assert_eq!(actual, expected, "{input}");
+    }
+}
+
+#[test]
+fn rejects_contradictory_metadata_and_unproven_types() {
+    for (path, value) in [
+        ("/block/hash", json!(format!("0x{}", "00".repeat(32)))),
+        ("/receipts/0/transactionIndex", json!("0x1")),
+        ("/receipts/0/type", json!("0x7d")),
+        ("/block/transactions/1/type", json!("0xff")),
+        (
+            "/receipts/1/transactionHash",
+            json!(format!("0x{}", "00".repeat(32))),
+        ),
+    ] {
+        let mut input = packet();
+        *input["blocks"][0].pointer_mut(path).unwrap() = value;
+        assert!(rejects(&input).contains("invalid proof packet"));
+    }
+}
