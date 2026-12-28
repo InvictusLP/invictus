@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "apps/indexer/engine-rust",
+    "apps/indexer/solana-rust",
     "packages/chains/rust",
     "packages/db/rust",
     "packages/protocols/rust",

@@ -25,7 +25,7 @@ export async function loadSolanaDeployments(db: Kysely<DB>, chainNo: number): Pr
     FROM dex.contracts c
     JOIN dex.deployments d ON d.deployment_id = c.deployment_id
     JOIN dex.variants v ON v.variant_id = d.variant_id
-    WHERE d.chain_no = ${chainNo} AND c.role = 'program'`.execute(db);
+    WHERE d.chain_no = ${chainNo} AND d.status <> 'retired' AND c.role = 'program'`.execute(db);
   return new Map(
     rows.map((row) => [
       base58(Buffer.from(row.address, 'hex')),
