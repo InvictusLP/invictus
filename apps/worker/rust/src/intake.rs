@@ -10,7 +10,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 use crate::{Admitted, MAX_BYTES, Refusal, admit};
 
 mod fenced_enrich;
-pub use fenced_enrich::{EnrichLease, MetadataObservation, StoreObservation};
+pub use fenced_enrich::{DisplayAnswer, DisplayAnswers, EnrichLease, MetadataObservation, StoreObservation};
 #[cfg(feature = "solana-jupiter-enrich")]
 pub use fenced_enrich::{OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim, SolanaJupiterOutcome};
 

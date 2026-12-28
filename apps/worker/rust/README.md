@@ -11,7 +11,7 @@ A tick is a recurring BullMQ scheduler. Partial entries describe library code, w
 | Kind | Producer and TypeScript effect | Rust coverage and missing work |
 | --- | --- | --- |
 | outbox-dispatch | Poll and replay outbox events, park invalid rows | Partial. Bounded transactional intake, no recurring scheduler |
-| enrich | Discovery events. Ignore pools, store each token declaration and creation time | Pool no-op ported. Prepared EVM pairs and isolated Jupiter only. Missing guarded provider I/O and mixed results |
+| enrich | Discovery events. Ignore pools, store each token declaration and creation time | Pool no-op ported. Prepared EVM results with retries and isolated Jupiter only. Missing guarded provider I/O and combined Solana results |
 | token-metadata | Chain tick reads missing ERC-20 decimals, symbol and name | Missing batched contract reader and failure counter |
 | pool-fee | Chain tick reads expiring Aerodrome factory fees | Missing factory call and fee upsert |
 | pool-history | Attention trim requests whole days before indexer coverage | Missing log replay, provider windows and locked coverage write |

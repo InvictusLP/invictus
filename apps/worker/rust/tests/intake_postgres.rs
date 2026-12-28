@@ -533,6 +533,36 @@ async fn enrich_lease_fences_the_sql_effect_and_terminal_marker() {
         states,
         [("queued".into(), 0), ("done".into(), 4), ("done".into(), 1)]
     );
+
+    use invictus_rust_worker::intake::{DisplayAnswer, DisplayAnswers};
+    sql(&admin, "GRANT UPDATE(due_at) ON worker_job.jobs TO marker_fixture_worker;
+        INSERT INTO asset.tokens VALUES (3,1,decode(repeat('cd',20),'hex'))").await;
+    let raw = TOKEN.replace("eip155:8453", "eip155:56").replace("0x1", &format!("0x{}", "cd".repeat(20)));
+    for _ in 0..2 {
+        outbox(&admin, "token.discovered", &raw).await;
+    }
+    assert_eq!(intake.drain(NonZeroU8::new(2).unwrap()).await.unwrap().committed, 2);
+    let answers = |trust_wallet| DisplayAnswers {
+        geckoterminal: DisplayAnswer::Observed {
+            at: 1_700_000_001,
+            extra: serde_json::json!({"description":"observed"}),
+        },
+        trust_wallet,
+    };
+    let stale = intake.claim_enrich().await.unwrap().unwrap();
+    sql(&admin, "UPDATE worker_job.jobs SET lease_until=clock_timestamp() WHERE state='leased'").await;
+    let current = intake.claim_enrich().await.unwrap().unwrap();
+    assert_eq!(intake.store_display(stale, answers(DisplayAnswer::Transient)).await.unwrap(),
+        StoreObservation::LeaseLost);
+    assert_eq!(intake.store_display(current, answers(DisplayAnswer::Transient)).await.unwrap(),
+        StoreObservation::RetryScheduled);
+    assert_eq!(count().await, 4);
+    sql(&admin, "UPDATE worker_job.jobs SET due_at=clock_timestamp() WHERE state='queued' AND attempts=2").await;
+    let retry = intake.claim_enrich().await.unwrap().unwrap();
+    assert_eq!(intake.store_display(retry, answers(DisplayAnswer::NotFound)).await.unwrap(),
+        StoreObservation::Stored);
+    assert_eq!(count().await, 5);
+    assert!(intake.claim_enrich().await.unwrap().is_none());
 }
 
 #[cfg(feature = "solana-jupiter-enrich")]
