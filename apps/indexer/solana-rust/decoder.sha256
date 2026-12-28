@@ -1,0 +1,13 @@
+50981a4d1017cefa880a7a5f1d91f0b8f2d6cc6349fd63121c355a881b1f5f07  regenerate.sh
+07e626d0a32c78349918d55809a9de6721108bfac4ec76695e9efe35a6c27480  ../../../packages/protocols/tests/solana-idl.ts
+d685ed79dc5fe8c8031687a4dcbefa3271deffa1792d4e646fc78c606b58ac46  ../../../packages/protocols/src/meteora/idl/dlmm.json
+af442fecf49dd8257665dce5a53992d0e1b4423031f025c07a2b26862997e2a2  ../../../packages/protocols/src/meteora/idl/damm-v2.json
+81794ee61654bfa18a714073e7bdf7d29b519c12dfe8525521bb3a2b3a4d0482  ../../../packages/protocols/src/raydium/idl/clmm.json
+0b44c9aaa89df33c78747ae1feda94c8a677554d4558b0ae2e4ae50cd38a9d22  ../../../packages/protocols/src/raydium/idl/cpmm.json
+56261cc0a021ff55578535e32abffc8c6b925f3695bf5c474431f808c81c45a2  src/generated/clmm.rs
+d5c699a2a153a817b42b848257a0e14136a5bbeb1169f7913088cdc07c042129  src/generated/cpmm.rs
+3b67c5fceb8b3de77fd00832a011c9182e0a4ae6134e3d9cc019c1d877f15d8f  src/generated/damm.rs
+f099e37e7b5a1df2f1b9477c98eb5b78fbb4a82e1091a4e0d3061aea8c9812b8  src/generated/dlmm.rs
+ee62fcea6868a39fe8b18c3e64b9af2ec3ca504310711d9d9187e10da6325cfc  src/generated/programs.rs
+79f84400d916921811166a946b6e3dd74780eba2d5fd6182c47babaa42a683e8  src/generated/swap_parameters2.rs
+8f3bddcc70e9edefa9e52b557e5a7cee3cb64dba5c3505e191e625f33b700e0c  src/generated/swap_result2.rs
