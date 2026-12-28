@@ -1,0 +1,19 @@
+import { writeFileSync } from 'node:fs';
+import { createCommitted } from '../../../src/engine/reorg/committed.ts';
+import { findFork } from '../../../src/engine/reorg/fork.ts';
+
+// Probe every common-prefix length and every shortening within a four-header window.
+const rows = [];
+const committed = createCommitted(3);
+for (let i = 1; i <= 6; i++) committed.record(i, String(i));
+for (let head = 2; head <= 7; head++) {
+  for (let common = 2; common <= head; common++) {
+    const result = await findFork(
+      committed.newestFirst(),
+      async (heights) =>
+        new Map(heights.filter((h) => h <= head).map((h) => [h, h <= common ? String(h) : String(h + 10)])),
+    );
+    rows.push([head, common, result.kind === 'found' ? result.block.height : result.kind]);
+  }
+}
+writeFileSync(new URL('forks.jsonl', import.meta.url), `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
