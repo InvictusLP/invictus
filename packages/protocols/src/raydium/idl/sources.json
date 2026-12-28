@@ -1,0 +1,31 @@
+{
+  "clmm.json": {
+    "source": "GitHub",
+    "url": "https://raw.githubusercontent.com/raydium-io/raydium-idl/master/raydium_clmm/raydium_clmm.json",
+    "commit": "e7e0c96fe77bcf6a020b84a44c47a722aac8e359",
+    "program": "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK",
+    "version": "0.1.0",
+    "upstreamSha256": "040a8c4866317fa028be8a81db54325ce6d9b92aeb10582d89992855bbbce5c1",
+    "sha256": "6aa55f9b85c275630cc2cc079bee46dfa5d957ffe5a96d18cf8d1e2a1f4864e7",
+    "canonicalSha256": "f28315b153c8853d8189f4615148db807d648c9927785e8b67a0b8f8ef1502a3",
+    "onChainIdlAccount": null,
+    "fetchedOn": "2026-12-02",
+    "reconciledFrom": {
+      "url": "https://github.com/raydium-io/raydium-clmm/blob/6d7a0f82d2f293c553c69aaf943377367c6c4cc6/programs/amm/src/states/pool.rs",
+      "commit": "6d7a0f82d2f293c553c69aaf943377367c6c4cc6",
+      "fieldsAdded": ["trade_fee_0", "trade_fee_1"],
+      "reason": "Upstream raydium-idl omits trade_fee_0 and trade_fee_1 (205 bytes), while the deployed program emits 221-byte SwapEvent logs."
+    }
+  },
+  "cpmm.json": {
+    "source": "GitHub",
+    "url": "https://raw.githubusercontent.com/raydium-io/raydium-idl/master/raydium_cpmm/raydium_cp_swap.json",
+    "commit": "e7e0c96fe77bcf6a020b84a44c47a722aac8e359",
+    "program": "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C",
+    "version": "0.2.0",
+    "sha256": "1202f6dc8e1c3216598f2ad5c620b9aa8c64ac584563fafed68125c27fb6df81",
+    "canonicalSha256": "19313617fd926a3cb85d87cdc81c4c45cd06568a84ad3b4a2466e07ef80f5158",
+    "onChainIdlAccount": null,
+    "fetchedOn": "2026-12-02"
+  }
+}
