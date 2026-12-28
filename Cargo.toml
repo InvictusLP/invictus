@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "apps/indexer/engine-rust",
     "packages/chains/rust",
     "packages/db/rust",
     "packages/protocols/rust",
