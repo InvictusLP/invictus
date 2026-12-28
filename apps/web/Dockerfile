@@ -18,6 +18,7 @@ COPY --from=prune /repo/out/json/ /repo/out/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY --from=prune /repo/out/full/ ./
 ARG NEXT_PUBLIC_MOCK_MODE=false
+ARG NEXT_PUBLIC_POSITIONS_BOUND_SESSION=false
 ARG NEXT_PUBLIC_API_ORIGIN
 # Required: a build without mock data stops without the https origin of the site.
 ARG NEXT_PUBLIC_SITE_ORIGIN

@@ -28,9 +28,8 @@ import { closeSession, openSession } from './api-session';
 
 /** Who is signed in, as the top bar shows them. Every field comes from the account the vendor returned. */
 import type { Account, AuthState, Linkable, Signed, SignInMethod } from './auth-types.ts';
-import { DemoEntry } from './demo-entry.tsx';
 
-type BridgeProps = { demoAvailable: boolean; loginRequest: number; onState: (state: AuthState) => void };
+type BridgeProps = { loginRequest: number; onState: (state: AuthState) => void };
 
 const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
 
@@ -77,43 +76,52 @@ function accountOf(user: User): Account {
 
 type Privy = ReturnType<typeof usePrivy>;
 
-/** The real API sign-in runs only without the mock; the mock has no session to open. */
-const API_SESSION = process.env.NEXT_PUBLIC_MOCK_MODE === 'false';
-
 /**
  * The INVICTUS session behind a vendor sign-in. Each sign-in opens a new one (never one a cookie already holds), and
  * a sign-in the API refuses is undone at the vendor: nobody is shown signed in without a session. `id` is the API's
  * account id, which keys every cached read of the account.
  */
 function useApiSession({ ready, authenticated, user, getAccessToken, logout }: Privy) {
-  const [account, setAccount] = useState<{ vendorId: string; id: string } | null>(null);
-  const opening = useRef<string | null>(null);
-  const userId = authenticated && user ? user.id : null;
-  useEffect(() => {
-    if (!API_SESSION || !ready) return;
-    if (userId === null) {
-      opening.current = null;
-      setAccount(null);
-      return;
-    }
-    if (opening.current === userId) return;
-    opening.current = userId;
-    openSession(getAccessToken, turnstileSiteKey).then(
-      (opened) => setAccount({ vendorId: userId, id: opened.id }),
+  const [account, setAccount] = useState<{ vendorId: string; id: string; positionsBinding?: string } | null>(null);
+  const operation = useRef<AbortController | null>(null);
+  const vendor = useRef({ getAccessToken, logout });
+  const userId = ready && authenticated && user ? user.id : null;
+  useLayoutEffect(() => {
+    vendor.current = { getAccessToken, logout };
+  }, [getAccessToken, logout]);
+  useLayoutEffect(() => {
+    setAccount(null);
+    if (userId === null) return;
+    const controller = new AbortController();
+    operation.current = controller;
+    openSession(() => vendor.current.getAccessToken(), turnstileSiteKey, controller.signal).then(
+      (opened) => {
+        if (controller.signal.aborted) return;
+        setAccount({
+          vendorId: userId,
+          id: opened.id,
+          ...(opened.positionsBinding ? { positionsBinding: opened.positionsBinding } : {}),
+        });
+      },
       (cause: unknown) => {
+        if (controller.signal.aborted) return;
         const reason = cause instanceof ApiError ? (cause.reason ?? cause.message) : (cause as Error).message;
         notices.actionFailed('Sign-in failed', reason);
-        void logout();
+        void vendor.current.logout();
       },
     );
-  }, [ready, userId, getAccessToken, logout]);
+    return () => controller.abort();
+  }, [userId]);
   const ended = useCallback(async () => {
-    if (API_SESSION)
-      await closeSession().catch(() => notices.actionFailed('Sign-out', 'The session may still be open.'));
+    operation.current?.abort();
+    setAccount(null);
+    await closeSession().catch(() => notices.actionFailed('Sign-out', 'The session may still be open.'));
     await logout();
   }, [logout]);
-  const accountId = account?.vendorId === userId ? (account?.id ?? null) : null;
-  return useMemo(() => ({ accountId, signOut: ended }), [accountId, ended]);
+  const active = account?.vendorId === userId ? account : null;
+  const accountId = active?.id ?? null;
+  const positionsBinding = active?.positionsBinding;
+  return useMemo(() => ({ accountId, positionsBinding, signOut: ended }), [accountId, positionsBinding, ended]);
 }
 
 /** Every way the user can sign in, each with the call that removes it. */
@@ -195,7 +203,7 @@ function methodsOf(user: User, privy: Privy): SignInMethod[] {
   });
 }
 
-function PrivyBridge({ demoAvailable, loginRequest, onState }: BridgeProps) {
+function PrivyBridge({ loginRequest, onState }: BridgeProps) {
   const privy = usePrivy();
   const { ready, authenticated, user, login } = privy;
   const session = useApiSession(privy);
@@ -301,14 +309,15 @@ function PrivyBridge({ demoAvailable, loginRequest, onState }: BridgeProps) {
     if (!ready) return { status: 'loading' };
     if (authenticated && !user) return { status: 'loading' };
     if (!authenticated || !user) return { status: 'signed-out', signIn: () => login() };
-    if (API_SESSION && session.accountId === null) return { status: 'loading' };
+    if (session.accountId === null) return { status: 'loading' };
     const link: Record<Linkable, () => void> = {
       google: privy.linkGoogle,
       telegram: () => privy.linkTelegram(),
     };
     return {
       status: 'signed-in',
-      account: session.accountId === null ? accountOf(user) : { ...accountOf(user), id: session.accountId },
+      account: { ...accountOf(user), id: session.accountId },
+      ...(session.positionsBinding ? { positionsBinding: session.positionsBinding } : {}),
       methods: methodsOf(user, privy),
       link: (method) => link[method](),
       signOut: session.signOut,
@@ -329,7 +338,7 @@ function PrivyBridge({ demoAvailable, loginRequest, onState }: BridgeProps) {
     });
     return () => cancelAnimationFrame(frame);
   }, [ready, authenticated, loginRequest, login]);
-  return demoAvailable && value.status === 'signed-out' ? <DemoEntry /> : null;
+  return null;
 }
 
 // Read once: the connectors of the Solana wallets the browser has (Phantom, Solflare, Backpack).

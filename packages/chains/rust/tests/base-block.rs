@@ -110,6 +110,24 @@ fn rejects_an_unanchored_block_and_missing_or_reordered_inputs() {
 }
 
 #[test]
+fn refuses_non_base_chain_id_even_with_matching_roots() {
+    let mut recorded = fixture();
+    // Keep both OP deposits and a Base legacy transaction before the first typed user tx.
+    let transfer = &mut recorded["block"]["transactions"][3];
+    assert_eq!(transfer["type"], "0x2");
+    assert_eq!(transfer["chainId"], "0x2105");
+    transfer["chainId"] = serde_json::json!("0x1");
+    let (_, mut header, transactions, receipts) = block(&recorded);
+    header.transactions_root = calculate_transaction_root(&transactions);
+    assert_eq!(
+        verify_base_block(header.hash_slow(), &header, &transactions, &receipts),
+        Err(ProofError::ChainId {
+            transaction_index: 3
+        })
+    );
+}
+
+#[test]
 fn refuses_duplicate_transaction_identity_even_with_matching_roots() {
     let (_, mut header, transactions, receipts) = block(&fixture());
     let duplicate_transactions = [transactions[0].clone(), transactions[0].clone()];
@@ -299,5 +317,34 @@ fn requires_exact_candidates_and_every_height_including_empty_blocks() {
             expected: request.from,
             actual: request.to
         })
+    );
+}
+
+#[test]
+fn refuses_per_receipt_bloom_mismatch_after_resealing_commitments() {
+    let mut recorded = fixture();
+    let (_, _, _, original_receipts) = block(&recorded);
+    let zero = alloy_primitives::Bloom::ZERO;
+    assert_ne!(original_receipts[3].logs_bloom(), &zero);
+    recorded["receipts"][3]["logsBloom"] = serde_json::json!(zero);
+    let (_, mut header, transactions, receipts) = block(&recorded);
+    assert_eq!(receipts[3].logs_bloom(), &zero);
+    assert!(!receipts[3].logs().is_empty());
+    header.receipts_root = calculate_receipt_root(&receipts);
+    assert_eq!(
+        verify_base_block(header.hash_slow(), &header, &transactions, &receipts),
+        Err(ProofError::ReceiptBloom { transaction_index: 3 })
+    );
+}
+
+#[test]
+fn refuses_header_bloom_mismatch_after_resealing_commitments() {
+    let (_, mut header, transactions, receipts) = block(&fixture());
+    let zero = alloy_primitives::Bloom::ZERO;
+    assert_ne!(header.logs_bloom, zero);
+    header.logs_bloom = zero;
+    assert_eq!(
+        verify_base_block(header.hash_slow(), &header, &transactions, &receipts),
+        Err(ProofError::BlockBloom)
     );
 }

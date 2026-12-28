@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 import { SHELLS } from './scripts/shells.mjs';
 
 /** The local API the dev server forwards `/v1` to (`API_DEV_ORIGIN`), only when the mock is off. */
@@ -28,4 +29,9 @@ const config: NextConfig = {
     optimizePackageImports: ['lucide-react'],
   },
 };
-export default config;
+export default function nextConfig(phase: string): NextConfig {
+  if (phase === PHASE_PRODUCTION_BUILD && process.env.NEXT_PUBLIC_MOCK_MODE !== 'false') {
+    throw new Error('Production web exports require NEXT_PUBLIC_MOCK_MODE=false.');
+  }
+  return config;
+}

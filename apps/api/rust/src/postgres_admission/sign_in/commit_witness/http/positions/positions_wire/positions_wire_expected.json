@@ -1,0 +1,180 @@
+{
+  "positions": [
+    {
+      "id": "base:uniswap:v3:base:0x0000000000000000000000000000000000000001:42",
+      "pool": {
+        "identity": {
+          "chain": "base",
+          "protocol": "uniswap",
+          "variant": "v3",
+          "deployment": "base",
+          "poolKey": {
+            "kind": "address",
+            "value": "0x0000000000000000000000000000000000000001"
+          }
+        },
+        "base": {
+          "chain": "base",
+          "address": "0x1111111111111111111111111111111111111111",
+          "symbol": "AX18",
+          "name": "Token A",
+          "logo": null,
+          "decimals": 18
+        },
+        "quote": {
+          "chain": "base",
+          "address": "0x2222222222222222222222222222222222222222",
+          "symbol": "QX6",
+          "name": "Token Q",
+          "logo": null,
+          "decimals": 6
+        },
+        "feePercent": {
+          "status": "unavailable",
+          "reason": "The pool fee is not verified."
+        },
+        "spacing": {
+          "kind": "tick-spacing",
+          "value": 60
+        }
+      },
+      "wallet": "Fixture A",
+      "openedAt": 1790812800,
+      "state": "in-range",
+      "price": {
+        "status": "unavailable",
+        "reason": "The base token price is not verified."
+      },
+      "rangeLow": {
+        "status": "unavailable",
+        "reason": "The range has no verified USD price."
+      },
+      "rangeHigh": {
+        "status": "unavailable",
+        "reason": "The range has no verified USD price."
+      },
+      "valueUsd": {
+        "status": "unavailable",
+        "reason": "The recorded valuation has no verified source."
+      },
+      "changePercent": {
+        "status": "unavailable",
+        "reason": "The value or deposit is not verified."
+      },
+      "depositUsd": {
+        "status": "unavailable",
+        "reason": "The deposit is not verified."
+      },
+      "amounts": {
+        "base": "9007199254740993000000000000000001",
+        "quote": "0"
+      },
+      "unclaimedUsd": {
+        "status": "unavailable",
+        "reason": "unclaimed fees are not read yet"
+      },
+      "unclaimed": {
+        "status": "unavailable",
+        "reason": "unclaimed fees are not read yet"
+      },
+      "aprPercent": {
+        "status": "unavailable",
+        "reason": "The position has no verified fee history."
+      },
+      "liquidity": {
+        "grid": "ticks",
+        "strategy": null,
+        "bars": []
+      }
+    },
+    {
+      "id": "base:uniswap:v3:base:0x0000000000000000000000000000000000000002:43",
+      "pool": {
+        "identity": {
+          "chain": "base",
+          "protocol": "uniswap",
+          "variant": "v3",
+          "deployment": "base",
+          "poolKey": {
+            "kind": "address",
+            "value": "0x0000000000000000000000000000000000000002"
+          }
+        },
+        "base": {
+          "chain": "base",
+          "address": "0x2222222222222222222222222222222222222222",
+          "symbol": "QX6",
+          "name": "Token Q",
+          "logo": null,
+          "decimals": 6
+        },
+        "quote": {
+          "chain": "base",
+          "address": "0x1111111111111111111111111111111111111111",
+          "symbol": "AX18",
+          "name": "Token A",
+          "logo": null,
+          "decimals": 18
+        },
+        "feePercent": {
+          "status": "unavailable",
+          "reason": "The pool fee is not verified."
+        },
+        "spacing": {
+          "kind": "tick-spacing",
+          "value": 60
+        }
+      },
+      "wallet": "Fixture A",
+      "openedAt": 1790812800,
+      "state": "in-range",
+      "price": {
+        "status": "unavailable",
+        "reason": "The base token price is not verified."
+      },
+      "rangeLow": {
+        "status": "unavailable",
+        "reason": "The range has no verified USD price."
+      },
+      "rangeHigh": {
+        "status": "unavailable",
+        "reason": "The range has no verified USD price."
+      },
+      "valueUsd": {
+        "status": "unavailable",
+        "reason": "The recorded valuation has no verified source."
+      },
+      "changePercent": {
+        "status": "unavailable",
+        "reason": "The value or deposit is not verified."
+      },
+      "depositUsd": {
+        "status": "unavailable",
+        "reason": "The deposit is not verified."
+      },
+      "amounts": {
+        "base": "1",
+        "quote": "9007199254740993000000000000000002"
+      },
+      "unclaimedUsd": {
+        "status": "unavailable",
+        "reason": "unclaimed fees are not read yet"
+      },
+      "unclaimed": {
+        "status": "unavailable",
+        "reason": "unclaimed fees are not read yet"
+      },
+      "aprPercent": {
+        "status": "unavailable",
+        "reason": "The position has no verified fee history."
+      },
+      "liquidity": {
+        "grid": "ticks",
+        "strategy": null,
+        "bars": []
+      }
+    }
+  ],
+  "nextCursor": "QAAAAAAAQACAAAAAAAAAAg",
+  "asOf": 1790899200
+}

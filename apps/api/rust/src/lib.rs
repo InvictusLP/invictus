@@ -1,0 +1,8 @@
+//! Native API domain boundaries. Optional routers do not start listeners or open databases.
+pub mod admission;
+
+#[cfg(feature = "postgres-adapter")]
+pub mod postgres_admission;
+
+#[cfg(feature = "public-v1")]
+pub mod public_v1;
