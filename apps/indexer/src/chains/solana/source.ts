@@ -3,29 +3,32 @@ import { extractSwaps, type RefusedSwap, type SolanaPool, type SolanaSwap } from
 
 /** The reads a swap source makes; the composition root binds them to the Solana transport. */
 export type SwapReads = Readonly<{
-  /** Newest first; `before` starts after that signature and `until` stops at it, excluded. */
+  /** Newest first; `before` starts after that signature, excluded. */
   signatures: (
     address: string,
-    options: { limit: number; before?: string; until?: string; minContextSlot?: number },
+    options: { limit: number; before?: string; minContextSlot?: number },
   ) => Promise<readonly SignatureInfo[]>;
   /** `null` when the node does not have the transaction yet. */
-  transaction: (signature: string, requiredData: 'logs' | 'inner') => Promise<SolanaTransaction | null>;
+  transaction: (
+    signature: string,
+    requiredData: 'logs' | 'inner',
+    expected: Pick<SignatureInfo, 'slot' | 'failed'>,
+  ) => Promise<SolanaTransaction | null>;
   block: (slot: number) => Promise<Readonly<{ hash: Uint8Array; blockTime: number | null }> | null>;
 }>;
 
 /** A swap with where and when it happened, as the store takes it. */
 type TimedSwap = SolanaSwap & Readonly<{ blockHash: Uint8Array; timeMs: number }>;
 
+export type CompletedSignature = Readonly<{ signature: string; slot: number }>;
+
 type Polled = Readonly<{
   /** Oldest first, in the order a replay of the same slots gives. */
   swaps: readonly TimedSwap[];
   refused: readonly RefusedSwap[];
-  /** The newest signature fully handled: the next poll asks for what comes after it. */
-  cursor: string | undefined;
-  /**
-   * True when more new signatures were found than the pages allow: the oldest of them were not read. It is reported so
-   * a history read repairs the range; nothing is dropped without this flag.
-   */
+  /** Present only when a new prefix was fully handled. */
+  advance?: CompletedSignature;
+  /** The scan could not establish continuity with the previous cursor. */
   gap: boolean;
   /** RPC calls this poll made, for the cost of a pool. */
   calls: number;
@@ -56,9 +59,9 @@ async function mapLimited<T, R>(items: readonly T[], limit: number, task: (item:
 }
 
 /**
- * Polls a pool's history: new signatures after the cursor (at most `swapPages` pages of `swapPage`, newest first), then
- * each successful transaction oldest first. A missing transaction or block hash/time stops progress before that
- * signature, so the next poll can retry it.
+ * Polls a pool's history newest first and requires the saved cursor in the bounded scan. A pool without a cursor
+ * starts from one page. Only then read each new successful transaction oldest first. Missing transaction or block
+ * metadata stops progress before the affected signature, so the next poll can retry it.
  *
  * Calls per poll and pool: one signatures read when nothing is new (a page when the pool is idle), plus one transaction
  * read per new successful transaction and one block read per slot that held a swap.
@@ -70,22 +73,33 @@ export function createPollingSwapSource(options: PollingOptions): SwapSource {
     let calls = 0;
     const found: SignatureInfo[] = [];
     let before: string | undefined;
-    let reached = false;
+    const seen = new Set<string>();
+    let previousSlot = Number.POSITIVE_INFINITY;
+    let reached = cursor === undefined;
+    const gap = () => ({ swaps: [], refused: [], gap: true, calls });
     // With no cursor there is no history to catch up on: one page is the start.
     const pages = cursor === undefined ? 1 : swapPages;
-    for (let page = 0; page < pages && !reached; page++) {
+    for (let page = 0; page < pages; page++) {
       calls++;
       const rows = await reads.signatures(pool.key, {
         limit: swapPage,
         ...(minContextSlot !== undefined && { minContextSlot }),
         ...(before !== undefined && { before }),
-        ...(cursor !== undefined && { until: cursor }),
       });
-      found.push(...rows);
-      reached = rows.length < swapPage;
+      for (const row of rows) {
+        if (seen.has(row.signature) || row.slot > previousSlot) return gap();
+        if (row.signature === cursor) {
+          reached = true;
+          break;
+        }
+        seen.add(row.signature);
+        previousSlot = row.slot;
+        found.push(row);
+      }
+      if (reached || rows.length < swapPage) break;
       before = rows.at(-1)?.signature;
     }
-    const gap = !reached && cursor !== undefined;
+    if (!reached) return gap();
     // Oldest first; a failed transaction changes no pool, so it is skipped but still moves the cursor.
     const ordered = [...found].reverse();
     const wanted = ordered.filter((row) => !row.failed);
@@ -96,6 +110,7 @@ export function createPollingSwapSource(options: PollingOptions): SwapSource {
         tx: await reads.transaction(
           row.signature,
           pool.variant === 'dlmm' || pool.variant === 'damm' ? 'inner' : 'logs',
+          row,
         ),
       };
     });
@@ -103,19 +118,22 @@ export function createPollingSwapSource(options: PollingOptions): SwapSource {
     const blocks = new Map<number, Awaited<ReturnType<SwapReads['block']>>>();
     const swaps: TimedSwap[] = [];
     const refused: RefusedSwap[] = [];
-    let completed = cursor;
+    let advance: CompletedSignature | undefined;
     let pending = false;
 
     for (const row of ordered) {
       if (!row.failed) {
         const tx = txs.get(row.signature);
-        if (tx == null) {
+        if (tx == null || tx.slot !== row.slot || tx.failed) {
           pending = true;
           break;
         }
 
         const result = extractSwaps(pool, row.signature, tx);
-        refused.push(...result.refused);
+        if (result.refused.length > 0) {
+          refused.push(...result.refused);
+          break;
+        }
         if (result.swaps.length > 0) {
           if (!blocks.has(tx.slot)) {
             calls++;
@@ -136,8 +154,8 @@ export function createPollingSwapSource(options: PollingOptions): SwapSource {
           for (const swap of result.swaps) swaps.push({ ...swap, blockHash: block.hash, timeMs: seconds * 1000 });
         }
       }
-      completed = row.signature;
+      advance = { signature: row.signature, slot: row.slot };
     }
-    return { swaps, refused, cursor: completed, gap, calls, pending };
+    return { swaps, refused, ...(advance && { advance }), gap: false, calls, pending };
   };
 }

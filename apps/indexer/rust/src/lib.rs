@@ -10,3 +10,4 @@ pub mod robinhood_held;
 
 #[cfg(feature = "solana-clmm-rpc")]
 pub mod solana_clmm_rpc;
+pub mod swaps;

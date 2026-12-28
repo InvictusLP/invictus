@@ -96,7 +96,8 @@ mod types {
     pub use crate::{swap_parameters2::SwapParameters2, swap_result2::SwapResult2};
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Variant {
     Dlmm,
     Damm,

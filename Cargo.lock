@@ -2185,6 +2185,7 @@ dependencies = [
  "bs58",
  "num-bigint",
  "num-integer",
+ "serde",
  "serde_json",
  "sha2 0.11.3",
  "solana-pubkey",
@@ -2233,6 +2234,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "signal-hook",
+ "solana-pubkey",
  "sqlx",
  "tokio",
 ]

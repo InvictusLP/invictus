@@ -37,7 +37,8 @@ export function createSolanaChain(deps: SolanaChainDeps): Runner {
     reads: {
       signatures: (address, options) =>
         getSignatures(transport, 'live', address, { commitment: 'finalized', ...options }),
-      transaction: (signature) => getTransaction(transport, 'live', signature, 'finalized'),
+      transaction: (signature, requiredData, expected) =>
+        getTransaction(transport, 'live', signature, 'finalized', requiredData, expected),
       block: (slot) => getBlockHash(transport, 'live', slot, 'finalized'),
     },
   });

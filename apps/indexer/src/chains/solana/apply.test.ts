@@ -23,7 +23,7 @@ const pool: FollowedPool = {
   binStep: null,
 };
 const change = { key: pool.key, slot: 100, account: { ...raydiumClmmPool, lamports: 1n } };
-const empty = { swaps: [], refused: [], cursor: undefined, gap: false, calls: 1 };
+const empty = { swaps: [], refused: [], gap: false, calls: 1 };
 function harness(source: SwapSource, controller = new AbortController()) {
   const sleep = vi.fn(async (_ms: number, _signal: AbortSignal) => {});
   const exhausted = vi.fn();

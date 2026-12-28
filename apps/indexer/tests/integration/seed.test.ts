@@ -1,6 +1,12 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { solanaChain } from '@invictus/chains';
+import { meteora, raydium } from '@invictus/protocols';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import config from '../../config.ts';
+import { solanaRegistrySeed } from '../../src/chains/solana/program-seed.ts';
+import { loadSolanaDeployments } from '../../src/chains/solana/register.ts';
 import { buildRegistry, selectChains } from '../../src/engine/registry.ts';
 import { loadDeployments } from '../../src/engine/store/register.ts';
 import { retireRemoved, seedRegistry } from '../../src/engine/store/seed.ts';
@@ -83,5 +89,46 @@ describe('seeding the registry from the configuration', () => {
     expect(await status()).toBe('retired');
     expect(await counts()).toBe(before);
     expect(await retireRemoved(database.owner, { ...registry, pairs: rest })).toBe(0);
+  }, 120_000);
+
+  it('seeds all Solana programs through the CLI and excludes retired programs from registration', async () => {
+    const run = promisify(execFile);
+    const seed = () =>
+      run('node', ['scripts/seed.ts'], {
+        env: { ...process.env, INVICTUS_ENV: 'local', DATABASE_URL: database.url },
+      });
+    const first = await seed();
+    expect(JSON.parse(first.stdout)).toMatchObject({ chains: 7, pairs: buildRegistry(config).pairs.length + 4 });
+    const countsAfterFirst = await counts();
+    const second = await seed();
+    expect(JSON.parse(second.stdout)).toMatchObject({ retired: 0 });
+    expect(await counts()).toBe(countsAfterFirst);
+
+    const {
+      rows: [chain],
+    } = await sql<{ chain_no: number; vm: string; slug: string; enabled: boolean }>`
+      SELECT chain_no, vm, slug, enabled FROM network.chains WHERE caip2 = ${solanaChain.id}
+    `.execute(database.owner);
+    if (chain === undefined) throw new Error('missing Solana chain');
+    expect(chain).toMatchObject({ vm: 'svm', slug: 'solana', enabled: false });
+    const getPrograms = () => loadSolanaDeployments(database.indexer, chain.chain_no);
+    const programs = await getPrograms();
+    expect([...programs.entries()].map(([address, row]) => [address, row.family, row.poolModel]).sort()).toEqual(
+      [
+        [meteora.dlmmProgram.address, 'bin', 'account'],
+        [meteora.dammV2Program.address, 'ranged', 'account'],
+        [raydium.raydiumPrograms[0].address, 'reserve', 'account'],
+        [raydium.raydiumPrograms[1].address, 'tick', 'account'],
+      ].sort(),
+    );
+
+    const withoutDlmm = {
+      ...solanaRegistrySeed,
+      deployments: solanaRegistrySeed.deployments.filter((row) => row.variant !== 'dlmm'),
+    };
+    expect(await retireRemoved(database.owner, buildRegistry(config), withoutDlmm)).toBe(1);
+    expect(await retireRemoved(database.owner, buildRegistry(config), withoutDlmm)).toBe(0);
+    expect((await getPrograms()).has(meteora.dlmmProgram.address)).toBe(false);
+    expect(await counts()).toBe(countsAfterFirst);
   }, 120_000);
 });

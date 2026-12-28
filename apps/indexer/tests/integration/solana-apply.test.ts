@@ -1,3 +1,4 @@
+import { getCheckpoint } from '@invictus/db';
 import { base58, fromBase58, raydium } from '@invictus/protocols';
 import { raydiumClmmPool } from '@invictus/protocols/tests';
 import { sql } from 'kysely';
@@ -69,42 +70,39 @@ describe('applying a changed Solana pool account', () => {
     return database;
   }
 
-  it('stores the pool state and the new swaps once, and keeps the cursor for the next read', async () => {
+  it('stores the first swap and holds its cursor when a gapped batch offers a newer swap', async () => {
     const database = await seeded();
     const pools = await loadFollowedPools(database.indexer, SOLANA);
     expect(pools.map((pool) => [pool.key, pool.variant, pool.decimals0, pool.decimals1])).toEqual([
       [POOL, 'clmm', 9, 6],
     ]);
     const asked: (string | undefined)[] = [];
-    const source: SwapSource = async (pool, cursor) => {
+    const gaps: string[] = [];
+    const first = {
+      pool: POOL,
+      signature: signature(1),
+      slot: 466_547_990,
+      ordinal: 0,
+      amount0: 1_000_000_000n,
+      amount1: -150_000_000n,
+      feePpb: null,
+      sender: null,
+      sqrtPrice: 1n << 64n,
+      tick: 0,
+      liquidity: 5n,
+      activeBinId: null,
+      reserve0: null,
+      reserve1: null,
+      blockHash: new Uint8Array(32).fill(3),
+      timeMs: 1_700_000_000_000,
+    };
+    const source: SwapSource = async (_pool, cursor) => {
       asked.push(cursor);
       return {
-        swaps:
-          cursor === undefined
-            ? [
-                {
-                  pool: pool.key,
-                  signature: signature(1),
-                  slot: 466_547_990,
-                  ordinal: 0,
-                  amount0: 1_000_000_000n,
-                  amount1: -150_000_000n,
-                  feePpb: null,
-                  sender: null,
-                  sqrtPrice: 1n << 64n,
-                  tick: 0,
-                  liquidity: 5n,
-                  activeBinId: null,
-                  reserve0: null,
-                  reserve1: null,
-                  blockHash: new Uint8Array(32).fill(3),
-                  timeMs: 1_700_000_000_000,
-                },
-              ]
-            : [],
+        swaps: cursor === undefined ? [first] : [{ ...first, signature: signature(2) }],
         refused: [],
-        cursor: cursor ?? signature(1),
-        gap: false,
+        advance: { signature: cursor === undefined ? signature(1) : signature(2), slot: first.slot },
+        gap: cursor !== undefined,
         calls: 1,
       };
     };
@@ -116,12 +114,13 @@ describe('applying a changed Solana pool account', () => {
       read: async () => [],
       now: () => 1_700_000_000_000,
       refused: () => undefined,
-      gap: () => undefined,
+      gap: (pool) => gaps.push(pool),
     });
     const change = { key: POOL, slot: 466_547_986, account };
     await apply([change]);
     await apply([{ ...change, slot: 466_547_987 }]);
     expect(asked).toEqual([undefined, signature(1)]);
+    expect(gaps).toEqual([POOL]);
     const state = await sql<{
       tick: number;
       revision: string;
@@ -131,19 +130,32 @@ describe('applying a changed Solana pool account', () => {
     expect(swaps.rows).toHaveLength(1);
     // A fresh process reads the cursor from the checkpoint instead of starting over.
     const again: (string | undefined)[] = [];
-    await createApply({
+    const afterQuiet = { signature: signature(3), slot: first.slot + 12 };
+    const resumed = {
       db: database.indexer,
       chainNo: SOLANA,
       pools: () => pools,
       read: async () => [],
-      source: async (_pool, cursor) => {
+      source: (async (_pool, cursor) => {
         again.push(cursor);
-        return { swaps: [], refused: [], cursor, gap: false, calls: 1 };
-      },
+        return {
+          swaps: [],
+          refused: [],
+          ...(cursor === signature(1) && { advance: afterQuiet }),
+          gap: false,
+          calls: 1,
+        };
+      }) satisfies SwapSource,
       now: () => 0,
       refused: () => undefined,
       gap: () => undefined,
-    })([change]);
-    expect(again).toEqual([signature(1)]);
+    };
+    await createApply(resumed)([change]);
+    await createApply(resumed)([change]);
+    expect(again).toEqual([signature(1), afterQuiet.signature]);
+    const checkpoint = await getCheckpoint(database.indexer, { chainNo: SOLANA, dataset: 'swaps', scope: POOL });
+    expect(checkpoint).toMatchObject({ cursor_block: String(afterQuiet.slot), revision: '2' });
+    const finalSwaps = await sql`SELECT 1 FROM market.swaps`.execute(database.owner);
+    expect(finalSwaps.rows).toHaveLength(1);
   });
 });
