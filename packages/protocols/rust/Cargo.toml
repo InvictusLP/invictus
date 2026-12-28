@@ -1,0 +1,18 @@
+[package]
+name = "invictus-protocols"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+alloy-dyn-abi = "=1.5.7"
+alloy-json-abi = { version = "=1.5.7", features = ["serde_json"] }
+alloy-primitives = "=1.5.7"
+bs58 = "=0.5.1"
+num-bigint = "=0.4.8"
+num-integer = "=0.1.47"
