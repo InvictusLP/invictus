@@ -63,6 +63,16 @@ for (const [text, answer, change = {}] of [
   });
   webhook.push([payload, answer, calls.splice(0), result.body ? result.json() : null]);
 }
+const unicode = [];
+for (const count of [4096, 4097]) {
+  const result = await app.inject({
+    method: 'POST',
+    url: '/telegram/webhook',
+    headers: { 'x-telegram-bot-api-secret-token': secret },
+    payload: { update_id: 9, message: { ...message, text: '🌐'.repeat(count) } },
+  });
+  unicode.push([count, Boolean(result.body)]);
+}
 await app.close();
 const sends = [];
 for (const [status, seconds] of [
@@ -112,4 +122,4 @@ for (const overrides of [
   }
   throw new Error('expected invalid environment');
 }
-writeFileSync(new URL('vectors.json', import.meta.url), `${JSON.stringify({ webhook, sends, env })}\n`);
+writeFileSync(new URL('vectors.json', import.meta.url), `${JSON.stringify({ webhook, unicode, sends, env })}\n`);

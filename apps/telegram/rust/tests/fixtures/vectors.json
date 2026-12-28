@@ -286,6 +286,7 @@
       null
     ]
   ],
+  "unicode": [[4096, true], [4097, false]],
   "sends": [
     [200, null, { "kind": "sent" }],
     [400, null, { "kind": "dropped" }],
