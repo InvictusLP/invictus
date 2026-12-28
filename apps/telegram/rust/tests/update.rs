@@ -17,11 +17,23 @@ fn private_text_and_retries_match_existing_wire() {
     let value = valid();
     let encoded = value.to_string();
     let message = text_message_of(encoded.as_bytes()).unwrap();
-    assert_eq!((message.update_id(), message.telegram_user(), message.chat_id()), (9, "7".into(), "7".into()));
+    assert_eq!(
+        (
+            message.update_id(),
+            message.telegram_user(),
+            message.chat_id()
+        ),
+        (9, "7".into(), "7".into())
+    );
     assert_eq!(message.text(), "/start 23456789");
     assert_eq!(message.idempotency_key(), "telegram-update-9");
     let changed = encoded.replace("\":9", "\":10");
-    assert_ne!(text_message_of(changed.as_bytes()).unwrap().idempotency_key(), message.idempotency_key());
+    assert_ne!(
+        text_message_of(changed.as_bytes())
+            .unwrap()
+            .idempotency_key(),
+        message.idempotency_key()
+    );
 }
 
 #[test]
@@ -40,7 +52,10 @@ fn only_supported_shapes_are_parsed() {
         let mut update = valid();
         let (path, field) = key.rsplit_once('/').unwrap();
         update.pointer_mut(path).unwrap()[field] = value;
-        assert!(text_message_of(update.to_string().as_bytes()).is_none(), "{key}");
+        assert!(
+            text_message_of(update.to_string().as_bytes()).is_none(),
+            "{key}"
+        );
     }
     assert!(text_message_of(br#"{"update_id":9,"edited_message":{}}"#).is_none());
     assert!(text_message_of(br#"{"update_id":9,"message":null}"#).is_none());
@@ -79,5 +94,8 @@ fn preserves_wire_ids_at_float_boundaries() {
         br#"{"update_id":9007199254740991.0,"message":{"from":{"id":7},"chat":{"id":7,"type":"private"},"text":"x"}}"#,
     )
     .unwrap();
-    assert_eq!(message.idempotency_key(), "telegram-update-9007199254740991");
+    assert_eq!(
+        message.idempotency_key(),
+        "telegram-update-9007199254740991"
+    );
 }

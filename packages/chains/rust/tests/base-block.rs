@@ -179,7 +179,9 @@ fn refuses_per_receipt_bloom_mismatch_after_resealing_commitments() {
     header.receipts_root = calculate_receipt_root(&receipts);
     assert_eq!(
         verify_base_block(header.hash_slow(), &header, &transactions, &receipts),
-        Err(ProofError::ReceiptBloom { transaction_index: 3 })
+        Err(ProofError::ReceiptBloom {
+            transaction_index: 3
+        })
     );
 }
 

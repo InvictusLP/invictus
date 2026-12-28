@@ -4,12 +4,12 @@ mod facets;
 mod measurement;
 mod network;
 mod pools;
-mod tokens;
 mod rates;
-#[cfg(feature = "solana-clmm-read")]
-pub mod solana_clmm_candles;
 #[cfg(feature = "public-runtime")]
 mod runtime;
+#[cfg(feature = "solana-clmm-read")]
+pub mod solana_clmm_candles;
+mod tokens;
 #[cfg(feature = "public-runtime")]
 pub use runtime::{StartupError, run};
 
@@ -39,7 +39,9 @@ const CHAINS: [(&str, &str); 7] = [
 ];
 
 fn chain_id(slug: &str) -> Option<&'static str> {
-    CHAINS.iter().find_map(|&(name, id)| (name == slug).then_some(id))
+    CHAINS
+        .iter()
+        .find_map(|&(name, id)| (name == slug).then_some(id))
 }
 
 // Discover list/drawer scope only; identity and private routes remain scalar.
@@ -69,14 +71,21 @@ pub struct Settings {
 
 impl Settings {
     pub fn new(network_seconds: u64, fx_seconds: u64) -> Option<Self> {
-        ((1..=86_400).contains(&network_seconds) && (1..=604_800).contains(&fx_seconds))
-            .then_some(Self { network: network_seconds, fx: fx_seconds })
+        ((1..=86_400).contains(&network_seconds) && (1..=604_800).contains(&fx_seconds)).then_some(
+            Self {
+                network: network_seconds,
+                fx: fx_seconds,
+            },
+        )
     }
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { network: 120, fx: 7_200 }
+        Self {
+            network: 120,
+            fx: 7_200,
+        }
     }
 }
 
@@ -96,7 +105,10 @@ struct State {
 /// The pool must be independently provisioned and reviewed for read-only grants and TLS.
 /// This API does not accept a DSN, mutate pool configuration, or provide fallback data.
 pub fn router(pool: PgPool, settings: Settings) -> Router {
-    routes().with_state(State { store: Store::Sqlx(pool), settings })
+    routes().with_state(State {
+        store: Store::Sqlx(pool),
+        settings,
+    })
 }
 
 fn routes() -> Router<State> {
@@ -128,12 +140,8 @@ impl From<sqlx::Error> for ReadError {
 
 async fn read_transaction(pool: &PgPool) -> Result<Transaction<'static, Postgres>, ReadError> {
     let mut tx = pool.begin().await?;
-    sqlx::query(SET_READ_ONLY)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query(SET_STATEMENT_TIMEOUT)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(SET_READ_ONLY).execute(&mut *tx).await?;
+    sqlx::query(SET_STATEMENT_TIMEOUT).execute(&mut *tx).await?;
     Ok(tx)
 }
 
@@ -151,26 +159,44 @@ async fn answer<T: Serialize>(
     let mut response = match tokio::time::timeout(REQUEST_LIMIT, read).await {
         Ok(Ok(body)) => Json(body).into_response(),
         Ok(Err(ReadError::UnknownChain)) => problem(
-            StatusCode::INTERNAL_SERVER_ERROR, "Internal error", "internal_error",
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Internal error",
+            "internal_error",
         ),
         Ok(Err(ReadError::InvalidInput)) => problem(
-            StatusCode::BAD_REQUEST, "Invalid pool filter", "invalid_input",
+            StatusCode::BAD_REQUEST,
+            "Invalid pool filter",
+            "invalid_input",
         ),
         Ok(Err(ReadError::InvalidTokenQuery)) => problem(
-            StatusCode::BAD_REQUEST, "Invalid token registry query", "invalid_input",
+            StatusCode::BAD_REQUEST,
+            "Invalid token registry query",
+            "invalid_input",
         ),
         Ok(Err(ReadError::InvalidPoolQuery)) => problem(
-            StatusCode::BAD_REQUEST, "Invalid pool list query", "invalid_input",
+            StatusCode::BAD_REQUEST,
+            "Invalid pool list query",
+            "invalid_input",
         ),
         Ok(Err(ReadError::UnsupportedScope)) => problem(
-            StatusCode::NOT_IMPLEMENTED, "Pool list scope is not available", "unsupported_scope",
+            StatusCode::NOT_IMPLEMENTED,
+            "Pool list scope is not available",
+            "unsupported_scope",
         ),
         Ok(Err(ReadError::InvalidOutput)) => problem(
-            StatusCode::INTERNAL_SERVER_ERROR, "Internal error", "invalid_output",
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Internal error",
+            "invalid_output",
         ),
-        _ => problem(StatusCode::SERVICE_UNAVAILABLE, unavailable_title, "unavailable"),
+        _ => problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            unavailable_title,
+            "unavailable",
+        ),
     };
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }
 
@@ -186,7 +212,12 @@ fn problem(status: StatusCode, title: &'static str, code: &'static str) -> Respo
     (
         status,
         [(header::CONTENT_TYPE, "application/problem+json")],
-        Json(Problem { kind: "about:blank", title, status: status.as_u16(), code }),
+        Json(Problem {
+            kind: "about:blank",
+            title,
+            status: status.as_u16(),
+            code,
+        }),
     )
         .into_response()
 }
@@ -220,7 +251,10 @@ mod tests {
             let (head, body) = app.clone().oneshot(req).await.unwrap().into_parts();
             assert_eq!(head.status, StatusCode::SERVICE_UNAVAILABLE);
             assert_eq!(head.headers[header::CACHE_CONTROL], "no-store");
-            assert_eq!(head.headers[header::CONTENT_TYPE], "application/problem+json");
+            assert_eq!(
+                head.headers[header::CONTENT_TYPE],
+                "application/problem+json"
+            );
             let body: Value = serde_json::from_slice(&to_bytes(body, 1024).await.unwrap()).unwrap();
             assert_eq!(
                 body,
@@ -232,12 +266,32 @@ mod tests {
             (Method::POST, "/v1/network", StatusCode::METHOD_NOT_ALLOWED),
             (Method::GET, "/v1/network/extra", StatusCode::NOT_FOUND),
             (Method::GET, "/v1/me", StatusCode::NOT_FOUND),
-            (Method::GET, "/v1/pools/facets?chain=eip155:1", StatusCode::BAD_REQUEST),
-            (Method::GET, "/v1/pools/facets?chain=base&chain=ethereum", StatusCode::BAD_REQUEST),
-            (Method::POST, "/v1/pools/facets", StatusCode::METHOD_NOT_ALLOWED),
-            (Method::POST, "/v1/announcements", StatusCode::METHOD_NOT_ALLOWED),
+            (
+                Method::GET,
+                "/v1/pools/facets?chain=eip155:1",
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                Method::GET,
+                "/v1/pools/facets?chain=base&chain=ethereum",
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                Method::POST,
+                "/v1/pools/facets",
+                StatusCode::METHOD_NOT_ALLOWED,
+            ),
+            (
+                Method::POST,
+                "/v1/announcements",
+                StatusCode::METHOD_NOT_ALLOWED,
+            ),
         ] {
-            let req = Request::builder().method(method).uri(path).body(Body::empty()).unwrap();
+            let req = Request::builder()
+                .method(method)
+                .uri(path)
+                .body(Body::empty())
+                .unwrap();
             assert_eq!(app.clone().oneshot(req).await.unwrap().status(), status);
         }
     }

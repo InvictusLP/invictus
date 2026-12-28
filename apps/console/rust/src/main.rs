@@ -55,7 +55,10 @@ struct Probe {
 }
 
 impl Probe {
-    #[allow(deprecated, reason = "Use the workspace's currently pinned Rustls ring provider.")]
+    #[allow(
+        deprecated,
+        reason = "Use the workspace's currently pinned Rustls ring provider."
+    )]
     fn from_env() -> Option<Self> {
         let host = required("INVICTUS_CONSOLE_DB_HOST")?;
         if host.ends_with('.') || ServerName::try_from(host.as_str()).is_err() {
@@ -86,11 +89,12 @@ impl Probe {
         }
         let mut roots = RootCertStore::empty();
         roots.add(ca).ok()?;
-        let tls = ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .ok()?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+        let tls =
+            ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+                .with_safe_default_protocol_versions()
+                .ok()?
+                .with_root_certificates(roots)
+                .with_no_client_auth();
         let mut db = Config::new();
         db.host(&host)
             .hostaddr(addr)
@@ -146,7 +150,10 @@ async fn protected_headers(req: axum::extract::Request, next: Next) -> Response 
         ("cache-control", "no-store"),
         ("x-robots-tag", "noindex, nofollow"),
         ("x-content-type-options", "nosniff"),
-        ("content-security-policy", "default-src 'none'; frame-ancestors 'none'"),
+        (
+            "content-security-policy",
+            "default-src 'none'; frame-ancestors 'none'",
+        ),
     ] {
         headers.insert(name, header::HeaderValue::from_static(value));
     }

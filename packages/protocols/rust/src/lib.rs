@@ -1,8 +1,8 @@
 use borsh::BorshSerialize;
 use solana_pubkey::Pubkey;
 
-pub mod clmm_trace;
 pub mod clmm_source;
+pub mod clmm_trace;
 mod clmm_trace_frames;
 
 #[path = "generated/clmm.rs"]

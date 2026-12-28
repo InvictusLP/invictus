@@ -5,8 +5,9 @@ use serde::Serialize;
 use sqlx::{PgPool, Row, postgres::PgRow};
 
 use super::{
-    ReadError, State, Store, answer, read_transaction, unix_seconds,
+    ReadError, State, Store, answer,
     measurement::{Freshness, Measured, bounded_text, decimal, nonnegative_integer, unavailable},
+    read_transaction, unix_seconds,
 };
 
 const MAX_RETURNED_CHAINS: usize = 32;
@@ -88,7 +89,11 @@ struct NetworkStatus {
 }
 
 pub(super) async fn handle(extract::State(state): extract::State<State>) -> Response {
-    answer(read(&state.store, state.settings.network), "Network data unavailable").await
+    answer(
+        read(&state.store, state.settings.network),
+        "Network data unavailable",
+    )
+    .await
 }
 
 async fn read(store: &Store, stale_after: u64) -> Result<NetworkStatus, ReadError> {
@@ -189,7 +194,9 @@ fn price(row: &ChainRow, fresh: Freshness) -> Result<Measured<String>, ReadError
 }
 
 fn slug(caip2: &str) -> Result<&'static str, ReadError> {
-    super::CHAINS.iter().find_map(|&(slug, id)| (id == caip2).then_some(slug))
+    super::CHAINS
+        .iter()
+        .find_map(|&(slug, id)| (id == caip2).then_some(slug))
         .ok_or(ReadError::UnknownChain)
 }
 
@@ -278,13 +285,15 @@ mod tests {
 
     #[test]
     fn network_uses_stored_precise_values_then_ages_them_without_relabeling() {
-        let rpcs: Vec<_> = (0..11).map(|i| RpcRow {
-            caip2: "eip155:8453".to_owned(),
-            id: format!("rpc-{i}"),
-            name: "Label".to_owned(),
-            latency_ms: Some(i),
-            at: 10_000,
-        }).collect();
+        let rpcs: Vec<_> = (0..11)
+            .map(|i| RpcRow {
+                caip2: "eip155:8453".to_owned(),
+                id: format!("rpc-{i}"),
+                name: "Label".to_owned(),
+                latency_ms: Some(i),
+                at: 10_000,
+            })
+            .collect();
         for (now, state) in [(10_120, "exact"), (10_121, "stale")] {
             let body = to_value(project(&[base()], &rpcs, now, 120).unwrap()).unwrap();
             assert_eq!(body["asOf"], now);
@@ -321,6 +330,9 @@ mod tests {
         );
         let mut row = base();
         row.caip2 = "eip155:777777".to_owned();
-        assert!(matches!(project(&[row], &[], 10_000, 120), Err(ReadError::UnknownChain)));
+        assert!(matches!(
+            project(&[row], &[], 10_000, 120),
+            Err(ReadError::UnknownChain)
+        ));
     }
 }

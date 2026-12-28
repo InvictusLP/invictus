@@ -78,7 +78,12 @@ pub(super) async fn park_final_leases(
     rows.into_iter()
         .map(|(key, id, payload, due, marked)| {
             if marked == Some(true) {
-                Ok(FinalReceipt { key, id, payload, due })
+                Ok(FinalReceipt {
+                    key,
+                    id,
+                    payload,
+                    due,
+                })
             } else {
                 Err(Error::ReceiptNotRecorded)
             }

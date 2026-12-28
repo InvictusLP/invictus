@@ -48,7 +48,9 @@ fn accepts_json(headers: &HeaderMap) -> bool {
         && content_type.type_() == mime::APPLICATION
         && content_type.subtype() == mime::JSON
         && content_type.suffix().is_none()
-        && content_type.get_param(mime::CHARSET).is_none_or(|charset| charset == mime::UTF_8)
+        && content_type
+            .get_param(mime::CHARSET)
+            .is_none_or(|charset| charset == mime::UTF_8)
         && !headers.contains_key(header::CONTENT_ENCODING)
 }
 
@@ -56,11 +58,15 @@ impl Admission {
     /// Apply the incumbent configured token length/alphabet without retaining the raw secret.
     pub fn new(secret: &[u8]) -> Result<Self, InvalidAdmissionSecret> {
         if !(32..=256).contains(&secret.len())
-            || !secret.iter().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+            || !secret
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
         {
             return Err(InvalidAdmissionSecret);
         }
-        Ok(Self { digest: digest(secret) })
+        Ok(Self {
+            digest: digest(secret),
+        })
     }
 
     /// Authenticate the single header before inspecting body metadata or reading body frames.
@@ -72,7 +78,8 @@ impl Admission {
             let Some(field) = fields.next() else {
                 return Err(StatusCode::UNAUTHORIZED);
             };
-            if fields.next().is_some() || !bool::from(digest(field.as_bytes()).ct_eq(&self.digest)) {
+            if fields.next().is_some() || !bool::from(digest(field.as_bytes()).ct_eq(&self.digest))
+            {
                 return Err(StatusCode::UNAUTHORIZED);
             }
         }
@@ -80,7 +87,10 @@ impl Admission {
             return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
         }
         let bytes = to_bytes(body, MAX_BODY_BYTES).await.map_err(|error| {
-            if error.source().is_some_and(|source| source.is::<http_body_util::LengthLimitError>()) {
+            if error
+                .source()
+                .is_some_and(|source| source.is::<http_body_util::LengthLimitError>())
+            {
                 StatusCode::PAYLOAD_TOO_LARGE
             } else {
                 StatusCode::BAD_REQUEST

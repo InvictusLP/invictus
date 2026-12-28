@@ -21,16 +21,35 @@ pub enum ProofError {
     ReceiptCount,
     TransactionRoot,
     ReceiptRoot,
-    DuplicateTransaction { transaction_index: usize },
-    ChainId { transaction_index: usize },
-    ReceiptType { transaction_index: usize },
-    ReceiptStatus { transaction_index: usize },
-    ReceiptBloom { transaction_index: usize },
-    ReceiptLogTopics { transaction_index: usize, receipt_log_index: usize },
+    DuplicateTransaction {
+        transaction_index: usize,
+    },
+    ChainId {
+        transaction_index: usize,
+    },
+    ReceiptType {
+        transaction_index: usize,
+    },
+    ReceiptStatus {
+        transaction_index: usize,
+    },
+    ReceiptBloom {
+        transaction_index: usize,
+    },
+    ReceiptLogTopics {
+        transaction_index: usize,
+        receipt_log_index: usize,
+    },
     BlockBloom,
-    FailedReceiptLogs { transaction_index: usize },
-    ReceiptGasOrder { transaction_index: usize },
-    TransactionGasLimit { transaction_index: usize },
+    FailedReceiptLogs {
+        transaction_index: usize,
+    },
+    ReceiptGasOrder {
+        transaction_index: usize,
+    },
+    TransactionGasLimit {
+        transaction_index: usize,
+    },
     BlockGasUsed,
     BlockGasLimit,
 }
@@ -105,8 +124,12 @@ pub fn verify_base_block<'a>(
         }
         cumulative_gas = next_cumulative;
         // LOG0 through LOG4 bound all logs, not only the pool event we retain.
-        if let Some(receipt_log_index) = receipt.logs().iter().position(|log| !log.data.is_valid()) {
-            return Err(ProofError::ReceiptLogTopics { transaction_index, receipt_log_index });
+        if let Some(receipt_log_index) = receipt.logs().iter().position(|log| !log.data.is_valid())
+        {
+            return Err(ProofError::ReceiptLogTopics {
+                transaction_index,
+                receipt_log_index,
+            });
         }
         let receipt_bloom = logs_bloom(receipt.logs());
         if &receipt_bloom != receipt.logs_bloom() {

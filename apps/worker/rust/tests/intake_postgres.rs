@@ -17,7 +17,10 @@ async fn fixture(username: &str) -> PgPool {
     let nonce = std::env::var("WORKER_FIXTURE_NONCE").expect("fixture-only server nonce");
     assert_eq!(nonce.len(), 32);
     assert!(nonce.bytes().all(|c| c.is_ascii_hexdigit()));
-    let port: u16 = std::env::var("WORKER_FIXTURE_PORT").unwrap().parse().unwrap();
+    let port: u16 = std::env::var("WORKER_FIXTURE_PORT")
+        .unwrap()
+        .parse()
+        .unwrap();
     assert!(port > 1024);
     let opts = PgConnectOptions::new_without_pgpass()
         .host("127.0.0.1")
@@ -84,52 +87,134 @@ async fn dispatch_ack_requires_a_durable_matching_receipt() {
     let intake = Intake::new(worker.clone(), DB, ROLE, "worker").unwrap();
     let supported = outbox(&admin, "token.discovered", TOKEN).await;
     let unsupported = outbox(&admin, "unknown", r#"{"type":"unknown","v":1}"#).await;
-    assert!(matches!(intake.check_readiness().await, Err(Error::NotOwner)));
-    assert!(matches!(intake.dispatch_one(supported).await, Err(Error::NotOwner)));
-    sql(&admin, "UPDATE worker_job.control SET owner='rust' WHERE singleton;
-                GRANT UPDATE (dispatched_at) ON system.outbox TO worker;").await;
-    assert!(matches!(intake.check_readiness().await, Err(Error::NotOwner)));
-    assert!(matches!(intake.dispatch_one(supported).await, Err(Error::NotOwner)));
-    sql(&admin, "REVOKE UPDATE (dispatched_at) ON system.outbox FROM worker;").await;
+    assert!(matches!(
+        intake.check_readiness().await,
+        Err(Error::NotOwner)
+    ));
+    assert!(matches!(
+        intake.dispatch_one(supported).await,
+        Err(Error::NotOwner)
+    ));
+    sql(
+        &admin,
+        "UPDATE worker_job.control SET owner='rust' WHERE singleton;
+                GRANT UPDATE (dispatched_at) ON system.outbox TO worker;",
+    )
+    .await;
+    assert!(matches!(
+        intake.check_readiness().await,
+        Err(Error::NotOwner)
+    ));
+    assert!(matches!(
+        intake.dispatch_one(supported).await,
+        Err(Error::NotOwner)
+    ));
+    sql(
+        &admin,
+        "REVOKE UPDATE (dispatched_at) ON system.outbox FROM worker;",
+    )
+    .await;
     intake.check_readiness().await.unwrap();
-    sql(&admin, "REVOKE SELECT (code) ON worker_job.rejected FROM marker_fixture_worker;").await;
-    assert!(matches!(intake.check_readiness().await, Err(Error::NotReady)));
-    sql(&admin, "GRANT SELECT (code) ON worker_job.rejected TO marker_fixture_worker;
-                 REVOKE UPDATE (lock_marker) ON worker_job.control FROM marker_fixture_worker;").await;
-    assert!(matches!(intake.check_readiness().await, Err(Error::NotReady)));
-    sql(&admin, "GRANT UPDATE (lock_marker) ON worker_job.control TO marker_fixture_worker;
-                 ALTER TABLE worker_job.jobs ENABLE ROW LEVEL SECURITY;").await;
-    assert!(matches!(intake.check_readiness().await, Err(Error::NotReady)));
-    sql(&admin, "ALTER TABLE worker_job.jobs DISABLE ROW LEVEL SECURITY;").await;
+    sql(
+        &admin,
+        "REVOKE SELECT (code) ON worker_job.rejected FROM marker_fixture_worker;",
+    )
+    .await;
+    assert!(matches!(
+        intake.check_readiness().await,
+        Err(Error::NotReady)
+    ));
+    sql(
+        &admin,
+        "GRANT SELECT (code) ON worker_job.rejected TO marker_fixture_worker;
+                 REVOKE UPDATE (lock_marker) ON worker_job.control FROM marker_fixture_worker;",
+    )
+    .await;
+    assert!(matches!(
+        intake.check_readiness().await,
+        Err(Error::NotReady)
+    ));
+    sql(
+        &admin,
+        "GRANT UPDATE (lock_marker) ON worker_job.control TO marker_fixture_worker;
+                 ALTER TABLE worker_job.jobs ENABLE ROW LEVEL SECURITY;",
+    )
+    .await;
+    assert!(matches!(
+        intake.check_readiness().await,
+        Err(Error::NotReady)
+    ));
+    sql(
+        &admin,
+        "ALTER TABLE worker_job.jobs DISABLE ROW LEVEL SECURITY;",
+    )
+    .await;
     intake.check_readiness().await.unwrap();
     assert_eq!(state(&admin).await, (0, 0, 0));
-    sql(&admin, "ALTER TABLE worker_job.jobs DROP CONSTRAINT jobs_pkey").await;
-    assert!(matches!(intake.dispatch_one(supported).await, Err(Error::Storage)));
+    sql(
+        &admin,
+        "ALTER TABLE worker_job.jobs DROP CONSTRAINT jobs_pkey",
+    )
+    .await;
+    assert!(matches!(
+        intake.dispatch_one(supported).await,
+        Err(Error::Storage)
+    ));
     assert_eq!(state(&admin).await, (0, 0, 0));
-    assert!(matches!(intake.check_readiness().await, Err(Error::NotReady)));
-    sql(&admin, "ALTER TABLE worker_job.jobs ADD PRIMARY KEY(kind,key);
+    assert!(matches!(
+        intake.check_readiness().await,
+        Err(Error::NotReady)
+    ));
+    sql(
+        &admin,
+        "ALTER TABLE worker_job.jobs ADD PRIMARY KEY(kind,key);
                  ALTER TABLE worker_job.rejected DROP CONSTRAINT rejected_pkey;
-                 ALTER TABLE worker_job.rejected ADD PRIMARY KEY(outbox_id) DEFERRABLE").await;
-    assert!(matches!(intake.dispatch_one(unsupported).await, Err(Error::Storage)));
+                 ALTER TABLE worker_job.rejected ADD PRIMARY KEY(outbox_id) DEFERRABLE",
+    )
+    .await;
+    assert!(matches!(
+        intake.dispatch_one(unsupported).await,
+        Err(Error::Storage)
+    ));
     assert_eq!(state(&admin).await, (0, 0, 0));
-    assert!(matches!(intake.check_readiness().await, Err(Error::NotReady)));
-    sql(&admin, "ALTER TABLE worker_job.rejected DROP CONSTRAINT rejected_pkey;
-                 ALTER TABLE worker_job.rejected ADD PRIMARY KEY(outbox_id)").await;
+    assert!(matches!(
+        intake.check_readiness().await,
+        Err(Error::NotReady)
+    ));
+    sql(
+        &admin,
+        "ALTER TABLE worker_job.rejected DROP CONSTRAINT rejected_pkey;
+                 ALTER TABLE worker_job.rejected ADD PRIMARY KEY(outbox_id)",
+    )
+    .await;
     intake.check_readiness().await.unwrap();
 
     let privileged = Intake::new(admin.clone(), DB, "postgres", "worker").unwrap();
-    assert!(matches!(privileged.check_readiness().await, Err(Error::NotOwner)));
-    assert!(matches!(privileged.dispatch_one(supported).await, Err(Error::NotOwner)));
+    assert!(matches!(
+        privileged.check_readiness().await,
+        Err(Error::NotOwner)
+    ));
+    assert!(matches!(
+        privileged.dispatch_one(supported).await,
+        Err(Error::NotOwner)
+    ));
     assert_eq!(state(&admin).await, (0, 0, 0));
 
-    sql(&admin, "CREATE FUNCTION worker_job.suppress_fixture() RETURNS trigger LANGUAGE plpgsql AS $$
+    sql(
+        &admin,
+        "CREATE FUNCTION worker_job.suppress_fixture() RETURNS trigger LANGUAGE plpgsql AS $$
                   BEGIN RETURN NULL; END; $$;
                  CREATE TRIGGER skip_insert BEFORE INSERT ON worker_job.jobs
                    FOR EACH ROW EXECUTE FUNCTION worker_job.suppress_fixture();
                  CREATE TRIGGER skip_rejection BEFORE INSERT ON worker_job.rejected
-                   FOR EACH ROW EXECUTE FUNCTION worker_job.suppress_fixture();").await;
+                   FOR EACH ROW EXECUTE FUNCTION worker_job.suppress_fixture();",
+    )
+    .await;
     for id in [supported, unsupported] {
-        assert!(matches!(intake.dispatch_one(id).await, Err(Error::ReceiptNotRecorded)));
+        assert!(matches!(
+            intake.dispatch_one(id).await,
+            Err(Error::ReceiptNotRecorded)
+        ));
         assert_eq!(state(&admin).await, (0, 0, 0));
     }
 
@@ -140,20 +225,32 @@ async fn dispatch_ack_requires_a_durable_matching_receipt() {
                  CREATE TRIGGER erase_insert AFTER INSERT ON worker_job.jobs
                    FOR EACH ROW EXECUTE FUNCTION worker_job.erase_insert_fixture();
                  GRANT DELETE ON worker_job.jobs TO marker_fixture_worker;").await;
-    assert!(matches!(intake.dispatch_one(supported).await, Err(Error::ReceiptNotRecorded)));
+    assert!(matches!(
+        intake.dispatch_one(supported).await,
+        Err(Error::ReceiptNotRecorded)
+    ));
     assert_eq!(state(&admin).await, (0, 0, 0));
-    sql(&admin, "DROP TRIGGER erase_insert ON worker_job.jobs;
+    sql(
+        &admin,
+        "DROP TRIGGER erase_insert ON worker_job.jobs;
                  REVOKE DELETE ON worker_job.jobs FROM marker_fixture_worker;
                  CREATE TRIGGER skip_ack BEFORE UPDATE ON system.outbox
-                   FOR EACH ROW EXECUTE FUNCTION worker_job.suppress_fixture();").await;
+                   FOR EACH ROW EXECUTE FUNCTION worker_job.suppress_fixture();",
+    )
+    .await;
 
     for id in [supported, unsupported] {
-        assert!(matches!(intake.dispatch_one(id).await, Err(Error::SourceNotAcknowledged)));
+        assert!(matches!(
+            intake.dispatch_one(id).await,
+            Err(Error::SourceNotAcknowledged)
+        ));
         assert_eq!(state(&admin).await, (0, 0, 0));
     }
 
     sql(&admin, "DROP TRIGGER skip_ack ON system.outbox;").await;
-    sql(&admin, "CREATE FUNCTION worker_job.erase_receipt_after_marker_fixture()
+    sql(
+        &admin,
+        "CREATE FUNCTION worker_job.erase_receipt_after_marker_fixture()
                   RETURNS trigger LANGUAGE plpgsql AS $$
                   BEGIN
                     DELETE FROM worker_job.jobs WHERE outbox_id=NEW.id;
@@ -164,21 +261,35 @@ async fn dispatch_ack_requires_a_durable_matching_receipt() {
                  CREATE TRIGGER erase_receipt_after_marker AFTER UPDATE OF dispatched_at
                    ON system.outbox FOR EACH ROW
                    WHEN (NEW.dispatched_at IS NOT NULL)
-                   EXECUTE FUNCTION worker_job.erase_receipt_after_marker_fixture();").await;
+                   EXECUTE FUNCTION worker_job.erase_receipt_after_marker_fixture();",
+    )
+    .await;
     for id in [supported, unsupported] {
         let observed = intake.dispatch_one(id).await;
-        assert!(matches!(observed, Err(Error::ReceiptNotRecorded)), "expected intact receipt or rollback, got {observed:?}");
+        assert!(
+            matches!(observed, Err(Error::ReceiptNotRecorded)),
+            "expected intact receipt or rollback, got {observed:?}"
+        );
         assert_eq!(state(&admin).await, (0, 0, 0));
     }
-    sql(&admin, "DROP TRIGGER erase_receipt_after_marker ON system.outbox;
+    sql(
+        &admin,
+        "DROP TRIGGER erase_receipt_after_marker ON system.outbox;
                  DROP FUNCTION worker_job.erase_receipt_after_marker_fixture();
-                 REVOKE DELETE ON worker_job.jobs, worker_job.rejected FROM marker_fixture_worker;").await;
+                 REVOKE DELETE ON worker_job.jobs, worker_job.rejected FROM marker_fixture_worker;",
+    )
+    .await;
 
     let twice = outbox(&admin, "token.discovered", TOKEN).await;
     let (a, b) = tokio::join!(intake.dispatch_one(supported), intake.dispatch_one(twice));
-    assert!(matches!((a.unwrap(), b.unwrap()),
-        (Outcome::Recorded, Outcome::Duplicate) | (Outcome::Duplicate, Outcome::Recorded)));
-    assert_eq!(intake.dispatch_one(unsupported).await.unwrap(), Outcome::Quarantined);
+    assert!(matches!(
+        (a.unwrap(), b.unwrap()),
+        (Outcome::Recorded, Outcome::Duplicate) | (Outcome::Duplicate, Outcome::Recorded)
+    ));
+    assert_eq!(
+        intake.dispatch_one(unsupported).await.unwrap(),
+        Outcome::Quarantined
+    );
     assert_eq!(intake.dispatch_one(supported).await.unwrap(), Outcome::Idle);
     assert_eq!(state(&admin).await, (1, 1, 3));
     let later = outbox(&admin, "token.discovered", TOKEN).await;
@@ -192,50 +303,90 @@ async fn dispatch_ack_requires_a_durable_matching_receipt() {
         Err(Error::ReceiptNotRecorded)
     ));
     assert_eq!(state(&admin).await, (1, 1, 3));
-    let rejection: String = sqlx::query_scalar("SELECT code FROM worker_job.rejected WHERE outbox_id=$1")
-        .bind(unsupported).fetch_one(&admin).await.unwrap();
+    let rejection: String =
+        sqlx::query_scalar("SELECT code FROM worker_job.rejected WHERE outbox_id=$1")
+            .bind(unsupported)
+            .fetch_one(&admin)
+            .await
+            .unwrap();
     assert_eq!(rejection, "invalid_event");
     // Independent drain cases, in the same explicitly disposable fixture.
-    sql(&admin, "TRUNCATE worker_job.jobs, worker_job.rejected, system.outbox").await;
+    sql(
+        &admin,
+        "TRUNCATE worker_job.jobs, worker_job.rejected, system.outbox",
+    )
+    .await;
     let budget = |n| NonZeroU8::new(n).unwrap();
-    assert!(matches!(intake.drain(budget(33)).await, Err(Error::InvalidDrainBudget)));
+    assert!(matches!(
+        intake.drain(budget(33)).await,
+        Err(Error::InvalidDrainBudget)
+    ));
     assert_eq!(
         intake.drain(budget(5)).await.unwrap(),
-        DrainResult { committed: 0, stop: DrainStop::Empty },
+        DrainResult {
+            committed: 0,
+            stop: DrainStop::Empty
+        },
     );
     let held = outbox(&admin, "token.discovered", TOKEN).await;
     outbox(&admin, "unknown", r#"{"type":"unknown","v":1}"#).await;
     outbox(&admin, "token.discovered", TOKEN).await;
     let mut locker = admin.begin().await.unwrap();
     sqlx::query("SELECT id FROM system.outbox WHERE id=$1 FOR UPDATE")
-        .bind(held).fetch_one(&mut *locker).await.unwrap();
+        .bind(held)
+        .fetch_one(&mut *locker)
+        .await
+        .unwrap();
 
     sql(&admin, "UPDATE worker_job.control SET owner='legacy'").await;
-    assert!(matches!(intake.drain(budget(2)).await, Err(Error::NotOwner)));
+    assert!(matches!(
+        intake.drain(budget(2)).await,
+        Err(Error::NotOwner)
+    ));
     assert_eq!(state(&admin).await, (0, 0, 0));
     sql(&admin, "UPDATE worker_job.control SET owner='rust'").await;
     assert_eq!(
         intake.drain(budget(2)).await.unwrap(),
-        DrainResult { committed: 2, stop: DrainStop::Budget },
+        DrainResult {
+            committed: 2,
+            stop: DrainStop::Budget
+        },
     );
     assert_eq!(state(&admin).await, (1, 1, 2));
     assert_eq!(
         intake.drain(budget(2)).await.unwrap(),
-        DrainResult { committed: 0, stop: DrainStop::Retry },
+        DrainResult {
+            committed: 0,
+            stop: DrainStop::Retry
+        },
     );
     locker.rollback().await.unwrap();
 
-    sql(&admin, "ALTER TABLE system.outbox ENABLE ROW LEVEL SECURITY;").await;
+    sql(
+        &admin,
+        "ALTER TABLE system.outbox ENABLE ROW LEVEL SECURITY;",
+    )
+    .await;
     assert!(matches!(intake.drain(budget(2)).await, Err(Error::Storage)));
-    sql(&admin, "ALTER TABLE system.outbox DISABLE ROW LEVEL SECURITY;
+    sql(
+        &admin,
+        "ALTER TABLE system.outbox DISABLE ROW LEVEL SECURITY;
                  CREATE TRIGGER skip_ack BEFORE UPDATE ON system.outbox
-                   FOR EACH ROW EXECUTE FUNCTION worker_job.suppress_fixture();").await;
-    assert!(matches!(intake.drain(budget(2)).await, Err(Error::SourceNotAcknowledged)));
+                   FOR EACH ROW EXECUTE FUNCTION worker_job.suppress_fixture();",
+    )
+    .await;
+    assert!(matches!(
+        intake.drain(budget(2)).await,
+        Err(Error::SourceNotAcknowledged)
+    ));
     assert_eq!(state(&admin).await, (1, 1, 2));
     sql(&admin, "DROP TRIGGER skip_ack ON system.outbox;").await;
     assert_eq!(
         intake.drain(budget(2)).await.unwrap(),
-        DrainResult { committed: 1, stop: DrainStop::Empty },
+        DrainResult {
+            committed: 1,
+            stop: DrainStop::Empty
+        },
     );
     assert_eq!(state(&admin).await, (1, 1, 3));
     worker.close().await;
@@ -255,7 +406,10 @@ async fn concurrent_drains_leave_one_receipt_per_source() {
     let held = ids[0];
     let mut locker = admin.begin().await.unwrap();
     sqlx::query("SELECT id FROM system.outbox WHERE id=$1 FOR UPDATE")
-        .bind(held).fetch_one(&mut *locker).await.unwrap();
+        .bind(held)
+        .fetch_one(&mut *locker)
+        .await
+        .unwrap();
     let (p, q, r) = tokio::join!(fixture(ROLE), fixture(ROLE), fixture(ROLE));
     let a = Intake::new(p, DB, ROLE, "worker").unwrap();
     let b = Intake::new(q, DB, ROLE, "worker").unwrap();
@@ -263,18 +417,35 @@ async fn concurrent_drains_leave_one_receipt_per_source() {
     let budget = NonZeroU8::new(4).unwrap();
     assert!(matches!(a.drain(budget).await, Err(Error::NotOwner)));
     assert_eq!(state(&admin).await, (0, 0, 0));
-    sql(&admin, "UPDATE worker_job.control SET owner='rust' WHERE singleton").await;
+    sql(
+        &admin,
+        "UPDATE worker_job.control SET owner='rust' WHERE singleton",
+    )
+    .await;
     let (ar, br, cr) = tokio::join!(a.drain(budget), b.drain(budget), c.drain(budget));
     let rounds = [ar.unwrap(), br.unwrap(), cr.unwrap()];
-    assert!(rounds.iter().all(|r| r.committed <= 4 && r.stop != DrainStop::Empty));
+    assert!(
+        rounds
+            .iter()
+            .all(|r| r.committed <= 4 && r.stop != DrainStop::Empty)
+    );
     assert!(rounds.iter().any(|r| r.stop == DrainStop::Retry));
     assert_eq!(rounds.iter().map(|r| r.committed).sum::<u8>(), 9);
     assert_eq!(state(&admin).await, (9, 0, 9));
-    let unfinished: Vec<i64> = sqlx::query_scalar("SELECT id FROM system.outbox WHERE dispatched_at IS NULL ORDER BY id")
-        .fetch_all(&admin).await.unwrap();
+    let unfinished: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM system.outbox WHERE dispatched_at IS NULL ORDER BY id")
+            .fetch_all(&admin)
+            .await
+            .unwrap();
     assert_eq!(unfinished, [held]);
     locker.rollback().await.unwrap();
-    assert_eq!(a.drain(budget).await.unwrap(), DrainResult { committed: 1, stop: DrainStop::Empty });
+    assert_eq!(
+        a.drain(budget).await.unwrap(),
+        DrainResult {
+            committed: 1,
+            stop: DrainStop::Empty
+        }
+    );
     assert_eq!(state(&admin).await, (10, 0, 10));
     let paired: Vec<i64> = sqlx::query_scalar("SELECT source.id FROM system.outbox source JOIN worker_job.jobs receipt ON receipt.outbox_id=source.id AND receipt.payload=source.payload::text WHERE source.dispatched_at IS NOT NULL AND receipt.kind='enrich' AND receipt.state='queued' AND receipt.terminal_code IS NULL ORDER BY source.id")
         .fetch_all(&admin).await.unwrap();
@@ -295,16 +466,26 @@ async fn oversized_source_topics_keep_pure_refusal_order() {
         ("", TOKEN, "topic_mismatch"),
         (&"é".repeat(17), TOKEN, "topic_mismatch"),
         (large_topic.as_str(), "{}", "invalid_event"),
-        (large_topic.as_str(), over_budget_payload.as_str(), "payload_too_large"),
+        (
+            large_topic.as_str(),
+            over_budget_payload.as_str(),
+            "payload_too_large",
+        ),
     ];
     let mut expected = Vec::new();
     for (topic, payload, code) in inputs {
         expected.push((outbox(&admin, topic, payload).await, code.to_owned()));
     }
-    assert_eq!(intake.dispatch_one(expected[0].0).await.unwrap(), Outcome::Quarantined);
+    assert_eq!(
+        intake.dispatch_one(expected[0].0).await.unwrap(),
+        Outcome::Quarantined
+    );
     assert_eq!(
         intake.drain(NonZeroU8::new(8).unwrap()).await.unwrap(),
-        DrainResult { committed: 4, stop: DrainStop::Empty },
+        DrainResult {
+            committed: 4,
+            stop: DrainStop::Empty
+        },
     );
     assert_eq!(state(&admin).await, (0, 5, 5));
     let receipts: Vec<(i64, String)> = sqlx::query_as(
@@ -312,7 +493,9 @@ async fn oversized_source_topics_keep_pure_refusal_order() {
          JOIN system.outbox source ON source.id=rejected.outbox_id
          WHERE source.dispatched_at IS NOT NULL ORDER BY rejected.outbox_id",
     )
-    .fetch_all(&admin).await.unwrap();
+    .fetch_all(&admin)
+    .await
+    .unwrap();
     assert_eq!(receipts, expected);
 }
 
@@ -322,33 +505,61 @@ async fn aged_pending_sources_record_once_without_replaying_legacy_acks() {
     let admin = fixture("postgres").await;
     let worker = fixture(ROLE).await;
     let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
-    sql(&admin, "UPDATE worker_job.control SET owner='rust' WHERE singleton").await;
+    sql(
+        &admin,
+        "UPDATE worker_job.control SET owner='rust' WHERE singleton",
+    )
+    .await;
     let old_pending = outbox(&admin, "token.discovered", TOKEN).await;
     let ack_only = outbox(&admin, "token.discovered", &TOKEN.replace("0x1", "0x2")).await;
     let fresh = outbox(&admin, "token.discovered", &TOKEN.replace("0x1", "0x3")).await;
-    sqlx::query("UPDATE system.outbox SET created_at=clock_timestamp()-interval '25 hours'
-                 WHERE id=ANY($1)")
-        .bind(vec![old_pending, ack_only]).execute(&admin).await.unwrap();
+    sqlx::query(
+        "UPDATE system.outbox SET created_at=clock_timestamp()-interval '25 hours'
+                 WHERE id=ANY($1)",
+    )
+    .bind(vec![old_pending, ack_only])
+    .execute(&admin)
+    .await
+    .unwrap();
     sqlx::query("UPDATE system.outbox SET dispatched_at=created_at WHERE id=$1")
-        .bind(ack_only).execute(&admin).await.unwrap();
+        .bind(ack_only)
+        .execute(&admin)
+        .await
+        .unwrap();
 
     let budget = NonZeroU8::new(4).unwrap();
     let drained = intake.drain(budget).await.unwrap();
-    assert_eq!(drained, DrainResult { committed: 2, stop: DrainStop::Empty });
+    assert_eq!(
+        drained,
+        DrainResult {
+            committed: 2,
+            stop: DrainStop::Empty
+        }
+    );
     assert_eq!(
         intake.drain(budget).await.unwrap(),
-        DrainResult { committed: 0, stop: DrainStop::Empty },
+        DrainResult {
+            committed: 0,
+            stop: DrainStop::Empty
+        },
     );
     let queued: Vec<i64> = sqlx::query_scalar(
         "SELECT o.id FROM system.outbox o JOIN worker_job.jobs j ON j.outbox_id=o.id
          WHERE o.dispatched_at IS NOT NULL AND j.state='queued' ORDER BY o.id",
-    ).fetch_all(&admin).await.unwrap();
+    )
+    .fetch_all(&admin)
+    .await
+    .unwrap();
     assert_eq!(queued, [old_pending, fresh]);
     assert_eq!(state(&admin).await, (2, 0, 3));
     let legacy_has_no_native_receipts: bool = sqlx::query_scalar(
         "SELECT NOT EXISTS (SELECT 1 FROM worker_job.jobs WHERE outbox_id=$1)
              AND NOT EXISTS (SELECT 1 FROM worker_job.rejected WHERE outbox_id=$1)",
-    ).bind(ack_only).fetch_one(&admin).await.unwrap();
+    )
+    .bind(ack_only)
+    .fetch_one(&admin)
+    .await
+    .unwrap();
     assert!(legacy_has_no_native_receipts);
 }
 
@@ -960,44 +1171,87 @@ async fn expired_final_enrichment_leases_park_without_replay() {
          GRANT UPDATE(created_on_chain_at) ON asset.tokens TO marker_fixture_worker;
          GRANT SELECT,INSERT,UPDATE ON asset.metadata TO marker_fixture_worker;",
     ).await;
-    let event = |chain: &str, token: String| serde_json::json!({
-        "type":"token.discovered","v":1,"chain":chain,"token":token,"block":{"number":10}
-    }).to_string();
+    let event = |chain: &str, token: String| {
+        serde_json::json!({
+            "type":"token.discovered","v":1,"chain":chain,"token":token,"block":{"number":10}
+        })
+        .to_string()
+    };
     let evm = |n: u8| format!("0x{}", format!("{n:02x}").repeat(20));
     let svm = |n: u8| bs58::encode([n; 32]).into_string();
     let mut ids = Vec::new();
     for payload in [
-        event("eip155:8453", evm(1)), event("eip155:8453", evm(2)),
-        event(SOLANA, svm(3)), event(SOLANA, svm(4)),
-        event("solana:fixture-dev", svm(5)), event(SOLANA, svm(6)),
+        event("eip155:8453", evm(1)),
+        event("eip155:8453", evm(2)),
+        event(SOLANA, svm(3)),
+        event(SOLANA, svm(4)),
+        event("solana:fixture-dev", svm(5)),
+        event(SOLANA, svm(6)),
     ] {
         ids.push(outbox(&admin, "token.discovered", &payload).await);
     }
-    assert_eq!(intake.drain(NonZeroU8::new(8).unwrap()).await.unwrap().committed, 6);
+    assert_eq!(
+        intake
+            .drain(NonZeroU8::new(8).unwrap())
+            .await
+            .unwrap()
+            .committed,
+        6
+    );
     sql(&admin, "UPDATE worker_job.jobs SET attempts=4;").await;
-    sqlx::query("UPDATE worker_job.jobs SET attempts=5,state='leased',
-       lease_until=clock_timestamp()-interval '1 second' WHERE outbox_id=$1")
-        .bind(ids[4]).execute(&admin).await.unwrap();
+    sqlx::query(
+        "UPDATE worker_job.jobs SET attempts=5,state='leased',
+       lease_until=clock_timestamp()-interval '1 second' WHERE outbox_id=$1",
+    )
+    .bind(ids[4])
+    .execute(&admin)
+    .await
+    .unwrap();
     sqlx::query("UPDATE worker_job.jobs SET attempts=5 WHERE outbox_id=$1")
-        .bind(ids[5]).execute(&admin).await.unwrap();
+        .bind(ids[5])
+        .execute(&admin)
+        .await
+        .unwrap();
     let expired_evm = intake.claim_enrich().await.unwrap().unwrap();
     let active_evm = intake.claim_enrich().await.unwrap().unwrap();
     assert_eq!(expired_evm.address(), evm(1));
     assert_eq!(active_evm.address(), evm(2));
-    let SolanaJupiterClaim::Claimed { lease: expired_sol, parked: 0 } =
-        intake.claim_solana_jupiter().await.unwrap() else { panic!("fifth Solana lease") };
-    let SolanaJupiterClaim::Claimed { lease: active_sol, parked: 0 } =
-        intake.claim_solana_jupiter().await.unwrap() else { panic!("second fifth Solana lease") };
+    let SolanaJupiterClaim::Claimed {
+        lease: expired_sol,
+        parked: 0,
+    } = intake.claim_solana_jupiter().await.unwrap()
+    else {
+        panic!("fifth Solana lease")
+    };
+    let SolanaJupiterClaim::Claimed {
+        lease: active_sol,
+        parked: 0,
+    } = intake.claim_solana_jupiter().await.unwrap()
+    else {
+        panic!("second fifth Solana lease")
+    };
     assert_eq!(expired_sol.mint(), svm(3));
     assert_eq!(active_sol.mint(), svm(4));
-    sqlx::query("UPDATE worker_job.jobs SET lease_until=clock_timestamp()-interval '1 second'
-       WHERE outbox_id=ANY($1)").bind(&[ids[0], ids[2]][..]).execute(&admin).await.unwrap();
+    sqlx::query(
+        "UPDATE worker_job.jobs SET lease_until=clock_timestamp()-interval '1 second'
+       WHERE outbox_id=ANY($1)",
+    )
+    .bind(&[ids[0], ids[2]][..])
+    .execute(&admin)
+    .await
+    .unwrap();
 
     // A concurrent lock does not transform an expired fifth into a false idle report.
     let mut held = admin.begin().await.unwrap();
     sqlx::query("SELECT key FROM worker_job.jobs WHERE outbox_id=$1 FOR UPDATE")
-        .bind(ids[2]).execute(&mut *held).await.unwrap();
-    assert!(matches!(intake.claim_solana_jupiter().await.unwrap(), SolanaJupiterClaim::Retry));
+        .bind(ids[2])
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    assert!(matches!(
+        intake.claim_solana_jupiter().await.unwrap(),
+        SolanaJupiterClaim::Retry
+    ));
     held.rollback().await.unwrap();
 
     // Post-deferred mismatch must roll back the terminal transition as well.
@@ -1008,7 +1262,10 @@ async fn expired_final_enrichment_leases_park_without_replay() {
         EXECUTE FUNCTION worker_job.rewrite_expiry();").await;
     for which in [false, true] {
         let failed = if which {
-            matches!(intake.claim_solana_jupiter().await, Err(Error::ReceiptNotRecorded))
+            matches!(
+                intake.claim_solana_jupiter().await,
+                Err(Error::ReceiptNotRecorded)
+            )
         } else {
             matches!(intake.claim_enrich().await, Err(Error::ReceiptNotRecorded))
         };
@@ -1018,52 +1275,128 @@ async fn expired_final_enrichment_leases_park_without_replay() {
         "SELECT outbox_id,key,payload,attempts,due_at::text,lease_until::text
          FROM worker_job.jobs WHERE outbox_id=ANY($1) AND state='leased' AND terminal_code IS NULL
          ORDER BY outbox_id",
-    ).bind(&[ids[0],ids[2]][..]).fetch_all(&admin).await.unwrap();
+    )
+    .bind(&[ids[0], ids[2]][..])
+    .fetch_all(&admin)
+    .await
+    .unwrap();
     assert_eq!(expired_before.len(), 2);
     sql(&admin, "DROP TRIGGER rewrite_expiry ON worker_job.jobs;").await;
 
     assert!(intake.claim_enrich().await.unwrap().is_none());
     let SolanaJupiterClaim::Progress { parked } = intake.claim_solana_jupiter().await.unwrap()
-      else { panic!("durable final-attempt progress") };
+    else {
+        panic!("durable final-attempt progress")
+    };
     assert_eq!(parked.get(), 1);
-    assert!(matches!(intake.claim_solana_jupiter().await.unwrap(), SolanaJupiterClaim::Empty));
+    assert!(matches!(
+        intake.claim_solana_jupiter().await.unwrap(),
+        SolanaJupiterClaim::Empty
+    ));
     let expired_after: Vec<(i64, String, String, i32, String, Option<String>)> = sqlx::query_as(
         "SELECT outbox_id,key,payload,attempts,due_at::text,lease_until::text
          FROM worker_job.jobs WHERE outbox_id=ANY($1) AND state='dead'
            AND terminal_code='final_lease_expired' ORDER BY outbox_id",
-    ).bind(&[ids[0],ids[2]][..]).fetch_all(&admin).await.unwrap();
-    assert_eq!(expired_after, expired_before.into_iter().map(|mut row| { row.5 = None; row }).collect::<Vec<_>>());
+    )
+    .bind(&[ids[0], ids[2]][..])
+    .fetch_all(&admin)
+    .await
+    .unwrap();
+    assert_eq!(
+        expired_after,
+        expired_before
+            .into_iter()
+            .map(|mut row| {
+                row.5 = None;
+                row
+            })
+            .collect::<Vec<_>>()
+    );
 
-    let observation = || ["geckoterminal", "trust-wallet"].map(|source| MetadataObservation {
-      source: source.into(), observed_at: 1_700_000_001, extra: serde_json::json!({"description":"fixture"}),
-    });
-    let jupiter = |mint:&str| serde_json::json!([{"id":mint,"launchpad":"fixture"}]).to_string();
+    let observation = || {
+        ["geckoterminal", "trust-wallet"].map(|source| MetadataObservation {
+            source: source.into(),
+            observed_at: 1_700_000_001,
+            extra: serde_json::json!({"description":"fixture"}),
+        })
+    };
+    let jupiter = |mint: &str| serde_json::json!([{"id":mint,"launchpad":"fixture"}]).to_string();
     let not_found = || OtherSources {
         geckoterminal: PreparedDisplayStatus::WitnessedNotFound,
         trust_wallet: PreparedDisplayStatus::WitnessedNotFound,
     };
-    assert_eq!(intake.store_enrichment(expired_evm, observation()).await.unwrap(), StoreObservation::LeaseLost);
-    assert_eq!(intake.store_solana_jupiter(&expired_sol, jupiter(expired_sol.mint()).as_bytes(), 1_700_000_001, not_found()).await.unwrap(), SolanaJupiterOutcome::LeaseLost);
-    let effects: i64 = sqlx::query_scalar("SELECT count(*) FROM asset.metadata").fetch_one(&admin).await.unwrap();
+    assert_eq!(
+        intake
+            .store_enrichment(expired_evm, observation())
+            .await
+            .unwrap(),
+        StoreObservation::LeaseLost
+    );
+    assert_eq!(
+        intake
+            .store_solana_jupiter(
+                &expired_sol,
+                jupiter(expired_sol.mint()).as_bytes(),
+                1_700_000_001,
+                not_found()
+            )
+            .await
+            .unwrap(),
+        SolanaJupiterOutcome::LeaseLost
+    );
+    let effects: i64 = sqlx::query_scalar("SELECT count(*) FROM asset.metadata")
+        .fetch_one(&admin)
+        .await
+        .unwrap();
     assert_eq!(effects, 0);
-    assert_eq!(intake.store_enrichment(active_evm, observation()).await.unwrap(), StoreObservation::Stored);
-    assert_eq!(intake.store_solana_jupiter(&active_sol, jupiter(active_sol.mint()).as_bytes(), 1_700_000_001, not_found()).await.unwrap(), SolanaJupiterOutcome::Stored);
+    assert_eq!(
+        intake
+            .store_enrichment(active_evm, observation())
+            .await
+            .unwrap(),
+        StoreObservation::Stored
+    );
+    assert_eq!(
+        intake
+            .store_solana_jupiter(
+                &active_sol,
+                jupiter(active_sol.mint()).as_bytes(),
+                1_700_000_001,
+                not_found()
+            )
+            .await
+            .unwrap(),
+        SolanaJupiterOutcome::Stored
+    );
     let final_rows: Vec<(String, i32, Option<String>, bool)> = sqlx::query_as(
         "SELECT state,attempts,terminal_code,lease_until IS NULL
          FROM worker_job.jobs ORDER BY outbox_id",
-    ).fetch_all(&admin).await.unwrap();
-    assert_eq!(final_rows, [
-      ("dead".into(),5,Some("final_lease_expired".into()),true), ("done".into(),5,None,true),
-      ("dead".into(),5,Some("final_lease_expired".into()),true), ("done".into(),5,None,true),
-      ("leased".into(),5,None,false), ("queued".into(),5,None,true),
-    ]);
+    )
+    .fetch_all(&admin)
+    .await
+    .unwrap();
+    assert_eq!(
+        final_rows,
+        [
+            ("dead".into(), 5, Some("final_lease_expired".into()), true),
+            ("done".into(), 5, None, true),
+            ("dead".into(), 5, Some("final_lease_expired".into()), true),
+            ("done".into(), 5, None, true),
+            ("leased".into(), 5, None, false),
+            ("queued".into(), 5, None, true),
+        ]
+    );
 
     let mut tail_ids = Vec::new();
     for n in 10..20 {
         tail_ids.push(outbox(&admin, "token.discovered", &event(SOLANA, svm(n))).await);
     }
     assert_eq!(
-        intake.drain(NonZeroU8::new(16).unwrap()).await.unwrap().committed,
+        intake
+            .drain(NonZeroU8::new(16).unwrap())
+            .await
+            .unwrap()
+            .committed,
         10
     );
     sqlx::query(
@@ -1087,7 +1420,8 @@ async fn expired_final_enrichment_leases_park_without_replay() {
     .await
     .unwrap();
     assert_eq!(remaining, 1);
-    let SolanaJupiterClaim::Claimed { lease, parked } = intake.claim_solana_jupiter().await.unwrap()
+    let SolanaJupiterClaim::Claimed { lease, parked } =
+        intake.claim_solana_jupiter().await.unwrap()
     else {
         panic!("remaining expiry and queued known mint must fit the next pass");
     };
@@ -1101,28 +1435,38 @@ async fn evm_claim_parks_corrupt_historical_receipts_without_blocking_bsc() {
     let admin = fixture("postgres").await;
     let worker = fixture(ROLE).await;
     let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
-    sql(&admin,
+    sql(
+        &admin,
         "UPDATE worker_job.control SET owner='rust' WHERE singleton;
          GRANT SELECT(attempts,due_at,lease_until),UPDATE(attempts,lease_until,state,terminal_code)
           ON worker_job.jobs TO marker_fixture_worker;",
-    ).await;
+    )
+    .await;
     let payload = serde_json::json!({
         "type":"token.discovered","v":1,"chain":"eip155:56",
         "token": "0x".to_owned() + &"12".repeat(20), "block":{"number":10}
-    }).to_string();
+    })
+    .to_string();
     sqlx::query(
         "INSERT INTO worker_job.jobs(kind,key,outbox_id,payload,state,due_at)
          SELECT 'enrich','bad-historical-key-'||id,id,$1,'queued',clock_timestamp()-interval '1 hour'
          FROM generate_series(101,109) id",
     ).bind(&payload).execute(&admin).await.unwrap();
     let source = outbox(&admin, "token.discovered", &payload).await;
-    assert_eq!(intake.dispatch_one(source).await.unwrap(), Outcome::Recorded);
+    assert_eq!(
+        intake.dispatch_one(source).await.unwrap(),
+        Outcome::Recorded
+    );
 
     let parked = || async {
-        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM worker_job.jobs
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM worker_job.jobs
           WHERE outbox_id BETWEEN 101 AND 109 AND attempts=0 AND state='dead'
-            AND lease_until IS NULL AND terminal_code='corrupt_job'")
-            .fetch_one(&admin).await.unwrap()
+            AND lease_until IS NULL AND terminal_code='corrupt_job'",
+        )
+        .fetch_one(&admin)
+        .await
+        .unwrap()
     };
 
     sql(&admin, "CREATE FUNCTION worker_job.fixture_change_parked() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -1131,9 +1475,16 @@ async fn evm_claim_parks_corrupt_historical_receipts_without_blocking_bsc() {
       END IF; RETURN NEW; END; $$;
       CREATE CONSTRAINT TRIGGER fixture_change_parked AFTER UPDATE ON worker_job.jobs
        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION worker_job.fixture_change_parked();").await;
-    assert!(matches!(intake.claim_enrich().await, Err(Error::ReceiptNotRecorded)));
+    assert!(matches!(
+        intake.claim_enrich().await,
+        Err(Error::ReceiptNotRecorded)
+    ));
     assert_eq!(parked().await, 0);
-    sql(&admin,"DROP TRIGGER fixture_change_parked ON worker_job.jobs;").await;
+    sql(
+        &admin,
+        "DROP TRIGGER fixture_change_parked ON worker_job.jobs;",
+    )
+    .await;
 
     assert!(intake.claim_enrich().await.unwrap().is_none());
     assert_eq!(parked().await, 8);
@@ -1141,7 +1492,11 @@ async fn evm_claim_parks_corrupt_historical_receipts_without_blocking_bsc() {
     assert_eq!(lease.caip2(), "eip155:56");
     assert_eq!(lease.address(), "0x".to_owned() + &"12".repeat(20));
     assert_eq!(parked().await, 9);
-    let attempts: i32 = sqlx::query_scalar("SELECT attempts FROM worker_job.jobs WHERE outbox_id=$1")
-        .bind(source).fetch_one(&admin).await.unwrap();
+    let attempts: i32 =
+        sqlx::query_scalar("SELECT attempts FROM worker_job.jobs WHERE outbox_id=$1")
+            .bind(source)
+            .fetch_one(&admin)
+            .await
+            .unwrap();
     assert_eq!(attempts, 1);
 }

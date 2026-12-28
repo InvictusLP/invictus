@@ -20,9 +20,10 @@ export const usePositions = (live: boolean, enabled = true) => {
   const result = useQuery({
     enabled: enabled && account !== null,
     queryKey: queryKeys.positions(account ?? ''),
-    queryFn: ({ signal }) => bound
-      ? getBoundPositions(positionListSchema, binding, signal)
-      : get('/v1/me/positions', positionListSchema, { signal }),
+    queryFn: ({ signal }) =>
+      bound
+        ? getBoundPositions(positionListSchema, binding, signal)
+        : get('/v1/me/positions', positionListSchema, { signal }),
     staleTime: LANES.visible.everyMs,
     ...laneOptions('visible', live),
     structuralSharing: newestFirst,

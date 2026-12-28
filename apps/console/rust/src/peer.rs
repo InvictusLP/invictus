@@ -33,10 +33,7 @@ impl DirectPeerGate {
         if peers.len() > 200 || !(1..=10_000).contains(&per_minute) {
             return None;
         }
-        let windows = peers
-            .iter()
-            .map(|ip| (ip.to_canonical(), None))
-            .collect();
+        let windows = peers.iter().map(|ip| (ip.to_canonical(), None)).collect();
         Some(Self {
             windows: Mutex::new(windows),
             per_minute,
@@ -61,7 +58,10 @@ impl DirectPeerGate {
                 return Ok(());
             }
         }
-        *state = Some(Window { start: at, count: 1 });
+        *state = Some(Window {
+            start: at,
+            count: 1,
+        });
         Ok(())
     }
 }
@@ -83,7 +83,10 @@ mod tests {
         assert_eq!(gate.admit_at(rejected, at), Err(PeerRefusal::Forbidden));
         assert_eq!(gate.admit_at(a, at), Ok(()));
         assert_eq!(gate.admit_at(a_mapped, at), Ok(()));
-        assert_eq!(gate.admit_at(a, at + WINDOW - Duration::from_nanos(1)), Err(PeerRefusal::RateLimited));
+        assert_eq!(
+            gate.admit_at(a, at + WINDOW - Duration::from_nanos(1)),
+            Err(PeerRefusal::RateLimited)
+        );
         assert_eq!(gate.admit_at(b, at), Ok(()));
         assert_eq!(gate.admit_at(a, at + WINDOW), Ok(()));
         assert!(DirectPeerGate::new(&[a; 201], 2).is_none());

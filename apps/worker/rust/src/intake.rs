@@ -12,7 +12,10 @@ use crate::{Admitted, MAX_BYTES, Refusal, admit};
 mod fenced_enrich;
 pub use fenced_enrich::{EnrichLease, MetadataObservation, StoreObservation};
 #[cfg(feature = "solana-jupiter-enrich")]
-pub use fenced_enrich::{OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim, SolanaJupiterOutcome};
+pub use fenced_enrich::{
+    OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim,
+    SolanaJupiterOutcome,
+};
 
 /// Identifiers from reviewed runtime configuration, never from the outbox.
 pub struct Intake {
@@ -122,9 +125,10 @@ impl From<sqlx::Error> for Error {
 impl Intake {
     pub fn new(pool: PgPool, database: &str, role: &str, legacy_role: &str) -> Result<Self, Error> {
         let options = pool.options();
-        if [database, role, legacy_role].into_iter().any(|name| {
-            name.is_empty() || name.len() > 63 || name.contains('\0')
-        }) || role == legacy_role
+        if [database, role, legacy_role]
+            .into_iter()
+            .any(|name| name.is_empty() || name.len() > 63 || name.contains('\0'))
+            || role == legacy_role
             || options.get_max_connections() > 8
             || options.get_acquire_timeout() > Duration::from_secs(3)
         {
@@ -151,12 +155,20 @@ impl Intake {
     /// This point-in-time probe does not replace the locked ownership check during intake.
     pub async fn check_readiness(&self) -> Result<(), Error> {
         let mut tx = self.pool.begin().await?;
-        sqlx::raw_sql("SET TRANSACTION READ ONLY").execute(&mut *tx).await?;
+        sqlx::raw_sql("SET TRANSACTION READ ONLY")
+            .execute(&mut *tx)
+            .await?;
         set_transaction_limits(&mut tx).await?;
         self.require_owner(&mut tx, false).await?;
-        let admitted: bool = sqlx::query_scalar(READINESS_PRIVILEGES).fetch_one(&mut *tx).await?;
+        let admitted: bool = sqlx::query_scalar(READINESS_PRIVILEGES)
+            .fetch_one(&mut *tx)
+            .await?;
         tx.rollback().await?;
-        if admitted { Ok(()) } else { Err(Error::NotReady) }
+        if admitted {
+            Ok(())
+        } else {
+            Err(Error::NotReady)
+        }
     }
 
     async fn require_owner(
@@ -221,7 +233,11 @@ impl Intake {
             .fetch_one(&mut *tx)
             .await?;
             tx.rollback().await?;
-            return Ok(if pending { DrainStep::Pending } else { DrainStep::Empty });
+            return Ok(if pending {
+                DrainStep::Pending
+            } else {
+                DrainStep::Empty
+            });
         };
         record_and_acknowledge(&mut tx, id, &topic, raw.as_deref()).await?;
         tx.commit().await?;
@@ -283,7 +299,10 @@ where
     }
     for committed in 0..budget.get() {
         if cancellation.is_some_and(DrainCancellation::stop_requested) {
-            return Ok(DrainResult { committed, stop: DrainStop::Cancelled });
+            return Ok(DrainResult {
+                committed,
+                stop: DrainStop::Cancelled,
+            });
         }
         let stop = match step().await? {
             DrainStep::Committed => continue,
@@ -292,7 +311,10 @@ where
         };
         return Ok(DrainResult { committed, stop });
     }
-    Ok(DrainResult { committed: budget.get(), stop: DrainStop::Budget })
+    Ok(DrainResult {
+        committed: budget.get(),
+        stop: DrainStop::Budget,
+    })
 }
 
 enum ReceiptWitness {
@@ -303,13 +325,22 @@ enum ReceiptWitness {
         payload: String,
         exact_state: Option<(String, Option<String>)>,
     },
-    Rejected { source_id: i64, code: &'static str },
+    Rejected {
+        source_id: i64,
+        code: &'static str,
+    },
 }
 
 impl ReceiptWitness {
     async fn confirm(&self, tx: &mut Transaction<'_, Postgres>) -> Result<(), Error> {
         let present: bool = match self {
-            Self::Job { kind, key, source_id, payload, exact_state } => {
+            Self::Job {
+                kind,
+                key,
+                source_id,
+                payload,
+                exact_state,
+            } => {
                 let state = exact_state.as_ref().map(|(state, _)| state.as_str());
                 let code = exact_state.as_ref().and_then(|(_, code)| code.as_deref());
                 sqlx::query_scalar(
@@ -319,17 +350,28 @@ impl ReceiptWitness {
                            AND ($5::text IS NULL OR
                                (state=$5 AND terminal_code IS NOT DISTINCT FROM $6::text)))",
                 )
-                .bind(*kind).bind(key.as_str()).bind(*source_id).bind(payload.as_str())
-                .bind(state).bind(code).fetch_one(&mut **tx).await?
+                .bind(*kind)
+                .bind(key.as_str())
+                .bind(*source_id)
+                .bind(payload.as_str())
+                .bind(state)
+                .bind(code)
+                .fetch_one(&mut **tx)
+                .await?
             }
-            Self::Rejected { source_id, code } => {
-                sqlx::query_scalar(
-                    "SELECT EXISTS (SELECT 1 FROM worker_job.rejected WHERE outbox_id=$1 AND code=$2)",
-                )
-                .bind(*source_id).bind(*code).fetch_one(&mut **tx).await?
-            }
+            Self::Rejected { source_id, code } => sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM worker_job.rejected WHERE outbox_id=$1 AND code=$2)",
+            )
+            .bind(*source_id)
+            .bind(*code)
+            .fetch_one(&mut **tx)
+            .await?,
         };
-        if present { Ok(()) } else { Err(Error::ReceiptNotRecorded) }
+        if present {
+            Ok(())
+        } else {
+            Err(Error::ReceiptNotRecorded)
+        }
     }
 }
 
@@ -407,7 +449,11 @@ async fn record_job(
     let (kind, key, state, code, outcome) = match &event {
         Admitted::Token(key) => ("enrich", key, "queued", None, Outcome::Recorded),
         Admitted::PoolNoop(key) => (
-            "enrich", key, "done", Some("intentional_noop"), Outcome::Noop,
+            "enrich",
+            key,
+            "done",
+            Some("intentional_noop"),
+            Outcome::Noop,
         ),
         Admitted::Wallet(key) => ("wallet-backfill", key, "queued", None, Outcome::Recorded),
     };
@@ -444,10 +490,16 @@ async fn record_job(
                 && found_state == state
                 && found_code.as_deref() == code =>
         {
-            Ok((outcome, ReceiptWitness::Job {
-                kind, key: key.to_owned(), source_id: found, payload,
-                exact_state: Some((found_state, found_code)),
-            }))
+            Ok((
+                outcome,
+                ReceiptWitness::Job {
+                    kind,
+                    key: key.to_owned(),
+                    source_id: found,
+                    payload,
+                    exact_state: Some((found_state, found_code)),
+                },
+            ))
         }
         (None, Some((found, payload, found_state, found_code)))
             if found != id
@@ -455,10 +507,16 @@ async fn record_job(
                 && (outcome != Outcome::Noop
                     || (found_state == state && found_code.as_deref() == code)) =>
         {
-            Ok((Outcome::Duplicate, ReceiptWitness::Job {
-                kind, key: key.to_owned(), source_id: found, payload,
-                exact_state: (outcome == Outcome::Noop).then_some((found_state, found_code)),
-            }))
+            Ok((
+                Outcome::Duplicate,
+                ReceiptWitness::Job {
+                    kind,
+                    key: key.to_owned(),
+                    source_id: found,
+                    payload,
+                    exact_state: (outcome == Outcome::Noop).then_some((found_state, found_code)),
+                },
+            ))
         }
         _ => Err(Error::ReceiptNotRecorded),
     }
@@ -485,7 +543,13 @@ async fn record_rejection(
     if recorded.as_deref() != Some(reason.code()) {
         return Err(Error::ReceiptNotRecorded);
     }
-    Ok((Outcome::Quarantined, ReceiptWitness::Rejected { source_id: id, code: reason.code() }))
+    Ok((
+        Outcome::Quarantined,
+        ReceiptWitness::Rejected {
+            source_id: id,
+            code: reason.code(),
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -511,8 +575,13 @@ mod drain_tests {
             Err(Error::InvalidDrainBudget),
         ));
         assert_eq!(
-            run_drain(budget(2), Some(&cancellation), &mut step).await.unwrap(),
-            DrainResult { committed: 0, stop: DrainStop::Cancelled },
+            run_drain(budget(2), Some(&cancellation), &mut step)
+                .await
+                .unwrap(),
+            DrainResult {
+                committed: 0,
+                stop: DrainStop::Cancelled
+            },
         );
         assert_eq!(admissions, 0);
     }
@@ -531,18 +600,34 @@ mod drain_tests {
         .await
         .unwrap();
         assert_eq!(admissions, 1);
-        assert_eq!(result, DrainResult { committed: 1, stop: DrainStop::Cancelled });
+        assert_eq!(
+            result,
+            DrainResult {
+                committed: 1,
+                stop: DrainStop::Cancelled
+            }
+        );
     }
 
     #[tokio::test]
     async fn no_stop_preserves_budget_and_pending_reporting() {
         assert_eq!(
-            run_drain(budget(2), None, || ready(Ok(DrainStep::Committed))).await.unwrap(),
-            DrainResult { committed: 2, stop: DrainStop::Budget },
+            run_drain(budget(2), None, || ready(Ok(DrainStep::Committed)))
+                .await
+                .unwrap(),
+            DrainResult {
+                committed: 2,
+                stop: DrainStop::Budget
+            },
         );
         assert_eq!(
-            run_drain(budget(2), None, || ready(Ok(DrainStep::Pending))).await.unwrap(),
-            DrainResult { committed: 0, stop: DrainStop::Retry },
+            run_drain(budget(2), None, || ready(Ok(DrainStep::Pending)))
+                .await
+                .unwrap(),
+            DrainResult {
+                committed: 0,
+                stop: DrainStop::Retry
+            },
         );
     }
 }

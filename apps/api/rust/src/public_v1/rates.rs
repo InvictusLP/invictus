@@ -5,8 +5,9 @@ use serde::Serialize;
 use sqlx::PgPool;
 
 use super::{
-    ReadError, State, Store, answer, read_transaction, unix_seconds,
+    ReadError, State, Store, answer,
     measurement::{Freshness, Measured, decimal},
+    read_transaction, unix_seconds,
 };
 
 const MAX_RATES: usize = 32;
@@ -76,7 +77,11 @@ fn project(rows: Vec<Row>, now: i64, stale_after: u64) -> Result<ExchangeRates, 
 }
 
 pub(super) async fn handle(extract::State(state): extract::State<State>) -> Response {
-    answer(read(&state.store, state.settings.fx), "Exchange rates unavailable").await
+    answer(
+        read(&state.store, state.settings.fx),
+        "Exchange rates unavailable",
+    )
+    .await
 }
 
 async fn read(store: &Store, stale_after: u64) -> Result<ExchangeRates, ReadError> {
@@ -107,7 +112,11 @@ async fn pinned_rows(reader: &super::runtime::Reader) -> Result<Vec<Row>, ReadEr
         .await?
         .into_iter()
         .map(|row| {
-            Ok((row.try_get("currency")?, row.try_get("rate")?, row.try_get("at")?))
+            Ok((
+                row.try_get("currency")?,
+                row.try_get("rate")?,
+                row.try_get("at")?,
+            ))
         })
         .collect::<Result<Vec<_>, tokio_postgres::Error>>()?;
     tx.commit().await?;
@@ -141,7 +150,10 @@ mod tests {
             vec![("EUR".to_owned(), "0.9200".to_owned(), 10_000); 2],
             vec![("EUR".to_owned(), "0.9200".to_owned(), 10_000); MAX_RATES + 1],
         ] {
-            assert!(matches!(project(rows, 10_000, 120), Err(ReadError::InvalidOutput)));
+            assert!(matches!(
+                project(rows, 10_000, 120),
+                Err(ReadError::InvalidOutput)
+            ));
         }
     }
 }

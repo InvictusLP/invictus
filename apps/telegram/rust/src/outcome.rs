@@ -18,7 +18,10 @@ pub enum LinkReport {
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum StatusReport {
-    Counts { unread_alerts: u64, active_rules: u64 },
+    Counts {
+        unread_alerts: u64,
+        active_rules: u64,
+    },
     Unlinked,
     Unavailable,
 }
@@ -44,14 +47,21 @@ fn counts(body: &[u8]) -> Option<StatusReport> {
     // Serde structs also accept a positional JSON array, unlike the wire contract.
     // Check the container before deriving fields, so duplicate names are rejected.
     if body.len() > MAX_STATUS_BYTES
-        || body.iter().copied().find(|byte| !matches!(byte, b' ' | b'\t' | b'\r' | b'\n')) != Some(b'{')
+        || body
+            .iter()
+            .copied()
+            .find(|byte| !matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+            != Some(b'{')
     {
         return None;
     }
     let wire: CountsWire = serde_json::from_slice(body).ok()?;
     let unread_alerts = safe_integer(&wire.unread_alerts)?.try_into().ok()?;
     let active_rules = safe_integer(&wire.active_rules)?.try_into().ok()?;
-    Some(StatusReport::Counts { unread_alerts, active_rules })
+    Some(StatusReport::Counts {
+        unread_alerts,
+        active_rules,
+    })
 }
 
 /// Only the 200 body is parsed; unknown shapes never count as an unlinked or empty account.

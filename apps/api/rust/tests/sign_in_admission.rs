@@ -1,7 +1,7 @@
 use invictus_api::admission::{
     AccessMode, AccountFacts, AccountStatus, AdmissionTransaction, Basis, InviteDigest,
-    PriorInvitation, Redemption, Refusal, StorageUnavailable, WALLET_PAGE_SIZE,
-    WalletCursor, WalletPage, WalletPageRequest, admit,
+    PriorInvitation, Redemption, Refusal, StorageUnavailable, WALLET_PAGE_SIZE, WalletCursor,
+    WalletPage, WalletPageRequest, admit,
 };
 use std::{
     collections::VecDeque,
@@ -30,7 +30,10 @@ impl Scope {
     fn new(pages: impl IntoIterator<Item = WalletPage>) -> Self {
         Self {
             calls: Vec::new(),
-            facts: Ok(AccountFacts { status: AccountStatus::Active, blocking_suspension: false }),
+            facts: Ok(AccountFacts {
+                status: AccountStatus::Active,
+                blocking_suspension: false,
+            }),
             pages: pages.into_iter().map(Ok).collect(),
             history: Ok(PriorInvitation::None),
             redemption: Ok(Redemption::NotRedeemed),
@@ -45,7 +48,8 @@ impl AdmissionTransaction for Scope {
     }
 
     fn screen_wallets(
-        &mut self, request: WalletPageRequest,
+        &mut self,
+        request: WalletPageRequest,
     ) -> impl Future<Output = Result<WalletPage, StorageUnavailable>> + Send {
         self.calls.push(Call::Screen(request));
         ready(self.pages.pop_front().expect("unexpected query"))
@@ -59,7 +63,8 @@ impl AdmissionTransaction for Scope {
     }
 
     fn redeem_invitation(
-        &mut self, digest: &InviteDigest,
+        &mut self,
+        digest: &InviteDigest,
     ) -> impl Future<Output = Result<Redemption, StorageUnavailable>> + Send {
         assert!(digest.as_bytes() == &[3; 32]);
         self.calls.push(Call::Redeem);
@@ -99,7 +104,10 @@ fn inactive_or_held_accounts_are_refused_before_wallets_or_invitation() {
         (AccountStatus::Active, true),
     ] {
         let mut scope = Scope::new([]);
-        scope.facts = Ok(AccountFacts { status, blocking_suspension: hold });
+        scope.facts = Ok(AccountFacts {
+            status,
+            blocking_suspension: hold,
+        });
         assert!(matches!(
             run_ready(admit(&mut scope, AccessMode::Open, Some(&invite))),
             Err(Refusal::AccountUnavailable)
@@ -128,12 +136,15 @@ fn late_ban_or_sanctions_override_open_allow_and_invite() {
                 run_ready(admit(&mut scope, mode, Some(&code))),
                 Err(Refusal::AccountUnavailable)
             ));
-            assert_eq!(scope.calls, [
-                Call::Account,
-                Call::Screen(WalletPageRequest::First),
-                Call::Screen(WalletPageRequest::After(cursor(3))),
-                Call::Screen(WalletPageRequest::After(cursor(6))),
-            ]);
+            assert_eq!(
+                scope.calls,
+                [
+                    Call::Account,
+                    Call::Screen(WalletPageRequest::First),
+                    Call::Screen(WalletPageRequest::After(cursor(3))),
+                    Call::Screen(WalletPageRequest::After(cursor(6))),
+                ]
+            );
         }
     }
 }
@@ -141,26 +152,38 @@ fn late_ban_or_sanctions_override_open_allow_and_invite() {
 #[test]
 fn an_exact_full_page_requires_the_next_even_with_early_allow() {
     let mut scope = Scope::new([
-        page(WALLET_PAGE_SIZE, Some(200), true), page(0, None, false),
+        page(WALLET_PAGE_SIZE, Some(200), true),
+        page(0, None, false),
     ]);
-    let actual = run_ready(admit(&mut scope, AccessMode::InviteOnly, None)).ok().unwrap();
+    let actual = run_ready(admit(&mut scope, AccessMode::InviteOnly, None))
+        .ok()
+        .unwrap();
     assert_eq!(actual.basis(), Basis::AllowRule);
     let same_tx = actual.into_scope();
-    assert_eq!(same_tx.calls, [
-        Call::Account,
-        Call::Screen(WalletPageRequest::First),
-        Call::Screen(WalletPageRequest::After(cursor(200))),
-    ]);
+    assert_eq!(
+        same_tx.calls,
+        [
+            Call::Account,
+            Call::Screen(WalletPageRequest::First),
+            Call::Screen(WalletPageRequest::After(cursor(200))),
+        ]
+    );
 }
 
 #[test]
 fn first_page_allow_is_available_even_for_zero_wallets() {
-    for (mode, expected) in [(AccessMode::Open, Basis::Open), (AccessMode::InviteOnly, Basis::AllowRule)] {
+    for (mode, expected) in [
+        (AccessMode::Open, Basis::Open),
+        (AccessMode::InviteOnly, Basis::AllowRule),
+    ] {
         let mut scope = Scope::new([page(0, None, true)]);
         scope.history = Err(StorageUnavailable); // An unused dependency must not be consulted.
         let actual = run_ready(admit(&mut scope, mode, None)).ok().unwrap();
         assert_eq!(actual.basis(), expected);
-        assert_eq!(actual.into_scope().calls, [Call::Account, Call::Screen(WalletPageRequest::First)]);
+        assert_eq!(
+            actual.into_scope().calls,
+            [Call::Account, Call::Screen(WalletPageRequest::First)]
+        );
     }
 }
 
@@ -170,26 +193,58 @@ fn prior_owner_reentry_does_not_consume_a_second_invitation() {
     scope.history = Ok(PriorInvitation::UsedByThisOwner);
     scope.redemption = Err(StorageUnavailable);
     let code = InviteDigest::from_sha256([3; 32]);
-    let actual = run_ready(admit(&mut scope, AccessMode::InviteOnly, Some(&code))).ok().unwrap();
+    let actual = run_ready(admit(&mut scope, AccessMode::InviteOnly, Some(&code)))
+        .ok()
+        .unwrap();
     assert_eq!(actual.basis(), Basis::PriorInvitation);
-    assert_eq!(actual.into_scope().calls, [Call::Account, Call::Screen(WalletPageRequest::First), Call::History]);
+    assert_eq!(
+        actual.into_scope().calls,
+        [
+            Call::Account,
+            Call::Screen(WalletPageRequest::First),
+            Call::History
+        ]
+    );
 }
 
 #[test]
 fn invitation_requires_a_single_atomic_storage_receipt() {
     let code = InviteDigest::from_sha256([3; 32]);
     for (present, receipt, expected) in [
-        (false, Ok(Redemption::RedeemedOnce), Err(Refusal::InvitationRequired)),
-        (true, Ok(Redemption::NotRedeemed), Err(Refusal::InvitationRequired)),
-        (true, Err(StorageUnavailable), Err(Refusal::StorageUnavailable)),
-        (true, Ok(Redemption::RedeemedOnce), Ok(Basis::InvitationRedeemed)),
+        (
+            false,
+            Ok(Redemption::RedeemedOnce),
+            Err(Refusal::InvitationRequired),
+        ),
+        (
+            true,
+            Ok(Redemption::NotRedeemed),
+            Err(Refusal::InvitationRequired),
+        ),
+        (
+            true,
+            Err(StorageUnavailable),
+            Err(Refusal::StorageUnavailable),
+        ),
+        (
+            true,
+            Ok(Redemption::RedeemedOnce),
+            Ok(Basis::InvitationRedeemed),
+        ),
     ] {
         let mut scope = Scope::new([page(0, None, false)]);
         scope.redemption = receipt;
-        let actual = run_ready(admit(&mut scope, AccessMode::InviteOnly, present.then_some(&code)))
-            .map(|admitted| admitted.basis());
+        let actual = run_ready(admit(
+            &mut scope,
+            AccessMode::InviteOnly,
+            present.then_some(&code),
+        ))
+        .map(|admitted| admitted.basis());
         assert_eq!(actual, expected);
-        assert_eq!(scope.calls.last(), Some(&if present { Call::Redeem } else { Call::History }));
+        assert_eq!(
+            scope.calls.last(),
+            Some(&if present { Call::Redeem } else { Call::History })
+        );
     }
 }
 

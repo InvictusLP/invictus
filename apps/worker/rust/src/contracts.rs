@@ -1,7 +1,7 @@
-#[cfg(feature = "retained-outbox")]
-use super::{Admitted, MAX_BYTES, Refusal, admit};
 #[cfg(not(feature = "retained-outbox"))]
 use super::outbox::{Admitted, MAX_BYTES, Refusal, admit};
+#[cfg(feature = "retained-outbox")]
+use super::{Admitted, MAX_BYTES, Refusal, admit};
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -36,8 +36,7 @@ fn retained_wire_admission_matches_incumbent_schema_and_natural_keys() {
 
 #[test]
 fn admission_fails_closed_above_the_payload_budget_before_decoding() {
-    const TOKEN: &str =
-        r#"{"type":"token.discovered","v":1,"chain":"eip155:8453","token":"0x1","block":{"number":3}}"#;
+    const TOKEN: &str = r#"{"type":"token.discovered","v":1,"chain":"eip155:8453","token":"0x1","block":{"number":3}}"#;
     let valid = admit("token.discovered", Some(TOKEN)).unwrap();
     let mut at_budget = String::from(TOKEN);
     at_budget.extend(std::iter::repeat_n(' ', MAX_BYTES - TOKEN.len()));

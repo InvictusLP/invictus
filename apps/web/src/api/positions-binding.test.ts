@@ -52,10 +52,13 @@ describe('bound Positions transport', () => {
 
   it('discards a successful response after its associated query was cancelled', async () => {
     const controller = new AbortController();
-    vi.stubGlobal('fetch', vi.fn(async () => {
-      controller.abort();
-      return Response.json(payload);
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        controller.abort();
+        return Response.json(payload);
+      }),
+    );
     await expect(getBoundPositions(shape, marker, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
   });
 
@@ -70,8 +73,9 @@ describe('bound Positions transport', () => {
   it('rejects attempts to use the scoped transport for another route or method', async () => {
     const fetcher = vi.fn();
     vi.stubGlobal('fetch', fetcher);
-    await expect(post('/v1/me/settings', {}, shape, { idempotencyKey: 'test', boundSession: true }))
-      .rejects.toMatchObject({ kind: 'rejected', status: 400 });
+    await expect(
+      post('/v1/me/settings', {}, shape, { idempotencyKey: 'test', boundSession: true }),
+    ).rejects.toMatchObject({ kind: 'rejected', status: 400 });
     await expect(remove('/v1/me/positions', true)).rejects.toMatchObject({ kind: 'rejected', status: 400 });
     expect(fetcher).not.toHaveBeenCalled();
   });

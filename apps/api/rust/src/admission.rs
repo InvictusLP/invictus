@@ -198,7 +198,8 @@ pub async fn admit<'a, T: AdmissionTransaction>(
         }
         if page.count == 0
             && (page.has_sanctioned_address
-                || matches!(after, WalletPageRequest::After(_)) && (page.has_allow_rule || page.has_ban_rule))
+                || matches!(after, WalletPageRequest::After(_))
+                    && (page.has_allow_rule || page.has_ban_rule))
         {
             return Err(Refusal::StorageUnavailable);
         }

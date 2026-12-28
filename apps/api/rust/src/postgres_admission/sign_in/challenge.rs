@@ -3,7 +3,11 @@
 //! configuration constructor, and never treats body bytes as transport proof.
 use serde::{Deserialize, de::IgnoredAny};
 use sha2::{Digest, Sha256};
-use std::{future::Future, net::IpAddr, time::{Duration, Instant, SystemTime}};
+use std::{
+    future::Future,
+    net::IpAddr,
+    time::{Duration, Instant, SystemTime},
+};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use zeroize::Zeroizing;
 
@@ -108,7 +112,9 @@ pub trait AuditedSiteverifyHttps: sealed::Egress + Send + Sync {
     /// one media header, identity encoding and a streamed MAX_RESPONSE_BYTES
     /// limit before allocation. Return no confirmed response on uncertainty.
     fn send(
-        &self, request: SiteverifyRequest, deadline: Instant,
+        &self,
+        request: SiteverifyRequest,
+        deadline: Instant,
     ) -> impl Future<Output = Result<ConfirmedSiteverifyResponse, SiteverifyRefusal>> + Send;
 }
 
@@ -118,7 +124,10 @@ pub trait SharedSiteverifyReplayFence: sealed::Replay + Send + Sync {
     /// token horizon, even on canceled/failed processing. No read-then-set or
     /// assumed success on ambiguous acknowledgements.
     fn reserve_once(
-        &self, digest: ReplayDigest, retain_for: Duration, deadline: Instant,
+        &self,
+        digest: ReplayDigest,
+        retain_for: Duration,
+        deadline: Instant,
     ) -> impl Future<Output = Result<Reservation, SiteverifyRefusal>> + Send;
 }
 
@@ -130,19 +139,32 @@ pub struct SiteverifyAdapter<E, R> {
 
 impl<E: AuditedSiteverifyHttps, R: SharedSiteverifyReplayFence> SiteverifyAdapter<E, R> {
     pub async fn verify(
-        &self, token: &str, peer: &ConfirmedPeer,
+        &self,
+        token: &str,
+        peer: &ConfirmedPeer,
     ) -> Result<AcceptedChallenge, SiteverifyRefusal> {
-        if !valid_hostname(&self.widget.hostname) || !valid_action(&self.widget.action)
+        if !valid_hostname(&self.widget.hostname)
+            || !valid_action(&self.widget.action)
             || self.widget.replay_cohort == [0; 32]
         {
             return Err(SiteverifyRefusal::Unavailable);
         }
         let form = form(&self.widget.secret, token, peer.0)?;
-        let deadline = Instant::now().checked_add(REQUEST_BUDGET).ok_or(SiteverifyRefusal::Unavailable)?;
+        let deadline = Instant::now()
+            .checked_add(REQUEST_BUDGET)
+            .ok_or(SiteverifyRefusal::Unavailable)?;
         let expires = tokio::time::timeout_at(deadline.into(), async {
             // Reserve before egress. Cloudflare documents a convergence window
             // in which multiple simultaneous Siteverify calls may succeed.
-            match self.replay.reserve_once(replay_digest(&self.widget.replay_cohort, token), RESERVATION_LIFETIME, deadline).await? {
+            match self
+                .replay
+                .reserve_once(
+                    replay_digest(&self.widget.replay_cohort, token),
+                    RESERVATION_LIFETIME,
+                    deadline,
+                )
+                .await?
+            {
                 Reservation::Acquired => (),
                 Reservation::Duplicate => return Err(SiteverifyRefusal::ExpiredOrDuplicate),
             }
@@ -154,9 +176,18 @@ impl<E: AuditedSiteverifyHttps, R: SharedSiteverifyReplayFence> SiteverifyAdapte
             if received >= deadline {
                 return Err(SiteverifyRefusal::Unavailable);
             }
-            let remaining = decode(&response, &self.widget.hostname, &self.widget.action, SystemTime::now())?;
-            received.checked_add(remaining).ok_or(SiteverifyRefusal::Unavailable)
-        }).await.map_err(|_| SiteverifyRefusal::Unavailable)??;
+            let remaining = decode(
+                &response,
+                &self.widget.hostname,
+                &self.widget.action,
+                SystemTime::now(),
+            )?;
+            received
+                .checked_add(remaining)
+                .ok_or(SiteverifyRefusal::Unavailable)
+        })
+        .await
+        .map_err(|_| SiteverifyRefusal::Unavailable)??;
         let finish = Instant::now();
         if finish >= deadline {
             return Err(SiteverifyRefusal::Unavailable);
@@ -169,31 +200,49 @@ impl<E: AuditedSiteverifyHttps, R: SharedSiteverifyReplayFence> SiteverifyAdapte
 }
 
 fn valid_hostname(value: &str) -> bool {
-    value.contains('.') && value.len() <= 253 && value.parse::<IpAddr>().is_err()
+    value.contains('.')
+        && value.len() <= 253
+        && value.parse::<IpAddr>().is_err()
         && value.split('.').all(|label| {
-            !label.is_empty() && label.len() <= 63
-                && !label.starts_with('-') && !label.ends_with('-')
-                && label.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
         })
 }
 
 fn valid_action(value: &str) -> bool {
-    !value.is_empty() && value.len() <= 32
-        && value.bytes().all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+    !value.is_empty()
+        && value.len() <= 32
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
 }
 
-fn form(secret: &str, token: &str, remote_ip: IpAddr) -> Result<SiteverifyRequest, SiteverifyRefusal> {
+fn form(
+    secret: &str,
+    token: &str,
+    remote_ip: IpAddr,
+) -> Result<SiteverifyRequest, SiteverifyRefusal> {
     if token.is_empty() || token.len() > MAX_TOKEN || !token.bytes().all(|b| b.is_ascii_graphic()) {
         return Err(SiteverifyRefusal::ChallengeFailed);
     }
-    if secret.is_empty() || secret.len() > MAX_TOKEN || !secret.bytes().all(|b| b.is_ascii_graphic()) {
+    if secret.is_empty()
+        || secret.len() > MAX_TOKEN
+        || !secret.bytes().all(|b| b.is_ascii_graphic())
+    {
         return Err(SiteverifyRefusal::Unavailable);
     }
-    let encoded = form_urlencoded::Serializer::new(String::with_capacity(3 * (secret.len() + token.len()) + 96))
-        .append_pair("secret", secret)
-        .append_pair("response", token)
-        .append_pair("remoteip", &remote_ip.to_string())
-        .finish();
+    let encoded = form_urlencoded::Serializer::new(String::with_capacity(
+        3 * (secret.len() + token.len()) + 96,
+    ))
+    .append_pair("secret", secret)
+    .append_pair("response", token)
+    .append_pair("remoteip", &remote_ip.to_string())
+    .finish();
     Ok(SiteverifyRequest(Zeroizing::new(encoded)))
 }
 
@@ -207,15 +256,23 @@ fn replay_digest(cohort: &[u8; 32], token: &str) -> ReplayDigest {
 }
 
 fn valid_media(fields: &[String]) -> bool {
-    let [value] = fields else { return false; };
+    let [value] = fields else {
+        return false;
+    };
     let mut fields = value.split(';');
-    if fields.next().is_none_or(|media| !media.trim().eq_ignore_ascii_case("application/json")) {
+    if fields
+        .next()
+        .is_none_or(|media| !media.trim().eq_ignore_ascii_case("application/json"))
+    {
         return false;
     }
     if let Some(param) = fields.next() {
-        let Some((key, val)) = param.trim().split_once('=') else { return false; };
+        let Some((key, val)) = param.trim().split_once('=') else {
+            return false;
+        };
         if !key.trim().eq_ignore_ascii_case("charset")
-            || !(val.trim().eq_ignore_ascii_case("utf-8") || val.trim().eq_ignore_ascii_case("\"utf-8\""))
+            || !(val.trim().eq_ignore_ascii_case("utf-8")
+                || val.trim().eq_ignore_ascii_case("\"utf-8\""))
         {
             return false;
         }
@@ -239,28 +296,46 @@ struct Answer {
 }
 
 fn decode(
-    response: &ConfirmedSiteverifyResponse, host: &str, action: &str, now: SystemTime,
+    response: &ConfirmedSiteverifyResponse,
+    host: &str,
+    action: &str,
+    now: SystemTime,
 ) -> Result<Duration, SiteverifyRefusal> {
-    if response.status != 200 || response.redirects != 0 || response.url != SITEVERIFY_URL
-        || !valid_media(&response.content_types) || response.body.len() > MAX_RESPONSE_BYTES
+    if response.status != 200
+        || response.redirects != 0
+        || response.url != SITEVERIFY_URL
+        || !valid_media(&response.content_types)
+        || response.body.len() > MAX_RESPONSE_BYTES
     {
         return Err(SiteverifyRefusal::Unavailable);
     }
-    let answer: Answer = serde_json::from_slice(&response.body).map_err(|_| SiteverifyRefusal::Unavailable)?;
-    if answer.errors.len() > 8 || answer.errors.iter().enumerate().any(|(i, error)| error.len() > 64 || answer.errors[..i].contains(error)) {
+    let answer: Answer =
+        serde_json::from_slice(&response.body).map_err(|_| SiteverifyRefusal::Unavailable)?;
+    if answer.errors.len() > 8
+        || answer
+            .errors
+            .iter()
+            .enumerate()
+            .any(|(i, error)| error.len() > 64 || answer.errors[..i].contains(error))
+    {
         return Err(SiteverifyRefusal::Unavailable);
     }
     if !answer.success {
-        if answer.errors.iter().any(|e| !matches!(e.as_str(),
-            "missing-input-response" | "invalid-input-response" | "timeout-or-duplicate"))
-        {
+        if answer.errors.iter().any(|e| {
+            !matches!(
+                e.as_str(),
+                "missing-input-response" | "invalid-input-response" | "timeout-or-duplicate"
+            )
+        }) {
             return Err(SiteverifyRefusal::Unavailable);
         }
-        return Err(if answer.errors.iter().any(|e| e == "timeout-or-duplicate") {
-            SiteverifyRefusal::ExpiredOrDuplicate
-        } else {
-            SiteverifyRefusal::ChallengeFailed
-        });
+        return Err(
+            if answer.errors.iter().any(|e| e == "timeout-or-duplicate") {
+                SiteverifyRefusal::ExpiredOrDuplicate
+            } else {
+                SiteverifyRefusal::ChallengeFailed
+            },
+        );
     }
     if !answer.errors.is_empty() {
         return Err(SiteverifyRefusal::Unavailable);
@@ -268,16 +343,26 @@ fn decode(
     if answer.hostname.as_deref() != Some(host) || answer.action.as_deref() != Some(action) {
         return Err(SiteverifyRefusal::ChallengeFailed);
     }
-    let timestamp = answer.challenge_ts.filter(|v| v.len() <= 40 && v.is_ascii())
+    let timestamp = answer
+        .challenge_ts
+        .filter(|v| v.len() <= 40 && v.is_ascii())
         .ok_or(SiteverifyRefusal::Unavailable)?;
-    let solved = OffsetDateTime::parse(&timestamp, &Rfc3339).map_err(|_| SiteverifyRefusal::Unavailable)?;
-    let nanos = now.duration_since(SystemTime::UNIX_EPOCH).map_err(|_| SiteverifyRefusal::Unavailable)?.as_nanos();
+    let solved =
+        OffsetDateTime::parse(&timestamp, &Rfc3339).map_err(|_| SiteverifyRefusal::Unavailable)?;
+    let nanos = now
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_err(|_| SiteverifyRefusal::Unavailable)?
+        .as_nanos();
     let checked_wall = OffsetDateTime::from_unix_timestamp_nanos(
-        i128::try_from(nanos).map_err(|_| SiteverifyRefusal::Unavailable)?
-    ).map_err(|_| SiteverifyRefusal::Unavailable)?;
-    let age: Duration = (checked_wall - solved).try_into()
+        i128::try_from(nanos).map_err(|_| SiteverifyRefusal::Unavailable)?,
+    )
+    .map_err(|_| SiteverifyRefusal::Unavailable)?;
+    let age: Duration = (checked_wall - solved)
+        .try_into()
         .map_err(|_| SiteverifyRefusal::ChallengeFailed)?;
-    TOKEN_LIFETIME.checked_sub(age).filter(|duration| !duration.is_zero())
+    TOKEN_LIFETIME
+        .checked_sub(age)
+        .filter(|duration| !duration.is_zero())
         .ok_or(SiteverifyRefusal::ExpiredOrDuplicate)
 }
 

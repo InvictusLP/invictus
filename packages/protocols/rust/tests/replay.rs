@@ -183,7 +183,9 @@ fn clmm() {
 #[test]
 fn raydium_clmm_rejects_out_of_domain_post_swap_price_and_tick() {
     let archive = fixture(include_str!("../../tests/fixtures/raydium-clmm-swaps.json"));
-    let recorded = STANDARD.decode(text(&archive["swaps"][0], "event")).unwrap();
+    let recorded = STANDARD
+        .decode(text(&archive["swaps"][0], "event"))
+        .unwrap();
     let program = text(&archive, "program").parse().unwrap();
     assert!(decode(Variant::Clmm, program, &recorded).is_ok());
 
@@ -196,13 +198,22 @@ fn raydium_clmm_rejects_out_of_domain_post_swap_price_and_tick() {
         amount(&archive["swaps"][0]["after"], "sqrtPriceX64")
     );
     assert_eq!(
-        i64::from(i32::from_le_bytes(recorded[TICK..TICK + 4].try_into().unwrap())),
-        archive["swaps"][0]["after"]["tickCurrent"].as_i64().unwrap()
+        i64::from(i32::from_le_bytes(
+            recorded[TICK..TICK + 4].try_into().unwrap()
+        )),
+        archive["swaps"][0]["after"]["tickCurrent"]
+            .as_i64()
+            .unwrap()
     );
 
     let cases = [
         (PRICE, 4_295_048_015u128.to_le_bytes().to_vec()),
-        (PRICE, 79_226_673_521_066_979_257_578_248_092u128.to_le_bytes().to_vec()),
+        (
+            PRICE,
+            79_226_673_521_066_979_257_578_248_092u128
+                .to_le_bytes()
+                .to_vec(),
+        ),
         (TICK, (-443_637_i32).to_le_bytes().to_vec()),
         (TICK, 443_637_i32.to_le_bytes().to_vec()),
     ];

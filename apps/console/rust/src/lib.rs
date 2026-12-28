@@ -47,14 +47,21 @@ impl SessionHeaders {
         }
         let token = token?;
         if token.len() != 43
-            || !token.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-            || !token.as_bytes().last().is_some_and(|b| b"AEIMQUYcgkosw048".contains(b))
+            || !token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            || !token
+                .as_bytes()
+                .last()
+                .is_some_and(|b| b"AEIMQUYcgkosw048".contains(b))
         {
             return None;
         }
         let all_devices = headers.get_all(header::USER_AGENT);
         let mut devices = all_devices.iter();
-        let device = devices.next().map_or(Some(""), |value| value.to_str().ok())?;
+        let device = devices
+            .next()
+            .map_or(Some(""), |value| value.to_str().ok())?;
         if device.len() > 4096 || devices.next().is_some() {
             return None;
         }
@@ -72,9 +79,11 @@ pub struct SessionLimits {
 
 impl SessionLimits {
     pub fn new(idle_ms: i64, absolute_ms: i64) -> Option<Self> {
-        ((60_000..=86_400_000).contains(&idle_ms)
-            && (idle_ms..=86_400_000).contains(&absolute_ms))
-        .then_some(Self { idle_ms, absolute_ms })
+        ((60_000..=86_400_000).contains(&idle_ms) && (idle_ms..=86_400_000).contains(&absolute_ms))
+            .then_some(Self {
+                idle_ms,
+                absolute_ms,
+            })
     }
 }
 
@@ -112,18 +121,33 @@ async fn touch_on(
     limits: &SessionLimits,
 ) -> Result<Option<Maintainer>, SessionUnavailable> {
     let row = client
-        .query_opt(TOUCH, &[&&headers.token_hash[..], &&headers.device_hash[..], &limits.idle_ms, &limits.absolute_ms])
+        .query_opt(
+            TOUCH,
+            &[
+                &&headers.token_hash[..],
+                &&headers.device_hash[..],
+                &limits.idle_ms,
+                &limits.absolute_ms,
+            ],
+        )
         .await
         .map_err(|_| SessionUnavailable)?;
     row.map(|row| {
-        let field = |name| row.try_get::<_, String>(name).map_err(|_| SessionUnavailable);
+        let field = |name| {
+            row.try_get::<_, String>(name)
+                .map_err(|_| SessionUnavailable)
+        };
         let role = match field("role")?.as_str() {
             "viewer" => Role::Viewer,
             "operator" => Role::Operator,
             "admin" => Role::Admin,
             _ => return Err(SessionUnavailable),
         };
-        Ok(Maintainer { name: field("name")?, login: field("login")?, role })
+        Ok(Maintainer {
+            name: field("name")?,
+            login: field("login")?,
+            role,
+        })
     })
     .transpose()
 }

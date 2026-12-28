@@ -41,35 +41,66 @@ async fn read(app: &Router, path: &str, status: StatusCode) -> Value {
 #[ignore = "run only against the isolated, marked seven-chain PostgreSQL fixture"]
 async fn seven_chains_report_their_stored_census_time_and_refuse_unwitnessed_empty_pages() {
     assert!(!std::env::vars_os().any(|(key, _)| key.to_string_lossy().starts_with("PG")));
-    let port = std::env::var("INVICTUS_DIRECTORY_TEST_PORT").unwrap().parse().unwrap();
+    let port = std::env::var("INVICTUS_DIRECTORY_TEST_PORT")
+        .unwrap()
+        .parse()
+        .unwrap();
     assert!(port > 1024);
-    let reader = PgPoolOptions::new().max_connections(2)
-        .connect_with(connect(port, READER)).await.unwrap();
+    let reader = PgPoolOptions::new()
+        .max_connections(2)
+        .connect_with(connect(port, READER))
+        .await
+        .unwrap();
     let marked: bool = sqlx::query_scalar(
         "SELECT current_database()=$1 AND current_user=$2 AND session_user=$2
          AND host(inet_server_addr())='127.0.0.1' AND host(inet_client_addr())='127.0.0.1'
          AND current_setting('invictus.directory_fixture',true)='rust-census-watermark'
          AND NOT has_table_privilege(current_user,'market.directory_counts','UPDATE')",
-    ).bind(DATABASE).bind(READER).fetch_one(&reader).await.unwrap();
+    )
+    .bind(DATABASE)
+    .bind(READER)
+    .fetch_one(&reader)
+    .await
+    .unwrap();
     assert!(marked, "fixture only");
     let app = router(reader, Settings::default());
 
     for (chain, protocol) in [
-        ("ethereum", "uniswap"), ("base", "uniswap"), ("bsc", "uniswap"),
-        ("hyperevm", "uniswap"), ("arc", "uniswap"), ("robinhood", "uniswap"),
+        ("ethereum", "uniswap"),
+        ("base", "uniswap"),
+        ("bsc", "uniswap"),
+        ("hyperevm", "uniswap"),
+        ("arc", "uniswap"),
+        ("robinhood", "uniswap"),
         ("solana", "meteora"),
     ] {
         let path = format!("/v1/pools?chain={chain}");
         let data = read(&app, &path, StatusCode::OK).await;
         assert_eq!(data["total"], if chain == "bsc" { 2 } else { 1 }, "{chain}");
         assert_eq!(data["asOf"], STAMP, "{chain}");
-        let data = read(&app, &format!("{path}&protocols={protocol}"), StatusCode::OK).await;
+        let data = read(
+            &app,
+            &format!("{path}&protocols={protocol}"),
+            StatusCode::OK,
+        )
+        .await;
         assert!(data["total"].is_null(), "{chain}");
         assert_eq!(data["asOf"], STAMP, "{chain}");
-        let volume = read(&app, &format!("{path}&protocols={protocol}&sort=volume"), StatusCode::OK).await;
+        let volume = read(
+            &app,
+            &format!("{path}&protocols={protocol}&sort=volume"),
+            StatusCode::OK,
+        )
+        .await;
         assert_eq!(volume["asOf"], STAMP, "{chain}");
-        assert!(volume["items"].as_array().unwrap().iter()
-            .all(|row| row["volumeUsd"]["status"] == "unavailable"), "{chain}");
+        assert!(
+            volume["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|row| row["volumeUsd"]["status"] == "unavailable"),
+            "{chain}"
+        );
     }
 
     let scope = "/v1/pools?chain=bsc,arc&protocols=uniswap,pancake&limit=2";
@@ -80,13 +111,34 @@ async fn seven_chains_report_their_stored_census_time_and_refuse_unwitnessed_emp
         &app,
         &format!("/v1/pools?chain=arc,bsc&protocols=pancake,uniswap&limit=2&cursor={mixed_cursor}"),
         StatusCode::OK,
-    ).await;
-    let identities: Vec<_> = mixed["items"].as_array().unwrap().iter()
+    )
+    .await;
+    let identities: Vec<_> = mixed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
         .chain(next["items"].as_array().unwrap())
-        .map(|item| (item["identity"]["chain"].as_str().unwrap(), item["identity"]["protocol"].as_str().unwrap()))
+        .map(|item| {
+            (
+                item["identity"]["chain"].as_str().unwrap(),
+                item["identity"]["protocol"].as_str().unwrap(),
+            )
+        })
         .collect();
-    assert_eq!(identities.iter().filter(|id| **id == ("bsc", "uniswap")).count(), 2);
-    assert_eq!(identities.iter().filter(|id| **id == ("arc", "uniswap")).count(), 1);
+    assert_eq!(
+        identities
+            .iter()
+            .filter(|id| **id == ("bsc", "uniswap"))
+            .count(),
+        2
+    );
+    assert_eq!(
+        identities
+            .iter()
+            .filter(|id| **id == ("arc", "uniswap"))
+            .count(),
+        1
+    );
     assert_eq!(identities.len(), 3);
     assert!(next["nextCursor"].is_null());
 
@@ -99,14 +151,22 @@ async fn seven_chains_report_their_stored_census_time_and_refuse_unwitnessed_emp
         &app,
         &format!("/v1/pools?chain=bsc&protocols=uniswap,pancake&limit=1&cursor={union_cursor}"),
         StatusCode::OK,
-    ).await;
+    )
+    .await;
     assert_eq!(next["items"][0]["identity"]["protocol"], "uniswap");
-    assert_ne!(union["items"][0]["identity"]["poolKey"], next["items"][0]["identity"]["poolKey"]);
+    assert_ne!(
+        union["items"][0]["identity"]["poolKey"],
+        next["items"][0]["identity"]["poolKey"]
+    );
     assert!(next["nextCursor"].is_null());
 
     let first = read(&app, "/v1/pools?chain=bsc&limit=1", StatusCode::OK).await;
-    let cursor = first["nextCursor"].as_str().expect("normal first-page cursor");
-    let mut admin = PgConnection::connect_with(&connect(port, "postgres")).await.unwrap();
+    let cursor = first["nextCursor"]
+        .as_str()
+        .expect("normal first-page cursor");
+    let mut admin = PgConnection::connect_with(&connect(port, "postgres"))
+        .await
+        .unwrap();
     let marked: bool = sqlx::query_scalar(
         "SELECT current_database()=$1 AND current_setting('invictus.directory_fixture',true)='rust-census-watermark'
          AND host(inet_server_addr())='127.0.0.1'",
@@ -116,7 +176,10 @@ async fn seven_chains_report_their_stored_census_time_and_refuse_unwitnessed_emp
         "INSERT INTO market.pool_windows (pool_id,timeframe,fees_usd,fee_apr,as_of)
          VALUES (1,'4h',0,7.00000000000000000002,'2019-01-01T00:00:00Z'),
                 (8,'4h',20.00000000000000000002,0,'2019-01-01T00:00:00Z')",
-    ).execute(&mut admin).await.unwrap();
+    )
+    .execute(&mut admin)
+    .await
+    .unwrap();
 
     for (sort, field, first_value) in [
         ("fees", "feesUsd", "20.00000000000000000002"),
@@ -141,28 +204,67 @@ async fn seven_chains_report_their_stored_census_time_and_refuse_unwitnessed_emp
                                        ELSE '2020-01-01T00:00:00.1Z' END
          WHERE pool_id IN (1,8)",
     ).execute(&mut admin).await.unwrap();
-    let ranked = read(&app, "/v1/pools?chain=bsc&sort=price&limit=1", StatusCode::OK).await;
-    assert_eq!(ranked["items"][0]["priceUsd"]["value"], "9.00000000000000000002");
-    let ranked = read(&app, "/v1/pools?chain=bsc&sort=marketCap&limit=2", StatusCode::OK).await;
+    let ranked = read(
+        &app,
+        "/v1/pools?chain=bsc&sort=price&limit=1",
+        StatusCode::OK,
+    )
+    .await;
+    assert_eq!(
+        ranked["items"][0]["priceUsd"]["value"],
+        "9.00000000000000000002"
+    );
+    let ranked = read(
+        &app,
+        "/v1/pools?chain=bsc&sort=marketCap&limit=2",
+        StatusCode::OK,
+    )
+    .await;
     assert_eq!(ranked["items"][0]["marketCapUsd"]["value"], "100");
     assert_eq!(ranked["items"][1]["marketCapUsd"]["status"], "unavailable");
     let age = "/v1/pools?chain=bsc&sort=age&limit=1";
     let ranked = read(&app, age, StatusCode::OK).await;
-    assert_eq!(ranked["items"][0]["identity"]["poolKey"]["value"], format!("0x{}", "01".repeat(20)));
+    assert_eq!(
+        ranked["items"][0]["identity"]["poolKey"]["value"],
+        format!("0x{}", "01".repeat(20))
+    );
     let age_cursor = ranked["nextCursor"].as_str().unwrap();
     let ranked = read(&app, &format!("{age}&cursor={age_cursor}"), StatusCode::OK).await;
-    assert_eq!(ranked["items"][0]["identity"]["poolKey"]["value"], format!("0x{}", "88".repeat(20)));
+    assert_eq!(
+        ranked["items"][0]["identity"]["poolKey"]["value"],
+        format!("0x{}", "88".repeat(20))
+    );
     assert!(ranked["nextCursor"].is_null());
 
-    sqlx::query("DELETE FROM market.pool_cards WHERE pool_id=8").execute(&mut admin).await.unwrap();
-    let next = read(&app, &format!("/v1/pools?chain=bsc&limit=1&cursor={cursor}"), StatusCode::SERVICE_UNAVAILABLE).await;
+    sqlx::query("DELETE FROM market.pool_cards WHERE pool_id=8")
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    let next = read(
+        &app,
+        &format!("/v1/pools?chain=bsc&limit=1&cursor={cursor}"),
+        StatusCode::SERVICE_UNAVAILABLE,
+    )
+    .await;
     assert_eq!(next["code"], "unavailable");
 
-    sqlx::query("UPDATE market.directory_counts SET as_of=now()+interval '1 hour' WHERE chain_no=2")
-        .execute(&mut admin).await.unwrap();
-    let future = read(&app, "/v1/pools?chain=hyperevm", StatusCode::SERVICE_UNAVAILABLE).await;
+    sqlx::query(
+        "UPDATE market.directory_counts SET as_of=now()+interval '1 hour' WHERE chain_no=2",
+    )
+    .execute(&mut admin)
+    .await
+    .unwrap();
+    let future = read(
+        &app,
+        "/v1/pools?chain=hyperevm",
+        StatusCode::SERVICE_UNAVAILABLE,
+    )
+    .await;
     assert_eq!(future["code"], "unavailable");
-    sqlx::query("DELETE FROM market.directory_counts WHERE chain_no=3").execute(&mut admin).await.unwrap();
+    sqlx::query("DELETE FROM market.directory_counts WHERE chain_no=3")
+        .execute(&mut admin)
+        .await
+        .unwrap();
     let without_count = read(&app, "/v1/pools?chain=arc", StatusCode::OK).await;
     assert!(without_count["total"].is_null());
     assert_ne!(without_count["asOf"], STAMP);

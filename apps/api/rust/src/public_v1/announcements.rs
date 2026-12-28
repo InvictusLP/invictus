@@ -67,8 +67,15 @@ struct Update {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 enum Media {
-    Image { url: String, alt: String },
-    Video { url: String, alt: String, poster: String },
+    Image {
+        url: String,
+        alt: String,
+    },
+    Video {
+        url: String,
+        alt: String,
+        poster: String,
+    },
 }
 
 #[derive(Serialize)]
@@ -90,7 +97,11 @@ fn within(value: &str, min: usize, max: usize) -> bool {
 }
 
 fn web_url(value: String, local: bool) -> Result<String, ReadError> {
-    if !within(&value, 1, 500) || value.chars().any(|c| c.is_control() || c.is_whitespace() || c == '\\') {
+    if !within(&value, 1, 500)
+        || value
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+    {
         return Err(ReadError::InvalidOutput);
     }
     if local && value.starts_with('/') && !value.starts_with("//") {
@@ -108,9 +119,10 @@ fn web_url(value: String, local: bool) -> Result<String, ReadError> {
 fn link(label: Option<String>, url: Option<String>) -> Result<Option<Link>, ReadError> {
     match (label, url) {
         (None, None) => Ok(None),
-        (Some(label), Some(url)) if within(&label, 1, 40) => {
-            Ok(Some(Link { label, url: web_url(url, true)? }))
-        }
+        (Some(label), Some(url)) if within(&label, 1, 40) => Ok(Some(Link {
+            label,
+            url: web_url(url, true)?,
+        })),
         _ => Err(ReadError::InvalidOutput),
     }
 }
@@ -136,7 +148,10 @@ fn project(snapshot: Snapshot) -> Result<Announcements, ReadError> {
         }
         let media = match (row.media_kind.as_deref(), row.media_url, row.poster_url) {
             (None, None, _) | (Some("video"), Some(_), None) => None,
-            (Some("image"), Some(url), _) => Some(Media::Image { url: web_url(url, false)?, alt }),
+            (Some("image"), Some(url), _) => Some(Media::Image {
+                url: web_url(url, false)?,
+                alt,
+            }),
             (Some("video"), Some(url), Some(poster)) => Some(Media::Video {
                 url: web_url(url, false)?,
                 poster: web_url(poster, false)?,
@@ -169,7 +184,12 @@ fn project(snapshot: Snapshot) -> Result<Announcements, ReadError> {
         });
     }
 
-    Ok(Announcements { version, as_of: snapshot.as_of, updates, banners })
+    Ok(Announcements {
+        version,
+        as_of: snapshot.as_of,
+        updates,
+        banners,
+    })
 }
 
 pub(super) async fn handle(extract::State(state): extract::State<State>) -> Response {
@@ -204,8 +224,15 @@ mod tests {
 
     #[test]
     fn projected_content_is_not_an_arbitrary_browser_destination() {
-        for value in ["//example.com/", "/\\example.com", "https://user@example.com", "https://",
-                      "https://example.com/a\n", "http://example.com", "javascript:alert(1)"] {
+        for value in [
+            "//example.com/",
+            "/\\example.com",
+            "https://user@example.com",
+            "https://",
+            "https://example.com/a\n",
+            "http://example.com",
+            "javascript:alert(1)",
+        ] {
             assert_eq!(web_url(value.into(), true), Err(ReadError::InvalidOutput));
         }
         assert!(web_url("/updates".into(), true).is_ok());

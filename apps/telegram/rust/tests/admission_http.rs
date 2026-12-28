@@ -53,22 +53,30 @@ async fn local_admission_refuses_to_acknowledge_any_unactioned_update() {
     let admitted = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let observed = admitted.clone();
     let app = Router::new()
-        .route(PATH, post(move |State(gate): State<Admission>, request: Request<Body>| {
-            let observed = observed.clone();
-            async move {
-                match gate.admit(request).await {
-                    Ok(update) => {
-                        if let Some(message) = update.into_text_message() {
-                            assert!(matches!(command_of(message.text()), Some(Command::Status)));
-                            observed.lock().unwrap().push(message.idempotency_key());
+        .route(
+            PATH,
+            post(
+                move |State(gate): State<Admission>, request: Request<Body>| {
+                    let observed = observed.clone();
+                    async move {
+                        match gate.admit(request).await {
+                            Ok(update) => {
+                                if let Some(message) = update.into_text_message() {
+                                    assert!(matches!(
+                                        command_of(message.text()),
+                                        Some(Command::Status)
+                                    ));
+                                    observed.lock().unwrap().push(message.idempotency_key());
+                                }
+                                // No processor in this harness: do not claim either update was handled.
+                                StatusCode::SERVICE_UNAVAILABLE
+                            }
+                            Err(status) => status,
                         }
-                        // No processor in this harness: do not claim either update was handled.
-                        StatusCode::SERVICE_UNAVAILABLE
                     }
-                    Err(status) => status,
-                }
-            }
-        }))
+                },
+            ),
+        )
         .with_state(Admission::new(FIXTURE.as_bytes()).unwrap());
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let proper = format!("{TOKEN}: {FIXTURE}\r\nContent-Type: application/json; charset=utf-8\r\n");
@@ -77,22 +85,47 @@ async fn local_admission_refuses_to_acknowledge_any_unactioned_update() {
     let wrong = format!("{TOKEN}: not-a-real-token\r\n{media_only}");
     // Declared body bytes are deliberately withheld: these responses must not await body parsing.
     for headers in [media_only, &wrong, &duplicate] {
-        assert_eq!(request(address, headers, "", 65537).await, (401, String::new()));
+        assert_eq!(
+            request(address, headers, "", 65537).await,
+            (401, String::new())
+        );
     }
     let wrong_type = format!("{TOKEN}: {FIXTURE}\r\nContent-Type: text/plain\r\n");
-    assert_eq!(request(address, &wrong_type, UPDATE, UPDATE.len()).await.0, 415);
+    assert_eq!(
+        request(address, &wrong_type, UPDATE, UPDATE.len()).await.0,
+        415
+    );
     let duplicate_type = format!("{proper}Content-Type: application/json\r\n");
-    assert_eq!(request(address, &duplicate_type, UPDATE, UPDATE.len()).await.0, 415);
+    assert_eq!(
+        request(address, &duplicate_type, UPDATE, UPDATE.len())
+            .await
+            .0,
+        415
+    );
     let wrong_encoding = format!("{proper}Content-Encoding: gzip\r\n");
-    assert_eq!(request(address, &wrong_encoding, UPDATE, UPDATE.len()).await.0, 415);
+    assert_eq!(
+        request(address, &wrong_encoding, UPDATE, UPDATE.len())
+            .await
+            .0,
+        415
+    );
     assert_eq!(request(address, &proper, "{", 1).await.0, 400);
     let mut full = UPDATE.to_owned();
     full.push_str(&" ".repeat(65536 - full.len()));
     assert_eq!(request(address, &proper, &full, full.len()).await.0, 503);
     full.push(' ');
     assert_eq!(request(address, &proper, &full, full.len()).await.0, 413);
-    assert_eq!(request(address, &proper, UPDATE, UPDATE.len()).await, (503, String::new()));
-    assert_eq!(request(address, &proper, "{}", 2).await, (503, String::new()));
-    assert_eq!(&*admitted.lock().unwrap(), &["telegram-update-9", "telegram-update-9"]);
+    assert_eq!(
+        request(address, &proper, UPDATE, UPDATE.len()).await,
+        (503, String::new())
+    );
+    assert_eq!(
+        request(address, &proper, "{}", 2).await,
+        (503, String::new())
+    );
+    assert_eq!(
+        &*admitted.lock().unwrap(),
+        &["telegram-update-9", "telegram-update-9"]
+    );
     server.abort();
 }

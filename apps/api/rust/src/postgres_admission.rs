@@ -45,15 +45,24 @@ fn unavailable(_: sqlx::Error) -> StorageUnavailable {
 
 impl VerifiedOpenedSession {
     pub async fn evaluate(
-        self, mode: AccessMode, invite: Option<&InviteDigest>,
+        self,
+        mode: AccessMode,
+        invite: Option<&InviteDigest>,
     ) -> Result<AdmittedPostgres, Refusal> {
-        SqlxAdmission::from_verified_open(self).await?.evaluate(mode, invite).await
+        SqlxAdmission::from_verified_open(self)
+            .await?
+            .evaluate(mode, invite)
+            .await
     }
 }
 
 impl SqlxAdmission {
     async fn from_verified_open(open: VerifiedOpenedSession) -> Result<Self, StorageUnavailable> {
-        let VerifiedOpenedSession { mut tx, principal, session } = open;
+        let VerifiedOpenedSession {
+            mut tx,
+            principal,
+            session,
+        } = open;
         let valid: bool = sqlx::query_scalar(
             "SELECT current_user='api' AND session_user='api'
                 AND current_setting('transaction_read_only')='off'
@@ -78,7 +87,9 @@ impl SqlxAdmission {
     }
 
     async fn evaluate(
-        mut self, mode: AccessMode, invite: Option<&InviteDigest>,
+        mut self,
+        mode: AccessMode,
+        invite: Option<&InviteDigest>,
     ) -> Result<AdmittedPostgres, Refusal> {
         let basis = match admit(&mut self, mode, invite).await {
             Ok(result) => result.basis(),
@@ -100,12 +111,19 @@ impl AdmissionTransaction for SqlxAdmission {
                     WHERE s.principal_id=p.id AND s.decision IS DISTINCT FROM 'lifted')
              FROM users.principals p WHERE p.id=$1::text::uuid",
         )
-        .bind(&self.principal).fetch_one(&mut *self.tx).await.map_err(unavailable)?;
-        Ok(AccountFacts { status: AccountStatus::try_from(status.as_str())?, blocking_suspension })
+        .bind(&self.principal)
+        .fetch_one(&mut *self.tx)
+        .await
+        .map_err(unavailable)?;
+        Ok(AccountFacts {
+            status: AccountStatus::try_from(status.as_str())?,
+            blocking_suspension,
+        })
     }
 
     async fn screen_wallets(
-        &mut self, request: WalletPageRequest,
+        &mut self,
+        request: WalletPageRequest,
     ) -> Result<WalletPage, StorageUnavailable> {
         let after = match request {
             WalletPageRequest::First => None,
@@ -124,7 +142,9 @@ impl AdmissionTransaction for SqlxAdmission {
         .bind(&self.principal)
         .bind(after.as_ref().map(|value| value.as_slice()))
         .bind(i64::from(WALLET_PAGE_SIZE))
-        .fetch_all(&mut *self.tx).await.map_err(unavailable)?;
+        .fetch_all(&mut *self.tx)
+        .await
+        .map_err(unavailable)?;
 
         let count = u16::try_from(rows.len()).map_err(|_| StorageUnavailable)?;
         let mut addresses = Vec::with_capacity(rows.len());
@@ -132,7 +152,9 @@ impl AdmissionTransaction for SqlxAdmission {
         let mut sanctioned = false;
         for (id, vm, bytes, hex, on_list) in rows {
             let id = WalletCursor::from_db_uuid(id.try_into().map_err(|_| StorageUnavailable)?);
-            if last.is_some_and(|prev| prev >= id) { return Err(StorageUnavailable); }
+            if last.is_some_and(|prev| prev >= id) {
+                return Err(StorageUnavailable);
+            }
             last = Some(id);
             sanctioned |= on_list;
             let address = match (vm.as_str(), bytes.len(), hex) {
@@ -146,8 +168,11 @@ impl AdmissionTransaction for SqlxAdmission {
         let last = if count == 0 { None } else { last };
         if sanctioned {
             return Ok(WalletPage {
-                count, last, has_sanctioned_address: true,
-                has_allow_rule: false, has_ban_rule: false,
+                count,
+                last,
+                has_sanctioned_address: true,
+                has_allow_rule: false,
+                has_ban_rule: false,
             });
         }
 
@@ -184,7 +209,11 @@ impl AdmissionTransaction for SqlxAdmission {
     async fn prior_invitation(&mut self) -> Result<PriorInvitation, StorageUnavailable> {
         let count: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM users.invitations WHERE used_by=$1::text::uuid",
-        ).bind(&self.principal).fetch_one(&mut *self.tx).await.map_err(unavailable)?;
+        )
+        .bind(&self.principal)
+        .fetch_one(&mut *self.tx)
+        .await
+        .map_err(unavailable)?;
         match count {
             0 => Ok(PriorInvitation::None),
             1 => Ok(PriorInvitation::UsedByThisOwner),
@@ -193,7 +222,8 @@ impl AdmissionTransaction for SqlxAdmission {
     }
 
     async fn redeem_invitation(
-        &mut self, digest: &InviteDigest,
+        &mut self,
+        digest: &InviteDigest,
     ) -> Result<Redemption, StorageUnavailable> {
         let receipt: Vec<bool> = sqlx::query_scalar(
             "UPDATE users.invitations SET used_by=$1::text::uuid, used_at=now()
@@ -201,8 +231,11 @@ impl AdmissionTransaction for SqlxAdmission {
                AND (expires_at IS NULL OR expires_at>now())
              RETURNING used_by=$1::text::uuid AND used_at=transaction_timestamp()",
         )
-        .bind(&self.principal).bind(digest.as_bytes().as_slice())
-        .fetch_all(&mut *self.tx).await.map_err(unavailable)?;
+        .bind(&self.principal)
+        .bind(digest.as_bytes().as_slice())
+        .fetch_all(&mut *self.tx)
+        .await
+        .map_err(unavailable)?;
         match receipt.as_slice() {
             [] => Ok(Redemption::NotRedeemed),
             [true] => Ok(Redemption::RedeemedOnce),

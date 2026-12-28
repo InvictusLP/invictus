@@ -1,5 +1,5 @@
 use alloy_primitives::{Address, B256, Bytes};
-use invictus_indexer::pancake_v3_fee_archive::{decode, Refusal};
+use invictus_indexer::pancake_v3_fee_archive::{Refusal, decode};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -42,7 +42,10 @@ fn parts(row: &Archived) -> (Address, Vec<B256>, Bytes) {
 #[test]
 fn archived_swaps_preserve_both_fee_words_but_not_lp_earnings() {
     let archive = archive();
-    assert_eq!(archive.source_git_blob, "3e4957168e87b684ed435b841d09b73faad53cc1");
+    assert_eq!(
+        archive.source_git_blob,
+        "3e4957168e87b684ed435b841d09b73faad53cc1"
+    );
     assert_eq!(archive.swaps.len(), 3);
     for (row, (chain, height, token0, token1)) in archive.swaps.iter().zip([
         ("eip155:1", 26359403, 5733, 0),
@@ -52,14 +55,23 @@ fn archived_swaps_preserve_both_fee_words_but_not_lp_earnings() {
         let (pool, topics, data) = parts(row);
         assert_eq!(row.chain, chain);
         assert_eq!(row.log.block_number, height);
-        assert_ne!(row.log.transaction_hash.parse::<B256>().unwrap(), B256::ZERO);
+        assert_ne!(
+            row.log.transaction_hash.parse::<B256>().unwrap(),
+            B256::ZERO
+        );
         assert!(row.log.log_index > 0);
         let evidence = decode(pool, &topics, &data).unwrap();
         assert_eq!(evidence.pool(), pool);
         assert_eq!(evidence.token0_raw(), token0);
         assert_eq!(evidence.token1_raw(), token1);
-        assert_eq!(evidence.token0_raw().to_string(), row.args.protocol_fees_token0);
-        assert_eq!(evidence.token1_raw().to_string(), row.args.protocol_fees_token1);
+        assert_eq!(
+            evidence.token0_raw().to_string(),
+            row.args.protocol_fees_token0
+        );
+        assert_eq!(
+            evidence.token1_raw().to_string(),
+            row.args.protocol_fees_token1
+        );
     }
 }
 
@@ -73,9 +85,15 @@ fn bsc_measured_zero_is_distinct_from_missing_or_malformed_words() {
     let end = zero.len();
     zero[end - 64..].fill(0);
     let measured_zero = decode(pool, &topics, &zero).unwrap();
-    assert_eq!((measured_zero.token0_raw(), measured_zero.token1_raw()), (0, 0));
+    assert_eq!(
+        (measured_zero.token0_raw(), measured_zero.token1_raw()),
+        (0, 0)
+    );
     assert_ne!(measured_zero, original);
-    assert_eq!(decode(pool, &topics, &zero[..end - 32]), Err(Refusal::InvalidSwap));
+    assert_eq!(
+        decode(pool, &topics, &zero[..end - 32]),
+        Err(Refusal::InvalidSwap)
+    );
     zero[end - 64] = 1; // not valid uint128 padding
     assert_eq!(decode(pool, &topics, &zero), Err(Refusal::InvalidSwap));
     let mut wrong = topics.clone();

@@ -10,7 +10,8 @@ use final_expiry::{FINAL_PASS_LIMIT, FinalLeaseLane, park_final_leases, witness_
 mod solana_jupiter;
 #[cfg(feature = "solana-jupiter-enrich")]
 pub use solana_jupiter::{
-    OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim, SolanaJupiterOutcome,
+    OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim,
+    SolanaJupiterOutcome,
 };
 
 const LEASE_SECONDS: i64 = 45;
@@ -208,9 +209,20 @@ async fn witness_live_claim(
          WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3
            AND payload=$4 AND state='leased' AND terminal_code IS NULL
            AND due_at::text=$5 AND lease_until::text=$6 AND lease_until>clock_timestamp())",
-    ).bind(&lease.key).bind(lease.source_id).bind(lease.attempt).bind(&lease.payload)
-     .bind(due).bind(expires).fetch_one(&mut **tx).await?;
-    if live { Ok(()) } else { Err(Error::ReceiptNotRecorded) }
+    )
+    .bind(&lease.key)
+    .bind(lease.source_id)
+    .bind(lease.attempt)
+    .bind(&lease.payload)
+    .bind(due)
+    .bind(expires)
+    .fetch_one(&mut **tx)
+    .await?;
+    if live {
+        Ok(())
+    } else {
+        Err(Error::ReceiptNotRecorded)
+    }
 }
 
 impl Intake {
@@ -223,7 +235,9 @@ impl Intake {
         let remaining = FINAL_PASS_LIMIT
             - i64::try_from(expired.len()).map_err(|_| Error::ReceiptNotRecorded)?;
         let rows: Vec<CandidateRow> = sqlx::query_as(EVM_CANDIDATES)
-            .bind(remaining).fetch_all(&mut *tx).await?;
+            .bind(remaining)
+            .fetch_all(&mut *tx)
+            .await?;
         if rows.is_empty() && expired.is_empty() {
             tx.rollback().await?;
             return Ok(None);
@@ -238,7 +252,9 @@ impl Intake {
             candidate.park(&mut tx).await?;
             parked.push(candidate);
         }
-        sqlx::query("SET CONSTRAINTS ALL IMMEDIATE").execute(&mut *tx).await?;
+        sqlx::query("SET CONSTRAINTS ALL IMMEDIATE")
+            .execute(&mut *tx)
+            .await?;
         witness_final_leases(&mut tx, &expired).await?;
         for candidate in &parked {
             candidate.witness_parked(&mut tx).await?;

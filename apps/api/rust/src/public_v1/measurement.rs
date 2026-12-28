@@ -30,7 +30,12 @@ impl Freshness {
         })
     }
 
-    pub(super) fn seen<T>(self, value: T, at: i64, force_stale: bool) -> Result<Measured<T>, ReadError> {
+    pub(super) fn seen<T>(
+        self,
+        value: T,
+        at: i64,
+        force_stale: bool,
+    ) -> Result<Measured<T>, ReadError> {
         let observed_at = nonnegative_integer(at)?;
         Ok(
             if force_stale || self.now.saturating_sub(observed_at) > self.stale_after {

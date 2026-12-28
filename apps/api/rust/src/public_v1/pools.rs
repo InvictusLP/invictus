@@ -1,13 +1,14 @@
-use std::collections::{BTreeMap, BTreeSet};
 use axum::{extract, response::Response};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    ReadError, State, Store, answer, discover_chains, read_transaction, unix_seconds,
+    ReadError, State, Store, answer, discover_chains,
     facets::PROTOCOLS,
     measurement::{Freshness, bounded_text, decimal, nonnegative_integer, unavailable},
+    read_transaction, unix_seconds,
 };
 
 const READ: &str = include_str!("pools.sql");
@@ -143,7 +144,9 @@ fn parse_query(raw: Option<String>) -> Result<Query, ReadError> {
                     if protocols.len() == PROTOCOLS.len() {
                         return Err(ReadError::InvalidPoolQuery);
                     }
-                    let member = PROTOCOLS.into_iter().find(|candidate| *candidate == id)
+                    let member = PROTOCOLS
+                        .into_iter()
+                        .find(|candidate| *candidate == id)
                         .ok_or(ReadError::InvalidPoolQuery)?;
                     if protocols.contains(&member) {
                         return Err(ReadError::InvalidPoolQuery);
@@ -155,13 +158,21 @@ fn parse_query(raw: Option<String>) -> Result<Query, ReadError> {
             "hasHook" if value == "true" => hooked = true,
             "hasHook" => return Err(ReadError::InvalidPoolQuery),
             "chain" => chains = discover_chains(&value).ok_or(ReadError::InvalidPoolQuery)?,
-            "timeframe" if matches!(value.as_ref(),"5m"|"15m"|"30m"|"1h"|"4h"|"1d") =>
-                timeframe = value.into_owned(),
+            "timeframe" if matches!(value.as_ref(), "5m" | "15m" | "30m" | "1h" | "4h" | "1d") => {
+                timeframe = value.into_owned()
+            }
             "direction" if value == "asc" || value == "desc" => asc = value == "asc",
-            "limit" => limit = value.parse::<usize>().ok().filter(|v| (1..=100).contains(v))
-                .ok_or(ReadError::InvalidPoolQuery)?,
+            "limit" => {
+                limit = value
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|v| (1..=100).contains(v))
+                    .ok_or(ReadError::InvalidPoolQuery)?
+            }
             "cursor" if value.len() <= 768 => token = Some(value.into_owned()),
-            "tab" | "sort" | "timeframe" | "direction" | "cursor" => return Err(ReadError::InvalidPoolQuery),
+            "tab" | "sort" | "timeframe" | "direction" | "cursor" => {
+                return Err(ReadError::InvalidPoolQuery);
+            }
             _ => return Err(ReadError::UnsupportedScope),
         }
     }
@@ -171,25 +182,47 @@ fn parse_query(raw: Option<String>) -> Result<Query, ReadError> {
     }
     let protocol_scope = (!protocols.is_empty()).then(|| protocols.join(","));
     let chain_scope = (!chains.is_empty()).then(|| chains.join(","));
-    let continuation = token.as_deref().map(|token| {
-        let bytes = URL_SAFE_NO_PAD.decode(token).map_err(|_| ReadError::InvalidPoolQuery)?;
-        let c: Continuation = serde_json::from_slice(&bytes).map_err(|_| ReadError::InvalidPoolQuery)?;
-        let cursor_sort = match (c.version, c.sort, chains.len(), protocols.len()) {
-            (1, None, 0..=1, 0..=1) => Sort::Tvl,
-            (2, Some(sort), 0..=1, 0..=1) => sort,
-            (3, Some(sort), 0..=1, 2..) => sort,
-            (4, Some(sort), 2.., _) => sort,
-            _ => return Err(ReadError::InvalidPoolQuery),
-        };
-        if cursor_sort != sort || c.chain.as_deref() != chain_scope.as_deref() || c.timeframe != timeframe || c.asc != asc
-            || c.hooked != hooked.then_some(true)
-            || c.protocol.as_deref() != protocol_scope.as_deref()
-            || c.id <= 0 || c.value.as_deref().is_some_and(|v| decimal(v).is_err()) {
-            return Err(ReadError::InvalidPoolQuery);
-        }
-        Ok(c)
-    }).transpose()?;
-    Ok(Query { chains, chain_scope, timeframe, sort, asc, limit, hooked, protocols, protocol_scope, continuation })
+    let continuation = token
+        .as_deref()
+        .map(|token| {
+            let bytes = URL_SAFE_NO_PAD
+                .decode(token)
+                .map_err(|_| ReadError::InvalidPoolQuery)?;
+            let c: Continuation =
+                serde_json::from_slice(&bytes).map_err(|_| ReadError::InvalidPoolQuery)?;
+            let cursor_sort = match (c.version, c.sort, chains.len(), protocols.len()) {
+                (1, None, 0..=1, 0..=1) => Sort::Tvl,
+                (2, Some(sort), 0..=1, 0..=1) => sort,
+                (3, Some(sort), 0..=1, 2..) => sort,
+                (4, Some(sort), 2.., _) => sort,
+                _ => return Err(ReadError::InvalidPoolQuery),
+            };
+            if cursor_sort != sort
+                || c.chain.as_deref() != chain_scope.as_deref()
+                || c.timeframe != timeframe
+                || c.asc != asc
+                || c.hooked != hooked.then_some(true)
+                || c.protocol.as_deref() != protocol_scope.as_deref()
+                || c.id <= 0
+                || c.value.as_deref().is_some_and(|v| decimal(v).is_err())
+            {
+                return Err(ReadError::InvalidPoolQuery);
+            }
+            Ok(c)
+        })
+        .transpose()?;
+    Ok(Query {
+        chains,
+        chain_scope,
+        timeframe,
+        sort,
+        asc,
+        limit,
+        hooked,
+        protocols,
+        protocol_scope,
+        continuation,
+    })
 }
 
 #[derive(Deserialize)]
@@ -259,7 +292,9 @@ struct Row {
 }
 
 fn lowercase_hex(s: &str, chars: usize) -> bool {
-    s.len() == chars && s.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    s.len() == chars
+        && s.bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
 fn address(hex: &str, bytes: usize, solana: bool) -> Result<String, ReadError> {
@@ -269,16 +304,20 @@ fn address(hex: &str, bytes: usize, solana: bool) -> Result<String, ReadError> {
     if !solana {
         return Ok(format!("0x{hex}"));
     }
-    let decoded = (0..hex.len()).step_by(2)
+    let decoded = (0..hex.len())
+        .step_by(2)
         .map(|at| u8::from_str_radix(&hex[at..at + 2], 16))
-        .collect::<Result<Vec<_>,_>>().map_err(|_| ReadError::InvalidOutput)?;
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| ReadError::InvalidOutput)?;
     Ok(bs58::encode(decoded).into_string())
 }
 
 fn registry_slug(s: &str, max: usize) -> Result<(), ReadError> {
     bounded_text(s, max)?;
     let leading = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
-    if !s.bytes().next().is_some_and(leading) || !s.bytes().all(|c| leading(c) || b"._-".contains(&c)) {
+    if !s.bytes().next().is_some_and(leading)
+        || !s.bytes().all(|c| leading(c) || b"._-".contains(&c))
+    {
         return Err(ReadError::InvalidOutput);
     }
     Ok(())
@@ -291,11 +330,16 @@ impl Token {
         if self.decimals > 36 {
             return Err(ReadError::InvalidOutput);
         }
-        let address = self.address.as_deref()
-            .map(|value| address(value, if solana {32} else {20}, solana)).transpose()?;
+        let address = self
+            .address
+            .as_deref()
+            .map(|value| address(value, if solana { 32 } else { 20 }, solana))
+            .transpose()?;
         let logo = self.logo.as_deref().filter(|logo| lowercase_hex(logo, 64));
-        Ok(json!({"chain":chain,"address":address,"symbol":self.symbol,"name":self.name,
-            "logo":logo,"decimals":self.decimals}))
+        Ok(
+            json!({"chain":chain,"address":address,"symbol":self.symbol,"name":self.name,
+            "logo":logo,"decimals":self.decimals}),
+        )
     }
 }
 
@@ -305,66 +349,94 @@ impl Row {
         if self.managed {
             return Err(ReadError::Unavailable);
         }
-        let chain = super::CHAINS.iter().find_map(|&(name,id)| (id == self.caip2).then_some(name))
+        let chain = super::CHAINS
+            .iter()
+            .find_map(|&(name, id)| (id == self.caip2).then_some(name))
             .ok_or(ReadError::UnknownChain)?;
         let solana = chain == "solana";
         registry_slug(&self.protocol, 32)?;
         registry_slug(&self.variant, 32)?;
         registry_slug(&self.deployment, 64)?;
-        let (kind,size) = match (solana,self.pool_model.as_str()) {
-            (true, "account") => ("account",32),
-            (false,"singleton") => ("id",32),
-            (false,"contract") if self.pool_ref.bytes().any(|b| b != b'0') => ("address",20),
+        let (kind, size) = match (solana, self.pool_model.as_str()) {
+            (true, "account") => ("account", 32),
+            (false, "singleton") => ("id", 32),
+            (false, "contract") if self.pool_ref.bytes().any(|b| b != b'0') => ("address", 20),
             _ => return Err(ReadError::InvalidOutput),
         };
-        if self.tags.len() > 4 || self.tags.iter().any(|t| !matches!(t.as_str(),"new"|"dynamic-fee"|"rwa"))
-            || self.sources.figures.len() > 64 {
+        if self.tags.len() > 4
+            || self
+                .tags
+                .iter()
+                .any(|t| !matches!(t.as_str(), "new" | "dynamic-fee" | "rwa"))
+            || self.sources.figures.len() > 64
+        {
             return Err(ReadError::InvalidOutput);
         }
         for (name, stamp) in &self.sources.figures {
             bounded_text(name, 40)?;
-            bounded_text(&stamp.source,40)?;
+            bounded_text(&stamp.source, 40)?;
             nonnegative_integer(stamp.observed_at)?;
         }
         if let Some(exclusions) = self.sources.exclusions.as_deref() {
-            bounded_text(exclusions,64)?;
+            bounded_text(exclusions, 64)?;
         }
         let number = |value: Option<&str>, at: Option<i64>, reason: &str| match (value, at) {
-            (Some(v),Some(at)) => fresh.seen(decimal(v)?, at, false),
+            (Some(v), Some(at)) => fresh.seen(decimal(v)?, at, false),
             _ => unavailable(reason),
         };
-        let card = |v: Option<&str>, name: &str|
-            number(v, Some(self.as_of), self.gaps.get(name).map_or("not computed yet", String::as_str));
+        let card = |v: Option<&str>, name: &str| {
+            number(
+                v,
+                Some(self.as_of),
+                self.gaps
+                    .get(name)
+                    .map_or("not computed yet", String::as_str),
+            )
+        };
         let window = |v: Option<&str>| number(v, self.window_at, "no figure for this timeframe");
         let change = |v: Option<&str>| number(v, self.window_at, "no earlier figure to compare");
-        let supply = |v: Option<&str>, name: &str| if self.sources.exclusions.is_some() {
-            card(v,name)
-        } else { unavailable("circulating supply is not reviewed yet") };
+        let supply = |v: Option<&str>, name: &str| {
+            if self.sources.exclusions.is_some() {
+                card(v, name)
+            } else {
+                unavailable("circulating supply is not reviewed yet")
+            }
+        };
         let created = |v: Option<i64>, reason: &str| match v {
             Some(v) => fresh.seen(nonnegative_integer(v)?, self.as_of, false),
             None => unavailable(reason),
         };
         let trend = match (self.trend.as_ref(), self.window_at) {
             (Some(v), Some(at)) if (2..=64).contains(&v.len()) => fresh.seen(
-                v.iter().map(|x| decimal(x)).collect::<Result<Vec<_>,_>>()?, at, false)?,
+                v.iter()
+                    .map(|x| decimal(x))
+                    .collect::<Result<Vec<_>, _>>()?,
+                at,
+                false,
+            )?,
             (Some(v), _) if v.len() > 64 => return Err(ReadError::InvalidOutput),
             _ => unavailable("no price trend for this timeframe")?,
         };
-        let spacing = match (self.spacing,self.family.as_str()) {
-            (Some(n),kind @ ("tick"|"bin")) if n > 0 =>
-                json!({"kind":if kind=="tick" {"tick-spacing"} else {"bin-step"},"value":n}),
-            (Some(_),"tick"|"bin") => return Err(ReadError::InvalidOutput),
+        let spacing = match (self.spacing, self.family.as_str()) {
+            (Some(n), kind @ ("tick" | "bin")) if n > 0 => {
+                json!({"kind":if kind=="tick" {"tick-spacing"} else {"bin-step"},"value":n})
+            }
+            (Some(_), "tick" | "bin") => return Err(ReadError::InvalidOutput),
             _ => Value::Null,
         };
-        let launchpad = match (&self.launchpad_slug,&self.launchpad_name) {
-            (Some(id),Some(name)) => {
-                bounded_text(id,32)?; bounded_text(name,64)?;
+        let launchpad = match (&self.launchpad_slug, &self.launchpad_name) {
+            (Some(id), Some(name)) => {
+                bounded_text(id, 32)?;
+                bounded_text(name, 64)?;
                 json!({"id":id,"name":name})
             }
-            (None,None) => Value::Null,
+            (None, None) => Value::Null,
             _ => return Err(ReadError::InvalidOutput),
         };
-        let hook = self.hook.as_deref().map(|h| address(h,20,false).map(|address| json!({"address":address})))
+        let hook = self
+            .hook
+            .as_deref()
+            .map(|h| address(h, 20, false).map(|address| json!({"address":address})))
             .transpose()?;
         Ok(json!({
           "identity":{"chain":chain,"protocol":self.protocol,"variant":self.variant,"deployment":self.deployment,
@@ -393,7 +465,9 @@ type Census = (i32, u64);
 type StoredCensusWithBreakdown = (Option<i32>, i64, Option<String>, Option<String>);
 
 fn admit_census(stored: Option<StoredCensus>, now: u64) -> Result<Option<Census>, ReadError> {
-    let Some((Some(count), at)) = stored else { return Ok(None) };
+    let Some((Some(count), at)) = stored else {
+        return Ok(None);
+    };
     let at = nonnegative_integer(at)?;
     if count < 0 {
         return Err(ReadError::InvalidOutput);
@@ -404,7 +478,10 @@ fn admit_census(stored: Option<StoredCensus>, now: u64) -> Result<Option<Census>
     Ok(Some((count, at)))
 }
 
-fn page_watermark(rows: impl Iterator<Item = i64>, census: Option<Census>) -> Result<u64, ReadError> {
+fn page_watermark(
+    rows: impl Iterator<Item = i64>,
+    census: Option<Census>,
+) -> Result<u64, ReadError> {
     // This cursor has no directory-generation identity. A positive count cannot certify that an
     // empty continuation is the end of the same directory seen on the preceding request.
     let mut oldest = None;
@@ -420,8 +497,15 @@ fn page_watermark(rows: impl Iterator<Item = i64>, census: Option<Census>) -> Re
     }
 }
 
-pub(super) async fn handle(extract::State(state): extract::State<State>, extract::RawQuery(raw): extract::RawQuery) -> Response {
-    answer(async { list(&state.store,parse_query(raw)?).await }, "Pool data unavailable").await
+pub(super) async fn handle(
+    extract::State(state): extract::State<State>,
+    extract::RawQuery(raw): extract::RawQuery,
+) -> Response {
+    answer(
+        async { list(&state.store, parse_query(raw)?).await },
+        "Pool data unavailable",
+    )
+    .await
 }
 async fn list(store: &Store, query: Query) -> Result<Value, ReadError> {
     let take = i64::try_from(query.limit + 1).map_err(|_| ReadError::InvalidPoolQuery)?;
@@ -438,52 +522,89 @@ async fn list(store: &Store, query: Query) -> Result<Value, ReadError> {
         (false, None) => CENSUS,
         (true, Some(_)) => return Err(ReadError::UnsupportedScope),
     };
-    let (rows,census):(Vec<String>, Vec<StoredCensusWithBreakdown>) = match store {
+    let (rows, census): (Vec<String>, Vec<StoredCensusWithBreakdown>) = match store {
         Store::Sqlx(pool) => {
             let mut tx = read_transaction(pool).await?;
             sqlx::query(REFUSE_FILTERING).execute(&mut *tx).await?;
-            let rows = sqlx::query_scalar(READ).bind(&query.timeframe).bind(chain_scope)
-                .bind(query.asc).bind(value).bind(id).bind(take).bind(query.hooked).bind(protocol_scope)
-                .bind(sort_key).fetch_all(&mut *tx).await?;
-            let mut census_query = sqlx::query_as::<_, StoredCensusWithBreakdown>(census_read).bind(chain_scope);
+            let rows = sqlx::query_scalar(READ)
+                .bind(&query.timeframe)
+                .bind(chain_scope)
+                .bind(query.asc)
+                .bind(value)
+                .bind(id)
+                .bind(take)
+                .bind(query.hooked)
+                .bind(protocol_scope)
+                .bind(sort_key)
+                .fetch_all(&mut *tx)
+                .await?;
+            let mut census_query =
+                sqlx::query_as::<_, StoredCensusWithBreakdown>(census_read).bind(chain_scope);
             if let Some(protocol) = protocol_scope {
                 census_query = census_query.bind(protocol);
             }
             let census = census_query.fetch_all(&mut *tx).await?;
             tx.commit().await?;
-            (rows,census)
+            (rows, census)
         }
         #[cfg(feature = "public-runtime")]
         Store::Pinned(reader) => {
             let mut client = reader.client.lock().await;
             let tx = reader.transaction(&mut client).await?;
             tx.batch_execute(REFUSE_FILTERING).await?;
-            let rows = tx.query(READ,&[&query.timeframe,&chain_scope,&query.asc,&value,&id,&take,&query.hooked,&protocol_scope,&sort_key]).await?
-                .into_iter().map(|r|r.try_get(0)).collect::<Result<_,_>>()?;
+            let rows = tx
+                .query(
+                    READ,
+                    &[
+                        &query.timeframe,
+                        &chain_scope,
+                        &query.asc,
+                        &value,
+                        &id,
+                        &take,
+                        &query.hooked,
+                        &protocol_scope,
+                        &sort_key,
+                    ],
+                )
+                .await?
+                .into_iter()
+                .map(|r| r.try_get(0))
+                .collect::<Result<_, _>>()?;
             let count = match protocol_scope {
-                Some(protocol) => tx.query(census_read,&[&chain_scope,&protocol]).await?,
-                None => tx.query(census_read,&[&chain_scope]).await?,
+                Some(protocol) => tx.query(census_read, &[&chain_scope, &protocol]).await?,
+                None => tx.query(census_read, &[&chain_scope]).await?,
             };
-            let census = count.iter().map(|r| -> Result<StoredCensusWithBreakdown, ReadError> {
-                Ok((r.try_get(0)?, r.try_get(1)?, r.try_get(2)?, r.try_get(3)?))
-            }).collect::<Result<_, _>>()?;
+            let census = count
+                .iter()
+                .map(|r| -> Result<StoredCensusWithBreakdown, ReadError> {
+                    Ok((r.try_get(0)?, r.try_get(1)?, r.try_get(2)?, r.try_get(3)?))
+                })
+                .collect::<Result<_, _>>()?;
             tx.commit().await?;
-            (rows,census)
+            (rows, census)
         }
     };
-    let mut rows = rows.iter().map(|s| serde_json::from_str::<Row>(s).map_err(|_| ReadError::InvalidOutput))
-        .collect::<Result<Vec<_>,_>>()?;
+    let mut rows = rows
+        .iter()
+        .map(|s| serde_json::from_str::<Row>(s).map_err(|_| ReadError::InvalidOutput))
+        .collect::<Result<Vec<_>, _>>()?;
     if rows.len() > query.limit + 1 || rows.iter().any(|r| r.pool_id <= 0) {
         return Err(ReadError::InvalidOutput);
     }
     let fresh = Freshness::new(unix_seconds()?, MARKET_STALE_SECONDS)?;
-    let by_chain = census.iter().map(|entry| (entry.3.as_deref(), entry))
+    let by_chain = census
+        .iter()
+        .map(|entry| (entry.3.as_deref(), entry))
         .collect::<BTreeMap<_, _>>();
-    if by_chain.len() != census.len() || rows.iter().any(|row| {
-        (!query.chains.is_empty() && !query.chains.contains(&row.caip2.as_str()))
-            || (query.hooked && row.hook.is_none())
-            || (!query.protocols.is_empty() && !query.protocols.contains(&row.protocol.as_str()))
-    }) {
+    if by_chain.len() != census.len()
+        || rows.iter().any(|row| {
+            (!query.chains.is_empty() && !query.chains.contains(&row.caip2.as_str()))
+                || (query.hooked && row.hook.is_none())
+                || (!query.protocols.is_empty()
+                    && !query.protocols.contains(&row.protocol.as_str()))
+        })
+    {
         return Err(ReadError::Unavailable);
     }
     let scopes = if query.chains.is_empty() {
@@ -497,7 +618,10 @@ async fn list(store: &Store, query: Query) -> Result<Value, ReadError> {
     for scope in scopes {
         let entry = by_chain.get(&scope);
         let admitted = admit_census(entry.map(|(count, at, _, _)| (*count, *at)), fresh.now)?;
-        let relevant = || rows.iter().filter(|row| scope.is_none_or(|chain| row.caip2 == chain));
+        let relevant = || {
+            rows.iter()
+                .filter(|row| scope.is_none_or(|chain| row.caip2 == chain))
+        };
         if filtered || multiple_chains {
             let (count, _) = admitted.ok_or(ReadError::Unavailable)?;
             let count = usize::try_from(count).map_err(|_| ReadError::InvalidOutput)?;
@@ -508,8 +632,11 @@ async fn list(store: &Store, query: Query) -> Result<Value, ReadError> {
         }
         if !query.protocols.is_empty() {
             let stored: BTreeMap<String, usize> = serde_json::from_str(
-                entry.and_then(|(_, _, counts, _)| counts.as_deref()).ok_or(ReadError::Unavailable)?,
-            ).map_err(|_| ReadError::Unavailable)?;
+                entry
+                    .and_then(|(_, _, counts, _)| counts.as_deref())
+                    .ok_or(ReadError::Unavailable)?,
+            )
+            .map_err(|_| ReadError::Unavailable)?;
             let mut seen = BTreeMap::<&str, usize>::new();
             for row in relevant() {
                 *seen.entry(row.protocol.as_str()).or_default() += 1;
@@ -547,19 +674,39 @@ async fn list(store: &Store, query: Query) -> Result<Value, ReadError> {
         }
         as_of = as_of.min(rank_at);
     }
-    let items = rows.iter().map(|r| r.wire(fresh)).collect::<Result<Vec<_>,_>>()?;
+    let items = rows
+        .iter()
+        .map(|r| r.wire(fresh))
+        .collect::<Result<Vec<_>, _>>()?;
     let next_cursor = if more {
         let last = rows.last().ok_or(ReadError::InvalidOutput)?;
         let value = last.sort_key.as_deref().map(decimal).transpose()?;
-        let body = Continuation { version: if multiple_chains { 4 } else if query.protocols.len() > 1 { 3 } else { 2 }, chain:query.chain_scope, timeframe:query.timeframe,
-            asc:query.asc, value, sort:Some(query.sort), hooked:query.hooked.then_some(true),
-            protocol:query.protocol_scope, id:last.pool_id };
+        let body = Continuation {
+            version: if multiple_chains {
+                4
+            } else if query.protocols.len() > 1 {
+                3
+            } else {
+                2
+            },
+            chain: query.chain_scope,
+            timeframe: query.timeframe,
+            asc: query.asc,
+            value,
+            sort: Some(query.sort),
+            hooked: query.hooked.then_some(true),
+            protocol: query.protocol_scope,
+            id: last.pool_id,
+        };
         let buf = serde_json::to_vec(&body).map_err(|_| ReadError::InvalidOutput)?;
         Some(URL_SAFE_NO_PAD.encode(buf))
-    } else { None };
-    Ok(json!({"items":items,"nextCursor":next_cursor,"truncated":false,"total":if filtered || multiple_chains {None} else {single_census.map(|(count, _)| count)},"asOf":as_of}))
+    } else {
+        None
+    };
+    Ok(
+        json!({"items":items,"nextCursor":next_cursor,"truncated":false,"total":if filtered || multiple_chains {None} else {single_census.map(|(count, _)| count)},"asOf":as_of}),
+    )
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -568,16 +715,28 @@ mod tests {
     #[test]
     fn empty_page_is_not_certified_by_any_current_count() {
         for census in [None, Some((0, 10)), Some((4, 10))] {
-            assert_eq!(page_watermark(std::iter::empty(), census), Err(ReadError::Unavailable));
+            assert_eq!(
+                page_watermark(std::iter::empty(), census),
+                Err(ReadError::Unavailable)
+            );
         }
-        assert_eq!(page_watermark([15].into_iter(), Some((0, 10))), Err(ReadError::Unavailable));
+        assert_eq!(
+            page_watermark([15].into_iter(), Some((0, 10))),
+            Err(ReadError::Unavailable)
+        );
     }
 
     #[test]
     fn reports_the_oldest_source_without_substituting_the_request_clock() {
         assert_eq!(admit_census(Some((Some(4), 19)), 20), Ok(Some((4, 19))));
-        assert_eq!(admit_census(Some((Some(4), 21)), 20), Err(ReadError::Unavailable));
-        assert_eq!(admit_census(Some((Some(4), -1)), 20), Err(ReadError::InvalidOutput));
+        assert_eq!(
+            admit_census(Some((Some(4), 21)), 20),
+            Err(ReadError::Unavailable)
+        );
+        assert_eq!(
+            admit_census(Some((Some(4), -1)), 20),
+            Err(ReadError::InvalidOutput)
+        );
         assert_eq!(admit_census(Some((None, 10)), 20), Ok(None));
         assert_eq!(page_watermark([20, 18].into_iter(), None), Ok(18));
         assert_eq!(page_watermark([20, 18].into_iter(), Some((4, 16))), Ok(16));
@@ -604,7 +763,10 @@ mod tests {
             assert_eq!(query.sort, sort);
             assert_eq!(query.continuation.unwrap().value, cursor.value);
             let wrong = format!("sort={}&timeframe=4h&cursor={token}", other.sql_key());
-            assert!(matches!(parse_query(Some(wrong)), Err(ReadError::InvalidPoolQuery)));
+            assert!(matches!(
+                parse_query(Some(wrong)),
+                Err(ReadError::InvalidPoolQuery)
+            ));
         }
     }
 
@@ -645,8 +807,10 @@ mod tests {
             "chain=arc,bsc&protocols=pancake",
             "chain=arc,bsc&protocols=pancake,uniswap&sort=volume",
         ] {
-            assert!(matches!(parse_query(Some(format!("{scope}&cursor={wire}"))),
-                Err(ReadError::InvalidPoolQuery)));
+            assert!(matches!(
+                parse_query(Some(format!("{scope}&cursor={wire}"))),
+                Err(ReadError::InvalidPoolQuery)
+            ));
         }
     }
 
@@ -676,7 +840,10 @@ mod tests {
             let same = format!("protocols=pancake,uniswap&cursor={wire}");
             assert_eq!(parse_query(Some(same)).is_ok(), version == 3);
             let subset = format!("protocols=pancake&cursor={wire}");
-            assert!(matches!(parse_query(Some(subset)), Err(ReadError::InvalidPoolQuery)));
+            assert!(matches!(
+                parse_query(Some(subset)),
+                Err(ReadError::InvalidPoolQuery)
+            ));
         }
     }
 
@@ -688,46 +855,101 @@ mod tests {
                 Err(ReadError::UnsupportedScope)
             ));
         }
-        for input in ["sort=unknown", "timeframe=2h", "chain=base,unknown", "chain=base,base", "chain=base,", "tab=top", "limit=0", "chain=base&chain=bsc", "hasHook=false"] {
+        for input in [
+            "sort=unknown",
+            "timeframe=2h",
+            "chain=base,unknown",
+            "chain=base,base",
+            "chain=base,",
+            "tab=top",
+            "limit=0",
+            "chain=base&chain=bsc",
+            "hasHook=false",
+        ] {
             assert!(matches!(
                 parse_query(Some(input.into())),
                 Err(ReadError::InvalidPoolQuery)
             ));
         }
         let cursor = Continuation {
-            version: 1, chain: Some("eip155:8453".to_owned()),
-            timeframe: "1d".to_owned(), asc: false, value: None, sort: None, hooked: None, protocol: None, id: 42,
+            version: 1,
+            chain: Some("eip155:8453".to_owned()),
+            timeframe: "1d".to_owned(),
+            asc: false,
+            value: None,
+            sort: None,
+            hooked: None,
+            protocol: None,
+            id: 42,
         };
         let encoded = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&cursor).unwrap());
         let query = parse_query(Some(format!("chain=base&cursor={encoded}"))).unwrap();
         assert_eq!(query.continuation.unwrap().id, 42);
-        assert!(matches!(parse_query(Some(format!("chain=base&sort=volume&cursor={encoded}"))),
-            Err(ReadError::InvalidPoolQuery)));
+        assert!(matches!(
+            parse_query(Some(format!("chain=base&sort=volume&cursor={encoded}"))),
+            Err(ReadError::InvalidPoolQuery)
+        ));
         let volume = Continuation {
-            version: 2, sort: Some(Sort::Volume), value: Some("123456789.00000000000001".to_owned()),
+            version: 2,
+            sort: Some(Sort::Volume),
+            value: Some("123456789.00000000000001".to_owned()),
             ..cursor
         };
         let volume_cursor = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&volume).unwrap());
         assert_eq!(
-            parse_query(Some(format!("chain=base&sort=volume&cursor={volume_cursor}")))
-                .unwrap().continuation.unwrap().value,
+            parse_query(Some(format!(
+                "chain=base&sort=volume&cursor={volume_cursor}"
+            )))
+            .unwrap()
+            .continuation
+            .unwrap()
+            .value,
             volume.value
         );
-        for scope in ["chain=base", "chain=bsc&sort=volume", "chain=base&sort=volume&timeframe=4h"] {
-            assert!(matches!(parse_query(Some(format!("{scope}&cursor={volume_cursor}"))),
-                Err(ReadError::InvalidPoolQuery)));
+        for scope in [
+            "chain=base",
+            "chain=bsc&sort=volume",
+            "chain=base&sort=volume&timeframe=4h",
+        ] {
+            assert!(matches!(
+                parse_query(Some(format!("{scope}&cursor={volume_cursor}"))),
+                Err(ReadError::InvalidPoolQuery)
+            ));
         }
         let legacy = URL_SAFE_NO_PAD.encode(br#"{"version":1,"chain":"eip155:8453","timeframe":"1d","asc":false,"tvl":"10.25","id":42}"#);
-        assert_eq!(parse_query(Some(format!("chain=base&cursor={legacy}"))).unwrap().continuation.unwrap().value.as_deref(),
-            Some("10.25"));
+        assert_eq!(
+            parse_query(Some(format!("chain=base&cursor={legacy}")))
+                .unwrap()
+                .continuation
+                .unwrap()
+                .value
+                .as_deref(),
+            Some("10.25")
+        );
         assert!(parse_query(Some("hasHook=true".into())).unwrap().hooked);
-        assert_eq!(parse_query(Some("protocols=uniswap".into())).unwrap().protocols, ["uniswap"]);
-        assert!(matches!(parse_query(Some("protocols=unknown".into())), Err(ReadError::InvalidPoolQuery)));
-        assert!(matches!(parse_query(Some(format!("chain=base&protocols=uniswap&cursor={encoded}"))),
-            Err(ReadError::InvalidPoolQuery)));
-        assert!(matches!(parse_query(Some(format!("chain=base&hasHook=true&cursor={encoded}"))),
-            Err(ReadError::InvalidPoolQuery)));
-        assert!(matches!(parse_query(Some(format!("chain=base&direction=asc&cursor={encoded}"))),
-            Err(ReadError::InvalidPoolQuery)));
+        assert_eq!(
+            parse_query(Some("protocols=uniswap".into()))
+                .unwrap()
+                .protocols,
+            ["uniswap"]
+        );
+        assert!(matches!(
+            parse_query(Some("protocols=unknown".into())),
+            Err(ReadError::InvalidPoolQuery)
+        ));
+        assert!(matches!(
+            parse_query(Some(format!(
+                "chain=base&protocols=uniswap&cursor={encoded}"
+            ))),
+            Err(ReadError::InvalidPoolQuery)
+        ));
+        assert!(matches!(
+            parse_query(Some(format!("chain=base&hasHook=true&cursor={encoded}"))),
+            Err(ReadError::InvalidPoolQuery)
+        ));
+        assert!(matches!(
+            parse_query(Some(format!("chain=base&direction=asc&cursor={encoded}"))),
+            Err(ReadError::InvalidPoolQuery)
+        ));
     }
 }

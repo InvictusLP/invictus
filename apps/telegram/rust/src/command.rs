@@ -26,7 +26,11 @@ pub fn command_of(text: &str) -> Option<Command> {
     let (token, tail) = text.split_once(command_space).unwrap_or((text, ""));
     let token = token.strip_prefix('/')?;
     let verb = match token.split_once('@') {
-        Some((verb, bot)) if !bot.is_empty() && bot.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') => verb,
+        Some((verb, bot))
+            if !bot.is_empty() && bot.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') =>
+        {
+            verb
+        }
         Some(_) => return None,
         None => token,
     };
@@ -38,7 +42,10 @@ pub fn command_of(text: &str) -> Option<Command> {
         if verb.eq_ignore_ascii_case("help") {
             return Some(Command::Help);
         }
-    } else if verb.eq_ignore_ascii_case("start") && arg.len() == 8 && arg.bytes().all(|b| b.is_ascii_alphanumeric()) {
+    } else if verb.eq_ignore_ascii_case("start")
+        && arg.len() == 8
+        && arg.bytes().all(|b| b.is_ascii_alphanumeric())
+    {
         return Some(Command::Link(LinkCandidate(arg.to_ascii_uppercase())));
     }
     None

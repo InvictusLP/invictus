@@ -45,3 +45,15 @@ packages/protocols/tests/fixtures/raydium-cpmm-accounts.json:generic-api-key:34
 bbfe8b63586dab3f95fd5d1ed58c329c6c762aec:apps/indexer/src/chains/solana/depth.test.ts:generic-api-key:146
 76001ae595e34efd85e2c54c5d844fd4b8502bcf:apps/indexer/src/chains/solana/depth.test.ts:generic-api-key:146
 f7040c5e8bddbad441f23367251eee21f7986544:apps/indexer/src/chains/solana/depth.test.ts:generic-api-key:146
+apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:7
+apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:15
+apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:23
+apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:39
+apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:47
+apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:87
+apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:119
+apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:135
+apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:151
+apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:159
+apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:231
+apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:255
