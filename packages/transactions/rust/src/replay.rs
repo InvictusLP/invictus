@@ -55,6 +55,13 @@ fn port(a: &V) -> impl FnOnce(V) -> Result<V> + '_ {
 fn run(name: &str, a: &V) -> Result<V> {
     let x = &a[0];
     let y = &a[1];
+    let swap = name.contains("Swap");
+    let act = if swap {
+        solana::Act::Swap
+    } else {
+        solana::Act::Liquidity
+    };
+    let bound = &y[if swap { "minimumOut" } else { "confirmed" }];
     let rate = |v: &V| text(v).unwrap().parse().unwrap();
     Ok(match name {
         "feeOf" => {
@@ -87,6 +94,43 @@ fn run(name: &str, a: &V) -> Result<V> {
         "verifySimulation" => {
             verify(y, port(a)).unwrap_or_else(|reason| object! {ok:false,reason:reason})
         }
+        "decodeSolanaTransaction" => solana::decode(
+            &hex::decode(text(x)?).unwrap(),
+            &solana::registry(list(y)?)?,
+        ),
+        "wireDigest" => solana::wire_digest(&hex::decode(text(x)?).unwrap()).into(),
+        "tokenAccountOf" => solana::account(x)?,
+        "createSolanaSimulationPort" => solana::simulation(
+            &hex::decode(text(&x["wire"])?).unwrap(),
+            list(&x["accounts"])?,
+            |keys| {
+                assert_eq!(V::from(keys), y[0][0][0]);
+                Ok(y[0][1].clone())
+            },
+            |wire, keys, min| {
+                assert_eq!(hex::encode(wire), y[1][0][0].as_str().unwrap());
+                assert_eq!(V::from(keys), y[1][0][1]);
+                assert_eq!(min, y[1][0][2].as_u64().unwrap());
+                Ok(y[1][1].clone())
+            },
+        )?,
+        "liquidityIntent" | "solanaSwap" => solana::intent(act, list(x)?, text(y)?)?,
+        "reviewSolanaSwap" | "reviewSolanaLiquidity" => solana::review(
+            act,
+            &hex::decode(text(&y["wire"])?).unwrap(),
+            &solana::registry(list(&y["registry"])?)?,
+            text(&y["wallet"])?,
+            bound,
+            port(a),
+        )?,
+        "verifySwapSimulation" | "verifyLiquiditySimulation" => solana::verify(
+            act,
+            text(&y["wire"])?,
+            &y[if swap { "swap" } else { "liquidity" }],
+            bound,
+            port(a),
+        )
+        .unwrap_or_else(|reason| object! {ok:false,reason:reason}),
         _ => return Err("solana"),
     })
 }
