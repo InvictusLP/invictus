@@ -1,0 +1,122 @@
+use super::*;
+use evm::*;
+use simulate::*;
+fn evm_decode(a: &V) -> V {
+    let mut registry = Registry::default();
+    let mut simple = false;
+    for e in a[0].members() {
+        let c = match e[2][0].as_str().unwrap() {
+            "0x095ea7b3" => Contract::Token,
+            "0x414bf389" => Contract::Router,
+            "0xd0e30db0" => Contract::Wrapped,
+            "0x8d3c100a" => {
+                simple = true;
+                Contract::Manager(Mint::Fee)
+            }
+            "0x88316456" => Contract::Manager(Mint::Fee),
+            "0x6d70c415" => Contract::Manager(Mint::Spacing),
+            "0xb5007d1f" => Contract::Manager(Mint::Slipstream),
+            _ => panic!(),
+        };
+        registry
+            .register(e[0].as_str().unwrap(), e[1].as_str().unwrap(), c)
+            .unwrap();
+    }
+    let mut limits = Limits::default();
+    for (k, v) in a[3].entries() {
+        let n = v.as_usize().unwrap();
+        match k {
+            "maxDepth" => limits.depth = n,
+            "maxCalls" => limits.calls = n,
+            "maxDecodedBytes" => limits.bytes = n,
+            _ => panic!(),
+        }
+    }
+    let mut result = decode(
+        &registry,
+        a[1].as_str().unwrap(),
+        list(&a[2]).unwrap(),
+        limits,
+    );
+    // tree.test.ts registers a test-only burn decoder that calls tokenId "id".
+    if simple && result["ok"] == true {
+        for leaf in result["leaves"].members_mut() {
+            leaf["args"] = object! {id:leaf["args"]["tokenId"].clone()}
+        }
+    }
+    result
+}
+fn port(a: &V) -> impl FnOnce(V) -> Result<V> + '_ {
+    move |request| {
+        assert_eq!(a[0]["request"], request);
+        Ok(a[0]["answer"].clone())
+    }
+}
+fn run(name: &str, a: &V) -> Result<V> {
+    let x = &a[0];
+    let y = &a[1];
+    let rate = |v: &V| text(v).unwrap().parse().unwrap();
+    Ok(match name {
+        "feeOf" => {
+            let (fee, net) = fee_of(&amount(x)?, rate(y))?;
+            object! {fee:fee.to_string(),net:net.to_string()}
+        }
+        "chargeRate" => charge_rate(
+            if x.is_null() {
+                None
+            } else if x["exempt"] == true {
+                Some(Override::Exempt)
+            } else {
+                Some(Override::Custom(rate(&x["rateBillionths"])))
+            },
+            rate(y),
+        )
+        .to_string()
+        .into(),
+        "decodeCalls" => evm_decode(a),
+        "positionIntent" => positions(list(x)?, y, &a[2], &a[3]),
+        "swapIntent" => swaps(list(x)?, y, &a[2]),
+        "swapBounds" => swap_bounds(list(x)?)?,
+        "boundsFrom" => bounds(list(x)?, rate(y))?,
+        "checkBounds" => check_bounds(list(x)?, list(y)?)?,
+        "checkGrants" => check_grants(list(x)?, list(y)?)?,
+        "ethSimulatePort" => eth_simulate(x, |req| {
+            assert_eq!(y[0][0][0], req);
+            Ok(y[0][1].clone())
+        })?,
+        "verifySimulation" => {
+            verify(y, port(a)).unwrap_or_else(|reason| object! {ok:false,reason:reason})
+        }
+        _ => return Err("solana"),
+    })
+}
+#[test]
+fn vectors() {
+    let mut count = 0;
+    let mut rows = include_str!("../tests/fixtures/vectors.jsonl").lines();
+    let strings = jzon::parse(rows.next().unwrap()).unwrap();
+    fn expand(v: &mut V, strings: &V) {
+        if let Some(i) = v.as_str().and_then(|s| s.strip_prefix('$')) {
+            *v = strings[i.parse::<usize>().unwrap()].clone()
+        } else {
+            for child in v.members_mut() {
+                expand(child, strings)
+            }
+            for (_, child) in v.entries_mut() {
+                expand(child, strings)
+            }
+        }
+    }
+    for (i, line) in rows.enumerate() {
+        let mut v = jzon::parse(line).unwrap();
+        expand(&mut v, &strings);
+        let result = run(v[0].as_str().unwrap(), &v[1]);
+        if result == Err("solana") {
+            continue;
+        }
+        let got = result.unwrap_or_else(|e| object! {error:e});
+        assert_eq!(got, v[2], "{} line {}", v[0], i + 2);
+        count += 1;
+    }
+    println!("{count} vectors");
+}
