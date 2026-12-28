@@ -20,10 +20,10 @@
   },
   "devDependencies": {
     "@invictus/typescript-config": "workspace:*",
-    "@testcontainers/redis": "12.2.2",
-    "@types/node": "26.6.6",
+    "@testcontainers/redis": "12.2.3",
+    "@types/node": "26.6.12",
     "fast-check": "4.10.3",
-    "ioredis": "6.0.0",
-    "vitest": "5.1.1"
+    "ioredis": "6.2.0",
+    "vitest": "5.1.2"
   }
 }

@@ -15,12 +15,12 @@
   },
   "devDependencies": {
     "@invictus/typescript-config": "workspace:*",
-    "@testcontainers/postgresql": "12.2.2",
+    "@testcontainers/postgresql": "12.2.3",
     "@types/pg": "8.23.1",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   },
   "dependencies": {
-    "kysely": "0.29.9",
+    "kysely": "0.29.10",
     "pg": "8.23.1"
   }
 }

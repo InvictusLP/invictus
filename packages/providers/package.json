@@ -15,16 +15,16 @@
   "dependencies": {
     "@invictus/schemas": "workspace:*",
     "@invictus/core": "workspace:*",
-    "@scure/base": "2.4.0",
+    "@scure/base": "2.5.1",
     "csv-parse": "7.0.3",
-    "undici": "8.13.1",
-    "viem": "2.58.4",
+    "undici": "8.14.1",
+    "viem": "2.58.14",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@invictus/typescript-config": "workspace:*",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.12",
     "fast-check": "4.10.3",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }
