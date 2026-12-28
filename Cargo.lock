@@ -2252,6 +2252,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "invictus-db"
+version = "0.1.0"
+dependencies = [
+ "postgres",
+]
+
+[[package]]
 name = "invictus-indexer"
 version = "0.1.0"
 dependencies = [
@@ -2941,6 +2948,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
 dependencies = [
  "portable-atomic",
+]
+
+[[package]]
+name = "postgres"
+version = "0.19.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aacf632d0554ff75f58183694f41dc8999c8a3a43a386994d0ec2d034f1dfbe1"
+dependencies = [
+ "bytes",
+ "fallible-iterator",
+ "futures-util",
+ "log",
+ "tokio",
+ "tokio-postgres",
 ]
 
 [[package]]
