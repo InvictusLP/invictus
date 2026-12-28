@@ -8,6 +8,7 @@ import type { DB } from '@invictus/db';
 import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import config from '../config.ts';
+import { solanaRegistrySeed } from '../src/chains/solana/program-seed.ts';
 import { buildRegistry } from '../src/engine/registry.ts';
 import { retireRemoved, seedRegistry } from '../src/engine/store/seed.ts';
 import { loadEnv } from '../src/env.ts';
@@ -19,10 +20,10 @@ const db = new Kysely<DB>({
   dialect: new PostgresDialect({ pool: new pg.Pool({ connectionString: DATABASE_URL, max: 1 }) }),
 });
 try {
-  await seedRegistry(db, registry);
-  const retired = await retireRemoved(db, registry);
+  await seedRegistry(db, registry, solanaRegistrySeed);
+  const retired = await retireRemoved(db, registry, solanaRegistrySeed);
   process.stdout.write(
-    `${JSON.stringify({ chains: registry.chains.length, pairs: registry.pairs.length, retired })}\n`,
+    `${JSON.stringify({ chains: registry.chains.length + solanaRegistrySeed.chains.length, pairs: registry.pairs.length + solanaRegistrySeed.deployments.length, retired })}\n`,
   );
 } finally {
   await db.destroy();
