@@ -8,6 +8,7 @@ members = [
     "apps/worker/rust",
     "packages/chains/rust",
     "packages/protocols/rust",
+    "packages/transactions/rust",
 ]
 
 [workspace.metadata]
