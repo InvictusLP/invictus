@@ -32,10 +32,29 @@ pub struct Gas {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "event")]
 pub enum Event {
-    Transfer { sender: String, receiver: String },
-    IncreaseLiquidity { l: String, a0: String, a1: String },
-    DecreaseLiquidity { l: String, a0: String, a1: String },
-    Collect { a0: String, a1: String },
+    Transfer {
+        sender: String,
+        receiver: String,
+    },
+    IncreaseLiquidity {
+        l: String,
+        a0: String,
+        a1: String,
+    },
+    DecreaseLiquidity {
+        l: String,
+        a0: String,
+        a1: String,
+    },
+    Collect {
+        a0: String,
+        a1: String,
+    },
+    ModifyLiquidity {
+        delta: String,
+        principal: [String; 2],
+        fees: [String; 2],
+    },
 }
 
 impl Log {
@@ -59,6 +78,13 @@ impl Log {
                     [l, a0, a1].into_iter().all(|n| amount(n))
                 }
                 Event::Collect { a0, a1 } => amount(a0) && amount(a1),
+                Event::ModifyLiquidity {
+                    delta,
+                    principal,
+                    fees,
+                } => {
+                    delta.parse::<i128>().is_ok() && principal.iter().chain(fees).all(|n| amount(n))
+                }
             }
     }
 }
@@ -153,7 +179,7 @@ pub fn holdings(logs: &[Log], wallet: &str, decimals: Option<[u8; 2]>) -> Option
     // The transaction being read, and its fee until a holding has it.
     let mut tx = "";
     let mut fee = None;
-    for log in logs {
+    for (i, log) in logs.iter().enumerate() {
         if log.moves() && tx != log.tx {
             tx = &log.tx;
             fee = Some(log.gas.as_ref());
@@ -191,6 +217,14 @@ pub fn holdings(logs: &[Log], wallet: &str, decimals: Option<[u8; 2]>) -> Option
         let amounts = |a0: &String, a1: &String| Some([a0.parse().ok()?, a1.parse().ok()?]);
         match &log.event {
             Event::Transfer { sender, receiver } => {
+                // v4 burns the NFT just before it settles the final withdrawal in the same transaction.
+                if receiver == "0000000000000000000000000000000000000000"
+                    && logs.get(i + 1).is_some_and(|next| {
+                        next.tx == log.tx && matches!(next.event, Event::ModifyLiquidity { .. })
+                    })
+                {
+                    continue;
+                }
                 let given = receiver == wallet;
                 if given == mine || sender == receiver {
                     continue;
@@ -204,6 +238,38 @@ pub fn holdings(logs: &[Log], wallet: &str, decimals: Option<[u8; 2]>) -> Option
                 open = mine && (liquidity > zero || owed.iter().any(|v| v > &zero));
                 if open {
                     begin(&mut out, true);
+                }
+            }
+            Event::ModifyLiquidity {
+                delta,
+                principal,
+                fees,
+            } => {
+                let delta = delta.parse::<i128>().ok()?;
+                liquidity += delta;
+                if mine && !open && delta > 0 {
+                    begin(&mut out, false);
+                    open = true;
+                }
+                if mine {
+                    let last = out.last_mut()?;
+                    let kind = if delta < 0 {
+                        "remove"
+                    } else if !last.received && last.moves.is_empty() {
+                        "open"
+                    } else {
+                        "add"
+                    };
+                    for token in 0..2 {
+                        push(
+                            last,
+                            kind,
+                            token,
+                            &principal[token].parse().ok()?,
+                            delta < 0,
+                        );
+                        push(last, "claim", token, &fees[token].parse().ok()?, true);
+                    }
                 }
             }
             Event::IncreaseLiquidity { l, a0, a1 } => {
@@ -273,7 +339,7 @@ pub fn holdings(logs: &[Log], wallet: &str, decimals: Option<[u8; 2]>) -> Option
         }
         let emptied = matches!(
             log.event,
-            Event::DecreaseLiquidity { .. } | Event::Collect { .. }
+            Event::DecreaseLiquidity { .. } | Event::Collect { .. } | Event::ModifyLiquidity { .. }
         ) && liquidity == zero
             && owed.iter().all(|v| v == &zero);
         if open && emptied {
@@ -353,6 +419,39 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn a_v4_burn_settles_after_the_nft_is_destroyed() {
+        let zero = "0".repeat(40);
+        let change = |l: &str, fees: &str| Event::ModifyLiquidity {
+            delta: l.into(),
+            principal: ["11".into(), "7".into()],
+            fees: [fees.into(), "0".into()],
+        };
+        let logs = [
+            give(&zero, ME),
+            change("8", "0"),
+            give(ME, &zero),
+            change("-8", "2"),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, event)| Log {
+            event,
+            position_ref: "01".into(),
+            block: (i / 2) as i64,
+            idx: i as i32,
+            tx: (i / 2).to_string(),
+            at_s: (i / 2) as i64,
+            gas: None,
+            rates: None,
+        })
+        .collect::<Vec<_>>();
+        assert_eq!(
+            brief(&holdings(&logs, ME, None).unwrap()),
+            ["0-Some(1) 00 open0:11 open1:7 remove0:-11 claim0:-2 remove1:-7"]
+        );
     }
 
     #[test]

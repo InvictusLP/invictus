@@ -10,7 +10,8 @@ WITH RECURSIVE page AS MATERIALIZED (
  JOIN market.pool_state ps ON ps.pool_id=pl.pool_id
  JOIN asset.tokens t0 ON t0.token_id=pl.token0_id JOIN asset.tokens t1 ON t1.token_id=pl.token1_id
  LEFT JOIN asset.prices pr0 ON pr0.token_id=pl.token0_id LEFT JOIN asset.prices pr1 ON pr1.token_id=pl.token1_id
- WHERE h.status='open' AND p.status='open' AND h.id>$1::text::uuid AND p.range_lower IS NOT NULL
+ WHERE (v.slug<>'v4' OR pl.hook_id IS NULL)
+   AND h.status='open' AND p.status='open' AND h.id>$1::text::uuid AND p.range_lower IS NOT NULL
    AND p.range_upper IS NOT NULL AND p.liquidity IS NOT NULL AND ps.sqrt_price IS NOT NULL AND ps.tick IS NOT NULL
  ORDER BY h.id LIMIT $2::integer
 ), constants AS (

@@ -2,6 +2,8 @@
 -- owns it has no open holding (or, once it is empty, no holding). Positions are stored for followed wallets only, so the scan is bounded by those.
 WITH due AS (
   SELECT p.position_id,encode(p.position_ref,'hex') AS position_ref,ch.caip2,encode(c.address,'hex') AS contract,
+    CASE WHEN v.slug='v4' THEN jsonb_build_object('view',encode(s.address,'hex'),
+      'manager',encode(m.address,'hex'),'range',jsonb_build_array(p.range_lower,p.range_upper)) END AS v4,
     encode(pool.pool_ref,'hex') AS pool,jsonb_build_array(t0.decimals,t1.decimals,n.decimals) AS decimals,
     jsonb_build_array(g0.slug,g1.slug,gn.slug) AS slugs,p.block_number,p.revision
   FROM market.positions p
@@ -9,8 +11,10 @@ WITH due AS (
   JOIN network.chains ch ON ch.chain_no=p.chain_no AND ch.enabled AND ch.caip2=ANY($1::text[])
   JOIN dex.variants v ON v.variant_id=p.variant_id
   JOIN dex.protocols pr ON pr.protocol_id=v.protocol_id
-    AND (pr.slug,v.slug) IN (('uniswap','v3'),('pancake','v3'),('aerodrome','slipstream'),('velodrome','slipstream'))
+    AND (pr.slug,v.slug) IN (('uniswap','v4'),('uniswap','v3'),('pancake','v3'),('aerodrome','slipstream'),('velodrome','slipstream'))
   JOIN dex.contracts c ON c.deployment_id=pool.deployment_id AND c.role='position_manager'
+  LEFT JOIN dex.contracts s ON s.deployment_id=pool.deployment_id AND s.role='state_view'
+  LEFT JOIN dex.contracts m ON m.deployment_id=pool.deployment_id AND m.role='pool_manager'
   -- A wrapped coin is worth its coin. Only a canonical token shares its group's feed.
   JOIN asset.tokens t0 ON t0.token_id=pool.token0_id
   JOIN asset.tokens t1 ON t1.token_id=pool.token1_id
@@ -21,7 +25,8 @@ WITH due AS (
   LEFT JOIN asset.groups g0 ON g0.group_id=e0.group_id
   LEFT JOIN asset.groups g1 ON g1.group_id=e1.group_id
   LEFT JOIN market.position_histories h ON h.position_id=p.position_id
-  WHERE (h.due_at IS NULL OR h.due_at<=now())
+  WHERE (v.slug<>'v4' OR (s.address IS NOT NULL AND m.address IS NOT NULL AND pool.hook_id IS NULL))
+    AND (h.due_at IS NULL OR h.due_at<=now())
     -- Minted and burned before any read: both ends of its history look alike, so nothing between them can be found.
     AND (p.status='open' OR h.through_block>0) AND (
     (h.revision IS NULL OR h.revision<p.revision) AND (
