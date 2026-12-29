@@ -1,0 +1,142 @@
+[
+  {
+    "chain": "eip155:1",
+    "slug": "usdc",
+    "symbol": "USDC",
+    "address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "decimals": 6,
+    "tier": "stable",
+    "issuance": "canonical",
+    "source": "https://developers.circle.com/stablecoins/usdc-contract-addresses"
+  },
+  {
+    "chain": "eip155:8453",
+    "slug": "usdc",
+    "symbol": "USDC",
+    "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "decimals": 6,
+    "tier": "stable",
+    "issuance": "canonical",
+    "source": "https://developers.circle.com/stablecoins/usdc-contract-addresses"
+  },
+  {
+    "chain": "eip155:999",
+    "slug": "usdc",
+    "symbol": "USDC",
+    "address": "0xb88339CB7199b77E23DB6E890353E22632Ba630f",
+    "decimals": 6,
+    "tier": "stable",
+    "issuance": "canonical",
+    "source": "https://developers.circle.com/stablecoins/usdc-contract-addresses"
+  },
+  {
+    "chain": "eip155:5042",
+    "slug": "usdc",
+    "symbol": "USDC",
+    "address": "0x3600000000000000000000000000000000000000",
+    "decimals": 6,
+    "tier": "stable",
+    "issuance": "canonical",
+    "source": "https://developers.circle.com/stablecoins/usdc-contract-addresses"
+  },
+  {
+    "chain": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+    "slug": "usdc",
+    "symbol": "USDC",
+    "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "decimals": 6,
+    "tier": "stable",
+    "issuance": "canonical",
+    "source": "https://developers.circle.com/stablecoins/usdc-contract-addresses"
+  },
+  {
+    "chain": "eip155:1",
+    "slug": "usdt",
+    "symbol": "USDT",
+    "address": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+    "decimals": 6,
+    "tier": "stable",
+    "issuance": "canonical",
+    "source": "https://tether.to/en/supported-protocols/"
+  },
+  {
+    "chain": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+    "slug": "usdt",
+    "symbol": "USDT",
+    "address": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+    "decimals": 6,
+    "tier": "stable",
+    "issuance": "canonical",
+    "source": "https://tether.to/en/supported-protocols/"
+  },
+  {
+    "chain": "eip155:4663",
+    "slug": "usdg",
+    "symbol": "USDG",
+    "address": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+    "decimals": 6,
+    "tier": "stable",
+    "issuance": "canonical",
+    "source": "https://docs.paxos.com/guides/stablecoin/usdg/mainnet"
+  },
+  {
+    "chain": "eip155:56",
+    "slug": "binance-peg-usdc",
+    "symbol": "USDC",
+    "address": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+    "decimals": 18,
+    "tier": "stable",
+    "issuance": "bridged",
+    "source": "https://tokens.uniswap.org"
+  },
+  {
+    "chain": "eip155:56",
+    "slug": "binance-peg-usdt",
+    "symbol": "USDT",
+    "address": "0x55d398326f99059fF775485246999027B3197955",
+    "decimals": 18,
+    "tier": "stable",
+    "issuance": "bridged",
+    "source": "https://tokens.uniswap.org"
+  },
+  {
+    "chain": "eip155:1",
+    "slug": "eth",
+    "symbol": "WETH",
+    "address": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    "decimals": 18,
+    "tier": "native",
+    "issuance": "canonical",
+    "source": "https://tokens.uniswap.org"
+  },
+  {
+    "chain": "eip155:8453",
+    "slug": "eth",
+    "symbol": "WETH",
+    "address": "0x4200000000000000000000000000000000000006",
+    "decimals": 18,
+    "tier": "native",
+    "issuance": "canonical",
+    "source": "https://tokens.uniswap.org"
+  },
+  {
+    "chain": "eip155:56",
+    "slug": "bnb",
+    "symbol": "WBNB",
+    "address": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+    "decimals": 18,
+    "tier": "native",
+    "issuance": "canonical",
+    "source": "https://tokens.uniswap.org"
+  },
+  {
+    "chain": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+    "slug": "sol",
+    "symbol": "SOL",
+    "address": "So11111111111111111111111111111111111111112",
+    "decimals": 9,
+    "tier": "native",
+    "issuance": "canonical",
+    "source": "https://raw.githubusercontent.com/solana-labs/token-list/main/src/tokens/solana.tokenlist.json"
+  }
+]

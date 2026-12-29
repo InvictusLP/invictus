@@ -105,6 +105,40 @@ async fn install(db: &mut PgConnection) -> Result<(), Error> {
     ] {
         sqlx::query(sql).bind(&input).execute(&mut *tx).await?;
     }
+    let mut anchors: Vec<Value> =
+        serde_json::from_str(include_str!("anchors.json")).map_err(|_| "invalid asset registry")?;
+    for row in &mut anchors {
+        let address = row["address"].as_str().ok_or("missing registry address")?;
+        let raw = if let Some(hex) = address.strip_prefix("0x") {
+            alloy_primitives::hex::decode(hex).map_err(|_| "invalid ERC20 address")?
+        } else {
+            invictus_protocols::solana::from_base58(address).ok_or("invalid mint")?
+        };
+        row["raw"] = json!(alloy_primitives::hex::encode(raw));
+    }
+    let tokens = Value::Array(anchors).to_string();
+    for sql in [
+        "INSERT INTO asset.groups(slug,name,class,peg)
+         SELECT DISTINCT j->>'slug',upper(j->>'slug'),j->>'tier',CASE WHEN j->>'tier'='stable' THEN 'USD' END
+         FROM jsonb_array_elements($1::jsonb) j ORDER BY 1 ON CONFLICT(slug) DO NOTHING",
+        "INSERT INTO asset.tokens AS t(chain_no,vm,standard,address,decimals,symbol,group_id,issuance)
+         SELECT c.chain_no,c.vm,CASE WHEN c.vm='svm' THEN 'spl' ELSE 'erc20' END,
+           decode(j->>'raw','hex'),(j->>'decimals')::smallint,j->>'symbol',g.group_id,j->>'issuance'
+         FROM jsonb_array_elements($1::jsonb) j JOIN network.chains c ON c.caip2=j->>'chain'
+         JOIN asset.groups g ON g.slug=j->>'slug' ORDER BY c.chain_no,g.slug
+         ON CONFLICT(chain_no,address) DO UPDATE SET group_id=excluded.group_id,issuance=excluded.issuance,
+           decimals=coalesce(t.decimals,excluded.decimals),symbol=coalesce(t.symbol,excluded.symbol)
+         WHERE t.group_id IS NULL AND (t.decimals IS NULL OR t.decimals=excluded.decimals)",
+        "INSERT INTO asset.anchors(token_id,tier,rank,registry_version)
+         SELECT t.token_id,j->>'tier',i::smallint,1
+         FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY a(j,i)
+         JOIN network.chains c ON c.caip2=j->>'chain' JOIN asset.groups g ON g.slug=j->>'slug'
+         JOIN asset.tokens t ON t.chain_no=c.chain_no AND t.address=decode(j->>'raw','hex')
+           AND t.group_id=g.group_id AND t.decimals=(j->>'decimals')::smallint
+         ON CONFLICT(token_id) DO NOTHING"
+    ] {
+        sqlx::query(sql).bind(&tokens).execute(&mut *tx).await?;
+    }
     let retired = sqlx::query(
         "UPDATE dex.deployments d SET status='retired' FROM network.chains c
         WHERE c.chain_no=d.chain_no AND (d.vm='evm' OR c.caip2=ANY($2)) AND d.status<>'retired'

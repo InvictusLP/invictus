@@ -460,11 +460,25 @@ async function discovery() {
         'Registry matched twice',
         expected.map((rows) => rows.length),
       );
+      const anchors = await sql`SELECT g.slug,t.decimals FROM asset.anchors a JOIN asset.tokens t USING(token_id)
+        JOIN asset.groups g USING(group_id) JOIN network.chains c USING(chain_no)
+        WHERE c.vm='svm' AND g.slug IN ('sol','usdc','usdt') ORDER BY g.slug`.execute(rust.owner);
+      if (
+        !isDeepStrictEqual(
+          anchors.rows.map((r) => [r.slug, r.decimals]),
+          [
+            ['sol', 9],
+            ['usdc', 6],
+            ['usdt', 6],
+          ],
+        )
+      )
+        throw Error('Seed did not install the Solana registry');
       runRust('discovery', rust.url);
       const {
         rows: [counts],
       } = await sql`SELECT
-        (SELECT count(*) FROM asset.tokens) AS tokens,
+        (SELECT count(*) FROM asset.tokens t WHERE NOT EXISTS (SELECT FROM asset.anchors a WHERE a.token_id=t.token_id)) AS tokens,
         (SELECT count(*) FROM system.outbox WHERE topic='token.discovered') AS discoveries,
         (SELECT count(DISTINCT key) FROM system.outbox WHERE topic='token.discovered') AS keys,
         (SELECT count(*) FROM system.outbox WHERE topic='swap') AS swaps`.execute(rust.owner);
