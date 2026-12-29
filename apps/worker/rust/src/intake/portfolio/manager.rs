@@ -1,4 +1,4 @@
-//! The events of followed Uniswap v3 positions, found without scanning the chain. A position's stored state changes
+//! The events of followed v3 and Slipstream positions, found without scanning the chain. A position's stored state changes
 //! only in a block that holds one of its events, so bisecting the archive finds those blocks: about 25 reads for each,
 //! and only their logs are fetched. A position back in exactly an earlier state between two reads hides what
 //! happened in between; its accumulated fees make that rare.

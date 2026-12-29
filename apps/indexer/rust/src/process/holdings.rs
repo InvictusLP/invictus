@@ -30,9 +30,8 @@ fn due(
 impl worker::Worker {
     pub async fn holdings(self) -> Result<(), Error> {
         let scope = format!("{}:positions", self.route.chain.slug.to_ascii_lowercase());
-        let Some(manager) =
-            positions::manager(&mut *self.work.acquire().await?, self.chain).await?
-        else {
+        let managers = positions::managers(&mut *self.work.acquire().await?, self.chain).await?;
+        if managers.is_empty() {
             return Ok(());
         };
         let lease = Lease {
@@ -44,7 +43,7 @@ impl worker::Worker {
         while !self.stop.load(Ordering::Acquire) {
             let s = self.settings.borrow().clone();
             let poll = s.positions.poll_ms.get();
-            match self.pass(&s, &lease, &manager, &mut read).await {
+            match self.pass(&s, &lease, &managers, &mut read).await {
                 Ok(()) => failures = 0,
                 Err(e) => {
                     failures = (failures + 1).min(5);
@@ -66,7 +65,7 @@ impl worker::Worker {
         &self,
         s: &settings::Settings,
         lease: &Lease<'_>,
-        manager: &positions::Manager,
+        managers: &[positions::Manager],
         read: &mut BTreeMap<Address, u64>,
     ) -> Result<(), Error> {
         // Two processes reading the same wallets would only cost twice: the block number orders their writes.
@@ -107,7 +106,7 @@ impl worker::Worker {
             &self.work,
             &mut source,
             self.chain,
-            manager,
+            managers,
             &wallets,
             s.multicall(),
             s.positions.max_per_wallet,

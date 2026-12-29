@@ -1,4 +1,4 @@
-//! The Uniswap v3 positions of the wallets users follow, read from the position manager's own state at one block.
+//! The v3 and Slipstream positions of the wallets users follow, read from the position manager's own state at one block.
 //! A pass costs O(wallets + positions) calls, batched through Multicall3.
 use crate::{
     evm::{Call, Endpoint, Failure, Limits, Source, address, ask},
@@ -15,13 +15,19 @@ use std::{
 };
 
 type Result<T> = std::result::Result<T, Error>;
-/// The two tokens and the fee, which name one pool of a factory.
+/// The two tokens and the fee (tick spacing on Slipstream), which name one pool of a factory.
 type Key = (Address, Address, u32);
 
 pub struct Manager {
+    pair: String,
     deployment: i32,
     address: Address,
     factory: Address,
+}
+impl Manager {
+    fn slipstream(&self) -> bool {
+        self.pair.ends_with("/slipstream")
+    }
 }
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Report {
@@ -52,25 +58,27 @@ impl From<Failure> for Error {
     }
 }
 
-pub async fn manager(db: &mut PgConnection, chain: i16) -> Result<Option<Manager>> {
-    let row = sqlx::query(
-        "SELECT d.deployment_id,m.address::bytea,f.address::bytea FROM dex.deployments d
+pub async fn managers(db: &mut PgConnection, chain: i16) -> Result<Vec<Manager>> {
+    sqlx::query(
+        "SELECT d.deployment_id,m.address::bytea,f.address::bytea,p.slug||'/'||v.slug AS pair FROM dex.deployments d
          JOIN dex.variants v USING(variant_id) JOIN dex.protocols p USING(protocol_id)
          JOIN dex.contracts m ON m.deployment_id=d.deployment_id AND m.role='position_manager'
          JOIN dex.contracts f ON f.deployment_id=d.deployment_id AND f.role='factory'
-         WHERE d.chain_no=$1 AND d.vm='evm' AND d.status<>'retired' AND p.slug='uniswap' AND v.slug='v3'",
+         WHERE d.chain_no=$1 AND d.vm='evm' AND d.status<>'retired' AND
+           (p.slug,v.slug) IN (('uniswap','v3'),('pancake','v3'),('aerodrome','slipstream'),('velodrome','slipstream'))
+         ORDER BY pair,d.deployment_id",
     )
     .bind(chain)
-    .fetch_optional(db)
-    .await?;
-    row.map(|row| {
+    .fetch_all(db)
+    .await?.into_iter().map(|row| {
         Ok(Manager {
+            pair: row.try_get(3)?,
             deployment: row.try_get(0)?,
             address: account(row.try_get(1)?)?,
             factory: account(row.try_get(2)?)?,
         })
     })
-    .transpose()
+    .collect()
 }
 fn account(raw: Vec<u8>) -> Result<Address> {
     Address::try_from(raw.as_slice()).map_err(|_| "invalid address".into())
@@ -131,7 +139,7 @@ pub async fn read<E: Endpoint>(
     db: &sqlx::PgPool,
     source: &mut Source<E>,
     chain: i16,
-    manager: &Manager,
+    managers: &[Manager],
     wallets: &[Address],
     limits: Limits,
     max: NonZeroUsize,
@@ -142,7 +150,69 @@ pub async fn read<E: Endpoint>(
     }
     let tip = source.head()?;
     let time = source.time_ms(tip).ok_or("missing head time")?;
-    let mut ids = held(source, manager, wallets, limits, max, tip, &mut report)?;
+    let calls = managers
+        .iter()
+        .flat_map(|m| {
+            wallets
+                .iter()
+                .map(move |w| ask(m.address, "balanceOf(address)", &[w.into_word().0]))
+        })
+        .collect::<Vec<_>>();
+    let balances = source.pinned(&calls, limits, tip)?;
+    let page = Page {
+        db,
+        chain,
+        wallets,
+        limits,
+        max,
+        tip,
+        time,
+    };
+    let mut failure = None;
+    for (manager, counts) in managers.iter().zip(balances.chunks_exact(wallets.len())) {
+        // One deployment's failed call must not prevent another's positions from being read.
+        if let Err(e) = read_manager(&page, source, manager, counts, &mut report).await {
+            failure = Some(e);
+        }
+    }
+    failure.map_or(Ok(report), Err)
+}
+
+struct Page<'a> {
+    db: &'a sqlx::PgPool,
+    chain: i16,
+    wallets: &'a [Address],
+    limits: Limits,
+    max: NonZeroUsize,
+    tip: Block,
+    time: u64,
+}
+
+async fn read_manager<E: Endpoint>(
+    page: &Page<'_>,
+    source: &mut Source<E>,
+    manager: &Manager,
+    counts: &[Option<Vec<u8>>],
+    report: &mut Report,
+) -> Result<()> {
+    let Page {
+        db,
+        chain,
+        wallets,
+        limits,
+        max,
+        tip,
+        time,
+    } = *page;
+    let mut ids = held(
+        source,
+        manager,
+        wallets.iter().zip(counts),
+        limits,
+        max,
+        tip,
+        report,
+    )?;
     ids.extend(stored(&mut *db.acquire().await?, manager, wallets).await?);
 
     let ids = ids.into_iter().collect::<Vec<_>>();
@@ -167,9 +237,18 @@ pub async fn read<E: Endpoint>(
             _ => return Err(Failure::Invalid.into()),
         }
     }
+    if positions.is_empty() && burned.is_empty() {
+        return Ok(());
+    }
     let keys = positions.iter().map(|p| p.1.key).collect();
     let pools = pools(source, manager, keys, limits, tip)?;
-    let unclaimed = unclaimed(source, &positions, &pools, limits, tip)?;
+    for (_, p, _) in &positions {
+        let spacing = pools.get(&p.key).ok_or(Failure::Invalid)?.1;
+        if p.range.iter().any(|tick| tick % spacing != 0) {
+            return Err(Failure::Invalid.into());
+        }
+    }
+    let unclaimed = unclaimed(source, manager, &positions, &pools, limits, tip)?;
     let rows = positions
         .iter()
         .zip(&unclaimed)
@@ -187,12 +266,12 @@ pub async fn read<E: Endpoint>(
     let mut db = db.acquire().await?;
     let mut tx = db.begin().await?;
     let refused = register(&mut tx, chain, manager, &pools, tip).await?;
-    report.refused = positions
+    report.refused += positions
         .iter()
         .filter(|(_, p, _)| refused.contains(&pools[&p.key].0))
         .count() as u64;
     let height = i64::try_from(tip.height).map_err(|_| "height exceeds Postgres bigint")?;
-    report.written = sqlx::query(include_str!("store/positions.sql"))
+    report.written += sqlx::query(include_str!("store/positions.sql"))
         .bind(chain)
         .bind(manager.deployment)
         .bind(Value::Array(rows).to_string())
@@ -201,7 +280,7 @@ pub async fn read<E: Endpoint>(
         .await?
         .rows_affected();
     // The burn happened at or before this block. The wallet history holds the exact one.
-    report.burned = sqlx::query(
+    report.burned += sqlx::query(
         "UPDATE market.positions p SET status='closed',liquidity=0,closed_block=$3,block_number=$3,
            closed_at=timestamptz 'epoch'+$4::bigint*interval '1 millisecond',revision=p.revision+1
          FROM market.pools pool WHERE pool.pool_id=p.pool_id AND pool.deployment_id=$1 AND p.status='open'
@@ -215,29 +294,27 @@ pub async fn read<E: Endpoint>(
     .await?
     .rows_affected();
     tx.commit().await?;
-    Ok(report)
+    Ok(())
 }
 
-fn held<E: Endpoint>(
+fn held<'a, E: Endpoint>(
     source: &mut Source<E>,
     manager: &Manager,
-    wallets: &[Address],
+    balances: impl Iterator<Item = (&'a Address, &'a Option<Vec<u8>>)>,
     limits: Limits,
     max: NonZeroUsize,
     tip: Block,
     report: &mut Report,
 ) -> Result<BTreeSet<Hash>> {
-    let calls = wallets
-        .iter()
-        .map(|w| ask(manager.address, "balanceOf(address)", &[w.into_word().0]))
-        .collect::<Vec<_>>();
-    let balances = source.pinned(&calls, limits, tip)?;
     let mut calls = vec![];
-    for (wallet, balance) in wallets.iter().zip(&balances) {
+    for (wallet, balance) in balances {
         let count = usize::try_from(U256::from_be_bytes(word(balance)?))
             .map_err(|_| Error::from(Failure::Invalid))?;
         let first = count.saturating_sub(max.get());
-        report.beyond += first as u64;
+        report.beyond = report
+            .beyond
+            .checked_add(first as u64)
+            .ok_or(Failure::Invalid)?;
         calls.extend((first..count).map(|i| {
             ask(
                 manager.address,
@@ -286,6 +363,7 @@ async fn stored(
 /// The pool's price and growth are read once, and each of its range ends once.
 fn unclaimed<E: Endpoint>(
     source: &mut Source<E>,
+    manager: &Manager,
     positions: &[(&Hash, Position, Address)],
     pools: &BTreeMap<Key, (Address, i32)>,
     limits: Limits,
@@ -343,7 +421,11 @@ fn unclaimed<E: Endpoint>(
                 .into_iter()
                 .enumerate()
             {
-                let [low, high] = p.range.map(|end| word("ticks(int24)", end, 2 + i).map(int));
+                // Slipstream inserts stakedLiquidityNet before the two growth counters.
+                let offset = if manager.slipstream() { 3 } else { 2 };
+                let [low, high] = p
+                    .range
+                    .map(|end| word("ticks(int24)", end, offset + i).map(int));
                 out[i] += v3::fees(
                     &int(p.liquidity),
                     tick,
@@ -366,28 +448,43 @@ fn pools<E: Endpoint>(
     limits: Limits,
     tip: Block,
 ) -> Result<BTreeMap<Key, (Address, i32)>> {
-    let calls = keys
-        .iter()
-        .flat_map(|(a, b, fee)| {
-            let fee = small(*fee as usize);
-            [
-                ask(
-                    manager.factory,
-                    "getPool(address,address,uint24)",
-                    &[a.into_word().0, b.into_word().0, fee],
-                ),
-                ask(manager.factory, "feeAmountTickSpacing(uint24)", &[fee]),
-            ]
-        })
-        .collect::<Vec<_>>();
+    let mut calls = vec![];
+    let slipstream = manager.slipstream();
+    for &(a, b, key) in &keys {
+        let word = small(key as usize);
+        let signature = if slipstream {
+            if !(1..=0x7fffff).contains(&key) {
+                return Err(Failure::Invalid.into());
+            }
+            "getPool(address,address,int24)"
+        } else {
+            "getPool(address,address,uint24)"
+        };
+        calls.push(ask(
+            manager.factory,
+            signature,
+            &[a.into_word().0, b.into_word().0, word],
+        ));
+        if !slipstream {
+            calls.push(ask(
+                manager.factory,
+                "feeAmountTickSpacing(uint24)",
+                &[word],
+            ));
+        }
+    }
     let answers = source.pinned(&calls, limits, tip)?;
     keys.into_iter()
-        .zip(answers.chunks_exact(2))
+        .zip(answers.chunks_exact(if slipstream { 1 } else { 2 }))
         .map(|(key, answer)| {
             let pool = address(word(&answer[0])?).filter(|a| !a.is_zero());
-            let spacing = i32::try_from(I256::from_be_bytes(word(&answer[1])?))
-                .ok()
-                .filter(|s| *s > 0);
+            let spacing = if slipstream {
+                Some(key.2 as i32)
+            } else {
+                i32::try_from(I256::from_be_bytes(word(&answer[1])?))
+                    .ok()
+                    .filter(|s| *s > 0)
+            };
             pool.zip(spacing)
                 .map(|found| (key, found))
                 .ok_or_else(|| Failure::Invalid.into())
@@ -420,8 +517,8 @@ async fn register(
         .iter()
         .filter(|(_, (pool, _))| !known.iter().any(|k| k == pool.as_slice()))
         .map(|((a, b, fee), (pool, spacing))| {
-            json!({"emitter":bytes(manager.factory.as_slice()),"pair":"uniswap/v3","pool_ref":bytes(pool.as_slice()),
-                "t0":bytes(a.as_slice()),"t1":bytes(b.as_slice()),"tick_spacing":spacing,"fee_ppb":u64::from(*fee)*1000,
+            json!({"emitter":bytes(manager.factory.as_slice()),"pair":manager.pair,"pool_ref":bytes(pool.as_slice()),
+                "t0":bytes(a.as_slice()),"t1":bytes(b.as_slice()),"tick_spacing":spacing,"fee_ppb":(!manager.slipstream()).then(||u64::from(*fee)*1000),
                 "height":tip.height,"hash":hex::encode_prefixed(tip.hash),"listed":true})
         })
         .collect::<Vec<_>>();
