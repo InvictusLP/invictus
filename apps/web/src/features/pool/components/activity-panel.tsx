@@ -27,8 +27,8 @@ import { routes } from '@/lib/routes';
 import { useAuth } from '@/providers/auth';
 import { usePreferences } from '@/providers/preferences';
 import { poolKeyOf } from '../model/listed';
-import { AddLiquidityDialog } from './add-liquidity.tsx';
 import { type OrderMarket, PoolHistory } from './pool-history';
+import { AddLiquidityDialog } from './trade-forms';
 
 const ACTIVITY_TABS = ['positions', 'orders', 'history'] as const;
 type Tab = (typeof ACTIVITY_TABS)[number];

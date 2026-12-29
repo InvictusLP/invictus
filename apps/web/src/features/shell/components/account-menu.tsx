@@ -16,7 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useMediaQuery } from '@/hooks';
 import { routes } from '@/lib/routes';
-import { useAuth } from '@/providers/auth';
+import { preloadSignIn, useAuth } from '@/providers/auth';
 import { AccountAvatar } from './account-avatar';
 import type { AccountView } from './account-dialog';
 
@@ -50,6 +50,8 @@ export function AccountMenu({ onSignIn }: { onSignIn?: (signIn: () => void) => v
     return (
       <Button
         variant="commit"
+        onFocus={preloadSignIn}
+        onPointerEnter={preloadSignIn}
         size="lg"
         onClick={() => {
           if (onSignIn) onSignIn(auth.signIn);

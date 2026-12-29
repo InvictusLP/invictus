@@ -11,7 +11,10 @@ import { routes } from '@/lib/routes';
 
 const AccountMenu = dynamic(() => import('./account-menu').then((module) => module.AccountMenu));
 
-import { BalancePill } from './balance-pill';
+import { useAccountId } from '@/providers/auth';
+
+const BalancePill = dynamic(() => import('./balance-pill').then((m) => m.BalancePill));
+
 import { ChainSelector } from './chain-selector';
 import { NavLinks } from './nav-links';
 import { QuickSettings } from './quick-settings';
@@ -20,6 +23,7 @@ import { TerminalMenu } from './terminal-menu.tsx';
 
 /** The top bar: the logo, the menu, search, the chain filter, quick settings, notifications, the balance and the wallet (DESIGN.md 7, Top bar). */
 export function TopBar() {
+  const account = useAccountId();
   const wide = useMediaQuery('(width >= 1024px)');
   return (
     <header className="flex h-16 shrink-0 items-center gap-2 border-line border-b px-3 lg:gap-5 lg:px-5">
@@ -44,13 +48,15 @@ export function TopBar() {
           {/* On a phone the chain filter and quick settings are rows of the menu, so the bar keeps four targets and a
               wide search. */}
           <div className="hidden items-center gap-2 lg:flex">
-            <Suspense fallback={null}>
-              <ChainSelector />
-            </Suspense>
-            <QuickSettings />
+            {wide ? (
+              <Suspense fallback={null}>
+                <ChainSelector />
+              </Suspense>
+            ) : null}
+            {wide ? <QuickSettings /> : null}
           </div>
           <InboxMenu />
-          {wide ? <BalancePill /> : null}
+          {wide && account ? <BalancePill /> : null}
           <div className="hidden lg:block">{wide ? <AccountMenu /> : null}</div>
         </div>
       </div>

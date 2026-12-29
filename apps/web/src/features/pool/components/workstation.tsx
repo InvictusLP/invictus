@@ -33,7 +33,7 @@ import { poolPartsOf } from '@/lib/routes';
 import { tokensText } from '@/lib/units';
 import { usePreferences } from '@/providers/preferences';
 import { useDepth, usePoolDetail, usePoolLive } from '../hooks/use-pool';
-import { moveEdge } from '../model/deposit';
+import { gridOf, moveEdge } from '../model/deposit';
 import { poolKeyOf } from '../model/listed';
 import { ActivityPanel } from './activity-panel';
 import { ChartPanel } from './chart-panel';
@@ -41,7 +41,7 @@ import { MobileWorkstation } from './mobile-workstation.tsx';
 import { marketOf } from './pool-history';
 import { PoolPanel } from './pool-panel';
 import { TradeCard } from './trade-card';
-import { gridOf, type RangeDraft } from './trade-panel';
+import type { RangeDraft } from './trade-panel';
 
 const PANE_LABELS = ['Pool', 'Chart', 'Activities', 'Trade'] as const;
 

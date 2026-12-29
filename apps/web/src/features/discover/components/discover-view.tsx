@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip } from '@/components/ui/tooltip';
-import { CreatePool } from '@/features/pool/components/create-pool';
+import { CreatePool } from '@/features/pool/components/create-trigger';
 import { useQuickZap } from '@/features/pool/hooks/use-quick-zap';
 import { PageBody, SubBar } from '@/features/shell/components/frame';
 import { useChainChoice } from '@/features/shell/hooks/use-chain-scope';
@@ -136,14 +136,14 @@ export function DiscoverView() {
             {/* The page's one action, at the end of its tools: a pool of any token. On a phone it is
                 one more icon of the row, with no glow of its own. */}
             <CreatePool
-              trigger={(open) =>
+              trigger={(triggerProps) =>
                 phone ? (
-                  <Button variant="icon" size="icon" aria-label="Create pool" onClick={open}>
+                  <Button variant="icon" size="icon" aria-label="Create pool" {...triggerProps}>
                     <Plus aria-hidden />
                   </Button>
                 ) : (
                   <span className="glow-edge flex rounded-full">
-                    <Button variant="chip" size="lg" aria-label="Create pool" onClick={open}>
+                    <Button variant="chip" size="lg" aria-label="Create pool" {...triggerProps}>
                       <Plus aria-hidden />
                       Create pool
                     </Button>

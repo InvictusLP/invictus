@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { NotFoundScreen } from '@/components/states/not-found-screen';
-import { AppFrame } from '@/features/shell';
+import { AppFrame } from '@/features/shell/components/frame';
 
 export const metadata: Metadata = { title: 'Page not found' };
 

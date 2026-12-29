@@ -1,6 +1,6 @@
 'use client';
 
-import { BIN_WARNING, type DepositFund, type Depth, type PoolDetail, type PoolPathIdentity } from '@invictus/schemas';
+import { BIN_WARNING, type DepositFund, type PoolDetail, type PoolPathIdentity } from '@invictus/schemas';
 import { ArrowDownUp, LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Logo } from '@/components/identity/logo';
@@ -40,6 +40,7 @@ import {
   binIndexOf,
   binsOf,
   type Grid,
+  gridOf,
   holdsActiveBin,
   type PriceRange,
   presetBins,
@@ -75,14 +76,6 @@ const MODES = [
   { value: 'zap', label: 'Zap' },
   { value: 'deposit', label: 'Deposit' },
 ] as const;
-
-/** How the pool's grid places a range: its bins from their origin, free prices on ticks, or nothing to place. */
-export const gridOf = (depth: Depth, spacing: PoolDetail['pool']['spacing']): Grid =>
-  depth.grid === 'bins' && spacing?.kind === 'bin-step' && depth.bins[0]
-    ? { kind: 'bins', origin: Number(depth.bins[0].low), step: spacing.value / 10_000 }
-    : depth.grid === 'ticks'
-      ? { kind: 'ticks' }
-      : { kind: 'none' };
 
 /**
  * The range a deposit starts with: the user's setting around the price, on the pool's grid. On a pool of fine bins

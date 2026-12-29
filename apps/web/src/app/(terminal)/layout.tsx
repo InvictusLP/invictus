@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { OperationWatcher } from '@/features/actions';
-import { AlertCenter } from '@/features/alerts';
-import { RangeAlerts } from '@/features/positions';
-import { AppFrame } from '@/features/shell';
+import { AlertCenter } from '@/features/alerts/components/alert-center';
+import { RangeAlerts } from '@/features/positions/components/range-alerts';
+import { AppFrame } from '@/features/shell/components/frame';
 
 // Every page of the terminal sits inside the application frame. The alert center connects the inbox to the settings
 // and the toasts; the range alerts watch the positions from every page and raise into it; the operation watcher reads

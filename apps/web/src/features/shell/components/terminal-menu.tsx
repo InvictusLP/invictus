@@ -23,7 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { openUpdates } from '@/features/announcements/model/seen';
 import { useMediaQuery } from '@/hooks';
 import { routes } from '@/lib/routes';
-import { useAuth } from '@/providers/auth';
+import { preloadSignIn, useAuth } from '@/providers/auth';
 import { AccountAvatar } from './account-avatar.tsx';
 import type { AccountView } from './account-dialog.tsx';
 import { ChainList, useChainSummary } from './chain-selector.tsx';
@@ -199,7 +199,13 @@ export function TerminalMenu() {
                     <h2 className="font-semibold text-pair text-white">Sign in to your terminal</h2>
                     <p className="text-fg-soft text-meta">Manage your positions, wallets and rewards in one place.</p>
                   </div>
-                  <Button variant="commit" size="touchFull" onClick={() => handOff(auth.signIn)}>
+                  <Button
+                    variant="commit"
+                    onFocus={preloadSignIn}
+                    onPointerEnter={preloadSignIn}
+                    size="touchFull"
+                    onClick={() => handOff(auth.signIn)}
+                  >
                     Sign in
                   </Button>
                 </div>
