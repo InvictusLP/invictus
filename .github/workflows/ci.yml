@@ -199,7 +199,8 @@ jobs:
       - name: Types and build
         run: pnpm exec turbo run check-types build ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
 
-  # The three suites that drive real databases each get a machine; `rest` is every other package. Each suite starts
+  # The three suites that drive real databases each get a machine; `rest` is every other
+  # TypeScript package (each crate is a package to Turborepo too; `rust` tests those). Each suite starts
   # Postgres and Redis through Testcontainers from the images of infra/compose/compose-base.yaml. Never `--only`: without
   # the task graph `--affected` misses the packages that depend on the changed one, and their suite passes empty.
   test:
@@ -234,7 +235,7 @@ jobs:
           SUITE: ${{ matrix.suite }}
         run: |
           if [ "$SUITE" = rest ]; then
-            set -- '--filter=!@invictus/api' '--filter=!@invictus/worker' '--filter=!@invictus/indexer' '--filter=!invictus-rust'
+            set -- '--filter=@invictus/*' '--filter=!@invictus/api' '--filter=!@invictus/worker' '--filter=!@invictus/indexer'
           else
             set -- "--filter=@invictus/$SUITE"
           fi
