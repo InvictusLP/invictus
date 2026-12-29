@@ -55,6 +55,7 @@ pub(super) fn variant(slug: &str) -> Applied<Variant> {
         "damm-v2" => Variant::Damm,
         "clmm" => Variant::Clmm,
         "cpmm" => Variant::Cpmm,
+        "pumpswap" => Variant::PumpSwap,
         _ => return Err("unsupported variant".into()),
     })
 }
@@ -110,7 +111,7 @@ impl Follower {
            t0.address::bytea,count(*) OVER () FROM market.pools p JOIN dex.variants v USING(variant_id)
            JOIN dex.deployments d ON d.deployment_id=p.deployment_id AND d.status<>'retired'
            JOIN asset.tokens t0 ON t0.token_id=p.token0_id JOIN asset.tokens t1 ON t1.token_id=p.token1_id
-           WHERE p.chain_no=$1 AND v.slug IN ('dlmm','damm-v2','clmm','cpmm') AND t0.address IS NOT NULL
+           WHERE p.chain_no=$1 AND v.slug IN ('dlmm','damm-v2','clmm','cpmm','pumpswap') AND t0.address IS NOT NULL
            ORDER BY p.pool_id DESC LIMIT $2").bind(self.chain).bind(i64::try_from(cap.get()).map_err(|_|"invalid tail cap")?).fetch_all(db).await?;
         let mut keys = vec![];
         let mut watched = BTreeMap::new();
@@ -190,6 +191,16 @@ impl Follower {
             }
             let config = match variant {
                 Variant::Clmm => clmm::decode_pool(a.view(), &a.owner)?.amm_config,
+                Variant::PumpSwap => {
+                    let p = invictus_protocols::pump::amm::pool(a.view())?;
+                    let pair = [
+                        p.pool_base_token_account.to_string(),
+                        p.pool_quote_token_account.to_string(),
+                    ];
+                    keys.extend(pair.iter().cloned());
+                    vaults.insert(key, pair);
+                    continue;
+                }
                 Variant::Cpmm => {
                     let p = cpmm::decode_pool(a.view(), &a.owner)?;
                     keys.insert(p.token0_vault.clone());
@@ -233,7 +244,6 @@ impl Follower {
                 creator_fee_rate: None,
             };
             if let Some(names) = vaults.get(key) {
-                let c = cpmm::decode_config(config.ok_or("missing config")?.view(), &a.owner)?;
                 let get = |k: &String| {
                     extra
                         .get(k)
@@ -241,12 +251,15 @@ impl Follower {
                         .ok_or("vaults-missing")
                 };
                 read.vaults = Some([get(&names[0])?, get(&names[1])?]);
-                read.trade_fee_rate = Some(c.trade_fee_rate);
-                read.creator_fee_rate = Some(c.creator_fee_rate);
-                watched.pool.fees = Some(Fees {
-                    protocol_fee_rate: c.protocol_fee_rate.to_string(),
-                    fund_fee_rate: c.fund_fee_rate.to_string(),
-                });
+                if watched.pool.variant == Variant::Cpmm {
+                    let c = cpmm::decode_config(config.ok_or("missing config")?.view(), &a.owner)?;
+                    read.trade_fee_rate = Some(c.trade_fee_rate);
+                    read.creator_fee_rate = Some(c.creator_fee_rate);
+                    watched.pool.fees = Some(Fees {
+                        protocol_fee_rate: c.protocol_fee_rate.to_string(),
+                        fund_fee_rate: c.fund_fee_rate.to_string(),
+                    });
+                }
             } else if let Some(c) = config {
                 read.trade_fee_rate = clmm::decode_config(c.view(), &a.owner)
                     .ok()

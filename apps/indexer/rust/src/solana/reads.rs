@@ -216,7 +216,7 @@ fn transactions(
     };
     if !failed
         && match variant {
-            Variant::Dlmm | Variant::Damm => inner.is_none(),
+            Variant::Dlmm | Variant::Damm | Variant::PumpSwap => inner.is_none(),
             _ => logs
                 .as_ref()
                 .is_none_or(|l| l.iter().any(|s| s == "Log truncated")),

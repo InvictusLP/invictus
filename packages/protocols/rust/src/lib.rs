@@ -62,6 +62,10 @@ pub mod ramses {
     pub mod v3;
 }
 pub mod solana;
+pub mod pump {
+    pub mod amm;
+    pub mod layouts;
+}
 pub mod meteora {
     pub mod damm;
     pub mod dlmm;
@@ -103,6 +107,7 @@ pub enum Variant {
     Damm,
     Clmm,
     Cpmm,
+    PumpSwap,
 }
 
 impl Variant {
@@ -112,16 +117,18 @@ impl Variant {
             Self::Damm => programs::DAMM,
             Self::Clmm => programs::CLMM,
             Self::Cpmm => programs::CPMM,
+            Self::PumpSwap => pump::layouts::PROGRAM,
         }
     }
 
-    pub const fn size(self) -> usize {
-        match self {
+    pub const fn fixed_size(self) -> Option<usize> {
+        Some(match self {
             Self::Dlmm => programs::DLMM_SIZE,
             Self::Damm => programs::DAMM_SIZE,
             Self::Clmm => programs::CLMM_SIZE,
             Self::Cpmm => programs::CPMM_SIZE,
-        }
+            Self::PumpSwap => return None,
+        })
     }
 }
 
@@ -131,6 +138,7 @@ pub enum SwapEvent {
     Damm(damm::EvtSwap2Event),
     Clmm(clmm::SwapEventEvent),
     Cpmm(cpmm::SwapEventEvent),
+    PumpSwap(pump::amm::Trade),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,10 +156,14 @@ pub fn decode(
     if program != variant.program() {
         return Err(DecodeError::WrongProgram);
     }
-    if data.len() != variant.size() {
+    if variant.fixed_size().is_some_and(|n| data.len() != n) {
         return Err(DecodeError::InvalidEvent);
     }
     let event = match variant {
+        Variant::PumpSwap => match pump::amm::event(data) {
+            Ok(pump::amm::Event::Trade(t)) => Some(SwapEvent::PumpSwap(t)),
+            _ => None,
+        },
         Variant::Dlmm => exact(dlmm::Swap2EvtEvent::decode, data).map(SwapEvent::Dlmm),
         Variant::Damm => exact(damm::EvtSwap2Event::decode, data)
             .filter(|event| {

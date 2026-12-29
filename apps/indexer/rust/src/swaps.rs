@@ -110,7 +110,7 @@ pub fn extract(pool: &Pool, tx: &Transaction) -> Result<Vec<Swap>, String> {
     }
     let program = pool.variant.program();
     let events = match pool.variant {
-        Variant::Dlmm | Variant::Damm => inner(
+        Variant::Dlmm | Variant::Damm | Variant::PumpSwap => inner(
             tx.inner
                 .as_deref()
                 .ok_or("transaction inner instructions are unavailable")?,
@@ -135,15 +135,20 @@ pub fn extract(pool: &Pool, tx: &Transaction) -> Result<Vec<Swap>, String> {
             continue;
         }
         if matches!(pool.variant, Variant::Clmm | Variant::Cpmm)
-            && data.len() != pool.variant.size()
+            && let Some(size) = pool.variant.fixed_size()
+            && data.len() != size
         {
-            return Err(format!(
-                "SwapEvent is {} bytes, got {}",
-                pool.variant.size(),
-                data.len()
-            ));
+            return Err(format!("SwapEvent is {} bytes, got {}", size, data.len()));
         }
-        let event = decode(pool.variant, program, data).map_err(|_| "unknown event layout")?;
+        let event = if pool.variant == Variant::PumpSwap {
+            use invictus_protocols::pump::amm::{Event, event};
+            let Event::Trade(trade) = event(data)? else {
+                continue;
+            };
+            SwapEvent::PumpSwap(trade)
+        } else {
+            decode(pool.variant, program, data).map_err(|_| "unknown event layout")?
+        };
         let mut row = Swap {
             pool: pool.address.clone(),
             signature: tx.signature.clone(),
@@ -214,6 +219,20 @@ pub fn extract(pool: &Pool, tx: &Transaction) -> Result<Vec<Swap>, String> {
                     (true, e.amount0.into(), e.amount1.into())
                 } else {
                     (false, e.amount1.into(), e.amount0.into())
+                }
+            }
+            SwapEvent::PumpSwap(e) => {
+                if e.pool.to_string() != pool.address {
+                    continue;
+                }
+                row.sender = Some(e.user.to_string());
+                row.reserve0 = Some(e.reserves[0].to_string());
+                row.reserve1 = Some(e.reserves[1].to_string());
+                row.fee_ppb = Some((e.lp_fee_bps * 100_000).to_string());
+                if e.sell {
+                    (true, e.base.into(), e.quote.into())
+                } else {
+                    (false, e.quote.into(), e.base.into())
                 }
             }
             SwapEvent::Cpmm(e) => {

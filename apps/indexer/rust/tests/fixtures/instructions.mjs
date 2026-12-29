@@ -8,13 +8,14 @@ for (const [name, path] of [
   ['Damm', 'meteora/idl/damm-v2'],
   ['Clmm', 'raydium/idl/clmm'],
   ['Cpmm', 'raydium/idl/cpmm'],
+  ['PumpSwap', '../rust/src/pump/idl'],
 ]) {
   const idl = JSON.parse(readFileSync(new URL(`../../../../../packages/protocols/src/${path}.json`, import.meta.url)));
   for (const ix of idl.instructions) {
-    const swap = ix.name.startsWith('swap');
+    const swap = /^(swap|buy|sell)/.test(ix.name);
     if (!swap && !/^(initialize.*(lb_pair2?|pool.*)|initialize|initialize_with_permission|create.*pool)$/.test(ix.name))
       continue;
-    const index = ix.accounts.findIndex((a) => ['pool', 'pool_state', 'lb_pair'].includes(a.name));
+    const index = ix.accounts.findIndex((a) => ['pool', 'pool_state', 'lb_pair'].includes(a.name ?? a));
     const kind = index >= 0 ? `Pool(${index}, ${swap})` : 'Router';
     if (index < 0 && ix.name !== 'swap_router_base_in') throw Error(ix.name);
     rows.push(`        // ${ix.name}\n        (${name}, [${ix.discriminator.join(', ')}]) => ${kind},`);
