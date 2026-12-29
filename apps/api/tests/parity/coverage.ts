@@ -3,6 +3,9 @@ import type { OperationId } from '@invictus/schemas';
 /** Upgrades exercised against the deployed binary in runtime.test.ts. */
 export const PORTED_STREAMS = ['streamLiveEvents'] as const satisfies readonly OperationId[];
 
+/** Operations implemented first in Rust and checked against the contract directly. */
+export const RUST_ONLY = ['quoteZap'] as const satisfies readonly OperationId[];
+
 /** The reads the Rust router serves. Each has its cases in `market.test.ts`, compared answer for answer. */
 export const PORTED = [
   'getNetworkStatus',

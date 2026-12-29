@@ -22525,12 +22525,62 @@
                 "$ref": "#/components/schemas/UsdValue"
               },
               "transactions": {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 8
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 8
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "unavailable",
+                        "description": "No value; never shown as zero."
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "Why there is no value; it is never zero."
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "reason"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
               },
               "platformFeePercent": {
-                "$ref": "#/components/schemas/Decimal"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Decimal"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "unavailable",
+                        "description": "No value; never shown as zero."
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "Why there is no value; it is never zero."
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "reason"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
               },
               "platformFeeUsd": {
                 "$ref": "#/components/schemas/UsdValue"
@@ -22558,12 +22608,36 @@
                 ]
               },
               "takenBy": {
-                "type": "string",
-                "enum": [
-                  "swap",
-                  "fee-step"
-                ],
-                "description": "Which step takes the cost: the swap or the fee step."
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "swap",
+                      "fee-step"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "unavailable",
+                        "description": "No value; never shown as zero."
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "description": "Why there is no value; it is never zero."
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "reason"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
               }
             },
             "required": [

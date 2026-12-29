@@ -117,6 +117,11 @@ export const sourceStampSchema = /* @__PURE__ */ z
   .strictObject({ source, observedAt })
   .meta({ description: 'Where and when a figure not read from our chain data was obtained.' });
 
+export const unavailableSchema = /* @__PURE__ */ z.strictObject({
+  status: z.literal('unavailable').meta({ description: 'No value; never shown as zero.' }),
+  reason: z.string().min(1).max(200).meta({ description: 'Why there is no value; it is never zero.' }),
+});
+
 /**
  * A value with the state it was delivered in. `exact` and `stale` carry the value; `provisional`
  * carries it with the one source it rests on; `disputed` carries both values that disagree, each with its source;
@@ -154,10 +159,7 @@ export const measured = <T extends z.ZodType>(value: T) =>
           message: 'a dispute is between two sources',
           path: ['values'],
         }),
-      z.strictObject({
-        status: z.literal('unavailable').meta({ description: 'No value; never shown as zero.' }),
-        reason: z.string().min(1).max(200).meta({ description: 'Why there is no value; it is never zero.' }),
-      }),
+      unavailableSchema,
     ])
     .meta({
       description:

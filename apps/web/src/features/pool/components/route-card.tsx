@@ -1,6 +1,6 @@
 'use client';
 
-import type { SwapRoute, TokenCategory } from '@invictus/schemas';
+import type { SwapRoute, TokenCategory, ZapQuote } from '@invictus/schemas';
 import { Check, Info, Sparkles } from 'lucide-react';
 import { Logo } from '@/components/identity/logo';
 import { swapSourceOf } from '@/components/identity/registry';
@@ -9,10 +9,10 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/cn';
 import { formatUsdCents } from '@/lib/format';
 
-/** What the card says of the fee: a swap's all-in rate by category, or a zap's platform fee (its swap pays none). */
+/** What the card says of the fee: a swap's all-in rate by category, or a zap's platform fee. */
 export type RouteFee =
   | { kind: 'swap'; percent: string; category: TokenCategory }
-  | { kind: 'zap'; platformPercent: string };
+  | { kind: 'zap'; platformPercent: ZapQuote['fees']['platformFeePercent'] };
 
 const percentText = (value: number | string) => `${Number(Number(value).toPrecision(6))}%`;
 const cents = (value: string) => formatUsdCents(value) ?? `$${value}`;
@@ -39,7 +39,11 @@ export function RouteCard({
   const source = route ? swapSourceOf(route.source) : null;
   const feeText =
     fee === null ? null : fee.kind === 'zap' ? (
-      'No fee on the balancing swap'
+      typeof fee.platformPercent === 'string' ? (
+        `Platform fee: ${fee.platformPercent}%`
+      ) : (
+        'Platform fee unavailable'
+      )
     ) : Number(fee.percent) === 0 ? (
       'No swap fee'
     ) : (
@@ -112,5 +116,7 @@ export function RouteCard({
 /** How the fee works, in a sentence or two: all-in, in the quote, a source's own fee taken from it, not added. */
 const feeNote = (fee: RouteFee) =>
   fee.kind === 'zap'
-    ? `The swap inside a zap pays no swap fee. Opening the position pays ${percentText(fee.platformPercent)} of its value, at least $0.10.`
+    ? typeof fee.platformPercent === 'string'
+      ? 'The platform fee applies when you open the position.'
+      : fee.platformPercent.reason
     : 'Invictus compares every source and takes the route that gives you the most after fees. The fee is all-in: a source’s own fee comes out of it, never on top.';

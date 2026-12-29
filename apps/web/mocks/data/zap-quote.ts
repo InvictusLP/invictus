@@ -270,6 +270,7 @@ export const zapQuote = (
   const transactions = solana ? 1 : Math.min(8, (wrap ? 1 : 0) + legs.length * 2 + approvals + 1 + feeStep);
   const networkUsd = (GAS_USD[pool.identity.chain] ?? 0.05) * transactions * SPEED[query.speed];
 
+  const missing = { status: 'unavailable' as const, reason: 'No execution plan or platform fee schedule yet' };
   const warnings: string[] = [];
   if (worstImpact >= 1)
     warnings.push(`The swap moves the price ${worstImpact.toFixed(2)}%: a smaller amount moves it less.`);
@@ -298,16 +299,27 @@ export const zapQuote = (
       slippageAuto: slippage.auto,
       category,
       bins,
-      fees: {
-        networkUsd: exactAt(fixed(networkUsd, 4), now),
-        transactions,
-        platformFeePercent: fixed(platform.percent, 2),
-        platformFeeUsd: exactAt(money(platform.fee), now),
-        platformDiscountUsd: exactAt(money(platform.discount), now),
-        platformOpenUsd: exactAt(money(platform.charged), now),
-        discountEndsAt: platform.endsAt,
-        takenBy,
-      },
+      fees: !solana
+        ? {
+            networkUsd: missing,
+            transactions: missing,
+            platformFeePercent: missing,
+            platformFeeUsd: missing,
+            platformDiscountUsd: missing,
+            platformOpenUsd: missing,
+            discountEndsAt: null,
+            takenBy: missing,
+          }
+        : {
+            networkUsd: exactAt(fixed(networkUsd, 4), now),
+            transactions,
+            platformFeePercent: fixed(platform.percent, 2),
+            platformFeeUsd: exactAt(money(platform.fee), now),
+            platformDiscountUsd: exactAt(money(platform.discount), now),
+            platformOpenUsd: exactAt(money(platform.charged), now),
+            discountEndsAt: platform.endsAt,
+            takenBy,
+          },
       warnings: warnings.slice(0, 5),
       expiresAt: now + QUOTE_SECONDS,
       asOf: now,

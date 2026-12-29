@@ -1,7 +1,7 @@
 // `GET /v1/pools/{pool}/zap-quote` and `/swap-quote`: what a deposit or a swap would do now. A quote is shown, never
 // signed: the operation's confirm re-quotes. Token amounts are base units with their token's decimals.
 import * as z from '../builders.ts';
-import { decimal, percent, SPEEDS, slippage, tokenAmountSchema, units, unixSeconds, usd } from '../common.ts';
+import { decimal, percent, SPEEDS, slippage, tokenAmountSchema, units, unavailableSchema, unixSeconds, usd } from '../common.ts';
 import { TOKEN_CATEGORIES } from './pool-detail.ts';
 
 /** How a bin pool deposit spreads over its bins; a pool on ticks or with no grid takes none. */
@@ -88,13 +88,13 @@ export const zapQuoteSchema = /* @__PURE__ */ z.object({
   /** What opening the position costs: the network and the platform fee. */
   fees: z.object({
     networkUsd: usd,
-    transactions: z.number().int().positive().max(8),
-    platformFeePercent: decimal,
+    transactions: z.union([z.number().int().positive().max(8), unavailableSchema]),
+    platformFeePercent: z.union([decimal, unavailableSchema]),
     platformFeeUsd: usd,
     platformDiscountUsd: usd,
     platformOpenUsd: usd,
     discountEndsAt: unixSeconds.nullable(),
-    takenBy: z.enum(['swap', 'fee-step']).meta({ description: 'Which step takes the cost: the swap or the fee step.' }),
+    takenBy: z.union([z.enum(['swap', 'fee-step']), unavailableSchema]),
   }),
   warnings: z.array(z.string().min(1).max(200)).max(5),
   expiresAt: unixSeconds,

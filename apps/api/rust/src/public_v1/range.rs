@@ -118,7 +118,30 @@ fn ticks(pool: &Pool, query: &Query) -> Result<Range, ReadError> {
         )
         .into());
     };
-    let (low, high) = (ratio::read(&query.low)?, ratio::read(&query.high)?);
+    let (lower, upper) = bounds(
+        spacing,
+        decimals0,
+        decimals1,
+        base_is_token0,
+        &query.low,
+        &query.high,
+    )?;
+    Ok(Range {
+        lower,
+        upper,
+        decimals1,
+    })
+}
+
+pub(super) fn bounds(
+    spacing: i32,
+    decimals0: u8,
+    decimals1: u8,
+    base_is_token0: bool,
+    low: &str,
+    high: &str,
+) -> Result<(i32, i32), ReadError> {
+    let (low, high) = (ratio::read(low)?, ratio::read(high)?);
     if low.numerator <= Int::ZERO || !ratio::less(&low, &high) {
         return Err(
             Problem::unanswerable("The range must have a positive low below its high").into(),
@@ -147,11 +170,7 @@ fn ticks(pool: &Pool, query: &Query) -> Result<Range, ReadError> {
             Problem::unanswerable("The range is outside the prices the pool can have").into(),
         );
     }
-    Ok(Range {
-        lower,
-        upper,
-        decimals1,
-    })
+    Ok((lower, upper))
 }
 
 struct Range {

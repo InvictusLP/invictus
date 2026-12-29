@@ -5,11 +5,6 @@ use axum::{Router, http::Method, routing::MethodFilter, routing::on};
 use super::{State, http::Problem};
 
 const UNSERVED: &[(&str, &str, &str)] = &[
-    (
-        "quoteZap",
-        "GET",
-        "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/zap-quote",
-    ),
     #[cfg(not(feature = "public-runtime"))]
     ("streamLiveEvents", "GET", "/v1/live"),
     ("finishStepUp", "POST", "/v1/me/step-up/{id}"),

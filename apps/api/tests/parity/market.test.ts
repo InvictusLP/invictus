@@ -2,7 +2,7 @@ import { setTimeout } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import { base58 } from '@invictus/protocols';
-import { CANDLE_INTERVALS, type OperationId, operations } from '@invictus/schemas';
+import { CANDLE_INTERVALS, type OperationId, operations, zapQuoteSchema } from '@invictus/schemas';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { STREAMED } from '../../src/routes.ts';
 import { defaultSettings } from '../../src/settings.ts';
 import { webOrigin } from '../fakes/services.ts';
-import { PORTED, PORTED_STREAMS, PORTED_WRITES } from './coverage.ts';
+import { PORTED, PORTED_STREAMS, PORTED_WRITES, RUST_ONLY } from './coverage.ts';
 import { CLMM, CPMM, DAMM, DENSE, DLMM, EMPTY, FULL, OTHER, seed, seedRanking, tokenHash, USDC } from './seed.ts';
 import {
   type Answer,
@@ -781,8 +781,25 @@ describe('the shared layer', () => {
   });
 });
 
+describe('single-token deposits', () => {
+  const path = '/zap-quote?range=full&amountBase=1000000';
+  it.each([reserve(path, 'd1'), tick(path, 1)])('answers the zap contract for %s', async (url) => {
+    const answer = await askRust(rust.port, url);
+    expect(answer.status).toBe(200);
+    expect(zapQuoteSchema.parse(answer.body).swap?.priceImpactPercent.status).toBe('exact');
+  });
+  it.each([
+    [tick('/zap-quote?range=custom&amountBase=100', 1), 400],
+    [reserve(path, 'd4'), 404],
+    [reserve(path, 'd2'), 503],
+    [tick(path, 2), 503],
+  ] as const)('refuses %s', async (url, status) => {
+    expect((await askRust(rust.port, url)).status).toBe(status);
+  });
+});
+
 describe('coverage', () => {
-  const ported = new Set<OperationId>([...PORTED, ...PORTED_WRITES, ...PORTED_STREAMS]);
+  const ported = new Set<OperationId>([...PORTED, ...PORTED_WRITES, ...PORTED_STREAMS, ...RUST_ONLY]);
   const publicOperations = operations.filter(({ callers }) => callers.some((caller) => caller !== 'service'));
 
   it.each([

@@ -243,6 +243,10 @@ fn routes() -> Router<State> {
             get(range::handle),
         )
         .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/zap-quote",
+            get(swap::zap::handle),
+        )
+        .route(
             "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/swap-quote",
             get(swap::handle),
         )
@@ -441,9 +445,9 @@ mod tests {
             ),
             (
                 Method::GET,
-                format!("{pool_path}/zap-quote"),
-                501,
-                "not_implemented",
+                format!("{pool_path}/zap-quote?range=custom&amountQuote=100"),
+                400,
+                "invalid_input",
             ),
             (Method::GET, "/v1/me".to_owned(), 501, "not_implemented"),
             // Ported, but this router was given no accounts.

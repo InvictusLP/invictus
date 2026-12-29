@@ -388,7 +388,7 @@ pub(super) struct Policy {
     pub(super) stale: u64,
 }
 
-fn etag(operation: &str, input: &Value, version: &str) -> String {
+pub(super) fn etag(operation: &str, input: &Value, version: &str) -> String {
     // `serde_json` keeps an object's keys sorted, so equal inputs have equal text.
     let digest = Sha256::digest(format!("{operation}\0{input}\0{version}"));
     format!("\"{}\"", &URL_SAFE_NO_PAD.encode(digest)[..22])
@@ -458,7 +458,7 @@ impl Cache {
     }
 
     /// The answer for `key`: the kept bytes, else built once however many callers ask at the same time.
-    async fn body(
+    pub(super) async fn body(
         &self,
         key: &str,
         build: impl Future<Output = Result<Bytes, ReadError>>,
@@ -629,6 +629,9 @@ mod tests {
         let (a, b) = tokio::join!(cache.body("k", build(false)), cache.body("k", build(false)));
         assert_eq!(a, b);
         assert!(a.is_ok());
+        for _ in 2..100 {
+            assert_eq!(cache.body("k", build(false)).await, a);
+        }
         assert_eq!(builds.load(Ordering::SeqCst), 2);
         assert_eq!(cache.kept().bytes, 2);
     }

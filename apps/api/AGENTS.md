@@ -118,6 +118,9 @@ defaults of `src/settings.ts`: a new key or bound changes in both. A router does
 - `getPool` answers from the stored tables: an action is offered only when `execution.action_flags` turns it on for the
   pool's deployment, a price comes from the stored state of a tick or reserve pool and is otherwise `unavailable`, and
   viewing a pool asks for its figures again only through the bounded Redis mark (no outbox row).
+- `quoteZap` uses the state of Uniswap v2 or a v3-style tick pool to split one token between a swap and a mint.
+  It checks freshness before sharing the simulation by pool, block, revisions and input. Fee details without a
+  schedule or an execution plan remain unavailable. Only the Rust router serves this read.
 - `quoteSwap` computes in process from the stored state: a tick pool crosses its stored ticks, a constant-product pool
   (Uniswap v2, Aerodrome, Ramses v2) applies the pair's `getAmountOut` to its stored reserves and fee, and a Raydium
   constant-product pool uses the program's `swap_base_input` over the stored reserves with the fee rates the indexer

@@ -44,6 +44,11 @@ describe('zap quote fees', () => {
       takenBy: 'swap',
     };
     const schema = zapQuoteSchema.shape.fees;
+    for (const field of ['transactions', 'platformFeePercent', 'takenBy']) {
+      const missing = { status: 'unavailable', reason: 'No plan yet' };
+      expect(schema.parse({ ...fees, [field]: missing })[field as keyof typeof fees]).toEqual(missing);
+      expect(schema.safeParse({ ...fees, [field]: { ...missing, value: 0 } }).success).toBe(false);
+    }
     for (const field of ['platformFeeUsd', 'platformDiscountUsd', 'platformOpenUsd']) {
       for (const value of [
         exact('0'),

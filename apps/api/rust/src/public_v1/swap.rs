@@ -32,6 +32,8 @@ use super::{
     unix_seconds,
 };
 
+pub(super) mod zap;
+
 const POLICY: Policy = Policy {
     operation: "quoteSwap",
     max_age: 5,
@@ -41,7 +43,8 @@ const PPB: u32 = 1_000_000_000;
 const PPB_PER_PIP: u32 = 1_000;
 const VERIFIED: [&str; 2] = ["trusted", "community_verified"];
 const READ: &str = "
-SELECT p.family, p.curve, ch.caip2, pr.slug AS protocol, v.slug AS variant,
+SELECT p.family, p.curve, p.tick_spacing, pd.block_number AS depth_block, ps.revision, pd.revision AS depth_revision,
+       ch.caip2, pr.slug AS protocol, v.slug AS variant,
        ps.fee_ppb, ps.sqrt_price::text AS sqrt_price, ps.tick, ps.liquidity::text AS liquidity,
        ps.reserve0::text AS reserve0, ps.reserve1::text AS reserve1, ps.extra, ps.block_number AS state_block,
        extract(epoch FROM ps.block_time)::bigint AS state_at, c.base_token_id = p.token0_id AS base_is_token0,
@@ -71,6 +74,10 @@ WHERE p.pool_id = $1::bigint";
 #[derive(Deserialize)]
 struct Row {
     family: String,
+    tick_spacing: Option<i32>,
+    depth_block: Option<u64>,
+    revision: Option<i64>,
+    depth_revision: Option<i64>,
     curve: Option<String>,
     caip2: String,
     protocol: String,
@@ -515,7 +522,13 @@ fn short(symbol: &str) -> String {
     String::from_utf16_lossy(&units)
 }
 
-fn answer(row: &Row, query: &Query, settings: &Values, now: i64) -> Result<Value, ReadError> {
+fn answer(
+    row: &Row,
+    query: &Query,
+    settings: &Values,
+    now: i64,
+    deposit: Option<&zap::Deposit>,
+) -> Result<Value, ReadError> {
     if !query.own_tokens {
         return Err(no_quote(
             "Only a swap of the pool's own two tokens is quoted here",
@@ -554,11 +567,6 @@ fn answer(row: &Row, query: &Query, settings: &Values, now: i64) -> Result<Value
     }
     let fresh = Freshness::new(now, settings.market.stale_after_seconds)?;
     let observed_at = nonnegative_integer(state_at)?;
-    let swapped = swapped(row, query, fresh.now)?;
-    let (amount, out) = (&query.amount, &swapped.out);
-    if *out <= Int::ZERO {
-        return Err(no_quote("The amount is too small to receive anything"));
-    }
 
     let (default, slippage) = (query.slippage.is_none(), query.slippage.as_deref());
     let slippage = slippage
@@ -572,19 +580,6 @@ fn answer(row: &Row, query: &Query, settings: &Values, now: i64) -> Result<Value
     if slip.numerator < Int::ZERO || slip.numerator > &slip.denominator * 100_u32 {
         return Err(no_quote("The slippage must be between 0 and 100 percent"));
     }
-    // The least out is the amount less the slippage, floored to a base unit.
-    let whole = &slip.denominator * 100_u32;
-    let minimum = (out * (&whole - &slip.numerator) / whole).to_string();
-
-    let (base_units, quote_units) = if query.sells_base {
-        (amount, out)
-    } else {
-        (out, amount)
-    };
-    let executed = ratio::multiply(
-        &ratio::tokens(quote_units, quote_decimals)?,
-        &ratio::inverse(&ratio::tokens(base_units, base_decimals)?)?,
-    );
     let base_price = price(
         row.base_price.as_deref(),
         row.base_price_at,
@@ -620,6 +615,52 @@ fn answer(row: &Row, query: &Query, settings: &Values, now: i64) -> Result<Value
             places,
         )
     };
+    let token_amount = |units: &Int, side| -> Result<Value, ReadError> {
+        let token = if side { &sold } else { &bought };
+        Ok(json!({"token":token.0,"units":units.to_string(),"valueUsd":worth(units,token)?}))
+    };
+    let route = |out: &Int, fee_percent: &str| {
+        json!({
+                "source": "pool",
+                "hops": [{
+                    "protocol": row.protocol,
+                    "variant": row.variant,
+                    "from": short(&sold.0.symbol),
+                    "to": short(&bought.0.symbol),
+                    "sharePercent": "100",
+                }],
+                "compared": [{"source": "pool", "receives": out.to_string(), "feePercent": fee_percent}],
+        })
+    };
+    if let Some(plan) = deposit {
+        let mut wire = plan.wire(query, &slip, token_amount, route)?;
+        wire["slippagePercent"] = json!(slippage);
+        wire["slippageAuto"] = json!(default);
+        wire["category"] = json!(category);
+        wire["asOf"] = json!(observed_at);
+        wire["expiresAt"] = json!(
+            (fresh.now + POLICY.max_age).min(observed_at + settings.market.stale_after_seconds)
+        );
+        return Ok(wire);
+    }
+    let swapped = swapped(row, query, fresh.now)?;
+    let (amount, out) = (&query.amount, &swapped.out);
+    if *out <= Int::ZERO {
+        return Err(no_quote("The amount is too small to receive anything"));
+    }
+    // The least out is the amount less the slippage, floored to a base unit.
+    let whole = &slip.denominator * 100_u32;
+    let minimum = (out * (&whole - &slip.numerator) / whole).to_string();
+
+    let (base_units, quote_units) = if query.sells_base {
+        (amount, out)
+    } else {
+        (out, amount)
+    };
+    let executed = ratio::multiply(
+        &ratio::tokens(quote_units, quote_decimals)?,
+        &ratio::inverse(&ratio::tokens(base_units, base_decimals)?)?,
+    );
     let unverified: Vec<&str> = [("pays", sold.1), ("receives", bought.1)]
         .into_iter()
         .filter(|(_, trust)| !VERIFIED.contains(&trust.as_str()))
@@ -628,24 +669,14 @@ fn answer(row: &Row, query: &Query, settings: &Values, now: i64) -> Result<Value
     let charged = if swapped.fee_on_input { &sold } else { &bought };
     let fee_percent = ratio::write(&swapped.fee_percent, 4)?;
     Ok(json!({
-        "pays": {"token": sold.0, "units": amount.to_string(), "valueUsd": worth(amount, &sold)?},
-        "receives": {"token": bought.0, "units": out.to_string(), "valueUsd": worth(out, &bought)?},
+        "pays": token_amount(amount,true)?,
+        "receives": token_amount(out,false)?,
         "minimum": minimum,
         "price": ratio::write(&executed, places)?,
         "priceImpactPercent": fresh.seen(ratio::write(&swapped.impact, 4)?, state_at, false)?,
         "routes": 1,
         "savedUsd": unavailable::<String>("only the pool was asked")?,
-        "route": {
-            "source": "pool",
-            "hops": [{
-                "protocol": row.protocol,
-                "variant": row.variant,
-                "from": short(&sold.0.symbol),
-                "to": short(&bought.0.symbol),
-                "sharePercent": "100",
-            }],
-            "compared": [{"source": "pool", "receives": out.to_string(), "feePercent": fee_percent}],
-        },
+        "route": route(out, &fee_percent),
         "slippagePercent": slippage,
         "slippageAuto": default,
         "category": category,
@@ -668,7 +699,7 @@ async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Val
     let row = parse::<Row>(&rows)?
         .pop()
         .ok_or_else(|| Problem::not_found("No such pool"))?;
-    answer(&row, &query, &state.settings.now(), unix_seconds()?)
+    answer(&row, &query, &state.settings.now(), unix_seconds()?, None)
 }
 
 pub(super) async fn handle(

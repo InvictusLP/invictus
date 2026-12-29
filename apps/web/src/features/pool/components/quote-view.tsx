@@ -318,6 +318,8 @@ export function QuoteView({
   if (pending || !quote) return <QuoteSkeleton note="Asking every route for this deposit" />;
 
   const { fees, swap } = quote;
+  const { transactions, platformFeePercent, takenBy } = fees;
+  const poolFee = swap?.route.compared.find((entry) => entry.source === 'pool')?.feePercent;
   const total = sumOf(quote.pays.map((paid) => shownValue(paid.valueUsd)));
   const opening = sumOf([shownValue(fees.networkUsd), shownValue(fees.platformOpenUsd)]);
   const discounted = (shownNumber(fees.platformDiscountUsd) ?? 0) > 0;
@@ -384,24 +386,40 @@ export function QuoteView({
           summary={
             <>
               <span className="text-fg-soft">Cost to open</span>
-              <span className="num font-medium text-white">{opening === null ? '—' : cents(opening)}</span>
+              <span className="num font-medium text-white">{opening === null ? 'Unavailable' : cents(opening)}</span>
             </>
           }
         >
           <Line
-            label={`Network, ${fees.transactions} ${fees.transactions === 1 ? 'transaction' : 'transactions'}`}
-            hint="Paid to the chain to open the position"
+            label={
+              typeof transactions === 'number'
+                ? `Network, ${transactions} ${transactions === 1 ? 'transaction' : 'transactions'}`
+                : 'Network, transaction count unavailable'
+            }
+            hint={typeof transactions === 'number' ? 'Paid to the chain' : transactions.reason}
           >
             <MeasuredValue value={fees.networkUsd} format={cents} asOf={quote.asOf} />
           </Line>
-          {swap ? (
-            <Line label="Swap fee" hint="A zap's own swap pays no swap fee">
-              None
+          {swap?.route.source === 'pool' && poolFee !== undefined ? (
+            <Line label="Pool swap fee" hint="Included in the quoted output">
+              {poolFee}%
             </Line>
           ) : null}
           <Line
-            label={`Platform fee, ${Number(fees.platformFeePercent).toFixed(2)}%`}
-            hint={`Of the position's value when it opens, at least $0.10. ${fees.takenBy === 'swap' ? 'Taken from the swap' : 'Paid by a fee step of its own'}`}
+            label={
+              typeof platformFeePercent === 'string'
+                ? `Platform fee, ${platformFeePercent}%`
+                : 'Platform fee unavailable'
+            }
+            hint={
+              typeof platformFeePercent !== 'string'
+                ? platformFeePercent.reason
+                : typeof takenBy !== 'string'
+                  ? takenBy.reason
+                  : takenBy === 'swap'
+                    ? 'Taken from the swap'
+                    : 'Paid separately'
+            }
           >
             {discounted ? (
               <span className="flex items-baseline gap-1.5">
@@ -409,9 +427,14 @@ export function QuoteView({
                 {usdText(fees.platformOpenUsd)}
               </span>
             ) : (
-              usdText(fees.platformOpenUsd)
+              <MeasuredValue value={fees.platformOpenUsd} format={cents} asOf={quote.asOf} />
             )}
           </Line>
+          {typeof takenBy !== 'string' ? (
+            <Line label="Fee collection" hint={takenBy.reason}>
+              Unavailable
+            </Line>
+          ) : null}
           {discounted ? (
             <Line
               label="Referral discount, 10%"
