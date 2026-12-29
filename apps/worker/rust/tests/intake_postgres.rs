@@ -8,26 +8,53 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
 };
 
-const DB: &str = "invictus_worker_marker_fixture";
+#[derive(serde::Deserialize)]
+struct Fixture {
+    database: String,
+    nonce: String,
+    port: u16,
+    server: String,
+    client: String,
+    internal: i32,
+    admin: String,
+}
+
+// Only the Vitest Testcontainers harness provides this one-use database over stdin.
+// Pin both Docker-translated addresses, both ports and the nonce before any mutation.
+static TARGET: std::sync::LazyLock<Fixture> = std::sync::LazyLock::new(|| {
+    let mut input = String::new();
+    std::io::stdin().read_line(&mut input).unwrap();
+    let f: Fixture = serde_json::from_str(&input).unwrap();
+    assert!(
+        f.database.starts_with("t_")
+            && f.database.len() == 34
+            && f.database[2..].bytes().all(|c| c.is_ascii_hexdigit())
+    );
+    assert_eq!(f.nonce.len(), 32);
+    assert!(f.nonce.bytes().all(|c| c.is_ascii_hexdigit()));
+    assert!(f.port > 1024 && f.internal == 5432);
+    assert!(
+        f.server.parse::<std::net::IpAddr>().is_ok()
+            && f.client.parse::<std::net::IpAddr>().is_ok()
+    );
+    f
+});
 const ROLE: &str = "marker_fixture_worker";
 const TOKEN: &str =
     r#"{"type":"token.discovered","v":1,"chain":"eip155:8453","token":"0x1","block":{"number":3}}"#;
 
 async fn fixture(username: &str) -> PgPool {
-    let nonce = std::env::var("WORKER_FIXTURE_NONCE").expect("fixture-only server nonce");
-    assert_eq!(nonce.len(), 32);
-    assert!(nonce.bytes().all(|c| c.is_ascii_hexdigit()));
-    let port: u16 = std::env::var("WORKER_FIXTURE_PORT")
-        .unwrap()
-        .parse()
-        .unwrap();
-    assert!(port > 1024);
     let opts = PgConnectOptions::new_without_pgpass()
         .host("127.0.0.1")
         .hostaddr(Ipv4Addr::LOCALHOST)
-        .port(port)
+        .port(TARGET.port)
+        .password(if username == "postgres" {
+            &TARGET.admin
+        } else {
+            &TARGET.nonce
+        })
         .username(username)
-        .database(DB)
+        .database(&TARGET.database)
         .ssl_mode(PgSslMode::Disable);
     let pool = PgPoolOptions::new()
         .max_connections(3)
@@ -37,15 +64,17 @@ async fn fixture(username: &str) -> PgPool {
         .unwrap();
     let witnessed: bool = sqlx::query_scalar(
         "SELECT current_database()=$1 AND current_user=$2
-         AND host(inet_server_addr())='127.0.0.1'
-         AND host(inet_client_addr())='127.0.0.1'
+         AND host(inet_server_addr())=$5
+         AND host(inet_client_addr())=$6
          AND inet_server_port()=$3
          AND current_setting('invictus.marker_fixture_nonce',true)=$4",
     )
-    .bind(DB)
+    .bind(&TARGET.database)
     .bind(username)
-    .bind(i32::from(port))
-    .bind(nonce)
+    .bind(TARGET.internal)
+    .bind(&TARGET.nonce)
+    .bind(&TARGET.server)
+    .bind(&TARGET.client)
     .fetch_one(&pool)
     .await
     .unwrap();
@@ -65,6 +94,7 @@ async fn fixture(username: &str) -> PgPool {
           REVOKE UPDATE ON system.outbox FROM worker;
           GRANT USAGE ON SCHEMA types,system,worker_job TO marker_fixture_worker;
           GRANT SELECT(id,topic,payload,dispatched_at),UPDATE(dispatched_at) ON system.outbox TO marker_fixture_worker;
+          GRANT SELECT(key,value) ON worker_job.dispatch_settings TO marker_fixture_worker;
           GRANT SELECT(singleton,owner),UPDATE(lock_marker) ON worker_job.control TO marker_fixture_worker;
           GRANT SELECT(kind,key,outbox_id,payload,state,terminal_code),
                 INSERT(kind,key,outbox_id,payload,state,terminal_code,finished_at) ON worker_job.jobs TO marker_fixture_worker;
@@ -105,7 +135,7 @@ async fn state(pool: &PgPool) -> (i64, i64, i64) {
 async fn dispatch_ack_requires_a_durable_matching_receipt() {
     let admin = fixture("postgres").await;
     let worker = fixture(ROLE).await;
-    let intake = Intake::new(worker.clone(), DB, ROLE, "worker").unwrap();
+    let intake = Intake::new(worker.clone(), &TARGET.database, ROLE, "worker").unwrap();
     let supported = outbox(&admin, "token.discovered", TOKEN).await;
     let unsupported = outbox(&admin, "unknown", r#"{"type":"unknown","v":1}"#).await;
     assert!(matches!(
@@ -210,7 +240,7 @@ async fn dispatch_ack_requires_a_durable_matching_receipt() {
     .await;
     intake.check_readiness().await.unwrap();
 
-    let privileged = Intake::new(admin.clone(), DB, "postgres", "worker").unwrap();
+    let privileged = Intake::new(admin.clone(), &TARGET.database, "postgres", "worker").unwrap();
     assert!(matches!(
         privileged.check_readiness().await,
         Err(Error::NotOwner)
@@ -432,9 +462,9 @@ async fn concurrent_drains_leave_one_receipt_per_source() {
         .await
         .unwrap();
     let (p, q, r) = tokio::join!(fixture(ROLE), fixture(ROLE), fixture(ROLE));
-    let a = Intake::new(p, DB, ROLE, "worker").unwrap();
-    let b = Intake::new(q, DB, ROLE, "worker").unwrap();
-    let c = Intake::new(r, DB, ROLE, "worker").unwrap();
+    let a = Intake::new(p, &TARGET.database, ROLE, "worker").unwrap();
+    let b = Intake::new(q, &TARGET.database, ROLE, "worker").unwrap();
+    let c = Intake::new(r, &TARGET.database, ROLE, "worker").unwrap();
     let budget = NonZeroU8::new(4).unwrap();
     assert!(matches!(a.drain(budget).await, Err(Error::NotOwner)));
     assert_eq!(state(&admin).await, (0, 0, 0));
@@ -478,7 +508,7 @@ async fn concurrent_drains_leave_one_receipt_per_source() {
 async fn oversized_source_topics_keep_pure_refusal_order() {
     let admin = fixture("postgres").await;
     let worker = fixture(ROLE).await;
-    let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
+    let intake = Intake::new(worker, &TARGET.database, ROLE, "worker").unwrap();
     sql(&admin, "UPDATE worker_job.control SET owner='rust'").await;
     let large_topic = "t".repeat(128 * 1024);
     let over_budget_payload = format!(r#"{{"x":"{}"}}"#, "p".repeat(17 * 1024));
@@ -525,7 +555,7 @@ async fn oversized_source_topics_keep_pure_refusal_order() {
 async fn aged_pending_sources_record_once_without_replaying_legacy_acks() {
     let admin = fixture("postgres").await;
     let worker = fixture(ROLE).await;
-    let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
+    let intake = Intake::new(worker, &TARGET.database, ROLE, "worker").unwrap();
     sql(
         &admin,
         "UPDATE worker_job.control SET owner='rust' WHERE singleton",
@@ -582,6 +612,22 @@ async fn aged_pending_sources_record_once_without_replaying_legacy_acks() {
     .await
     .unwrap();
     assert!(legacy_has_no_native_receipts);
+    sql(&admin,r#"INSERT INTO system.settings(key,value) VALUES('worker.outbox','{"batch":1,"poll_ms":71,"rebuild_window_s":10}')"#).await;
+    let pending = outbox(&admin, "token.discovered", &TOKEN.replace("0x1", "0x4")).await;
+    let wait = invictus_rust_worker::intake::service::dispatch_pass(
+        &intake,
+        &invictus_rust_worker::intake::DrainCancellation::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(wait, Duration::from_millis(71));
+    let done: bool =
+        sqlx::query_scalar("SELECT dispatched_at IS NOT NULL FROM system.outbox WHERE id=$1")
+            .bind(pending)
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+    assert!(done);
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -590,7 +636,7 @@ async fn enrich_lease_fences_the_sql_effect_and_terminal_marker() {
     use invictus_rust_worker::intake::{MetadataObservation, StoreObservation};
     let admin = fixture("postgres").await;
     let worker = fixture(ROLE).await;
-    let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
+    let intake = Intake::new(worker, &TARGET.database, ROLE, "worker").unwrap();
     sql(&admin, "
       UPDATE worker_job.control SET owner='rust' WHERE singleton;
       CREATE TABLE asset.enrich_audit(token_id bigint,source text, actor text);
@@ -827,7 +873,7 @@ async fn jupiter_exact_solana_creation_metadata_and_lease_commit_atomically() {
     const OBSERVED: i64 = 1_793_900_000;
     let admin = fixture("postgres").await;
     let worker = fixture(ROLE).await;
-    let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
+    let intake = Intake::new(worker, &TARGET.database, ROLE, "worker").unwrap();
     sql(&admin, "
         UPDATE worker_job.control SET owner='rust' WHERE singleton;
         INSERT INTO network.chains(chain_no,caip2,vm,slug,name,confirmations,reorg_window,sign_window_ms) VALUES
@@ -959,7 +1005,7 @@ async fn jupiter_exact_solana_creation_metadata_and_lease_commit_atomically() {
        .bind(ids[0]).fetch_one(&admin).await.unwrap();
     assert!(exact);
 
-    sql(&admin,"INSERT INTO asset.metadata VALUES(8,'jupiter','{\"launchpad\":\"already-newer\"}',to_timestamp(1793900001));").await;
+    sql(&admin,"INSERT INTO asset.metadata(token_id,source,extra,fetched_at) VALUES(8,'jupiter','{\"launchpad\":\"already-newer\"}',to_timestamp(1793900001));").await;
     let newer = expect_solana_lease(&intake).await;
     let older =
         serde_json::json!([{"id":mint(8),"launchpad":"older","createdAt":"2025-01-02T03:04:05Z"}])
@@ -1034,6 +1080,65 @@ async fn jupiter_exact_solana_creation_metadata_and_lease_commit_atomically() {
     .await
     .unwrap();
     assert!(final_state);
+
+    use invictus_rust_worker::intake::{
+        DisplayAnswer, DisplayAnswers, JupiterRead, StoreObservation,
+    };
+    let case: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/launch.json")).unwrap();
+    sql(&admin,"INSERT INTO asset.tokens(token_id,chain_no,vm,standard,address) OVERRIDING SYSTEM VALUE VALUES(11,2,'svm','spl',decode(repeat('0b',32),'hex'));
+        GRANT UPDATE(due_at) ON worker_job.jobs TO marker_fixture_worker;").await;
+    let new_id = outbox(&admin, "token.discovered", &submit(MAINNET, &mint(11))).await;
+    intake.drain(NonZeroU8::new(8).unwrap()).await.unwrap();
+    let display = || DisplayAnswers {
+        geckoterminal: DisplayAnswer::Observed {
+            at: OBSERVED,
+            extra: case["rows"][0]["extra"].clone(),
+        },
+        trust_wallet: DisplayAnswer::Observed {
+            at: OBSERVED,
+            extra: case["rows"][1]["extra"].clone(),
+        },
+    };
+    let pending = expect_solana_lease(&intake).await;
+    assert_eq!(
+        intake
+            .store_solana_results(&pending, display(), JupiterRead::Transient, OBSERVED)
+            .await
+            .unwrap(),
+        StoreObservation::RetryScheduled
+    );
+    let intact: bool =
+        sqlx::query_scalar("SELECT NOT EXISTS(SELECT FROM asset.metadata WHERE token_id=11)")
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+    assert!(intact);
+    sqlx::query("UPDATE worker_job.jobs SET due_at=clock_timestamp() WHERE outbox_id=$1")
+        .bind(new_id)
+        .execute(&admin)
+        .await
+        .unwrap();
+    let active = expect_solana_lease(&intake).await;
+    let launch = case["launch"].to_string();
+    assert_eq!(
+        intake
+            .store_solana_results(
+                &active,
+                display(),
+                JupiterRead::Body(launch.as_bytes()),
+                OBSERVED
+            )
+            .await
+            .unwrap(),
+        StoreObservation::Stored
+    );
+    let rows_match:bool=sqlx::query_scalar("SELECT
+        (SELECT created_on_chain_at=$1::text::timestamptz FROM asset.tokens WHERE token_id=11)
+        AND (SELECT count(*)=3 AND bool_and($2::text::jsonb @> jsonb_build_array(jsonb_build_object('source',source,'extra',extra)))
+            FROM asset.metadata WHERE token_id=11) AND (SELECT state='done' FROM worker_job.jobs WHERE outbox_id=$3)")
+        .bind(case["created"].as_str().unwrap()).bind(case["rows"].to_string()).bind(new_id).fetch_one(&admin).await.unwrap();
+    assert!(rows_match);
 }
 
 #[cfg(feature = "solana-jupiter-enrich")]
@@ -1052,7 +1157,7 @@ async fn solana_claim_parks_bad_historical_receipts_in_bounded_passes() {
     use invictus_rust_worker::intake::SolanaJupiterClaim;
     let admin = fixture("postgres").await;
     let worker = fixture(ROLE).await;
-    let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
+    let intake = Intake::new(worker, &TARGET.database, ROLE, "worker").unwrap();
     sql(
         &admin,
         "UPDATE worker_job.control SET owner='rust' WHERE singleton;
@@ -1213,7 +1318,7 @@ async fn expired_final_enrichment_leases_park_without_replay() {
     const SOLANA: &str = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
     let admin = fixture("postgres").await;
     let worker = fixture(ROLE).await;
-    let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
+    let intake = Intake::new(worker, &TARGET.database, ROLE, "worker").unwrap();
     sql(
         &admin,
         "UPDATE worker_job.control SET owner='rust';
@@ -1487,7 +1592,7 @@ async fn expired_final_enrichment_leases_park_without_replay() {
 async fn evm_claim_parks_corrupt_historical_receipts_without_blocking_bsc() {
     let admin = fixture("postgres").await;
     let worker = fixture(ROLE).await;
-    let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
+    let intake = Intake::new(worker, &TARGET.database, ROLE, "worker").unwrap();
     sql(
         &admin,
         "UPDATE worker_job.control SET owner='rust' WHERE singleton;

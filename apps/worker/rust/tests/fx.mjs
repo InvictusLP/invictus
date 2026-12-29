@@ -1,5 +1,5 @@
-import { writeFileSync } from 'node:fs';
 import { refreshFx } from '../../src/jobs/fx.ts';
+import { fixture } from './fixture.mjs';
 
 const currencies = ['EUR', 'IDR', 'JPY'];
 const fixtures = [];
@@ -21,11 +21,13 @@ for (const bodies of [
 ]) {
   let index = 0;
   const rows = [];
+  const urls = [];
   const report = await refreshFx({
     settings: { tick_ms: 3600000, currencies },
     fetchDeps: {
       now: () => 1793900000,
-      fetch: async () => {
+      fetch: async (url) => {
+        urls.push(url);
         const body = bodies[index++];
         return { status: body ? 200 : 503, body: new TextEncoder().encode(body ?? '') };
       },
@@ -35,6 +37,6 @@ for (const bodies of [
     if (!error.message.startsWith('no fiat rates:')) throw error;
     return null;
   });
-  fixtures.push({ bodies, source: report?.source ?? null, rates: Object.fromEntries(rows) });
+  fixtures.push({ bodies, urls, source: report?.source ?? null, rates: Object.fromEntries(rows) });
 }
-writeFileSync(new URL('fixtures/fx.json', import.meta.url), `${JSON.stringify(fixtures, null, 2)}\n`);
+fixture(new URL('fixtures/fx.json', import.meta.url), `${JSON.stringify(fixtures, null, 2)}\n`);

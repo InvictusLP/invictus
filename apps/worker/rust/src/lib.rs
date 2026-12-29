@@ -16,6 +16,8 @@ pub mod intake;
 #[cfg(feature = "dispatch-executable")]
 pub mod dispatch;
 #[cfg(feature = "dispatch-executable")]
+mod probes;
+#[cfg(feature = "dispatch-executable")]
 pub mod runner;
 
 #[cfg(any(feature = "retained-outbox", test))]

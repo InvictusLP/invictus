@@ -18,6 +18,7 @@ WITH login AS (
     VALUES
       ('system', 'outbox',
        ARRAY['id','topic','payload','dispatched_at']::text[], ARRAY[]::text[], ARRAY['dispatched_at']::text[]),
+      ('worker_job', 'dispatch_settings', ARRAY['key','value']::text[], ARRAY[]::text[], ARRAY[]::text[]),
       ('worker_job', 'control',
        ARRAY['singleton','owner']::text[], ARRAY[]::text[], ARRAY['lock_marker']::text[]),
       ('worker_job', 'jobs',

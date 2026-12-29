@@ -1,6 +1,6 @@
-import { writeFileSync } from 'node:fs';
 import { walletHoldings } from '../../src/jobs/wallet-backfill/holdings.ts';
 import { ledgerMoves } from '../../src/jobs/wallet-backfill/ledger.ts';
+import { fixture } from './fixture.mjs';
 
 const me = '0x' + '04'.repeat(20);
 const zero = '0x' + '00'.repeat(20);
@@ -32,7 +32,7 @@ const expected = walletHoldings(logs, me).map((h) => ({
   to: h.to?.block ?? null,
   moves: ledgerMoves(h.events, h.openedHere).map(({ kind, amount, token, block }) => ({ kind, amount, token, block })),
 }));
-writeFileSync(
+fixture(
   new URL('fixtures/wallet.json', import.meta.url),
   JSON.stringify({ me, logs, expected }, (_, v) => (typeof v === 'bigint' ? v.toString() : v)),
 );

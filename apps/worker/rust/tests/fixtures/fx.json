@@ -3,6 +3,7 @@
     "bodies": [
       "{\"result\":\"success\",\"base_code\":\"USD\",\"time_last_update_unix\":1793836951,\"rates\":{\"EUR\":0.889912123456789123,\"IDR\":18132.167129,\"JPY\":1e2}}"
     ],
+    "urls": ["https://open.er-api.com/v6/latest/USD"],
     "source": "exchangerate-api",
     "rates": {
       "EUR": "0.889912123456789123",
@@ -13,6 +14,10 @@
     "bodies": [
       "{\"result\":\"error\"}",
       "{\"base\":\"USD\",\"date\":\"2024-02-29\",\"rates\":{\"EUR\":\"123.456\",\"IDR\":0}}"
+    ],
+    "urls": [
+      "https://open.er-api.com/v6/latest/USD",
+      "https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,IDR,JPY"
     ],
     "source": "frankfurter",
     "rates": {
@@ -26,6 +31,12 @@
       null,
       "{\"date\":\"2026-01-01\",\"usd\":{\"jpy\":120,\"eur\":\"1.02\"}}"
     ],
+    "urls": [
+      "https://open.er-api.com/v6/latest/USD",
+      "https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,IDR,JPY",
+      "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json",
+      "https://latest.currency-api.pages.dev/v1/currencies/usd.json"
+    ],
     "source": "exchange-api",
     "rates": {
       "EUR": "1.02",
@@ -34,12 +45,24 @@
   },
   {
     "bodies": [null, null, null, null],
+    "urls": [
+      "https://open.er-api.com/v6/latest/USD",
+      "https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,IDR,JPY",
+      "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json",
+      "https://latest.currency-api.pages.dev/v1/currencies/usd.json"
+    ],
     "source": null,
     "rates": {}
   },
   {
     "bodies": [
       "{\"result\":\"success\",\"base_code\":\"USD\",\"time_last_update_unix\":123,\"rates\":{\"JPY\":\"0\",\"EUR\":\"9.0000000000000000001\"}}"
+    ],
+    "urls": [
+      "https://open.er-api.com/v6/latest/USD",
+      "https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,IDR,JPY",
+      "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json",
+      "https://latest.currency-api.pages.dev/v1/currencies/usd.json"
     ],
     "source": null,
     "rates": {}

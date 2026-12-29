@@ -1,10 +1,16 @@
-//! Prepared Jupiter observations only; no provider, finality or live ownership authority.
+//! Fenced Solana declarations and first-known creation time.
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use super::{final_expiry::expired_final_visible, *};
 
 pub(super) const MAINNET: &str = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
-const MAX_BODY: usize = 128 * 1024;
+const MAX_BODY: usize = 1 << 20;
+
+pub enum JupiterRead<'a> {
+    Body(&'a [u8]),
+    Missing,
+    Transient,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PreparedDisplayStatus {
@@ -250,10 +256,60 @@ impl Intake {
         ) {
             return Ok(SolanaJupiterOutcome::NoEffect);
         }
-        let lease = &claimed.lease;
-        let Some(input) = prepare(lease.address(), body, fetched_at)? else {
+        // Preserve the narrower bound of the original offline fixture API.
+        if body.len() > 128 * 1024 {
+            return Err(Error::InvalidConfig);
+        }
+        let Some(input) = prepare(claimed.mint(), body, fetched_at)? else {
             return Ok(SolanaJupiterOutcome::NoEffect);
         };
+        self.commit_solana(claimed, input, Vec::new(), fetched_at)
+            .await
+    }
+
+    /// As with EVM, never write a partial set when a provider is transiently unavailable.
+    pub async fn store_solana_results(
+        &self,
+        claimed: &SolanaEnrichLease,
+        answers: DisplayAnswers,
+        launch: JupiterRead<'_>,
+        fetched_at: i64,
+    ) -> Result<StoreObservation, Error> {
+        let Some(rows) = answers.prepare()? else {
+            return self.retry_display(&claimed.lease).await;
+        };
+        let input = match launch {
+            JupiterRead::Transient => return self.retry_display(&claimed.lease).await,
+            JupiterRead::Missing => None,
+            JupiterRead::Body(bytes) => prepare(claimed.mint(), bytes, fetched_at)?,
+        };
+        let empty = rows.is_empty() && input.is_none();
+        let input = input.unwrap_or(Prepared {
+            launchpad: None,
+            created: None,
+        });
+        Ok(
+            match self.commit_solana(claimed, input, rows, fetched_at).await? {
+                SolanaJupiterOutcome::Stored => StoreObservation::Stored,
+                SolanaJupiterOutcome::Superseded if empty => StoreObservation::Unavailable,
+                SolanaJupiterOutcome::Superseded => StoreObservation::Superseded,
+                SolanaJupiterOutcome::LeaseLost => StoreObservation::LeaseLost,
+                SolanaJupiterOutcome::NoEffect => return Err(Error::ReceiptNotRecorded),
+            },
+        )
+    }
+
+    async fn commit_solana(
+        &self,
+        claimed: &SolanaEnrichLease,
+        input: Prepared,
+        mut rows: display::PreparedRows,
+        fetched_at: i64,
+    ) -> Result<SolanaJupiterOutcome, Error> {
+        if !(1..=253_402_300_799).contains(&fetched_at) {
+            return Err(Error::InvalidConfig);
+        }
+        let lease = &claimed.lease;
         let mut tx = self.pool.begin().await?;
         set_transaction_limits(&mut tx).await?;
         self.require_owner(&mut tx, true).await?;
@@ -293,17 +349,14 @@ impl Intake {
             }
             (previous, _) => previous,
         };
-        let extra = input
-            .launchpad
-            .map(|launchpad| serde_json::json!({"launchpad": launchpad}).to_string());
-        if let Some(extra) = &extra {
-            sqlx::query(
-                "INSERT INTO asset.metadata(token_id,source,extra,fetched_at)
-                 VALUES($1,'jupiter',$2::text::jsonb,to_timestamp($3::bigint::double precision))
-                 ON CONFLICT(token_id,source) DO UPDATE SET extra=excluded.extra,fetched_at=excluded.fetched_at
-                   WHERE asset.metadata.fetched_at<excluded.fetched_at",
-            ).bind(token_id).bind(extra).bind(fetched_at).execute(&mut *tx).await?;
+        if let Some(launchpad) = input.launchpad {
+            rows.push((
+                "jupiter",
+                fetched_at,
+                serde_json::json!({"launchpad":launchpad}).to_string(),
+            ));
         }
+        write_declarations(&mut tx, token_id, &rows).await?;
         let marked: Option<bool> = sqlx::query_scalar(
             "UPDATE worker_job.jobs SET state='done',lease_until=NULL,lease_owner=NULL,finished_at=clock_timestamp(),terminal_code=NULL
              WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3
@@ -337,22 +390,7 @@ impl Intake {
         if !witnessed || read_token(&mut tx, &claimed.mint).await? != (token_id, expected) {
             return Err(Error::ReceiptNotRecorded);
         }
-        if let Some(extra) = extra {
-            let observed: Option<bool> = sqlx::query_scalar(
-                "SELECT CASE
-                    WHEN fetched_at>to_timestamp($3::bigint::double precision) THEN false
-                    WHEN fetched_at=to_timestamp($3::bigint::double precision)
-                        AND extra=$2::text::jsonb THEN true END
-                 FROM asset.metadata WHERE token_id=$1 AND source='jupiter' FOR SHARE",
-            )
-            .bind(token_id)
-            .bind(extra)
-            .bind(fetched_at)
-            .fetch_optional(&mut *tx)
-            .await?
-            .flatten();
-            stored |= observed.ok_or(Error::ReceiptNotRecorded)?;
-        }
+        stored |= witness_declarations(&mut tx, token_id, &rows).await?;
         tx.commit().await?;
         Ok(if stored {
             SolanaJupiterOutcome::Stored

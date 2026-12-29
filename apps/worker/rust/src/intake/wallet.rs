@@ -64,23 +64,28 @@ impl Log {
     }
 }
 
+pub(super) fn address(job: &queue::Job) -> Result<String, Error> {
+    if job.kind() != "wallet-backfill"
+        || !matches!(admit("wallet.added",Some(job.payload())),Ok(Admitted::Wallet(key)) if key==job.key())
+    {
+        return Err(Error::InvalidConfig);
+    }
+    let payload: serde_json::Value =
+        serde_json::from_str(job.payload()).map_err(|_| Error::InvalidConfig)?;
+    let address = payload["wallet"]
+        .as_str()
+        .and_then(|s| s.strip_prefix("evm:0x"))
+        .ok_or(Error::InvalidConfig)?
+        .to_ascii_lowercase();
+    if !hex(&address, 40) {
+        return Err(Error::InvalidConfig);
+    }
+    Ok(address)
+}
+
 impl Intake {
     pub async fn backfill(&self, job: &queue::Job, chains: &[Chain]) -> Result<(), Error> {
-        if job.kind() != "wallet-backfill"
-            || !matches!(admit("wallet.added",Some(job.payload())),Ok(Admitted::Wallet(key)) if key==job.key())
-        {
-            return Err(Error::InvalidConfig);
-        }
-        let payload: serde_json::Value =
-            serde_json::from_str(job.payload()).map_err(|_| Error::InvalidConfig)?;
-        let address = payload["wallet"]
-            .as_str()
-            .and_then(|s| s.strip_prefix("evm:0x"))
-            .ok_or(Error::InvalidConfig)?
-            .to_ascii_lowercase();
-        if !hex(&address, 40) {
-            return Err(Error::InvalidConfig);
-        }
+        let address = address(job)?;
         for chain in chains {
             if !chain.logs.iter().all(Log::valid)
                 || !chain

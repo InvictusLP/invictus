@@ -1,11 +1,10 @@
 // The wallet, valuation and alert comparisons share a disposable database in dependency order.
 import { readFileSync } from 'node:fs';
-import { createTestDatabase, startPostgres } from '@invictus/db/tests';
+import { createTestDatabase } from '@invictus/db/tests';
 import { seed } from './market.mjs';
 
-const cluster = await startPostgres();
-try {
-  const db = await createTestDatabase(cluster.url);
+export async function compare(urlOfCluster) {
+  const db = await createTestDatabase(urlOfCluster);
   try {
     const pool = db.pool();
     await seed(pool);
@@ -35,6 +34,4 @@ try {
   } finally {
     await db.drop();
   }
-} finally {
-  await cluster.stop();
 }

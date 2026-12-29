@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { revisionOf } from '@invictus/data';
-import { createTestDatabase, startPostgres } from '@invictus/db/tests';
+import { createTestDatabase } from '@invictus/db/tests';
 import { sqrtPriceToPrice } from '@invictus/protocols';
 import { repairCandles } from '../../src/jobs/candle-repair/index.ts';
 import { storeHistory } from '../../src/jobs/pool-history/write.ts';
 import { settingDefaults } from '../../src/settings.ts';
 import { seed } from './market.mjs';
 
-const cluster = await startPostgres();
-try {
-  const db = await createTestDatabase(cluster.url);
+export async function compare(urlOfCluster) {
+  const db = await createTestDatabase(urlOfCluster);
   try {
     const pool = db.pool();
     const from = 1793836800;
@@ -119,6 +118,4 @@ try {
   } finally {
     await db.drop();
   }
-} finally {
-  await cluster.stop();
 }

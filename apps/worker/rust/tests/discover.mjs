@@ -1,7 +1,7 @@
-import { writeFileSync } from 'node:fs';
 import { POOL_SORTS } from '@invictus/schemas';
 import { discoverKey } from '@invictus/schemas/internal';
 import { topK } from '../../src/loops/discover/top.ts';
+import { fixture } from './fixture.mjs';
 
 const input = [
   '-3.05',
@@ -23,4 +23,4 @@ const pages = POOL_SORTS.map((sort, i) => {
   const body = JSON.stringify({ stamp: 1700000000, poolIds: heap.result().map((r) => r.id) });
   return ['SET', key, body, 'PX', '60000'];
 });
-writeFileSync(new URL('fixtures/discover.json', import.meta.url), `${JSON.stringify({ rows, pages }, null, 2)}\n`);
+fixture(new URL('fixtures/discover.json', import.meta.url), `${JSON.stringify({ rows, pages }, null, 2)}\n`);

@@ -92,9 +92,31 @@ pub struct Job {
     payload: String,
     owner: String,
     fence: i64,
+    ttl_ms: i32,
 }
 
 impl Job {
+    /// Never revive an expired claim. Called between pages on the connection holding the job row.
+    pub(super) async fn renew_on(&self, conn: &mut PgConnection) -> Result<(), Error> {
+        let renewed = sqlx::query(
+            "UPDATE worker_job.jobs SET lease_until=clock_timestamp()+$6::integer*interval '1 ms'
+           WHERE kind=$1 AND key=$2 AND lease_owner=$3::text::uuid AND fence=$4 AND payload=$5
+             AND state='leased' AND lease_until>clock_timestamp()",
+        )
+        .bind(&self.kind)
+        .bind(&self.key)
+        .bind(&self.owner)
+        .bind(self.fence)
+        .bind(&self.payload)
+        .bind(self.ttl_ms)
+        .execute(conn)
+        .await?;
+        if renewed.rows_affected() != 1 {
+            return Err(Error::ReceiptNotRecorded);
+        }
+        Ok(())
+    }
+
     pub(super) fn check_tick(
         &self,
         expected: &'static str,
@@ -143,6 +165,9 @@ impl Job {
         Ok(tick.chain)
     }
 
+    pub(super) fn owner(&self) -> &str {
+        &self.owner
+    }
     pub fn payload(&self) -> &str {
         &self.payload
     }
@@ -218,6 +243,16 @@ impl Intake {
         ttl_ms: i32,
         stop: &DrainCancellation,
     ) -> Result<Option<Job>, Error> {
+        self.claim_scope(kind, None, ttl_ms, stop).await
+    }
+
+    pub(super) async fn claim_scope(
+        &self,
+        kind: &str,
+        chain: Option<&str>,
+        ttl_ms: i32,
+        stop: &DrainCancellation,
+    ) -> Result<Option<Job>, Error> {
         if matches!(kind, "enrich" | "operation-status") || ttl_ms <= 0 {
             return Err(Error::InvalidConfig);
         }
@@ -227,10 +262,28 @@ impl Intake {
         let mut tx = self.pool.begin().await?;
         set_transaction_limits(&mut tx).await?;
         self.require_owner(&mut tx, true).await?;
+        if kind == "provider-refresh" {
+            // One scope can span several tick periods. Serialize admission, then rely
+            // on the job fence through the network read instead of holding a transaction.
+            let scope = chain.ok_or(Error::InvalidConfig)?;
+            sqlx::query(
+                "SELECT pg_advisory_xact_lock(hashtextextended('provider-refresh:'||$1,0))",
+            )
+            .bind(scope)
+            .execute(&mut *tx)
+            .await?;
+            let active:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM worker_job.jobs WHERE kind='provider-refresh' AND starts_with(key,$1||':') AND state='leased' AND lease_until>clock_timestamp())")
+                .bind(scope).fetch_one(&mut *tx).await?;
+            if active {
+                tx.rollback().await?;
+                return Ok(None);
+            }
+        }
         let row: Option<(String, String, Option<String>, i64, String)> =
             sqlx::query_as(include_str!("claim.sql"))
                 .bind(kind)
                 .bind(ttl_ms)
+                .bind(chain)
                 .fetch_optional(&mut *tx)
                 .await?;
         if stop.stop_requested() {
@@ -245,11 +298,22 @@ impl Intake {
                 payload,
                 owner,
                 fence,
+                ttl_ms,
             })),
             Some((_, _, None, _, state)) if state == "dead" => Ok(None),
             None => Ok(None),
             _ => Err(Error::ReceiptNotRecorded),
         }
+    }
+
+    /// Heartbeat between external reads, before the short transaction that stores their results.
+    pub async fn renew(&self, job: &Job) -> Result<(), Error> {
+        let mut tx = self.pool.begin().await?;
+        set_transaction_limits(&mut tx).await?;
+        self.require_owner(&mut tx, true).await?;
+        job.renew_on(&mut tx).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Fetch provider data before entering this transaction. Dropping the future rolls back both effect and receipt.

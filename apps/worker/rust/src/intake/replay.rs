@@ -98,6 +98,7 @@ impl Intake {
                     return Err(Error::NotReady);
                 }
                 let to = from.checked_add(DAY).ok_or(Error::InvalidConfig)?;
+                self.renew(job).await?;
                 let swaps = read(&pool, from, to).await?;
                 if !swaps.iter().all(|s| s.valid(from)) {
                     return Err(Error::InvalidConfig);

@@ -19,6 +19,7 @@ impl Intake {
             let mut valued = 0;
             let mut skipped = 0;
             loop {
+                job.renew_on(conn).await?;
                 let (last, size, stored): (Option<String>, i64, i64) =
                     sqlx::query_as(include_str!("valuation.sql"))
                         .bind(&after)
