@@ -40,6 +40,7 @@ impl Intake {
             for event in events {
                 let mut after = String::from("00000000-0000-0000-0000-000000000000");
                 loop {
+                    job.renew_on(conn).await?;
                     let mut page = sqlx::query_as::<_, (Option<String>, i64, i64)>(query)
                         .bind(&after)
                         .bind(batch)

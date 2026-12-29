@@ -72,6 +72,10 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     let current = queue.claim("fx", 60000, &running).await.unwrap().unwrap();
     assert!(queue.complete(&old, async |_| Ok(())).await.is_err());
     assert!(queue.fail(&old, Failure::Timeout).await.is_err());
+    assert!(queue.renew(&old).await.is_err());
+    queue.renew(&current).await.unwrap();
+    let fresh: bool = sqlx::query_scalar("SELECT lease_until > clock_timestamp()+interval '55 seconds' FROM worker_job.jobs WHERE kind='fx'").fetch_one(&pool).await.unwrap();
+    assert!(fresh);
     queue.fail(&current, Failure::Provider).await.unwrap();
     sqlx::query("UPDATE worker_job.jobs SET due_at=clock_timestamp()")
         .execute(&pool)

@@ -7,6 +7,7 @@ impl Intake {
         self.complete(job, async |conn| {
             let mut purged = 0;
             loop {
+                job.renew_on(conn).await?;
                 let deleted = sqlx::query(include_str!("purge.sql"))
                     .bind(now_ms)
                     .bind(batch)

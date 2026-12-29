@@ -112,6 +112,7 @@ impl Intake {
         for level in ["hot", "warm"] {
             let mut offset = 0;
             loop {
+                self.renew(job).await?;
                 pass.validate()?;
                 let mut page = pass.ids(cache.command(pass.page(&chain, level, offset)).await?)?;
                 let size = page.len();

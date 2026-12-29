@@ -80,6 +80,7 @@ impl Intake {
         for level in LEVELS {
             let mut offset = 0;
             loop {
+                self.renew(job).await?;
                 pass.validate()?;
                 let ids = pass.ids(cache.command(pass.page(&chain, level, offset)).await?)?;
                 let size = ids.len();

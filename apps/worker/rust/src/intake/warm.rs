@@ -166,6 +166,7 @@ impl Intake {
                 return Err(Error::NotReady);
             }
             let limit = s.batch.min(remaining);
+            self.renew(job).await?;
             let page:Vec<State>=sqlx::query_as("SELECT pool_id,revision,sqrt_price::text,tick::text,active_bin_id::text,
               liquidity::text,fee_ppb::text FROM market.pool_state WHERE pool_id>$1 ORDER BY pool_id LIMIT $2::integer")
                 .bind(after).bind(limit).fetch_all(&self.pool).await?;
