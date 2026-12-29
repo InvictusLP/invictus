@@ -1,5 +1,4 @@
 'use client';
-
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -8,18 +7,15 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { InboxMenu } from '@/features/alerts/components/inbox-menu';
 import { useMediaQuery } from '@/hooks';
 import { routes } from '@/lib/routes';
-
-const AccountMenu = dynamic(() => import('./account-menu').then((module) => module.AccountMenu));
-
 import { useAccountId } from '@/providers/auth';
-
-const BalancePill = dynamic(() => import('./balance-pill').then((m) => m.BalancePill));
-
-import { ChainSelector } from './chain-selector';
 import { NavLinks } from './nav-links';
-import { QuickSettings } from './quick-settings';
 import { Search } from './search';
 import { TerminalMenu } from './terminal-menu.tsx';
+
+const AccountMenu = dynamic(() => import('./account-menu').then((module) => module.AccountMenu));
+const BalancePill = dynamic(() => import('./balance-pill').then((m) => m.BalancePill));
+const ChainSelector = dynamic(() => import('./chain-selector').then((m) => m.ChainSelector));
+const QuickSettings = dynamic(() => import('./quick-settings').then((m) => m.QuickSettings));
 
 /** The top bar: the logo, the menu, search, the chain filter, quick settings, notifications, the balance and the wallet (DESIGN.md 7, Top bar). */
 export function TopBar() {

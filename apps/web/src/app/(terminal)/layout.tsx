@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
-import { OperationWatcher } from '@/features/actions';
 import { AlertCenter } from '@/features/alerts/components/alert-center';
-import { RangeAlerts } from '@/features/positions/components/range-alerts';
+import { AccountWatchers } from '@/features/shell/components/account-watchers';
 import { AppFrame } from '@/features/shell/components/frame';
 
 // Every page of the terminal sits inside the application frame. The alert center connects the inbox to the settings
@@ -11,8 +10,7 @@ export default function TerminalLayout({ children }: { children: ReactNode }) {
   return (
     <AppFrame>
       <AlertCenter />
-      <RangeAlerts />
-      <OperationWatcher />
+      <AccountWatchers />
       {children}
     </AppFrame>
   );

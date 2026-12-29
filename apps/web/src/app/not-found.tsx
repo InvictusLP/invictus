@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { NotFoundScreen } from '@/components/states/not-found-screen';
-import { AppFrame } from '@/features/shell/components/frame';
+import { MissingPageFrame } from '@/features/shell/components/missing-page-frame';
 
 export const metadata: Metadata = { title: 'Page not found' };
 
@@ -8,8 +8,8 @@ export const metadata: Metadata = { title: 'Page not found' };
 // step away, and it answers with the status 404.
 export default function NotFound() {
   return (
-    <AppFrame>
+    <MissingPageFrame>
       <NotFoundScreen />
-    </AppFrame>
+    </MissingPageFrame>
   );
 }
