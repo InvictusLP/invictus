@@ -303,9 +303,17 @@ pub(crate) async fn run(
     let endpoint = Endpoint::load()?;
     let mut writer = Writer::load(db, chain, limits, window).await?;
     let mut startup = true;
+    let mut outage = writer.window.poll.max(Duration::from_secs(1));
     loop {
         clock.check()?;
-        let root = block::root(rpc)?;
+        // An unreachable provider is waited out. Counting it as a crash would halt the chain for good.
+        let Ok(root) = block::root(rpc) else {
+            eprintln!("Solana finalized head unavailable, retrying in {outage:?}");
+            tokio::time::sleep(outage).await;
+            outage = (outage * 2).min(Duration::from_secs(30));
+            continue;
+        };
+        outage = writer.window.poll.max(Duration::from_secs(1));
         if startup {
             let mut tx = db.begin().await?;
             writer
