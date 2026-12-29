@@ -400,6 +400,12 @@ pub(crate) fn positions(leaves: &[V], wallet: &V, roles: &V, pools: &V) -> V {
     object! {ok:true,steps:steps}
 }
 
+/// Unix seconds, inclusive at both ends like the periphery deadline check.
+pub struct Window {
+    pub now: u64,
+    pub expires_at: u64,
+}
+
 pub enum Operation<'a> {
     /// One confirmed output quote (exact-in) or input quote (exact-out) per swap.
     Swaps {
@@ -413,6 +419,9 @@ pub enum Operation<'a> {
 #[derive(Debug, PartialEq)]
 pub enum ReviewError {
     Changed,
+    OperationExpired,
+    DeadlinePassed(usize),
+    DeadlineAfterExpiry(usize),
     Invalid(&'static str),
     Decode(V),
     Intent(V),
@@ -518,6 +527,7 @@ fn protect(operation: &Operation<'_>, steps: &[V], balances: &[V]) -> Review<()>
 pub fn verify_confirmed(
     registry: &Registry,
     operation: Operation<'_>,
+    window: Window,
     confirmed: &V,
     request: &V,
     pool_tokens: impl Fn(&str, &str, &str) -> Option<[String; 2]>,
@@ -567,9 +577,25 @@ pub fn verify_confirmed(
     if intent["ok"] != true {
         return Err(ReviewError::Intent(intent));
     }
+    if window.now > window.expires_at {
+        return Err(ReviewError::OperationExpired);
+    }
+    let steps = list(&intent["steps"])?;
+    for (i, step) in steps.iter().enumerate() {
+        if step["kind"] == "collect" {
+            continue;
+        }
+        let deadline = natural(&step["deadline"])?;
+        if deadline < window.now.into() {
+            return Err(ReviewError::DeadlinePassed(i));
+        }
+        if deadline > window.expires_at.into() {
+            return Err(ReviewError::DeadlineAfterExpiry(i));
+        }
+    }
     protect(
         &operation,
-        list(&intent["steps"])?,
+        steps,
         list(&request["bounds"]).map_err(|_| ReviewError::MissingBalances)?,
     )?;
     let result = crate::simulate::verify(request, simulate)?;
@@ -577,7 +603,7 @@ pub fn verify_confirmed(
         return Err(ReviewError::Simulation(result));
     }
     if matches!(operation, Operation::Swaps { .. }) {
-        let bounds = crate::simulate::swap_bounds(list(&intent["steps"])?)?;
+        let bounds = crate::simulate::swap_bounds(steps)?;
         let refusal =
             crate::simulate::check_bounds(list(&bounds)?, list(&result["result"]["changes"])?)?;
         if !refusal.is_null() {

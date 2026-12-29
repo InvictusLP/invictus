@@ -49,6 +49,10 @@ fn check(calls: Vec<V>, op: Operation<'_>) -> Review<V> {
     verify_confirmed(
         &registry,
         op,
+        Window {
+            now: 10,
+            expires_at: 20,
+        },
         &request,
         &request,
         |_, _, _| Some([INPUT.into(), OUTPUT.into()]),
@@ -175,4 +179,36 @@ proptest::proptest! {
             proptest::prop_assert_eq!(swap_limit(U256::from(quote),ppb,exact_in).unwrap(),BigInt::from(expected));
         }
     }
+}
+
+#[test]
+fn expired_swap() {
+    assert_eq!(
+        check(swap(true, 90, 9), swaps()),
+        Err(ReviewError::DeadlinePassed(0))
+    );
+    for deadline in [10, 20] {
+        assert_eq!(
+            check(swap(true, 90, deadline), swaps()).unwrap()["ok"],
+            true
+        );
+    }
+    assert_eq!(
+        check(swap(false, 110, 21), swaps()),
+        Err(ReviewError::DeadlineAfterExpiry(0))
+    );
+}
+
+#[test]
+fn position_deadline_cannot_outlive_the_operation() {
+    let mut calls = mint(90, 0);
+    calls[1] = call(
+        MANAGER,
+        "88316456",
+        &[2, 3, 500, 0, 10, 100, 0, 90, 0, 1, 21],
+    );
+    assert_eq!(
+        check(calls, position()),
+        Err(ReviewError::DeadlineAfterExpiry(0))
+    );
 }
