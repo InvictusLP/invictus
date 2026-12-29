@@ -604,13 +604,34 @@ async fn verify_risks(queue: &Intake, pool: &sqlx::PgPool) {
     let clock = fixture["now"].as_i64().unwrap();
     let mut spend = Spend::default();
     let stop = DrainCancellation::new();
-    for (provider, index, age) in [
-        ("honeypot", 0, 0),
-        ("honeypot", 0, 0),
-        ("geckoterminal", 15, 0),
-        ("geckoterminal", 17, 604_860_000),
+    let cases = fixture["cases"].as_array().unwrap();
+    let blocked = cases
+        .iter()
+        .find(|c| {
+            c["provider"] == "honeypot"
+                && c["slug"] == "base"
+                && c["rows"][0]["verdict"] == "blocked"
+        })
+        .unwrap();
+    let locked = cases
+        .iter()
+        .find(|c| {
+            c["provider"] == "geckoterminal"
+                && c["pool"] == true
+                && c["rows"][0]["lockedLiquidityPct"].is_string()
+        })
+        .unwrap();
+    let outage = cases
+        .iter()
+        .find(|c| c["provider"] == "geckoterminal" && c["pool"] == true && c["status"] == 500)
+        .unwrap();
+    for (case, age) in [
+        (blocked, 0),
+        (blocked, 0),
+        (locked, 0),
+        (outage, 604_860_000),
     ] {
-        let case = &fixture["cases"][index];
+        let provider = case["provider"].as_str().unwrap();
         let pass = Pass {
             env: "local",
             stop: &stop,
