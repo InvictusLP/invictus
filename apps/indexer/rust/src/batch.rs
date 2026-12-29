@@ -25,7 +25,7 @@ pub struct Draft {
     pub tick: Option<i32>,
     pub liquidity: Option<Int>,
     pub reserves: Option<[Int; 2]>,
-    pub active_bin: Option<u32>,
+    pub active_bin: Option<i32>,
     pub bin_step: Option<u16>,
     pub fee_ppb: Option<u32>,
     pub extra: serde_json::Map<String, serde_json::Value>,
@@ -179,7 +179,7 @@ pub fn transform(
                         }
                         Market::Bin(id) => {
                             if d.bin_step.is_some() {
-                                d.active_bin = Some(id);
+                                d.active_bin = Some(id.try_into().map_err(|_| "bin id overflow")?);
                                 true
                             } else {
                                 false

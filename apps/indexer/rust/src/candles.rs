@@ -2,15 +2,24 @@
 //! of a minute. A missing price is not a zero-price trade.
 use crate::batch::{Event, Swap};
 use invictus_protocols::{
-    Int, Ratio, Result, bin::bin_price, product::reserve_price, tick::sqrt_price_to_price,
+    Int, Ratio, Result, bin::bin_price, meteora::dlmm, product::reserve_price,
+    tick::sqrt_price_to_price,
 };
 use std::collections::BTreeMap;
 
+/// Where a protocol counts its bins from. The same id is a different price in each.
+#[derive(Clone, Copy, Debug)]
+pub enum BinStep {
+    /// Liquidity Book: ids are unsigned and 2^23 is a price of one.
+    Offset(u16),
+    /// Meteora DLMM: ids are signed and zero is a price of one.
+    Signed(u16),
+}
 #[derive(Clone, Copy)]
 pub struct Scale {
     pub decimals: [u8; 2],
     pub by_amounts: bool,
-    pub bin_step: Option<u16>,
+    pub bin_step: Option<BinStep>,
 }
 pub const INTERVALS: [(&str, u64); 6] = [
     ("1m", 60),
@@ -78,7 +87,15 @@ impl Candle {
         } else if let Some(p) = &d.sqrt_price {
             sqrt_price_to_price(p.clone(), a, b)?
         } else if let (Some(id), Some(step)) = (d.active_bin, scale.bin_step) {
-            bin_price(id, step, a, b)?
+            match step {
+                BinStep::Offset(step) => {
+                    bin_price(id.try_into().map_err(|_| "negative bin id")?, step, a, b)?
+                }
+                BinStep::Signed(step) => {
+                    let raw = dlmm::bin_price(id, step)?.ok_or("bin id out of range")?;
+                    dlmm::bin_price_to_price(raw, a, b)?
+                }
+            }
         } else {
             return Err("swap has no price");
         };
@@ -171,4 +188,35 @@ fn insert(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::batch::Draft;
+
+    #[test]
+    fn each_protocol_counts_its_bins_from_its_own_center() {
+        let price = |id, bin_step| {
+            let after = Draft {
+                active_bin: Some(id),
+                ..Default::default()
+            };
+            let scale = Scale {
+                decimals: [9, 6],
+                by_amounts: false,
+                bin_step: Some(bin_step),
+            };
+            Candle::from_swap(0, &[Int::from(1), Int::from(-1)], &after, scale)
+                .map(|c| price_text(&c.unwrap().close).unwrap())
+        };
+        // 1.01^-70 = 0.498315 and 1.01^70 = 2.006763, times 10^(9-6).
+        for (id, want) in [(-70, "498.31"), (0, "1000.0000"), (70, "2006.76")] {
+            let signed = price(id, BinStep::Signed(100)).unwrap();
+            assert!(signed.starts_with(want), "{id}: {signed}");
+            let offset = price(id + (1 << 23), BinStep::Offset(100)).unwrap();
+            assert!(offset.starts_with(want), "{id}: {offset}");
+        }
+        assert!(price(-1, BinStep::Offset(100)).is_err());
+    }
 }

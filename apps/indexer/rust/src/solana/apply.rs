@@ -5,7 +5,7 @@ use super::{
     *,
 };
 use crate::{
-    candles::Scale,
+    candles::{BinStep, Scale},
     store::{self, Directory, Error, slots},
     swaps::Fees,
 };
@@ -74,7 +74,7 @@ pub(super) fn grid(row: &sqlx::postgres::PgRow) -> Applied<(Option<u16>, Option<
                 a.try_into().map_err(|_| "invalid decimals")?,
                 b.try_into().map_err(|_| "invalid decimals")?,
             ],
-            bin_step: step,
+            bin_step: step.map(BinStep::Signed),
             by_amounts: false,
         }),
         _ => None,

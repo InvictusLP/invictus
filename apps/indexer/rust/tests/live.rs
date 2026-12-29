@@ -1,6 +1,6 @@
 use invictus_indexer::{
     batch::*,
-    candles::{Scale, fold, price_text},
+    candles::{BinStep, Scale, fold, price_text},
     follow::{Span, next},
 };
 use invictus_protocols::Int;
@@ -73,7 +73,7 @@ fn prices_and_buckets() {
     });
     let scale = Scale {
         decimals: [6, 18],
-        bin_step: Some(10),
+        bin_step: Some(BinStep::Offset(10)),
         by_amounts: false,
     };
     assert!(fold(&swaps, |_| None).unwrap().is_empty());
