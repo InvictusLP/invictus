@@ -74,7 +74,7 @@ pub async fn discover(
             rpc,
             &mut scan,
         ) {
-            Ok(rows) if !scan.gap => rows,
+            Ok(rows) if !scan.gap || !rows.is_empty() => rows,
             _ => {
                 result.gaps.push(program);
                 continue;
@@ -134,6 +134,32 @@ pub async fn discover(
             return Err("lost lease".into());
         }
         let mut tx = db.begin().await?;
+        if scan.gap {
+            let start: i64 = sqlx::query_scalar(
+                "SELECT cursor_block FROM network.checkpoints
+                 WHERE chain_no=$1 AND dataset='swaps' AND scope=$2",
+            )
+            .bind(chain)
+            .bind(&scope)
+            .fetch_one(&mut *tx)
+            .await?;
+            let end = i64::try_from(first.slot).map_err(|_| "slot overflow")?;
+            result.gaps.push(program.clone());
+            if end < start {
+                // A stale RPC head cannot replace a newer checkpoint.
+                continue;
+            }
+            // Slot boundaries are inclusive: a page can split a slot.
+            sqlx::query(
+                "INSERT INTO network.quarantine(chain_no,key,reason,raw)
+                 VALUES ($1,$2,'solana-discovery-gap',$3::jsonb) ON CONFLICT DO NOTHING",
+            )
+            .bind(chain)
+            .bind(format!("{scope}:{}", advance.id))
+            .bind(serde_json::json!({"program":program,"fromSlot":start,"toSlot":end}).to_string())
+            .execute(&mut *tx)
+            .await?;
+        }
         cursor.advance(&mut tx, advance).await?;
         if !candidates.pools.is_empty() {
             let reads = candidates
@@ -374,7 +400,11 @@ mod tests {
             _: usize,
             _: Option<u64>,
         ) -> Result<Vec<Signature>, String> {
-            unreachable!()
+            Ok(vec![Signature {
+                id: "head".into(),
+                slot: 42,
+                failed: false,
+            }])
         }
         fn transaction(&mut self, _: &Pool, _: &Signature) -> Result<TxRead, String> {
             unreachable!()
@@ -393,6 +423,23 @@ mod tests {
                 accounts: keys.iter().map(|k| self.0.get(k).cloned()).collect(),
             })
         }
+    }
+    #[test]
+    fn program_overrun_preserves_the_newest_page_and_marks_a_gap() {
+        let mut scan = Scan::default();
+        let one = NonZeroUsize::MIN;
+        let found = signatures(
+            "program",
+            Some(("old", false)),
+            None,
+            one,
+            one,
+            &mut Reader(BTreeMap::new()),
+            &mut scan,
+        )
+        .unwrap();
+        assert!(scan.gap);
+        assert_eq!(found.first().map(|r| r.slot), Some(42));
     }
     #[test]
     fn closed_pool_and_bad_config_do_not_hide_a_recorded_swap() {

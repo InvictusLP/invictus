@@ -14,6 +14,10 @@ The live Solana loop follows registered pools only. Program discovery is isolate
 `solana::discovery::discover` for offline replay pending selection of a transaction source.
 The replay resolves swap and creation instructions from the pinned IDLs. It runs registration,
 token discovery notifications, swaps and checkpoints in one transaction per program.
+When the program cursor falls outside the page budget, discovery records the inclusive
+slot range in `network.quarantine` and resumes from the newest page in the same commit.
+Pools missed in that range can be discovered on a later swap. Existing pool cursors
+still require continuous history. Failed reads and inconsistent pages advance nothing.
 A swap does not establish the pool's age. Only a creation instruction supplies that timestamp.
 
 ## Replay
