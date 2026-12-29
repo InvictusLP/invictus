@@ -6,6 +6,7 @@ use crate::{
     store::{self, Error, bytes},
 };
 use alloy_primitives::{Address, I256, U256, hex};
+use invictus_protocols::{Int, uniswap::v3};
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection, Row};
 use std::{
@@ -168,15 +169,18 @@ pub async fn read<E: Endpoint>(
     }
     let keys = positions.iter().map(|p| p.1.key).collect();
     let pools = pools(source, manager, keys, limits, tip)?;
+    let unclaimed = unclaimed(source, &positions, &pools, limits, tip)?;
     let rows = positions
         .iter()
-        .map(|(id, p, owner)| {
+        .zip(&unclaimed)
+        .map(|((id, p, owner), unclaimed)| {
             let pool = pools.get(&p.key).ok_or("position without a pool")?.0;
             let text = |n: [U256; 2]| n.map(|n| n.to_string());
             Ok(json!({"id":bytes(reference(id)),"pool":bytes(pool.as_slice()),"owner":bytes(owner.as_slice()),
                 "operator":(!p.operator.is_zero()).then(||bytes(p.operator.as_slice())),
                 "lower":p.range[0],"upper":p.range[1],"liquidity":p.liquidity.to_string(),
-                "state":{"feeGrowthInside":text(p.growth),"tokensOwed":text(p.owed)}}))
+                "state":{"feeGrowthInside":text(p.growth),"tokensOwed":text(p.owed),
+                    "unclaimed":{"amounts":unclaimed.each_ref().map(Int::to_string),"at":time/1000}}}))
         })
         .collect::<Result<Vec<Value>>>()?;
 
@@ -274,6 +278,82 @@ async fn stored(
             U256::try_from_be_slice(r)
                 .map(|n| n.to_be_bytes())
                 .ok_or_else(|| "invalid position reference".into())
+        })
+        .collect()
+}
+
+/// What collecting would pay now, per token: what is owed already, a withdrawn principal included, and the fees since.
+/// The pool's price and growth are read once, and each of its range ends once.
+fn unclaimed<E: Endpoint>(
+    source: &mut Source<E>,
+    positions: &[(&Hash, Position, Address)],
+    pools: &BTreeMap<Key, (Address, i32)>,
+    limits: Limits,
+    tip: Block,
+) -> Result<Vec<[Int; 2]>> {
+    let earning = || {
+        positions
+            .iter()
+            .map(|p| &p.1)
+            .filter(|p| !p.liquidity.is_zero())
+    };
+    let mut calls = BTreeMap::new();
+    for p in earning() {
+        let pool = pools.get(&p.key).ok_or("position without a pool")?.0;
+        for name in [
+            "slot0()",
+            "feeGrowthGlobal0X128()",
+            "feeGrowthGlobal1X128()",
+        ] {
+            calls.insert((pool, name, 0), ask(pool, name, &[]));
+        }
+        for tick in p.range {
+            let word = I256::try_from(tick)
+                .map_err(|_| Failure::Invalid)?
+                .to_be_bytes();
+            calls.insert(
+                (pool, "ticks(int24)", tick),
+                ask(pool, "ticks(int24)", &[word]),
+            );
+        }
+    }
+    let (keys, calls): (Vec<_>, Vec<_>) = calls.into_iter().unzip();
+    let answers = source.pinned(&calls, limits, tip)?;
+    let answers = keys.into_iter().zip(answers).collect::<BTreeMap<_, _>>();
+    positions
+        .iter()
+        .map(|(_, p, _)| {
+            let int = |n: U256| Int::from_bytes_be(Int::from(1).sign(), &n.to_be_bytes::<32>());
+            let owed = p.owed.map(int);
+            if p.liquidity.is_zero() {
+                return Ok(owed);
+            }
+            let pool = pools.get(&p.key).ok_or("position without a pool")?.0;
+            let word = |name, tick, i: usize| -> Result<U256> {
+                answers
+                    .get(&(pool, name, tick))
+                    .and_then(|a| a.as_deref()?.get(i * 32..(i + 1) * 32)?.try_into().ok())
+                    .map(U256::from_be_bytes::<32>)
+                    .ok_or_else(|| Failure::Invalid.into())
+            };
+            let tick = i32::try_from(I256::from_raw(word("slot0()", 0, 1)?))
+                .map_err(|_| Failure::Invalid)?;
+            let mut out = owed;
+            for (i, name) in ["feeGrowthGlobal0X128()", "feeGrowthGlobal1X128()"]
+                .into_iter()
+                .enumerate()
+            {
+                let [low, high] = p.range.map(|end| word("ticks(int24)", end, 2 + i).map(int));
+                out[i] += v3::fees(
+                    &int(p.liquidity),
+                    tick,
+                    p.range,
+                    &int(word(name, 0, 0)?),
+                    [&low?, &high?],
+                    &int(p.growth[i]),
+                );
+            }
+            Ok(out)
         })
         .collect()
 }

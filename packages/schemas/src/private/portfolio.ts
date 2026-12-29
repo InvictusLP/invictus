@@ -87,7 +87,8 @@ export const portfolioSummarySchema = /* @__PURE__ */ z
     activeLiquidityUsd: usd,
     activeLiquidityChangePercent: percent,
     activeRanges: count,
-    totalPnlUsd: usd,
+    /** What open and closed positions made, before gas, unclaimed fees included. */
+    totalPnlUsd: usd.meta({ description: 'What open and closed positions made, before gas, unclaimed fees included.' }),
     totalReturnPercent: percent,
     realizedAllTimeUsd: usd,
     walletBalanceUsd: usd,
@@ -280,9 +281,9 @@ export const positionListSchema = /* @__PURE__ */ z
           depositUsd: usd,
           amounts: pair,
           unclaimedUsd: usd,
-          /** The fees earned and not yet claimed, in base units of each token; unavailable until read. */
+          /** What a claim would pay now, in base units of each token; unavailable until read. */
           unclaimed: measured(pair).meta({
-            description: 'The fees earned and not yet claimed, in base units of each token; unavailable until read.',
+            description: 'What a claim would pay now, in base units of each token; unavailable until read.',
           }),
           aprPercent: percent,
           liquidity: positionLiquidity,
