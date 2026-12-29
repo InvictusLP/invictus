@@ -1,7 +1,7 @@
 //! Bounded Multicall3 state reads. Faults of one request may split a batch;
 //! provider outages and malformed replies never count as missing token fields.
 use crate::intake::*;
-use alloy_primitives::{Address, hex};
+use alloy_primitives::{Address, B256, hex};
 use invictus_providers::http::{Client, Error as FetchError};
 use refresh::{Limits, Member};
 use serde_json::{Value, json};
@@ -183,11 +183,11 @@ impl Endpoint {
                             continue;
                         }
                         Err(Fault::Unavailable) => break,
-                        Err(Fault::Request) if batch.len() == 1 => {
+                        Err(Fault::Request | Fault::Reverted) if batch.len() == 1 => {
                             answers.push(None);
                             continue;
                         }
-                        Err(Fault::Request) => {}
+                        Err(Fault::Request | Fault::Reverted) => {}
                     }
                 }
                 let (a, b) = batch.split_at(batch.len().div_ceil(2));
@@ -205,6 +205,8 @@ impl Endpoint {
 #[derive(Debug, PartialEq)]
 enum Fault {
     Request,
+    /// The contract itself refused the call, so its answer is known.
+    Reverted,
     Unavailable,
 }
 fn result(body: &[u8]) -> Result<Value, Fault> {
@@ -220,8 +222,11 @@ fn result(body: &[u8]) -> Result<Value, Fault> {
             .as_str()
             .ok_or(Fault::Unavailable)?
             .to_ascii_lowercase();
-        if matches!(error["code"].as_i64(), Some(3 | -32600 | -32602 | -32700))
-            || ["revert", "out of gas", "gas required exceeds"]
+        if error["code"] == 3 || text.contains("revert") {
+            return Err(Fault::Reverted);
+        }
+        if matches!(error["code"].as_i64(), Some(-32600 | -32602 | -32700))
+            || ["out of gas", "gas required exceeds"]
                 .iter()
                 .any(|s| text.contains(s))
         {
@@ -296,6 +301,30 @@ impl<'a> Reader<'a> {
         )
         .await
         .map_err(|_| Error::NotReady)
+    }
+    /// A contract's answer at one block, or None when it reverts. A provider that cannot answer is never None.
+    pub(in crate::intake) async fn call(
+        &self,
+        to: Address,
+        data: &str,
+        block: i64,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let _permit = self.permit().await?;
+        let params = json!([{"to":format!("{to:#x}"),"data":data},format!("0x{block:x}")]);
+        match rpc(self.client, self.url, "eth_call", params).await {
+            Ok(body) => hex::decode(body.strip_prefix("0x").ok_or(Error::NotReady)?)
+                .map(Some)
+                .map_err(|_| Error::NotReady),
+            Err(Fault::Reverted) => Ok(None),
+            Err(_) => Err(Error::NotReady),
+        }
+    }
+    pub(in crate::intake) async fn receipt(&self, tx: B256) -> Result<Value, Error> {
+        let _permit = self.permit().await?;
+        let params = json!([format!("{tx:#x}")]);
+        rpc_value(self.client, self.url, "eth_getTransactionReceipt", params)
+            .await
+            .map_err(|_| Error::NotReady)
     }
     pub(in crate::intake) async fn logs(&self, params: Value) -> Result<Value, Error> {
         let _permit = self.permit().await?;
@@ -440,11 +469,20 @@ mod tests {
         }
         for fault in fixture["faults"].as_array().unwrap() {
             let body = json!({"jsonrpc":"2.0","id":1,"error":fault["error"]});
-            let expected = if fault["isolated"] == true {
-                Fault::Request
-            } else {
-                Fault::Unavailable
-            };
+            let isolated = matches!(
+                result(body.to_string().as_bytes()),
+                Err(Fault::Request | Fault::Reverted)
+            );
+            assert_eq!(json!(isolated), fault["isolated"]);
+        }
+        // Only a revert is the contract's own answer.
+        for (code, message, expected) in [
+            (3, "execution reverted: Invalid token ID", Fault::Reverted),
+            (-32000, "execution reverted", Fault::Reverted),
+            (-32602, "invalid params", Fault::Request),
+            (-32000, "missing trie node", Fault::Unavailable),
+        ] {
+            let body = json!({"jsonrpc":"2.0","id":1,"error":{"code":code,"message":message}});
             assert_eq!(result(body.to_string().as_bytes()), Err(expected));
         }
         assert_eq!(

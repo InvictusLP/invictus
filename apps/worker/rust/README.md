@@ -13,10 +13,11 @@ A tick is a recurring BullMQ scheduler. Partial entries describe library code, w
 | outbox-dispatch | Poll and replay outbox events, park invalid rows | Dedicated SQL runner polls pending rows. PostgreSQL transactions replace the Redis epoch rebuild. |
 | enrich | Discovery events. Ignore pools, store each token declaration and creation time | Pool no-op and guarded GeckoTerminal and Trust Wallet declarations. Solana adds Jupiter launchpad and creation time atomically. |
 | token-metadata | Chain tick reads missing ERC-20 decimals, symbol and name | Schedules per reader chain, decodes ABI and bytes32 answers and tracks failed reads. Guarded Multicall runner. |
+| token-prices | None: no TypeScript process writes prices | Prices each enabled chain from stored pool states and registered stable anchors, through `invictus-data`. Skips pools whose holdings are not known, which is every EVM tick pool today. |
 | pool-fee | Chain tick reads expiring Aerodrome factory fees | Schedules per reader chain, builds factory calls and writes fees with freshness checks. Guarded Multicall runner. |
 | pool-history | Attention trim requests whole days before indexer coverage | Guarded header-verified swaps, gap planning and daily checkpoints. Optional older Codex bars are missing. They require a credentialed pair-orientation reader and shared cache reservations. |
 | candle-repair | Explicit range request replaces candles from retained swaps | SQL runner checks settlement and retention, locks and refolds. No production request producer found. |
-| wallet-backfill | Wallet added event rebuilds holdings and moves | Guarded manager scans, header checks, ledger, ownership intervals and fee splits. Compose omits the role. |
+| wallet-backfill | Wallet added event rebuilds holdings and moves | Completes the event at once: the indexer finds the wallet's positions, and the role reads each one's history as below. Compose omits the role, which needs an archive RPC. |
 | position-valuation | Tick values open tick positions and removes closed valuations | SQL runner pages open holdings, values tick positions and removes closed valuations. |
 | alert-range | Tick evaluates range edges and stale pool sources | SQL runner checks edges, baselines, silence and cooldown. Adds safe pair and chain titles. |
 | alert-account | Tick checks sessions and key exports | SQL runner checks login and export events and deduplicates deliveries. |
@@ -39,7 +40,7 @@ The signer mentioned in worker documentation has no queue contract or handler.
 Build with `--features dispatch-executable`. The original `invictus-dispatch-once` remains a restricted fixture tool.
 `invictus-worker` runs either `WORKER_ROLES=outbox-dispatch` alone or a comma-separated selection of
 `position-valuation`, `alert-range`, `alert-account`, `alert-digest`, `idempotency-purge`,
-`candle-repair`, `pool-history`, `wallet-backfill`, `enrich`, `token-metadata`, `pool-fee`, `fx` and `sanctions`.
+`candle-repair`, `pool-history`, `wallet-backfill`, `enrich`, `token-metadata`, `token-prices`, `pool-fee`, `fx` and `sanctions`.
 Startup refuses unknown roles. For a caller implementing `Cache`, warm-up, discover and
 attention-trim expose `CacheRole::pass`. Refresh uses `Endpoint::refresh`, and anti-entropy uses
 `Verifier::guarded_pass`. Run `risk::Pass::run` once for each of `goplus`, `honeypot` and `geckoterminal`.
@@ -47,7 +48,7 @@ The EVM roles require a configured HTTPS RPC endpoint on at least one EVM chain.
 existing `RPC_<SLUG>_<TIER>` settings in primary, secondary, free and official order and verify the chain ID.
 Unlike the TypeScript transport, they refuse HTTP and redirects and have no persistent circuit breaker.
 History and wallet readers check headers serially, limit each scan to 64 MiB of accumulated log data, and
-reject removed and out-of-scope logs. The wallet writer commits all configured chains together.
+reject removed and out-of-scope logs.
 No Redis client is linked. A missing cache or provider adapter must never acknowledge a job.
 
 Use the `INVICTUS_WORKER_DB_` prefix with `HOST`, `PORT`, `DATABASE`, `USER`, `CA_FILE` and `PASSWORD_FILE`.
@@ -57,6 +58,36 @@ Both connections use TLS with host verification. The health listener uses `HEALT
 `HEALTH_TIMEOUT_MS`. During SIGINT or SIGTERM drain, readiness fails and liveness stays up until exit.
 A page renews its lease only while the same owner and fence are current. A crash rolls back an unfinished
 transaction. An expired final attempt remains dead for inspection. A committed history day survives a retry.
+
+## Position histories
+
+`wallet-backfill` turns the positions the indexer stores for followed wallets into holdings and ledger moves. A
+Uniswap v3 position's stored state changes only in a block that holds one of its events, so the role bisects the
+archive for those blocks and fetches only their logs: about 25 reads for each event, where a scan of the logs costs
+one read for every 2,000 blocks since the contract's deployment. `market.position_histories` keeps the events and the
+block they are complete up to. A position is due when its content changed since (the indexer raises `revision` only
+then) or when a follower who owns it has no open holding; a later pass reads only the new blocks.
+
+- Reads stop `depth` blocks behind the head, because the ledger is append-only and a reorged event could not be removed.
+- A provider error is never taken for a missing position. A changed block without an event, or a last transfer that did
+  not go to the present owner, fails the read, which is retried with a growing delay (`attempts`).
+- `probes` bounds one pass; a longer history goes on from where it stopped.
+- A move is worth its Chainlink price at its block; a token without a feed is worth what the pool's own price at that
+  block gives it in the other token. With neither feed the value is `unavailable`. Most feeds are on Ethereum, so an
+  archive endpoint for it is needed whatever chain the position is on.
+- A holding closes when its liquidity and the principal owed to it reach zero, burned or not, and new liquidity opens
+  another. A withdrawal counts when it is collected, and what is collected beyond it is fees. The result is withdrawn
+  plus fees minus capital, before gas; it stays unknown when a move has no value or the position arrived or left by
+  transfer with liquidity in it.
+- `portfolio.days` and `portfolio.totals` are rebuilt from a principal's holdings each time one of its positions is
+  stored. A day holds the positions closed on it (UTC). A total is partial while an owned position has no history yet.
+- Gas is the fee in the receipt of each transaction that moved the position, L1 data included, split evenly over the
+  positions it moved. Only gas the holder paid counts; an unknown fee leaves the net result unknown. Approvals, failed
+  transactions and swaps before a deposit are not in it.
+- Not covered: a position burned before its first read, a transfer away and back between two reads that changed nothing
+  else, and other protocols.
+
+`worker.position_history` in `system.settings` holds these limits.
 
 ## Verification
 

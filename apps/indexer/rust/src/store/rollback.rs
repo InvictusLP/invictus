@@ -31,6 +31,18 @@ pub async fn rollback(
         return Err("unknown pool during rollback".into());
     }
     fold::rebuild(&mut tx, directory, &deleted, true).await?;
+    // A rewind cannot leave a longer coverage interval than the retained trades prove.
+    let pools: Vec<_> = affected.iter().copied().collect();
+    for query in [
+        "DELETE FROM market.candle_coverage c WHERE c.pool_id=ANY($1) AND c.source='indexer'
+           AND NOT EXISTS(SELECT FROM market.swaps s WHERE s.pool_id=c.pool_id AND s.block_time>=c.starts_at+interval '1 minute')",
+        "UPDATE market.candle_coverage c SET ends_at=least(c.ends_at,r.stop)
+         FROM (SELECT id,date_trunc('minute',(SELECT block_time FROM market.swaps WHERE pool_id=id
+                 ORDER BY block_time DESC LIMIT 1)) AS stop FROM unnest($1::bigint[]) id) r
+         WHERE c.pool_id=r.id AND c.source='indexer' AND c.resolution='1m' AND c.starts_at<r.stop"
+    ]{
+       sqlx::query(query).bind(&pools).execute(&mut *tx).await?;
+    }
     let removed=sqlx::query("DELETE FROM market.pool_depth_changes WHERE chain_no=$1 AND block_number>$2 RETURNING pool_id,(to_jsonb(pool_depth_changes)||jsonb_build_object('liquidity_delta',liquidity_delta::text))::text")
  .bind(chain).bind(height).fetch_all(&mut *tx).await?;
     let mut changes = vec![];
@@ -54,6 +66,12 @@ pub async fn rollback(
  FROM jsonb_populate_recordset(NULL::market.pool_depth_changes,$1::jsonb)c JOIN market.pool_state p USING(pool_id)
  WHERE NOT (p.pool_id=ANY($3)) GROUP BY p.pool_id) d WHERE d.pool_id=s.pool_id")
  .bind(changes).bind(height).bind(ids).execute(&mut *tx).await?;
+    // A block-pinned balance can have been read above the fork even if this
+    // pool did not trade on the orphaned branch.
+    let stale:Vec<i64>=sqlx::query_scalar("UPDATE market.pool_state s SET reserve0=NULL,reserve1=NULL
+      FROM market.pool_due q WHERE q.pool_id=s.pool_id AND q.chain_no=$1 AND q.balance_block>$2 RETURNING s.pool_id")
+      .bind(chain).bind(height).fetch_all(&mut *tx).await?;
+    affected.extend(stale);
     let created: Vec<i64> = sqlx::query_scalar(
         "SELECT pool_id FROM market.pools WHERE chain_no=$1 AND created_block>$2",
     )
@@ -79,6 +97,11 @@ pub async fn rollback(
             sqlx::query(query).bind(&created).execute(&mut *tx).await?;
         }
     }
+    sqlx::query("UPDATE market.pool_due q SET window_at=now(),balance_block=NULL,
+        trade_block=(SELECT s.block_number FROM market.swaps s JOIN market.pools p USING(pool_id)
+          WHERE s.pool_id=q.pool_id AND p.family='tick' AND p.pool_model='contract' ORDER BY s.block_time DESC LIMIT 1)
+        WHERE pool_id=ANY($1)").bind(&invalidated).execute(&mut *tx).await?;
     tx.commit().await?;
+    windows::refresh(db, chain).await?;
     Ok((next, invalidated))
 }

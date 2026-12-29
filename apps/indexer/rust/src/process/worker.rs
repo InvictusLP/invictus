@@ -4,13 +4,16 @@ use crate::{
     rpc::{Operator, Rpc},
     runner::{self, Databases, Renewal, Status},
     runtime::{Phase, Supervisor},
-    solana::apply::Follower,
+    solana::stream,
     store::{Error, Lease},
 };
 use settings::Settings;
 use std::sync::atomic::AtomicU64;
 type Result<T> = std::result::Result<T, Error>;
+#[derive(Clone)]
 pub(super) struct Worker {
+    pub bucket: Option<budget::Shared>,
+    pub client: Option<redis::Client>,
     pub route: env::Route,
     pub chain: i16,
     pub ready: Arc<AtomicBool>,
@@ -19,13 +22,19 @@ pub(super) struct Worker {
     pub holder: String,
     pub name: String,
     pub clock: Clock,
-    pub cache: Cache,
+    pub cache: Option<Shared>,
     pub executor: Handle,
     pub settings: watch::Receiver<Arc<Settings>>,
     pub stop: Arc<AtomicBool>,
 }
 impl Worker {
-    fn rpc(&self, operators: &[Operator], backfill: bool, width: usize, secondary: usize) -> Rpc {
+    pub fn rpc(
+        &self,
+        operators: &[Operator],
+        backfill: bool,
+        width: usize,
+        secondary: usize,
+    ) -> Rpc {
         Rpc::guarded(
             operators.to_vec(),
             backfill,
@@ -85,34 +94,51 @@ impl Worker {
         Ok(())
     }
     async fn evm(&self, evm: &env::Evm, s: &Settings, scope: &str) -> Result<()> {
+        let p = s.cadence(&self.route.chain.id);
+        let bucket = self.bucket.as_ref().ok_or("missing chain budget")?;
+        bucket
+            .lock()
+            .map_err(|_| "bucket unavailable")?
+            .configure(p);
+        let metered =
+            |rpc: Rpc| rpc.metered(self.executor.clone(), p, bucket.clone(), self.stop.clone());
+        let max = p.max_range.unwrap_or(evm.max);
         let plan = plan(&self.route.chain.id).map_err(|_| "unknown deployment")?;
         let mut live = Source::new(
-            vec![self.rpc(
+            vec![metered(self.rpc(
                 &self.route.live,
                 false,
                 s.follow.header_concurrency,
                 s.follow.reread_concurrency,
-            )],
+            ))],
             plan.live,
-            evm.max.get(),
+            max.get(),
             s.engine.ring_size,
         )
-        .map_err(|_| "invalid live source")?;
+        .map_err(|_| "invalid live source")?
+        .sparse();
         let mut audit = Source::new(
-            vec![self.rpc(
+            vec![metered(self.rpc(
                 &self.route.audit,
                 true,
                 s.audit.header_concurrency,
                 s.audit.receipt_concurrency,
-            )],
+            ))],
             plan.audit,
             s.policy(evm).span.get(),
             4000.try_into().map_err(|_| "invalid audit ring")?,
         )
-        .map_err(|_| "invalid audit source")?;
-        let settings = s.runner(self.chain, evm)?;
-        let mut cache = self.cache.clone();
-        cache.1 = s.engine.pipeline_batch.get();
+        .map_err(|_| "invalid audit source")?
+        .sparse();
+        let mut settings = s.runner(self.chain, evm)?;
+        settings.max_span = max;
+        let mut cache = Cache(self.cache.clone(), s.engine.pipeline_batch.get(), None);
+        cache.2 = Some(attention::Watch::new(
+            self.client.clone(),
+            format!("{}:att:hot:{}", self.name, self.route.chain.id),
+            p,
+            bucket.clone(),
+        ));
         let mut work = self.work.acquire().await?;
         let databases = Databases {
             work: &mut work,
@@ -202,40 +228,24 @@ impl Worker {
                 .checked_sub(confirmed.load(Ordering::Acquire))
                 .is_some_and(|age| age < u64::from(s.runtime.lease_stop_ms))
         };
-        let mut follower = Follower::new(self.chain);
         let mut rpc = self.rpc(&self.route.live, false, s.solana.swap_concurrency, 1);
-        let limits = s.solana.limits();
-        let mut next = 0;
-        let outcome = loop {
-            if !owned() {
-                break Err("lease expired".into());
-            }
-            let now = (self.clock.now)();
-            if now >= next {
-                follower.watch(&mut db, limits.cap).await?;
-                next = now.saturating_add(s.engine.directory_refresh_ms.get());
-            }
-            let result = follower
-                .poll(&mut db, &mut rpc, &limits, || (self.clock.now)(), owned)
-                .await?;
-            if result.read_failure.is_some()
-                || result.depth_failure.is_some()
-                || !result.refused.is_empty()
-                || !result.gaps.is_empty()
-                || !result.exhausted.is_empty()
-            {
-                eprintln!(
-                    "solana poll incomplete: {} refused, {} gaps, {} exhausted",
-                    result.refused.len(),
-                    result.gaps.len(),
-                    result.exhausted.len()
-                );
-            }
-            tokio::select! {
-                lost=task.lost()=>break lost,
-                ()=self.changed()=>break Ok(()),
-                ()=sleep(Duration::from_millis(s.solana.poll_ms))=>()
-            }
+        let window = stream::Window {
+            slots: s
+                .solana
+                .window_slots
+                .get()
+                .try_into()
+                .map_err(|_| "invalid slot window")?,
+            rows: s.solana.window_rows.get(),
+            timeout: Duration::from_millis(s.solana.finality_timeout_ms.get()),
+            refresh: Duration::from_millis(s.engine.directory_refresh_ms.get()),
+            poll: Duration::from_millis(s.solana.poll_ms),
+        };
+        let now = || (self.clock.now)();
+        let outcome = tokio::select! {
+            lost=task.lost()=>lost,
+            ()=self.changed()=>Ok(()),
+            result=stream::run(&mut db,&mut rpc,self.chain,s.solana.limits(),window,stream::Clock{now:&now,owned:&owned})=>result,
         };
         drop(task);
         lease.release(&mut db).await?;

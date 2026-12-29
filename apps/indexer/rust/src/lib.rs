@@ -10,6 +10,8 @@ pub mod evm;
 pub mod follow;
 pub mod fork;
 #[cfg(feature = "live-store")]
+pub mod positions;
+#[cfg(feature = "live-store")]
 pub mod process;
 pub mod publish;
 pub mod receipts;

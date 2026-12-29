@@ -1,9 +1,14 @@
 //! The process runtime owns socket drivers, settings, probes and renewals.
 //! Each configured chain has one bounded, independently supervised thread.
+mod attention;
 mod env;
+mod holdings;
 mod probes;
+mod seed;
 mod settings;
+pub use seed::seed;
 mod worker;
+use crate::evm::budget;
 
 use crate::{
     publish::{Command, Port},
@@ -34,13 +39,22 @@ pub struct Clock {
     pub draw: Arc<dyn Fn() -> f64 + Send + Sync>,
 }
 type Shared = Arc<Mutex<Redis<Connected>>>;
-#[derive(Clone)]
-struct Cache(Option<Shared>, usize);
+struct Cache(Option<Shared>, usize, Option<attention::Watch>);
 impl Port for Cache {
+    fn wait_ms(&mut self, base: u64, empty: bool, now: u64, elapsed: u64) -> u64 {
+        self.2.as_mut().map_or(base.saturating_sub(elapsed), |w| {
+            w.wait_ms(empty, now, elapsed)
+        })
+    }
     fn enabled(&self) -> bool {
-        self.0.is_some()
+        self.0.is_some() || self.2.as_ref().is_some_and(|w| w.connected())
     }
     fn pipeline(&mut self, calls: &[Command]) -> Result<Vec<Option<String>>, &'static str> {
+        if self.0.is_none()
+            && let Some(w) = &mut self.2
+        {
+            return w.pipeline(calls, self.1);
+        }
         let mut redis = self
             .0
             .as_ref()
@@ -68,12 +82,13 @@ pub async fn run(
     clock: Clock,
     stop: Arc<AtomicBool>,
 ) -> Result<(), &'static str> {
-    let env = env::Env::load(get)?;
-    if redis.is_none() {
+    let env = env::Env::load(&get)?;
+    let client = get("CACHE_REDIS_URL").and_then(|url| redis::Client::open(url).ok());
+    if redis.is_none() && client.is_none() {
         eprintln!("Redis stream absent, live publication and reconciliation disabled")
     }
     let work = PgPoolOptions::new()
-        .max_connections(10)
+        .max_connections(12)
         .connect_lazy_with(env.db.clone());
     let renewals = PgPoolOptions::new()
         .max_connections(env.routes.len() as u32 + 1)
@@ -86,15 +101,26 @@ pub async fn run(
     let listener = tokio::net::TcpListener::bind(env.address)
         .await
         .map_err(|_| "health listener unavailable")?;
-    let cache = Cache(redis.map(|s| Arc::new(Mutex::new(Redis::new(s)))), 1);
+    let cache = redis.map(|s| Arc::new(Mutex::new(Redis::new(s))));
+    let budgets: Vec<_> = env
+        .routes
+        .iter()
+        .map(|r| {
+            r.chain
+                .evm
+                .as_ref()
+                .map(|_| budget::Bucket::new(r.chain.id.clone(), Default::default()))
+        })
+        .collect();
     let probes = tokio::spawn(
         probes::Health {
+            budgets: budgets.iter().flatten().cloned().collect(),
             work: work.clone(),
             renewals: renewals.clone(),
             timeout: env.timeout,
             draining: stop.clone(),
             started: started.clone(),
-            cache: cache.clone(),
+            cache: Cache(cache.clone(), 1, None),
         }
         .serve(listener),
     );
@@ -109,7 +135,7 @@ pub async fn run(
                 .await
                 .map_err(|_| "indexer database role required")?;
         let mut workers = vec![];
-        for (route, ready) in env.routes.into_iter().zip(started) {
+        for ((route, ready), bucket) in env.routes.into_iter().zip(started).zip(budgets) {
             let chain: i16 = sqlx::query_scalar(
                 "SELECT chain_no FROM network.chains WHERE caip2=$1 AND vm::text=$2",
             )
@@ -128,6 +154,8 @@ pub async fn run(
                 return Err("header ring too small");
             }
             workers.push(worker::Worker {
+                bucket,
+                client: client.clone(),
                 route,
                 chain,
                 ready,
@@ -142,9 +170,31 @@ pub async fn run(
                 stop: stop.clone(),
             });
         }
-        let expected = workers.len();
+        let expected = workers.len()
+            + workers
+                .iter()
+                .filter(|w| w.route.chain.evm.is_some())
+                .count();
         let mut threads = vec![];
         for worker in workers {
+            if worker.route.chain.evm.is_some() {
+                let reader = worker.clone();
+                let id = format!("{}:positions", reader.route.chain.id);
+                match std::thread::Builder::new().name(id.clone()).spawn(move || {
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        reader.executor.clone().block_on(reader.holdings())
+                    }));
+                    if !matches!(result, Ok(Ok(()))) {
+                        eprintln!("{id} halted");
+                    }
+                }) {
+                    Ok(handle) => threads.push(handle),
+                    Err(_) => {
+                        stop.store(true, Ordering::Release);
+                        break;
+                    }
+                }
+            }
             let executor = worker.executor.clone();
             let ready = worker.ready.clone();
             let id = worker.route.chain.id.clone();

@@ -77,6 +77,8 @@ import workerJobs from './0064_worker_jobs.ts';
 import telegramDetails from './0065_telegram_delivery_details.ts';
 import sessionLookup from './0066_session_lookup.ts';
 import readonlyPublicReads from './0067_readonly_public_reads.ts';
+import marketWork from './0068_market_work.ts';
+import positionHistories from './0069_position_histories.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -158,4 +160,6 @@ export const migrations: Record<string, Migration> = {
   '0065_telegram_delivery_details': telegramDetails,
   '0066_session_lookup': sessionLookup,
   '0067_readonly_public_reads': readonlyPublicReads,
+  '0068_market_work': marketWork,
+  '0069_position_histories': positionHistories,
 };

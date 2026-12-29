@@ -1,4 +1,4 @@
-// The wallet, valuation and alert comparisons share a disposable database in dependency order.
+// The valuation and alert comparisons share a disposable database in dependency order.
 import { readFileSync } from 'node:fs';
 import { createTestDatabase } from '@invictus/db/tests';
 import { seed } from './market.mjs';
@@ -21,6 +21,10 @@ export async function compare(urlOfCluster) {
       VALUES ($1,$1,'evm',decode(repeat('04',20),'hex'),'imported','imported')`,
       [user],
     );
+    await pool.query(
+      `INSERT INTO portfolio.holdings(principal_id,wallet_id,position_id,status,opened_at) VALUES ($1,$1,1,'open',to_timestamp(8))`,
+      [user],
+    );
     const worker = db.pool({ options: '-c role=worker' });
     const sql = (name) => {
       const folder =
@@ -29,7 +33,7 @@ export async function compare(urlOfCluster) {
     };
     const after = '00000000-0000-0000-0000-000000000000';
     const now = Date.UTC(2027, 0, 10, 12);
-    for (const name of ['ledger', 'valuation', 'range', 'account', 'digest', 'purge']) {
+    for (const name of ['valuation', 'range', 'account', 'digest', 'purge']) {
       const file = new URL(`./${name}.mjs`, import.meta.url);
       const { compare } = await import(file);
       await compare({ db, pool, worker, sql, user, after, now });

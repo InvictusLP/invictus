@@ -15,6 +15,8 @@ mod chain;
 mod enrich;
 mod feeds;
 mod history;
+#[cfg(feature = "dispatch-executable")]
+mod market;
 mod portfolio;
 pub mod queue;
 #[cfg(feature = "dispatch-executable")]
@@ -162,7 +164,7 @@ pub enum DrainStop {
     Cancelled,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum Error {
     InvalidConfig,
     InvalidDrainBudget,

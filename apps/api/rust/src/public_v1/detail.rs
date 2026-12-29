@@ -1,8 +1,7 @@
 //! `GET /v1/pools/{pool}`: one pool from the stored cards, windows, state and checks. Every figure is as old as its row
 //! and `unavailable` with a reason when it is missing.
 //!
-//! The TypeScript API also asks for a stale pool's figures again when it is viewed (a Redis mark). This router has no
-//! Redis client yet, so a view here refreshes nothing.
+//! Live viewers renew attention through the WebSocket subscription.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use axum::{
@@ -87,12 +86,8 @@ struct Row {
     #[serde(flatten)]
     card: Card,
     liquidity: String,
-    base_is_token0: bool,
-    curve: Option<String>,
-    sqrt_price: Option<String>,
-    reserve0: Option<String>,
-    reserve1: Option<String>,
-    state_at: Option<i64>,
+    #[serde(flatten)]
+    spot: Spot,
     orientation_reason: String,
     orientation_confidence: String,
     base_trust: String,
@@ -121,12 +116,23 @@ struct Covered {
 
 /// One base token in the quote token from the stored state: a tick pool from its square-root price, a reserve pool from
 /// its reserves. Any other family, a pool without its state, or one with an empty side has no price here.
-fn pool_price(row: &Row, fresh: Freshness, places: usize) -> Result<Measured<String>, ReadError> {
-    let (Some(base), Some(quote), Some(at)) = (
-        row.card.base_decimals,
-        row.card.quote_decimals,
-        row.state_at,
-    ) else {
+#[derive(Deserialize)]
+pub(super) struct Spot {
+    pub(super) base_is_token0: bool,
+    curve: Option<String>,
+    sqrt_price: Option<String>,
+    reserve0: Option<String>,
+    reserve1: Option<String>,
+    state_at: Option<i64>,
+}
+pub(super) fn pool_price(
+    row: &Spot,
+    family: &str,
+    base: Option<u8>,
+    quote: Option<u8>,
+    fresh: Freshness,
+) -> Result<Measured<invictus_protocols::Ratio>, ReadError> {
+    let (Some(base), Some(quote), Some(at)) = (base, quote, row.state_at) else {
         return unavailable("the pool state or a token decimals is not stored yet");
     };
     let (decimals0, decimals1) = if row.base_is_token0 {
@@ -143,7 +149,7 @@ fn pool_price(row: &Row, fresh: Freshness, places: usize) -> Result<Measured<Str
         let value = text.as_deref().map(ratio::units).transpose()?;
         Ok(value.filter(|value| *value > Int::ZERO))
     };
-    let price = match row.card.family.as_str() {
+    let price = match family {
         "tick" => {
             positive(&row.sqrt_price)?.map(|root| sqrt_price_to_price(root, decimals0, decimals1))
         }
@@ -161,7 +167,7 @@ fn pool_price(row: &Row, fresh: Freshness, places: usize) -> Result<Measured<Str
     } else {
         ratio::inverse(&price)?
     };
-    fresh.seen(ratio::write(&price, places)?, at, false)
+    fresh.seen(price, at, false)
 }
 
 /// The intervals the pool's coverage offers; seconds come from the minute coverage and only on a tick pool. A pool
@@ -240,14 +246,14 @@ fn page(
         row.orientation_confidence
     );
     bounded_text(&orientation, 160)?;
-    let (base, quote) = if row.base_is_token0 {
-        (&row.reserve0, &row.reserve1)
+    let (base, quote) = if row.spot.base_is_token0 {
+        (&row.spot.reserve0, &row.spot.reserve1)
     } else {
-        (&row.reserve1, &row.reserve0)
+        (&row.spot.reserve1, &row.spot.reserve0)
     };
     let reserve = |value: &Option<String>| {
         let reason = "the pool state is not stored yet";
-        held(value.as_deref(), row.state_at, reason, fresh)
+        held(value.as_deref(), row.spot.state_at, reason, fresh)
     };
     let supply =
         |value: &Option<String>, reason| held(value.as_deref(), row.supply_at, reason, fresh);
@@ -266,7 +272,7 @@ fn page(
         .filter_map(|card| card.wire(fresh).transpose())
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Some(json!({
-        "poolPrice": pool_price(row, fresh, market.depth_places)?,
+        "poolPrice": pool_price(&row.spot,&row.card.family,row.card.base_decimals,row.card.quote_decimals, fresh)?.map(|price|ratio::write(&price,market.depth_places))?,
         "quotePriceUsd": row.quote.figure(fresh)?,
         "reserves": {"base": reserve(base)?, "quote": reserve(quote)?},
         "supply": {

@@ -96,6 +96,11 @@ pub(crate) async fn remove(
         .bind(bigint(keep)?)
         .execute(&mut *tx)
         .await?;
+    sqlx::query("UPDATE market.pool_due SET window_at=now() WHERE pool_id=ANY($1)")
+        .bind(newest.keys().copied().collect::<Vec<_>>())
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
+    windows::refresh(db, cursor.chain).await?;
     Ok(next)
 }

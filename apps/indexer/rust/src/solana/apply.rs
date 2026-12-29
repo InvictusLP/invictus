@@ -5,7 +5,7 @@ use super::{
     *,
 };
 use crate::{
-    candles::Scale,
+    candles::{BinStep, Scale},
     store::{self, Directory, Error, slots},
     swaps::Fees,
 };
@@ -19,6 +19,11 @@ use std::num::NonZeroU64;
 type Applied<T> = Result<T, Error>;
 
 pub trait Reads: Finalized + Arrays {
+    fn observe(
+        &mut self,
+        variant: Variant,
+        rows: &[&Signature],
+    ) -> Result<Vec<discovery::Observed>, String>;
     fn confirmed(&mut self, keys: &[String], min: Option<u64>) -> Result<Accounts, String>;
 }
 pub struct Settings {
@@ -34,6 +39,7 @@ pub struct Settings {
 }
 #[derive(Default)]
 pub struct Outcome {
+    pub registered: u64,
     pub swaps: usize,
     pub changed: usize,
     pub gaps: Vec<String>,
@@ -43,6 +49,38 @@ pub struct Outcome {
     pub read_failure: Option<String>,
     pub depth_failure: Option<Error>,
 }
+pub(super) fn variant(slug: &str) -> Applied<Variant> {
+    Ok(match slug {
+        "dlmm" => Variant::Dlmm,
+        "damm-v2" => Variant::Damm,
+        "clmm" => Variant::Clmm,
+        "cpmm" => Variant::Cpmm,
+        "pumpswap" => Variant::PumpSwap,
+        _ => return Err("unsupported variant".into()),
+    })
+}
+pub(super) fn grid(row: &sqlx::postgres::PgRow) -> Applied<(Option<u16>, Option<Scale>)> {
+    let step = row
+        .try_get::<Option<i32>, _>("step")?
+        .map(u16::try_from)
+        .transpose()
+        .map_err(|_| "invalid step")?;
+    let scale = match (
+        row.try_get::<Option<i32>, _>("decimals0")?,
+        row.try_get::<Option<i32>, _>("decimals1")?,
+    ) {
+        (Some(a), Some(b)) => Some(Scale {
+            decimals: [
+                a.try_into().map_err(|_| "invalid decimals")?,
+                b.try_into().map_err(|_| "invalid decimals")?,
+            ],
+            bin_step: step.map(BinStep::Signed),
+            by_amounts: false,
+        }),
+        _ => None,
+    };
+    Ok((step, scale))
+}
 struct Followed {
     pool: Pool,
     step: Option<u16>,
@@ -50,7 +88,7 @@ struct Followed {
 pub struct Follower {
     chain: i16,
     watched: BTreeMap<String, Followed>,
-    directory: Directory,
+    pub(super) directory: Directory,
     tail: Tail,
     depth: Refresh,
     cursors: BTreeMap<String, slots::Checkpoint>,
@@ -69,11 +107,20 @@ impl Follower {
     /// Hottest first, bounded by the selected tail. Only registered pools
     /// with the token identity required by the event decoder can enter it.
     pub async fn watch(&mut self, db: &mut PgConnection, cap: NonZeroUsize) -> Applied<usize> {
-        let rows=sqlx::query("SELECT p.pool_id,p.pool_ref::bytea,v.slug,p.bin_step::int,t0.decimals::int,t1.decimals::int,
+        self.select(db, cap, None).await
+    }
+    pub(super) async fn select(
+        &mut self,
+        db: &mut PgConnection,
+        cap: NonZeroUsize,
+        ids: Option<&[i64]>,
+    ) -> Applied<usize> {
+        let rows=sqlx::query("SELECT p.pool_id,p.pool_ref::bytea,v.slug,p.bin_step::int AS step,t0.decimals::int AS decimals0,t1.decimals::int AS decimals1,
            t0.address::bytea,count(*) OVER () FROM market.pools p JOIN dex.variants v USING(variant_id)
+           JOIN dex.deployments d ON d.deployment_id=p.deployment_id AND d.status<>'retired'
            JOIN asset.tokens t0 ON t0.token_id=p.token0_id JOIN asset.tokens t1 ON t1.token_id=p.token1_id
-           WHERE p.chain_no=$1 AND v.slug IN ('dlmm','damm-v2','clmm','cpmm') AND t0.address IS NOT NULL
-           ORDER BY p.pool_id DESC LIMIT $2").bind(self.chain).bind(i64::try_from(cap.get()).map_err(|_|"invalid tail cap")?).fetch_all(db).await?;
+           WHERE p.chain_no=$1 AND v.slug IN ('dlmm','damm-v2','clmm','cpmm','pumpswap') AND t0.address IS NOT NULL AND ($3::bigint[] IS NULL OR p.pool_id=ANY($3))
+           ORDER BY p.pool_id DESC LIMIT $2").bind(self.chain).bind(i64::try_from(cap.get()).map_err(|_|"invalid tail cap")?).bind(ids).fetch_all(db).await?;
         let mut keys = vec![];
         let mut watched = BTreeMap::new();
         let mut directory = Directory::new();
@@ -87,32 +134,8 @@ impl Follower {
                 Ok(base58(&raw))
             };
             let address = pubkey(1)?;
-            let variant = match row.try_get::<String, _>(2)?.as_str() {
-                "dlmm" => Variant::Dlmm,
-                "damm-v2" => Variant::Damm,
-                "clmm" => Variant::Clmm,
-                "cpmm" => Variant::Cpmm,
-                _ => return Err("unsupported variant".into()),
-            };
-            let step = row
-                .try_get::<Option<i32>, _>(3)?
-                .map(u16::try_from)
-                .transpose()
-                .map_err(|_| "invalid step")?;
-            let scale = match (
-                row.try_get::<Option<i32>, _>(4)?,
-                row.try_get::<Option<i32>, _>(5)?,
-            ) {
-                (Some(a), Some(b)) => Some(Scale {
-                    decimals: [
-                        a.try_into().map_err(|_| "invalid decimals")?,
-                        b.try_into().map_err(|_| "invalid decimals")?,
-                    ],
-                    bin_step: step,
-                    by_amounts: false,
-                }),
-                _ => None,
-            };
+            let variant = variant(&row.try_get::<String, _>(2)?)?;
+            let (step, scale) = grid(&row)?;
             count = usize::try_from(row.try_get::<i64, _>(7)?).map_err(|_| "invalid pool count")?;
             let pool = Pool {
                 address: address.clone(),
@@ -139,14 +162,14 @@ impl Follower {
         self.watched = watched;
         Ok(count.saturating_sub(keys.len()))
     }
-    pub async fn poll(
+    pub(super) async fn poll_accounts(
         &mut self,
         db: &mut PgConnection,
         rpc: &mut impl Reads,
         limits: &Settings,
         now: impl Fn() -> u64,
         owned: impl Fn() -> bool,
-    ) -> Applied<Outcome> {
+    ) -> Applied<(Poll, Outcome)> {
         if !owned() {
             return Err("lost lease".into());
         }
@@ -156,105 +179,23 @@ impl Follower {
                 rpc.confirmed(keys, min)
             });
         let mut result = Outcome {
-            read_failure: change.failure,
+            read_failure: change.failure.clone(),
             degraded: change.degraded,
             ..Default::default()
         };
-        let mut keys = BTreeSet::new();
-        let mut configs = BTreeMap::new();
-        let mut vaults = BTreeMap::new();
-        for (key, _, account) in &change.changed {
-            let Some(a) = account else { continue };
-            let variant = self.watched.get(key).ok_or("unwatched pool")?.pool.variant;
-            if a.owner != variant.program().to_string() {
-                return Err("wrong pool program".into());
-            }
-            let config = match variant {
-                Variant::Clmm => clmm::decode_pool(a.view(), &a.owner)?.amm_config,
-                Variant::Cpmm => {
-                    let p = cpmm::decode_pool(a.view(), &a.owner)?;
-                    keys.insert(p.token0_vault.clone());
-                    keys.insert(p.token1_vault.clone());
-                    vaults.insert(key, [p.token0_vault, p.token1_vault]);
-                    p.amm_config
-                }
-                _ => continue,
-            };
-            keys.insert(config.clone());
-            configs.insert(key, config);
-        }
-        let mut extra = BTreeMap::new();
-        for batch in keys.into_iter().collect::<Vec<_>>().chunks(100) {
-            let accounts = rpc
-                .confirmed(batch, None)
-                .map_err(|_| "auxiliary read failed")?
-                .accounts;
-            if accounts.len() != batch.len() {
-                return Err("auxiliary account count mismatch".into());
-            }
-            extra.extend(batch.iter().cloned().zip(accounts));
-        }
-        let mut updates = vec![];
-        let mut depth = vec![];
-        for (key, slot, account) in &change.changed {
-            let Some(a) = account else { continue };
-            let watched = self.watched.get_mut(key).ok_or("unwatched pool")?;
-            let pool_id = self.directory.get(key).ok_or("missing pool")?.id;
-            let config = configs
-                .get(key)
-                .and_then(|k| extra.get(k))
-                .and_then(Option::as_ref);
-            let mut read = PoolRead {
-                pool_id,
-                slot: *slot,
-                observed_ms: now(),
-                account: a,
-                vaults: None,
-                trade_fee_rate: None,
-                creator_fee_rate: None,
-            };
-            if let Some(names) = vaults.get(key) {
-                let c = cpmm::decode_config(config.ok_or("missing config")?.view(), &a.owner)?;
-                let get = |k: &String| {
-                    extra
-                        .get(k)
-                        .and_then(Option::as_ref)
-                        .ok_or("vaults-missing")
-                };
-                read.vaults = Some([get(&names[0])?, get(&names[1])?]);
-                read.trade_fee_rate = Some(c.trade_fee_rate);
-                read.creator_fee_rate = Some(c.creator_fee_rate);
-                watched.pool.fees = Some(Fees {
-                    protocol_fee_rate: c.protocol_fee_rate.to_string(),
-                    fund_fee_rate: c.fund_fee_rate.to_string(),
-                });
-            } else if let Some(c) = config {
-                read.trade_fee_rate = clmm::decode_config(c.view(), &a.owner)
-                    .ok()
-                    .map(|c| u64::from(c.trade_fee_rate));
-            }
-            updates.push(state(read)?);
-            if matches!(watched.pool.variant, Variant::Clmm | Variant::Dlmm) {
-                depth.push(Target {
-                    key,
-                    pool_id,
-                    slot: *slot,
-                    account: a,
-                });
-            }
-        }
-        if !owned() {
-            return Err("lost lease".into());
-        }
-        slots::states(db, &updates).await?;
-        result.changed = updates.len();
-        let depths = self
-            .depth
-            .refresh(&depth, now(), limits.depth_ms, limits.max_arrays, rpc)?;
-        if !owned() {
-            return Err("lost lease".into());
-        }
-        result.depth_failure = slots::depths(db, &depths).await.err();
+        self.update(db, rpc, &change, limits, (&now, &owned), &mut result)
+            .await?;
+        Ok((change, result))
+    }
+    pub async fn poll(
+        &mut self,
+        db: &mut PgConnection,
+        rpc: &mut impl Reads,
+        limits: &Settings,
+        now: impl Fn() -> u64,
+        owned: impl Fn() -> bool,
+    ) -> Applied<Outcome> {
+        let (change, mut result) = self.poll_accounts(db, rpc, limits, now, &owned).await?;
         for (key, slot, account) in change.changed {
             if account.is_none() {
                 continue;
@@ -313,6 +254,159 @@ impl Follower {
                 wait = (wait * 2).min(60000);
             }
         }
+        crate::store::windows::refresh(db, self.chain).await?;
         Ok(result)
+    }
+    pub(super) fn token0(&self, key: &str, variant: Variant) -> Option<&str> {
+        let pool = &self.watched.get(key)?.pool;
+        (pool.variant == variant).then_some(pool.token0.as_str())
+    }
+    pub(super) fn watched(&self) -> Vec<String> {
+        self.watched.keys().cloned().collect()
+    }
+    pub(super) async fn update(
+        &mut self,
+        db: &mut PgConnection,
+        rpc: &mut impl Reads,
+        change: &Poll,
+        limits: &Settings,
+        clock: (&impl Fn() -> u64, &impl Fn() -> bool),
+        result: &mut Outcome,
+    ) -> Applied<()> {
+        let (now, owned) = clock;
+        let mut keys = BTreeSet::new();
+        let mut configs = BTreeMap::new();
+        let mut vaults = BTreeMap::new();
+        let mut invalid = BTreeSet::new();
+        for (key, _, account) in &change.changed {
+            let Some(a) = account else {
+                result
+                    .refused
+                    .push((key.clone(), "missing-pool-account".into()));
+                continue;
+            };
+            let variant = self.watched.get(key).ok_or("unwatched pool")?.pool.variant;
+            if a.owner != variant.program().to_string() || register::mints(a).is_none() {
+                result
+                    .refused
+                    .push((key.clone(), "invalid pool account".into()));
+                invalid.insert(key);
+                continue;
+            }
+            let config = match variant {
+                Variant::Clmm => clmm::decode_pool(a.view(), &a.owner)?.amm_config,
+                Variant::PumpSwap => {
+                    let p = invictus_protocols::pump::amm::pool(a.view())?;
+                    let pair = [
+                        p.pool_base_token_account.to_string(),
+                        p.pool_quote_token_account.to_string(),
+                    ];
+                    keys.extend(pair.iter().cloned());
+                    vaults.insert(key, pair);
+                    continue;
+                }
+                Variant::Cpmm => {
+                    let p = cpmm::decode_pool(a.view(), &a.owner)?;
+                    keys.insert(p.token0_vault.clone());
+                    keys.insert(p.token1_vault.clone());
+                    vaults.insert(key, [p.token0_vault, p.token1_vault]);
+                    p.amm_config
+                }
+                _ => continue,
+            };
+            keys.insert(config.clone());
+            configs.insert(key, config);
+        }
+        let mut extra = BTreeMap::new();
+        for batch in keys.into_iter().collect::<Vec<_>>().chunks(100) {
+            let accounts = rpc
+                .confirmed(batch, change.slot)
+                .map_err(|_| "auxiliary read failed")?
+                .accounts;
+            if accounts.len() != batch.len() {
+                return Err("auxiliary account count mismatch".into());
+            }
+            extra.extend(batch.iter().cloned().zip(accounts));
+        }
+        let mut updates = vec![];
+        let mut depth = vec![];
+        for (key, slot, account) in &change.changed {
+            let Some(a) = account else { continue };
+            if invalid.contains(key) {
+                continue;
+            }
+            let watched = self.watched.get_mut(key).ok_or("unwatched pool")?;
+            let pool_id = self.directory.get(key).ok_or("missing pool")?.id;
+            let config = configs
+                .get(key)
+                .and_then(|k| extra.get(k))
+                .and_then(Option::as_ref);
+            let mut decode = || -> Result<State, &'static str> {
+                let mut read = PoolRead {
+                    pool_id,
+                    slot: *slot,
+                    observed_ms: now(),
+                    account: a,
+                    vaults: None,
+                    trade_fee_rate: None,
+                    creator_fee_rate: None,
+                };
+                if let Some(names) = vaults.get(key) {
+                    let get = |k: &String| {
+                        extra
+                            .get(k)
+                            .and_then(Option::as_ref)
+                            .ok_or("vaults-missing")
+                    };
+                    read.vaults = Some([get(&names[0])?, get(&names[1])?]);
+                    if watched.pool.variant == Variant::Cpmm {
+                        let c =
+                            cpmm::decode_config(config.ok_or("missing config")?.view(), &a.owner)?;
+                        read.trade_fee_rate = Some(c.trade_fee_rate);
+                        read.creator_fee_rate = Some(c.creator_fee_rate);
+                        watched.pool.fees = Some(Fees {
+                            protocol_fee_rate: c.protocol_fee_rate.to_string(),
+                            fund_fee_rate: c.fund_fee_rate.to_string(),
+                        });
+                    }
+                } else if let Some(c) = config {
+                    read.trade_fee_rate = clmm::decode_config(c.view(), &a.owner)
+                        .ok()
+                        .map(|c| u64::from(c.trade_fee_rate));
+                }
+                state(read)
+            };
+            match decode() {
+                Ok(row) => updates.push(row),
+                Err(reason) => {
+                    result.refused.push((key.clone(), reason.into()));
+                    continue;
+                }
+            }
+            if matches!(watched.pool.variant, Variant::Clmm | Variant::Dlmm) {
+                depth.push(Target {
+                    key,
+                    pool_id,
+                    slot: *slot,
+                    account: a,
+                });
+            }
+        }
+        if !owned() {
+            return Err("lost lease".into());
+        }
+        slots::states(db, &updates).await?;
+        result.changed = updates.len();
+        if depth.is_empty() {
+            return Ok(());
+        }
+        let depths = self
+            .depth
+            .refresh(&depth, now(), limits.depth_ms, limits.max_arrays, rpc)?;
+        if !owned() {
+            return Err("lost lease".into());
+        }
+        result.depth_failure = slots::depths(db, &depths).await.err();
+        Ok(())
     }
 }

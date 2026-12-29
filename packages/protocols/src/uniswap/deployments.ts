@@ -102,4 +102,32 @@ export const deployments: readonly Deployment[] = [
     address: '0x12D4Fd9C5DeDd00ab8a0bCe2CF0167bbf94b6B1F',
     source: 'Uniswap docs, HyperEVM v4 pool manager',
   },
+  {
+    chain: createChainId('eip155:1'),
+    variant: 'v3',
+    role: 'positionManager',
+    address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88',
+    source: 'Uniswap sdk-core 7.19.4',
+  },
+  {
+    chain: createChainId('eip155:56'),
+    variant: 'v3',
+    role: 'positionManager',
+    address: '0x7b8A01B39D58278b5DE7e48c8449c9f4F5170613',
+    source: 'Uniswap sdk-core 7.19.4',
+  },
+  {
+    chain: createChainId('eip155:8453'),
+    variant: 'v3',
+    role: 'positionManager',
+    address: '0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1',
+    source: 'Uniswap sdk-core 7.19.4',
+  },
+  {
+    chain: createChainId('eip155:5042'),
+    variant: 'v3',
+    role: 'positionManager',
+    address: '0x39654A85A4C05127f5Fd6ED22CAeC077A0fB1377',
+    source: 'Uniswap sdk-core 7.19.4',
+  },
 ];

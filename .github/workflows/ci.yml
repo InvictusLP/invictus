@@ -44,6 +44,7 @@ jobs:
       deps: ${{ steps.changes.outputs.deps }}
       schemas: ${{ steps.changes.outputs.schemas }}
       compose: ${{ steps.changes.outputs.compose }}
+      smoke: ${{ steps.changes.outputs.smoke }}
       suites: ${{ steps.changes.outputs.suites }}
     steps:
       - name: Checkout with history
@@ -68,7 +69,12 @@ jobs:
         id: changes
         env:
           BASE: ${{ steps.base.outputs.base }}
-        run: tooling/scripts/changes.sh "$BASE" >> "$GITHUB_OUTPUT"
+        run: |
+          tooling/scripts/changes.sh "$BASE" >> "$GITHUB_OUTPUT"
+          if [ -n "$BASE" ]; then
+            changed=$(git diff --name-only --no-renames "$BASE" HEAD -- ':(glob)**/Dockerfile' ':(glob)**/*.Dockerfile' 'infra/compose/')
+            if [ -n "$changed" ]; then echo 'smoke=true' >> "$GITHUB_OUTPUT"; fi
+          fi
       # None on a pull request; on main, the images whose shared inputs changed since the last green run; every image
       # on a weekly, tag or manual run.
       - name: Images
@@ -304,6 +310,10 @@ jobs:
       - name: Rust API parity
         if: steps.rust_meta.outputs.has_crates == 'true'
         run: pnpm --filter @invictus/api run test:parity
+      # The seed, discovery, storage and rollback of the Rust indexer against migrated databases.
+      - name: Rust indexer on Postgres
+        if: steps.rust_meta.outputs.has_crates == 'true'
+        run: node apps/indexer/rust/tests/postgres.mjs
       # An alert from the Rust API to the Rust bot, and its rule muted from the chat.
       - name: Telegram bot on the Rust API
         if: steps.rust_meta.outputs.has_crates == 'true'
@@ -315,9 +325,23 @@ jobs:
           command: check
           arguments: --all-features
 
+  smoke:
+    needs: plan
+    if: ${{ needs.plan.outputs.smoke == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build locally and smoke the isolated Rust stack
+        run: node infra/compose/smoke.mjs --build
+      - name: Repeat with clean volumes
+        run: node infra/compose/smoke.mjs
+
   # The one check that decides a merge: green only when every job above passed or had nothing to prove.
   ci:
-    needs: [plan, check, build, test, rust]
+    needs: [plan, check, build, test, rust, smoke]
     if: ${{ always() }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5

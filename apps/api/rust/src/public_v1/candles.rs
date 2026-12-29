@@ -509,10 +509,49 @@ fn page(
     }))
 }
 
+#[cfg(feature = "public-runtime")]
+pub(super) async fn current(
+    state: &super::State,
+    id: i64,
+    interval: &'static str,
+    length: i64,
+    [pool, swaps]: [Statement; 2],
+) -> Result<([Vec<String>; 2], Value), ReadError> {
+    let query = Query {
+        interval,
+        length,
+        before: None,
+        limit: 1,
+        usd: false,
+    };
+    let settings = state.settings.now();
+    let (window, [side, rows, ranges]) = plan(id, &query, &settings.market)?;
+    // Prices, trades and candles must be from the same repeatable-read snapshot.
+    let [pool, swaps, side, rows, ranges] =
+        state.store.read([pool, swaps, side, rows, ranges]).await?;
+    let time = window.from;
+    let page = render(query, window, &settings.market, [side, rows, ranges])?;
+    let candle = page["items"]
+        .as_array()
+        .and_then(|a| a.last())
+        .cloned()
+        .unwrap_or_else(
+            || json!({"time":time,"kind":"missing","coverage":"missing","reason":"no-data"}),
+        );
+    Ok(([pool, swaps], candle))
+}
 async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Value, ReadError> {
     let settings = state.settings.now();
     let market = &settings.market;
-    let Query { length, .. } = query;
+    let (window, statements) = plan(pool.pool_id, &query, market)?;
+    render(query, window, market, state.store.read(statements).await?)
+}
+fn plan(
+    pool_id: i64,
+    query: &Query,
+    market: &super::settings::Market,
+) -> Result<(Window, [Statement; 3]), ReadError> {
+    let length = query.length;
     let seconds = length < 60;
     let source = source(query.interval, length);
     let now = unix_seconds()?;
@@ -521,8 +560,8 @@ async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Val
     let to = query
         .before
         .map_or(current, |before| align_up(before.min(current), length));
-    let mut from = (to - query.limit * length).max(0);
-    let id = Param::Integer(pool.pool_id);
+    let from = (to - query.limit * length).max(0);
+    let id = Param::Integer(pool_id);
     let window = vec![
         id.clone(),
         source.into(),
@@ -546,14 +585,32 @@ async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Val
         );
         Statement::new(sql, window.clone())
     };
-    let [side, rows, ranges] = state
-        .store
-        .read([
+    Ok((
+        Window {
+            from,
+            to,
+            earliest: None,
+            now,
+            places: market.candle_places,
+        },
+        [
             Statement::policed(POOL, vec![id, source.into()]),
             rows,
             Statement::policed(RANGES, window),
-        ])
-        .await?;
+        ],
+    ))
+}
+fn render(
+    query: Query,
+    mut window: Window,
+    market: &super::settings::Market,
+    [side, rows, ranges]: [Vec<String>; 3],
+) -> Result<Value, ReadError> {
+    let Window {
+        mut from, to, now, ..
+    } = window;
+    let length = query.length;
+    let seconds = length < 60;
     // The pool exists but its card or a token symbol is not stored yet: a later read may answer.
     let named = |text: &Option<String>| text.as_ref().is_some_and(|text| !text.is_empty());
     let side = parse::<Side>(&side)?
@@ -599,13 +656,8 @@ async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Val
     } else {
         stored(&parse::<Row>(&rows)?, query.interval == "4h", &ranges)?
     };
-    let window = Window {
-        from,
-        to,
-        earliest,
-        now,
-        places: market.candle_places,
-    };
+    window.from = from;
+    window.earliest = earliest;
     page(&query, &side, &window, &buckets, &ranges)
 }
 

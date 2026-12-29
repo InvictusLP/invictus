@@ -17,6 +17,8 @@ mod http;
 mod inbox;
 mod input;
 pub mod internal;
+#[cfg(feature = "public-runtime")]
+mod live;
 mod logins;
 mod me;
 mod measurement;
@@ -205,7 +207,10 @@ async fn not_found() -> Problem {
 }
 
 fn routes() -> Router<State> {
-    let served = Router::new()
+    let served = Router::new();
+    #[cfg(feature = "public-runtime")]
+    let served = served.route("/v1/live", get(live::upgrade));
+    let served = served
         .route("/v1/network", get(network::handle))
         .route("/v1/rates", get(rates::handle))
         .route("/v1/search", get(search::handle))
