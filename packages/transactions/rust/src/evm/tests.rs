@@ -58,7 +58,7 @@ fn check(calls: Vec<V>, op: Operation<'_>) -> Review<V> {
         |_, _, _| Some([INPUT.into(), OUTPUT.into()]),
         |_| {
             Ok(
-                object! {block:"1",gasUsed:"1",reverted:false,grants:[],changes:[{asset:INPUT,delta:"-100"},{asset:OUTPUT,delta:"100"}]},
+                object! {block:"1",gasUsed:"1",reverted:false,grants:[],nftOutflows:[],changes:[{asset:INPUT,delta:"-100"},{asset:OUTPUT,delta:"100"}]},
             )
         },
     )
@@ -211,4 +211,81 @@ fn position_deadline_cannot_outlive_the_operation() {
         check(calls, position()),
         Err(ReviewError::DeadlineAfterExpiry(0))
     );
+}
+
+fn transfer(to: u64, id: u64) -> V {
+    object! {address:MANAGER,topics:[
+        "0xddf252ad1be2c89b69c2b068fc378daafcb7c0b9fed2e0b5ec0eec6ee8bb53b6",
+        format!("0x{:064x}",1),format!("0x{to:064x}"),format!("0x{id:064x}")
+    ],data:"0x"}
+}
+
+#[test]
+fn outgoing_nft() {
+    let calls = vec![call(MANAGER, "fc6f7865", &[7, 1, 100, 100])];
+    let req = object! {chain:"eip155:1",from:WALLET,calls:calls};
+    let result = crate::simulate::eth_simulate(&req, |_| {
+        Ok(jzon::array![{
+            number:"0x1",calls:[{status:"0x1",gasUsed:"0x1",logs:[transfer(9,7)]}]
+        }])
+    })
+    .unwrap();
+    assert_eq!(result["nftOutflows"].len(), 1);
+}
+
+fn close(logs: Vec<V>, burn: bool) -> Review<V> {
+    let mut registry = Registry::default();
+    registry.register("eip155:1", MANAGER, Contract::Manager(Mint::Fee))?;
+    let mut calls = decrease();
+    calls[0] = call(MANAGER, "0c49ccbe", &[7, 10, 90, 0, 20]);
+    if burn {
+        calls.push(call(MANAGER, "42966c68", &[7]));
+    }
+    let req = object! {chain:"eip155:1",from:WALLET,calls:calls,bounds:[],allowances:[]};
+    verify_confirmed(
+        &registry,
+        position(),
+        Window {
+            now: 10,
+            expires_at: 20,
+        },
+        &req,
+        &req,
+        |_, _, _| None,
+        |input| {
+            crate::simulate::eth_simulate(&input, |_| {
+                let mut answers =
+                    vec![object! {status:"0x1",gasUsed:"0x1",logs:[]}; input["calls"].len()];
+                answers.last_mut().unwrap()["logs"] = logs.into();
+                Ok(vec![object! {number:"0x1",calls:answers}].into())
+            })
+        },
+    )
+}
+
+#[test]
+fn only_one_matching_burn_per_close() {
+    let accepted = close(vec![transfer(0, 7)], true).unwrap();
+    assert_eq!(accepted["result"]["nftOutflows"][0]["tokenId"], "7");
+    let mut other = transfer(0, 7);
+    other["address"] = INPUT.into();
+    for (logs, burn) in [
+        (vec![transfer(9, 7)], true),
+        (vec![transfer(0, 8)], true),
+        (vec![transfer(0, 7)], false),
+        (vec![other], true),
+        (vec![transfer(0, 7), transfer(0, 7)], true),
+    ] {
+        assert!(matches!(
+            close(logs, burn),
+            Err(ReviewError::UnconfirmedNft(_))
+        ));
+    }
+}
+
+#[test]
+fn malformed_transfer_is_unreadable() {
+    let mut log = transfer(0, 7);
+    log["data"] = "0x00".into();
+    assert_eq!(close(vec![log], true), Err(ReviewError::Invalid(BAD)));
 }

@@ -426,6 +426,8 @@ pub enum ReviewError {
     Decode(V),
     Intent(V),
     Simulation(V),
+    MissingNftOutflows,
+    UnconfirmedNft(V),
     BoundCount,
     MissingBalances,
     InvalidSlippage,
@@ -601,6 +603,20 @@ pub fn verify_confirmed(
     let result = crate::simulate::verify(request, simulate)?;
     if result["ok"] != true {
         return Err(ReviewError::Simulation(result));
+    }
+    // Each decoded close authorizes exactly one burn by that manager, never a transfer.
+    let mut closes: Vec<_> = steps.iter().filter(|s| s["kind"] == "close").collect();
+    let outflows =
+        list(&result["result"]["nftOutflows"]).map_err(|_| ReviewError::MissingNftOutflows)?;
+    for nft in outflows {
+        let Some(i) = closes.iter().position(|s| {
+            nft["to"] == "0x0000000000000000000000000000000000000000"
+                && nft["token"] == s["manager"]
+                && nft["tokenId"] == s["tokenId"]
+        }) else {
+            return Err(ReviewError::UnconfirmedNft(nft.clone()));
+        };
+        closes.swap_remove(i);
     }
     if matches!(operation, Operation::Swaps { .. }) {
         let bounds = crate::simulate::swap_bounds(steps)?;

@@ -87,10 +87,15 @@ fn run(name: &str, a: &V) -> Result<V> {
         "boundsFrom" => bounds(list(x)?, rate(y))?,
         "checkBounds" => check_bounds(list(x)?, list(y)?)?,
         "checkGrants" => check_grants(list(x)?, list(y)?)?,
-        "ethSimulatePort" => eth_simulate(x, |req| {
-            assert_eq!(y[0][0][0], req);
-            Ok(y[0][1].clone())
-        })?,
+        "ethSimulatePort" => {
+            let mut result = eth_simulate(x, |req| {
+                assert_eq!(y[0][0][0], req);
+                Ok(y[0][1].clone())
+            })?;
+            // The TypeScript fixtures include an incoming NFT but no wallet outflow.
+            assert_eq!(result.remove("nftOutflows"), V::new_array());
+            result
+        }
         "verifySimulation" => {
             verify(y, port(a)).unwrap_or_else(|reason| object! {ok:false,reason:reason})
         }

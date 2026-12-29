@@ -116,7 +116,7 @@ pub fn check_grants(allowed: &[V], grants: &[V]) -> Result<V> {
     }
     Ok(V::Null)
 }
-pub fn verify(request: &V, simulate: impl FnOnce(V) -> Result<V>) -> Result<V> {
+pub(crate) fn verify(request: &V, simulate: impl FnOnce(V) -> Result<V>) -> Result<V> {
     let result = simulate(
         object! {chain:request["chain"].clone(),from:request["from"].clone(),calls:request["calls"].clone()},
     )?;
@@ -159,7 +159,13 @@ fn quantity(v: &V) -> Result<BigInt> {
     }
     BigInt::parse_bytes(s.as_bytes(), 16).ok_or(BAD)
 }
-fn log(entry: &V, wallet: &str, changes: &mut Vec<V>, grants: &mut Vec<V>) -> Result<()> {
+fn log(
+    entry: &V,
+    wallet: &str,
+    changes: &mut Vec<V>,
+    grants: &mut Vec<V>,
+    nft_outflows: &mut Vec<V>,
+) -> Result<()> {
     let token = text(&entry["address"])?.to_ascii_lowercase();
     let topics = list(&entry["topics"])?;
     let data = digits(&entry["data"])?;
@@ -200,6 +206,21 @@ fn log(entry: &V, wallet: &str, changes: &mut Vec<V>, grants: &mut Vec<V>) -> Re
                     _ => &token,
                 };
                 changes.push(object! {asset:asset,delta:n.to_string()});
+            }
+        }
+        (TRANSFER, 4) => {
+            if !data.is_empty()
+                || [from, to].iter().any(|topic| {
+                    !topic
+                        .as_str()
+                        .is_some_and(|s| s.starts_with("0x000000000000000000000000"))
+                })
+            {
+                return Err(BAD);
+            }
+            if owner && target != wallet {
+                let id = BigInt::parse_bytes(digits(&topics[3])?.as_bytes(), 16).ok_or(BAD)?;
+                nft_outflows.push(object! {token:token,tokenId:id.to_string(),to:target});
             }
         }
         (APPROVE, 3) if owner => {
@@ -248,6 +269,7 @@ pub fn eth_simulate(request: &V, rpc: impl FnOnce(V) -> Result<V>) -> Result<V> 
     let mut reverted = false;
     let mut grants = vec![];
     let mut deltas = vec![];
+    let mut nft_outflows = vec![];
     for answer in answers {
         gas += quantity(&answer["gasUsed"])?;
         match text(&answer["status"])? {
@@ -258,7 +280,7 @@ pub fn eth_simulate(request: &V, rpc: impl FnOnce(V) -> Result<V>) -> Result<V> 
                     return Err(BAD);
                 }
                 for entry in logs {
-                    log(entry, &wallet, &mut deltas, &mut grants)?
+                    log(entry, &wallet, &mut deltas, &mut grants, &mut nft_outflows)?
                 }
             }
             _ => return Err(BAD),
@@ -270,6 +292,6 @@ pub fn eth_simulate(request: &V, rpc: impl FnOnce(V) -> Result<V>) -> Result<V> 
         .map(|(a, d)| object! {asset:a,delta:d.to_string()})
         .collect();
     Ok(
-        object! {block:number.to_string(),gasUsed:gas.to_string(),reverted:reverted,grants:grants,changes:changes},
+        object! {block:number.to_string(),gasUsed:gas.to_string(),reverted:reverted,grants:grants,changes:changes,nftOutflows:nft_outflows},
     )
 }
