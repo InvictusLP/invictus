@@ -125,7 +125,36 @@ pub fn extract(pool: &Pool, tx: &Transaction) -> Result<Vec<Swap>, String> {
     };
     let mut swaps = Vec::new();
     let mut legacy = None;
-    let mut ordinal = 0;
+    // A route can visit several venues. Rank the emitting programs in
+    // invocation order and reserve disjoint ranges within this signature.
+    let venues = [
+        Variant::Dlmm,
+        Variant::Damm,
+        Variant::Clmm,
+        Variant::Cpmm,
+        Variant::PumpSwap,
+    ]
+    .map(|v| v.program().to_string());
+    let mut invoked = Vec::new();
+    let log_programs = tx.logs.iter().flatten().filter_map(|line| {
+        line.strip_prefix("Program ")?
+            .split_once(" invoke [")
+            .map(|(key, _)| key)
+    });
+    for key in log_programs.chain(tx.inner.iter().flatten().map(|i| i.program.as_str())) {
+        if venues.iter().any(|v| v == key) && !invoked.contains(&key) {
+            invoked.push(key);
+        }
+    }
+    let program_key = program.to_string();
+    let rank = invoked
+        .iter()
+        .position(|&key| key == program_key)
+        .unwrap_or_default();
+    if events.len() >= 8192 {
+        return Err("too many swap events".into());
+    }
+    let mut ordinal = rank * 8192;
     for data in &events {
         // The recorded DLMM program emits Swap followed by Swap2Evt for the same fill.
         if pool.variant == Variant::Dlmm && data.starts_with(&LEGACY_SWAP) {
@@ -315,4 +344,24 @@ fn another_pool_in_the_same_transaction_keeps_its_ordinal() {
     let swaps = extract(&pool, &tx).unwrap();
     assert_eq!(swaps.len(), 1);
     assert_eq!(swaps[0].ordinal, 1);
+}
+
+#[test]
+fn routed_programs_have_distinct_event_ordinals() {
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../tests/fixtures/swaps.json")).unwrap();
+    let recorded: Vec<Transaction> = serde_json::from_str(include_str!(
+        "../../tests/fixtures/solana-transactions.json"
+    ))
+    .unwrap();
+    let mut tx = recorded[2].clone();
+    tx.logs
+        .as_mut()
+        .unwrap()
+        .extend(recorded[5].logs.clone().unwrap());
+    let first: Pool = serde_json::from_value(cases[2]["pool"].clone()).unwrap();
+    let second: Pool = serde_json::from_value(cases[5]["pool"].clone()).unwrap();
+    let a = extract(&first, &tx).unwrap();
+    let b = extract(&second, &tx).unwrap();
+    assert!(a[0].ordinal < b[0].ordinal);
 }
