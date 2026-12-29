@@ -262,6 +262,23 @@ impl Intake {
         let mut tx = self.pool.begin().await?;
         set_transaction_limits(&mut tx).await?;
         self.require_owner(&mut tx, true).await?;
+        if kind == "provider-refresh" {
+            // One scope can span several tick periods. Serialize admission, then rely
+            // on the job fence through the network read instead of holding a transaction.
+            let scope = chain.ok_or(Error::InvalidConfig)?;
+            sqlx::query(
+                "SELECT pg_advisory_xact_lock(hashtextextended('provider-refresh:'||$1,0))",
+            )
+            .bind(scope)
+            .execute(&mut *tx)
+            .await?;
+            let active:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM worker_job.jobs WHERE kind='provider-refresh' AND starts_with(key,$1||':') AND state='leased' AND lease_until>clock_timestamp())")
+                .bind(scope).fetch_one(&mut *tx).await?;
+            if active {
+                tx.rollback().await?;
+                return Ok(None);
+            }
+        }
         let row: Option<(String, String, Option<String>, i64, String)> =
             sqlx::query_as(include_str!("claim.sql"))
                 .bind(kind)

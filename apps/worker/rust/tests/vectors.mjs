@@ -15,6 +15,7 @@ const names = [
   'multicall',
   'entropy',
   'refresh',
+  'risks',
   'sanctions',
   'settings',
   'token-facts',

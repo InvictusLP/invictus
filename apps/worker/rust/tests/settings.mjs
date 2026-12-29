@@ -6,6 +6,8 @@ const keys = [
   'outbox',
   'anti_entropy',
   'refresh',
+  'provider_refresh',
+  'provider_budget',
   'sanctions',
   'fx',
   'pool_fee',

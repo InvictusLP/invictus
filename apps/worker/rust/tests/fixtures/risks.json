@@ -1,0 +1,509 @@
+{
+  "now": 1739188800000,
+  "settings": {
+    "tick_ms": 60000,
+    "batch": 20,
+    "concurrency": 4,
+    "max_age_s": 604800,
+    "retry": { "base_ms": 60000, "cap_ms": 3600000 },
+    "max_attempts": 5
+  },
+  "scopes": {
+    "honeypot": { "chains": ["eip155:1", "eip155:8453", "eip155:56"], "after": {} },
+    "goplus": {
+      "chains": [
+        "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+        "eip155:1",
+        "eip155:8453",
+        "eip155:4663",
+        "eip155:56",
+        "eip155:5042"
+      ],
+      "after": {}
+    },
+    "geckoterminal": {
+      "chains": [
+        "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+        "eip155:1",
+        "eip155:8453",
+        "eip155:4663",
+        "eip155:56",
+        "eip155:5042",
+        "eip155:999"
+      ],
+      "after": {
+        "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp": "goplus",
+        "eip155:1": "goplus",
+        "eip155:8453": "goplus",
+        "eip155:4663": "goplus",
+        "eip155:56": "goplus",
+        "eip155:5042": "goplus"
+      }
+    },
+    "pool": {
+      "chains": [
+        "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+        "eip155:1",
+        "eip155:8453",
+        "eip155:4663",
+        "eip155:56",
+        "eip155:5042",
+        "eip155:999"
+      ],
+      "after": {}
+    }
+  },
+  "cases": [
+    {
+      "provider": "honeypot",
+      "slug": "base",
+      "caip2": "eip155:8453",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": false,
+      "body": "{\"simulationSuccess\":true,\"honeypotResult\":{\"isHoneypot\":true},\"simulationResult\":{\"buyTax\":0.010001,\"sellTax\":2.004}}",
+      "status": 200,
+      "url": "https://api.honeypot.is/v2/IsHoneypot?address=0x1111111111111111111111111111111111111111&chainID=8453",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "honeypot",
+          "verdict": "blocked",
+          "buyTaxBps": 2,
+          "sellTaxBps": 201,
+          "findings": { "checks": [{ "check": "honeypot", "risk": "danger" }] },
+          "checkedAt": 1739188800000,
+          "attempts": 0,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "honeypot",
+      "slug": "bsc",
+      "caip2": "eip155:56",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": false,
+      "body": "{\"simulationSuccess\":false}",
+      "status": 200,
+      "url": "https://api.honeypot.is/v2/IsHoneypot?address=0x1111111111111111111111111111111111111111&chainID=56",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "honeypot",
+          "verdict": "unknown",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": { "checks": [], "unavailable": "simulation did not complete" },
+          "checkedAt": 1739188800000,
+          "attempts": 0,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "honeypot",
+      "slug": "ethereum",
+      "caip2": "eip155:1",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": false,
+      "body": "{\"simulationSuccess\":true,\"honeypotResult\":{\"isHoneypot\":true},\"simulationResult\":{\"buyTax\":101,\"sellTax\":1}}",
+      "status": 200,
+      "url": "https://api.honeypot.is/v2/IsHoneypot?address=0x1111111111111111111111111111111111111111&chainID=1",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "honeypot",
+          "verdict": "unknown",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": { "checks": [], "unavailable": "answer has an unexpected shape" },
+          "checkedAt": 1739188800000,
+          "attempts": 0,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "goplus",
+      "slug": "base",
+      "caip2": "eip155:8453",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": false,
+      "body": "{\"code\":1,\"message\":\"ok\",\"result\":{\"0x1111111111111111111111111111111111111111\":{\"is_honeypot\":\"1\",\"cannot_buy\":\"0\",\"is_open_source\":\"1\",\"is_proxy\":\"1\",\"is_mintable\":\"0\",\"hidden_owner\":\"1\",\"transfer_pausable\":\"\",\"holder_count\":\"17\",\"holders\":[{\"percent\":\"0.123456789\"},{\"percent\":\"0.000000009\"}],\"buy_tax\":\"0.0051234\",\"sell_tax\":\"0\"}}}",
+      "status": 200,
+      "url": "https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=0x1111111111111111111111111111111111111111",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "goplus",
+          "verdict": "blocked",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": {
+            "checks": [
+              { "check": "open-source", "risk": "none" },
+              { "check": "proxy", "risk": "caution" },
+              { "check": "mintable", "risk": "none" },
+              { "check": "hidden-owner", "risk": "danger" }
+            ],
+            "holders": 17,
+            "topHoldersPercent": "12.345679"
+          },
+          "checkedAt": 1739188800000,
+          "attempts": 0,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "goplus",
+      "slug": "arc",
+      "caip2": "eip155:5042",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": false,
+      "body": "{\"code\":1,\"message\":\"ok\",\"result\":{\"0x1111111111111111111111111111111111111111\":{\"is_honeypot\":\"1\",\"cannot_buy\":\"0\",\"is_open_source\":\"1\",\"is_proxy\":\"1\",\"is_mintable\":\"0\",\"hidden_owner\":\"1\",\"transfer_pausable\":\"\",\"holder_count\":\"17\",\"holders\":[{\"percent\":\"0.123456789\"},{\"percent\":\"0.000000009\"}],\"buy_tax\":\"0.0051234\",\"sell_tax\":\"0\"}}}",
+      "status": 200,
+      "url": "https://api.gopluslabs.io/api/v1/token_security/5042?contract_addresses=0x1111111111111111111111111111111111111111",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "goplus",
+          "verdict": "blocked",
+          "buyTaxBps": 52,
+          "sellTaxBps": 0,
+          "findings": {
+            "checks": [
+              { "check": "honeypot", "risk": "danger" },
+              { "check": "open-source", "risk": "none" },
+              { "check": "proxy", "risk": "caution" },
+              { "check": "mintable", "risk": "none" },
+              { "check": "hidden-owner", "risk": "danger" }
+            ],
+            "holders": 17,
+            "topHoldersPercent": "12.345679"
+          },
+          "checkedAt": 1739188800000,
+          "attempts": 0,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "goplus",
+      "slug": "robinhood",
+      "caip2": "eip155:4663",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": false,
+      "body": "{\"code\":1,\"message\":\"ok\",\"result\":{\"0x1111111111111111111111111111111111111111\":{\"is_open_source\":\"0\"}}}",
+      "status": 200,
+      "url": "https://api.gopluslabs.io/api/v1/token_security/4663?contract_addresses=0x1111111111111111111111111111111111111111",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "goplus",
+          "verdict": "warn",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": { "checks": [{ "check": "open-source", "risk": "caution" }] },
+          "checkedAt": 1739188800000,
+          "attempts": 0,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "goplus",
+      "slug": "solana",
+      "caip2": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+      "address": "0000000000000000000000000000000000000000000000000000000000000000",
+      "attempts": 0,
+      "pool": false,
+      "body": "{\"code\":1,\"message\":\"ok\",\"result\":{\"11111111111111111111111111111111\":{\"mintable\":{\"status\":\"1\"},\"freezable\":{\"status\":\"0\"},\"balance_mutable_authority\":{\"status\":\"1\"},\"transfer_hook\":[],\"transfer_fee\":{\"one\":true}}}}",
+      "status": 200,
+      "url": "https://api.gopluslabs.io/api/v1/solana/token_security?contract_addresses=11111111111111111111111111111111",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "goplus",
+          "verdict": "blocked",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": {
+            "checks": [
+              { "check": "mintable", "risk": "danger" },
+              { "check": "freezable", "risk": "none" },
+              { "check": "owner-can-change-balance", "risk": "danger" },
+              { "check": "transfer-fee", "risk": "caution" },
+              { "check": "transfer-hook", "risk": "none" }
+            ]
+          },
+          "checkedAt": 1739188800000,
+          "attempts": 0,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "goplus",
+      "slug": "base",
+      "caip2": "eip155:8453",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": false,
+      "body": "{\"code\":1,\"message\":\"ok\",\"result\":{\"0x1111111111111111111111111111111111111111\":{\"is_proxy\":\"2\"}}}",
+      "status": 200,
+      "url": "https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=0x1111111111111111111111111111111111111111",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "goplus",
+          "verdict": "unknown",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": { "checks": [], "unavailable": "answer has an unexpected shape" },
+          "checkedAt": 1739188800000,
+          "attempts": 0,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "goplus",
+      "slug": "base",
+      "caip2": "eip155:8453",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": false,
+      "body": "{\"code\":1,\"message\":\"ok\",\"result\":{\"other\":{}}}",
+      "status": 200,
+      "url": "https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=0x1111111111111111111111111111111111111111",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "goplus",
+          "verdict": "unknown",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": { "checks": [], "unavailable": "token not known to the provider" },
+          "checkedAt": 1739188800000,
+          "attempts": 0,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "goplus",
+      "slug": "base",
+      "caip2": "eip155:8453",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 2,
+      "pool": false,
+      "body": "{}",
+      "status": 500,
+      "url": "https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=0x1111111111111111111111111111111111111111",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "goplus",
+          "verdict": "unknown",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": { "checks": [], "unavailable": "status 500" },
+          "checkedAt": 1739188800000,
+          "attempts": 3,
+          "retryAt": 1739189040000
+        }
+      ]
+    },
+    {
+      "provider": "goplus",
+      "slug": "base",
+      "caip2": "eip155:8453",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 4,
+      "pool": false,
+      "body": "{}",
+      "status": 502,
+      "url": "https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=0x1111111111111111111111111111111111111111",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "goplus",
+          "verdict": "unknown",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": { "checks": [], "unavailable": "status 502" },
+          "checkedAt": 1739188800000,
+          "attempts": 5,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "goplus",
+      "slug": "base",
+      "caip2": "eip155:8453",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": false,
+      "body": "{}",
+      "status": 429,
+      "url": "https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=0x1111111111111111111111111111111111111111",
+      "rows": []
+    },
+    {
+      "provider": "geckoterminal",
+      "slug": "ethereum",
+      "caip2": "eip155:1",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": false,
+      "body": "{\"data\":{\"attributes\":{\"is_honeypot\":true,\"holders\":{\"count\":12,\"distribution_percentage\":{\"top_10\":\"1.7654\"}}}}}",
+      "status": 200,
+      "url": "https://api.geckoterminal.com/api/v2/networks/eth/tokens/0x1111111111111111111111111111111111111111/info",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "geckoterminal",
+          "verdict": "unknown",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": { "checks": [], "holders": 12, "topHoldersPercent": "1.7654" },
+          "checkedAt": 1739188800000,
+          "attempts": 0,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "geckoterminal",
+      "slug": "hyperevm",
+      "caip2": "eip155:999",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": false,
+      "body": "{\"data\":{\"attributes\":{\"is_honeypot\":true,\"holders\":{\"count\":12,\"distribution_percentage\":{\"top_10\":\"1.7654\"}}}}}",
+      "status": 200,
+      "url": "https://api.geckoterminal.com/api/v2/networks/hyperevm/tokens/0x1111111111111111111111111111111111111111/info",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "geckoterminal",
+          "verdict": "blocked",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": {
+            "checks": [{ "check": "honeypot", "risk": "danger" }],
+            "holders": 12,
+            "topHoldersPercent": "1.7654"
+          },
+          "checkedAt": 1739188800000,
+          "attempts": 0,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "geckoterminal",
+      "slug": "arc",
+      "caip2": "eip155:5042",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": false,
+      "body": "{\"data\":{\"attributes\":{\"is_honeypot\":\"unknown\"}}}",
+      "status": 200,
+      "url": "https://api.geckoterminal.com/api/v2/networks/arc/tokens/0x1111111111111111111111111111111111111111/info",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "geckoterminal",
+          "verdict": "unknown",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": { "checks": [], "unavailable": "provider has no figure for the token" },
+          "checkedAt": 1739188800000,
+          "attempts": 0,
+          "retryAt": null
+        }
+      ]
+    },
+    {
+      "provider": "geckoterminal",
+      "slug": "base",
+      "caip2": "eip155:8453",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": true,
+      "body": "{\"data\":{\"attributes\":{\"locked_liquidity_percentage\":\"42.12345678\"}}}",
+      "status": 200,
+      "url": "https://api.geckoterminal.com/api/v2/networks/base/pools/0x1111111111111111111111111111111111111111",
+      "rows": [
+        {
+          "poolId": "9",
+          "source": "geckoterminal",
+          "lockedLiquidityPct": "42.12345678",
+          "findings": {},
+          "checkedAt": 1739188800000
+        }
+      ]
+    },
+    {
+      "provider": "geckoterminal",
+      "slug": "base",
+      "caip2": "eip155:8453",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": true,
+      "body": "{\"data\":{\"attributes\":{\"locked_liquidity_percentage\":null}}}",
+      "status": 200,
+      "url": "https://api.geckoterminal.com/api/v2/networks/base/pools/0x1111111111111111111111111111111111111111",
+      "rows": [
+        {
+          "poolId": "9",
+          "source": "geckoterminal",
+          "lockedLiquidityPct": null,
+          "findings": { "unavailable": "provider reports no lock figure for the pool" },
+          "checkedAt": 1739188800000
+        }
+      ]
+    },
+    {
+      "provider": "geckoterminal",
+      "slug": "base",
+      "caip2": "eip155:8453",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": true,
+      "body": "{}",
+      "status": 500,
+      "url": "https://api.geckoterminal.com/api/v2/networks/base/pools/0x1111111111111111111111111111111111111111",
+      "rows": [
+        {
+          "poolId": "9",
+          "source": "geckoterminal",
+          "lockedLiquidityPct": null,
+          "findings": { "unavailable": "status 500", "transient": true },
+          "checkedAt": 1739188800000
+        }
+      ]
+    },
+    {
+      "provider": "geckoterminal",
+      "slug": "base",
+      "caip2": "eip155:8453",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 0,
+      "pool": true,
+      "body": "{}",
+      "status": 503,
+      "url": "https://api.geckoterminal.com/api/v2/networks/base/pools/0x1111111111111111111111111111111111111111",
+      "rows": []
+    }
+  ]
+}

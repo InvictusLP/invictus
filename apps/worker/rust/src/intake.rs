@@ -33,6 +33,8 @@ pub mod queue;
 pub mod refresh;
 pub mod repair;
 pub mod replay;
+#[cfg(feature = "dispatch-executable")]
+pub mod risk;
 pub mod sanctions;
 pub mod service;
 pub mod token_facts;

@@ -30,6 +30,39 @@
       "maxMembers": 200
     }
   },
+  "worker.provider_refresh": {
+    "tick_ms": 60000,
+    "batch": 20,
+    "concurrency": 4,
+    "max_age_s": 604800,
+    "retry": {
+      "base_ms": 60000,
+      "cap_ms": 3600000
+    },
+    "max_attempts": 5
+  },
+  "worker.provider_budget": {
+    "goplus": {
+      "month_cap": 900000,
+      "reserve": 0,
+      "stop_share": 0.9
+    },
+    "honeypot": {
+      "month_cap": 900000,
+      "reserve": 0,
+      "stop_share": 0.9
+    },
+    "geckoterminal": {
+      "month_cap": 900000,
+      "reserve": 0,
+      "stop_share": 0.9
+    },
+    "codex": {
+      "month_cap": 0,
+      "reserve": 0,
+      "stop_share": 0.9
+    }
+  },
   "worker.sanctions": {
     "tick_s": 86400
   },

@@ -170,6 +170,7 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     verify_fx(&queue, &pool).await;
     verify_refresh(&queue).await;
     verify_entropy(&queue, &pool).await;
+    verify_risks(&queue, &pool).await;
     pool.close().await;
 }
 
@@ -534,4 +535,67 @@ async fn verify_entropy(queue: &Intake, pool: &sqlx::PgPool) {
         serde_json::from_str::<Value>(&rows).unwrap(),
         cases[0]["checks"]
     );
+}
+
+async fn verify_risks(queue: &Intake, pool: &sqlx::PgPool) {
+    use invictus_providers::http::Response;
+    use invictus_rust_worker::intake::{Cache, risk::Pass};
+    use serde_json::{Value, json};
+    use std::sync::Arc;
+    #[derive(Default)]
+    struct Spend {
+        cost: usize,
+    }
+    impl Cache for Spend {
+        async fn command(&mut self, args: Vec<String>) -> Result<Value, Error> {
+            assert_eq!(args[0], "EVAL");
+            let days = args[2].parse::<usize>().unwrap();
+            assert!(args[3].starts_with("local:budget:"));
+            assert_eq!(args[days + 3], "900000");
+            self.cost += args[days + 5].parse::<usize>().unwrap();
+            Ok(json!(1))
+        }
+        async fn pipeline(&mut self, _: Vec<Vec<String>>) -> Result<Vec<Value>, Error> {
+            panic!("unexpected pipeline")
+        }
+    }
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/risks.json")).unwrap();
+    let clock = fixture["now"].as_i64().unwrap();
+    let mut spend = Spend::default();
+    let stop = DrainCancellation::new();
+    for (provider, index, age) in [
+        ("honeypot", 0, 0),
+        ("honeypot", 0, 0),
+        ("geckoterminal", 15, 0),
+        ("geckoterminal", 17, 604_860_000),
+    ] {
+        let case = &fixture["cases"][index];
+        let pass = Pass {
+            env: "local",
+            stop: &stop,
+            now: &|| clock + age,
+        };
+        pass.run_with(queue, provider, &mut spend, |request| {
+            assert_eq!(request.max_bytes, 1 << 20);
+            assert_eq!(request.content_types, ["application/json"]);
+            assert!(request.url.starts_with("https://"));
+            if provider == "geckoterminal" {
+                assert!(request.url.contains("/pools/"));
+            }
+            let reply = Response {
+                status: case["status"].as_u64().unwrap() as u16,
+                last_modified: None,
+                retry_after_s: None,
+                body: case["body"].as_str().unwrap().as_bytes().to_vec(),
+            };
+            async move { Ok(Arc::new(reply)) }
+        })
+        .await
+        .unwrap();
+    }
+    assert_eq!(spend.cost, 7);
+    let tokens:Vec<(String,i32,i32)>=sqlx::query_as("SELECT verdict,buy_tax_bps::integer,sell_tax_bps::integer FROM asset.risks WHERE source='honeypot'").fetch_all(pool).await.unwrap();
+    assert_eq!(tokens, vec![("blocked".into(), 2, 201); 3]);
+    let pools:Vec<(String,i64,bool)>=sqlx::query_as("SELECT locked_liquidity_pct::text,(extract(epoch FROM observed_at)*1000)::bigint,findings @> '{\"transient\":true}' FROM market.pool_risks").fetch_all(pool).await.unwrap();
+    assert_eq!(pools, vec![("42.12345678".into(), clock, true); 2]);
 }

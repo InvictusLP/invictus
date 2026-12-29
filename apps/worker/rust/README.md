@@ -14,7 +14,7 @@ A tick is a recurring BullMQ scheduler. Partial entries describe library code, w
 | enrich | Discovery events. Ignore pools, store each token declaration and creation time | Pool no-op and guarded GeckoTerminal and Trust Wallet declarations. Solana adds Jupiter launchpad and creation time atomically. |
 | token-metadata | Chain tick reads missing ERC-20 decimals, symbol and name | Schedules per reader chain, decodes ABI and bytes32 answers and tracks failed reads. Guarded Multicall runner. |
 | pool-fee | Chain tick reads expiring Aerodrome factory fees | Schedules per reader chain, builds factory calls and writes fees with freshness checks. Guarded Multicall runner. |
-| pool-history | Attention trim requests whole days before indexer coverage | Guarded header-verified swaps, gap planning and daily checkpoints. Older provider bars require a shared budget counter. |
+| pool-history | Attention trim requests whole days before indexer coverage | Guarded header-verified swaps, gap planning and daily checkpoints. Optional older Codex bars are missing. They require a credentialed pair-orientation reader and shared cache reservations. |
 | candle-repair | Explicit range request replaces candles from retained swaps | SQL runner checks settlement and retention, locks and refolds. No production request producer found. |
 | wallet-backfill | Wallet added event rebuilds holdings and moves | Guarded manager scans, header checks, ledger, ownership intervals and fee splits. Compose omits the role. |
 | position-valuation | Tick values open tick positions and removes closed valuations | SQL runner pages open holdings, values tick positions and removes closed valuations. |
@@ -23,7 +23,7 @@ A tick is a recurring BullMQ scheduler. Partial entries describe library code, w
 | alert-digest | Tick groups yesterday's notifications by account and title | SQL runner groups daily Telegram digests by title and principal. |
 | refresh | Chain tick reads due fields at a pinned head | Schedules due reads, validates v3 fields, publishes by revision and retries failed groups. Guarded pinned Multicall. Needs a cache client. |
 | anti-entropy | Level tick checks chains against indexer watermarks | Drops moved watermarks, records v3 checks and atomically acknowledges SQL rows. Guarded pinned Multicall. Needs a cache client. |
-| provider-refresh | Provider tick refreshes token risks | Missing token-risk adapters, budget counter and provider lease. Requires guarded HTTP and cache. |
+| provider-refresh | Provider tick refreshes token risks and pool locks | Scoped leases, guarded GoPlus, Honeypot and GeckoTerminal reads, budget reservations, fallback selection, retries and stale lock preservation. Needs a cache client. |
 | fx | Tick refreshes fiat rates | Schedules the provider sequence, selects the first usable JSON answer and stores exact rates. Guarded HTTP runner. |
 | sanctions | Tick replaces the address list from two OFAC files | Schedules both files and replaces addresses atomically for complete matching publications unless stale. Guarded HTTP runner. |
 | idempotency-purge | Tick removes expired keys in batches | SQL runner deletes oldest expired keys in bounded statements. |
@@ -42,7 +42,7 @@ Build with `--features dispatch-executable`. The original `invictus-dispatch-onc
 `candle-repair`, `pool-history`, `wallet-backfill`, `enrich`, `token-metadata`, `pool-fee`, `fx` and `sanctions`.
 Startup refuses unknown roles. For a caller implementing `Cache`, warm-up, discover and
 attention-trim expose `CacheRole::pass`. Refresh uses `Endpoint::refresh`, and anti-entropy uses
-`Verifier::guarded_pass`.
+`Verifier::guarded_pass`. Run `risk::Pass::run` once for each of `goplus`, `honeypot` and `geckoterminal`.
 The EVM roles require a configured HTTPS RPC endpoint on at least one EVM chain. They read the
 existing `RPC_<SLUG>_<TIER>` settings in primary, secondary, free and official order and verify the chain ID.
 Unlike the TypeScript transport, they refuse HTTP and redirects and have no persistent circuit breaker.
@@ -71,7 +71,11 @@ mapped connection addresses before mutation. Regenerate vectors separately with
 The intentional alert change is limited to titles and their displayed text. An available pair becomes
 `AAA/BBB on Base left its range`. A missing or unsafe name, or a label over 120 characters, keeps the generic
 title. Digests group on that final title. PostgreSQL and JavaScript collation can differ on equal-count titles.
-The Rust queue uses one transaction per outbox receipt and one per SQL job, except for replay day checkpoints.
+The Rust queue uses one transaction per outbox receipt and one per SQL job, except for replay day and
+risk group checkpoints. Security calls reserve one unit per request atomically before network I/O.
+TypeScript records that cost after each group. A crash may leave a conservative reservation until expiry.
+Numeric provider percentages round the original decimal digits to six places, avoiding binary conversion.
+The TypeScript adapters use JavaScript rounding, which can differ at a half-way value.
 The console can aggregate only kind, state and due time. Its existing endpoint has no failed-job detail or
 retry or remove actions. The period cursor survives retention of completed tick rows.
 
@@ -87,7 +91,7 @@ The worker can call `worker_job.sweep` for one bounded page. It cannot delete ar
 The Vitest suite exercises migration up, down and up again, grants, retry limits and retention.
 The disabled operation-status role has a one-attempt ceiling. All other attempt limits match the TypeScript queue.
 
-Complete the missing consumers and scheduler before attempting this drain.
+Connect and verify the cache client and all required consumers before attempting this drain.
 
 1. Keep ownership with legacy. Inventory all environment queues, schedulers, failed jobs and dead letters.
    Record job IDs and source checkpoints. Stop new manual requests and scheduler registration.
