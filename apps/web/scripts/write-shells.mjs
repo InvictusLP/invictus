@@ -4,6 +4,7 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { originOf } from '../src/lib/origins.mjs';
+import { legalRoutes } from '../src/lib/routes.ts';
 import { headersOf, inlineScriptHashes, SHELLS } from './shells.mjs';
 
 // A production build (no mock) names its own origin, or every link preview would point at localhost.
@@ -16,7 +17,22 @@ for (const entry of await readdir(root, { recursive: true, withFileTypes: true }
   if (!entry.isFile() || !entry.name.endsWith('.html')) continue;
   const file = join(entry.parentPath, entry.name);
   const path = `/${relative(root, file).split(sep).join('/')}`.replace(/(^|\/)index\.html$/, '$1');
-  pages[path] = headersOf(inlineScriptHashes(await readFile(file, 'utf8')), process.env);
+  let html = await readFile(file, 'utf8');
+  // These static documents have no client controls. Keep the server HTML, CSS and metadata, without
+  // downloading the router, hydration runtime or RSC payload. Fail if a future page needs hydration.
+  if (legalRoutes.some((route) => path === `${route}/`)) {
+    html = html.replace(
+      /<script\b[^>]*>[\s\S]*?<\/script>|<link\b[^>]*(?:as="script"|rel="modulepreload")[^>]*>/gi,
+      '',
+    );
+    if (
+      !html.includes('<h1') ||
+      /<(?:form|input|textarea|button|select|script)\b|<[^>]+\shidden[^>]*>\s*<(?![!/])/i.test(html)
+    )
+      throw new Error(`Expected a static legal document at ${path}`);
+    await writeFile(file, html);
+  }
+  pages[path] = headersOf(inlineScriptHashes(html), process.env);
 }
 await writeFile(join(root, '_shells.json'), `${JSON.stringify({ shells: SHELLS, pages }, null, 2)}\n`);
 console.log(`Shells: ${Object.keys(pages).length} pages with their headers in ${root}/_shells.json`);

@@ -3,13 +3,14 @@ import type { ReactNode } from 'react';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ConsentGate } from '@/features/shell/components/consent-gate';
+import { demoAvailable } from '@/lib/env';
 import { AccountSettings } from './account-settings';
 import { AuthProvider } from './auth';
 import { PreferencesProvider } from './preferences';
 import { QueryProvider } from './query';
 
-/** The one component the root layout renders: every provider, in the order they depend on each other. */
-export function AppProviders({ children, demoAvailable = false }: { children: ReactNode; demoAvailable?: boolean }) {
+/** Interactive screens share the terminal providers. Static documents never need a session. */
+export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <NuqsAdapter>
       <QueryProvider>

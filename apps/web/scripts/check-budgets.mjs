@@ -14,18 +14,18 @@ const budgets = new Map(
     '/alerts/': 410000,
     '/demo/': 145000,
     '/design/': 395000,
-    '/legal/risk/': 390000,
-    '/legal/terms/': 390000,
+    '/legal/risk/': 0,
+    '/legal/terms/': 0,
     '/pool/': 515000,
     '/portfolio/': 470000,
     '/positions/': 455000,
     '/preview/': 400000,
-    '/privacy/': 390000,
+    '/privacy/': 0,
     '/rewards/': 435000,
-    '/risk/': 390000,
+    '/risk/': 0,
     '/settings/': 425000,
     '/share/': 395000,
-    '/terms/': 390000,
+    '/terms/': 0,
     '/token/': 395000,
     '/wallet/': 395000,
     '/welcome/': 395000,
@@ -47,7 +47,7 @@ for (const route of routes.sort()) {
     if (!url.startsWith('/_next/static/')) throw new Error(`Unexpected startup script on ${route}`);
     scripts.add(url.split('?')[0]);
   }
-  if (!scripts.size) throw new Error(`No startup scripts found for ${route}`);
+  if (!scripts.size && budgets.get(route) !== 0) throw new Error(`No startup scripts found for ${route}`);
   let bytes = 0;
   for (const path of scripts) {
     if (!sizes.has(path)) {
@@ -57,7 +57,7 @@ for (const route of routes.sort()) {
     bytes += sizes.get(path);
   }
   const budget = budgets.get(route);
-  if (!budget) throw new Error(`Missing JavaScript budget for ${route}`);
+  if (budget === undefined) throw new Error(`Missing JavaScript budget for ${route}`);
   console.log(route, bytes, 'of', budget, 'B');
   if (bytes > budget) {
     console.error(`${route} exceeds its JavaScript budget by ${bytes - budget} compressed bytes`);

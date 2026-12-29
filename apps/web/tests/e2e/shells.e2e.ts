@@ -45,3 +45,17 @@ for (const { name, width, height } of WIDTHS) {
     }
   });
 }
+
+test('legal documents contain the full text without loading JavaScript or account data', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (['script', 'fetch', 'xhr'].includes(request.resourceType())) requests.push(new URL(request.url()).pathname);
+  });
+  for (const route of ['/terms/', '/privacy/', '/risk/', '/legal/terms/', '/legal/risk/']) {
+    await page.goto(route);
+    await expect(page.locator('main h1')).toBeVisible();
+    await expect(page.locator('main p').first()).toBeVisible();
+    await expect(page.locator('script')).toHaveCount(0);
+  }
+  expect(requests).toEqual([]);
+});
