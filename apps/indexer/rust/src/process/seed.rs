@@ -121,6 +121,11 @@ async fn install(db: &mut PgConnection) -> Result<(), Error> {
         "INSERT INTO asset.groups(slug,name,class,peg)
          SELECT DISTINCT j->>'slug',upper(j->>'slug'),j->>'tier',CASE WHEN j->>'tier'='stable' THEN 'USD' END
          FROM jsonb_array_elements($1::jsonb) j ORDER BY 1 ON CONFLICT(slug) DO NOTHING",
+        "INSERT INTO asset.tokens(chain_no,vm,standard,decimals,symbol,group_id,issuance)
+         SELECT c.chain_no,c.vm,'native',(j->>'decimals')::smallint,upper(g.slug),g.group_id,'canonical'
+         FROM jsonb_array_elements($1::jsonb) j JOIN network.chains c ON c.caip2=j->>'chain'
+         JOIN asset.groups g ON g.slug=j->>'slug' WHERE j->>'tier'='native' AND c.vm='evm'
+         ORDER BY c.chain_no ON CONFLICT DO NOTHING",
         "INSERT INTO asset.tokens AS t(chain_no,vm,standard,address,decimals,symbol,group_id,issuance)
          SELECT c.chain_no,c.vm,CASE WHEN c.vm='svm' THEN 'spl' ELSE 'erc20' END,
            decode(j->>'raw','hex'),(j->>'decimals')::smallint,j->>'symbol',g.group_id,j->>'issuance'
@@ -129,11 +134,17 @@ async fn install(db: &mut PgConnection) -> Result<(), Error> {
          ON CONFLICT(chain_no,address) DO UPDATE SET group_id=excluded.group_id,issuance=excluded.issuance,
            decimals=coalesce(t.decimals,excluded.decimals),symbol=coalesce(t.symbol,excluded.symbol)
          WHERE t.group_id IS NULL AND (t.decimals IS NULL OR t.decimals=excluded.decimals)",
+        "UPDATE asset.tokens t SET equivalent_id=n.token_id,equivalence='wrapper'
+         FROM jsonb_array_elements($1::jsonb) j JOIN network.chains c ON c.caip2=j->>'chain'
+         JOIN asset.tokens n ON n.chain_no=c.chain_no AND n.standard='native'
+         WHERE j->>'tier'='native' AND c.vm='evm' AND t.chain_no=n.chain_no AND t.group_id=n.group_id
+           AND t.address=decode(j->>'raw','hex') AND t.equivalent_id IS NULL
+           AND NOT EXISTS(SELECT FROM market.pairs p WHERE t.token_id IN(p.token_a_id,p.token_b_id))",
         "INSERT INTO asset.anchors(token_id,tier,rank,registry_version)
          SELECT t.token_id,j->>'tier',i::smallint,1
          FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY a(j,i)
          JOIN network.chains c ON c.caip2=j->>'chain' JOIN asset.groups g ON g.slug=j->>'slug'
-         JOIN asset.tokens t ON t.chain_no=c.chain_no AND t.address=decode(j->>'raw','hex')
+         JOIN asset.tokens t ON t.chain_no=c.chain_no AND (t.address=decode(j->>'raw','hex') OR (t.standard='native' AND j->>'tier'='native'))
            AND t.group_id=g.group_id AND t.decimals=(j->>'decimals')::smallint
          ON CONFLICT(token_id) DO NOTHING"
     ] {
