@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
-import { type OperationId, operations } from '@invictus/schemas';
+import { CANDLE_INTERVALS, type OperationId, operations } from '@invictus/schemas';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
@@ -11,7 +11,7 @@ import type { Services } from '../../src/services.ts';
 import { defaultSettings } from '../../src/settings.ts';
 import { serverBase, silentLog, webOrigin } from '../fakes/services.ts';
 import { PORTED } from './coverage.ts';
-import { seed, USDC } from './seed.ts';
+import { DENSE, DLMM, seed, USDC } from './seed.ts';
 import { type Answer, askRust, askTypeScript, startRust } from './servers.ts';
 
 let database: TestDatabase;
@@ -89,6 +89,11 @@ async function same(path: string, status: number, ask?: Ask): Promise<Answer> {
 }
 
 const pool = (tail: string, key = `0x${'2'.padStart(40, '0')}`) => `/v1/pools/base/uniswap/v3/base/${key}${tail}`;
+
+/** A constant-product pool by the byte its address repeats. */
+const reserve = (tail: string, byte: string) => `/v1/pools/base/uniswap/v2/base/0x${byte.repeat(20)}${tail}`;
+const tick = (tail: string, n: number) => pool(tail, `0x${n.toString(16).padStart(40, '0')}`);
+const dlmm = (tail: string) => `/v1/pools/solana/meteora/dlmm/solana/${DLMM}${tail}`;
 
 /** What is asked of each ported operation, and the status both must answer with. */
 const CASES: Record<(typeof PORTED)[number], readonly [path: string, status: number][]> = {
@@ -184,6 +189,69 @@ const CASES: Record<(typeof PORTED)[number], readonly [path: string, status: num
     [pool('/stats', 'nope'), 404],
     [`/v1/pools/base/${'u'.repeat(33)}/v3/base/0x${'99'.repeat(20)}/stats`, 400],
     [`/v1/pools/optimism/uniswap/v3/base/0x${'99'.repeat(20)}/stats`, 400],
+  ],
+  getPoolAnalytics: [
+    [tick('/analytics', 1), 200],
+    [tick('/analytics', 2), 200],
+    [tick('/analytics', 3), 200],
+    [tick('/analytics', 12), 200],
+    [pool('/analytics', `0x${'77'.repeat(20)}`), 404],
+  ],
+  listPoolCandles: [
+    ...CANDLE_INTERVALS.flatMap((interval) =>
+      ['quote', 'usd'].flatMap((unit) => [
+        [tick(`/candles?interval=${interval}&unit=${unit}&limit=100`, 1), 200] as [string, number],
+        [reserve(`/candles?interval=${interval}&unit=${unit}&limit=50`, 'd1'), 200] as [string, number],
+      ]),
+    ),
+    [tick('/candles?interval=1m', 1), 200],
+    [tick('/candles?interval=5s&limit=1000', 1), 200],
+    [tick('/candles?interval=1m', 2), 200],
+    [tick('/candles?interval=1s&limit=5', 6), 200],
+    [tick('/candles?interval=1m&limit=5', 6), 200],
+    [tick('/candles?interval=1m&before=0', 1), 200],
+    [tick('/candles?interval=1h&before=61', 1), 200],
+    [tick('/candles?interval=1h&before=9007199254740991&limit=3', 1), 200],
+    [tick(`/candles?interval=30s&before=${DENSE + 30}&limit=3`, 7), 200],
+    [tick(`/candles?interval=1s&before=${DENSE + 30}&limit=100`, 7), 200],
+    [dlmm('/candles?interval=1s&limit=5'), 200],
+    [pool('/candles?interval=1m', `0x${'99'.repeat(20)}`), 200],
+    [reserve('/candles?interval=1m', 'd4'), 503],
+    [pool('/candles?interval=1m', `0x${'77'.repeat(20)}`), 404],
+    [tick('/candles', 1), 400],
+    [tick('/candles?interval=1w&before=-1&limit=1001&unit=eur&extra=1', 1), 400],
+    [tick('/candles?interval=1m&before=1.5', 1), 400],
+    [tick('/candles?interval=1m&before=9007199254740992', 1), 400],
+    [tick('/candles?interval=1m&before=soon&limit=1e30', 1), 400],
+    [tick('/candles?interval=1m&before=-1e30', 1), 400],
+    ['/v1/pools/optimism/uniswap/v3/base/0x1/candles?interval=1w', 400],
+  ],
+  getPoolDepth: [
+    [tick('/depth', 1), 200],
+    [tick('/depth', 2), 200],
+    [tick('/depth', 3), 503],
+    [tick('/depth', 4), 503],
+    [tick('/depth', 5), 503],
+    [tick('/depth', 6), 503],
+    [pool('/depth', `0x${'99'.repeat(20)}`), 503],
+    [dlmm('/depth'), 200],
+    [reserve('/depth', 'd1'), 200],
+    [reserve('/depth', 'd2'), 503],
+    [reserve('/depth', 'd3'), 503],
+    [reserve('/depth', 'd4'), 503],
+    [pool('/depth', `0x${'77'.repeat(20)}`), 404],
+  ],
+  getPool: [
+    ...[1, 2, 3, 4, 5, 6, 12].map((n) => [tick('', n), 200] as [string, number]),
+    [pool('', `0x${'99'.repeat(20)}`), 404],
+    [dlmm(''), 200],
+    [reserve('', 'd1'), 200],
+    [reserve('', 'd2'), 200],
+    [reserve('', 'd3'), 200],
+    [reserve('', 'd4'), 404],
+    [tick('?extra=1', 1), 200],
+    [pool('', `0x${'77'.repeat(20)}`), 404],
+    [pool('', 'nope'), 404],
   ],
 };
 

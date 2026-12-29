@@ -1,7 +1,11 @@
 //! Opt-in public read cohort. The calling process owns database identity and TLS.
 mod address;
+mod analytics;
 mod announcements;
+mod candles;
 mod card;
+mod depth;
+mod detail;
 mod facets;
 mod http;
 mod input;
@@ -10,6 +14,7 @@ mod network;
 mod path;
 mod pools;
 mod rates;
+mod ratio;
 #[cfg(feature = "public-runtime")]
 mod runtime;
 #[cfg(feature = "solana-clmm-read")]
@@ -63,6 +68,7 @@ const SET_STATEMENT_TIMEOUT: &str = "SET LOCAL statement_timeout = '1000ms'";
 
 /// A read a row security policy would filter is refused, never answered as if the rows did not exist.
 const REFUSE_FILTERING: &str = "SET LOCAL row_security = off";
+const ALLOW_POLICIES: &str = "SET LOCAL row_security = on";
 
 /// Freshness windows in seconds; matches the pinned API settings admission/defaults.
 #[derive(Clone)]
@@ -161,6 +167,22 @@ fn routes() -> Router<State> {
         .route(
             "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/stats",
             get(stats::handle),
+        )
+        .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}",
+            get(detail::handle),
+        )
+        .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/analytics",
+            get(analytics::handle),
+        )
+        .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/candles",
+            get(candles::handle),
+        )
+        .route(
+            "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/depth",
+            get(depth::handle),
         )
         .route("/v1/announcements", get(announcements::handle));
     unserved::routes(served)

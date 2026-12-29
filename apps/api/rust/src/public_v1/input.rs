@@ -6,12 +6,13 @@ use serde_json::{Map, Value};
 
 use super::{
     CHAINS,
-    http::{Issue, Problem},
+    http::{Issue, MAX_ERRORS, Problem},
 };
 
 const MAX_QUERY_BYTES: usize = 8_192;
-const MAX_ERRORS: usize = 50;
 const MAX_LIST: usize = 32;
+/// `Number.MAX_SAFE_INTEGER`
+pub(super) const SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 pub(super) struct Input {
     part: &'static str,
@@ -224,28 +225,27 @@ impl Input {
     }
 
     pub(super) fn integer(&mut self, name: &str, min: i64, max: i64, default: i64) -> i64 {
-        let given = self.take(name);
-        let value = match given.as_deref() {
-            None => default as f64,
-            Some([one]) => match number(one) {
-                Some(value) => value,
-                None => {
-                    self.refuse(
-                        name,
-                        "invalid_type",
-                        "Invalid input: expected number, received NaN",
-                    );
-                    return default;
-                }
-            },
-            Some(_) => {
-                self.refuse(
-                    name,
-                    "invalid_type",
-                    "Invalid input: expected number, received NaN",
-                );
-                return default;
-            }
+        if !self.given.contains_key(name) {
+            self.parsed.insert(name.to_owned(), default.into());
+            return default;
+        }
+        self.whole(name, min, max).unwrap_or(default)
+    }
+
+    /// A whole number that has no default: `None` when it is left out or refused.
+    pub(super) fn whole(&mut self, name: &str, min: i64, max: i64) -> Option<i64> {
+        let given = self.take(name)?;
+        let value = match given.as_slice() {
+            [one] => number(one),
+            _ => None,
+        };
+        let Some(value) = value else {
+            self.refuse(
+                name,
+                "invalid_type",
+                "Invalid input: expected number, received NaN",
+            );
+            return None;
         };
         if value.fract() != 0.0 {
             self.refuse(
@@ -253,23 +253,27 @@ impl Input {
                 "invalid_type",
                 "Invalid input: expected int, received number",
             );
-        } else if value < min as f64 {
-            self.refuse(
-                name,
-                "too_small",
-                format!("Too small: expected number to be >={min}"),
-            );
-        } else if value > max as f64 {
-            self.refuse(
-                name,
-                "too_big",
-                format!("Too big: expected number to be <={max}"),
-            );
-        } else {
-            self.parsed.insert(name.to_owned(), (value as i64).into());
-            return value as i64;
+            return None;
         }
-        default
+        // A number no JavaScript integer holds exactly breaks that rule and its own bound.
+        let bounds = [("int", -SAFE_INTEGER, SAFE_INTEGER), ("number", min, max)];
+        let mut held = true;
+        for (kind, min, max) in bounds {
+            if value < min as f64 {
+                let message = format!("Too small: expected {kind} to be >={min}");
+                self.refuse(name, "too_small", message);
+                held = false;
+            } else if value > max as f64 && (kind == "int" || max < SAFE_INTEGER) {
+                let message = format!("Too big: expected {kind} to be <={max}");
+                self.refuse(name, "too_big", message);
+                held = false;
+            }
+        }
+        if held {
+            self.parsed.insert(name.to_owned(), (value as i64).into());
+            return Some(value as i64);
+        }
+        None
     }
 
     /// One end of a range filter, as exact decimal text.

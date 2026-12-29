@@ -2,7 +2,7 @@
 use serde::de::DeserializeOwned;
 use sqlx::AssertSqlSafe;
 
-use super::{ReadError, Store, read_transaction};
+use super::{ALLOW_POLICIES, REFUSE_FILTERING, ReadError, Store, read_transaction};
 
 /// A bound value. A statement casts text it reads as another type (`$1::text::numeric`), so both drivers send text.
 #[derive(Clone, Debug)]
@@ -23,6 +23,7 @@ impl From<&str> for Param {
 pub(super) struct Statement {
     pub(super) sql: String,
     pub(super) params: Vec<Param>,
+    policed: bool,
 }
 
 impl Statement {
@@ -30,6 +31,16 @@ impl Statement {
         Self {
             sql: sql.into(),
             params,
+            policed: false,
+        }
+    }
+
+    /// A read of a table whose row policies let this role see every row (`market.candle_coverage`: `read USING (true)`).
+    /// Any other read of a table with policies is refused, see `REFUSE_FILTERING`.
+    pub(super) fn policed(sql: impl Into<String>, params: Vec<Param>) -> Self {
+        Self {
+            policed: true,
+            ..Self::new(sql, params)
         }
     }
 
@@ -59,6 +70,9 @@ impl Store {
             Self::Sqlx(pool) => {
                 let mut tx = read_transaction(pool).await?;
                 for (statement, answer) in statements.iter().zip(&mut answers) {
+                    if statement.policed {
+                        sqlx::query(ALLOW_POLICIES).execute(&mut *tx).await?;
+                    }
                     let mut query = sqlx::query_scalar(AssertSqlSafe(statement.wrapped()));
                     for param in statement.params.iter().cloned() {
                         query = match param {
@@ -69,6 +83,9 @@ impl Store {
                         };
                     }
                     *answer = query.fetch_all(&mut *tx).await?;
+                    if statement.policed {
+                        sqlx::query(REFUSE_FILTERING).execute(&mut *tx).await?;
+                    }
                 }
                 tx.commit().await?;
             }
@@ -77,6 +94,9 @@ impl Store {
                 let mut client = reader.client.lock().await;
                 let tx = reader.transaction(&mut client).await?;
                 for (statement, answer) in statements.iter().zip(&mut answers) {
+                    if statement.policed {
+                        tx.batch_execute(ALLOW_POLICIES).await?;
+                    }
                     let params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = statement
                         .params
                         .iter()
@@ -93,6 +113,9 @@ impl Store {
                         .iter()
                         .map(|row| row.try_get(0))
                         .collect::<Result<_, _>>()?;
+                    if statement.policed {
+                        tx.batch_execute(REFUSE_FILTERING).await?;
+                    }
                 }
                 tx.commit().await?;
             }

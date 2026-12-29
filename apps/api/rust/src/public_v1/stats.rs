@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use axum::{
     extract::{Path, State, rejection::PathRejection},
     http::HeaderMap,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -12,9 +12,9 @@ use serde_json::{Value, json};
 use super::{
     MARKET_STALE_SECONDS, ReadError,
     card::{amount, figure},
-    http::{Policy, cached},
+    http::Policy,
     measurement::{Freshness, nonnegative_integer},
-    path::PoolPath,
+    path::{self, StoredPool},
     store::{Param, Statement, parse},
     unix_seconds,
 };
@@ -107,8 +107,7 @@ fn stats(rows: &[Row], created_at: Option<i64>, fresh: Freshness) -> Result<Valu
     }))
 }
 
-async fn read(state: &super::State, path: &PoolPath) -> Result<Value, ReadError> {
-    let pool = path.find(&state.store).await?;
+async fn read(state: super::State, pool: StoredPool) -> Result<Value, ReadError> {
     let frames = WINDOWS.map(|(_, frame, _)| frame.to_owned()).to_vec();
     let params = vec![Param::Integer(pool.pool_id), Param::Texts(frames)];
     let [rows] = state.store.read([Statement::new(READ, params)]).await?;
@@ -121,10 +120,5 @@ pub(super) async fn handle(
     path: Result<Path<HashMap<String, String>>, PathRejection>,
     headers: HeaderMap,
 ) -> Response {
-    let (path, input) = match PoolPath::parse(path) {
-        Ok(parsed) => parsed,
-        Err(problem) => return problem.into_response(),
-    };
-    let input = json!({ "path": input });
-    cached(&state.cache, &headers, POLICY, &input, read(&state, &path)).await
+    path::answer(state, path, &headers, POLICY, read).await
 }

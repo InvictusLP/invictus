@@ -1,14 +1,17 @@
 //! The pool a link names by the five parts of its path.
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
-use axum::extract::{Path, rejection::PathRejection};
-use axum::http::StatusCode;
+use axum::{
+    extract::{Path, rejection::PathRejection},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{
-    ReadError, Store, address,
-    http::Problem,
+    ReadError, State, Store, address,
+    http::{Policy, Problem, cached},
     input::Input,
     store::{Param, Statement, parse},
 };
@@ -34,6 +37,27 @@ pub(super) fn given(
             "Invalid request",
         )
     })
+}
+
+/// Answers a public read of one pool, whose path is its whole input.
+pub(super) async fn answer<F: Future<Output = Result<Value, ReadError>>>(
+    state: State,
+    path: Result<Path<HashMap<String, String>>, PathRejection>,
+    headers: &HeaderMap,
+    policy: Policy,
+    read: impl FnOnce(State, StoredPool) -> F,
+) -> Response {
+    let (path, input) = match PoolPath::parse(path) {
+        Ok(parsed) => parsed,
+        Err(problem) => return problem.into_response(),
+    };
+    let input = json!({ "path": input });
+    let cache = Arc::clone(&state.cache);
+    let build = async {
+        let pool = path.find(&state.store).await?;
+        read(state, pool).await
+    };
+    cached(&cache, headers, policy, &input, build).await
 }
 
 pub(super) struct PoolPath {

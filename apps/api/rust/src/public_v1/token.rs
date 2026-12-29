@@ -25,7 +25,7 @@ const POLICY: Policy = Policy {
     max_age: 30,
     stale: 300,
 };
-const SECURITY_STALE_SECONDS: u64 = 1_209_600; // The default of `api.market.securityStaleAfterSeconds`.
+pub(super) const SECURITY_STALE_SECONDS: u64 = 1_209_600; // The default of `api.market.securityStaleAfterSeconds`.
 const READ: &str = "
 SELECT encode(t.address, 'hex') AS address, t.symbol, t.name, t.logo_url AS logo, t.decimals, t.standard,
        t.trust_tier, g.class AS group_class, p.price_usd::text AS price, p.state, p.reason,
@@ -72,12 +72,32 @@ struct Row {
 
 /// One checker's row of `asset.risks`.
 #[derive(Deserialize)]
-struct Risk {
+pub(super) struct Risk {
     source: String,
     buy_tax_bps: Option<u32>,
     sell_tax_bps: Option<u32>,
     findings: Value,
     at: i64,
+}
+
+/// What `market.pool_risks` says of a pool's locked liquidity, checked at `at`.
+pub(super) struct Locked {
+    source: &'static str,
+    percent: String,
+    at: i64,
+}
+
+impl Locked {
+    /// `None` for a source that is not known.
+    pub(super) fn new(source: &str, percent: &str, at: i64) -> Result<Option<Self>, ReadError> {
+        let percent = decimal(percent)?;
+        let known = SOURCES.into_iter().find(|known| *known == source);
+        Ok(known.map(|source| Self {
+            source,
+            percent,
+            at,
+        }))
+    }
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -146,7 +166,11 @@ fn percent(bps: u32) -> String {
 /// check keep the worse risk. A tax and a holder figure come from the first row that read it. A row whose source or
 /// findings are not known, or that says it has no answer, is ignored. The rows arrive ordered by source, so which
 /// reading wins a tie never depends on the plan. The figure is as old as the oldest reading it rests on.
-fn security(risks: &[Risk], fresh: Freshness) -> Result<Value, ReadError> {
+pub(super) fn security(
+    risks: &[Risk],
+    locked: Option<&Locked>,
+    fresh: Freshness,
+) -> Result<Value, ReadError> {
     let answered: Vec<(&'static str, &Risk, Findings)> = risks
         .iter()
         .filter_map(|risk| {
@@ -158,7 +182,8 @@ fn security(risks: &[Risk], fresh: Freshness) -> Result<Value, ReadError> {
                 .then_some((source, risk, findings))
         })
         .collect();
-    let Some(oldest) = answered.iter().map(|(_, risk, _)| risk.at).min() else {
+    let read_at = answered.iter().map(|(_, risk, _)| risk.at);
+    let Some(oldest) = read_at.chain(locked.map(|locked| locked.at)).min() else {
         let said = risks
             .iter()
             .find_map(|risk| Findings::of(&risk.findings)?.unavailable);
@@ -207,7 +232,7 @@ fn security(risks: &[Risk], fresh: Freshness) -> Result<Value, ReadError> {
         "sellTaxPercent": tax(|risk| risk.sell_tax_bps)?,
         "holders": holders,
         "topHoldersPercent": top,
-        "lockedLiquidityPercent": null,
+        "lockedLiquidityPercent": locked.map(|locked| json!({"source": locked.source, "value": locked.percent})),
     });
     Ok(json!(figure(Some(value), Some(oldest), "", fresh)?))
 }
@@ -238,7 +263,7 @@ async fn page(
     Ok(json!({
         "token": token,
         "tier": row.token.tier(),
-        "security": security(&row.risks, checked)?,
+        "security": security(&row.risks, None, checked)?,
         "priceUsd": row.token.price(fresh)?,
         "description": null,
         "links": null,
@@ -298,7 +323,7 @@ mod tests {
                 risk("mystery", json!({"checks": [{"check": "proxy", "risk": "danger"}]}), 1),
                 risk("rugcheck", json!({"checks": "none"}), 1),
             ],
-            fresh,
+            None,            fresh,
         )
         .unwrap();
         assert_eq!(answer["status"], "stale");
@@ -328,7 +353,7 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                security(&risks, fresh),
+                security(&risks, None, fresh),
                 Ok(json!({"status": "unavailable", "reason": reason}))
             );
         }

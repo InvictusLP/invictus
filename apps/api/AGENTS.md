@@ -24,6 +24,10 @@ TypeScript API is its specification: `tests/parity` runs both on one seeded data
 body. Porting an operation moves its id from `unserved.rs` to `tests/parity/coverage.ts` with cases for each branch.
 The two deliberate differences are named in `tests/parity/market.test.ts`.
 
+Every read runs with `row_security = off`, so a policy that would hide rows is an error, never a shorter answer; only a
+statement built with `Statement::policed` may read a table with policies. Not there yet: `getPool` does not ask for a
+stale pool's figures again (that needs a Redis client), and settings are the defaults, not `system.settings`.
+
 ## Rules here
 
 - One handler per `operationId`, bound through a typed, exhaustive map of the registry; auth, callers and idempotency

@@ -10,4 +10,8 @@ export const PORTED = [
   'listPools',
   'getPoolFacets',
   'getPoolStats',
+  'getPoolAnalytics',
+  'listPoolCandles',
+  'getPoolDepth',
+  'getPool',
 ] as const satisfies readonly OperationId[];

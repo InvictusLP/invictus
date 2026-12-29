@@ -2191,6 +2191,7 @@ dependencies = [
  "base64 0.22.1",
  "bs58",
  "form_urlencoded",
+ "invictus-carbon-events",
  "jsonwebtoken",
  "redis",
  "rustls",

@@ -54,7 +54,7 @@ pub(super) struct Card {
     pool_ref: String,
     fee: Option<String>,
     spacing: Option<i64>,
-    family: String,
+    pub(super) family: String,
     hook: Option<String>,
     launchpad_slug: Option<String>,
     launchpad_name: Option<String>,
@@ -73,12 +73,12 @@ pub(super) struct Card {
     base_symbol: Option<String>,
     base_name: Option<String>,
     base_logo: Option<String>,
-    base_decimals: Option<u8>,
+    pub(super) base_decimals: Option<u8>,
     quote_address: Option<String>,
     quote_symbol: Option<String>,
     quote_name: Option<String>,
     quote_logo: Option<String>,
-    quote_decimals: Option<u8>,
+    pub(super) quote_decimals: Option<u8>,
     price_change: Option<String>,
     volume_usd: Option<String>,
     fees_usd: Option<String>,
@@ -195,7 +195,50 @@ pub(super) fn amount(
     figure(value.map(decimal).transpose()?, at, reason, fresh)
 }
 
+/// A quote token's row of `asset.prices`, as the reads of one pool name its columns.
+#[derive(Deserialize)]
+pub(super) struct StoredPrice {
+    quote_price: Option<String>,
+    quote_price_state: Option<String>,
+    quote_price_reason: Option<String>,
+    quote_price_at: Option<i64>,
+}
+
+impl StoredPrice {
+    pub(super) fn figure(&self, fresh: Freshness) -> Result<Measured<String>, ReadError> {
+        price(
+            self.quote_price.as_deref(),
+            self.quote_price_at,
+            self.quote_price_state.as_deref(),
+            self.quote_price_reason.as_deref(),
+            fresh,
+        )
+    }
+}
+
+/// A stored token price: `exact` while fresh, `stale` as stored or past the bound, else `unavailable` with its reason.
+pub(super) fn price(
+    price: Option<&str>,
+    at: Option<i64>,
+    state: Option<&str>,
+    reason: Option<&str>,
+    fresh: Freshness,
+) -> Result<Measured<String>, ReadError> {
+    match (price, at, state) {
+        (Some(price), Some(at), Some(state @ ("exact" | "stale"))) => {
+            fresh.seen(decimal(price)?, at, state == "stale")
+        }
+        (Some(_), Some(_), _) => unavailable("sources disagree"),
+        _ => unavailable(reason.unwrap_or("no price yet")),
+    }
+}
+
 impl Card {
+    /// Whether the token's exclusions were reviewed, without which no circulating supply is stated.
+    pub(super) const fn is_reviewed(&self) -> bool {
+        self.sources.exclusions.is_some()
+    }
+
     /// The row in the contract's shape, or `None` for a pool whose tokens lack a symbol, a name or decimals.
     pub(super) fn wire(&self, fresh: Freshness) -> Result<Option<Value>, ReadError> {
         let chain = super::chain_slug(&self.caip2)?;

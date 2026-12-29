@@ -7,26 +7,6 @@ use super::{State, http::Problem};
 const UNSERVED: &[(&str, &str, &str)] = &[
     ("searchPools", "GET", "/v1/search"),
     (
-        "getPool",
-        "GET",
-        "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}",
-    ),
-    (
-        "listPoolCandles",
-        "GET",
-        "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/candles",
-    ),
-    (
-        "getPoolDepth",
-        "GET",
-        "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/depth",
-    ),
-    (
-        "getPoolAnalytics",
-        "GET",
-        "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/analytics",
-    ),
-    (
         "estimatePoolRange",
         "GET",
         "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/range-estimate",

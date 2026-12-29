@@ -16,6 +16,26 @@ pub(super) enum Measured<T> {
     Unavailable { reason: String },
 }
 
+impl<T> Measured<T> {
+    /// The same reading of another value.
+    pub(super) fn map<U>(
+        self,
+        to: impl FnOnce(T) -> Result<U, ReadError>,
+    ) -> Result<Measured<U>, ReadError> {
+        Ok(match self {
+            Self::Exact { value, observed_at } => Measured::Exact {
+                value: to(value)?,
+                observed_at,
+            },
+            Self::Stale { value, observed_at } => Measured::Stale {
+                value: to(value)?,
+                observed_at,
+            },
+            Self::Unavailable { reason } => Measured::Unavailable { reason },
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Freshness {
     pub(super) now: u64,
@@ -61,14 +81,18 @@ pub(super) fn bounded_text(text: &str, max: usize) -> Result<(), ReadError> {
     Ok(())
 }
 
-pub(super) fn decimal(text: &str) -> Result<String, ReadError> {
+/// `^-?[0-9]+(\.[0-9]+)?$`
+pub(super) fn is_decimal(text: &str) -> bool {
     let unsigned = text.strip_prefix('-').unwrap_or(text);
     let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
-    let valid = unsigned.split_once('.').map_or_else(
+    unsigned.split_once('.').map_or_else(
         || digits(unsigned),
         |(whole, fraction)| digits(whole) && digits(fraction),
-    );
-    if text.len() > 80 || !valid {
+    )
+}
+
+pub(super) fn decimal(text: &str) -> Result<String, ReadError> {
+    if text.len() > 80 || !is_decimal(text) {
         return Err(ReadError::InvalidOutput);
     }
     Ok(text.to_owned())

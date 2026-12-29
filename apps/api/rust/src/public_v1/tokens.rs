@@ -10,10 +10,10 @@ use unicode_normalization::UnicodeNormalization;
 
 use super::{
     MARKET_STALE_SECONDS, ReadError, address,
-    card::{StoredToken, TokenRef},
+    card::{self, StoredToken, TokenRef},
     http::{Policy, Problem, cached},
     input::Input,
-    measurement::{Freshness, Measured, decimal, unavailable},
+    measurement::{Freshness, Measured},
     store::{Param, Statement, parse},
     unix_seconds,
 };
@@ -100,15 +100,14 @@ impl Row {
         }
     }
 
-    /// `exact` while fresh, `stale` as stored or past the bound, else `unavailable` with its reason.
     pub(super) fn price(&self, fresh: Freshness) -> Result<Measured<String>, ReadError> {
-        match (self.price.as_deref(), self.at, self.state.as_deref()) {
-            (Some(price), Some(at), Some(state @ ("exact" | "stale"))) => {
-                fresh.seen(decimal(price)?, at, state == "stale")
-            }
-            (Some(_), Some(_), _) => unavailable("sources disagree"),
-            _ => unavailable(self.reason.as_deref().unwrap_or("no price yet")),
-        }
+        card::price(
+            self.price.as_deref(),
+            self.at,
+            self.state.as_deref(),
+            self.reason.as_deref(),
+            fresh,
+        )
     }
 }
 

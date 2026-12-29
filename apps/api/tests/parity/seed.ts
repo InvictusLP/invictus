@@ -4,6 +4,12 @@ const POOLS = 12;
 /** The seed's stablecoin on Base. */
 export const USDC = `0x${'aa'.repeat(20)}`;
 
+/** The seed's Meteora pool on Solana: 32 bytes of `ef` in base58. */
+export const DLMM = 'H9ceCyJSLGz9LdnJFPxbYDTKLxH6yC5yYXHpvqiBZd5x';
+
+/** The start of a half minute of pool 7 that holds more swaps than a page of seconds may read. */
+export const DENSE = Math.floor(Date.now() / 60_000) * 60 - 600;
+
 /**
  * Rows that reach each branch of the market reads: missing figures, ties, a zero base of a change, a token without
  * decimals, a reviewed and an unreviewed supply, stale and disputed prices, a checker without an answer, a hooked pool,
@@ -97,5 +103,114 @@ export async function seed(owner: pg.Pool): Promise<void> {
     INSERT INTO market.directory_counts (chain_no, tab, total, facets, as_of) VALUES
       (1, 'all', ${POOLS + 1}, '{"protocols": {"uniswap": ${POOLS + 1}, "gone": 4}, "variants": {"v3": ${POOLS}, "v2": 1, "dlmm": 0}, "launchpads": {"pump": 1, "gone": 2}, "tags": {"new": 1}, "hooked": 0}', now()),
       (3, 'all', 1, '{"protocols": {"meteora": 1}}', now());
+  `);
+  await seedPools(owner);
+}
+
+/**
+ * What the pages of one pool read: state and distribution of each family, days, candles, coverage, swaps, checks and
+ * flags. Pools 1 to 10 are tick pools whose base is token1; the reserve pools come after the hooked list's.
+ */
+async function seedPools(owner: pg.Pool): Promise<void> {
+  const [reserve, empty, bare] = [POOLS + 3, POOLS + 5, POOLS + 6];
+  const root = (2n ** 96n * 3n) / 2n;
+  await owner.query(`
+    INSERT INTO dex.variants (protocol_id, slug, vm, family, pool_model, position_model, fee_kind, fees_accrue)
+      VALUES (1, 'v2', 'evm', 'reserve', 'contract', 'lp_token', 'fixed', 'in_reserves');
+    INSERT INTO dex.deployments (chain_no, vm, variant_id, slug, official_source) VALUES (1, 'evm', 3, 'base', 'test');
+    INSERT INTO market.pools (chain_no, variant_id, family, pool_model, deployment_id, pool_ref, pair_id, token0_id,
+        token1_id, fee_kind, fee_ppb, curve)
+      SELECT 1, 3, 'reserve', 'contract', 3, decode(repeat(ref, 20), 'hex'), 1, 2, 3, 'fixed', 3000000, curve
+      FROM (VALUES (1, 'd1', NULL), (2, 'd2', 'stable'), (3, 'd3', NULL), (4, 'd4', NULL)) p (i, ref, curve)
+      ORDER BY i;
+    INSERT INTO market.pool_cards (pool_id, chain_no, protocol_id, variant_id, base_token_id, quote_token_id, fee_ppb,
+        has_hook, price_usd, tvl_usd, circulating_pct, liquidity, gaps, as_of, tags, sources)
+      SELECT pool_id, 1, 1, 3, 2, 3, 3000000, false, 1, 50, 10, CASE WHEN pool_id = ${empty} THEN 'none' ELSE 'active' END,
+             '{}', now(), '{}', '{"exclusions": "v1"}'
+      FROM market.pools WHERE family = 'reserve' AND pool_id <> ${bare};
+
+    INSERT INTO market.pool_state (pool_id, block_number, block_time, reserve0, reserve1, sqrt_price, tick, active_bin_id)
+      VALUES
+        (1, 9, now(), 5000000, 7000000000000000000, ${root}, 8109, NULL),
+        (2, 9, now() - interval '1 hour', 1, NULL, 1461446703485210103287273052203988822378723970341, 887271, NULL),
+        (3, 9, now(), NULL, NULL, ${root}, 8109, NULL),
+        (4, 9, now(), NULL, NULL, 79228162514264337593543950336, 0, NULL),
+        (5, 9, now(), NULL, NULL, NULL, NULL, NULL),
+        (${POOLS + 1}, 9, now(), 10, 20, NULL, NULL, 5),
+        (${POOLS + 2}, 9, now(), 10, 20, ${root}, 8109, NULL),
+        (${reserve}, 9, now(), 1234567890, 987654321987654321000, NULL, NULL, NULL),
+        (${POOLS + 4}, 9, now(), 10, 20, NULL, NULL, NULL),
+        (${empty}, 9, now(), 0, 20, NULL, NULL, NULL);
+    INSERT INTO market.pool_depth (pool_id, grid, block_number, points, state, reason) VALUES
+      (1, 'ticks', 9, '[{"tick": -887220, "net": "1000000000000"}, {"tick": 7980, "net": "123456789012345678"},
+        {"tick": 8040, "net": "5"}, {"tick": 8100, "net": "99999999999999999999"}, {"tick": 8160, "net": "-99999999999999999999"},
+        {"tick": 9000, "net": "-123456789012345683"}, {"tick": 887220, "net": "-1000000000000"}]', 'exact', NULL),
+      (2, 'ticks', 9, '[]', 'exact', NULL),
+      (3, 'ticks', 9, '[]', 'unavailable', 'too-many-points'),
+      (4, 'ticks', 9, '[{"tick": 60, "net": "5"}, {"tick": -60, "net": "-5"}]', 'exact', NULL),
+      (${POOLS + 1}, 'bins', 9, '[{"bin": -3, "x": "0", "y": "18446744073709551615"}, {"bin": 5, "x": "70", "y": "80"},
+        {"bin": 60, "x": "5000000", "y": "0"}]', 'exact', NULL);
+
+    INSERT INTO market.pool_days (pool_id, day, volume_usd, fees_usd)
+      SELECT 1, date_trunc('day', now(), 'UTC') - i * interval '1 day', CASE WHEN i <> 3 THEN i * 1.5 END, i * 0.0125
+      FROM unnest(ARRAY[0, 1, 2, 3, 7, 29, 30, 45]) i;
+    UPDATE market.pool_windows SET tvl_usd = 0 WHERE pool_id = 2 AND timeframe = '1d';
+    UPDATE market.pool_windows SET tvl_usd = NULL, fee_apr = NULL WHERE pool_id = 3 AND timeframe = '1d';
+
+    INSERT INTO market.pool_risks (pool_id, source, locked_liquidity_pct, findings, checked_at, observed_at) VALUES
+      (1, 'goplus', 42.5, '{}', now(), now() - interval '20 days'),
+      (2, 'goplus', 10, '{"transient": true}', now(), NULL),
+      (3, 'mystery', 10, '{}', now(), NULL),
+      (4, 'rugcheck', 0, '{}', now(), NULL);
+    INSERT INTO console.maintainers (name, login) VALUES ('Parity', 'parity@invictus.test');
+    INSERT INTO asset.supply_reviews (token_id, evidence, set_by) SELECT 3, 'test', id FROM console.maintainers;
+    UPDATE asset.prices SET total_supply = 1000000, circulating_supply = 900000, supply_source = 'erc20_total_supply', review_id = 1 WHERE token_id = 3;
+    INSERT INTO execution.action_flags (deployment_id, action, enabled, cycle_ref, set_by)
+      SELECT 1, action, action <> 'swap', 'test', id FROM console.maintainers, unnest(ARRAY['deposit', 'swap']) action;
+
+    -- Minutes of a pool priced by token0 and of one priced by token1, with gaps, a gap in the coverage and no USD price.
+    INSERT INTO market.candles_ltf (pool_id, resolution, bucket, basis, coverage, open, high, low, close, volume0, volume1,
+        volume_usd, token0_open_usd, token0_high_usd, token0_low_usd, token0_close_usd, token1_open_usd, token1_high_usd,
+        token1_low_usd, token1_close_usd, usd_coverage, trades)
+      SELECT pool_id, '1m', date_trunc('minute', now()) - i * interval '1 minute', 'swap',
+             CASE WHEN i % 5 = 0 THEN 'partial' ELSE 'complete' END, 3 + i, 4 + i, CASE WHEN i = 6 THEN 0 ELSE 0.7 END, 3.3, 5, 6,
+             CASE WHEN i % 4 <> 0 THEN i * 1.123456789012345678901 END,
+             usd, usd * 2, usd / 3, usd * 1.5, usd * 7, usd * 8, usd * 6, usd * 7.5,
+             CASE WHEN usd IS NULL THEN 'none' WHEN i % 7 = 0 THEN 'partial' ELSE 'complete' END, i + 1
+      FROM (SELECT i, pool_id, CASE WHEN i % 3 <> 0 THEN 0.5 + i END AS usd
+            FROM generate_series(0, 40) i, unnest(ARRAY[1, ${reserve}]) pool_id WHERE i NOT IN (4, 20, 21)) c;
+    INSERT INTO market.candles_htf (pool_id, resolution, bucket, basis, coverage, open, high, low, close, volume0, volume1,
+        volume_usd, token0_open_usd, token0_high_usd, token0_low_usd, token0_close_usd, token1_open_usd, token1_high_usd,
+        token1_low_usd, token1_close_usd, usd_coverage, trades)
+      SELECT pool_id, '1h', date_trunc('hour', now(), 'UTC') - i * interval '1 hour',
+             CASE WHEN i % 9 = 0 THEN 'provider' ELSE 'swap' END, CASE WHEN i = 13 THEN 'partial' ELSE 'complete' END,
+             3 + i, 4 + i, 2.5 - i * 0.01, 3.3 + i, CASE WHEN i % 9 <> 0 THEN 5 END, CASE WHEN i % 9 <> 0 THEN 6 END,
+             CASE WHEN i % 11 <> 0 THEN i * 1.5 END, usd, usd * 2, usd / 3, usd * 1.5, usd * 7, usd * 8, usd * 6, usd * 7.5,
+             CASE WHEN usd IS NULL THEN 'none' WHEN i % 7 = 0 THEN 'partial' ELSE 'complete' END,
+             CASE WHEN i % 9 <> 0 THEN i + 1 END
+      FROM (SELECT i, pool_id, CASE WHEN i % 5 <> 0 THEN 0.5 + i END AS usd
+            FROM generate_series(0, 60) i, unnest(ARRAY[1, ${reserve}]) pool_id WHERE i % 6 <> 1) c;
+    INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis, source) VALUES
+      (1, '1m', now() - interval '35 minutes', date_trunc('minute', now()) - interval '20 minutes', 'swap', 'history'),
+      (1, '1m', date_trunc('minute', now()) - interval '20 minutes', date_trunc('minute', now()) - interval '10 minutes', 'swap', 'indexer'),
+      (1, '1m', date_trunc('minute', now()) - interval '8 minutes', now(), 'swap', 'indexer'),
+      (1, '1m', now() - interval '3 hours', now() - interval '2 hours', 'provider', 'provider'),
+      (${reserve}, '1m', now() - interval '1 hour', now(), 'swap', 'indexer'),
+      (1, '1h', date_trunc('hour', now(), 'UTC') - interval '50 hours', date_trunc('hour', now(), 'UTC') - interval '9 hours', 'swap', 'indexer'),
+      (1, '1h', date_trunc('hour', now(), 'UTC') - interval '6 hours', now(), 'swap', 'indexer'),
+      (6, '1m', now() - interval '40 days', now() - interval '39 days', 'swap', 'indexer');
+    INSERT INTO market.swaps (chain_no, block_time, block_hash, tx_hash, event_ordinal, block_number, tx_index, event_index,
+        pool_id, amount0, amount1, sqrt_price, tick, decoder_rev)
+      SELECT 1, now() - i * interval '7.3 seconds' - interval '30 seconds', decode(repeat('01', 32), 'hex'),
+             decode(lpad(to_hex(i), 64, '0'), 'hex'), 0, 1000 - i, 0, 0, 1, i - 50, 50 - i,
+             CASE WHEN i % 17 <> 0 THEN ${root} + (i * 7919 % 101) * 10::numeric ^ 26 END, 8109, 1
+      FROM generate_series(1, 200) i;
+    INSERT INTO market.swaps (chain_no, block_time, block_hash, tx_hash, event_ordinal, block_number, tx_index, event_index,
+        pool_id, amount0, amount1, sqrt_price, tick, decoder_rev)
+      SELECT 1, to_timestamp(${DENSE} + i % 30), decode(repeat('02', 32), 'hex'), decode(lpad(to_hex(i), 64, '0'), 'hex'), 0,
+             i, 0, 0, 7, 1, -1, ${root} + i, 8109, 1
+      FROM generate_series(0, 50001) i;
+    INSERT INTO market.candle_coverage (pool_id, resolution, starts_at, ends_at, basis, source)
+      VALUES (7, '1m', to_timestamp(${DENSE} - 600), to_timestamp(${DENSE} + 60), 'swap', 'indexer');
   `);
 }

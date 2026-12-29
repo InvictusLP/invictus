@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use axum::{
     extract::{RawQuery, State},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
     response::{IntoResponse, Response},
 };
 use serde::Deserialize;
@@ -75,7 +75,7 @@ fn choices(ids: &[&str], counts: &BTreeMap<String, u64>) -> Vec<Value> {
 
 /// The stored counts in the contract's shape; a slug the registry does not know is left out.
 fn project(counts: Option<&Counts>, launchpads: &[Launchpad]) -> Result<Value, ReadError> {
-    let missing = |title| Problem::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", title);
+    let missing = |title| Problem::unavailable(title);
     let counts =
         counts.ok_or_else(|| missing("No counts are stored for this chain and tab yet"))?;
     let facets = &counts.facets;

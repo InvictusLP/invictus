@@ -1,5 +1,6 @@
 //! What every answer shares: RFC 9457 problems, the trace id, the browser headers and the cached read.
 use std::{
+    borrow::Cow,
     collections::{HashMap, VecDeque},
     future::Future,
     hash::{BuildHasher, Hasher, RandomState},
@@ -25,6 +26,9 @@ const JSON: HeaderValue = HeaderValue::from_static("application/json; charset=ut
 const PROBLEM: HeaderValue = HeaderValue::from_static("application/problem+json; charset=utf-8");
 const NO_STORE: HeaderValue = HeaderValue::from_static("no-store");
 
+/// The most broken rules one refusal names.
+pub(super) const MAX_ERRORS: usize = 50;
+
 /// One refused field of a request, as the contract's problem names it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(super) struct Issue {
@@ -38,7 +42,7 @@ pub(super) struct Issue {
 pub(super) struct Problem {
     status: StatusCode,
     code: &'static str,
-    title: &'static str,
+    title: Cow<'static, str>,
     detail: Option<String>,
     errors: Vec<Issue>,
 }
@@ -48,7 +52,7 @@ impl Problem {
         Self {
             status,
             code,
-            title,
+            title: Cow::Borrowed(title),
             detail: None,
             errors: Vec::new(),
         }
@@ -56,6 +60,21 @@ impl Problem {
 
     pub(super) const fn not_found(title: &'static str) -> Self {
         Self::new(StatusCode::NOT_FOUND, "not_found", title)
+    }
+
+    /// Nothing to answer with yet, and why.
+    pub(super) fn unavailable(title: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            title: title.into(),
+            ..Self::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", "")
+        }
+    }
+
+    /// One refusal of what two parts of a request break.
+    pub(super) fn and(mut self, other: Self) -> Self {
+        self.errors.extend(other.errors);
+        self.errors.truncate(MAX_ERRORS);
+        self
     }
 
     pub(super) fn invalid(errors: Vec<Issue>) -> Self {
