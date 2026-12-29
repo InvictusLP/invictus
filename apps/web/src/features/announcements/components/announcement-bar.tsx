@@ -46,7 +46,7 @@ export function AnnouncementBar() {
   const open = announcements.data.banners.filter((banner) => !seen.closed.includes(banner.id));
   if (open.length === 0) return null;
   return (
-    <div className="shrink-0">
+    <div className="absolute inset-x-0 bottom-12 z-40 in-[.mobile-shell:has(main_:focus-visible)]:top-0 in-[.mobile-shell:has(main_:focus-visible)]:bottom-auto max-h-[40dvh] overflow-y-auto lg:bottom-9">
       {open.map((banner) => (
         <Bar key={banner.id} banner={banner} />
       ))}
@@ -58,8 +58,8 @@ export function AnnouncementBar() {
 const FOLD_MS = 300;
 
 /**
- * One bar. It comes down from the top with a band of light crossing it once, and folds up when it is closed, so the
- * top bar under it slides into place instead of jumping.
+ * One bar. It comes down from the top with a band of light crossing it once, and folds up when it is closed, without moving
+ * the contents of the page.
  */
 function Bar({ banner }: { banner: AnnouncementBanner }) {
   const [closing, setClosing] = useState(false);
