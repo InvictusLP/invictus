@@ -2187,7 +2187,6 @@ dependencies = [
 name = "invictus-api"
 version = "0.1.0"
 dependencies = [
- "alloy-primitives",
  "axum",
  "base64 0.22.1",
  "bs58",

@@ -39,7 +39,6 @@ mod rewards;
 mod runtime;
 mod search;
 mod settings;
-mod signature;
 #[cfg(feature = "solana-clmm-read")]
 pub mod solana_clmm_candles;
 mod stats;
@@ -243,7 +242,6 @@ fn routes() -> Router<State> {
         .route("/v1/session", delete(profile::delete_session))
         .route("/v1/me/identities", post(logins::sync_identities))
         .route("/v1/me/step-up", post(step_up::start_step_up))
-        .route("/v1/me/step-up/{id}", post(step_up::finish_step_up))
         .route(
             "/v1/me/wallets",
             get(wallets::list_wallets).post(wallets::create_wallet),

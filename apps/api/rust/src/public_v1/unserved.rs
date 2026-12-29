@@ -12,6 +12,7 @@ const UNSERVED: &[(&str, &str, &str)] = &[
     ),
     ("streamLiveEvents", "GET", "/v1/live"),
     ("createSession", "POST", "/v1/session"),
+    ("finishStepUp", "POST", "/v1/me/step-up/{id}"),
     ("getRewards", "GET", "/v1/me/rewards"),
     ("createClaim", "POST", "/v1/me/rewards/claims"),
     ("submitOperation", "POST", "/v1/operations"),

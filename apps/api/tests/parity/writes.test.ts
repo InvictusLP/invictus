@@ -1,10 +1,9 @@
-import { createHash, sign as ed25519, generateKeyPairSync } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import { base58 } from '@invictus/protocols';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
-import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { canonical } from '../../src/http/cache.ts';
 import { webOrigin } from '../fakes/services.ts';
@@ -39,28 +38,20 @@ const RULES = 14;
 /** The body of the write that another call is running. */
 const RUNNING = { username: 'still_running' };
 
-const [EVM, IMPORTED, STRANGER] = [0, 1, 2].map(() => privateKeyToAccount(generatePrivateKey())) as [
-  Signer,
-  Signer,
-  Signer,
-];
-type Signer = ReturnType<typeof privateKeyToAccount>;
-const SOLANA = generateKeyPairSync('ed25519');
-const solanaAddress = base58(SOLANA.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32));
-const solanaSign = (text: string) => ed25519(null, Buffer.from(text), SOLANA.privateKey).toString('base64');
 const evmWallet = (id: string, address: string, origin?: 'created' | 'imported') => ({
   ...{ id, family: 'evm' as const, address },
   ...(origin && { origin }),
 });
 const hexOf = (byte: string) => `0x${byte.repeat(20)}`;
+const [EVM, IMPORTED] = [hexOf('c3'), hexOf('c4')];
 
 /** What the vendor lists for each user the accounts below sign in as. */
 const VENDOR: Vendor = {
   wallets: {
     'did:empty': [
-      evmWallet('pw-evm', EVM.address, 'created'),
-      { id: 'pw-solana', family: 'solana', address: solanaAddress, origin: 'created' },
-      evmWallet('pw-import', IMPORTED.address),
+      evmWallet('pw-evm', EVM, 'created'),
+      { id: 'pw-solana', family: 'solana', address: base58(Buffer.alloc(32, 0xc5)), origin: 'created' },
+      evmWallet('pw-import', IMPORTED),
       evmWallet('pw-said-imported', hexOf('c1'), 'imported'),
       evmWallet('pw-not-an-address', '0x12', 'created'),
       evmWallet('pw-held', hexOf('a3'), 'created'),
@@ -144,6 +135,8 @@ async function arrange(owner: pg.Pool): Promise<void> {
     INSERT INTO users.step_ups (public_id, principal_id, action, digest, challenge, expires_at, verified_at) VALUES
       ('step-expired', '${EMPTY}', 'export-key', decode(repeat('00', 32), 'hex'), 'x', now() - interval '1 second', NULL),
       ('step-too-old', '${EMPTY}', 'import-wallet', sha256(convert_to('import-wallet:pw-import', 'UTF8')), 'x', now(), now() - interval '2 minutes'),
+      ('step-answered', '${EMPTY}', 'import-wallet', sha256(convert_to('import-wallet:pw-import', 'UTF8')), 'x', now(), now() + interval '1 hour'),
+      ('step-of-another', '${EMPTY}', 'import-wallet', sha256(convert_to('import-wallet:pw-other', 'UTF8')), 'x', now(), now() + interval '1 hour'),
       ('step-of-export', '${EMPTY}', 'export-key', sha256(convert_to('import-wallet:pw-import', 'UTF8')), 'x', now(), now()),
       ('step-of-full', '${FULL}', 'import-wallet', sha256(convert_to('import-wallet:pw-import', 'UTF8')), 'x', now(), now());
     INSERT INTO alert.rules (principal_id, kind, condition, schema_version)
@@ -159,8 +152,6 @@ async function arrange(owner: pg.Pool): Promise<void> {
 }
 
 type Rows = Record<string, Record<string, unknown>[]>;
-/** The keys of the steps whose body is another on each side, such as a signature of its own challenge. */
-const apart = new Set<string>();
 
 /** Every row of what an account owns. A key let go after a refusal is one that expired. */
 async function tables(owner: pg.Pool): Promise<Rows> {
@@ -176,7 +167,6 @@ async function tables(owner: pg.Pool): Promise<Rows> {
     );
     // Rust does not record yet when a session was last seen.
     rows[name] = found.rows.map(({ row: { last_active_at: _seen, ...row } }) => {
-      if (apart.has(String(row.key))) return { ...row, request_hash: 'of its own body' };
       const ofText = `\\x${createHash('sha256').update(String(row.challenge)).digest('hex')}`;
       return row.digest === ofText ? { ...row, digest: 'of its challenge' } : row;
     });
@@ -227,20 +217,16 @@ type Step = {
   /** The code of the refusal. */
   code?: string;
   json?: unknown;
-  /** The body made from what this side answered to an earlier step, in place of `json`. */
-  own?: (kept: (name: string) => Kept) => unknown;
   /** The bytes, in place of `json`. */
   raw?: string;
   /** The idempotency key; one of its own when not given, `null` for none. */
   key?: string | null;
   headers?: Record<string, string>;
-  /** Keeps the answer under this name, for `own` and, by its id, for `{name}` in a later step. */
+  /** Keeps the id of the answer under this name, for `{name}` in a later step. */
   keep?: string;
 };
 
-type Kept = { id?: string; challengeId?: string; challenge?: string; stepUpId?: string };
-const made: [Record<string, Kept>, Record<string, Kept>] = [{}, {}];
-const idOf = ({ id, challengeId }: Kept = {}) => id ?? challengeId;
+const made: [Record<string, string>, Record<string, string>] = [{}, {}];
 let sent = 0;
 
 async function send(step: Step): Promise<Answer> {
@@ -251,24 +237,21 @@ async function send(step: Step): Promise<Answer> {
     raw = step.json === undefined ? undefined : JSON.stringify(step.json),
   } = step;
   const [method, path] = step.to.split(' ') as ['POST', string];
-  const fill = (text: string, side: 0 | 1) =>
-    text.replace(/\{(\w+)\}/g, (_, name) => idOf(made[side][name]) ?? `{${name}}`);
-  const { own } = step;
-  if (own) apart.add(String(key));
-  const bodyOf = async (side: 0 | 1) => (own ? JSON.stringify(await own((name) => made[side][name] ?? {})) : raw);
+  const fill = (text: string, side: 0 | 1) => text.replace(/\{(\w+)\}/g, (_, name) => made[side][name] ?? `{${name}}`);
   const ask = {
     method,
     headers: {
       origin: webOrigin,
       ...(as !== null && cookie(as)),
-      ...((raw !== undefined || own) && { 'content-type': 'application/json' }),
+      ...(raw !== undefined && { 'content-type': 'application/json' }),
       ...(key !== null && { 'idempotency-key': key }),
       ...step.headers,
     },
+    body: raw,
   };
   const [typescript, answered] = await Promise.all([
-    bodyOf(0).then((body) => askTypeScript(app, fill(path, 0), { ...ask, body })),
-    bodyOf(1).then((body) => askRust(rust.port, fill(path, 1), { ...ask, body })),
+    askTypeScript(app, fill(path, 0), ask),
+    askRust(rust.port, fill(path, 1), ask),
   ]);
   const what = `${step.to} ${raw?.slice(0, 200) ?? ''}`;
   expect(plain(agreed(answered)), what).toEqual(plain(agreed(typescript)));
@@ -277,7 +260,7 @@ async function send(step: Step): Promise<Answer> {
   expect(answered.headers.vary, what).toContain('Origin');
   if (step.keep)
     for (const [side, { body }] of [typescript, answered].entries())
-      (made[side] as Record<string, Kept>)[step.keep] = body as Kept;
+      (made[side] as Record<string, string>)[step.keep] = (body as { id: string }).id;
   return answered;
 }
 
@@ -294,21 +277,8 @@ const register = (privyWalletId: string, extra: object = {}) => ({
   ...{ family: 'evm', name: 'Trading', privyWalletId, origin: 'created' },
   ...extra,
 });
-const begun = (keep: string, json: object = { action: 'export-key' }): Step =>
-  byEmpty({ to: STEP, json, status: 200, keep });
-/** Answers the challenge kept as `name`. */
-const answered = (name: string, address: string, sign: (text: string) => unknown, status = 200, code?: string): Step =>
-  byEmpty({
-    ...{ to: `${STEP}/{${name}}`, status, keep: status === 200 ? `${name}-proof` : 'refused' },
-    ...(code && { code }),
-    own: async (kept) => ({ address, signature: await sign(kept(name).challenge ?? '') }),
-  });
-const evmSign = (signer: Signer) => (message: string) => signer.signMessage({ message });
-const importing = (step: string, status: number, code?: string): Step =>
-  byEmpty({
-    ...{ to: WALLETS, status, ...(code && { code }) },
-    own: (kept) => register('pw-import', { origin: 'imported', stepUpId: kept(step).stepUpId }),
-  });
+const IMPORT = register('pw-import', { origin: 'imported', stepUpId: 'step-answered' });
+const begun = (json: object = { action: 'export-key' }): Step => byEmpty({ to: STEP, json, status: 200 });
 const removed = (address: string): Step => byEmpty({ to: `DELETE /v1/me/wallets/${address}`, status: 204 });
 const wallet = (method: string, byte: string) => `${method} /v1/me/wallets/evm:0x${byte.repeat(20)}`;
 const invalid = (to: string, bodies: readonly unknown[]): Step[] =>
@@ -469,12 +439,12 @@ const STEPS: Record<(typeof PORTED_WRITES)[number], readonly Step[]> = {
     ...invalid(CODE, [{}, { code: 'ab' }, { code: 'a'.repeat(25) }, { code: 'a_bc' }, { code: null }]),
   ],
   startStepUp: [
-    begun('challenge'),
-    begun('solana'),
-    begun('import', { action: 'import-wallet', privyWalletId: 'pw-import' }),
-    begun('otherImport', { action: 'import-wallet', privyWalletId: 'pw-other' }),
-    begun('signer', { action: 'change-signer', operationId: 'operation-0009' }),
-    { to: STEP, json: { action: 'send', operationId: 'operation-0009' }, status: 200, keep: 'send' },
+    begun(),
+    begun(),
+    begun({ action: 'import-wallet', privyWalletId: 'pw-import' }),
+    begun({ action: 'import-wallet', privyWalletId: 'pw-other' }),
+    begun({ action: 'change-signer', operationId: 'operation-0009' }),
+    { to: STEP, json: { action: 'send', operationId: 'operation-0009' }, status: 200 },
     ...['operation-0010', 'not-your-review', 'no-such-operation'].map(
       (operationId): Step => ({
         to: STEP,
@@ -516,15 +486,20 @@ const STEPS: Record<(typeof PORTED_WRITES)[number], readonly Step[]> = {
     // Only the vendor's word makes a wallet one that was created.
     byEmpty({ to: WALLETS, json: register('pw-import'), status: 403, code: 'step_up_required' }),
     byEmpty({ to: WALLETS, json: register('pw-said-imported'), status: 403, code: 'step_up_required' }),
-    ...['step-too-old', 'step-of-export', 'step-of-full', 'step-expired', 'no-such-step'].map((stepUpId) =>
-      byEmpty({
-        ...{ to: WALLETS, json: register('pw-import', { origin: 'imported', stepUpId }), status: 403 },
-        code: 'step_up_required',
-      }),
+    ...['step-too-old', 'step-of-export', 'step-of-another', 'step-of-full', 'step-expired', 'no-such-step'].map(
+      (stepUpId) =>
+        byEmpty({
+          ...{ to: WALLETS, json: register('pw-import', { origin: 'imported', stepUpId }), status: 403 },
+          code: 'step_up_required',
+        }),
     ),
+    // The proof of an import registers its own wallet, once.
+    byEmpty({ to: WALLETS, json: IMPORT, status: 201 }),
+    removed(`evm:${IMPORTED}`),
+    byEmpty({ to: WALLETS, json: IMPORT, status: 403, code: 'step_up_required' }),
     { as: 'fourth', to: WALLETS, json: register('pw-evm'), status: 403, code: 'wallet_not_owned' },
     // One that comes back is the wallet it was, under its new name, and is announced again.
-    removed(`evm:${EVM.address}`),
+    removed(`evm:${EVM}`),
     byEmpty({ to: WALLETS, json: register('pw-evm', { name: 'Back' }), status: 201 }),
     ...[0, 1, 2, 3, 4, 5].map(
       (i): Step => ({
@@ -550,54 +525,6 @@ const STEPS: Record<(typeof PORTED_WRITES)[number], readonly Step[]> = {
         register('pw', { origin: 'imported', more: 1 }),
         register('pw', { more: 1 }),
       ],
-    ]),
-  ],
-  finishStepUp: [
-    answered('challenge', IMPORTED.address, evmSign(IMPORTED), 403, 'wallet_not_allowed'),
-    answered('challenge', hexOf('a1'), evmSign(EVM), 403, 'wallet_not_allowed'),
-    ...['0x12', 'not-base58-0OIl', 'x'].map((address) =>
-      answered('challenge', address, evmSign(EVM), 403, 'wallet_not_allowed'),
-    ),
-    answered('challenge', EVM.address, evmSign(STRANGER), 403, 'signature_invalid'),
-    answered('challenge', EVM.address, (text) => evmSign(EVM)(`${text} `), 403, 'signature_invalid'),
-    ...['0x', '0x1', 'x', `0x${'00'.repeat(65)}`, `0x${'ff'.repeat(65)}`].map((signature) =>
-      answered('challenge', EVM.address, () => signature, 403, 'signature_invalid'),
-    ),
-    // A recovery byte of a transaction (EIP-155) is not one of a message.
-    answered(
-      ...(['challenge', EVM.address] as const),
-      async (text) => (await evmSign(EVM)(text)).replace(/..$/, (v) => (Number.parseInt(v, 16) + 10).toString(16)),
-      ...([403, 'signature_invalid'] as const),
-    ),
-    answered('solana', solanaAddress, evmSign(EVM), 403, 'signature_invalid'),
-    answered('solana', solanaAddress, (text) => solanaSign(`${text}.`), 403, 'signature_invalid'),
-    answered('solana', solanaAddress, (text) => solanaSign(text).slice(0, -2), 403, 'signature_invalid'),
-    answered('solana', solanaAddress, solanaSign),
-    answered('solana', solanaAddress, solanaSign, 410, 'step_up_expired'),
-    // The recovery bit alone, as some wallets write it, and an address without its checksum.
-    answered('challenge', EVM.address.toLowerCase(), async (text) =>
-      (await evmSign(EVM)(text)).replace(/1b$/, '00').replace(/1c$/, '01'),
-    ),
-    answered('import', EVM.address, evmSign(EVM)),
-    answered('otherImport', EVM.address, evmSign(EVM)),
-    byEmpty({ to: `${STEP}/step-expired`, json: { address: EVM.address, signature: '0x' }, status: 410 }),
-    ...['{send}', 'no-such-step'].map((id) =>
-      byEmpty({ to: `${STEP}/${id}`, json: { address: EVM.address, signature: '0x' }, status: 404 }),
-    ),
-    // The proof of an import registers its own wallet, once.
-    importing('otherImport-proof', 403, 'step_up_required'),
-    importing('challenge-proof', 403, 'step_up_required'),
-    importing('import-proof', 201),
-    removed(`evm:${IMPORTED.address}`),
-    importing('import-proof', 403, 'step_up_required'),
-    ...invalid(`${STEP}/step-expired`, [
-      {},
-      { address: '', signature: '' },
-      { address: 'x'.repeat(65), signature: 'x' },
-    ]),
-    ...invalid(`${STEP}/x`, [
-      { address: 'x', signature: 'x' },
-      { address: 'x', signature: 'x'.repeat(1025) },
     ]),
   ],
   syncIdentities: [

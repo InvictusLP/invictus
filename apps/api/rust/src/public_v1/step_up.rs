@@ -1,5 +1,6 @@
-//! `POST /v1/me/step-up` and `/v1/me/step-up/{id}`: a one-time challenge bound to one action, answered by the signature
-//! of a wallet the account holds with the vendor, for a proof that is spent once within its 60 seconds.
+//! `POST /v1/me/step-up`: a one-time challenge bound to one action, and the proof of an answered one, which is spent once
+//! within its 60 seconds. The answer itself (`finishStepUp`) is not served yet: checking an EVM signature needs a curve
+//! library, and the one the workspace could enable (`k256` 0.13) has an open advisory.
 use axum::{extract::State, http::StatusCode, response::Response};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -12,10 +13,8 @@ use super::{
     body::{self, Rule, Shape, optional, required},
     document::is_public_id,
     http::Problem,
-    path::public_id,
-    signature::is_signed,
     store::Param,
-    write::{self, Route, Sent, Write, both},
+    write::{self, Route, Sent, Write},
 };
 
 /// How long a challenge can be answered, and how long its proof can be spent once it is.
@@ -59,10 +58,6 @@ const START: Shape = Shape::Ruled(
         },
     ],
 );
-const ANSWER: Shape = Shape::Closed(&[
-    required("address", Shape::Text(1, 64)),
-    required("signature", Shape::Text(1, 1024)),
-]);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,12 +65,6 @@ struct Start {
     action: String,
     operation_id: Option<String>,
     privy_wallet_id: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct Answer {
-    address: String,
-    signature: String,
 }
 
 /// What an import's proof is bound to: its wallet at the vendor, so a proof made for one registers no other.
@@ -161,72 +150,6 @@ pub(super) async fn start_step_up(State(state): State<super::State>, sent: Sent)
         start,
     )
     .await
-}
-
-#[derive(Deserialize)]
-struct Open {
-    id: String,
-    challenge: String,
-    gone: bool,
-}
-
-#[derive(Deserialize)]
-struct Signer {
-    id: String,
-}
-
-#[derive(Deserialize)]
-struct Verified {
-    verified: i64,
-}
-
-/// A challenge answered with a wallet that is not one the account holds with the vendor, or with another's signature,
-/// stays open.
-async fn finish(
-    _: &super::State,
-    write: &mut Write,
-    (id, answer): (String, Answer),
-) -> Result<Value, ReadError> {
-    let find = "SELECT id, challenge, verified_at IS NOT NULL OR expires_at <= now() AS gone
-      FROM users.step_ups WHERE public_id = $1::text FOR UPDATE";
-    let step: Option<Open> = write.first(find, vec![id.as_str().into()]).await?;
-    let step = step.ok_or_else(|| Problem::not_found("Not found"))?;
-    if step.gone {
-        let title = "The challenge has expired or was answered";
-        return Err(Problem::new(StatusCode::GONE, "step_up_expired", title).into());
-    }
-    let unknown =
-        || Problem::forbidden("wallet_not_allowed", "This wallet cannot answer a step-up");
-    let (vm, key) = if answer.address.starts_with("0x") {
-        ("evm", address::evm(&answer.address, &[20]))
-    } else {
-        ("svm", address::account(&answer.address))
-    };
-    let key = key.ok_or_else(unknown)?;
-    // A wallet that signs a step-up is one the vendor holds for the account.
-    let find = "SELECT id FROM wallet.wallets
-      WHERE vm = $1::text AND address = $2::bytea AND removed_at IS NULL AND kind IN ('embedded', 'imported')";
-    let params = vec![vm.into(), Param::Bytes(Some(key.clone()))];
-    let signer: Option<Signer> = write.first(find, params).await?;
-    let signer = signer.ok_or_else(unknown)?;
-    if !is_signed(vm, &key, &step.challenge, &answer.signature) {
-        let title = "The signature is not the wallet’s";
-        return Err(Problem::forbidden("signature_invalid", title).into());
-    }
-    let sql = "UPDATE users.step_ups SET verified_at = now(), wallet_id = $2::text::uuid WHERE id = $1::text::uuid
-      RETURNING extract(epoch FROM verified_at)::bigint AS verified";
-    let params = vec![step.id.as_str().into(), signer.id.as_str().into()];
-    let done: Verified = write
-        .first(sql, params)
-        .await?
-        .ok_or(ReadError::Unavailable)?;
-    Ok(json!({"stepUpId": id, "validUntil": done.verified + WINDOW_SECONDS}))
-}
-
-pub(super) async fn finish_step_up(State(state): State<super::State>, sent: Sent) -> Response {
-    let route = Route::new("finishStepUp", "post /v1/me/step-up/{id}", StatusCode::OK);
-    let parse = |path, sent: Option<&Value>| both(public_id(path), body::take(sent, &ANSWER));
-    write::answer(state, sent, route, parse, finish).await
 }
 
 /// Spends the proof of an import inside the import's own transaction, so one that fails leaves the proof for the retry.
