@@ -211,7 +211,16 @@ impl Worker {
                 break Err("lease expired".into());
             }
             let now = (self.clock.now)();
-            if now >= next {
+            let discovered =
+                crate::solana::discovery::discover(&mut db, self.chain, &mut rpc, &limits, owned)
+                    .await?;
+            for (key, reason) in &discovered.refused {
+                eprintln!("solana discovery refused {key}: {reason}");
+            }
+            for program in &discovered.gaps {
+                eprintln!("solana discovery gap for {program}");
+            }
+            if now >= next || discovered.registered > 0 {
                 follower.watch(&mut db, limits.cap).await?;
                 next = now.saturating_add(s.engine.directory_refresh_ms.get());
             }

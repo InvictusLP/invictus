@@ -572,6 +572,13 @@ async fn changed(
         }
     }
     impl Reads for Read {
+        fn observe(
+            &mut self,
+            _: invictus_protocols::Variant,
+            _: &[&Signature],
+        ) -> Result<Vec<discovery::Observed>, String> {
+            panic!("pool poll only")
+        }
         fn confirmed(&mut self, keys: &[String], _: Option<u64>) -> Result<Accounts, String> {
             assert_eq!(keys.len(), 1);
             Ok(Accounts {

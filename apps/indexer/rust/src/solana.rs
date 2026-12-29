@@ -4,6 +4,10 @@
 pub mod apply;
 pub mod depth;
 #[cfg(feature = "live-store")]
+pub mod discovery;
+#[cfg(feature = "live-store")]
+mod instructions;
+#[cfg(feature = "live-store")]
 mod reads;
 #[cfg(feature = "live-store")]
 pub mod register;
@@ -129,6 +133,9 @@ pub trait Finalized {
         rows.iter().map(|row| self.transaction(pool, row)).collect()
     }
     fn block(&mut self, slot: u64) -> Result<Option<BlockInfo>, String>;
+    fn blocks(&mut self, slots: &[u64]) -> Result<Vec<Option<BlockInfo>>, String> {
+        slots.iter().map(|&slot| self.block(slot)).collect()
+    }
 }
 #[derive(Default)]
 pub struct Scan {
@@ -138,6 +145,56 @@ pub struct Scan {
     pub pending: bool,
     pub refused: Option<String>,
     pub calls: usize,
+}
+fn signatures(
+    address: &str,
+    cursor: Option<(&str, bool)>,
+    min_slot: Option<u64>,
+    page: NonZeroUsize,
+    pages: NonZeroUsize,
+    reads: &mut impl Finalized,
+    result: &mut Scan,
+) -> Result<Vec<Signature>, String> {
+    let mut seen = BTreeSet::new();
+    let mut found: Vec<Signature> = vec![];
+    let mut reached = cursor.is_none();
+    for _ in 0..if reached { 1 } else { pages.get() } {
+        result.calls += 1;
+        let rows = reads.signatures(
+            address,
+            found.last().map(|s| s.id.as_str()),
+            page.get(),
+            min_slot,
+        )?;
+        if rows.len() > page.get() {
+            return Err("signature page exceeded limit".into());
+        }
+        let short = rows.len() < page.get();
+        for row in rows {
+            if !seen.insert(row.id.clone()) || found.last().is_some_and(|s| row.slot > s.slot) {
+                result.gap = true;
+                return Ok(vec![]);
+            }
+            if let Some((id, inclusive)) = cursor
+                && id == row.id
+            {
+                if inclusive {
+                    found.push(row);
+                }
+                reached = true;
+                break;
+            }
+            found.push(row);
+        }
+        if reached || short {
+            break;
+        }
+    }
+    if !reached {
+        result.gap = true;
+        return Ok(vec![]);
+    }
+    Ok(found)
 }
 /// Newest first until the cursor is proven, then oldest first. One block
 /// read per distinct slot with swaps. O(n log n) for n bounded signatures.
@@ -153,38 +210,16 @@ pub fn scan(
         return Err("invalid pool".into());
     }
     let mut result = Scan::default();
-    let mut seen = BTreeSet::new();
-    let mut found: Vec<Signature> = vec![];
-    let mut reached = cursor.is_none();
-    for _ in 0..if reached { 1 } else { pages.get() } {
-        result.calls += 1;
-        let rows = reads.signatures(
-            &pool.address,
-            found.last().map(|s| s.id.as_str()),
-            page.get(),
-            min_slot,
-        )?;
-        if rows.len() > page.get() {
-            return Err("signature page exceeded limit".into());
-        }
-        let short = rows.len() < page.get();
-        for row in rows {
-            if !seen.insert(row.id.clone()) || found.last().is_some_and(|s| row.slot > s.slot) {
-                result.gap = true;
-                return Ok(result);
-            }
-            if Some(row.id.as_str()) == cursor {
-                reached = true;
-                break;
-            }
-            found.push(row);
-        }
-        if reached || short {
-            break;
-        }
-    }
-    if !reached {
-        result.gap = true;
+    let found = signatures(
+        &pool.address,
+        cursor.map(|s| (s, false)),
+        min_slot,
+        page,
+        pages,
+        reads,
+        &mut result,
+    )?;
+    if result.gap {
         return Ok(result);
     }
     // Fetch the bounded page before advancing anything. An RPC error on

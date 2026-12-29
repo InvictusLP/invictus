@@ -19,6 +19,11 @@ use std::num::NonZeroU64;
 type Applied<T> = Result<T, Error>;
 
 pub trait Reads: Finalized + Arrays {
+    fn observe(
+        &mut self,
+        variant: Variant,
+        rows: &[&Signature],
+    ) -> Result<Vec<discovery::Observed>, String>;
     fn confirmed(&mut self, keys: &[String], min: Option<u64>) -> Result<Accounts, String>;
 }
 pub struct Settings {
@@ -34,6 +39,7 @@ pub struct Settings {
 }
 #[derive(Default)]
 pub struct Outcome {
+    pub registered: u64,
     pub swaps: usize,
     pub changed: usize,
     pub gaps: Vec<String>,
@@ -42,6 +48,37 @@ pub struct Outcome {
     pub degraded: bool,
     pub read_failure: Option<String>,
     pub depth_failure: Option<Error>,
+}
+pub(super) fn variant(slug: &str) -> Applied<Variant> {
+    Ok(match slug {
+        "dlmm" => Variant::Dlmm,
+        "damm-v2" => Variant::Damm,
+        "clmm" => Variant::Clmm,
+        "cpmm" => Variant::Cpmm,
+        _ => return Err("unsupported variant".into()),
+    })
+}
+pub(super) fn grid(row: &sqlx::postgres::PgRow) -> Applied<(Option<u16>, Option<Scale>)> {
+    let step = row
+        .try_get::<Option<i32>, _>("step")?
+        .map(u16::try_from)
+        .transpose()
+        .map_err(|_| "invalid step")?;
+    let scale = match (
+        row.try_get::<Option<i32>, _>("decimals0")?,
+        row.try_get::<Option<i32>, _>("decimals1")?,
+    ) {
+        (Some(a), Some(b)) => Some(Scale {
+            decimals: [
+                a.try_into().map_err(|_| "invalid decimals")?,
+                b.try_into().map_err(|_| "invalid decimals")?,
+            ],
+            bin_step: step,
+            by_amounts: false,
+        }),
+        _ => None,
+    };
+    Ok((step, scale))
 }
 struct Followed {
     pool: Pool,
@@ -69,8 +106,9 @@ impl Follower {
     /// Hottest first, bounded by the selected tail. Only registered pools
     /// with the token identity required by the event decoder can enter it.
     pub async fn watch(&mut self, db: &mut PgConnection, cap: NonZeroUsize) -> Applied<usize> {
-        let rows=sqlx::query("SELECT p.pool_id,p.pool_ref::bytea,v.slug,p.bin_step::int,t0.decimals::int,t1.decimals::int,
+        let rows=sqlx::query("SELECT p.pool_id,p.pool_ref::bytea,v.slug,p.bin_step::int AS step,t0.decimals::int AS decimals0,t1.decimals::int AS decimals1,
            t0.address::bytea,count(*) OVER () FROM market.pools p JOIN dex.variants v USING(variant_id)
+           JOIN dex.deployments d ON d.deployment_id=p.deployment_id AND d.status<>'retired'
            JOIN asset.tokens t0 ON t0.token_id=p.token0_id JOIN asset.tokens t1 ON t1.token_id=p.token1_id
            WHERE p.chain_no=$1 AND v.slug IN ('dlmm','damm-v2','clmm','cpmm') AND t0.address IS NOT NULL
            ORDER BY p.pool_id DESC LIMIT $2").bind(self.chain).bind(i64::try_from(cap.get()).map_err(|_|"invalid tail cap")?).fetch_all(db).await?;
@@ -87,32 +125,8 @@ impl Follower {
                 Ok(base58(&raw))
             };
             let address = pubkey(1)?;
-            let variant = match row.try_get::<String, _>(2)?.as_str() {
-                "dlmm" => Variant::Dlmm,
-                "damm-v2" => Variant::Damm,
-                "clmm" => Variant::Clmm,
-                "cpmm" => Variant::Cpmm,
-                _ => return Err("unsupported variant".into()),
-            };
-            let step = row
-                .try_get::<Option<i32>, _>(3)?
-                .map(u16::try_from)
-                .transpose()
-                .map_err(|_| "invalid step")?;
-            let scale = match (
-                row.try_get::<Option<i32>, _>(4)?,
-                row.try_get::<Option<i32>, _>(5)?,
-            ) {
-                (Some(a), Some(b)) => Some(Scale {
-                    decimals: [
-                        a.try_into().map_err(|_| "invalid decimals")?,
-                        b.try_into().map_err(|_| "invalid decimals")?,
-                    ],
-                    bin_step: step,
-                    by_amounts: false,
-                }),
-                _ => None,
-            };
+            let variant = variant(&row.try_get::<String, _>(2)?)?;
+            let (step, scale) = grid(&row)?;
             count = usize::try_from(row.try_get::<i64, _>(7)?).map_err(|_| "invalid pool count")?;
             let pool = Pool {
                 address: address.clone(),
@@ -164,7 +178,12 @@ impl Follower {
         let mut configs = BTreeMap::new();
         let mut vaults = BTreeMap::new();
         for (key, _, account) in &change.changed {
-            let Some(a) = account else { continue };
+            let Some(a) = account else {
+                result
+                    .refused
+                    .push((key.clone(), "missing-pool-account".into()));
+                continue;
+            };
             let variant = self.watched.get(key).ok_or("unwatched pool")?.pool.variant;
             if a.owner != variant.program().to_string() {
                 return Err("wrong pool program".into());
