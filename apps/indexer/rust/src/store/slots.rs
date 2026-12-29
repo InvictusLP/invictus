@@ -1,5 +1,5 @@
-//! A Solana cursor belongs to a pool, not the chain's EVM checkpoint.
-//! State follows confirmed account reads. Only finalized slots supply swaps.
+//! Per-pool signature cursors advance only on finalized data. Confirmed
+//! swaps carry the slot hash for rollback until the chain cursor catches up.
 use super::*;
 use crate::solana::{Scan, State};
 use invictus_protocols::{

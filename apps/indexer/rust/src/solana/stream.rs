@@ -324,24 +324,24 @@ pub(crate) async fn run(
                 ),
                 Err(e) => return Err(e),
             }
+            // The stream bypassed the polling cache. Read every watched
+            // account once when returning to polling.
+            writer.follower = Follower::new(chain);
         }
-        writer.follower = Follower::new(chain);
+        // Finalized blocks already cover swaps across all programs. Keep
+        // the account cache between ticks and skip per-pool signature scans.
         writer.follower.watch(db, writer.limits.cap).await?;
-        let report = writer
+        let (_, report) = writer
             .follower
-            .poll(db, rpc, &writer.limits, clock.now, clock.owned)
+            .poll_accounts(db, rpc, &writer.limits, clock.now, clock.owned)
             .await?;
         if report.read_failure.is_some()
             || report.depth_failure.is_some()
-            || !report.gaps.is_empty()
             || !report.refused.is_empty()
-            || !report.exhausted.is_empty()
         {
             eprintln!(
-                "Solana fallback incomplete: {} refused, {} gaps, {} exhausted",
-                report.refused.len(),
-                report.gaps.len(),
-                report.exhausted.len()
+                "Solana account fallback incomplete: {} refused",
+                report.refused.len()
             );
         }
         tokio::time::sleep(writer.window.poll).await;

@@ -77,7 +77,7 @@ impl Reads for AccountsReplay {
     fn confirmed(&mut self, keys: &[String], min: Option<u64>) -> Result<Accounts, String> {
         assert!((1..=100).contains(&keys.len()));
         Ok(Accounts {
-            slot: min.unwrap() + 1,
+            slot: min.unwrap_or(SLOT) + 1,
             accounts: keys.iter().map(|k| self.0.get(k).cloned()).collect(),
         })
     }
@@ -484,6 +484,17 @@ async fn confirmed_replay_and_rate() {
     // The same confirmed transaction can be polled by signature and later
     // replayed in a full finalized block. Neither delivery emits another row.
     let before = swaps(&mut db).await;
+    // Block replay already owns the swap cursor. AccountsReplay rejects any
+    // per-pool signature or transaction call from the fallback account tail.
+    for expected in [1, 0] {
+        let (change, result) = writer
+            .follower
+            .poll_accounts(&mut db, &mut rpc, &writer.limits, clock.now, clock.owned)
+            .await
+            .unwrap();
+        assert_eq!(change.changed.len(), expected);
+        assert_eq!(result.swaps, 0);
+    }
     let raw = message(SLOT, 100);
     let full = serde_json::json!({"parentSlot":raw.parent_slot,"blockhash":raw.blockhash,
         "previousBlockhash":raw.parent_blockhash,"blockTime":raw.block_time.unwrap().timestamp,

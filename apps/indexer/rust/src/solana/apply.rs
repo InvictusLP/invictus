@@ -162,14 +162,14 @@ impl Follower {
         self.watched = watched;
         Ok(count.saturating_sub(keys.len()))
     }
-    pub async fn poll(
+    pub(super) async fn poll_accounts(
         &mut self,
         db: &mut PgConnection,
         rpc: &mut impl Reads,
         limits: &Settings,
         now: impl Fn() -> u64,
         owned: impl Fn() -> bool,
-    ) -> Applied<Outcome> {
+    ) -> Applied<(Poll, Outcome)> {
         if !owned() {
             return Err("lost lease".into());
         }
@@ -185,6 +185,17 @@ impl Follower {
         };
         self.update(db, rpc, &change, limits, (&now, &owned), &mut result)
             .await?;
+        Ok((change, result))
+    }
+    pub async fn poll(
+        &mut self,
+        db: &mut PgConnection,
+        rpc: &mut impl Reads,
+        limits: &Settings,
+        now: impl Fn() -> u64,
+        owned: impl Fn() -> bool,
+    ) -> Applied<Outcome> {
+        let (change, mut result) = self.poll_accounts(db, rpc, limits, now, &owned).await?;
         for (key, slot, account) in change.changed {
             if account.is_none() {
                 continue;
