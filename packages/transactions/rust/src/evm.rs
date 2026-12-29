@@ -2,6 +2,9 @@ use super::*;
 use alloy_primitives::{Address, U256};
 use std::collections::HashMap;
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Clone, Copy)]
 pub enum Contract {
     Token,
@@ -397,35 +400,144 @@ pub(crate) fn positions(leaves: &[V], wallet: &V, roles: &V, pools: &V) -> V {
     object! {ok:true,steps:steps}
 }
 
-pub enum Operation {
-    Swaps,
-    Positions,
+pub enum Operation<'a> {
+    /// One confirmed output quote (exact-in) or input quote (exact-out) per swap.
+    Swaps {
+        quotes: &'a [U256],
+        slippage_ppb: u32,
+    },
+    /// One confirmed pair per mint, increase or decrease, in execution order.
+    Positions { minimums: &'a [[U256; 2]] },
+}
+
+#[derive(Debug, PartialEq)]
+pub enum ReviewError {
+    Changed,
+    Invalid(&'static str),
+    Decode(V),
+    Intent(V),
+    Simulation(V),
+    BoundCount,
+    MissingBalances,
+    InvalidSlippage,
+    ZeroQuote(usize),
+    ZeroMinimum(usize),
+    ZeroConfirmedMinimum(usize),
+    UnlimitedInput(usize),
+    LooseMinimum(usize),
+    LooseMaximum(usize),
+    LoosePositionMinimum { step: usize, side: usize },
+    ConfirmedBalances(V),
+}
+
+impl From<&'static str> for ReviewError {
+    fn from(reason: &'static str) -> Self {
+        Self::Invalid(reason)
+    }
+}
+
+type Review<T> = std::result::Result<T, ReviewError>;
+
+// Round the permitted deviation down, so neither direction gives away an extra unit.
+fn swap_limit(quote: U256, slippage_ppb: u32, exact_in: bool) -> Review<BigInt> {
+    let quote = BigInt::from_bytes_be(num_bigint::Sign::Plus, &quote.to_be_bytes::<32>());
+    let (deviation, minimum) =
+        fee_of(&quote, slippage_ppb.into()).map_err(|_| ReviewError::InvalidSlippage)?;
+    Ok(if exact_in { minimum } else { quote + deviation })
+}
+
+// O(steps), after the call tree and approvals have been validated.
+fn protect(operation: &Operation<'_>, steps: &[V], balances: &[V]) -> Review<()> {
+    use ReviewError::*;
+    match operation {
+        Operation::Swaps {
+            quotes,
+            slippage_ppb,
+        } => {
+            if steps.len() != quotes.len() {
+                return Err(BoundCount);
+            }
+            for (i, (step, &quote)) in steps.iter().zip(*quotes).enumerate() {
+                if quote == U256::ZERO {
+                    return Err(ZeroQuote(i));
+                }
+                let exact_in = step["mode"] == "exact-in";
+                let limit = swap_limit(quote, *slippage_ppb, exact_in)?;
+                let bound = natural(&step["bound"])?;
+                if exact_in {
+                    if bound == 0.into() {
+                        return Err(ZeroMinimum(i));
+                    }
+                    if bound < limit {
+                        return Err(LooseMinimum(i));
+                    }
+                } else {
+                    if step["bound"] == U256::MAX.to_string() {
+                        return Err(UnlimitedInput(i));
+                    }
+                    if bound > limit {
+                        return Err(LooseMaximum(i));
+                    }
+                }
+            }
+            let changes = crate::simulate::swap_changes(steps)?;
+            let refusal = crate::simulate::check_bounds(balances, &changes)?;
+            if !refusal.is_null() {
+                return Err(ConfirmedBalances(refusal));
+            }
+        }
+        Operation::Positions { minimums } => {
+            let mut pairs = minimums.iter();
+            for (i, step) in steps.iter().enumerate() {
+                if step["kind"] == "collect" {
+                    continue;
+                }
+                let pair = pairs.next().ok_or(BoundCount)?;
+                if *pair == [U256::ZERO; 2] {
+                    return Err(ZeroConfirmedMinimum(i));
+                }
+                if step["amount0Min"] == "0" && step["amount1Min"] == "0" {
+                    return Err(ZeroMinimum(i));
+                }
+                for (side, key) in ["amount0Min", "amount1Min"].iter().enumerate() {
+                    let min: U256 = text(&step[*key])?.parse().map_err(|_| BAD)?;
+                    if min < pair[side] {
+                        return Err(LoosePositionMinimum { step: i, side });
+                    }
+                }
+            }
+            if pairs.next().is_some() {
+                return Err(BoundCount);
+            }
+        }
+    }
+    Ok(())
 }
 /// Compare against the trusted review snapshot before invoking the simulation port.
 /// The snapshot includes chain, from, calls (including value), bounds and allowances.
 pub fn verify_confirmed(
     registry: &Registry,
-    operation: Operation,
+    operation: Operation<'_>,
     confirmed: &V,
     request: &V,
     pool_tokens: impl Fn(&str, &str, &str) -> Option<[String; 2]>,
     simulate: impl FnOnce(V) -> Result<V>,
-) -> Result<V> {
+) -> Review<V> {
     if confirmed != request {
-        return Err("changed");
+        return Err(ReviewError::Changed);
     }
     let chain = text(&request["chain"])?;
     let wallet = &request["from"];
     if !address(&text(wallet)?.to_ascii_lowercase()) || chain.is_empty() {
-        return Err(BAD);
+        return Err(BAD.into());
     }
     let decoded = decode(registry, chain, list(&request["calls"])?, Limits::default());
     if decoded["ok"] != true {
-        return Ok(decoded);
+        return Err(ReviewError::Decode(decoded));
     }
     let leaves = list(&decoded["leaves"])?;
     if leaves.is_empty() {
-        return Err("unrecognised");
+        return Err("unrecognised".into());
     }
     let mut roles = vec![];
     let mut pools = vec![];
@@ -439,7 +551,7 @@ pub fn verify_confirmed(
                 Some(Contract::Token) => "token",
                 Some(Contract::Router) => "router",
                 Some(Contract::Manager(_)) => "manager",
-                _ => return Err("unrecognised"),
+                _ => return Err("unrecognised".into()),
             },
         );
         pools.push(if l["name"] == "increaseLiquidity" {
@@ -449,19 +561,27 @@ pub fn verify_confirmed(
         });
     }
     let intent = match operation {
-        Operation::Swaps => swaps(leaves, wallet, &roles.into()),
-        Operation::Positions => positions(leaves, wallet, &roles.into(), &pools.into()),
+        Operation::Swaps { .. } => swaps(leaves, wallet, &roles.into()),
+        Operation::Positions { .. } => positions(leaves, wallet, &roles.into(), &pools.into()),
     };
     if intent["ok"] != true {
-        return Ok(intent);
+        return Err(ReviewError::Intent(intent));
     }
+    protect(
+        &operation,
+        list(&intent["steps"])?,
+        list(&request["bounds"]).map_err(|_| ReviewError::MissingBalances)?,
+    )?;
     let result = crate::simulate::verify(request, simulate)?;
-    if result["ok"] == true && matches!(operation, Operation::Swaps) {
+    if result["ok"] != true {
+        return Err(ReviewError::Simulation(result));
+    }
+    if matches!(operation, Operation::Swaps { .. }) {
         let bounds = crate::simulate::swap_bounds(list(&intent["steps"])?)?;
         let refusal =
             crate::simulate::check_bounds(list(&bounds)?, list(&result["result"]["changes"])?)?;
         if !refusal.is_null() {
-            return Ok(object! {ok:false,reason:"out-of-bounds",refusal:refusal});
+            return Err(ReviewError::Simulation(refusal));
         }
     }
     Ok(result)

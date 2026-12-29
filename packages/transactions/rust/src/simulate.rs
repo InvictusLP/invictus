@@ -35,6 +35,9 @@ pub fn bounds(changes: &[V], slippage: i64) -> Result<V> {
     Ok(result.into())
 }
 pub fn swap_bounds(steps: &[V]) -> Result<V> {
+    bounds(&swap_changes(steps)?, 0)
+}
+pub(crate) fn swap_changes(steps: &[V]) -> Result<Vec<V>> {
     let mut changes = vec![];
     for s in steps {
         let (input, output) = match text(&s["mode"])? {
@@ -45,7 +48,7 @@ pub fn swap_bounds(steps: &[V]) -> Result<V> {
         changes.push(object!{asset:text(&s["tokenIn"])?.to_ascii_lowercase(),delta:(-natural(&s[input])?).to_string()});
         changes.push(object!{asset:text(&s["tokenOut"])?.to_ascii_lowercase(),delta:natural(&s[output])?.to_string()});
     }
-    bounds(&changes, 0)
+    Ok(changes)
 }
 pub fn check_bounds(bounds: &[V], changes: &[V]) -> Result<V> {
     let net = net(changes)?;
