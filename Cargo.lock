@@ -2270,6 +2270,7 @@ dependencies = [
  "alloy-sol-types",
  "base64 0.22.1",
  "bs58",
+ "curve25519-dalek",
  "invictus-carbon-events",
  "invictus-chain-proof",
  "redb",
