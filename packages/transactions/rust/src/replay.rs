@@ -128,6 +128,7 @@ fn run(name: &str, a: &V) -> Result<V> {
                 base_lamports: 5000,
                 confirmed_lamports: 5000,
                 cap_lamports: 5000,
+                referral: None,
             };
             match solana::review(
                 act,

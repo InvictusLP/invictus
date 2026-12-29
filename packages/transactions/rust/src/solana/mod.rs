@@ -128,6 +128,8 @@ pub struct Confirmation<'a> {
     pub base_lamports: u64,
     pub confirmed_lamports: u64,
     pub cap_lamports: u64,
+    /// None explicitly requires the DAMM program sentinel (no referral).
+    pub referral: Option<&'a str>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -139,6 +141,7 @@ pub enum ReviewError {
     DuplicateLimit,
     DuplicatePrice,
     MissingLimit,
+    ReferralMismatch,
     AboveCap { lamports: u128 },
     FeeChanged { lamports: u64 },
 }
@@ -218,6 +221,13 @@ pub fn review(
     } else {
         ("intent", "liquidity")
     };
+    let referral = leaves
+        .iter()
+        .find(|ix| ix["program"] == DAMM && ix["name"] == "swap")
+        .and_then(|ix| ix["args"]["referralAccount"].as_str());
+    if referral != confirmation.referral {
+        return Err(ReviewError::ReferralMismatch);
+    }
     let lamports = fee(leaves, &confirmation)?;
     let mut result = verify(
         act,

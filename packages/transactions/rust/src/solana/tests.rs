@@ -37,6 +37,15 @@ fn wire(budget: &[Vec<u8>], referral: u8) -> Vec<u8> {
 }
 
 fn check(wire: &[u8], confirmed_lamports: u64, cap_lamports: u64) -> Review<V> {
+    with_referral(wire, confirmed_lamports, cap_lamports, None)
+}
+
+fn with_referral(
+    wire: &[u8],
+    confirmed_lamports: u64,
+    cap_lamports: u64,
+    referral: Option<&str>,
+) -> Review<V> {
     let wallet = key(&[1; 32]);
     review(
         Act::Swap,
@@ -48,6 +57,7 @@ fn check(wire: &[u8], confirmed_lamports: u64, cap_lamports: u64) -> Review<V> {
             base_lamports: 5000,
             confirmed_lamports,
             cap_lamports,
+            referral,
         },
         |_| {
             let mut accounts = V::new_object();
@@ -114,4 +124,23 @@ proptest::proptest! {
         }
         proptest::prop_assert_eq!(priority_fee(price,units),lamports);
     }
+}
+
+#[test]
+fn unexpected_referral() {
+    let w = wire(&[], 3);
+    let expected = key(&[4; 32]);
+    assert_eq!(check(&w, 5000, 5000), Err(ReviewError::ReferralMismatch));
+    assert_eq!(
+        with_referral(&w, 5000, 5000, Some(&key(&[3; 32]))),
+        Err(ReviewError::ReferralMismatch)
+    );
+    assert_eq!(
+        with_referral(&wire(&[], 4), 5000, 5000, Some(&expected)),
+        Err(ReviewError::ReferralMismatch)
+    );
+    assert_eq!(
+        with_referral(&w, 5000, 5000, Some(&expected)).unwrap()["ok"],
+        true
+    );
 }
