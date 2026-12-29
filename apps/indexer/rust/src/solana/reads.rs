@@ -252,3 +252,43 @@ impl Finalized for Rpc {
         }).map_err(|_|"block read failed".into())
     }
 }
+
+#[cfg(test)]
+#[test]
+fn resolve_loaded_programs_before_extracting_recorded_swaps() {
+    use invictus_carbon_events::solana::base58;
+    let recorded: Vec<Transaction> = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/solana-transactions.json"
+    ))
+    .unwrap();
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../../tests/fixtures/swaps.json")).unwrap();
+    assert_eq!(recorded.len(), cases.len());
+    for (tx, case) in recorded.into_iter().zip(cases) {
+        let pool: Pool = serde_json::from_value(case["pool"].clone()).unwrap();
+        let row = Signature {
+            id: tx.signature.clone(),
+            slot: tx.slot,
+            failed: tx.failed,
+        };
+        let instructions = tx.inner.as_ref().unwrap();
+        let readonly = instructions
+            .iter()
+            .map(|ix| &ix.program)
+            .collect::<Vec<_>>();
+        let encoded=instructions.iter().enumerate().map(|(i,ix)|json!({"programIdIndex":i+1,"data":base58(&STANDARD.decode(&ix.data).unwrap())})).collect::<Vec<_>>();
+        let mut input = json!({"slot":tx.slot,"blockTime":null,"transaction":{"signatures":[tx.signature],"message":{"accountKeys":[pool.address]}},
+            "meta":{"err":null,"logMessages":tx.logs,"loadedAddresses":{"writable":[],"readonly":readonly},"innerInstructions":[{"instructions":encoded}]}});
+        let (resolved, time) = transactions(&input, &pool, &row).unwrap().unwrap();
+        assert!(time.is_none());
+        assert_eq!(
+            serde_json::to_value(extract(&pool, &resolved).unwrap()).unwrap(),
+            case["normal"]["swaps"]
+        );
+        input["slot"] = json!(row.slot + 1);
+        assert!(transactions(&input, &pool, &row).is_none());
+        input["slot"] = json!(row.slot);
+        input["transaction"]["signatures"][0] = json!("1".repeat(64));
+        assert!(transactions(&input, &pool, &row).is_none());
+    }
+}

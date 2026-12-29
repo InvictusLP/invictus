@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 import { isDeepStrictEqual } from 'node:util';
+import { evmChains } from '@invictus/chains';
 import { livePort } from '@invictus/data';
 import { startCheckpoint, upsertPoolStates } from '@invictus/db';
 import { startPostgres } from '@invictus/db/tests';
@@ -24,6 +25,7 @@ import { reconcileLive } from '../../src/engine/publish/reconcile.ts';
 import { publishSwapsAndCandles } from '../../src/engine/publish/swaps.ts';
 import { publishWarm } from '../../src/engine/publish/warm.ts';
 import { takeCheckpoint } from '../../src/engine/runtime/lease.ts';
+import { loadDirectory } from '../../src/engine/store/directory.ts';
 import { flush } from '../../src/engine/store/flush.ts';
 import { loadDeployments, registerCreated } from '../../src/engine/store/register.ts';
 import { rollback } from '../../src/engine/store/rollback.ts';
@@ -31,6 +33,7 @@ import { v3Variant } from '../../src/protocols/uniswap/v3.ts';
 import { v4Variant } from '../../src/protocols/uniswap/v4.ts';
 import { CHAIN_NO, createTestDatabase } from '../../tests/integration/database.ts';
 import { liquidityAt, outputOf, POOLS, swapAt } from '../../tests/integration/fixtures.ts';
+import { groups } from './fixtures/events.mjs';
 
 const archive = JSON.parse(
   readFileSync(new URL('../../../../packages/db/tests/fixtures/robinhood-swaps.json', import.meta.url), 'utf8'),
@@ -262,6 +265,7 @@ async function finalized() {
       }
       const db = ts.indexer;
       for (const { owner } of [ts, rust]) await program(owner);
+      runRust('process_standby', rust.url);
       const decoded = raydium.decodeClmmPool(raydiumClmmPool, raydiumClmmPool.owner);
       if (!decoded.ok) throw Error('Invalid CLMM fixture');
       const { tokenMint0, tokenMint1 } = decoded.pool;
@@ -324,7 +328,85 @@ async function finalized() {
     await ts.close();
   }
 }
+async function handlers() {
+  const ts = await createTestDatabase(container.url, []);
+  try {
+    const rust = await createTestDatabase(container.url, []);
+    try {
+      if (ts.url === rust.url) throw Error('Expected isolated databases');
+      const rows = groups();
+      const numbers = new Map([['eip155:4663', CHAIN_NO]]);
+      for (const { id } of evmChains) if (!numbers.has(id)) numbers.set(id, CHAIN_NO + numbers.size);
+      for (const { owner } of [ts, rust]) {
+        await owner.transaction().execute(async (trx) => {
+          for (const { id, slug } of evmChains) {
+            const no = numbers.get(id);
+            if (no === CHAIN_NO) continue;
+            await sql`INSERT INTO network.chains(chain_no,caip2,slug,vm,name,confirmations,reorg_window,sign_window_ms)
+              VALUES(${no},${id},${slug.toLowerCase()},'evm',${slug},1,64,1000)`.execute(trx);
+          }
+          for (const { pair, chain, singleton, emitter, family } of rows) {
+            const [protocol, variant] = pair.split('/');
+            const no = numbers.get(chain);
+            const role = singleton ? 'pool_manager' : 'factory';
+            // createTestDatabase already installed these two deployments.
+            // Use the selected chain's emitting address for each existing role.
+            if (no === CHAIN_NO && (pair === 'uniswap/v3' || pair === 'uniswap/v4')) {
+              await sql`UPDATE dex.contracts SET address=${Buffer.from(emitter.slice(2), 'hex')}
+                WHERE deployment_id=${singleton ? 2 : 1} AND role=${role}`.execute(trx);
+              continue;
+            }
+            const fees = family === 'bin' ? 'in_bins' : family === 'reserve' ? 'in_reserves' : 'claimable';
+            const position = family === 'bin' ? 'bin_shares' : family === 'tick' ? 'nft' : 'lp_token';
+            await sql`INSERT INTO dex.protocols(slug,name) VALUES(${protocol},${protocol}) ON CONFLICT DO NOTHING`.execute(
+              trx,
+            );
+            await sql`INSERT INTO dex.variants(protocol_id,slug,vm,family,pool_model,position_model,fee_kind,fees_accrue,has_hooks)
+              SELECT protocol_id,${variant},'evm',${family},${singleton ? 'singleton' : 'contract'},${position},'dynamic',${fees},${singleton}
+              FROM dex.protocols WHERE slug=${protocol} ON CONFLICT DO NOTHING`.execute(trx);
+            const {
+              rows: [deployment],
+            } = await sql`INSERT INTO dex.deployments(chain_no,vm,variant_id,slug,official_source)
+              SELECT ${no},'evm',variant_id,${`fixture-${protocol}-${variant}`},'test' FROM dex.variants v JOIN dex.protocols p USING(protocol_id)
+              WHERE p.slug=${protocol} AND v.slug=${variant} RETURNING deployment_id`.execute(trx);
+            await sql`INSERT INTO dex.contracts(deployment_id,role,vm,address)
+              VALUES(${deployment.deployment_id},${role},'evm',${Buffer.from(emitter.slice(2), 'hex')})`.execute(trx);
+          }
+        });
+      }
+      const db = ts.indexer;
+      for (const { chain, output, pair } of rows) {
+        const chainNo = numbers.get(chain);
+        const key = { chainNo, dataset: 'swaps', scope: '' };
+        await startCheckpoint(db, key);
+        const checkpoint = await takeCheckpoint(db, key);
+        const deployments = await loadDeployments(db, chainNo);
+        const result = await registerCreated(db, chain, chainNo, deployments, output.registered);
+        if (result.registered !== 1) throw Error(`registration failed for ${pair}: ${result.refused[0]?.reason}`);
+        const { event } = output.registered[0];
+        const tip = { block: BigInt(event.block), hash: Buffer.from(event.blockHash.slice(2), 'hex') };
+        await flush({
+          db,
+          chainNo,
+          expect: checkpoint.revision,
+          tip,
+          output,
+          directory: await loadDirectory(db, chainNo),
+          forkBound: 64,
+        });
+      }
+      runRust('handlers', rust.url);
+      await compare(ts.owner, rust.owner);
+      console.log('Non-swap handler deployments matched', rows.length);
+    } finally {
+      await rust.close();
+    }
+  } finally {
+    await ts.close();
+  }
+}
 try {
+  await handlers();
   await finalized();
   const refs = [POOLS[0], pools[0]].map((s) => Buffer.from(s.slice(2), 'hex'));
   const ts = await createTestDatabase(container.url, refs);

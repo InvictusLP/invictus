@@ -612,3 +612,127 @@ async fn changed(
             .is_err()
     );
 }
+#[path = "sim/events.rs"]
+mod events;
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn handlers() {
+    let mut db = connection().await;
+    let mut count = 0;
+    for (row, decoded, batch) in events::groups() {
+        let chain: i16 = sqlx::query_scalar("SELECT chain_no FROM network.chains WHERE caip2=$1")
+            .bind(row["chain"].as_str().unwrap())
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        let cursor = Cursor::take(&mut db, chain).await.unwrap();
+        register(
+            &mut db,
+            cursor,
+            &batch.registered,
+            &decoded.creators,
+            &decoded.sources,
+        )
+        .await
+        .unwrap();
+        let loaded = load(&mut db, chain).await.unwrap();
+        let position = &batch.registered[0].at;
+        let tip = Block {
+            height: position.height,
+            hash: position.block_hash,
+        };
+        flush(&mut db, cursor, tip, &batch, &loaded.directory, 64)
+            .await
+            .unwrap();
+        count += 1;
+    }
+    assert_eq!(count, 29);
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn process_standby() {
+    use invictus_indexer::process::{self, Clock};
+    use std::{
+        io::{Read, Write},
+        net::{TcpListener, TcpStream},
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        },
+        time::{Duration, Instant},
+    };
+    let mut db = connection().await;
+    let lease = Lease {
+        scope: "robinhood",
+        holder: "standby-test",
+    };
+    assert!(
+        lease
+            .acquire(&mut db, 60000.try_into().unwrap())
+            .await
+            .unwrap()
+    );
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let url = std::env::var("INDEXER_TEST_CONTAINER").unwrap();
+    let sep = if url.contains('?') { '&' } else { '?' };
+    let get = |k: &str| match k {
+        "DATABASE_URL" => Some(format!("{url}{sep}options=-c%20role%3Dindexer")),
+        "HEALTH_HOST" => Some("127.0.0.1".into()),
+        "HEALTH_PORT" => Some(port.to_string()),
+        "INVICTUS_ENV" => Some("local".into()),
+        "INDEXER_CHAINS" => Some("eip155:4663,solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp".into()),
+        "RPC_ROBINHOOD_PRIMARY" | "RPC_SOLANA_PRIMARY" => Some("https://rpc.invalid".into()),
+        _ => None,
+    };
+    let stop = Arc::new(AtomicBool::new(false));
+    let shutdown = stop.clone();
+    let start = Instant::now();
+    let clock = Clock {
+        now: Arc::new(move || start.elapsed().as_millis() as u64),
+        draw: Arc::new(|| 0.5),
+    };
+    let probes = tokio::task::spawn_blocking(move || {
+        let request = |path: &str| -> std::io::Result<String> {
+            let mut socket = TcpStream::connect(("127.0.0.1", port))?;
+            socket.set_read_timeout(Some(Duration::from_secs(3)))?;
+            write!(socket, "GET /{path} HTTP/1.1\r\nHost: localhost\r\n\r\n")?;
+            let mut s = String::new();
+            socket.read_to_string(&mut s)?;
+            Ok(s)
+        };
+        let mut ready = false;
+        while start.elapsed() < Duration::from_secs(10) {
+            if request("readyz").is_ok_and(|s| s.starts_with("HTTP/1.1 200")) {
+                ready = request("livez").is_ok_and(|s| s.starts_with("HTTP/1.1 200"))
+                    && request("x").is_ok_and(|s| s.starts_with("HTTP/1.1 404"));
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        shutdown.store(true, Ordering::Release);
+        ready
+    });
+    let result = process::run(get, None, clock, stop).await;
+    assert_eq!(result, Ok(()));
+    assert!(probes.await.unwrap());
+    let active: bool = sqlx::query_scalar(
+        "SELECT expires_at>clock_timestamp() FROM system.indexer_lease WHERE scope='solana'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert!(!active);
+    assert!(
+        lease
+            .renew(&mut db, 15000.try_into().unwrap())
+            .await
+            .unwrap()
+    );
+    lease.release(&mut db).await.unwrap();
+}
