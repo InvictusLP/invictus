@@ -2,9 +2,11 @@ use super::*;
 
 pub enum Alerts {
     Range { stale_s: i32 },
+    Account { lookback_s: i32 },
 }
 
 const RANGE: &str = concat!(include_str!("range.sql"), include_str!("notify.sql"));
+const ACCOUNT: &str = concat!(include_str!("account.sql"), include_str!("notify.sql"));
 
 impl Intake {
     /// All pages and the terminal marker share the lease fence. Each page is one statement.
@@ -19,6 +21,12 @@ impl Intake {
             Alerts::Range { stale_s } if (1..=31536000).contains(&stale_s) => {
                 ("alert-range", RANGE, stale_s, &[None])
             }
+            Alerts::Account { lookback_s } if (1..=31536000).contains(&lookback_s) => (
+                "alert-account",
+                ACCOUNT,
+                lookback_s,
+                &[Some("new-login"), Some("key-export")],
+            ),
             _ => return Err(Error::InvalidConfig),
         };
         job.check_tick(kind, now_ms, batch)?;
