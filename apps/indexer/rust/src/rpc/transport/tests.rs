@@ -42,38 +42,56 @@ async fn alloy_matches_out_of_order_ids_and_retries_only_a_rate_limit() {
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 }
 #[tokio::test]
-async fn recorded_event_survives_an_empty_range_then_a_lagging_node() {
-    let line = include_str!("../../../tests/fixtures/events.txt")
-        .lines()
-        .next()
-        .unwrap();
-    let sample: Value = serde_json::from_str(line).unwrap();
-    let mut event = sample["logs"][0].clone();
+async fn recorded_robinhood_swaps_survive_empty_ranges_then_lagging_nodes() {
+    let samples: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../../../../packages/db/tests/fixtures/robinhood-swaps.json"
+    ))
+    .unwrap();
+    assert_eq!(samples.len(), 4);
+    for sample in samples {
+        recover_swap(sample["log"].clone()).await;
+    }
+}
+
+async fn recover_swap(mut event: Value) {
+    let height = event["blockNumber"].as_u64().unwrap();
+    let hash = hex::decode_to_array::<_, 32>(event["blockHash"].as_str().unwrap()).unwrap();
+    let tx = hex::decode_to_array::<_, 32>(event["transactionHash"].as_str().unwrap()).unwrap();
+    let time = event["blockTimestamp"].as_u64().unwrap();
+    for field in [
+        "blockNumber",
+        "blockTimestamp",
+        "logIndex",
+        "transactionIndex",
+    ] {
+        event[field] = json!(format!("{:#x}", event[field].as_u64().unwrap()));
+    }
     let topic = hex::decode_to_array::<_, 32>(event["topics"][0].as_str().unwrap()).unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
     let count = calls.clone();
-    let hash = |n: u8| hex::encode_prefixed([n; 32]);
-    event["blockHash"] = json!(hash(2));
-    event["blockNumber"] = json!("0x2");
-    event["transactionHash"] = json!(hash(4));
-    event["transactionIndex"] = json!("0x0");
-    event["logIndex"] = json!("0x1");
     let wire = service_fn(move |packet: RequestPacket| -> TransportFut<'static> {
         let call = count.fetch_add(1, Ordering::SeqCst);
         let event = event.clone();
         Box::pin(async move {
             let request = serde_json::to_value(&packet).unwrap();
-            let block = |n: u8| json!({"number":format!("{n:#x}"),"hash":hash(n),"parentHash":hash(n-1),"timestamp":"0x2","logsBloom":hex::encode_prefixed([255u8;256])});
+            // Headers are simulated. The swap, its block hash and time are recorded.
+            let block = |n: u64, id: [u8; 32], parent: [u8; 32]| {
+                json!({
+                    "number":format!("{n:#x}"), "hash":hex::encode_prefixed(id),
+                    "parentHash":hex::encode_prefixed(parent),
+                    "timestamp":event["blockTimestamp"],"logsBloom":hex::encode_prefixed([255u8;256])
+                })
+            };
             let result = match call {
-                0 => block(2),
-                1 | 4 => block(1),
+                0 => block(height, hash, [1; 32]),
+                1 | 4 => block(height - 1, [1; 32], [0; 32]),
                 2 => {
                     assert_eq!(request["method"], "eth_getLogs");
                     assert!(request["params"][0].get("address").is_none());
                     json!([])
                 }
                 3 => {
-                    assert_eq!(request["params"][0]["blockHash"], hash(2));
+                    assert_eq!(request["params"][0]["blockHash"], event["blockHash"]);
                     json!([event])
                 }
                 _ => panic!("unexpected extra call"),
@@ -99,7 +117,7 @@ async fn recorded_event_survives_an_empty_range_then_a_lagging_node() {
         let Read::Ready { tip, logs } = source
             .read(
                 Block {
-                    height: 1,
+                    height: height - 1,
                     hash: [1; 32],
                 },
                 0,
@@ -111,6 +129,9 @@ async fn recorded_event_survives_an_empty_range_then_a_lagging_node() {
         };
         assert_eq!(logs.len(), 1);
         assert_eq!(logs[0].topics[0], topic);
+        assert_eq!(tip, Block { height, hash });
+        assert_eq!(logs[0].at.tx, tx);
+        assert_eq!(logs[0].at.time_ms, time * 1000);
         assert!(matches!(source.read(tip, 0, 1), Ok(Read::Idle)));
     })
     .await
