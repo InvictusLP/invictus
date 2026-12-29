@@ -1080,6 +1080,65 @@ async fn jupiter_exact_solana_creation_metadata_and_lease_commit_atomically() {
     .await
     .unwrap();
     assert!(final_state);
+
+    use invictus_rust_worker::intake::{
+        DisplayAnswer, DisplayAnswers, JupiterRead, StoreObservation,
+    };
+    let case: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/launch.json")).unwrap();
+    sql(&admin,"INSERT INTO asset.tokens(token_id,chain_no,vm,standard,address) OVERRIDING SYSTEM VALUE VALUES(11,2,'svm','spl',decode(repeat('0b',32),'hex'));
+        GRANT UPDATE(due_at) ON worker_job.jobs TO marker_fixture_worker;").await;
+    let new_id = outbox(&admin, "token.discovered", &submit(MAINNET, &mint(11))).await;
+    intake.drain(NonZeroU8::new(8).unwrap()).await.unwrap();
+    let display = || DisplayAnswers {
+        geckoterminal: DisplayAnswer::Observed {
+            at: OBSERVED,
+            extra: case["rows"][0]["extra"].clone(),
+        },
+        trust_wallet: DisplayAnswer::Observed {
+            at: OBSERVED,
+            extra: case["rows"][1]["extra"].clone(),
+        },
+    };
+    let pending = expect_solana_lease(&intake).await;
+    assert_eq!(
+        intake
+            .store_solana_results(&pending, display(), JupiterRead::Transient, OBSERVED)
+            .await
+            .unwrap(),
+        StoreObservation::RetryScheduled
+    );
+    let intact: bool =
+        sqlx::query_scalar("SELECT NOT EXISTS(SELECT FROM asset.metadata WHERE token_id=11)")
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+    assert!(intact);
+    sqlx::query("UPDATE worker_job.jobs SET due_at=clock_timestamp() WHERE outbox_id=$1")
+        .bind(new_id)
+        .execute(&admin)
+        .await
+        .unwrap();
+    let active = expect_solana_lease(&intake).await;
+    let launch = case["launch"].to_string();
+    assert_eq!(
+        intake
+            .store_solana_results(
+                &active,
+                display(),
+                JupiterRead::Body(launch.as_bytes()),
+                OBSERVED
+            )
+            .await
+            .unwrap(),
+        StoreObservation::Stored
+    );
+    let rows_match:bool=sqlx::query_scalar("SELECT
+        (SELECT created_on_chain_at=$1::text::timestamptz FROM asset.tokens WHERE token_id=11)
+        AND (SELECT count(*)=3 AND bool_and($2::text::jsonb @> jsonb_build_array(jsonb_build_object('source',source,'extra',extra)))
+            FROM asset.metadata WHERE token_id=11) AND (SELECT state='done' FROM worker_job.jobs WHERE outbox_id=$3)")
+        .bind(case["created"].as_str().unwrap()).bind(case["rows"].to_string()).bind(new_id).fetch_one(&admin).await.unwrap();
+    assert!(rows_match);
 }
 
 #[cfg(feature = "solana-jupiter-enrich")]

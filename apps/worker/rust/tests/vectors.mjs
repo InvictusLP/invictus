@@ -31,7 +31,7 @@ if (regenerate) {
       fileURLToPath(new URL('../../../../node_modules/@biomejs/biome/bin/biome', import.meta.url)),
       'format',
       '--write',
-      ...names.map((name) => fileURLToPath(new URL(`./fixtures/${name}.json`, import.meta.url))),
+      ...names.concat('launch').map((name) => fileURLToPath(new URL(`./fixtures/${name}.json`, import.meta.url))),
     ],
     { stdio: 'inherit' },
   );

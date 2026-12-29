@@ -46,7 +46,7 @@ pub use fenced_enrich::{
 };
 #[cfg(feature = "solana-jupiter-enrich")]
 pub use fenced_enrich::{
-    OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim,
+    JupiterRead, OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim,
     SolanaJupiterOutcome,
 };
 

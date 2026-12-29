@@ -61,6 +61,38 @@ pub(super) async fn pass(
                 let answers = declarations::read(client, &slug, lease.address()).await;
                 queue.store_display(lease, answers).await?;
             }
+            if !stop.stop_requested()
+                && let SolanaJupiterClaim::Claimed { lease, .. } =
+                    queue.claim_solana_jupiter().await?
+            {
+                let mint = lease.mint();
+                let req = request(
+                    format!("https://lite-api.jup.ag/tokens/v2/search?query={mint}"),
+                    JSON,
+                    1 << 20,
+                );
+                let (answers, launch) = tokio::join!(
+                    declarations::read(client, "solana", mint),
+                    client.guarded_fetch(req)
+                );
+                let result = match launch.as_deref() {
+                    Ok(response) if (200..300).contains(&response.status) => {
+                        JupiterRead::Body(&response.body)
+                    }
+                    Ok(response) if response.status != 429 && response.status < 500 => {
+                        JupiterRead::Missing
+                    }
+                    _ => JupiterRead::Transient,
+                };
+                queue
+                    .store_solana_results(
+                        &lease,
+                        answers,
+                        result,
+                        time::OffsetDateTime::now_utc().unix_timestamp(),
+                    )
+                    .await?;
+            }
             Ok(())
         }
         "fx" => {

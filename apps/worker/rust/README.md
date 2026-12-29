@@ -11,7 +11,7 @@ A tick is a recurring BullMQ scheduler. Partial entries describe library code, w
 | Kind | Producer and TypeScript effect | Rust coverage and missing work |
 | --- | --- | --- |
 | outbox-dispatch | Poll and replay outbox events, park invalid rows | Dedicated SQL runner polls pending rows. PostgreSQL transactions replace the Redis epoch rebuild. |
-| enrich | Discovery events. Ignore pools, store each token declaration and creation time | Pool no-op and guarded EVM declarations. Solana needs combined display and Jupiter results. |
+| enrich | Discovery events. Ignore pools, store each token declaration and creation time | Pool no-op and guarded GeckoTerminal and Trust Wallet declarations. Solana adds Jupiter launchpad and creation time atomically. |
 | token-metadata | Chain tick reads missing ERC-20 decimals, symbol and name | Schedules per reader chain, decodes ABI and bytes32 answers and tracks failed reads. Requires a Multicall transport. |
 | pool-fee | Chain tick reads expiring Aerodrome factory fees | Schedules per reader chain, builds factory calls and writes fees with freshness checks. Requires a Multicall transport. |
 | pool-history | Attention trim requests whole days before indexer coverage | Plans gaps, folds decoded swaps and checkpoints whole days. Requires header-verified logs and budgeted provider bars. |

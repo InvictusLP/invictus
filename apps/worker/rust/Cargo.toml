@@ -15,7 +15,7 @@ workspace = true
 
 [features]
 default = []
-dispatch-executable = ["dep:alloy-primitives", "dep:url", "dep:invictus-providers", "postgres-intake", "sqlx/tls-rustls-ring-native-roots", "dep:tokio"]
+dispatch-executable = ["solana-jupiter-enrich", "dep:alloy-primitives", "dep:url", "dep:invictus-providers", "postgres-intake", "sqlx/tls-rustls-ring-native-roots", "dep:tokio"]
 solana-jupiter-enrich = ["postgres-intake", "dep:bs58", "dep:time"]
 postgres-intake = ["retained-outbox", "dep:sqlx", "dep:time", "dep:bs58"]
 retained-outbox = ["dep:serde", "dep:serde_json", "dep:sha2"]
