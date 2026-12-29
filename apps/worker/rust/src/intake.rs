@@ -16,6 +16,7 @@ pub mod fees;
 pub mod repair;
 pub mod wallet;
 pub mod valuation;
+pub mod alerts;
 pub use fenced_enrich::{DisplayAnswer, DisplayAnswers, EnrichLease, MetadataObservation, StoreObservation};
 #[cfg(feature = "solana-jupiter-enrich")]
 pub use fenced_enrich::{OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim, SolanaJupiterOutcome};
