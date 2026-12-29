@@ -28,7 +28,13 @@ fn start() -> Result<(), &'static str> {
         .enable_all()
         .build()
         .map_err(|_| "runtime unavailable")?;
-    let result = runtime.block_on(process::run(|k| std::env::var(k).ok(), None, clock, stop));
+    let mut args = std::env::args_os().skip(1);
+    let get = |k: &str| std::env::var(k).ok();
+    let result = match args.next() {
+        None => runtime.block_on(process::run(get, None, clock, stop)),
+        Some(cmd) if cmd == "seed" && args.next().is_none() => runtime.block_on(process::seed(get)),
+        _ => Err("usage: invictus-indexer [seed]"),
+    };
     runtime.shutdown_background();
     result
 }

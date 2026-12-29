@@ -20,7 +20,7 @@ pub enum Failure {
 }
 type Result<T> = std::result::Result<T, Failure>;
 use Failure::*;
-mod config;
+pub(crate) mod config;
 mod verify;
 pub use config::{Plan, plan};
 pub use verify::Limits;
