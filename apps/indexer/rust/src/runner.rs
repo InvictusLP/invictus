@@ -69,15 +69,7 @@ impl Runner {
             tip
         } else {
             let head = source.head().map_err(|_| "head unavailable")?;
-            cursor = store::flush(
-                db,
-                cursor,
-                head,
-                &Batch::default(),
-                &Default::default(),
-                settings.bound.get(),
-            )
-            .await?;
+            cursor = cursor.cas(db, head).await?;
             head
         };
         let bound = settings.bound;
@@ -213,13 +205,34 @@ impl Runner {
                 let decoded = decode(self.loaded.sources.clone(), logs, &BTreeMap::new())?;
                 let mut loaded = BTreeMap::new();
                 for event in &decoded.events {
-                    if let Some(d) = self.loaded.drafts.get(&event.pool) {
-                        loaded
-                            .entry(event.pool.clone())
-                            .or_insert_with(|| d.clone());
-                    }
+                    loaded.entry(event.pool.clone()).or_insert_with(|| {
+                        self.loaded
+                            .drafts
+                            .get(&event.pool)
+                            .cloned()
+                            .unwrap_or_default()
+                    });
                 }
-                let batch = transform(loaded, decoded.events)?;
+                let mut batch = transform(loaded, decoded.events)?;
+                if !batch.registered.is_empty() {
+                    self.check(now(), settings.stop_ms)?;
+                    store::register(
+                        db,
+                        self.cursor,
+                        &batch.registered,
+                        &decoded.creators,
+                        &self.loaded.sources,
+                    )
+                    .await?;
+                    self.loaded = store::load(db, self.cursor.chain).await?;
+                }
+                let known = &self.loaded.directory;
+                let offered = batch.swaps.len();
+                batch.swaps.retain(|e| known.contains_key(&e.pool));
+                batch.skipped += offered - batch.swaps.len();
+                batch.liquidity.retain(|e| known.contains_key(&e.pool));
+                batch.reserves.retain(|e| known.contains_key(&e.pool));
+                batch.touched.retain(|k, _| known.contains_key(k));
                 let first = cp.height.checked_add(1).ok_or("range overflow")?;
                 owe(
                     db,
@@ -247,7 +260,6 @@ impl Runner {
                 for (key, (_, d)) in &batch.touched {
                     self.loaded.drafts.insert(key.clone(), d.clone());
                 }
-                self.loaded.sources = decoded.sources;
                 self.queue.push(Range {
                     from: first,
                     to: tip.height,

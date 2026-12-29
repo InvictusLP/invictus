@@ -1,5 +1,5 @@
 use super::*;
-type Snapshot = BTreeMap<Address, String>;
+use crate::adapters::Snapshot;
 use alloy_primitives::Address;
 
 pub struct Loaded {
@@ -7,9 +7,33 @@ pub struct Loaded {
     pub sources: Snapshot,
     pub drafts: BTreeMap<String, Draft>,
 }
-/// Load verified deployment identities, token scales and drafts in a single
-/// read. A manager never falls back to a contract address when its id is missing.
+/// Two batched reads, including factories with no pools yet. A manager never
+/// falls back to a contract address when its id is missing.
 pub async fn load(db: &mut PgConnection, chain: i16) -> Result<Loaded> {
+    let mut sources = Snapshot::new();
+    let emitters = sqlx::query(
+        "SELECT c.address::bytea, p.slug||'/'||v.slug||'/'||
+        CASE c.role WHEN 'factory' THEN 'factory' ELSE 'poolManager' END
+        FROM dex.contracts c JOIN dex.deployments d USING(deployment_id)
+        JOIN dex.variants v USING(variant_id) JOIN dex.protocols p USING(protocol_id)
+        WHERE d.chain_no=$1 AND d.vm='evm' AND c.role IN ('factory','pool_manager')",
+    )
+    .bind(chain)
+    .fetch_all(&mut *db)
+    .await?;
+    for row in emitters {
+        let raw: Vec<u8> = row.try_get(0)?;
+        let address =
+            Address::from(<[u8; 20]>::try_from(raw).map_err(|_| "invalid deployment address")?);
+        let source: String = row.try_get(1)?;
+        if invictus_carbon_events::evm::REGISTRY
+            .iter()
+            .any(|(k, _)| *k == source)
+            && sources.insert(address, source).is_some()
+        {
+            return Err("ambiguous deployment".into());
+        }
+    }
     let rows=sqlx::query("SELECT p.pool_id,p.pool_ref::bytea AS pool_ref,p.pool_model='contract' AS contract,
  m.address::bytea AS manager,t0.decimals::int AS d0,t1.decimals::int AS d1,p.bin_step::int,
  p.family='oracle' OR coalesce(p.curve='stable',false) AS by_amounts,
@@ -21,7 +45,6 @@ pub async fn load(db: &mut PgConnection, chain: i16) -> Result<Loaded> {
  LEFT JOIN dex.contracts m ON m.deployment_id=p.deployment_id AND m.role='pool_manager'
  LEFT JOIN market.pool_state s ON s.pool_id=p.pool_id
  WHERE p.chain_no=$1 AND p.status IN ('discovered','verified')").bind(chain).fetch_all(db).await?;
-    let mut sources = Snapshot::new();
     let mut directory = Directory::new();
     let mut drafts = BTreeMap::new();
     for row in rows {

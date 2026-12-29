@@ -250,6 +250,7 @@ fn creation(
 }
 pub type Snapshot = BTreeMap<Address, String>;
 pub struct DecodedBatch {
+    pub creators: BTreeMap<String, Address>,
     pub events: Vec<Event<Action>>,
     pub quarantine: Vec<(Position, &'static str)>,
     pub sources: Snapshot,
@@ -263,6 +264,7 @@ pub fn decode(
 ) -> Result<DecodedBatch> {
     logs.sort_by_key(|l| l.at.revision());
     let mut events = vec![];
+    let mut creators = BTreeMap::new();
     let mut quarantine = vec![];
     for l in logs {
         let Some(source) = sources.get(&l.emitter) else {
@@ -339,6 +341,9 @@ pub fn decode(
             ("poolManager", "ModifyLiquidity") => a.change(a.number("liquidityDelta")?)?,
             _ => continue,
         };
+        if matches!(data, Action::Register(_)) {
+            creators.insert(pool.clone(), l.emitter);
+        }
         events.push(Event {
             pool,
             at: l.at,
@@ -346,6 +351,7 @@ pub fn decode(
         });
     }
     Ok(DecodedBatch {
+        creators,
         events,
         quarantine,
         sources,

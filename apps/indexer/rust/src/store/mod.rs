@@ -10,7 +10,9 @@ use sqlx::{Connection, PgConnection, Row};
 use std::collections::{BTreeMap, BTreeSet};
 mod fold;
 mod load;
+mod register;
 pub use load::{Loaded, load};
+pub use register::register;
 mod rollback;
 pub use rollback::rollback;
 async fn depth(db: &mut PgConnection, changes: &str, fork: Option<i64>) -> Result<()> {
@@ -120,7 +122,7 @@ impl Cursor {
         tx.commit().await?;
         Ok(cursor)
     }
-    async fn cas(self, db: &mut PgConnection, tip: Block) -> Result<Self> {
+    pub(crate) async fn cas(self, db: &mut PgConnection, tip: Block) -> Result<Self> {
         let revision=sqlx::query_scalar("UPDATE network.checkpoints SET cursor_block=$3,cursor_hash=$4,revision=revision+1,updated_at=clock_timestamp()
  WHERE chain_no=$1 AND dataset='swaps' AND scope='' AND revision=$2 RETURNING revision::bigint")
  .bind(self.chain).bind(self.revision).bind(bigint(tip.height)?).bind(tip.hash.as_slice()).fetch_optional(db).await?.ok_or(Error::Cas)?;

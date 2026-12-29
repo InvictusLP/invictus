@@ -1,8 +1,9 @@
 WITH inserted AS (
  INSERT INTO market.swaps
- SELECT incoming.* FROM jsonb_array_elements($1::jsonb) j
- CROSS JOIN LATERAL jsonb_populate_record(NULL::market.swaps,
-   j||jsonb_build_object('block_time',timestamptz 'epoch'+(j->>'ms')::bigint*interval '1 millisecond')) incoming
+ SELECT incoming.* FROM jsonb_populate_recordset(NULL::market.swaps, (
+   SELECT jsonb_agg(j||jsonb_build_object('block_time',
+     timestamptz 'epoch'+(j->>'ms')::bigint*interval '1 millisecond') ORDER BY i)
+   FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY input(j,i))) incoming
  WHERE NOT EXISTS (
  SELECT 1 FROM market.swaps stored WHERE stored.chain_no=incoming.chain_no AND stored.block_time=incoming.block_time
  AND stored.block_hash=incoming.block_hash AND stored.tx_hash=incoming.tx_hash
