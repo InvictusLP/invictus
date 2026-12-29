@@ -25,6 +25,8 @@ if (process.argv[2] === 'live') {
   await import('./accounts.mjs');
   await import('./restarts.mjs');
   await import('./adapters.mjs');
+  await import('./registry.mjs');
+  await import('./instructions.mjs');
   await import('./simulator.mjs');
 }
 if (process.argv[2] === 'postgres') await import('../postgres.mjs');

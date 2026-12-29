@@ -39,6 +39,22 @@ fn url(s: &str, schemes: &[&str]) -> bool {
             .is_empty()
         && !s.chars().any(char::is_whitespace)
 }
+pub(super) fn database(
+    get: &impl Fn(&str) -> Option<String>,
+) -> Result<sqlx::postgres::PgConnectOptions, &'static str> {
+    get("DATABASE_URL")
+        .filter(|s| url(s, &["postgres", "postgresql"]))
+        .and_then(|s| s.parse().ok())
+        .ok_or("invalid DATABASE_URL")
+}
+
+pub(super) fn chains() -> Result<Vec<Chain>, &'static str> {
+    include_str!("chains.txt")
+        .lines()
+        .map(serde_json::from_str::<Chain>)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| "invalid chain registry")
+}
 impl Env {
     pub fn load(get: impl Fn(&str) -> Option<String>) -> Result<Self, &'static str> {
         let name = get("INVICTUS_ENV")
@@ -66,15 +82,8 @@ impl Env {
         if get("CACHE_REDIS_URL").is_some_and(|s| !url(&s, &["redis", "rediss"])) {
             return Err("invalid CACHE_REDIS_URL");
         }
-        let db = get("DATABASE_URL")
-            .filter(|s| url(s, &["postgres", "postgresql"]))
-            .and_then(|s| s.parse().ok())
-            .ok_or("invalid DATABASE_URL")?;
-        let chains = include_str!("chains.txt")
-            .lines()
-            .map(serde_json::from_str::<Chain>)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| "invalid chain registry")?;
+        let db = database(&get)?;
+        let chains = chains()?;
         let named = get("INDEXER_CHAINS");
         let ids = named
             .as_deref()
