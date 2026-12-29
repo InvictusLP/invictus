@@ -47,10 +47,20 @@ fn records(
         return None;
     }
     let mut csv = text.trim_end().strip_suffix('\u{1a}')?;
+    let mut delimiter = None;
     while !csv.is_empty() {
-        csv = csv.trim_start_matches(['\r', '\n']);
-        if csv.is_empty() {
-            break;
+        if csv.starts_with(['\r', '\n']) {
+            let line = delimiter.get_or_insert_with(|| {
+                if csv.starts_with("\r\n") {
+                    "\r\n"
+                } else if csv.starts_with('\r') {
+                    "\r"
+                } else {
+                    "\n"
+                }
+            });
+            csv = csv.strip_prefix(*line)?;
+            continue;
         }
         let mut id = String::new();
         for column in 0..width {

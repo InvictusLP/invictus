@@ -504,6 +504,39 @@
       "status": 503,
       "url": "https://api.geckoterminal.com/api/v2/networks/base/pools/0x1111111111111111111111111111111111111111",
       "rows": []
+    },
+    {
+      "provider": "goplus",
+      "slug": "base",
+      "caip2": "eip155:8453",
+      "address": "1111111111111111111111111111111111111111",
+      "attempts": 21,
+      "pool": false,
+      "body": "{\"code\":1,\"message\":\"ok\",\"result\":{\"0x1111111111111111111111111111111111111111\":{\"is_honeypot\":\"1\",\"cannot_buy\":\"0\",\"is_open_source\":\"1\",\"is_proxy\":\"1\",\"is_mintable\":\"0\",\"hidden_owner\":\"1\",\"transfer_pausable\":\"\",\"holder_count\":\"17\",\"holders\":[{\"percent\":\"0.123456789\"},{\"percent\":\"0.000000009\"}],\"buy_tax\":\"0.0051234\",\"sell_tax\":\"0\"}}}",
+      "status": 200,
+      "url": "https://api.gopluslabs.io/api/v1/token_security/8453?contract_addresses=0x1111111111111111111111111111111111111111",
+      "rows": [
+        {
+          "tokenId": "9",
+          "source": "goplus",
+          "verdict": "blocked",
+          "buyTaxBps": null,
+          "sellTaxBps": null,
+          "findings": {
+            "checks": [
+              { "check": "open-source", "risk": "none" },
+              { "check": "proxy", "risk": "caution" },
+              { "check": "mintable", "risk": "none" },
+              { "check": "hidden-owner", "risk": "danger" }
+            ],
+            "holders": 17,
+            "topHoldersPercent": "12.345679"
+          },
+          "checkedAt": 1739188800000,
+          "attempts": 0,
+          "retryAt": null
+        }
+      ]
     }
   ]
 }

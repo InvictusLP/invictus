@@ -22,6 +22,7 @@ for (const [csv, comments, stamp] of [
   [valid + eof, `1,"bad${eof}`, publication],
   [eof, eof, publication],
   [main(3, `${prefix}ETH ${evm}`) + eof, eof, publication],
+  [valid + main(2, 'bad delimiter').replace('\r\n', '\n') + main(3, 'end') + eof, extra, publication],
 ]) {
   let index = 0;
   const urls = [];

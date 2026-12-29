@@ -65,6 +65,7 @@ for (const [provider, slug, body, status = 200, attempts = 0, pool = false] of [
   ['geckoterminal', 'base', gecko({ locked_liquidity_percentage: null }), 200, 0, true],
   ['geckoterminal', 'base', {}, 500, 0, true],
   ['geckoterminal', 'base', {}, 503, 0, true],
+  ['goplus', 'base', go(goFields), 200, 21],
 ]) {
   const caip2 = chainIdOf(slug);
   const address = slug === 'solana' ? '00'.repeat(32) : hex;

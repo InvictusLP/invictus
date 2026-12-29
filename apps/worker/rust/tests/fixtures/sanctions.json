@@ -114,5 +114,15 @@
       "https://www.treasury.gov/ofac/downloads/sdn.csv",
       "https://www.treasury.gov/ofac/downloads/sdn_comments.csv"
     ]
+  },
+  {
+    "csv": "1,\"A, \"\"B\"\"\",,,,,,,,,,\"Digital Currency Address - ETH 0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb; Digital Currency Address - SOL 1111111111111111\"\r\n2,\"A, \"\"B\"\"\",,,,,,,,,,\"bad delimiter\"\n3,\"A, \"\"B\"\"\",,,,,,,,,,\"end\"\r\n\u001a",
+    "comments": "1,1111111111111111.\r\n\u001a",
+    "stamp": "Sat, 10 Jan 2026 12:34:56 GMT",
+    "expected": null,
+    "urls": [
+      "https://www.treasury.gov/ofac/downloads/sdn.csv",
+      "https://www.treasury.gov/ofac/downloads/sdn_comments.csv"
+    ]
   }
 ]

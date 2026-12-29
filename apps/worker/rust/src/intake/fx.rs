@@ -36,7 +36,14 @@ fn text(raw: &RawValue) -> Option<String> {
 }
 
 fn date(value: &str) -> Option<()> {
-    if value.len() != 10 || !value.is_ascii() || &value[4..5] != "-" || &value[7..8] != "-" {
+    if value.len() != 10
+        || !value
+            .bytes()
+            .enumerate()
+            .all(|(i, b)| matches!(i, 4 | 7) || b.is_ascii_digit())
+        || &value[4..5] != "-"
+        || &value[7..8] != "-"
+    {
         return None;
     }
     let year = value[..4].parse::<u16>().ok()?;

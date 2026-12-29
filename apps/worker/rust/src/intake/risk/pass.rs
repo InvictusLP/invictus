@@ -31,7 +31,12 @@ impl Target {
         if pool {
             row["poolId"] = json!(self.id);
         } else {
-            let attempts = if transient { self.attempts + 1 } else { 0 };
+            // A stale row may already have exhausted a previous retry cycle.
+            let attempts = if transient {
+                (self.attempts + 1).min(i32::from(i16::MAX))
+            } else {
+                0
+            };
             let mut retry = None;
             if transient && attempts < number(cfg, "max_attempts")? {
                 let base = i64::from(number(&cfg["retry"], "base_ms")?);

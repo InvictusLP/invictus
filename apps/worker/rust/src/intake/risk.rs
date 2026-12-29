@@ -73,7 +73,9 @@ impl Target {
         attempts: i32,
         bytes: Vec<u8>,
     ) -> Result<Self, Error> {
-        if !source.chains().contains(&chain.as_str()) || !(0..=20).contains(&attempts) {
+        if !source.chains().contains(&chain.as_str())
+            || !(0..=i32::from(i16::MAX)).contains(&attempts)
+        {
             return Err(Error::InvalidConfig);
         }
         let address = match (chain.as_str(), bytes.len()) {

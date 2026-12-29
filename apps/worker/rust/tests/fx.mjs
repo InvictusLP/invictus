@@ -15,6 +15,7 @@ for (const bodies of [
     '{"date":"2026-01-01","usd":{"jpy":120,"eur":"1.02"}}',
   ],
   [null, null, null, null],
+  [null, '{"base":"USD","date":"2026-+1-01","rates":{"EUR":42}}', '{"date":"2026-01-02","usd":{"eur":"0.92"}}'],
   [
     '{"result":"success","base_code":"USD","time_last_update_unix":123,"rates":{"JPY":"0","EUR":"9.0000000000000000001"}}',
   ],
