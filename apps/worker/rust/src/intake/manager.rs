@@ -125,21 +125,14 @@ pub(super) async fn run(
         }
         let manager = contract.parse().map_err(|_| Error::InvalidConfig)?;
         let logs = service::read_with_lease(queue, job, settings, async {
-            Some(
-                async {
-                    let mut stream =
-                        logs::Stream::open(endpoint, client, manager, step, stop).await?;
-                    let head = stream.head().await?;
-                    history(account, start, head, tokens, async |a, b, f| {
-                        stream.pages(a, b, f).await
-                    })
-                    .await
-                }
-                .await,
-            )
+            let mut stream = logs::Stream::open(endpoint, client, manager, step, stop).await?;
+            let head = stream.head().await?;
+            history(account, start, head, tokens, async |a, b, f| {
+                stream.pages(a, b, f).await
+            })
+            .await
         })
-        .await
-        .ok_or(Error::ReceiptNotRecorded)??;
+        .await??;
         chains.push(wallet::Chain {
             chain_no,
             variant_id,

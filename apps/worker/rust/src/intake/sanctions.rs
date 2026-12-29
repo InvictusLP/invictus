@@ -166,16 +166,17 @@ impl Intake {
     pub async fn sanctions(
         &self,
         job: &queue::Job,
+        settings: &serde_json::Value,
         now_ms: i64,
         mut fetch: impl AsyncFnMut(&'static str) -> Option<File>,
     ) -> Result<bool, Error> {
         job.check_tick("sanctions", now_ms, 1)?;
-        let list = async {
+        let list = service::read_with_lease(self, job, settings, async {
             let main = fetch(LIST).await?;
             let comments = fetch(COMMENTS).await?;
             addresses(&main, &comments)
-        }
-        .await;
+        })
+        .await?;
         let Some(list) = list else {
             self.fail(job, queue::Failure::Provider).await?;
             return Err(Error::NotReady);

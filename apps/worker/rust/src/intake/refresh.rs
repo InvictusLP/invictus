@@ -210,7 +210,7 @@ pub(super) async fn run(
     pass: &attention::Pass<'_>,
     s: Settings,
     cache: &mut impl Cache,
-    read: impl AsyncFnOnce(Vec<Member>, Limits) -> Option<Page>,
+    read: impl AsyncFnOnce(Vec<Member>, Limits) -> Result<Option<Page>, Error>,
 ) -> Result<(), Error> {
     let chain = job.chain("refresh")?;
     let env = pass.env;
@@ -277,7 +277,7 @@ pub(super) async fn run(
         let count = calls.len();
         Some(
             read(calls, s.multicall)
-                .await
+                .await?
                 .filter(|p| {
                     (0..=9_007_199_254_740_991).contains(&p.block)
                         && p.answers.len() == count

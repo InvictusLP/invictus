@@ -142,6 +142,7 @@ impl Intake {
     pub async fn refresh_fx(
         &self,
         job: &queue::Job,
+        settings: &serde_json::Value,
         currencies: &[String],
         now: impl Fn() -> i64,
         fetch: impl AsyncFnMut(Feed) -> Option<String>,
@@ -154,7 +155,9 @@ impl Intake {
         {
             return Err(Error::InvalidConfig);
         }
-        let Some((source, rates)) = select(currencies, fetch).await else {
+        let Some((source, rates)) =
+            service::read_with_lease(self, job, settings, select(currencies, fetch)).await?
+        else {
             self.fail(job, queue::Failure::Provider).await?;
             return Err(Error::NotReady);
         };

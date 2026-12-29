@@ -277,7 +277,7 @@ async fn chain_job(
     chain: &str,
     now_ms: i64,
     stop: &DrainCancellation,
-) -> Result<Option<(queue::Job, Value)>, Error> {
+) -> Result<Option<(queue::Job, Value, Value)>, Error> {
     if stop.stop_requested() {
         return Ok(None);
     }
@@ -301,7 +301,7 @@ async fn chain_job(
     Ok(queue
         .claim_scope(kind, Some(chain), ttl, stop)
         .await?
-        .map(|job| (job, cfg)))
+        .map(|job| (job, cfg, settings)))
 }
 
 #[derive(Default)]
@@ -319,7 +319,8 @@ impl TokenMetadata {
         stop: &DrainCancellation,
         read: impl AsyncFnOnce(Vec<[u8; 20]>) -> Option<Vec<[Option<Vec<u8>>; 3]>>,
     ) -> Result<(), Error> {
-        let Some((job, cfg)) = chain_job(queue, "token-metadata", chain, now_ms, stop).await?
+        let Some((job, cfg, lease)) =
+            chain_job(queue, "token-metadata", chain, now_ms, stop).await?
         else {
             return Ok(());
         };
@@ -330,10 +331,10 @@ impl TokenMetadata {
                 &job,
                 number(&cfg, "batch")?,
                 number(&cfg, "max_attempts")? as u8,
-                async move |addresses| {
+                async |addresses| {
                     let count = addresses.len();
-                    let groups = read(addresses)
-                        .await
+                    let groups = read_with_lease(queue, &job, &lease, read(addresses))
+                        .await?
                         .filter(|g| g.len() == count)
                         .ok_or(Error::NotReady)?;
                     Ok(groups
@@ -364,7 +365,8 @@ impl PoolFees {
         stop: &DrainCancellation,
         read: impl AsyncFnOnce(Vec<fees::Call>) -> Option<Vec<Option<[u8; 32]>>>,
     ) -> Result<(), Error> {
-        let Some((job, cfg)) = chain_job(queue, "pool-fee", chain, now_ms, stop).await? else {
+        let Some((job, cfg, lease)) = chain_job(queue, "pool-fee", chain, now_ms, stop).await?
+        else {
             return Ok(());
         };
         let cursor = self.cursors.entry(chain.to_owned()).or_default();
@@ -375,10 +377,10 @@ impl PoolFees {
                 number(&cfg, "batch")?,
                 now_ms,
                 number(&cfg, "max_age_s")?,
-                async move |calls| {
+                async |calls| {
                     let count = calls.len();
-                    read(calls)
-                        .await
+                    read_with_lease(queue, &job, &lease, read(calls))
+                        .await?
                         .filter(|answers| answers.len() == count)
                         .ok_or(Error::NotReady)
                 },
@@ -402,7 +404,7 @@ pub async fn refresh_pass(
     if !matches!(env, "local" | "staging" | "production") {
         return Err(Error::InvalidConfig);
     }
-    let Some((job, cfg)) = chain_job(queue, "refresh", chain, now_ms, stop).await? else {
+    let Some((job, cfg, lease)) = chain_job(queue, "refresh", chain, now_ms, stop).await? else {
         return Ok(());
     };
     let settings = refresh::Settings::parse(&cfg).ok_or(Error::InvalidConfig)?;
@@ -412,7 +414,15 @@ pub async fn refresh_pass(
         stop,
         batch: number(&cfg, "batch")? as usize,
     };
-    let result = refresh::run(queue, &job, &pass, settings, cache, read).await;
+    let result = refresh::run(
+        queue,
+        &job,
+        &pass,
+        settings,
+        cache,
+        async |members, limits| read_with_lease(queue, &job, &lease, read(members, limits)).await,
+    )
+    .await;
     settle_read(queue, &job, result).await
 }
 
@@ -421,24 +431,23 @@ pub(super) async fn read_with_lease<T>(
     queue: &Intake,
     job: &queue::Job,
     settings: &Value,
-    read: impl Future<Output = Option<T>>,
-) -> Option<T> {
+    read: impl Future<Output = T>,
+) -> Result<T, Error> {
     #[cfg(feature = "dispatch-executable")]
     {
-        let interval =
-            Duration::from_millis(number(&settings["worker.lease"], "renew_ms").ok()? as u64);
+        let interval = Duration::from_millis(number(&settings["worker.lease"], "renew_ms")? as u64);
         tokio::pin!(read);
         loop {
             tokio::select! {
-                result=&mut read=>return result,
-                _=tokio::time::sleep(interval)=>queue.renew(job).await.ok()?,
+                result=&mut read=>return Ok(result),
+                _=tokio::time::sleep(interval)=>queue.renew(job).await?,
             }
         }
     }
     #[cfg(not(feature = "dispatch-executable"))]
     {
         let _ = (queue, job, settings);
-        read.await
+        Ok(read.await)
     }
 }
 
@@ -462,9 +471,13 @@ pub async fn fx_pass(
         return Ok(());
     };
     let result = queue
-        .refresh_fx(&job, &currencies, observed_seconds, async |feed| {
-            read_with_lease(queue, &job, &settings, guarded_json(feed.url(&currencies))).await
-        })
+        .refresh_fx(
+            &job,
+            &settings,
+            &currencies,
+            observed_seconds,
+            async |feed| guarded_json(feed.url(&currencies)).await,
+        )
         .await
         .map(|_| ());
     // refresh_fx has already recorded the provider failure and scheduled its retry.
@@ -479,7 +492,7 @@ pub async fn sanctions_pass(
     queue: &Intake,
     now_ms: i64,
     stop: &DrainCancellation,
-    mut guarded_csv: impl AsyncFnMut(&'static str) -> Option<sanctions::File>,
+    guarded_csv: impl AsyncFnMut(&'static str) -> Option<sanctions::File>,
 ) -> Result<(), Error> {
     if stop.stop_requested() {
         return Ok(());
@@ -490,9 +503,7 @@ pub async fn sanctions_pass(
         return Ok(());
     };
     let result = queue
-        .sanctions(&job, now_ms, async |url| {
-            read_with_lease(queue, &job, &settings, guarded_csv(url)).await
-        })
+        .sanctions(&job, &settings, now_ms, guarded_csv)
         .await
         .map(|_| ());
     if matches!(result, Err(Error::NotReady)) {

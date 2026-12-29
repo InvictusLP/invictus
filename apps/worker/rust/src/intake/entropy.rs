@@ -125,7 +125,7 @@ impl Verifier {
                     let mut index=Vec::new();
                     let mut calls=Vec::new();
                     for (id,deployment,pair) in planned{index.push((id,deployment));calls.extend(pair)}
-                    let page=read(chain,calls,block).await.filter(|p|p.block==block && p.answers.len()==index.len()*2).ok_or(Error::NotReady)?;
+                    let page=service::read_with_lease(queue,&job,&settings,read(chain,calls,block)).await?.filter(|p|p.block==block && p.answers.len()==index.len()*2).ok_or(Error::NotReady)?;
                     let held=cache.command(cmd).await?;
                     if watermark(cache,env,chain).await?!=Some(block){continue}
                     let stored=held.as_array().filter(|v|v.len()==index.len()).ok_or(Error::Storage)?;

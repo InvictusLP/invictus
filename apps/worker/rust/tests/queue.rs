@@ -238,8 +238,21 @@ async fn verify_metadata(queue: &Intake, pool: &sqlx::PgPool) {
     let other = Request::tick("token-metadata", "eip155:1", 0, 5000).unwrap();
     assert!(queue.enqueue(&other).await.unwrap());
     let mut tokens = invictus_rust_worker::intake::service::TokenMetadata::default();
+    // Kill the fence while a remote read is suspended. The heartbeat must cancel it
+    // without advancing the cursor or persisting an unavailable token answer.
+    let expired=tokio::time::timeout(Duration::from_secs(3),
+        tokens.pass(queue,"eip155:8453",0,&stop,async |addresses|{
+            assert_eq!(addresses,vec![[0x33;20]]);
+            let changed=sqlx::query("UPDATE worker_job.jobs SET lease_until=clock_timestamp() WHERE kind='token-metadata' AND state='leased' AND key='eip155:8453:0'")
+                .execute(pool).await.unwrap();
+            assert_eq!(changed.rows_affected(),1);
+            std::future::pending().await
+        })
+    ).await.unwrap();
+    assert!(matches!(expired, Err(Error::ReceiptNotRecorded)));
     let mut calls = 0;
-    for _ in 0..2 {
+    // The first claim retires the expired single-attempt tick. The next tick retries the token.
+    for _ in 0..3 {
         tokens
             .pass(queue, "eip155:8453", 5000, &stop, async |addresses| {
                 calls += 1;
@@ -305,17 +318,22 @@ async fn verify_sanctions(queue: &Intake, pool: &sqlx::PgPool) {
             .unwrap();
         let case = &cases[index];
         let applied = queue
-            .sanctions(&job, observed, async |url| {
-                let field = match url {
-                    LIST => "csv",
-                    COMMENTS => "comments",
-                    _ => return None,
-                };
-                Some(File {
-                    body: case[field].as_str()?.to_owned(),
-                    publication: case["stamp"].as_str()?.to_owned(),
-                })
-            })
+            .sanctions(
+                &job,
+                &serde_json::json!({"worker.lease":{"renew_ms":5000}}),
+                observed,
+                async |url| {
+                    let field = match url {
+                        LIST => "csv",
+                        COMMENTS => "comments",
+                        _ => return None,
+                    };
+                    Some(File {
+                        body: case[field].as_str()?.to_owned(),
+                        publication: case["stamp"].as_str()?.to_owned(),
+                    })
+                },
+            )
             .await;
         if case["expected"].is_null() {
             assert!(matches!(applied, Err(Error::NotReady)));

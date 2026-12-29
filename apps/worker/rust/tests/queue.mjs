@@ -33,6 +33,8 @@ export async function compare(urlOfCluster, binary) {
       ALTER ROLE queue_fixture_worker SET invictus.test_instance = '${name}';
       REVOKE UPDATE ON system.outbox FROM worker;
       UPDATE worker_job.control SET owner='rust';
+      INSERT INTO system.settings(key,value) VALUES ('worker.lease','{"ttl_ms":15000,"renew_ms":25,"drain_ms":10000}')
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value;
       CREATE TABLE worker_job.effects (key text PRIMARY KEY);
       GRANT SELECT, INSERT ON worker_job.effects TO queue_fixture_worker;`);
     const result = spawnSync(binary, ['--ignored', '--nocapture'], {

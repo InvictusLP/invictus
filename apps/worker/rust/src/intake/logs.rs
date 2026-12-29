@@ -290,17 +290,10 @@ pub(super) async fn replay(
                     .and_then(|s| s.parse().ok())
                     .ok_or(Error::InvalidConfig)?;
                 service::read_with_lease(queue, job, settings, async {
-                    Some(
-                        async {
-                            let mut stream =
-                                Stream::open(endpoint, client, address, step, stop).await?;
-                            stream.day(from, to).await
-                        }
-                        .await,
-                    )
+                    let mut stream = Stream::open(endpoint, client, address, step, stop).await?;
+                    stream.day(from, to).await
                 })
-                .await
-                .ok_or(Error::ReceiptNotRecorded)?
+                .await?
             },
         )
         .await
