@@ -373,6 +373,7 @@ const STEPS: Record<(typeof PORTED_WRITES)[number], readonly Step[]> = {
     { to: wallet('PATCH', 'a1'), json: { name: 'Vault 😀' }, status: 200 },
     { to: wallet('PATCH', 'a1'), json: { name: '😀'.repeat(40) }, status: 200 },
     { to: wallet('PATCH', 'A4'), json: { name: 'Mixed case' }, status: 200 },
+    { to: wallet('PATCH', 'a1'), json: { name: 'a\u0000b' }, status: 500, code: 'internal_error' },
     { to: 'PATCH /v1/me/wallets/evm:0xabc', json: { name: 'x' }, status: 404 },
     ...['a3', 'a6', 'a7', 'ff'].map(
       (byte): Step => ({ to: wallet('PATCH', byte), json: { name: 'Mine' }, status: 404 }),

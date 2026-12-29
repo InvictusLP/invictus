@@ -299,8 +299,6 @@ async fn end(
     if ended.is_empty() {
         return Ok(0);
     }
-    let count = json!({"count": ended.len()});
-    write.audit("session_revoke", None, count).await?;
     if ended.iter().any(|session| session.current) {
         write.clear_cookie();
     }
@@ -309,6 +307,9 @@ async fn end(
     let accounts = state.accounts.as_ref().ok_or(ReadError::Unavailable)?;
     let told = accounts.sessions.end(&hashes, keep).await;
     told.map_err(|_| ReadError::Unavailable)?;
+    // Last: the log's one lock is held from here to the commit, and must not wait for the session store.
+    let count = json!({"count": hashes.len()});
+    write.audit("session_revoke", None, count).await?;
     Ok(hashes.len())
 }
 
