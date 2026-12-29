@@ -8,7 +8,7 @@ import { evmChains } from '@invictus/chains';
 import { livePort } from '@invictus/data';
 import { startCheckpoint, upsertPoolStates } from '@invictus/db';
 import { createTestDatabase as migrated, startPostgres } from '@invictus/db/tests';
-import { fromBase58, raydium } from '@invictus/protocols';
+import { fromBase58, raydium, uniswap } from '@invictus/protocols';
 import { raydiumClmmPool } from '@invictus/protocols/tests';
 import { RedisContainer } from '@testcontainers/redis';
 import { Redis } from 'ioredis';
@@ -416,6 +416,26 @@ async function handlers() {
     await ts.close();
   }
 }
+function runLib(test, url) {
+  execFileSync(
+    'cargo',
+    [
+      'test',
+      '--locked',
+      '-p',
+      'invictus-indexer',
+      '--features',
+      'live-store',
+      '--lib',
+      test,
+      '--',
+      '--exact',
+      '--ignored',
+      '--nocapture',
+    ],
+    { stdio: 'inherit', env: { ...process.env, INDEXER_TEST_CONTAINER: url } },
+  );
+}
 function seedRust(url) {
   execFileSync(
     'cargo',
@@ -474,6 +494,8 @@ async function discovery() {
           throw Error('Missing PumpSwap deployment');
         for (const [i, extra] of [pump, variant, deployment, contract].entries())
           actual[i + 1] = actual[i + 1].filter(({ row }) => row !== extra);
+        // Rust also registers the position managers, which TypeScript only lists.
+        actual[4] = actual[4].filter(({ row }) => row.role !== 'position_manager');
         if (!isDeepStrictEqual(expected, actual)) {
           const i = actual.findIndex((rows, index) => !isDeepStrictEqual(rows, expected[index]));
           const j = actual[i].findIndex((row, index) => !isDeepStrictEqual(row, expected[i][index]));
@@ -485,6 +507,19 @@ async function discovery() {
         'Registry matched twice',
         expected.map((rows) => rows.length),
       );
+      const managers = await sql`SELECT c.caip2||' 0x'||encode(m.address,'hex') AS manager FROM dex.contracts m
+        JOIN dex.deployments d USING(deployment_id) JOIN network.chains c USING(chain_no)
+        WHERE m.role='position_manager' AND d.slug='uniswap-v3' ORDER BY 1`.execute(rust.owner);
+      const listed = uniswap.deployments
+        .filter((d) => d.role === 'positionManager' && d.variant === 'v3')
+        .map((d) => `${d.chain} ${d.address.toLowerCase()}`);
+      if (
+        !isDeepStrictEqual(
+          managers.rows.map((r) => r.manager),
+          listed.sort(),
+        )
+      )
+        throw Error('Seeded position managers differ from the protocol list');
       const anchors = await sql`SELECT g.slug,t.decimals FROM asset.anchors a JOIN asset.tokens t USING(token_id)
         JOIN asset.groups g USING(group_id) JOIN network.chains c USING(chain_no)
         WHERE c.vm='svm' AND g.slug IN ('sol','usdc','usdt') ORDER BY g.slug`.execute(rust.owner);
@@ -553,32 +588,29 @@ async function discovery() {
     await ts.drop();
   }
 }
+async function positions() {
+  const db = await migrated(container.url);
+  try {
+    seedRust(db.url);
+    const user = '01900000-0000-7000-8000-00000000000a';
+    await sql`INSERT INTO users.principals(id) VALUES (${user})`.execute(db.owner);
+    await sql`INSERT INTO wallet.wallets(id,principal_id,vm,address,kind,origin)
+      VALUES (${user},${user},'evm',${Buffer.alloc(20, 4)},'imported','imported')`.execute(db.owner);
+    runLib('positions::tests::followed_wallets_from_an_empty_database', db.url);
+  } finally {
+    await db.drop();
+  }
+}
 try {
   await discovery();
   const stream = await migrated(container.url);
   try {
     seedRust(stream.url);
-    execFileSync(
-      'cargo',
-      [
-        'test',
-        '--locked',
-        '-p',
-        'invictus-indexer',
-        '--features',
-        'live-store',
-        '--lib',
-        'solana::stream::tests::confirmed_replay_and_rate',
-        '--',
-        '--exact',
-        '--ignored',
-        '--nocapture',
-      ],
-      { stdio: 'inherit', env: { ...process.env, INDEXER_TEST_CONTAINER: stream.url } },
-    );
+    runLib('solana::stream::tests::confirmed_replay_and_rate', stream.url);
   } finally {
     await stream.drop();
   }
+  await positions();
   await handlers();
   await finalized();
   const refs = [POOLS[0], pools[0]].map((s) => Buffer.from(s.slice(2), 'hex'));

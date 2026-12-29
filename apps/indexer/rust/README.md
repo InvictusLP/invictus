@@ -99,3 +99,13 @@ chain's CAIP-2 id for live and audit topics. A pool address alone cannot establi
 connected stream with deadlines. Solana reads use `solana::apply::Reads` and require a lease ownership check.
 These interfaces keep the transport, cancellation, runtime settings and clock under the caller's control.
 The fixture runs make no live chain calls.
+
+## Followed wallets
+
+One thread per EVM chain (`process/holdings.rs`) reads the Uniswap v3 positions of every address in
+`wallet.tracked_addresses` and writes `market.positions`. A pass reads the balance, the ids, each position, its
+owner and its pool through Multicall3, all at one block hash, and an older block never overwrites a newer one. It
+spends from the same call budget as the chain's tail, and nothing while no wallet is due. A pool first met through
+a position is stored only after the factory names it. The `indexer.positions` setting holds how often new wallets
+are looked for (`pollMs`), how old a read may get (`refreshMs`), and how many wallets and positions one pass
+covers. HyperEVM has no position manager in the official list, so it has no reader yet.

@@ -27,6 +27,8 @@ mod range;
 mod verify;
 pub use config::{Plan, plan};
 pub use verify::Limits;
+#[cfg(feature = "live-store")]
+pub(crate) use verify::{Call, address, ask};
 pub trait Endpoint {
     fn call(&mut self, method: &str, params: &Value) -> Result<Value>;
     fn checked<T>(

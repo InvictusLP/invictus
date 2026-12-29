@@ -61,6 +61,17 @@ pub struct Settings {
     pub audit: Audit,
     #[serde(rename = "indexer.solana")]
     pub solana: Solana,
+    #[serde(rename = "indexer.positions")]
+    pub positions: Positions,
+}
+/// How often the wallets users follow are read, and how much one pass may read.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Positions {
+    pub poll_ms: NonZeroU64,
+    pub refresh_ms: NonZeroU64,
+    pub wallets: NonZeroUsize,
+    pub max_per_wallet: NonZeroUsize,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -156,14 +167,18 @@ impl Settings {
                 .map_err(|_| "invalid stop time")?,
             margin: self.follow.margin,
             span_step: self.follow.span_step,
-            verification: evm::Limits {
-                members: e.multicall.max_members,
-                gas: e.multicall.gas_per_member,
-                batch: e.verify_batch,
-                rejected: e.rejected_cap,
-                ttl_ms: e.rejected_ttl_ms,
-            },
+            verification: self.multicall(),
         })
+    }
+    pub fn multicall(&self) -> evm::Limits {
+        let e = &self.engine;
+        evm::Limits {
+            members: e.multicall.max_members,
+            gas: e.multicall.gas_per_member,
+            batch: e.verify_batch,
+            rejected: e.rejected_cap,
+            ttl_ms: e.rejected_ttl_ms,
+        }
     }
     pub fn policy(&self, evm: &Evm) -> runner::AuditPolicy {
         runner::AuditPolicy {
@@ -240,7 +255,7 @@ pub async fn load(
     reported: &mut BTreeSet<String>,
 ) -> Result<Snapshot, &'static str> {
     let rows: Vec<(String, String)> =
-        sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN ('indexer.runtime','indexer.audit','indexer.engine','indexer.follow','indexer.solana','indexer.evm')")
+        sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN ('indexer.runtime','indexer.audit','indexer.engine','indexer.follow','indexer.solana','indexer.positions','indexer.evm')")
             .fetch_all(db)
             .await
             .map_err(|_| "settings read failed")?;
@@ -320,7 +335,7 @@ fn six_chain_budget_includes_headers_logs_audit_and_retries() {
 fn missing_invalid_and_partial_rows() {
     let mut warnings = BTreeSet::new();
     let initial = resolve(HashMap::new(), &mut warnings).unwrap();
-    assert_eq!(warnings.len(), 5);
+    assert_eq!(warnings.len(), 6);
     assert_eq!(initial.settings.solana.window_slots.get(), 64);
     assert_eq!(initial.settings.solana.window_rows.get(), 50_000);
     assert_eq!(initial.settings.solana.finality_timeout_ms.get(), 60_000);

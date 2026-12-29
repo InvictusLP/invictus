@@ -14,15 +14,15 @@ pub struct Limits {
     pub rejected: NonZeroUsize,
     pub ttl_ms: NonZeroU64,
 }
-struct Call(Address, Vec<u8>);
-fn ask(a: Address, signature: &str, params: &[Hash]) -> Call {
+pub(crate) struct Call(Address, Vec<u8>);
+pub(crate) fn ask(a: Address, signature: &str, params: &[Hash]) -> Call {
     let mut data = keccak256(signature)[..4].to_vec();
     for word in params {
         data.extend_from_slice(word)
     }
     Call(a, data)
 }
-fn address(word: Hash) -> Option<Address> {
+pub(crate) fn address(word: Hash) -> Option<Address> {
     word[..12]
         .iter()
         .all(|&b| b == 0)
@@ -36,8 +36,8 @@ fn number(data: &[u8], at: usize) -> Result<usize> {
     Ok(u32::from_be_bytes(bytes[28..].try_into().map_err(|_| Invalid)?) as usize)
 }
 // Inspect only fixed words, never allocate based on a dynamic ABI length.
-// Every verifier needs exactly one return word. A revert is a failed member.
-fn answers(value: &Value, count: usize) -> Result<Vec<Option<Hash>>> {
+// A revert is a failed member.
+fn answers(value: &Value, count: usize) -> Result<Vec<Option<Vec<u8>>>> {
     let data = hex::decode(raw(value)?).map_err(|_| Invalid)?;
     let array = number(&data, 0)?;
     if array != 32 || number(&data, array)? != count {
@@ -76,20 +76,20 @@ fn answers(value: &Value, count: usize) -> Result<Vec<Option<Hash>>> {
         {
             return Err(Invalid);
         }
-        out.push(if success == 1 {
-            bytes.try_into().ok()
-        } else {
-            None
-        });
+        out.push((success == 1).then(|| bytes.to_vec()));
     }
     if next != data.len() {
         return Err(Invalid);
     }
     Ok(out)
 }
+// Verifiers need exactly one return word.
+fn words(answers: Vec<Option<Vec<u8>>>) -> Vec<Option<Hash>> {
+    answers.into_iter().map(|a| a?.try_into().ok()).collect()
+}
 impl<E: Endpoint> Source<E> {
     fn members(&mut self, calls: &[Call], limits: Limits) -> Result<Vec<Option<Hash>>> {
-        self.members_at(calls, limits, &json!("latest"))
+        Ok(words(self.members_at(calls, limits, &json!("latest"))?))
     }
     #[cfg(feature = "live-store")]
     pub(crate) fn balances(
@@ -106,8 +106,18 @@ impl<E: Endpoint> Source<E> {
                 [a, b].map(|token| ask(*token, "balanceOf(address)", &[word]))
             })
             .collect::<Vec<_>>();
+        Ok(words(self.pinned(&calls, limits, tip)?))
+    }
+    /// Every answer is the state of one canonical block.
+    #[cfg(feature = "live-store")]
+    pub(crate) fn pinned(
+        &mut self,
+        calls: &[Call],
+        limits: Limits,
+        tip: Block,
+    ) -> Result<Vec<Option<Vec<u8>>>> {
         self.members_at(
-            &calls,
+            calls,
             limits,
             &json!({"blockHash":hex::encode_prefixed(tip.hash),"requireCanonical":true}),
         )
@@ -118,7 +128,7 @@ impl<E: Endpoint> Source<E> {
         calls: &[Call],
         limits: Limits,
         block: &Value,
-    ) -> Result<Vec<Option<Hash>>> {
+    ) -> Result<Vec<Option<Vec<u8>>>> {
         if calls.is_empty() {
             return Ok(vec![]);
         }
@@ -289,7 +299,7 @@ fn bounded_returns() {
     .abi_encode();
     assert_eq!(
         answers(&json!(hex::encode_prefixed(&result)), 2),
-        Ok(vec![Some([7; 32]), None])
+        Ok(vec![Some(vec![7; 32]), None])
     );
     assert_eq!(
         answers(&json!(hex::encode_prefixed(&result)), 3),
