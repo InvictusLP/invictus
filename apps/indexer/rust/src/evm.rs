@@ -26,6 +26,26 @@ pub use config::{Plan, plan};
 pub use verify::Limits;
 pub trait Endpoint {
     fn call(&mut self, method: &str, params: &Value) -> Result<Value>;
+    fn checked<T>(
+        &mut self,
+        method: &str,
+        params: &Value,
+        parse: impl Fn(&Value) -> Result<T>,
+    ) -> Result<T> {
+        self.call(method, params).and_then(|v| parse(&v))
+    }
+    fn blocks(&mut self, heights: &[u64]) -> Result<Vec<Full>> {
+        heights
+            .iter()
+            .map(|&n| {
+                self.checked(
+                    "eth_getBlockByNumber",
+                    &json!([format!("{n:#x}"), false]),
+                    |v| header(v, Some(n)),
+                )
+            })
+            .collect()
+    }
 }
 pub struct Source<E> {
     endpoints: Vec<E>,
@@ -53,7 +73,7 @@ pub enum Read {
     Ready { tip: Block, logs: Vec<Log> },
 }
 #[derive(Clone, Copy)]
-struct Full {
+pub struct Full {
     header: Header,
     bloom: [u8; 256],
 }
@@ -84,7 +104,7 @@ fn bytes<const N: usize>(v: &Value) -> Result<[u8; N]> {
     }
     hex::decode_to_array(s).map_err(|_| Invalid)
 }
-fn header(v: &Value, expected: Option<u64>) -> Result<Full> {
+pub(crate) fn header(v: &Value, expected: Option<u64>) -> Result<Full> {
     let height = quantity(&v["number"])?;
     if expected.is_some_and(|n| height != n) {
         return Err(Invalid);
@@ -111,7 +131,7 @@ fn request<E: Endpoint, T>(
 ) -> Result<T> {
     let mut last = Unavailable;
     for e in endpoints {
-        match e.call(method, &params).and_then(|v| parse(&v)) {
+        match e.checked(method, &params, &parse) {
             Ok(t) => return Ok(t),
             Err(TooLarge) => return Err(TooLarge),
             Err(e) => last = e,
@@ -203,6 +223,36 @@ impl<E: Endpoint> Source<E> {
         self.remember(full);
         Ok(full)
     }
+    fn headers(&mut self, from: u64, to: u64) -> Result<Vec<Full>> {
+        let mut headers = (from..=to)
+            .map(|n| self.ring.get(&n).copied())
+            .collect::<Vec<_>>();
+        let missing = (from..=to)
+            .zip(&headers)
+            .filter_map(|(n, h)| h.is_none().then_some(n))
+            .collect::<Vec<_>>();
+        if !missing.is_empty() {
+            let mut result = Err(Unavailable);
+            for endpoint in &mut self.endpoints {
+                result = endpoint.blocks(&missing);
+                if result.is_ok() {
+                    break;
+                }
+            }
+            let values = result?;
+            if values.len() != missing.len() {
+                return Err(Invalid);
+            }
+            for (n, full) in missing.into_iter().zip(values) {
+                if full.header.block.height != n {
+                    return Err(Invalid);
+                }
+                headers[(n - from) as usize] = Some(full);
+                self.remember(full);
+            }
+        }
+        headers.into_iter().map(|h| h.ok_or(Invalid)).collect()
+    }
     fn remember(&mut self, full: Full) {
         let n = full.header.block.height;
         if self.ring.insert(n, full).is_some() {
@@ -249,9 +299,7 @@ impl<E: Endpoint> Source<E> {
             return Err(Invalid);
         }
         self.forget_from(range.from);
-        let headers = (range.from..=range.to)
-            .map(|n| self.block(Some(n)))
-            .collect::<Result<Vec<_>>>()?;
+        let headers = self.headers(range.from, range.to)?;
         let mut logs = vec![];
         self.logs(&headers, false, &mut logs)?;
         Ok(logs)
@@ -322,17 +370,7 @@ impl<E: Endpoint> Source<E> {
         ) else {
             return Ok(Read::Idle);
         };
-        let mut headers = vec![];
-        for n in from..=to {
-            if n == high {
-                headers.push(head);
-                break;
-            }
-            headers.push(match self.ring.get(&n) {
-                Some(&h) => h,
-                None => self.block(Some(n))?,
-            });
-        }
+        let headers = self.headers(from, to)?;
         let chain = headers.iter().map(|b| b.header).collect::<Vec<_>>();
         let tip = match range.link(cp, &chain) {
             Ok(Link::Extend(tip)) => tip,

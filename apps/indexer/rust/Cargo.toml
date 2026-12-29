@@ -10,7 +10,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-live-store = ["dep:sqlx", "dep:tokio", "dep:sha2", "dep:curve25519-dalek"]
+live-store = ["dep:sqlx", "dep:tokio", "dep:sha2", "dep:curve25519-dalek", "dep:invictus-providers"]
 solana-clmm-rpc = ["dep:bs58"]
 configured-scope-audit = []
 fixture-robinhood-held = ["dep:sha2", "dep:sqlx", "dep:tokio"]
@@ -32,6 +32,7 @@ path = "src/main.rs"
 [dependencies]
 invictus-chain-proof = { version = "=0.1.0", path = "../../../packages/chains/rust" }
 curve25519-dalek = { version = "=5.1.0", optional = true }
+invictus-providers = { version = "=0.1.0", path = "../../../packages/providers/rust", optional = true }
 redb = "=3.1.3"
 signal-hook = "=0.3.18"
 bs58 = { version = "=0.5.1", optional = true }
