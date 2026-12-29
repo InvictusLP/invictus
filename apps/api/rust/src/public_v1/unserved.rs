@@ -5,7 +5,6 @@ use axum::{Router, http::Method, routing::MethodFilter, routing::on};
 use super::{State, http::Problem};
 
 const UNSERVED: &[(&str, &str, &str)] = &[
-    ("searchPools", "GET", "/v1/search"),
     (
         "quoteZap",
         "GET",

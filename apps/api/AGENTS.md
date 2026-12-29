@@ -27,8 +27,8 @@ where TypeScript breaks: `quoteSwap` refuses a slippage outside 0 to 100 percent
 fall below zero), and `estimatePoolRange` answers `unavailable` for a range too narrow at its price to hold any worth.
 
 Every read runs with `row_security = off`, so a policy that would hide rows is an error, never a shorter answer; only a
-statement built with `Statement::policed` may read a table with policies. Not there yet: `getPool` does not ask for a
-stale pool's figures again (that needs a Redis client).
+statement built with `Statement::policed` may read a table with policies. Not there yet: `getPool` and `searchPools` do
+not ask for a stale pool's figures again (that needs a Redis client).
 
 An operation of a signed-in account goes through `account::answer`: the caller first, then the input, then a read by
 `Store::read_as`, which turns row security on and sets `app.principal_id` for its transaction. Sessions are looked up

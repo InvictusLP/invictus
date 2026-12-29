@@ -35,6 +35,7 @@ mod review;
 mod rewards;
 #[cfg(feature = "public-runtime")]
 mod runtime;
+mod search;
 mod settings;
 #[cfg(feature = "solana-clmm-read")]
 pub mod solana_clmm_candles;
@@ -190,6 +191,7 @@ fn routes() -> Router<State> {
     let served = Router::new()
         .route("/v1/network", get(network::handle))
         .route("/v1/rates", get(rates::handle))
+        .route("/v1/search", get(search::handle))
         .route("/v1/tokens", get(tokens::handle))
         .route("/v1/pools", get(pools::handle))
         .route("/v1/pools/facets", get(facets::handle))

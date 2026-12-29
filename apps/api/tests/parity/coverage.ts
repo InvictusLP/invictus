@@ -7,6 +7,7 @@ export const PORTED = [
   'getExchangeRates',
   'listTokens',
   'getToken',
+  'searchPools',
   'listPools',
   'getPoolFacets',
   'getPoolStats',
