@@ -38,6 +38,8 @@ CREATE INDEX ON market.pool_due (chain_no,window_at,pool_id) WHERE window_at IS 
 CREATE INDEX ON market.pool_due (chain_no,price_at,pool_id) WHERE price_at IS NOT NULL;
 CREATE INDEX ON market.pool_due (chain_no,card_at,pool_id) WHERE card_at IS NOT NULL;
 CREATE INDEX ON market.pool_due (chain_no,balance_at,pool_id) WHERE trade_block IS NOT NULL;
+-- Find balance samples invalidated by a rewind, even for otherwise untouched pools.
+CREATE INDEX ON market.pool_due (chain_no,balance_block) WHERE balance_block IS NOT NULL;
 GRANT SELECT ON market.pool_due TO indexer,worker;
 GRANT UPDATE (window_at,balance_at,balance_block,trade_block) ON market.pool_due TO indexer;
 GRANT UPDATE (price_at,card_at,membership) ON market.pool_due TO worker;
@@ -53,16 +55,24 @@ BEGIN
     ELSE id:=NEW.pool_id; chain:=NEW.chain_no; END IF;
     INSERT INTO market.pool_due AS q(pool_id,chain_no) VALUES(id,chain)
       ON CONFLICT(pool_id) DO UPDATE SET revision=q.revision+1,price_at=now(),card_at=now(),window_at=now();
+    IF TG_OP='DELETE' THEN
+      UPDATE market.pool_due q SET price_at=now(),revision=q.revision+1 FROM market.pools p
+      WHERE p.pool_id=q.pool_id AND (p.token0_id IN (OLD.token0_id,OLD.token1_id)
+        OR p.token1_id IN (OLD.token0_id,OLD.token1_id));
+    END IF;
   ELSIF TG_TABLE_NAME='pool_windows' THEN
     UPDATE market.pool_due SET revision=revision+1,card_at=now() WHERE pool_id=NEW.pool_id;
+  ELSIF TG_TABLE_NAME='pairs' THEN
+    UPDATE market.pool_due q SET revision=q.revision+1,card_at=now(),window_at=now()
+      FROM market.pools p WHERE p.pair_id=NEW.pair_id AND p.pool_id=q.pool_id;
   ELSIF TG_TABLE_NAME='pool_state' THEN
     UPDATE market.pool_due SET revision=revision+1,price_at=now(),window_at=now(),card_at=now()
       WHERE pool_id=coalesce(NEW.pool_id,OLD.pool_id);
   ELSE
     UPDATE market.pool_due q SET revision=q.revision+1,
-      price_at=CASE WHEN TG_TABLE_NAME='tokens' THEN now() ELSE q.price_at END,
+      price_at=CASE WHEN TG_TABLE_NAME IN ('anchors','tokens') THEN now() ELSE q.price_at END,
       window_at=now(),card_at=now()
-    FROM market.pools p WHERE (p.token0_id=NEW.token_id OR p.token1_id=NEW.token_id) AND p.pool_id=q.pool_id;
+    FROM market.pools p WHERE (p.token0_id=coalesce(NEW.token_id,OLD.token_id) OR p.token1_id=coalesce(NEW.token_id,OLD.token_id)) AND p.pool_id=q.pool_id;
   END IF;
   PERFORM pg_notify('market_due','');
   RETURN NULL;
@@ -73,6 +83,10 @@ CREATE TRIGGER market_dirty AFTER INSERT OR UPDATE OR DELETE ON market.pools
 CREATE TRIGGER market_dirty AFTER INSERT OR UPDATE OR DELETE ON market.pool_state
   FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
 CREATE TRIGGER market_dirty AFTER INSERT OR UPDATE ON market.pool_windows
+  FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
+CREATE TRIGGER market_dirty AFTER UPDATE OF quote_token_id ON market.pairs
+  FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
+CREATE TRIGGER market_dirty AFTER INSERT OR UPDATE OR DELETE ON asset.anchors
   FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
 CREATE TRIGGER market_dirty AFTER INSERT OR UPDATE ON asset.prices
   FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
@@ -89,6 +103,8 @@ async function down(db: Kysely<unknown>): Promise<void> {
     `
 DROP TRIGGER market_dirty ON asset.tokens;
 DROP TRIGGER market_dirty ON asset.prices;
+DROP TRIGGER market_dirty ON asset.anchors;
+DROP TRIGGER market_dirty ON market.pairs;
 DROP TRIGGER market_dirty ON market.pool_windows;
 DROP TRIGGER market_dirty ON market.pool_state;
 DROP TRIGGER market_dirty ON market.pools;
