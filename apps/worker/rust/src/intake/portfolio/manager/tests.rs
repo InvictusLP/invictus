@@ -95,17 +95,29 @@ impl Chain {
     }
     async fn read(&self, due: &Due, end: i64, probes: usize) -> Result<History, Error> {
         let state = async |n| self.state(n).await;
-        extend(due, end, probes, &state, async |n| Ok(self.events(n))).await
+        extend(due, end, probes, &state, async |n| {
+            let mut own = own(self.events(n), "0123")?;
+            // Both tokens have a feed: 3 and 2 dollars.
+            for log in own.iter_mut().filter(|log| log.moves()) {
+                log.rates = Some(ledger::Rates {
+                    sqrt: "79228162514264337593543950336".into(),
+                    usd: [3, 2].map(|usd| Some(format!("{usd}000000000000000000"))),
+                });
+            }
+            Ok(own)
+        })
+        .await
     }
 }
-fn due(through: i64, logs: &[wallet::Log]) -> Due {
+fn due(through: i64, logs: &[ledger::Log]) -> Due {
     Due {
         position_id: 1,
         position_ref: "0123".into(),
         caip2: "eip155:8453".into(),
-        chain_no: 1,
-        variant_id: 1,
         contract: String::new(),
+        pool: String::new(),
+        slugs: [None, None],
+        decimals: [Some(18), Some(6)],
         block_number: 1,
         revision: 1,
         through_block: through,
@@ -243,9 +255,11 @@ async fn a_history_with_a_hole_is_refused() {
     let chain = Chain::new(&[(10, Give(0, A)), (10, Add(5)), (30, Give(A, B))]);
     let read = async |n| chain.state(n).await;
     let refused = async |events: &dyn Fn(i64) -> Vec<logs::Log>| {
-        extend(&due(0, &[]), 40, 4000, &read, async |n| Ok(events(n)))
-            .await
-            .err()
+        extend(&due(0, &[]), 40, 4000, &read, async |n| {
+            own(events(n), "0123")
+        })
+        .await
+        .err()
     };
     assert_eq!(refused(&|n| chain.events(n)).await, None);
     // The provider holds no log of a block that changed the position.
@@ -262,7 +276,10 @@ async fn a_history_with_a_hole_is_refused() {
             chain.state(n).await
         }
     };
-    let result = extend(&due(0, &[]), 40, 4000, &gone, async |n| Ok(chain.events(n))).await;
+    let result = extend(&due(0, &[]), 40, 4000, &gone, async |n| {
+        own(chain.events(n), "0123")
+    })
+    .await;
     assert_eq!(result.err(), Some(Error::NotReady));
     assert_eq!(
         chain.read(&due(41, &[]), 40, 4000).await.err(),
@@ -307,8 +324,11 @@ async fn followed_positions() {
     let holdings = async || -> Vec<String> {
         sqlx::query_scalar(
             "SELECT concat_ws(' ',encode(w.address,'hex')=repeat('04',20),h.status,extract(epoch FROM h.opened_at)::bigint-1700000000,
+               extract(epoch FROM h.closed_at)::bigint-1700000000,
                (SELECT string_agg(l.kind||l.amount::text,',' ORDER BY l.block_number,l.event_index,l.token_id)
-                FROM portfolio.ledger l WHERE l.holding_id=h.id))
+                FROM portfolio.ledger l WHERE l.holding_id=h.id),
+               'in',coalesce(trim_scale(h.capital_usd)::text,'?'),'out',coalesce(trim_scale(h.exit_usd)::text,'?'),
+               'fees',trim_scale(h.fees_usd),'pnl',coalesce(trim_scale(h.realized_usd)::text,'?'),h.partial)
              FROM portfolio.holdings h JOIN wallet.wallets w ON w.id=h.wallet_id ORDER BY h.opened_at",
         )
         .fetch_all(&pool)
@@ -339,12 +359,15 @@ async fn followed_positions() {
     );
     assert!(holdings().await.is_empty());
 
-    // The chain has not settled the position's block yet: not a failure.
+    // The chain has not settled the position's block yet: not a failure. The wrapped coin is priced as its coin.
     step("due").await;
-    assert_eq!(
-        one(&queue, cfg, &chains, async |_| Ok(None)).await,
-        Ok(true)
-    );
+    let wait = one(&queue, cfg, &chains, async |due| {
+        assert_eq!(due.slugs, [Some("eth".to_owned()), None]);
+        assert_eq!(due.decimals, [Some(0), Some(0)]);
+        assert_eq!(due.pool, format!("{:0>40}", 1));
+        Ok(None)
+    });
+    assert_eq!(wait.await, Ok(true));
     assert_eq!(cursor().await, (0, None, 0, true));
 
     macro_rules! read {
@@ -361,7 +384,8 @@ async fn followed_positions() {
     assert_eq!(cursor().await, (0, None, 0, false));
     assert_eq!(read!(5000, 4000), Ok(true));
     assert_eq!(cursor().await, (5000, Some(0), 0, true));
-    let first = "t open 100 open50,open100";
+    // 50 units at 3 dollars and 100 at 2.
+    let first = "t open 100 open50,open100 in 350 out ? fees 0 pnl ? f";
     assert_eq!(holdings().await, [first]);
     assert_eq!(read!(6000, 4000), Ok(false));
 
@@ -376,23 +400,33 @@ async fn followed_positions() {
     chain.probes.set(0);
     assert_eq!(read!(6000, 4000), Ok(true));
     assert!(chain.probes.get() < 4 * 12, "{}", chain.probes.get());
-    let moved = [
-        "t closed 100 open50,open100,remove-20,remove-40,claim-3,claim-6",
-        "f open 5300 add1,add2",
-    ];
-    assert_eq!(holdings().await, moved);
+    // What it was worth when it moved to the other wallet is not known, so neither is that result.
+    let moved = "t closed 100 5300 open50,open100,remove-20,remove-40,claim-3,claim-6 in 350 out ? fees 21 pnl ? t";
+    assert_eq!(
+        holdings().await,
+        [moved, "f open 5300 add1,add2 in ? out ? fees 0 pnl ? t"]
+    );
     assert_eq!(cursor().await, (6000, Some(1), 0, true));
     assert_eq!(read!(7000, 4000), Ok(false));
 
-    // Burned.
-    chain
-        .acts
-        .extend([(6100, Remove(31)), (6200, Claim(31)), (6300, Give(B, 0))]);
-    step("burned").await;
+    // Emptied: closed though the NFT is still there, and not due again without an open holding.
+    chain.acts.extend([(6100, Remove(31)), (6200, Claim(31))]);
+    step("emptied").await;
     assert_eq!(read!(7000, 4000), Ok(true));
-    assert_eq!(
-        holdings().await[1],
-        "f closed 5300 add1,add2,remove-31,remove-62"
-    );
+    let emptied = "f closed 5300 6200 add1,add2,remove-31,remove-62 in ? out 217 fees 0 pnl ? t";
+    assert_eq!(holdings().await, [moved, emptied]);
     assert_eq!(read!(8000, 4000), Ok(false));
+
+    // Filled again and emptied at a profit, then burned: a holding of its own with a whole result.
+    chain.acts.extend([
+        (8100, Add(10)),
+        (8200, Remove(10)),
+        (8300, Claim(12)),
+        (8400, Give(B, 0)),
+    ]);
+    step("burned").await;
+    assert_eq!(read!(9000, 4000), Ok(true));
+    let again = "f closed 8100 8300 open10,open20,remove-10,remove-20,claim-2,claim-4 in 70 out 70 fees 14 pnl 14 f";
+    assert_eq!(holdings().await, [moved, emptied, again]);
+    assert_eq!(read!(9900, 4000), Ok(false));
 }

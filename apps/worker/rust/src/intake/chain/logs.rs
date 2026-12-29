@@ -267,6 +267,12 @@ impl<'a> Stream<'a> {
         self.headers.insert(h.number, h);
         Ok(h)
     }
+    /// The last block at or before a time, which is not after the head. O(log height) headers.
+    pub async fn at(&mut self, time: i64) -> Result<i64, Error> {
+        let head = self.header(None).await?;
+        let mut read = async |block| Ok(self.header(Some(block)).await?.time);
+        Ok(first(time + 1, head, &mut read).await? - 1)
+    }
     pub async fn head(&mut self) -> Result<i64, Error> {
         Ok(self.header(None).await?.number)
     }

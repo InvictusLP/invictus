@@ -72,8 +72,14 @@ then) or when a follower who owns it has no open holding; a later pass reads onl
 - A provider error is never taken for a missing position. A changed block without an event, or a last transfer that did
   not go to the present owner, fails the read, which is retried with a growing delay (`attempts`).
 - `probes` bounds one pass; a longer history goes on from where it stopped.
+- A move is worth its Chainlink price at its block; a token without a feed is worth what the pool's own price at that
+  block gives it in the other token. With neither feed the value is `unavailable`. Most feeds are on Ethereum, so an
+  archive endpoint for it is needed whatever chain the position is on.
+- A holding closes when its liquidity and the principal owed to it reach zero, burned or not, and new liquidity opens
+  another. What is collected beyond the principal is fees. The result is withdrawn plus fees minus capital, before gas;
+  it stays unknown when a move has no value or the position arrived or left by transfer with liquidity in it.
 - Not covered: a position burned before its first read, a transfer away and back between two reads that changed nothing
-  else, other protocols, and the USD value of a move, which stays `unavailable`.
+  else, other protocols, and gas.
 
 `worker.position_history` in `system.settings` holds these limits.
 

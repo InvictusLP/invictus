@@ -2,8 +2,9 @@
 //! only in a block that holds one of its events, so bisecting the archive finds those blocks: about 25 reads for each,
 //! and only their logs are fetched. A position back in exactly an earlier state between two reads hides what
 //! happened in between; its accumulated fees make that rare.
+use super::ledger;
 use crate::intake::*;
-use alloy_primitives::hex;
+use alloy_primitives::{U256, hex};
 use invictus_protocols::uniswap::v3::POSITION_MANAGER;
 use invictus_providers::http::Client;
 use serde::Deserialize;
@@ -18,11 +19,13 @@ const EVENTS: [&str; 4] = [
 ];
 /// `positions(uint256)` and `ownerOf(uint256)`.
 const STATE: [&str; 2] = ["0x99fbab88", "0x6352211e"];
+/// `slot0()`, whose first word is the pool's price.
+const SLOT0: &str = "0x3850c7bd";
 /// Everything an event can change: the position's words after its nonce and operator, then its owner.
 /// None before the mint and after the burn.
 type State = Option<Vec<u8>>;
 
-fn decode(log: logs::Log) -> Option<wallet::Log> {
+fn decode(log: logs::Log) -> Option<ledger::Log> {
     let topics: Vec<_> = log.topics.iter().map(String::as_str).collect();
     let event = POSITION_MANAGER.decode(&topics, &log.data).ok()?;
     let number = |key: &str| Some(event.args.get(key)?.as_uint()?.0);
@@ -32,7 +35,7 @@ fn decode(log: logs::Log) -> Option<wallet::Log> {
         position_ref.insert(0, '0');
     }
     let event = match event.name.as_str() {
-        "Transfer" => wallet::Event::Transfer {
+        "Transfer" => ledger::Event::Transfer {
             sender: address("from")?,
             receiver: address("to")?,
         },
@@ -40,21 +43,40 @@ fn decode(log: logs::Log) -> Option<wallet::Log> {
             let a0 = number("amount0")?.to_string();
             let a1 = number("amount1")?.to_string();
             match name {
-                "IncreaseLiquidity" => wallet::Event::IncreaseLiquidity { a0, a1 },
-                "DecreaseLiquidity" => wallet::Event::DecreaseLiquidity { a0, a1 },
-                "Collect" => wallet::Event::Collect { a0, a1 },
+                "IncreaseLiquidity" | "DecreaseLiquidity" => {
+                    let l = number("liquidity")?.to_string();
+                    if name == "IncreaseLiquidity" {
+                        ledger::Event::IncreaseLiquidity { l, a0, a1 }
+                    } else {
+                        ledger::Event::DecreaseLiquidity { l, a0, a1 }
+                    }
+                }
+                "Collect" => ledger::Event::Collect { a0, a1 },
                 _ => return None,
             }
         }
     };
-    Some(wallet::Log {
+    Some(ledger::Log {
         position_ref,
         event,
         block: log.block,
         idx: log.idx,
         tx: hex::encode(log.tx),
         at_s: log.at?,
+        rates: None,
     })
+}
+
+/// The events of one position among a block's.
+fn own(logs: Vec<logs::Log>, position_ref: &str) -> Result<Vec<ledger::Log>, Error> {
+    let mut out = vec![];
+    for log in logs {
+        let log = decode(log).ok_or(Error::NotReady)?;
+        if log.position_ref == position_ref {
+            out.push(log);
+        }
+    }
+    Ok(out)
 }
 
 /// Both answers belong to one block. No code at the address answers with nothing, which is before any mint.
@@ -151,37 +173,39 @@ struct Due {
     position_id: i64,
     position_ref: String,
     caip2: String,
-    chain_no: i16,
-    variant_id: i32,
     contract: String,
+    pool: String,
+    /// Per token: what its feed is named by, and its decimals.
+    slugs: [Option<String>; 2],
+    decimals: [Option<u8>; 2],
     block_number: i64,
     revision: i64,
     through_block: i64,
-    logs: Vec<wallet::Log>,
+    logs: Vec<ledger::Log>,
     attempts: i32,
     lease: String,
 }
 /// Everyone the position was given to, in order.
-fn receivers(logs: &[wallet::Log]) -> impl DoubleEndedIterator<Item = &str> {
+fn receivers(logs: &[ledger::Log]) -> impl DoubleEndedIterator<Item = &str> {
     logs.iter().filter_map(|log| match &log.event {
-        wallet::Event::Transfer { receiver, .. } => Some(receiver.as_str()),
+        ledger::Event::Transfer { receiver, .. } => Some(receiver.as_str()),
         _ => None,
     })
 }
 
 struct History {
-    logs: Vec<wallet::Log>,
+    logs: Vec<ledger::Log>,
     through: i64,
     complete: bool,
 }
 
-/// Extends the stored events up to `end`. `events` returns the manager's events of one block.
+/// Extends the stored events up to `end`. `events` returns the position's events of one block.
 async fn extend(
     due: &Due,
     end: i64,
     probes: usize,
     read: &impl AsyncFn(i64) -> Result<State, Error>,
-    mut events: impl AsyncFnMut(i64) -> Result<Vec<logs::Log>, Error>,
+    mut events: impl AsyncFnMut(i64) -> Result<Vec<ledger::Log>, Error>,
 ) -> Result<History, Error> {
     if end < due.through_block {
         return Err(Error::NotReady);
@@ -189,20 +213,15 @@ async fn extend(
     let mut logs = due.logs.clone();
     let changes = changes(due.through_block, end, probes, read).await?;
     for block in changes.blocks {
-        let known = logs.len();
-        for log in events(block).await? {
-            let log = decode(log).ok_or(Error::NotReady)?;
-            if log.position_ref == due.position_ref {
-                logs.push(log);
-            }
-        }
+        let found = events(block).await?;
         // The state changed here, so a provider that returns no event has not returned them all.
-        if logs.len() == known {
+        if found.is_empty() {
             return Err(Error::NotReady);
         }
+        logs.extend(found);
     }
     let complete = changes.through == end;
-    if !wallet::ordered(&logs)
+    if !ledger::ordered(&logs)
         || complete && receivers(&logs).next_back() != Some(changes.owner.as_str())
     {
         return Err(Error::NotReady);
@@ -267,8 +286,23 @@ impl Intake {
             .bind(receivers(&history.logs).next_back())
             .fetch_all(&mut *tx)
             .await?;
+            let decimals = due.decimals[0].zip(due.decimals[1]).map(|(a, b)| [a, b]);
             for address in followed {
-                wallet::record(&mut tx, &logs, &address, due.chain_no, due.variant_id).await?;
+                let held = ledger::holdings(&history.logs, &address, decimals)
+                    .ok_or(Error::InvalidConfig)?;
+                let held = serde_json::to_string(&held).map_err(|_| Error::InvalidConfig)?;
+                for statement in [
+                    include_str!("holdings.sql"),
+                    include_str!("moves.sql"),
+                    include_str!("results.sql"),
+                ] {
+                    sqlx::query(statement)
+                        .bind(&held)
+                        .bind(&address)
+                        .bind(due.position_id)
+                        .execute(&mut *tx)
+                        .await?;
+                }
             }
         }
         tx.commit().await?;
@@ -332,6 +366,62 @@ async fn one(
     Ok(true)
 }
 
+/// What the tokens were worth at the end of a block: the pool's own price there, and each token's dollar feed at that
+/// time. The ledger is never rewritten, so a provider that does not answer fails the read; only a feed without a
+/// fresh answer leaves a token without a price.
+struct Market<'a> {
+    feeds: market::oracle::Feeds,
+    client: &'a Client,
+    endpoints: &'a [multicall::Endpoint],
+    cfg: &'a Value,
+    stop: &'a DrainCancellation,
+    /// One stream per feed, opened when first needed.
+    streams: BTreeMap<String, logs::Stream<'a>>,
+}
+impl<'a> Market<'a> {
+    async fn usd(&mut self, slug: &str, at: i64) -> Result<Option<String>, Error> {
+        let Some((chain, address)) = self.feeds.of(slug) else {
+            return Ok(None);
+        };
+        if !self.streams.contains_key(slug) {
+            let endpoint = self
+                .endpoints
+                .iter()
+                .find(|e| e.chain == chain)
+                .ok_or(Error::NotReady)?;
+            let address = address.parse().map_err(|_| Error::InvalidConfig)?;
+            let stream =
+                logs::Stream::open(endpoint, self.client, address, self.cfg, self.stop).await?;
+            self.streams.insert(slug.into(), stream);
+        }
+        let stream = self.streams.get_mut(slug).ok_or(Error::NotReady)?;
+        let block = stream.at(at).await?;
+        let round = stream.call(market::oracle::ROUND, block).await?;
+        Ok(self.feeds.units(slug, round, at))
+    }
+
+    async fn rates(
+        &mut self,
+        pool: &logs::Stream<'_>,
+        slugs: &[Option<String>; 2],
+        block: i64,
+        at: i64,
+    ) -> Result<ledger::Rates, Error> {
+        let slot = pool.call(SLOT0, block).await?.ok_or(Error::NotReady)?;
+        let sqrt = slot.get(..32).ok_or(Error::NotReady)?;
+        let mut usd = [None, None];
+        for (slug, usd) in slugs.iter().zip(&mut usd) {
+            if let Some(slug) = slug {
+                *usd = self.usd(slug, at).await?;
+            }
+        }
+        Ok(ledger::Rates {
+            sqrt: U256::from_be_slice(sqrt).to_string(),
+            usd,
+        })
+    }
+}
+
 pub(in crate::intake) async fn pass(
     queue: &Intake,
     client: &Client,
@@ -361,6 +451,25 @@ pub(in crate::intake) async fn pass(
         if end < due.block_number {
             return Ok(None);
         }
+        let pool = due.pool.parse().map_err(|_| Error::InvalidConfig)?;
+        let pool = logs::Stream::open(endpoint, client, pool, pages, stop).await?;
+        let mut market = Market {
+            feeds: market::oracle::Feeds::new()?,
+            client,
+            endpoints,
+            cfg: pages,
+            stop,
+            streams: BTreeMap::new(),
+        };
+        // A move is valued once, so its tokens' decimals have to be known first.
+        let fed = due
+            .slugs
+            .iter()
+            .flatten()
+            .any(|s| market.feeds.of(s).is_some());
+        if fed && due.decimals.contains(&None) {
+            return Err(Error::NotReady);
+        }
         let stream = &stream;
         let [position, owner] = STATE.map(|call| format!("{call}{:0>64}", due.position_ref));
         let read = async |block| {
@@ -369,7 +478,17 @@ pub(in crate::intake) async fn pass(
                 stream.call(&owner, block).await?,
             )
         };
-        let events = async |block| blocks.pages(block, block, vec![json!(topics)]).await;
+        let events = async |block| {
+            let page = blocks.pages(block, block, vec![json!(topics)]).await?;
+            let mut own = own(page, &due.position_ref)?;
+            if let Some(at) = own.iter().find(|log| log.moves()).map(|log| log.at_s) {
+                let rates = market.rates(&pool, &due.slugs, block, at).await?;
+                for log in own.iter_mut().filter(|log| log.moves()) {
+                    log.rates = Some(rates.clone());
+                }
+            }
+            Ok(own)
+        };
         extend(due, end, probes, &read, events).await.map(Some)
     })
     .await
