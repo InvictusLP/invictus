@@ -58,5 +58,5 @@ apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:159
 apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:231
 apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:255
 # SHA-256 deduplication keys of made-up outbox events; the worker's Rust test recomputes them.
-c3a72e9fae09155de83cd88b62dea8a2f71134b2:apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:1
-2a3c38d5efdde1f04b7abd3971d4f0d58339b710:apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:1
+8058856943099de5fe1278b8ca77c38031781cac:apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:1
+ffac978fae39f4743b2a0dc6812ae847159dcdba:apps/worker/rust/tests/fixtures/retained-outbox.json:generic-api-key:1

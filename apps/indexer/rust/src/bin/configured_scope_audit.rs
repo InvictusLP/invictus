@@ -1,8 +1,8 @@
 use serde::Deserialize;
 use std::{collections::BTreeSet, env, process::ExitCode};
 
-const BASELINE: &str = include_str!("../../tests/fixtures/configured_scope_e9702c8.json");
-const COMMIT: &str = "e9702c86dab81d98dd4a0abf3bb078acfae346a6";
+const BASELINE: &str = include_str!("../../tests/fixtures/configured_scope_e2fc5a8.json");
+const COMMIT: &str = "e2fc5a8f843ef96d4c6d23f8834be06308391fcb";
 
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
 #[serde(deny_unknown_fields)]

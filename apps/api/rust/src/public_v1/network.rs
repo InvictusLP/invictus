@@ -23,7 +23,7 @@ const MAX_RETURNED_RPCS: usize = 8;
 const MAX_CHAIN_ROWS: i64 = 128;
 const MAX_RPC_ROWS: i64 = 1024;
 
-// Original queries: apps/api/src/procedures/market/network.ts:12–29 at e9702c86.
+// Original queries: apps/api/src/procedures/market/network.ts:12–29 at e2fc5a8f.
 // The extra row above each bound makes an oversized read an error, never a truncated answer.
 const CHAINS: &str = "
 SELECT c.caip2, t.symbol,
