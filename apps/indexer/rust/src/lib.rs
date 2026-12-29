@@ -16,4 +16,6 @@ pub mod fork;
 pub mod runtime;
 #[cfg(feature = "solana-clmm-rpc")]
 pub mod solana_clmm_rpc;
+#[cfg(feature = "live-store")]
+pub mod store;
 pub mod swaps;
