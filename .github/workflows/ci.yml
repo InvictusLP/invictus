@@ -1,9 +1,10 @@
-# A pull request runs the `ci` job on the packages it affects (a new push cancels the run it overtakes); that run is
-# the merge gate, so no machine of ours runs the full Done-when per pull request. Every merge to main is checked once:
-# a burst of merges cancels the runs it overtakes, and the run that stays checks everything that changed since the last
-# green run, only for the packages that change touches. Images are built on main only when what goes into every image
-# changes (a Dockerfile, the lockfile, the build context rules); Mondays build and scan every image, a `v*` tag does the
-# same and pushes them, and a manual run (`gh workflow run ci --ref <branch>`) checks, builds and pushes everything.
+# A pull request checks the packages it affects, in jobs that run side by side (a new push cancels the run it
+# overtakes). `ci` is green only when all of them are; it is the merge gate, so no machine of ours runs the full
+# Done-when per pull request. Every merge to main is checked once: a burst of merges cancels the runs it overtakes, and
+# the run that stays checks everything that changed since the last green run, only for the packages that change touches.
+# Images are built on main only when what goes into every image changes (a Dockerfile, the lockfile, the build context
+# rules); Mondays build and scan every image, a `v*` tag does the same and pushes them, and a manual run (`gh workflow
+# run ci --ref <branch>`) checks, builds and pushes everything.
 name: ci
 on:
   push:
@@ -25,164 +26,6 @@ permissions:
   contents: read
 
 jobs:
-  ci:
-    needs: plan
-    # Nothing landed since the last green run: nothing to prove.
-    if: ${{ needs.plan.outputs.skip != 'true' }}
-    # A repository variable moves the job to a self-hosted runner (its label) while hosted minutes run out.
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 30
-    env:
-      # What changed since the last green run decides the steps and the packages checked; empty on a weekly, tag or
-      # manual run, so all of them run.
-      TURBO_SCM_BASE: ${{ needs.plan.outputs.base }}
-    steps:
-      - name: Checkout with history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Changes
-        id: changes
-        run: tooling/scripts/changes.sh "$TURBO_SCM_BASE" >> "$GITHUB_OUTPUT"
-      - name: Secrets in the pushed commits
-        if: env.TURBO_SCM_BASE != ''
-        run: tooling/scripts/gitleaks.sh git --redact --no-banner --log-opts="--diff-merges=first-parent $TURBO_SCM_BASE..HEAD"
-      # Without code to check, only root devDependencies (commitlint, markdownlint) are needed.
-      - name: Setup
-        uses: ./.github/actions/setup
-        with:
-          filter: ${{ steps.changes.outputs.node != 'true' && '.' || '' }}
-      # The title becomes the squashed commit on main.
-      - name: Pull request title
-        if: github.event_name == 'pull_request'
-        env:
-          TITLE: ${{ github.event.pull_request.title }}
-          COMMITLINT_TITLE: 'true'
-        run: printf '%s\n' "$TITLE" | pnpm exec commitlint
-      - name: Markdown
-        run: pnpm run lint:md
-      - name: Format and lint
-        if: steps.changes.outputs.node == 'true'
-        run: pnpm exec biome ci
-      - name: Security lint rules still catch their fixture
-        if: steps.changes.outputs.node == 'true'
-        run: pnpm run check:lint-rules
-      - name: No file named after its folder
-        if: steps.changes.outputs.node == 'true'
-        run: pnpm run check:names
-      - name: Server code reaches the network only through the guarded fetch
-        if: steps.changes.outputs.node == 'true'
-        run: pnpm run check:fetch
-      - name: Import graph
-        if: steps.changes.outputs.node == 'true'
-        run: pnpm run boundaries
-      - name: Import-graph rules still catch a deliberate violation
-        if: steps.changes.outputs.node == 'true'
-        run: pnpm run check:boundaries
-      - name: Unused files, exports and dependencies
-        if: steps.changes.outputs.node == 'true'
-        run: pnpm exec knip
-      - name: OpenAPI document matches the contract registry
-        if: steps.changes.outputs.schemas == 'true'
-        run: pnpm run check:openapi
-      - name: Deploy script refuses what it should
-        run: pnpm run check:deploy
-      - name: Env examples match their schemas
-        if: steps.changes.outputs.node == 'true'
-        run: |
-          pnpm run test:env-example
-          pnpm run check:env-example
-      - name: Compose renders for local and production
-        if: steps.changes.outputs.compose == 'true'
-        env:
-          # Production requires these in its .env; any value renders.
-          GRAFANA_OTLP_ENDPOINT: http://127.0.0.1:9
-          INVICTUS_ENV: staging
-          WEB_ORIGIN: https://app.example.com
-          API_PUBLIC_ORIGIN: https://api.example.com
-          API_TRUST_PROXY: 172.20.0.5
-          INVICTUS_API_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
-          INVICTUS_WORKER_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
-          INVICTUS_INDEXER_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
-          INVICTUS_WEB_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
-        run: |
-          pnpm stack config -q
-          docker compose -f infra/compose/compose-base.yaml -f infra/compose/production.yaml config -q
-          docker compose -f infra/compose/compose-base.yaml -f infra/compose/production.yaml -f infra/compose/staging.yaml config -q
-          pnpm run check:compose
-      - name: Ignored advisories within their review dates
-        if: steps.changes.outputs.deps == 'true'
-        run: pnpm run check:audit-ignores
-      - name: Licences on the allowlist
-        if: steps.changes.outputs.deps == 'true'
-        run: pnpm run check:licenses
-      - name: Advisories in shipped code
-        if: steps.changes.outputs.deps == 'true'
-        run: pnpm audit --prod --audit-level high
-      # Install the pinned Rust toolchain before any Cargo or Turbo command runs.
-      - name: Read Rust toolchain pin
-        id: rust_pin
-        if: steps.changes.outputs.rust == 'true'
-        run: |
-          python3 -c 'import tomllib; t = tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]; print("channel=" + t["channel"]); print("components=" + ",".join(t.get("components", [])))' >> "$GITHUB_OUTPUT"
-      - name: Rust toolchain
-        if: steps.changes.outputs.rust == 'true'
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
-        with:
-          toolchain: ${{ steps.rust_pin.outputs.channel }}
-          components: ${{ steps.rust_pin.outputs.components }}
-      # Hosted runners only, like the pnpm cache.
-      - name: Turbo cache
-        if: steps.changes.outputs.code == 'true' && runner.environment == 'github-hosted'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}
-          restore-keys: |
-            turbo-${{ runner.os }}-
-      # The database tests start Postgres through Testcontainers from the image of infra/compose/compose-base.yaml, an input of that task.
-      - name: Types and build of the affected packages, or of all of them on a weekly or manual run
-        if: steps.changes.outputs.node == 'true'
-        run: pnpm exec turbo run check-types build ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
-      # Apart from the build and two packages at a time: timing tests (lease renewal, property tests) starved of CPU
-      # beside a Next build and several database containers.
-      - name: Tests of the affected packages, or of all of them on a weekly or manual run
-        if: steps.changes.outputs.node == 'true'
-        run: pnpm exec turbo run test --concurrency=2 ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
-      - name: Rust workspace check and CI tests
-        if: steps.changes.outputs.rust == 'true'
-        run: |
-          pnpm run check:rust
-          pnpm run test:rust-ci
-      - name: Rust workspace metadata
-        id: rust_meta
-        if: steps.changes.outputs.rust == 'true'
-        run: |
-          crates=$(cargo metadata --no-deps --format-version 1 | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log((d.workspace_members ?? []).length)')
-          rs_files=$(git ls-files -- '*.rs' | wc -l)
-          if [ "$rs_files" -gt 0 ] && [ "$crates" -eq 0 ]; then
-            echo "::error::Tracked .rs files exist but Cargo workspace has no members"
-            exit 1
-          fi
-          echo "has_crates=$([ "$crates" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      - name: Rust cache
-        if: steps.changes.outputs.rust == 'true' && steps.rust_meta.outputs.has_crates == 'true'
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: cargo
-          cache-on-failure: false
-      - name: Rust format, lint and tests
-        if: steps.changes.outputs.rust == 'true' && steps.rust_meta.outputs.has_crates == 'true'
-        run: |
-          pnpm exec turbo run format lint test --filter=invictus-rust ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
-          pnpm exec turbo run build --filter=!@invictus/* ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
-      - name: Rust licenses and advisories
-        if: steps.changes.outputs.rust == 'true' && steps.rust_meta.outputs.has_crates == 'true'
-        uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
-        with:
-          command: check
-          arguments: --all-features
-
   # What this run must prove: the commit the last green run covered on main, the pull request's base on a pull request
   # (none on a weekly, tag or manual run, which check everything), and which apps' images to build, as a matrix for
   # `images`.
@@ -196,6 +39,12 @@ jobs:
       base: ${{ steps.base.outputs.base }}
       skip: ${{ steps.base.outputs.skip }}
       images: ${{ steps.images.outputs.images }}
+      node: ${{ steps.changes.outputs.node }}
+      rust: ${{ steps.changes.outputs.rust }}
+      deps: ${{ steps.changes.outputs.deps }}
+      schemas: ${{ steps.changes.outputs.schemas }}
+      compose: ${{ steps.changes.outputs.compose }}
+      suites: ${{ steps.changes.outputs.suites }}
     steps:
       - name: Checkout with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -215,6 +64,11 @@ jobs:
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "skip=$([ -n "$base" ] && [ "$base" = "$GITHUB_SHA" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Changes
+        id: changes
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: tooling/scripts/changes.sh "$BASE" >> "$GITHUB_OUTPUT"
       # None on a pull request; on main, the images whose shared inputs changed since the last green run; every image
       # on a weekly, tag or manual run.
       - name: Images
@@ -229,6 +83,248 @@ jobs:
             push/branch) tooling/scripts/changes.sh "$BASE" | sed -n 's/^docker=/images=/p' ;;
             *) tooling/scripts/changes.sh "$BASE" | grep '^images=' ;;
           esac >> "$GITHUB_OUTPUT"
+
+  # Everything that needs no build, database or Rust toolchain. Without code changes only the root devDependencies
+  # (commitlint, markdownlint) are installed.
+  check:
+    needs: plan
+    if: ${{ needs.plan.outputs.skip != 'true' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    env:
+      TURBO_SCM_BASE: ${{ needs.plan.outputs.base }}
+    steps:
+      - name: Checkout with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Secrets in the pushed commits
+        if: env.TURBO_SCM_BASE != ''
+        run: tooling/scripts/gitleaks.sh git --redact --no-banner --log-opts="--diff-merges=first-parent $TURBO_SCM_BASE..HEAD"
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          filter: ${{ needs.plan.outputs.node != 'true' && '.' || '' }}
+      # The title becomes the squashed commit on main.
+      - name: Pull request title
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          COMMITLINT_TITLE: 'true'
+        run: printf '%s\n' "$TITLE" | pnpm exec commitlint
+      - name: Markdown
+        run: pnpm run lint:md
+      - name: Format and lint
+        if: needs.plan.outputs.node == 'true'
+        run: pnpm exec biome ci
+      - name: Security lint rules still catch their fixture
+        if: needs.plan.outputs.node == 'true'
+        run: pnpm run check:lint-rules
+      - name: No file named after its folder
+        if: needs.plan.outputs.node == 'true'
+        run: pnpm run check:names
+      - name: Server code reaches the network only through the guarded fetch
+        if: needs.plan.outputs.node == 'true'
+        run: pnpm run check:fetch
+      - name: Import graph
+        if: needs.plan.outputs.node == 'true'
+        run: pnpm run boundaries
+      - name: Import-graph rules still catch a deliberate violation
+        if: needs.plan.outputs.node == 'true'
+        run: pnpm run check:boundaries
+      - name: Unused files, exports and dependencies
+        if: needs.plan.outputs.node == 'true'
+        run: pnpm exec knip
+      - name: OpenAPI document matches the contract registry
+        if: needs.plan.outputs.schemas == 'true'
+        run: pnpm run check:openapi
+      - name: Deploy script refuses what it should
+        run: pnpm run check:deploy
+      - name: Env examples match their schemas
+        if: needs.plan.outputs.node == 'true'
+        run: |
+          pnpm run test:env-example
+          pnpm run check:env-example
+      - name: Compose renders for local and production
+        if: needs.plan.outputs.compose == 'true'
+        env:
+          # Production requires these in its .env; any value renders.
+          GRAFANA_OTLP_ENDPOINT: http://127.0.0.1:9
+          INVICTUS_ENV: staging
+          WEB_ORIGIN: https://app.example.com
+          API_PUBLIC_ORIGIN: https://api.example.com
+          API_TRUST_PROXY: 172.20.0.5
+          INVICTUS_API_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
+          INVICTUS_WORKER_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
+          INVICTUS_INDEXER_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
+          INVICTUS_WEB_DIGEST: sha256:0000000000000000000000000000000000000000000000000000000000000000
+        run: |
+          pnpm stack config -q
+          docker compose -f infra/compose/compose-base.yaml -f infra/compose/production.yaml config -q
+          docker compose -f infra/compose/compose-base.yaml -f infra/compose/production.yaml -f infra/compose/staging.yaml config -q
+          pnpm run check:compose
+      - name: Ignored advisories within their review dates
+        if: needs.plan.outputs.deps == 'true'
+        run: pnpm run check:audit-ignores
+      - name: Licences on the allowlist
+        if: needs.plan.outputs.deps == 'true'
+        run: pnpm run check:licenses
+      - name: Advisories in shipped code
+        if: needs.plan.outputs.deps == 'true'
+        run: pnpm audit --prod --audit-level high
+
+  # Types and build of the affected packages, or of all of them on a weekly, tag or manual run.
+  build:
+    needs: plan
+    if: ${{ needs.plan.outputs.skip != 'true' && needs.plan.outputs.node == 'true' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    env:
+      TURBO_SCM_BASE: ${{ needs.plan.outputs.base }}
+    steps:
+      - name: Checkout with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Setup
+        uses: ./.github/actions/setup
+      - name: Turbo cache
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-build-${{ runner.os }}-
+      - name: Types and build
+        env:
+          # The web refuses to export with its mock, and a real export names its site; any origin builds.
+          NEXT_PUBLIC_MOCK_MODE: 'false'
+          NEXT_PUBLIC_SITE_ORIGIN: https://app.example.com
+          NEXT_PUBLIC_API_ORIGIN: https://api.example.com
+        run: pnpm exec turbo run check-types build ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
+
+  # The three suites that drive real databases each get a machine; `rest` is every other
+  # TypeScript package (each crate is a package to Turborepo too; `rust` tests those). Each suite starts
+  # Postgres and Redis through Testcontainers from the images of infra/compose/compose-base.yaml. Never `--only`: without
+  # the task graph `--affected` misses the packages that depend on the changed one, and their suite passes empty.
+  test:
+    needs: plan
+    if: ${{ needs.plan.outputs.skip != 'true' && needs.plan.outputs.suites != '[]' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.plan.outputs.suites) }}
+    env:
+      TURBO_SCM_BASE: ${{ needs.plan.outputs.base }}
+    steps:
+      - name: Checkout with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Setup
+        uses: ./.github/actions/setup
+      - name: Turbo cache
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-test-${{ matrix.suite }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-test-${{ matrix.suite }}-${{ runner.os }}-
+      # Two packages at a time in `rest`: timing tests (property tests) starve of CPU beside more.
+      - name: Tests
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          if [ "$SUITE" = rest ]; then
+            set -- '--filter=@invictus/*' '--filter=!@invictus/api' '--filter=!@invictus/worker' '--filter=!@invictus/indexer'
+          else
+            set -- "--filter=@invictus/$SUITE"
+          fi
+          pnpm exec turbo run test --concurrency=2 ${{ env.TURBO_SCM_BASE && '--affected' || '' }} "$@"
+
+  # The Cargo workspace. Only this job installs the toolchain and builds the cargo-deny image.
+  rust:
+    needs: plan
+    if: ${{ needs.plan.outputs.skip != 'true' && needs.plan.outputs.rust == 'true' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    env:
+      TURBO_SCM_BASE: ${{ needs.plan.outputs.base }}
+      # Tests need line numbers, not a debugger's full symbols.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - name: Checkout with history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Setup
+        uses: ./.github/actions/setup
+      # Install the pinned Rust toolchain before any Cargo or Turbo command runs.
+      - name: Read Rust toolchain pin
+        id: rust_pin
+        run: |
+          python3 -c 'import tomllib; t = tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]; print("channel=" + t["channel"]); print("components=" + ",".join(t.get("components", [])))' >> "$GITHUB_OUTPUT"
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: ${{ steps.rust_pin.outputs.channel }}
+          components: ${{ steps.rust_pin.outputs.components }}
+      - name: Rust workspace check and CI tests
+        run: |
+          pnpm run check:rust
+          pnpm run test:rust-ci
+      - name: Rust workspace metadata
+        id: rust_meta
+        run: |
+          crates=$(cargo metadata --no-deps --format-version 1 | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log((d.workspace_members ?? []).length)')
+          rs_files=$(git ls-files -- '*.rs' | wc -l)
+          if [ "$rs_files" -gt 0 ] && [ "$crates" -eq 0 ]; then
+            echo "::error::Tracked .rs files exist but Cargo workspace has no members"
+            exit 1
+          fi
+          echo "has_crates=$([ "$crates" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Rust cache
+        if: steps.rust_meta.outputs.has_crates == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: cargo
+          cache-on-failure: false
+          # Pull requests read main's cache; one each of their own would push it out of the repository's 10 GB.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Rust format, lint and tests
+        if: steps.rust_meta.outputs.has_crates == 'true'
+        run: |
+          pnpm exec turbo run format lint test --filter=invictus-rust ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
+          pnpm exec turbo run build --filter=!@invictus/* ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
+      # Each operation the Rust API serves, answered by both APIs from one database and compared.
+      - name: Rust API parity
+        if: steps.rust_meta.outputs.has_crates == 'true'
+        run: pnpm --filter @invictus/api run test:parity
+      - name: Rust licenses and advisories
+        if: steps.rust_meta.outputs.has_crates == 'true'
+        uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
+        with:
+          command: check
+          arguments: --all-features
+
+  # The one check that decides a merge: green only when every job above passed or had nothing to prove.
+  ci:
+    needs: [plan, check, build, test, rust]
+    if: ${{ always() }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was not needed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e '.plan.result == "success" and all(.[]; .result == "success" or .result == "skipped")
+            and (.plan.outputs.skip == "true" or .check.result == "success")' <<< "$RESULTS" > /dev/null
 
   # One image per app the plan names: built, scanned, and on a push to main, a tag or a manual run pushed to GHCR. The
   # digest it prints is what the deploy promotes. The scan fails on a HIGH or CRITICAL finding that has a fix.

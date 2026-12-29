@@ -37,7 +37,8 @@ impl Report {
 }
 
 fn explicit_selection<'a>(
-    args: &'a [String], targets: &BTreeSet<Cell>,
+    args: &'a [String],
+    targets: &BTreeSet<Cell>,
 ) -> Result<BTreeSet<&'a str>, &'static str> {
     let [flag, csv] = args else {
         return Err("Specify --chains with the exact, comma-separated selection");
@@ -58,8 +59,10 @@ fn explicit_selection<'a>(
 fn cell_set(rows: Vec<Cell>, family: Option<&str>) -> Result<BTreeSet<Cell>, &'static str> {
     let mut set = BTreeSet::new();
     let slug = |s: &str| {
-        !s.is_empty() && s.len() <= 32
-            && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        !s.is_empty()
+            && s.len() <= 32
+            && s.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
     };
     for row in rows {
         let Some((namespace, reference)) = row.chain.split_once(':') else {
@@ -106,14 +109,21 @@ fn audit(snapshot: Snapshot, args: &[String]) -> Result<Report, &'static str> {
 
 fn run() -> Result<bool, &'static str> {
     let args: Vec<String> = env::args().skip(1).collect();
-    let snapshot = serde_json::from_str(BASELINE).map_err(|_| "Unreadable pinned coverage snapshot")?;
+    let snapshot =
+        serde_json::from_str(BASELINE).map_err(|_| "Unreadable pinned coverage snapshot")?;
     let report = audit(snapshot, &args)?;
-    println!("Static configured scope at {COMMIT}: {}/{}. Not runtime evidence.", report.configured, report.target);
+    println!(
+        "Static configured scope at {COMMIT}: {}/{}. Not runtime evidence.",
+        report.configured, report.target
+    );
     for cell in &report.missing {
         println!("Missing: {} {}/{}", cell.chain, cell.protocol, cell.variant);
     }
     for cell in &report.unexpected {
-        println!("Unexpected: {} {}/{}", cell.chain, cell.protocol, cell.variant);
+        println!(
+            "Unexpected: {} {}/{}",
+            cell.chain, cell.protocol, cell.variant
+        );
     }
     Ok(report.complete())
 }
@@ -148,10 +158,20 @@ mod tests {
         let six = audit(baseline(), &["--chains".into(), EVM.into()]).unwrap();
         assert_eq!((six.configured, six.target, six.missing.len()), (29, 35, 6));
         let seven = audit(baseline(), &all()).unwrap();
-        assert_eq!((seven.configured, seven.target, seven.missing.len()), (33, 35, 2));
         assert_eq!(
-            seven.missing.iter().map(|c| (c.chain.as_str(), c.protocol.as_str(), c.variant.as_str())).collect::<Vec<_>>(),
-            [("eip155:8453", "pancake", "infinity-bin"), ("eip155:999", "uniswap", "v4")]
+            (seven.configured, seven.target, seven.missing.len()),
+            (33, 35, 2)
+        );
+        assert_eq!(
+            seven
+                .missing
+                .iter()
+                .map(|c| (c.chain.as_str(), c.protocol.as_str(), c.variant.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("eip155:8453", "pancake", "infinity-bin"),
+                ("eip155:999", "uniswap", "v4")
+            ]
         );
         assert!(!six.complete() && !seven.complete());
     }
@@ -167,11 +187,18 @@ mod tests {
     #[test]
     fn positive_synthetic_control_is_not_a_duplicate_or_unknown_replacement() {
         let mut complete = baseline();
-        complete.configured_evm_cells = complete.target_cells.iter().filter(|c| c.chain.starts_with("eip155:")).cloned().collect();
+        complete.configured_evm_cells = complete
+            .target_cells
+            .iter()
+            .filter(|c| c.chain.starts_with("eip155:"))
+            .cloned()
+            .collect();
         assert!(audit(complete, &all()).unwrap().complete());
 
         let mut repeated = baseline();
-        repeated.configured_evm_cells.push(repeated.configured_evm_cells[0].clone());
+        repeated
+            .configured_evm_cells
+            .push(repeated.configured_evm_cells[0].clone());
         assert!(audit(repeated, &all()).is_err());
 
         let mut unexpected = baseline();

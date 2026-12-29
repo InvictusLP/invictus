@@ -1,7 +1,13 @@
 #![cfg(feature = "webhook-admission")]
 
-use axum::{body::Body, http::{Request, StatusCode}};
-use invictus_telegram::{admission::{Admission, AdmittedUpdate}, dispatch::{Dispatch, LinkRequest, plan}};
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+};
+use invictus_telegram::{
+    admission::{Admission, AdmittedUpdate},
+    dispatch::{Dispatch, LinkRequest, plan},
+};
 use serde_json::json;
 
 const FIXTURE: &str = "Local_fixture_only_for_test_01234567";
@@ -14,10 +20,16 @@ async fn admitted(text: &str) -> AdmittedUpdate {
         "chatId":"999"
     });
     let req = Request::post("/telegram/webhook")
-        .header("content-type","application/json")
+        .header("content-type", "application/json")
         .header("x-telegram-bot-api-secret-token", FIXTURE)
-        .body(Body::from(msg.to_string())).unwrap();
-    Admission::new(FIXTURE.as_bytes()).unwrap().admit(req).await.ok().unwrap()
+        .body(Body::from(msg.to_string()))
+        .unwrap();
+    Admission::new(FIXTURE.as_bytes())
+        .unwrap()
+        .admit(req)
+        .await
+        .ok()
+        .unwrap()
 }
 
 #[tokio::test]
@@ -25,8 +37,14 @@ async fn status_targets_the_asking_sender_only() {
     let Dispatch::Status(request) = plan(admitted("/status@the_bot").await) else {
         panic!("status not planned");
     };
-    assert_eq!(request.path_and_query(), "/v1/telegram/status?telegramUser=7");
-    assert!(matches!(plan(admitted("/status 999").await), Dispatch::LinkInstruction));
+    assert_eq!(
+        request.path_and_query(),
+        "/v1/telegram/status?telegramUser=7"
+    );
+    assert!(matches!(
+        plan(admitted("/status 999").await),
+        Dispatch::LinkInstruction
+    ));
     assert!(matches!(plan(admitted("/help").await), Dispatch::Help));
 }
 
@@ -39,12 +57,18 @@ async fn redeem_preserves_wire_and_same_retry_identity() {
         panic!("same link not planned");
     };
     assert_eq!(LinkRequest::PATH, "/v1/telegram/link");
-    assert_eq!(first.body(), json!({"code":"23AB5678","telegramUser":"7","chatId":"-42"}));
+    assert_eq!(
+        first.body(),
+        json!({"code":"23AB5678","telegramUser":"7","chatId":"-42"})
+    );
     assert_eq!(first.body(), second.body());
     assert_eq!(first.idempotency_key(), "telegram-update-9");
     assert_eq!(first.idempotency_key(), second.idempotency_key());
     for ch in ['I', 'L', 'O', 'U'] {
-        assert!(matches!(plan(admitted(&format!("/start {ch}2345678")).await), Dispatch::Unavailable));
+        assert!(matches!(
+            plan(admitted(&format!("/start {ch}2345678")).await),
+            Dispatch::Unavailable
+        ));
     }
 }
 
@@ -52,6 +76,13 @@ async fn redeem_preserves_wire_and_same_retry_identity() {
 async fn missing_secret_cannot_create_a_dispatch_plan() {
     let input = Request::post("/telegram/webhook")
         .header("content-type", "application/json")
-        .body(Body::from("{}")).unwrap();
-    assert!(matches!(Admission::new(FIXTURE.as_bytes()).unwrap().admit(input).await, Err(StatusCode::UNAUTHORIZED)));
+        .body(Body::from("{}"))
+        .unwrap();
+    assert!(matches!(
+        Admission::new(FIXTURE.as_bytes())
+            .unwrap()
+            .admit(input)
+            .await,
+        Err(StatusCode::UNAUTHORIZED)
+    ));
 }

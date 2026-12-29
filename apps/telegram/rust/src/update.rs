@@ -68,5 +68,10 @@ pub(crate) fn parse_update(update: &Value) -> Option<TextMessage> {
     if text.chars().take(MAX_TEXT_SCALARS + 1).count() > MAX_TEXT_SCALARS {
         return None;
     }
-    Some(TextMessage { update_id, sender: sender_id, chat: chat_id, text: text.into() })
+    Some(TextMessage {
+        update_id,
+        sender: sender_id,
+        chat: chat_id,
+        text: text.into(),
+    })
 }

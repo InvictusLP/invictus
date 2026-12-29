@@ -2,8 +2,11 @@ use alloy_consensus::{
     Header,
     proofs::{calculate_receipt_root, calculate_transaction_root},
 };
-use alloy_primitives::B256;
-use invictus_chain_proof::{ProofError, verify_base_block};
+use alloy_primitives::{Address, B256, Bytes, Log, address, b256};
+use invictus_chain_proof::{
+    BaseInterval, BlockInput, BlockLog, IntervalError, ProofError, verify_base_block,
+    verify_base_interval,
+};
 use op_alloy_consensus::{OpReceiptEnvelope, OpTxEnvelope};
 use serde_json::Value;
 
@@ -166,6 +169,157 @@ fn obtains_log_identity_from_consensus_when_rpc_metadata_is_relabelled() {
     assert_eq!(expected, logs);
 }
 
+fn quantity(value: &Value) -> usize {
+    usize::from_str_radix(value.as_str().unwrap().strip_prefix("0x").unwrap(), 16).unwrap()
+}
+
+#[test]
+fn requires_exact_candidates_and_every_height_including_empty_blocks() {
+    let fixture = fixture();
+    let (anchor, header, transactions, receipts) = block(&fixture);
+    // The second block is a synthetic continuation with independently computed empty roots.
+    let empty = Header {
+        number: header.number + 1,
+        parent_hash: anchor,
+        transactions_root: calculate_transaction_root::<OpTxEnvelope>(&[]),
+        receipts_root: calculate_receipt_root::<OpReceiptEnvelope>(&[]),
+        ..Default::default()
+    };
+    let empty_hash = empty.hash_slow();
+    let request = BaseInterval {
+        from: header.number,
+        to: empty.number,
+        parent_hash: header.parent_hash,
+        address: address!("833589fcd6edb6e08f4c7c32d4f71b54bda02913"),
+        topic0: b256!("ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"),
+    };
+    let blocks = [
+        BlockInput {
+            anchored_hash: anchor,
+            header: &header,
+            transactions: &transactions,
+            receipts: &receipts,
+        },
+        BlockInput {
+            anchored_hash: empty_hash,
+            header: &empty,
+            transactions: &[],
+            receipts: &[],
+        },
+    ];
+
+    // Construct the gateway's candidates from the supplied RPC log fields.
+    let topic = format!("{:#x}", request.topic0);
+    let emitter = format!("{:#x}", request.address);
+    let rows: Vec<_> = fixture["receipts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|row| row["logs"].as_array().unwrap())
+        .filter(|log| log["address"] == emitter && log["topics"][0] == topic)
+        .collect();
+    let payloads: Vec<Log> = rows
+        .iter()
+        .map(|row| serde_json::from_value((**row).clone()).unwrap())
+        .collect();
+    let candidates: Vec<_> = rows
+        .iter()
+        .zip(&payloads)
+        .map(|(row, log)| BlockLog {
+            block_number: quantity(&row["blockNumber"]) as u64,
+            block_hash: hash(&row["blockHash"]),
+            transaction_hash: hash(&row["transactionHash"]),
+            transaction_index: quantity(&row["transactionIndex"]),
+            log_index: quantity(&row["logIndex"]),
+            log,
+        })
+        .collect();
+    assert_eq!(candidates.len(), 20);
+    let result = verify_base_interval(request, &blocks, &candidates).unwrap();
+    assert_eq!(result.tip(), (request.to, empty_hash));
+    assert_eq!(result.logs(), candidates);
+
+    assert_eq!(
+        verify_base_interval(request, &blocks[..1], &candidates),
+        Err(IntervalError::BlockCount)
+    );
+    let empty_only = BaseInterval {
+        from: empty.number,
+        parent_hash: anchor,
+        ..request
+    };
+    let valid_empty = verify_base_interval(empty_only, &blocks[1..], &[]).unwrap();
+    assert_eq!(valid_empty.tip(), (empty.number, empty_hash));
+    assert!(valid_empty.logs().is_empty());
+    let nonmatching = BaseInterval {
+        address: Address::ZERO,
+        ..request
+    };
+    let valid_nonmatching = verify_base_interval(nonmatching, &blocks, &[]).unwrap();
+    assert_eq!(valid_nonmatching.tip(), (empty.number, empty_hash));
+    assert!(valid_nonmatching.logs().is_empty());
+
+    assert_eq!(
+        verify_base_interval(request, &blocks, &candidates[1..]),
+        Err(IntervalError::LogCount {
+            expected: 20,
+            actual: 19
+        })
+    );
+    assert_eq!(
+        verify_base_interval(request, &blocks, &[]),
+        Err(IntervalError::LogCount {
+            expected: 20,
+            actual: 0
+        })
+    );
+    let mut reordered = candidates.clone();
+    reordered.swap(0, 1);
+    assert_eq!(
+        verify_base_interval(request, &blocks, &reordered),
+        Err(IntervalError::LogMismatch { index: 0 })
+    );
+    let mut duplicated = candidates.clone();
+    duplicated[1] = duplicated[0];
+    assert_eq!(
+        verify_base_interval(request, &blocks, &duplicated),
+        Err(IntervalError::LogMismatch { index: 1 })
+    );
+    let mut wrong_identity = candidates.clone();
+    wrong_identity[0].transaction_hash = B256::ZERO;
+    let mut changed_payload = candidates[0].log.clone();
+    changed_payload.data.data = Bytes::from_static(b"incorrect");
+    let mut different_data = candidates.clone();
+    different_data[0].log = &changed_payload;
+    assert_eq!(
+        verify_base_interval(request, &blocks, &different_data),
+        Err(IntervalError::LogMismatch { index: 0 })
+    );
+    assert_eq!(
+        verify_base_interval(request, &blocks, &wrong_identity),
+        Err(IntervalError::LogMismatch { index: 0 })
+    );
+
+    let requests_wrong_parent = BaseInterval {
+        parent_hash: B256::ZERO,
+        ..request
+    };
+    assert_eq!(
+        verify_base_interval(requests_wrong_parent, &blocks, &candidates),
+        Err(IntervalError::ParentHash {
+            block: request.from
+        })
+    );
+    let swapped = [BlockInput { ..blocks[1] }, BlockInput { ..blocks[0] }];
+    assert_eq!(
+        verify_base_interval(request, &swapped, &candidates),
+        Err(IntervalError::BlockNumber {
+            expected: request.from,
+            actual: request.to
+        })
+    );
+}
+
 #[test]
 fn refuses_per_receipt_bloom_mismatch_after_resealing_commitments() {
     let mut recorded = fixture();
@@ -179,7 +333,9 @@ fn refuses_per_receipt_bloom_mismatch_after_resealing_commitments() {
     header.receipts_root = calculate_receipt_root(&receipts);
     assert_eq!(
         verify_base_block(header.hash_slow(), &header, &transactions, &receipts),
-        Err(ProofError::ReceiptBloom { transaction_index: 3 })
+        Err(ProofError::ReceiptBloom {
+            transaction_index: 3
+        })
     );
 }
 

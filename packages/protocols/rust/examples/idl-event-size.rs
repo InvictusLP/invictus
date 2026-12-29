@@ -48,14 +48,20 @@ fn struct_size(ty: &Value, defs: &Definitions<'_>, depth: u8) -> Option<usize> {
     if ty.get("kind")?.as_str()? != "struct" {
         return None;
     }
-    ty.get("fields")?.as_array()?.iter().try_fold(0usize, |size, field| {
-        size.checked_add(wire_size(field.get("type")?, defs, depth)?)
-    })
+    ty.get("fields")?
+        .as_array()?
+        .iter()
+        .try_fold(0usize, |size, field| {
+            size.checked_add(wire_size(field.get("type")?, defs, depth)?)
+        })
 }
 
 fn event_size(idl: &Value, event: &str) -> Result<usize, &'static str> {
-    let mut events = idl.get("events").and_then(Value::as_array)
-        .ok_or("missing event list")?.iter()
+    let mut events = idl
+        .get("events")
+        .and_then(Value::as_array)
+        .ok_or("missing event list")?
+        .iter()
         .filter(|entry| entry.get("name").and_then(Value::as_str) == Some(event));
     let entry = events.next().ok_or("missing event")?;
     if events.next().is_some() {
@@ -65,9 +71,10 @@ fn event_size(idl: &Value, event: &str) -> Result<usize, &'static str> {
     if let Some(discriminator) = entry.get("discriminator") {
         let valid = discriminator.as_array().is_some_and(|bytes| {
             bytes.len() == DISCRIMINATOR_BYTES
-                && bytes.iter().zip(digest).all(|(json, expected)| {
-                    json.as_u64() == Some(u64::from(expected))
-                })
+                && bytes
+                    .iter()
+                    .zip(digest)
+                    .all(|(json, expected)| json.as_u64() == Some(u64::from(expected)))
         });
         if !valid {
             return Err("event discriminator mismatch");
@@ -75,8 +82,15 @@ fn event_size(idl: &Value, event: &str) -> Result<usize, &'static str> {
     }
 
     let mut defs = Definitions::new();
-    for def in idl.get("types").and_then(Value::as_array).ok_or("missing type list")? {
-        let name = def.get("name").and_then(Value::as_str).ok_or("invalid type name")?;
+    for def in idl
+        .get("types")
+        .and_then(Value::as_array)
+        .ok_or("missing type list")?
+    {
+        let name = def
+            .get("name")
+            .and_then(Value::as_str)
+            .ok_or("invalid type name")?;
         let ty = def.get("type").ok_or("missing type definition")?;
         if defs.insert(name, ty).is_some() {
             return Err("duplicate type definition");
@@ -99,14 +113,35 @@ fn read_size(path: &Path, event: &str) -> Result<usize, &'static str> {
 
 fn check_recorded(root: &Path) -> Result<(), String> {
     let cases = [
-        (Variant::Dlmm, "meteora/idl/dlmm", "Swap2Evt", "meteora-dlmm-swaps"),
-        (Variant::Damm, "meteora/idl/damm-v2", "EvtSwap2", "meteora-damm-swaps"),
-        (Variant::Clmm, "raydium/idl/clmm", "SwapEvent", "raydium-clmm-swaps"),
-        (Variant::Cpmm, "raydium/idl/cpmm", "SwapEvent", "raydium-cpmm-swaps"),
+        (
+            Variant::Dlmm,
+            "meteora/idl/dlmm",
+            "Swap2Evt",
+            "meteora-dlmm-swaps",
+        ),
+        (
+            Variant::Damm,
+            "meteora/idl/damm-v2",
+            "EvtSwap2",
+            "meteora-damm-swaps",
+        ),
+        (
+            Variant::Clmm,
+            "raydium/idl/clmm",
+            "SwapEvent",
+            "raydium-clmm-swaps",
+        ),
+        (
+            Variant::Cpmm,
+            "raydium/idl/cpmm",
+            "SwapEvent",
+            "raydium-cpmm-swaps",
+        ),
     ];
     let mut verified = 0;
     for (variant, idl, event, fixture) in cases {
-        let read = |path: String| read_json(&root.join(&path)).map_err(|error| format!("{path}: {error}"));
+        let read =
+            |path: String| read_json(&root.join(&path)).map_err(|error| format!("{path}: {error}"));
         let idl = read(format!("src/{idl}.json"))?;
         let fixture = read(format!("tests/fixtures/{fixture}.json"))?;
         verified += verify_replay(variant, &idl, event, &fixture)
@@ -133,7 +168,10 @@ fn verify_replay(
         if fixture.get("program").and_then(Value::as_str) != Some(program_text.as_str()) {
             return Err("recorded program differs from IDL");
         }
-        fixture.get("swaps").and_then(Value::as_array).ok_or("missing recorded swaps")?
+        fixture
+            .get("swaps")
+            .and_then(Value::as_array)
+            .ok_or("missing recorded swaps")?
     };
     if rows.is_empty() {
         return Err("empty recorded replay");
@@ -142,8 +180,13 @@ fn verify_replay(
     let size = event_size(idl, event)?;
     let digest = Sha256::digest(format!("event:{event}"));
     for row in rows {
-        let raw = row.get("event").and_then(Value::as_str).ok_or("missing recorded event bytes")?;
-        let bytes = STANDARD.decode(raw).map_err(|_| "invalid recorded base64")?;
+        let raw = row
+            .get("event")
+            .and_then(Value::as_str)
+            .ok_or("missing recorded event bytes")?;
+        let bytes = STANDARD
+            .decode(raw)
+            .map_err(|_| "invalid recorded base64")?;
         if STANDARD.encode(&bytes) != raw
             || bytes.len() != size
             || bytes[..DISCRIMINATOR_BYTES] != digest[..DISCRIMINATOR_BYTES]
@@ -169,7 +212,10 @@ fn main() -> ExitCode {
         };
     }
     let result = if let [path, event] = args.as_slice() {
-        event.to_str().ok_or("invalid event name").and_then(|event| read_size(Path::new(path), event))
+        event
+            .to_str()
+            .ok_or("invalid event name")
+            .and_then(|event| read_size(Path::new(path), event))
     } else {
         Err("usage: idl-event-size <IDL JSON> <event> | --check-recorded <protocol root>")
     };
@@ -190,6 +236,18 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn pinned_idls_and_generated_code_match() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        for line in include_str!("../decoder.sha256").lines() {
+            let (expected, path) = line.split_once("  ").unwrap();
+            let bytes = std::fs::read(root.join(path)).unwrap();
+            let actual = alloy_primitives::hex::encode(Sha256::digest(bytes));
+            assert_eq!(actual, expected, "{path}");
+        }
+        check_recorded(root).unwrap();
+    }
+
     fn fixture(fields: Value) -> Value {
         json!({
             "events": [{"name": "Swap"}],
@@ -207,26 +265,38 @@ mod tests {
         idl["events"][0]["discriminator"] = json!(&digest[..DISCRIMINATOR_BYTES]);
         assert_eq!(event_size(&idl, "Swap"), Ok(17));
         idl["events"][0]["discriminator"][0] = json!(256);
-        assert_eq!(event_size(&idl, "Swap"), Err("event discriminator mismatch"));
+        assert_eq!(
+            event_size(&idl, "Swap"),
+            Err("event discriminator mismatch")
+        );
     }
 
     #[test]
     fn refuses_ambiguous_missing_or_dynamic_fields() {
-        for field in [json!({"vec": "u8"}), json!({"defined": "Missing"}), json!({"array": ["u128", u64::MAX]}), json!({"array":["u8", 1.5]})] {
+        for field in [
+            json!({"vec": "u8"}),
+            json!({"defined": "Missing"}),
+            json!({"array": ["u128", u64::MAX]}),
+            json!({"array":["u8", 1.5]}),
+        ] {
             assert!(event_size(&fixture(json!([{"type": field}])), "Swap").is_err());
         }
         assert!(event_size(&fixture(json!([])), "Missing").is_err());
         let mut ambiguous = fixture(json!([]));
         let duplicate = ambiguous["types"][0].clone();
         ambiguous["types"].as_array_mut().unwrap().push(duplicate);
-        assert_eq!(event_size(&ambiguous, "Swap"), Err("duplicate type definition"));
+        assert_eq!(
+            event_size(&ambiguous, "Swap"),
+            Err("duplicate type definition")
+        );
     }
 
     #[test]
     fn refuses_recursion_or_non_struct_events() {
         assert!(event_size(&fixture(json!([{"type": {"defined": "Swap"}}])), "Swap").is_err());
         let mut idl = fixture(json!([]));
-        idl["types"][0]["type"] = json!({"kind":"enum","variants":[{"name":"Payload","fields":["u64"]}]});
+        idl["types"][0]["type"] =
+            json!({"kind":"enum","variants":[{"name":"Payload","fields":["u64"]}]});
         assert!(event_size(&idl, "Swap").is_err());
     }
 }

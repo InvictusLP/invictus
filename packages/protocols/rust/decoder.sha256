@@ -1,5 +1,5 @@
 d4bbba3a9abb15475c2f1f0b0aeff929c729d48c7349bfb52e5305b74c37cdfb  rust/regenerate.sh
-238d41fbab541555331ca342af892d578c8314afe1f036ec74f58c864e4ff494  rust/examples/idl-event-size.rs
+db3a543ee19d93e58d46b8476a241665e79bdb239863ff8a9becd26652eddc63  rust/examples/idl-event-size.rs
 d685ed79dc5fe8c8031687a4dcbefa3271deffa1792d4e646fc78c606b58ac46  src/meteora/idl/dlmm.json
 af442fecf49dd8257665dce5a53992d0e1b4423031f025c07a2b26862997e2a2  src/meteora/idl/damm-v2.json
 81794ee61654bfa18a714073e7bdf7d29b519c12dfe8525521bb3a2b3a4d0482  src/raydium/idl/clmm.json

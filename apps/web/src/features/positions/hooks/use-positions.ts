@@ -20,9 +20,10 @@ export const usePositions = (live: boolean, enabled = true) => {
   const result = useQuery({
     enabled: enabled && account !== null,
     queryKey: queryKeys.positions(account ?? ''),
-    queryFn: ({ signal }) => bound
-      ? getBoundPositions(positionListSchema, binding, signal)
-      : get('/v1/me/positions', positionListSchema, { signal }),
+    queryFn: ({ signal }) =>
+      bound
+        ? getBoundPositions(positionListSchema, binding, signal)
+        : get('/v1/me/positions', positionListSchema, { signal }),
     staleTime: LANES.visible.everyMs,
     ...laneOptions('visible', live),
     structuralSharing: newestFirst,
@@ -31,5 +32,7 @@ export const usePositions = (live: boolean, enabled = true) => {
       failures < 1 && error instanceof ApiError && (error.kind === 'network' || error.kind === 'server'),
   });
   // Never keep rendering previously accepted private values after the guard stops accepting this session.
-  return bound && result.isError ? { ...result, data: undefined } : result;
+  return bound && result.isError
+    ? ({ ...result, data: undefined, isLoadingError: true, isRefetchError: false } as const)
+    : result;
 };

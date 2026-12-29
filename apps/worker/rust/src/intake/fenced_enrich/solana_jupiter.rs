@@ -1,10 +1,7 @@
 //! Prepared Jupiter observations only; no provider, finality or live ownership authority.
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
-use super::{
-    *,
-    final_expiry::expired_final_visible,
-};
+use super::{final_expiry::expired_final_visible, *};
 
 pub(super) const MAINNET: &str = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 const MAX_BODY: usize = 128 * 1024;
@@ -218,7 +215,8 @@ impl Intake {
             candidate.witness_parked(&mut tx).await?;
         }
         witness_final_leases(&mut tx, &expired).await?;
-        let count = u8::try_from(parked.len() + expired.len()).map_err(|_| Error::ReceiptNotRecorded)?;
+        let count =
+            u8::try_from(parked.len() + expired.len()).map_err(|_| Error::ReceiptNotRecorded)?;
         let outcome = if let Some((lease, due, expires)) = claimed {
             witness_live_claim(&mut tx, &lease.lease, &due, &expires).await?;
             SolanaJupiterClaim::Claimed {

@@ -25,4 +25,4 @@ SELECT json_build_object(
     'asOf', floor(extract(epoch FROM CURRENT_TIMESTAMP))::bigint,
     'updates', coalesce((SELECT json_agg(slides ORDER BY seq) FROM slides), '[]'::json),
     'banners', coalesce((SELECT json_agg(banners ORDER BY starts_at DESC, id) FROM banners), '[]'::json)
-)::text
+) AS snapshot

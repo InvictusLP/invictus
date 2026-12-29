@@ -42,17 +42,22 @@ async function answerOf<T>(response: Response, shape: Shape<T>) {
 async function reach(url: string, init: RequestInit, boundSession = false) {
   if (boundSession) {
     const method = init.method ?? 'GET';
-    const fixedRoute = (url === '/v1/session' && (method === 'POST' || method === 'DELETE')) ||
+    const fixedRoute =
+      (url === '/v1/session' && (method === 'POST' || method === 'DELETE')) ||
       (url === '/v1/me/positions' && method === 'GET');
-    if (!fixedRoute || process.env.NEXT_PUBLIC_MOCK_MODE !== 'false')
-      throw new ApiError('rejected', { status: 400 });
+    if (!fixedRoute || process.env.NEXT_PUBLIC_MOCK_MODE !== 'false') throw new ApiError('rejected', { status: 400 });
   }
   try {
     // The session issuer, logout, and guarded read must share the web origin.
     // A redirect is an error, even if the destination would still be on that origin.
-    if (boundSession) return await fetch(url, {
-      ...init, credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store',
-    });
+    if (boundSession)
+      return await fetch(url, {
+        ...init,
+        credentials: 'same-origin',
+        mode: 'same-origin',
+        redirect: 'error',
+        cache: 'no-store',
+      });
     const origin = (process.env.NEXT_PUBLIC_API_ORIGIN ?? '').replace(/\/$/, '');
     return await fetch(origin + url, { ...init, credentials: 'include' });
   } catch (cause) {
@@ -76,21 +81,20 @@ export async function get<T>(path: string, shape: Shape<T>, options: { params?: 
 }
 
 /** The Rust guard uses the HttpOnly cookie as authority and checks this second, in-memory value for the active account. */
-export async function getBoundPositions<T>(
-  shape: Shape<T>,
-  binding: string | null | undefined,
-  signal?: AbortSignal,
-) {
+export async function getBoundPositions<T>(shape: Shape<T>, binding: string | null | undefined, signal?: AbortSignal) {
   if (!validPositionsBinding(binding)) throw new ApiError('rejected', { status: 428 });
-  const response = await reach('/v1/me/positions', {
-    cache: 'no-store',
-    headers: { accept: 'application/json', [POSITIONS_BINDING_REQUEST]: binding },
-    ...(signal ? { signal } : {}),
-  }, true);
+  const response = await reach(
+    '/v1/me/positions',
+    {
+      cache: 'no-store',
+      headers: { accept: 'application/json', [POSITIONS_BINDING_REQUEST]: binding },
+      ...(signal ? { signal } : {}),
+    },
+    true,
+  );
   // The guard deliberately does not include a private problem body on refusal.
   signal?.throwIfAborted();
-  if ([400, 401, 412, 428].includes(response.status))
-    throw new ApiError('rejected', { status: response.status });
+  if ([400, 401, 412, 428].includes(response.status)) throw new ApiError('rejected', { status: response.status });
   const value = await answerOf(response, shape);
   signal?.throwIfAborted();
   return value;
@@ -112,16 +116,20 @@ async function write<T>(
     afterAccepted?: (headers: Headers) => void;
   },
 ) {
-  const response = await reach(path, {
-    method,
-    headers: {
-      accept: 'application/json',
-      'content-type': 'application/json',
-      'idempotency-key': options.idempotencyKey,
+  const response = await reach(
+    path,
+    {
+      method,
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'idempotency-key': options.idempotencyKey,
+      },
+      body: JSON.stringify(body),
+      ...(options.signal ? { signal: options.signal } : {}),
     },
-    body: JSON.stringify(body),
-    ...(options.signal ? { signal: options.signal } : {}),
-  }, options.boundSession);
+    options.boundSession,
+  );
   const value = await answerOf(response, shape);
   options.signal?.throwIfAborted();
   options.afterAccepted?.(response.headers);

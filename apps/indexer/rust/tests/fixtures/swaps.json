@@ -1,0 +1,268 @@
+[
+  {
+    "index": 0,
+    "pool": {
+      "address": "HTvjzsfX3yU6BUodCjZ5vZkUrAxMDTrBs3CJaq43ashR",
+      "variant": "dlmm",
+      "token0": "So11111111111111111111111111111111111111112"
+    },
+    "normal": {
+      "swaps": [
+        {
+          "pool": "HTvjzsfX3yU6BUodCjZ5vZkUrAxMDTrBs3CJaq43ashR",
+          "signature": "Nh8t56p7suXsiCMFB3sTua4SRVCPqG2mmsSFfYXwotY7Gya5ufAcd5mP2xLUCsfv5UHNxQAL3dQQhssJa6aj3Z2",
+          "slot": 466546422,
+          "ordinal": 0,
+          "feePpb": "102706",
+          "sender": "DDyDDYFniwBYKfMzoL61Yyc53Xa5N5znNWKGLjxyAh69",
+          "sqrtPrice": null,
+          "tick": null,
+          "liquidity": null,
+          "activeBinId": -24099,
+          "reserve0": null,
+          "reserve1": null,
+          "amount0": "-160009495",
+          "amount1": "14375946"
+        }
+      ],
+      "refused": []
+    },
+    "failed": {
+      "swaps": [],
+      "refused": []
+    }
+  },
+  {
+    "index": 1,
+    "pool": {
+      "address": "BGm1tav58oGcsQJehL9WXBFXF7D27vZsKefj4xJKD5Y",
+      "variant": "dlmm",
+      "token0": "So11111111111111111111111111111111111111112"
+    },
+    "normal": {
+      "swaps": [
+        {
+          "pool": "BGm1tav58oGcsQJehL9WXBFXF7D27vZsKefj4xJKD5Y",
+          "signature": "vN62ENqH1E7g2JYow2QeFU9eijUHWqCFKVjtBPFqNrWhZcxPe27sxN5GnxQZntzSx8ixopfPyhQvfrs1HHK5WrS",
+          "slot": 466882361,
+          "ordinal": 0,
+          "feePpb": "1004000",
+          "sender": "FkaLnX17cXZGyeu3kZGdHCNdFMJJzBrPPYVvd18B3MZp",
+          "sqrtPrice": null,
+          "tick": null,
+          "liquidity": null,
+          "activeBinId": -2420,
+          "reserve0": null,
+          "reserve1": null,
+          "amount0": "7104304140",
+          "amount1": "-631855536"
+        }
+      ],
+      "refused": []
+    },
+    "failed": {
+      "swaps": [],
+      "refused": []
+    }
+  },
+  {
+    "index": 2,
+    "pool": {
+      "address": "B5oZhRDmdazrJoDSJSL9EQw6Fe9M46aG98bvXH3h1QNi",
+      "variant": "cpmm",
+      "token0": "So11111111111111111111111111111111111111112",
+      "fees": {
+        "protocolFeeRate": "120000",
+        "fundFeeRate": "40000"
+      }
+    },
+    "normal": {
+      "swaps": [
+        {
+          "pool": "B5oZhRDmdazrJoDSJSL9EQw6Fe9M46aG98bvXH3h1QNi",
+          "signature": "5caH3tNS9EkKSL3DnoC5wWKjqYuZmwhgYWMsxkzxxrtk2ZgK61xUoTopnigdYoCjNNpVbbzACFUDc5zQLuQNPMMF",
+          "slot": 466555342,
+          "ordinal": 0,
+          "feePpb": null,
+          "sender": null,
+          "sqrtPrice": null,
+          "tick": null,
+          "liquidity": null,
+          "activeBinId": null,
+          "reserve0": "604429111605",
+          "reserve1": "175106596800485",
+          "amount0": "-218957518",
+          "amount1": "64050370989"
+        }
+      ],
+      "refused": []
+    },
+    "failed": {
+      "swaps": [],
+      "refused": []
+    },
+    "truncated": {
+      "swaps": [],
+      "refused": [
+        {
+          "signature": "5caH3tNS9EkKSL3DnoC5wWKjqYuZmwhgYWMsxkzxxrtk2ZgK61xUoTopnigdYoCjNNpVbbzACFUDc5zQLuQNPMMF",
+          "ordinal": 0,
+          "reason": "transaction logs are truncated"
+        }
+      ]
+    },
+    "short": {
+      "swaps": [],
+      "refused": [
+        {
+          "signature": "5caH3tNS9EkKSL3DnoC5wWKjqYuZmwhgYWMsxkzxxrtk2ZgK61xUoTopnigdYoCjNNpVbbzACFUDc5zQLuQNPMMF",
+          "ordinal": 0,
+          "reason": "SwapEvent is 170 bytes, got 169"
+        }
+      ]
+    }
+  },
+  {
+    "index": 3,
+    "pool": {
+      "address": "B5oZhRDmdazrJoDSJSL9EQw6Fe9M46aG98bvXH3h1QNi",
+      "variant": "cpmm",
+      "token0": "So11111111111111111111111111111111111111112",
+      "fees": {
+        "protocolFeeRate": "120000",
+        "fundFeeRate": "40000"
+      }
+    },
+    "normal": {
+      "swaps": [
+        {
+          "pool": "B5oZhRDmdazrJoDSJSL9EQw6Fe9M46aG98bvXH3h1QNi",
+          "signature": "2h12iWb17b7KZwgowxd9xsH4JYkGuPqqLaAm6PKxXFdXv1685ZgzCrhiPZHxpAiWggRju2mgCqiXvz8DUW5dk9Cn",
+          "slot": 466879863,
+          "ordinal": 0,
+          "feePpb": null,
+          "sender": null,
+          "sqrtPrice": null,
+          "tick": null,
+          "liquidity": null,
+          "activeBinId": null,
+          "reserve0": "361184630963",
+          "reserve1": "293006248628515",
+          "amount0": "250000000",
+          "amount1": "-200918810985"
+        }
+      ],
+      "refused": []
+    },
+    "failed": {
+      "swaps": [],
+      "refused": []
+    },
+    "truncated": {
+      "swaps": [],
+      "refused": [
+        {
+          "signature": "2h12iWb17b7KZwgowxd9xsH4JYkGuPqqLaAm6PKxXFdXv1685ZgzCrhiPZHxpAiWggRju2mgCqiXvz8DUW5dk9Cn",
+          "ordinal": 0,
+          "reason": "transaction logs are truncated"
+        }
+      ]
+    },
+    "short": {
+      "swaps": [],
+      "refused": [
+        {
+          "signature": "2h12iWb17b7KZwgowxd9xsH4JYkGuPqqLaAm6PKxXFdXv1685ZgzCrhiPZHxpAiWggRju2mgCqiXvz8DUW5dk9Cn",
+          "ordinal": 0,
+          "reason": "SwapEvent is 170 bytes, got 169"
+        }
+      ]
+    }
+  },
+  {
+    "index": 4,
+    "pool": {
+      "address": "KNN22zutuTfb5vnytFnJMBeg8GGdz6KZBtzXVMymGEA",
+      "variant": "damm",
+      "token0": "So11111111111111111111111111111111111111112"
+    },
+    "normal": {
+      "swaps": [
+        {
+          "pool": "KNN22zutuTfb5vnytFnJMBeg8GGdz6KZBtzXVMymGEA",
+          "signature": "2BJLsJGEUdCnCVDnU9jgSP87uUXiAEuQ2ypmhHiu6G8x2uB93CtmSxDPDVumF3ptHeEeaKV6nAccDAPgxCoHQBJk",
+          "slot": 466870249,
+          "ordinal": 0,
+          "feePpb": null,
+          "sender": null,
+          "sqrtPrice": "1446016126665975351",
+          "tick": null,
+          "liquidity": null,
+          "activeBinId": null,
+          "reserve0": null,
+          "reserve1": null,
+          "amount0": "42901109329",
+          "amount1": "-266306545"
+        }
+      ],
+      "refused": []
+    },
+    "failed": {
+      "swaps": [],
+      "refused": []
+    }
+  },
+  {
+    "index": 5,
+    "pool": {
+      "address": "3ucNos4NbumPLZNWztqGHNFFgkHeRMBQAVemeeomsUxv",
+      "variant": "clmm",
+      "token0": "So11111111111111111111111111111111111111112"
+    },
+    "normal": {
+      "swaps": [
+        {
+          "pool": "3ucNos4NbumPLZNWztqGHNFFgkHeRMBQAVemeeomsUxv",
+          "signature": "5zHYGKXW2ea7JfWtFQv6U7TcWnjW5R48Rh8XMnaASKXbfMKVkFi7NWWoKUyBWNoHcgn5N1gT8bwmmeQc2DcjZJMN",
+          "slot": 466867901,
+          "ordinal": 0,
+          "feePpb": null,
+          "sender": "Em8J3gBWapfVBGVhVipwQnLrqCvnWBnLajw6XFsFECPF",
+          "sqrtPrice": "5510679912209461819",
+          "tick": -24166,
+          "liquidity": "113140896790797",
+          "activeBinId": null,
+          "reserve0": null,
+          "reserve1": null,
+          "amount0": "-215618639",
+          "amount1": "19250000"
+        }
+      ],
+      "refused": []
+    },
+    "failed": {
+      "swaps": [],
+      "refused": []
+    },
+    "truncated": {
+      "swaps": [],
+      "refused": [
+        {
+          "signature": "5zHYGKXW2ea7JfWtFQv6U7TcWnjW5R48Rh8XMnaASKXbfMKVkFi7NWWoKUyBWNoHcgn5N1gT8bwmmeQc2DcjZJMN",
+          "ordinal": 0,
+          "reason": "transaction logs are truncated"
+        }
+      ]
+    },
+    "short": {
+      "swaps": [],
+      "refused": [
+        {
+          "signature": "5zHYGKXW2ea7JfWtFQv6U7TcWnjW5R48Rh8XMnaASKXbfMKVkFi7NWWoKUyBWNoHcgn5N1gT8bwmmeQc2DcjZJMN",
+          "ordinal": 0,
+          "reason": "SwapEvent is 221 bytes, got 220"
+        }
+      ]
+    }
+  }
+]

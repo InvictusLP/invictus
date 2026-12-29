@@ -33,7 +33,6 @@
   },
   "devDependencies": {
     "@invictus/typescript-config": "workspace:*",
-    "@testcontainers/postgresql": "12.2.2",
     "@testcontainers/redis": "12.2.2",
     "@types/node": "26.6.6",
     "@types/pg": "8.23.1",

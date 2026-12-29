@@ -22,7 +22,7 @@ import {
   upsertPrices,
   upsertRisks,
 } from '../../src/index.ts';
-import { poolTracker } from '../index.ts';
+import { MIGRATED, poolTracker } from '../index.ts';
 
 const url = inject('databaseUrl');
 
@@ -47,7 +47,7 @@ describe('queries', () => {
     Number((await sql<{ n: string }>`SELECT count(*) AS n FROM ${sql.table(table)}`.execute(owner)).rows[0]?.n);
   beforeAll(async () => {
     admin = new pg.Pool({ connectionString: url });
-    await admin.query(`CREATE DATABASE ${database}`);
+    await admin.query(`CREATE DATABASE ${database} TEMPLATE ${MIGRATED}`);
     await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${database} TO migrator`);
     const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;

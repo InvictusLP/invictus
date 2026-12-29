@@ -78,7 +78,6 @@ async fn real_signed_identity_stages_exact_owner_then_runs_policy() {
         audience,
         obtained_at: Instant::now(),
     })
-    .ok()
     .expect("configured reviewed local verifier");
     assert!(matches!(
         verifier.0.verify(&invalid[20]),
@@ -91,7 +90,6 @@ async fn real_signed_identity_stages_exact_owner_then_runs_policy() {
     let identity = verifier
         .0
         .verify(&valid[0])
-        .ok()
         .expect("valid independent ES256 signature");
     assert!(identity.subject() == "did:privy:local-fixture-only");
 
@@ -108,7 +106,6 @@ async fn real_signed_identity_stages_exact_owner_then_runs_policy() {
 
     let mut opened = open_identity(&actor, &identity, mk(242))
         .await
-        .ok()
         .expect("exact 0017 write witness");
     assert!(opened.principal == EXPECTED);
     let scope: Option<String> =
@@ -121,7 +118,6 @@ async fn real_signed_identity_stages_exact_owner_then_runs_policy() {
     let admitted = opened
         .evaluate(AccessMode::InviteOnly, None)
         .await
-        .ok()
         .expect("same real policy");
     assert_eq!(admitted.basis(), Basis::AllowRule);
     admitted.rollback().await.unwrap();
@@ -183,7 +179,7 @@ async fn stage_requires_receipt_after_deferred_validation() {
         };
         let result = stage_sign_in(&actor, proof, draft, AccessMode::InviteOnly, None).await;
         if fault == "none" {
-            let staged = result.ok().expect("genuine account's exact stage");
+            let staged = result.expect("genuine account's exact stage");
             assert_eq!(staged.basis(), Basis::AllowRule);
             staged.rollback().await.unwrap();
         } else {
@@ -1415,7 +1411,9 @@ async fn held_http_issued_session_reads_nonempty_owned_positions() {
 
 #[cfg(feature = "public-v1")]
 async fn exercise_held_http_session(with_positions: bool) {
-    use super::commit_witness::http::{LocalCookie, delete_session, get_account, get_positions, respond};
+    use super::commit_witness::http::{
+        LocalCookie, delete_session, get_account, get_positions, respond,
+    };
     use axum::{
         Router,
         body::{Body, to_bytes},
@@ -1582,23 +1580,29 @@ async fn exercise_held_http_session(with_positions: bool) {
         }),
     );
     let private_app = if with_positions {
-        private_app.route("/v1/me/positions", get({
-            let (db, reader) = (db.clone(), reader.clone());
-            move |headers: HeaderMap, uri: Uri| {
+        private_app.route(
+            "/v1/me/positions",
+            get({
                 let (db, reader) = (db.clone(), reader.clone());
-                async move { get_positions(&db, &reader, &headers, &uri).await }
-            }
-        }))
+                move |headers: HeaderMap, uri: Uri| {
+                    let (db, reader) = (db.clone(), reader.clone());
+                    async move { get_positions(&db, &reader, &headers, &uri).await }
+                }
+            }),
+        )
     } else {
         private_app
     };
     let request_get = || Request::get("/v1/me").header(header::COOKIE, cookie_for_return.as_str());
-    let positions_req = |path: &str| Request::get(path).header(header::COOKIE, cookie_for_return.as_str());
+    let positions_req =
+        |path: &str| Request::get(path).header(header::COOKIE, cookie_for_return.as_str());
     let path = "/v1/me/positions";
     let read_positions = || {
         private_app.clone().oneshot(
-            positions_req(path).header("invictus-expected-account", &issued_binding)
-                .body(Body::empty()).unwrap(),
+            positions_req(path)
+                .header("invictus-expected-account", &issued_binding)
+                .body(Body::empty())
+                .unwrap(),
         )
     };
     let no_private_payload = |response: axum::response::Response, expected: StatusCode| async move {
@@ -1765,41 +1769,90 @@ async fn exercise_held_http_session(with_positions: bool) {
         for (request, expected) in [
             (Request::get(path), StatusCode::UNAUTHORIZED),
             (positions_req(path), StatusCode::PRECONDITION_REQUIRED),
-            (positions_req(path).header("invictus-expected-account", "0".repeat(64)), StatusCode::UNAUTHORIZED),
-            (positions_req(path).header("invictus-expected-account", &issued_binding)
-                 .header("invictus-expected-account", &issued_binding), StatusCode::PRECONDITION_REQUIRED),
-            (positions_req("/v1/me/positions?limit=1").header("invictus-expected-account", &issued_binding),
-                StatusCode::BAD_REQUEST),
+            (
+                positions_req(path).header("invictus-expected-account", "0".repeat(64)),
+                StatusCode::UNAUTHORIZED,
+            ),
+            (
+                positions_req(path)
+                    .header("invictus-expected-account", &issued_binding)
+                    .header("invictus-expected-account", &issued_binding),
+                StatusCode::PRECONDITION_REQUIRED,
+            ),
+            (
+                positions_req("/v1/me/positions?limit=1")
+                    .header("invictus-expected-account", &issued_binding),
+                StatusCode::BAD_REQUEST,
+            ),
         ] {
-            let response = private_app.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap();
+            let response = private_app
+                .clone()
+                .oneshot(request.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
             no_private_payload(response, expected).await;
         }
 
         let missing = sqlx::query("UPDATE asset.tokens SET symbol=NULL WHERE token_id=1")
-            .execute(&admin).await.unwrap();
+            .execute(&admin)
+            .await
+            .unwrap();
         assert_eq!(missing.rows_affected(), 1);
-        no_private_payload(read_positions().await.unwrap(), StatusCode::SERVICE_UNAVAILABLE).await;
+        no_private_payload(
+            read_positions().await.unwrap(),
+            StatusCode::SERVICE_UNAVAILABLE,
+        )
+        .await;
         sqlx::query("UPDATE asset.tokens SET symbol='FixtureBase' WHERE token_id=1")
-            .execute(&admin).await.unwrap();
+            .execute(&admin)
+            .await
+            .unwrap();
 
         // The exact attempt fence is not read by initial cache lookup. This
         // refusal therefore checks the post-projection witness on a real GET.
-        let _: () = redis::cmd("SET").arg(&fence).arg(&attempt).arg("PXAT").arg(cache_expiry)
-            .query_async(&mut redis).await.unwrap();
+        let _: () = redis::cmd("SET")
+            .arg(&fence)
+            .arg(&attempt)
+            .arg("PXAT")
+            .arg(cache_expiry)
+            .query_async(&mut redis)
+            .await
+            .unwrap();
         no_private_payload(read_positions().await.unwrap(), StatusCode::UNAUTHORIZED).await;
-        let _: i64 = redis::cmd("DEL").arg(&fence).query_async(&mut redis).await.unwrap();
+        let _: i64 = redis::cmd("DEL")
+            .arg(&fence)
+            .query_async(&mut redis)
+            .await
+            .unwrap();
 
         // Reader permissions remain separate from writer/admin.
-        let _: () = redis::cmd("ACL").arg("SETUSER").arg("fixture_reader").arg("-eval_ro")
-            .query_async(&mut redis).await.unwrap();
-        no_private_payload(read_positions().await.unwrap(), StatusCode::SERVICE_UNAVAILABLE).await;
-        let _: () = redis::cmd("ACL").arg("SETUSER").arg("fixture_reader").arg("+eval_ro")
-            .query_async(&mut redis).await.unwrap();
+        let _: () = redis::cmd("ACL")
+            .arg("SETUSER")
+            .arg("fixture_reader")
+            .arg("-eval_ro")
+            .query_async(&mut redis)
+            .await
+            .unwrap();
+        no_private_payload(
+            read_positions().await.unwrap(),
+            StatusCode::SERVICE_UNAVAILABLE,
+        )
+        .await;
+        let _: () = redis::cmd("ACL")
+            .arg("SETUSER")
+            .arg("fixture_reader")
+            .arg("+eval_ro")
+            .query_async(&mut redis)
+            .await
+            .unwrap();
 
         let response = read_positions().await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
-        assert_eq!(response.headers()[header::CACHE_CONTROL], "private, no-store");
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "private, no-store"
+        );
         assert!(!response.headers().contains_key(header::SET_COOKIE));
         assert!(!response.headers().contains_key("invictus-account-binding"));
         let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
@@ -1807,14 +1860,19 @@ async fn exercise_held_http_session(with_positions: bool) {
         let rows = page["positions"].as_array().unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["wallet"], "Fixture Positions A");
-        assert_eq!(rows[0]["amounts"]["base"], "9007199254740993000000000000000001");
+        assert_eq!(
+            rows[0]["amounts"]["base"],
+            "9007199254740993000000000000000001"
+        );
         assert_eq!(rows[0]["amounts"]["quote"], "0");
         assert_eq!(rows[0]["valueUsd"]["status"], "unavailable");
         assert_eq!(page["nextCursor"], Value::Null);
         let directory = std::env::var_os("INVICTUS_POSITIONS_WIRE_OUTPUT")
             .expect("isolated Positions byte witness output");
         File::create_new(std::path::PathBuf::from(directory).join("owned-positions.json"))
-            .unwrap().write_all(&body).unwrap();
+            .unwrap()
+            .write_all(&body)
+            .unwrap();
     }
 
     let stamp_after:i64=sqlx::query_scalar("SELECT (extract(epoch FROM last_active_at)*1000000)::bigint FROM users.sessions WHERE token_hash=$1")

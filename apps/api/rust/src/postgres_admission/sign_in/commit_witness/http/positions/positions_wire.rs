@@ -132,12 +132,17 @@ struct Liquidity {
 }
 
 const fn unavailable(reason: &'static str) -> Unavailable {
-    Unavailable { status: "unavailable", reason }
+    Unavailable {
+        status: "unavailable",
+        reason,
+    }
 }
 
 fn lowercase_hex(text: &str, len: usize) -> bool {
-    text.len() == len &&
-        text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    text.len() == len
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 fn nonzero_address(hex: &str) -> bool {
@@ -150,7 +155,10 @@ fn bounded_label(value: &str, max_chars: usize) -> bool {
 
 fn valid_token(token: &TokenRef, decimals: u8) -> bool {
     token.chain == "base"
-        && token.address.strip_prefix("0x").is_some_and(nonzero_address)
+        && token
+            .address
+            .strip_prefix("0x")
+            .is_some_and(nonzero_address)
         && token.decimals == decimals
         && decimals <= 36
         && bounded_label(&token.name, 128)
@@ -173,16 +181,26 @@ fn units(raw: String) -> Result<String, WireError> {
 // PostgreSQL extract(epoch) returns text; only the actual observed seconds are
 // carried. No guessed now, zero fallback or floating-point date expansion.
 fn epoch(raw: &str) -> Result<(u64, u32), WireError> {
-    let (whole, fractional) = raw.split_once('.').map_or((raw, None), |(a, b)| (a, Some(b)));
-    if whole.is_empty() || !whole.bytes().all(|b| b.is_ascii_digit())
-        || fractional.is_some_and(|v| v.is_empty() || v.len() > 6 || !v.bytes().all(|b| b.is_ascii_digit()))
+    let (whole, fractional) = raw
+        .split_once('.')
+        .map_or((raw, None), |(a, b)| (a, Some(b)));
+    if whole.is_empty()
+        || !whole.bytes().all(|b| b.is_ascii_digit())
+        || fractional
+            .is_some_and(|v| v.is_empty() || v.len() > 6 || !v.bytes().all(|b| b.is_ascii_digit()))
     {
         return Err(WireError::Time);
     }
-    let seconds = whole.parse::<u64>().ok().filter(|&x| x <= EXACT_JS_INTEGER).ok_or(WireError::Time)?;
+    let seconds = whole
+        .parse::<u64>()
+        .ok()
+        .filter(|&x| x <= EXACT_JS_INTEGER)
+        .ok_or(WireError::Time)?;
     let micros = match fractional {
         None => 0,
-        Some(value) => value.parse::<u32>().map_err(|_| WireError::Time)? * 10_u32.pow(6 - value.len() as u32),
+        Some(value) => {
+            value.parse::<u32>().map_err(|_| WireError::Time)? * 10_u32.pow(6 - value.len() as u32)
+        }
     };
     Ok((seconds, micros))
 }
@@ -207,11 +225,18 @@ fn range(row: &RecordedPosition, near_edge_percent: u8) -> Result<RangeState, Wi
 }
 
 fn position_id(row: &RecordedPosition) -> Result<String, WireError> {
-    if row.caip2 != "eip155:8453" || row.protocol != "uniswap" || row.variant != "v3"
-        || row.wallet_vm != "evm" || !nonzero_address(&row.wallet_address_hex)
+    if row.caip2 != "eip155:8453"
+        || row.protocol != "uniswap"
+        || row.variant != "v3"
+        || row.wallet_vm != "evm"
+        || !nonzero_address(&row.wallet_address_hex)
         || !nonzero_address(&row.pool_ref_hex)
-        || row.deployment.is_empty() || row.deployment.len() > 64
-        || !row.deployment.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
+        || row.deployment.is_empty()
+        || row.deployment.len() > 64
+        || !row
+            .deployment
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
         || !row.deployment.as_bytes()[0].is_ascii_alphanumeric()
     {
         return Err(WireError::Identity);
@@ -219,11 +244,15 @@ fn position_id(row: &RecordedPosition) -> Result<String, WireError> {
     // No bigint dependency in this locked scratch. Refuse unsupported >128-bit ids
     // instead of truncating. Uint256 token amounts below have no such restriction.
     let len = row.position_ref_hex.len();
-    if len == 0 || len > 32 || len % 2 != 0 || !lowercase_hex(&row.position_ref_hex, len) {
+    if len == 0 || len > 32 || !len.is_multiple_of(2) || !lowercase_hex(&row.position_ref_hex, len)
+    {
         return Err(WireError::Identity);
     }
     let nft = u128::from_str_radix(&row.position_ref_hex, 16).map_err(|_| WireError::Identity)?;
-    Ok(format!("base:uniswap:v3:{}:0x{}:{nft}", row.deployment, row.pool_ref_hex))
+    Ok(format!(
+        "base:uniswap:v3:{}:0x{}:{nft}",
+        row.deployment, row.pool_ref_hex
+    ))
 }
 
 /// Only called after the existing owner witness and coherent read. The clock and
@@ -235,7 +264,12 @@ pub(crate) fn project_positions(
     snapshot_at: u64,
     near_edge_percent: u8,
 ) -> Result<Page, WireError> {
-    let ReadPositions::Ready { rows, next_internal_holding_id, next_wire_cursor } = result else {
+    let ReadPositions::Ready {
+        rows,
+        next_internal_holding_id,
+        next_wire_cursor,
+    } = result
+    else {
         return Err(WireError::NotReady);
     };
     if snapshot_at > EXACT_JS_INTEGER || rows.len() > 100 || metadata.len() > 100 {
@@ -248,10 +282,19 @@ pub(crate) fn project_positions(
     // synthesize a next page or expose a raw UUID if only one is present.
     let next_cursor = match (next_internal_holding_id, next_wire_cursor) {
         (None, None) => None,
-        (Some(id), Some(cursor)) if rows.last().is_some_and(|last| last.holding_id == id)
-            && cursor.len() == 22
-            && cursor.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
-            && cursor.as_bytes().last().is_some_and(|b| b"AQgw".contains(b)) => Some(cursor),
+        (Some(id), Some(cursor))
+            if rows.last().is_some_and(|last| last.holding_id == id)
+                && cursor.len() == 22
+                && cursor
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+                && cursor
+                    .as_bytes()
+                    .last()
+                    .is_some_and(|b| b"AQgw".contains(b)) =>
+        {
+            Some(cursor)
+        }
         _ => return Err(WireError::Cursor),
     };
 
@@ -265,15 +308,23 @@ pub(crate) fn project_positions(
         }
         let mut pool = metadata.iter().filter(|m| m.pool_id == row.pool_id);
         let m = pool.next().ok_or(WireError::Metadata)?;
-        if pool.next().is_some() || m.tick_spacing == 0 || m.base_token_id != row.base_token_id
-            || m.quote_token_id != row.quote_token_id || m.base_token_id == m.quote_token_id
+        if pool.next().is_some()
+            || m.tick_spacing == 0
+            || m.base_token_id != row.base_token_id
+            || m.quote_token_id != row.quote_token_id
+            || m.base_token_id == m.quote_token_id
             || m.base.address == m.quote.address
-            || !valid_token(&m.base, row.base_decimals) || !valid_token(&m.quote, row.quote_decimals)
+            || !valid_token(&m.base, row.base_decimals)
+            || !valid_token(&m.quote, row.quote_decimals)
         {
             return Err(WireError::Metadata);
         }
-        let wallet = row.wallet_label.as_deref().filter(|v| bounded_label(v, 40))
-            .ok_or(WireError::Metadata)?.to_owned();
+        let wallet = row
+            .wallet_label
+            .as_deref()
+            .filter(|v| bounded_label(v, 40))
+            .ok_or(WireError::Metadata)?
+            .to_owned();
         let opened = epoch(&row.opened_at)?;
         let written = epoch(&row.valuation_written_at)?;
         if opened > written || written > (snapshot_at, 0) {
@@ -285,28 +336,51 @@ pub(crate) fn project_positions(
             id,
             pool: Pool {
                 identity: PoolIdentity {
-                    chain: "base", protocol: "uniswap", variant: "v3", deployment: row.deployment,
-                    pool_key: PoolKey { kind: "address", value: format!("0x{}", row.pool_ref_hex) },
+                    chain: "base",
+                    protocol: "uniswap",
+                    variant: "v3",
+                    deployment: row.deployment,
+                    pool_key: PoolKey {
+                        kind: "address",
+                        value: format!("0x{}", row.pool_ref_hex),
+                    },
                 },
-                base: m.base.clone(), quote: m.quote.clone(),
+                base: m.base.clone(),
+                quote: m.quote.clone(),
                 fee_percent: unavailable("The pool fee is not verified."),
-                spacing: Spacing { kind: "tick-spacing", value: m.tick_spacing },
+                spacing: Spacing {
+                    kind: "tick-spacing",
+                    value: m.tick_spacing,
+                },
             },
-            wallet, opened_at: opened.0, state,
+            wallet,
+            opened_at: opened.0,
+            state,
             price: unavailable("The base token price is not verified."),
             range_low: unavailable("The range has no verified USD price."),
             range_high: unavailable("The range has no verified USD price."),
             value_usd: unavailable("The recorded valuation has no verified source."),
             change_percent: unavailable("The value or deposit is not verified."),
             deposit_usd: unavailable("The deposit is not verified."),
-            amounts: Pair { base: units(row.base_units)?, quote: units(row.quote_units)? },
+            amounts: Pair {
+                base: units(row.base_units)?,
+                quote: units(row.quote_units)?,
+            },
             unclaimed_usd: unavailable("unclaimed fees are not read yet"),
             unclaimed: unavailable("unclaimed fees are not read yet"),
             apr_percent: unavailable("The position has no verified fee history."),
-            liquidity: Liquidity { grid: "ticks", strategy: None, bars: [] },
+            liquidity: Liquidity {
+                grid: "ticks",
+                strategy: None,
+                bars: [],
+            },
         });
     }
-    Ok(Page { positions, next_cursor, as_of })
+    Ok(Page {
+        positions,
+        next_cursor,
+        as_of,
+    })
 }
 
 #[cfg(test)]

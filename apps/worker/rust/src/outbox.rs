@@ -133,7 +133,7 @@ pub(crate) fn caip2(s: &str) -> Option<(&str, &str)> {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         && r.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
-        .then_some((n, r))
+    .then_some((n, r))
 }
 fn label(s: &str, max: usize) -> bool {
     (1..=max).contains(&s.len())
@@ -144,7 +144,8 @@ fn label(s: &str, max: usize) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
 }
 fn base58(s: &str) -> bool {
-    s.bytes().all(|b| b.is_ascii_alphanumeric() && !b"0OIl".contains(&b))
+    s.bytes()
+        .all(|b| b.is_ascii_alphanumeric() && !b"0OIl".contains(&b))
 }
 fn hex_bytes(s: &str, length: usize) -> Option<&str> {
     s.strip_prefix("0x")
@@ -154,10 +155,17 @@ fn hex_bytes(s: &str, length: usize) -> Option<&str> {
 #[cfg(feature = "postgres-intake")]
 pub(crate) fn pool_key(input: &serde_json::Value) -> Option<String> {
     let pool: Pool = serde_json::from_value(input.clone()).ok()?;
-    pool.valid().then(|| [
-        pool.chain, pool.protocol, pool.variant, pool.deployment,
-        pool.pool_key.kind.wire().into(), pool.pool_key.value
-    ].join(":"))
+    pool.valid().then(|| {
+        [
+            pool.chain,
+            pool.protocol,
+            pool.variant,
+            pool.deployment,
+            pool.pool_key.kind.wire().into(),
+            pool.pool_key.value,
+        ]
+        .join(":")
+    })
 }
 
 impl Pool {
@@ -175,7 +183,9 @@ impl Pool {
                     && (chain == "0" || !chain.starts_with('0')) =>
             {
                 match kind {
-                    KeyKind::Address => hex_bytes(key, 40).is_some_and(|x| x.bytes().any(|b| b != b'0')),
+                    KeyKind::Address => {
+                        hex_bytes(key, 40).is_some_and(|x| x.bytes().any(|b| b != b'0'))
+                    }
                     KeyKind::Id => hex_bytes(key, 64).is_some(),
                     KeyKind::Account => false,
                 }
@@ -207,7 +217,9 @@ fn sha_key(value: serde_json::Value) -> String {
 
 /// Pass `None` when storage withheld an over-budget payload.
 pub fn admit(topic: &str, payload: Option<&str>) -> Result<Admitted, Refusal> {
-    let raw = payload.filter(|s| s.len() <= MAX_BYTES).ok_or(Refusal::Oversize)?;
+    let raw = payload
+        .filter(|s| s.len() <= MAX_BYTES)
+        .ok_or(Refusal::Oversize)?;
     let e: Event = serde_json::from_str(raw).map_err(|_| Refusal::Invalid)?;
     let (actual, admitted) = match e {
         Event::Pool {
@@ -243,7 +255,12 @@ pub fn admit(topic: &str, payload: Option<&str>) -> Result<Admitted, Refusal> {
             ..
         } if caip2(&chain).is_some() && bounded(&token, 64) && block.valid() => (
             "token.discovered",
-            Admitted::Token(sha_key(serde_json::json!(["token.discovered", 1, chain, token]))),
+            Admitted::Token(sha_key(serde_json::json!([
+                "token.discovered",
+                1,
+                chain,
+                token
+            ]))),
         ),
         Event::Wallet { wallet, .. }
             if wallet.split_once(':').is_some_and(|(family, address)| {
