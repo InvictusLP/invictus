@@ -8,6 +8,7 @@ pub mod solana_coverage;
 #[cfg(feature = "fixture-robinhood-held")]
 pub mod robinhood_held;
 
+pub mod adapters;
 pub mod audit;
 pub mod batch;
 pub mod candles;
