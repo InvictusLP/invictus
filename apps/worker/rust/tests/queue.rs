@@ -120,7 +120,7 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     assert!(!queue.enqueue(&request).await.unwrap());
     let next = Request::tick("fx", "", 7200000, 3600000).unwrap();
     assert!(queue.enqueue(&next).await.unwrap());
-    let service = invictus_rust_worker::intake::service::Service::new(
+    let mut service = invictus_rust_worker::intake::service::Service::new(
         "position-valuation,alert-range,alert-account,alert-digest,idempotency-purge,candle-repair",
     )
     .unwrap();

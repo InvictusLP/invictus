@@ -15,7 +15,7 @@ pub(super) struct Settings {
     retry: Retry,
     max_attempts: i32,
     done_batch: usize,
-    multicall: Limits,
+    pub(super) multicall: Limits,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -47,7 +47,7 @@ impl Settings {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Member {
     pub target: String,

@@ -7,7 +7,7 @@ use std::{env, time::Duration};
 pub async fn run(stop: &DrainCancellation) -> Result<(), Error> {
     let get = |name| setting(name).map_err(|_| Error::InvalidConfig);
     let roles = get("WORKER_ROLES")?;
-    let service = if roles == "outbox-dispatch" {
+    let mut service = if roles == "outbox-dispatch" {
         None
     } else {
         Some(Service::new(&roles)?)
@@ -87,7 +87,7 @@ pub async fn run(stop: &DrainCancellation) -> Result<(), Error> {
     let serving = probes.serve(&pool);
     let work = async {
         while !stop.stop_requested() {
-            let wait = if let Some(service) = &service {
+            let wait = if let Some(service) = &mut service {
                 let now: i64 = sqlx::query_scalar(
                     "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
                 )

@@ -21,7 +21,7 @@ pub const SELECTORS: [[u8; 4]; 3] = [
     [0x31, 0x3c, 0xe5, 0x67],
 ];
 
-fn word(data: &[u8]) -> Option<usize> {
+pub(super) fn word(data: &[u8]) -> Option<usize> {
     let (prefix, suffix) = data.get(..32)?.split_at(32 - size_of::<usize>());
     if prefix.iter().any(|b| *b != 0) {
         return None;

@@ -12,8 +12,8 @@ A tick is a recurring BullMQ scheduler. Partial entries describe library code, w
 | --- | --- | --- |
 | outbox-dispatch | Poll and replay outbox events, park invalid rows | Dedicated SQL runner polls pending rows. PostgreSQL transactions replace the Redis epoch rebuild. |
 | enrich | Discovery events. Ignore pools, store each token declaration and creation time | Pool no-op and guarded GeckoTerminal and Trust Wallet declarations. Solana adds Jupiter launchpad and creation time atomically. |
-| token-metadata | Chain tick reads missing ERC-20 decimals, symbol and name | Schedules per reader chain, decodes ABI and bytes32 answers and tracks failed reads. Requires a Multicall transport. |
-| pool-fee | Chain tick reads expiring Aerodrome factory fees | Schedules per reader chain, builds factory calls and writes fees with freshness checks. Requires a Multicall transport. |
+| token-metadata | Chain tick reads missing ERC-20 decimals, symbol and name | Schedules per reader chain, decodes ABI and bytes32 answers and tracks failed reads. Guarded Multicall runner. |
+| pool-fee | Chain tick reads expiring Aerodrome factory fees | Schedules per reader chain, builds factory calls and writes fees with freshness checks. Guarded Multicall runner. |
 | pool-history | Attention trim requests whole days before indexer coverage | Plans gaps, folds decoded swaps and checkpoints whole days. Requires header-verified logs and budgeted provider bars. |
 | candle-repair | Explicit range request replaces candles from retained swaps | SQL runner checks settlement and retention, locks and refolds. No production request producer found. |
 | wallet-backfill | Wallet added event rebuilds holdings and moves | Ledger, ownership intervals and fee splits from verified events. Missing RPC traversal and manager decoding. Compose omits the role. |
@@ -39,8 +39,11 @@ The signer mentioned in worker documentation has no queue contract or handler.
 Build with `--features dispatch-executable`. The original `invictus-dispatch-once` remains a restricted fixture tool.
 `invictus-sql-worker` runs either `WORKER_ROLES=outbox-dispatch` alone or a comma-separated selection of
 `position-valuation`, `alert-range`, `alert-account`, `alert-digest`, `idempotency-purge`,
-`candle-repair`, `enrich`, `fx` and `sanctions`.
+`candle-repair`, `enrich`, `token-metadata`, `pool-fee`, `fx` and `sanctions`.
 Startup refuses unknown roles. The three cache jobs expose `CacheRole::pass` for a caller implementing `Cache`.
+The Multicall roles require a configured HTTPS RPC endpoint on at least one EVM chain. They read the
+existing `RPC_<SLUG>_<TIER>` settings in primary, secondary, free and official order and verify the chain ID.
+Unlike the TypeScript transport, they refuse HTTP and redirects and have no persistent circuit breaker.
 No Redis client is linked. A missing cache or provider adapter must never acknowledge a job.
 
 Use the `INVICTUS_WORKER_DB_` prefix with `HOST`, `PORT`, `DATABASE`, `USER`, `CA_FILE` and `PASSWORD_FILE`.

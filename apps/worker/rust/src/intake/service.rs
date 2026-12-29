@@ -6,6 +6,10 @@ use serde_json::{Value, json};
 
 const ROLES: &[&str] = &[
     #[cfg(feature = "dispatch-executable")]
+    "pool-fee",
+    #[cfg(feature = "dispatch-executable")]
+    "token-metadata",
+    #[cfg(feature = "dispatch-executable")]
     "enrich",
     #[cfg(feature = "dispatch-executable")]
     "fx",
@@ -23,6 +27,12 @@ pub struct Service {
     roles: Vec<&'static str>,
     #[cfg(feature = "dispatch-executable")]
     http: invictus_providers::http::Client,
+    #[cfg(feature = "dispatch-executable")]
+    endpoints: Vec<multicall::Endpoint>,
+    #[cfg(feature = "dispatch-executable")]
+    tokens: TokenMetadata,
+    #[cfg(feature = "dispatch-executable")]
+    fees: PoolFees,
 }
 
 fn defaults() -> Value {
@@ -564,7 +574,26 @@ impl Service {
             }
             roles.push(kind);
         }
+        #[cfg(feature = "dispatch-executable")]
+        let endpoints = if roles
+            .iter()
+            .any(|k| matches!(*k, "token-metadata" | "pool-fee"))
+        {
+            let endpoints = multicall::Endpoint::configured()?;
+            if endpoints.is_empty() {
+                return Err(Error::InvalidConfig);
+            }
+            endpoints
+        } else {
+            Vec::new()
+        };
         Ok(Self {
+            #[cfg(feature = "dispatch-executable")]
+            endpoints,
+            #[cfg(feature = "dispatch-executable")]
+            tokens: TokenMetadata::default(),
+            #[cfg(feature = "dispatch-executable")]
+            fees: PoolFees::default(),
             roles,
             #[cfg(feature = "dispatch-executable")]
             http: invictus_providers::http::Client::new(3),
@@ -573,7 +602,7 @@ impl Service {
 
     /// One bounded admission per selected role. Ownership is checked again inside each commit.
     pub async fn pass(
-        &self,
+        &mut self,
         queue: &Intake,
         now_ms: i64,
         stop: &DrainCancellation,
@@ -583,6 +612,35 @@ impl Service {
         for &kind in &self.roles {
             if stop.stop_requested() {
                 break;
+            }
+            #[cfg(feature = "dispatch-executable")]
+            if matches!(kind, "token-metadata" | "pool-fee") {
+                let limits = refresh::Settings::parse(&settings["worker.refresh"])
+                    .ok_or(Error::InvalidConfig)?
+                    .multicall;
+                for endpoint in &self.endpoints {
+                    if stop.stop_requested() {
+                        break;
+                    }
+                    let result = if kind == "token-metadata" {
+                        self.tokens
+                            .pass(queue, endpoint.chain, now_ms, stop, async |addresses| {
+                                endpoint.tokens(&self.http, addresses, limits).await
+                            })
+                            .await
+                    } else {
+                        self.fees
+                            .pass(queue, endpoint.chain, now_ms, stop, async |calls| {
+                                endpoint.fees(&self.http, calls, limits).await
+                            })
+                            .await
+                    };
+                    match result {
+                        Ok(()) | Err(Error::NotReady) => {}
+                        Err(e) => return Err(e),
+                    }
+                }
+                continue;
             }
             #[cfg(feature = "dispatch-executable")]
             if matches!(kind, "enrich" | "fx" | "sanctions") {
