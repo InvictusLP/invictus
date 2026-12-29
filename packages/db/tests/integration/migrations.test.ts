@@ -14,7 +14,7 @@ const TABLES: Record<string, number> = {
   network: 11,
   dex: 5,
   asset: 14,
-  market: 29,
+  market: 30,
   console: 4,
   users: 10,
   wallet: 2,
@@ -36,6 +36,7 @@ const COMPRESSED = [
   'market.pool_days',
   'market.position_days',
   'market.position_events',
+  'market.swap_minutes',
   'market.swaps',
 ];
 const APPEND_ONLY = [
@@ -288,6 +289,7 @@ describe('migrations', () => {
       { name: 'audit.log', drop_after: '2 years' },
       { name: 'market.candles_ltf', drop_after: '7 days' },
       { name: 'market.position_events', drop_after: '30 days' },
+      { name: 'market.swap_minutes', drop_after: '3 days' },
       { name: 'market.swaps', drop_after: '30 days' },
     ]);
   });

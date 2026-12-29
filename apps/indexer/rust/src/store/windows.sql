@@ -16,11 +16,11 @@ WITH page AS (
  JOIN asset.tokens b ON b.token_id=p.token1_id
  LEFT JOIN market.pool_state s USING(pool_id)
  LEFT JOIN asset.prices u ON u.token_id=a.token_id LEFT JOIN asset.prices v ON v.token_id=b.token_id
- LEFT JOIN LATERAL (SELECT block_number FROM market.swaps WHERE pool_id=j.pool_id
-                   ORDER BY block_time DESC LIMIT 1) last_trade ON true
- CROSS JOIN LATERAL (SELECT to_timestamp(j.ms/1000.0)-j.seconds*interval '1 second' AS cut) edge
+ LEFT JOIN LATERAL (SELECT block_number FROM market.swap_minutes WHERE pool_id=j.pool_id
+                   ORDER BY starts_at DESC LIMIT 1) last_trade ON true
+ CROSS JOIN LATERAL (SELECT date_trunc('minute',to_timestamp(j.ms/1000.0))+interval '1 minute'-j.seconds*interval '1 second' AS cut) edge
  LEFT JOIN LATERAL (
-   SELECT * FROM market.pool_reserves WHERE pool_id=j.pool_id AND block_time<=edge.cut
+   SELECT * FROM market.pool_reserves WHERE pool_id=j.pool_id AND block_time<edge.cut
    ORDER BY block_number DESC,event_index DESC LIMIT 1
  ) r ON j.previous
  LEFT JOIN LATERAL (SELECT price_usd,valid_until FROM asset.usd_observations
@@ -50,6 +50,7 @@ SELECT pool_id,frame,chain_no,change,round(volume,36),round(prior_volume,36),rou
  'tvl_prev_usd',CASE WHEN prior_tvl IS NULL THEN 'missing historical holdings or prices' END,
  'fee_apr_prev',CASE WHEN prior_apr IS NULL THEN 'missing prior fees or positive TVL' END)),
  jsonb_strip_nulls(jsonb_build_object('volume','quote at trade','fees','input at trade',
+  'starts_at',date_trunc('minute',stamp)+interval '1 minute'-seconds*interval '1 second',
   'price_change','trade close to close','swaps_prev',prior_swaps,'buys_prev',prior_buys)),height,stamp
 FROM figures
 ON CONFLICT(pool_id,timeframe) DO UPDATE SET

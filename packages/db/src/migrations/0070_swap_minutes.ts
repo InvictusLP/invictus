@@ -1,0 +1,115 @@
+import type { Kysely } from 'kysely';
+import type { Migration } from 'kysely/migration';
+import { asMigrator } from './as-migrator.ts';
+
+async function up(db: Kysely<unknown>): Promise<void> {
+  await asMigrator(
+    db,
+    `
+-- Candles require a price and may contain provider history. Even before decimals arrive
+-- the canonical swaps have a count. A corrected minute replaces its entire contribution.
+CREATE TABLE market.swap_minutes (
+  pool_id bigint,
+  starts_at timestamptz,
+  first_at timestamptz NOT NULL,
+  last_at timestamptz NOT NULL,
+  block_number bigint NOT NULL,
+  swaps bigint NOT NULL CHECK (swaps>0),
+  buys bigint NOT NULL CHECK (buys BETWEEN 0 AND swaps),
+  missing_volume bigint NOT NULL CHECK (missing_volume BETWEEN 0 AND swaps),
+  missing_fees bigint NOT NULL CHECK (missing_fees BETWEEN 0 AND swaps),
+  volume_usd numeric CHECK (volume_usd>=0),
+  fees_usd numeric CHECK (fees_usd>=0),
+  first_quote numeric, first_base numeric, last_quote numeric, last_base numeric,
+  PRIMARY KEY(pool_id,starts_at),
+  CHECK (starts_at<=first_at AND first_at<=last_at AND last_at<starts_at+interval '1 minute'),
+  CHECK ((volume_usd IS NULL)=(missing_volume>0)),
+  CHECK ((fees_usd IS NULL)=(missing_fees>0))
+);
+-- A 48 h read plus a day of margin. The primary key serves both the minute repair and the frame read.
+SELECT create_hypertable('market.swap_minutes',by_range('starts_at',interval '1 day'));
+ALTER TABLE market.swap_minutes SET (timescaledb.compress,timescaledb.compress_segmentby='pool_id',
+  timescaledb.compress_orderby='starts_at DESC');
+SELECT add_retention_policy('market.swap_minutes',interval '3 days');
+GRANT SELECT,INSERT,UPDATE,DELETE ON market.swap_minutes TO indexer;
+
+-- Pools predating this migration need a first fold. New pools are folded as their swaps arrive.
+ALTER TABLE market.pool_due ADD COLUMN rebuild_all boolean NOT NULL DEFAULT true,
+  ADD COLUMN revalue tstzmultirange NOT NULL DEFAULT '{}';
+ALTER TABLE market.pool_due ALTER COLUMN rebuild_all SET DEFAULT false;
+GRANT UPDATE (rebuild_all,revalue) ON market.pool_due TO indexer;
+
+-- The observation cursor already visits one bounded page. Invalidate that same page atomically
+-- with its acknowledgement, including the part where an older price used to apply.
+CREATE FUNCTION market.quote_page() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path=pg_catalog,pg_temp AS $$
+DECLARE until_at timestamptz;
+BEGIN
+  SELECT least(
+    (SELECT observed_at FROM asset.usd_observations WHERE token_id=NEW.token_id
+       AND observed_at>NEW.observed_at ORDER BY observed_at LIMIT 1),
+    greatest(NEW.valid_until,(SELECT valid_until FROM asset.usd_observations WHERE token_id=NEW.token_id
+       AND observed_at<NEW.observed_at ORDER BY observed_at DESC LIMIT 1)))
+  INTO until_at;
+  UPDATE market.pool_due SET price_at=now(),window_at=now(),
+    revalue=CASE WHEN rebuild_all THEN '{}'::tstzmultirange
+      ELSE revalue+tstzmultirange(tstzrange(NEW.observed_at,until_at,'[)')) END
+  WHERE (token0_id=NEW.token_id OR token1_id=NEW.token_id)
+    AND pool_id>OLD.after_pool AND (NEW.after_pool IS NULL OR pool_id<=NEW.after_pool);
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION market.quote_page() FROM PUBLIC;
+CREATE TRIGGER quote_page AFTER UPDATE OF after_pool ON asset.usd_observations
+  FOR EACH ROW WHEN (OLD.after_pool IS NOT NULL AND NEW.after_pool IS DISTINCT FROM OLD.after_pool)
+  EXECUTE FUNCTION market.quote_page();
+ALTER TABLE asset.usd_observations ALTER COLUMN after_pool SET DEFAULT 0;
+CREATE FUNCTION market.revise_quote() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+  NEW.after_pool:=0;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER revise_quote BEFORE UPDATE OF price_usd ON asset.usd_observations
+  FOR EACH ROW WHEN (NEW.price_usd IS DISTINCT FROM OLD.price_usd) EXECUTE FUNCTION market.revise_quote();
+
+-- A changed denomination or pair orientation invalidates all surviving minutes for that pool.
+CREATE FUNCTION market.revise_units() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+  IF TG_TABLE_NAME='pairs' THEN
+    UPDATE market.pool_due q SET rebuild_all=true,revalue='{}',window_at=now()
+    FROM market.pools p WHERE p.pool_id=q.pool_id AND p.pair_id=NEW.pair_id;
+  ELSE
+    UPDATE market.pool_due SET rebuild_all=true,revalue='{}',window_at=now()
+    WHERE token0_id=NEW.token_id OR token1_id=NEW.token_id;
+  END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION market.revise_units() FROM PUBLIC;
+CREATE TRIGGER revise_units AFTER UPDATE OF decimals,equivalent_id ON asset.tokens FOR EACH ROW
+  WHEN ((NEW.decimals,NEW.equivalent_id) IS DISTINCT FROM (OLD.decimals,OLD.equivalent_id))
+  EXECUTE FUNCTION market.revise_units();
+CREATE TRIGGER revise_units AFTER UPDATE OF quote_token_id ON market.pairs FOR EACH ROW
+  WHEN (NEW.quote_token_id IS DISTINCT FROM OLD.quote_token_id) EXECUTE FUNCTION market.revise_units();
+`,
+  );
+}
+
+async function down(db: Kysely<unknown>): Promise<void> {
+  await asMigrator(
+    db,
+    `
+DROP TRIGGER revise_units ON asset.tokens;
+DROP TRIGGER revise_units ON market.pairs;
+DROP FUNCTION market.revise_units();
+DROP TRIGGER revise_quote ON asset.usd_observations;
+DROP FUNCTION market.revise_quote();
+ALTER TABLE asset.usd_observations ALTER COLUMN after_pool DROP DEFAULT;
+DROP TRIGGER quote_page ON asset.usd_observations;
+DROP FUNCTION market.quote_page();
+ALTER TABLE market.pool_due DROP COLUMN rebuild_all,DROP COLUMN revalue;
+DROP TABLE market.swap_minutes;
+`,
+  );
+}
+
+export default { up, down } satisfies Migration;

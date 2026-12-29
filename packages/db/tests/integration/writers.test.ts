@@ -69,6 +69,7 @@ const WRITERS: Record<string, Role[]> = {
   'market.position_bins': ['indexer'],
   'market.limit_orders': ['indexer'],
   'market.limit_order_levels': ['indexer'],
+  'market.swap_minutes': ['indexer'],
   'market.swaps': ['indexer'],
   'market.position_events': ['indexer'],
   'market.candles_ltf': ['indexer', 'worker'], // the worker only repairs a range

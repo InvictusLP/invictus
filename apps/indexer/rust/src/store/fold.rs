@@ -110,9 +110,11 @@ async fn fold(
     let scales: BTreeMap<_, _> = directory.values().map(|p| (p.id, p.scale)).collect();
     let mut keys = BTreeSet::new();
     let mut last = BTreeMap::new();
+    let mut touched = BTreeSet::new();
     for r in rows {
         let id: i64 = r.try_get("pool_id")?;
         let time = unsigned(r.try_get("seconds")?)?;
+        touched.insert((id, (time / 60 * 60) as i64));
         let scale = scales.get(&id).ok_or("unknown pool in stored swap")?;
         last.entry(id)
             .and_modify(|t: &mut u64| *t = (*t).max(time))
@@ -123,6 +125,24 @@ async fn fold(
             }
         }
     }
+    let (ids, seconds): (Vec<_>, Vec<_>) = touched.into_iter().unzip();
+    if rollback {
+        sqlx::query(
+            "DELETE FROM market.swap_minutes m USING unnest($1::bigint[],$2::bigint[]) k(id,at_s)
+          WHERE m.pool_id=k.id AND m.starts_at=to_timestamp(k.at_s)",
+        )
+        .bind(&ids)
+        .bind(&seconds)
+        .execute(&mut *db)
+        .await?;
+    }
+    if !extend_coverage {
+        sqlx::query("UPDATE market.pool_due SET window_at=now() WHERE pool_id=ANY($1)")
+            .bind(&ids)
+            .execute(&mut *db)
+            .await?;
+    }
+    windows::replace_minutes(db, &ids, &seconds).await?;
     if extend_coverage {
         let spans:Vec<_>=last.into_iter().flat_map(|(id,t)|INTERVALS.map(|(name,len)|json!({"pool_id":id,"resolution":name,"seconds":len,"ends_at":t/len*len}))).collect();
         sqlx::query(include_str!("coverage.sql"))

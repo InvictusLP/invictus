@@ -84,7 +84,7 @@ export async function directory(cluster, worker) {
       REVOKE UPDATE ON system.outbox FROM worker;
       UPDATE worker_job.control SET owner='rust';`);
     const run = (binary, test, step) =>
-      execFileSync(binary, ['--ignored', '--exact', test], {
+      execFileSync(binary, ['--ignored', '--exact', test, '--nocapture'], {
         env: { ...env, DIRECTORY_STEP: step },
         stdio: ['pipe', 'inherit', 'inherit'],
         timeout: 30000,
@@ -95,6 +95,8 @@ export async function directory(cluster, worker) {
     run(discovery, 'discovery', 'solana');
     const started = performance.now();
     run(evm, 'directory', 'flush');
+    project();
+    // The historical rounds arrived after the trades. Advance both quote pages before checking fees.
     project();
     windows();
     project();
@@ -159,6 +161,7 @@ export async function directory(cluster, worker) {
         await closed;
       }
     }
+    run(evm, 'directory', 'busy');
     run(evm, 'directory', 'rewind');
     project();
     const rewound = await pool.query(`SELECT volume_1h_usd::text AS value FROM market.pool_cards c

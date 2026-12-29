@@ -1,7 +1,7 @@
-//! A bounded page of changed pools. The indexer reads no more than
-//! batch * (max_swaps + 1) trades and writes at most six rows per pool.
+//! The refresh reads at most 2880 minute buckets per pool and receives at most
+//! ten disjoint spans per pool from Postgres. Only repair reads raw events.
 use super::*;
-use invictus_data::windows::{FRAMES, Swap, sums};
+use invictus_data::windows::{FRAMES, Span, Sum, edges, sums};
 use invictus_protocols::Int;
 use sqlx::postgres::PgRow;
 
@@ -27,11 +27,10 @@ fn change(last: &(Int, Int), prior: &(Int, Int)) -> Option<String> {
     Some(format!("{units}e-18"))
 }
 
-// At (end-width, end] a trade leaves exactly at trade+width. A quiet
-// interval changes only then, or when it first gains complete coverage.
+// The oldest retained minute in each span reaches the next edge first.
 fn next_boundary(end: i64, start: i64, times: impl Iterator<Item = i64>) -> Option<i64> {
     times
-        .chain([start])
+        .chain([start.saturating_sub(60000)])
         .flat_map(|at| {
             FRAMES.into_iter().flat_map(move |(_, seconds)| {
                 [1000, 2000].map(move |factor| at.saturating_add(seconds * factor))
@@ -41,65 +40,49 @@ fn next_boundary(end: i64, start: i64, times: impl Iterator<Item = i64>) -> Opti
         .min()
 }
 
-fn derive(rows: &[PgRow], cap: usize, output: &mut Vec<Value>) -> Result<Option<i64>> {
+fn derive(rows: &[PgRow], output: &mut Vec<Value>) -> Result<Option<i64>> {
     let first = &rows[0];
     let id: i64 = first.try_get("pool_id")?;
     let end: Option<i64> = first.try_get("end_ms")?;
     let from: Option<i64> = first.try_get("start_ms")?;
-    let mut swaps = Vec::new();
-    let mut prices = vec![];
-    let overflow = rows.len() > cap;
-    if !overflow {
-        for row in rows {
-            let Some(ms) = row.try_get::<Option<i64>, _>("ms")? else {
-                continue;
-            };
-            let units = |key: &str| -> Result<Option<Int>> {
-                row.try_get::<Option<String>, _>(key)?
-                    .map(|v| v.parse().map_err(|_| "invalid trade amount".into()))
-                    .transpose()
-            };
-            let pair = units("quote")?.zip(units("base")?);
-            let amount = if pair.is_some() {
-                units("amount")?
-            } else {
-                None
-            };
-            prices.push(pair);
-            swaps.push(Swap {
-                ms,
-                buy: row.try_get("buy")?,
-                amount,
-                input: units("input")?,
-                fee_ppb: row
-                    .try_get::<Option<i64>, _>("fee")?
-                    .and_then(|n| n.try_into().ok()),
-            });
-        }
+    let mut spans = Vec::new();
+    for row in rows {
+        let Some(ms) = row.try_get::<Option<i64>, _>("ms")? else {
+            continue;
+        };
+        let units = |key: &str| -> Result<Option<Int>> {
+            row.try_get::<Option<String>, _>(key)?
+                .map(|v| v.parse().map_err(|_| "invalid minute amount".into()))
+                .transpose()
+        };
+        spans.push(Span {
+            ms,
+            close: units("quote")?.zip(units("base")?),
+            totals: Sum {
+                volume: units("volume")?,
+                fees: units("fees")?,
+                swaps: row
+                    .try_get::<i64, _>("swaps")?
+                    .try_into()
+                    .map_err(|_| "invalid swaps")?,
+                buys: row
+                    .try_get::<i64, _>("buys")?
+                    .try_into()
+                    .map_err(|_| "invalid buys")?,
+            },
+        });
     }
-    let aggregate = sums(
-        end.unwrap_or_default(),
-        if overflow {
-            i64::MAX
-        } else {
-            from.unwrap_or(i64::MAX)
-        },
-        &swaps,
-    );
+    let aggregate = sums(end.unwrap_or_default(), from.unwrap_or(i64::MAX), &spans);
     for ((frame, seconds), [now, before]) in FRAMES.into_iter().zip(aggregate) {
         let dollars = |v: Option<&Int>, scale: i16| v.map(|n| format!("{n}e-{scale}"));
-        let gap = if overflow {
-            Some("trade limit exceeded")
-        } else if now.is_none() {
-            Some("incomplete swap coverage")
-        } else {
-            None
-        };
+        let gap = now.is_none().then_some("incomplete swap coverage");
         let pct = now.as_ref().and_then(|n| {
             if n.swaps == 0 {
                 return None;
             }
-            change(prices.first()?.as_ref()?, prices.get(n.swaps)?.as_ref()?)
+            let cut = end?.div_euclid(60000) * 60000 - seconds * 1000;
+            let prior = spans.iter().find(|s| s.ms <= cut)?;
+            change(spans.first()?.close.as_ref()?, prior.close.as_ref()?)
         });
         output.push(
             json!({"pool_id":id,"frame":frame,"seconds":seconds,"ms":end,"gap":gap,
@@ -116,31 +99,66 @@ fn derive(rows: &[PgRow], cap: usize, output: &mut Vec<Value>) -> Result<Option<
     if !first.try_get::<bool, _>("follows_head")? {
         return Ok(None);
     }
-    if overflow {
-        return Ok(rows[cap]
-            .try_get::<Option<i64>, _>("ms")?
-            .map(|ms| ms.saturating_add(172800000)));
-    }
     Ok(end
         .zip(from)
-        .and_then(|(end, start)| next_boundary(end, start, swaps.iter().map(|s| s.ms))))
+        .and_then(|(end, start)| next_boundary(end, start, spans.iter().map(|s| s.ms))))
+}
+
+pub(super) async fn replace_minutes(
+    db: &mut PgConnection,
+    ids: &[i64],
+    seconds: &[i64],
+) -> Result<()> {
+    sqlx::query(include_str!("minutes.sql"))
+        .bind(ids)
+        .bind(seconds)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+// Consume at most one repair page. Overlapping observation intervals coalesce in Postgres.
+// A partial page stays due, and its old windows are never replaced by a partial calculation.
+async fn repair(db: &mut PgConnection, ids: &[i64], limit: i64) -> Result<Vec<i64>> {
+    let pending: Vec<(i64, i64)> = sqlx::query_as(include_str!("repair.sql"))
+        .bind(ids)
+        .bind(limit + 1)
+        .fetch_all(&mut *db)
+        .await?;
+    let page = &pending[..pending.len().min(limit as usize)];
+    let (pools, seconds): (Vec<_>, Vec<_>) = page.iter().copied().unzip();
+    if !pools.is_empty() {
+        replace_minutes(db, &pools, &seconds).await?;
+    }
+    if let Some(&(id, at)) = pending.get(limit as usize) {
+        sqlx::query("UPDATE market.pool_due SET revalue=CASE WHEN rebuild_all THEN tstzmultirange(tstzrange(to_timestamp($2::bigint),NULL,'[)'))
+          ELSE revalue*tstzmultirange(tstzrange(to_timestamp($2::bigint),NULL,'[)')) END
+         WHERE pool_id=$1").bind(id).bind(at).execute(&mut *db).await?;
+    }
+    let cut = pending.get(limit as usize).map(|v| v.0);
+    Ok(ids
+        .iter()
+        .copied()
+        .filter(|id| cut.is_none_or(|cut| *id < cut))
+        .collect())
 }
 
 pub async fn refresh(db: &mut PgConnection, chain: i16) -> Result<()> {
     let cfg = limit(db, "indexer.windows").await?;
-    let batch = cfg["batch"].as_i64().unwrap_or(8).clamp(1, 32);
-    let cap = cfg["max_swaps"].as_i64().unwrap_or(8192).clamp(1, 65536);
+    let batch = cfg["batch"].as_i64().unwrap_or(512).clamp(1, 1024);
+    let minutes = cfg["repair_minutes"].as_i64().unwrap_or(512).clamp(1, 4096);
     let interval = cfg["tick_ms"].as_i64().unwrap_or(60000).clamp(100, 3600000);
     let mut tx = db.begin().await?;
     let ids:Vec<i64>=sqlx::query_scalar("SELECT pool_id FROM market.pool_due
         WHERE chain_no=$1 AND window_at<=now() ORDER BY window_at,pool_id LIMIT $2 FOR UPDATE SKIP LOCKED")
-        .bind(chain).bind(batch.min(65536/cap)).fetch_all(&mut *tx).await?;
+        .bind(chain).bind(batch).fetch_all(&mut *tx).await?;
     if ids.is_empty() {
         return Ok(());
     }
+    let ids = repair(&mut tx, &ids, minutes).await?;
     let rows = sqlx::query(include_str!("trades.sql"))
         .bind(&ids)
-        .bind(cap + 1)
+        .bind(edges())
         .fetch_all(&mut *tx)
         .await?;
     let mut deadlines = BTreeMap::new();
@@ -152,7 +170,7 @@ pub async fn refresh(db: &mut PgConnection, chain: i16) -> Result<()> {
         while next < rows.len() && rows[next].try_get::<i64, _>("pool_id")? == id {
             next += 1;
         }
-        deadlines.insert(id, derive(&rows[start..next], cap as usize, &mut output)?);
+        deadlines.insert(id, derive(&rows[start..next], &mut output)?);
         start = next;
     }
     sqlx::query(include_str!("windows.sql"))
@@ -163,7 +181,7 @@ pub async fn refresh(db: &mut PgConnection, chain: i16) -> Result<()> {
         .iter()
         .map(|id| deadlines.get(id).copied().flatten())
         .collect();
-    sqlx::query("UPDATE market.pool_due q SET window_at=CASE WHEN d.ms IS NOT NULL THEN
+    sqlx::query("UPDATE market.pool_due q SET rebuild_all=false,revalue='{}',window_at=CASE WHEN d.ms IS NOT NULL THEN
         greatest(timestamptz 'epoch'+d.ms*interval '1 millisecond',now()+$3::bigint*interval '1 millisecond') END
         FROM unnest($1::bigint[],$2::bigint[]) d(id,ms) WHERE q.pool_id=d.id")
         .bind(&ids).bind(next).bind(interval).execute(&mut *tx).await?;

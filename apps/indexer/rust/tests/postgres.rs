@@ -885,6 +885,10 @@ async fn directory() {
             .await
             .unwrap();
         }
+        "busy" => {
+            busy_pool(&mut db, chain).await;
+            return;
+        }
         "windows" => {}
         _ => panic!("unexpected test step"),
     }
@@ -895,4 +899,75 @@ async fn directory() {
     for c in chains {
         windows::refresh(&mut db, c).await.unwrap();
     }
+}
+
+// Replay the recorded final swap at high frequency within the observed feed interval.
+// The outer transaction keeps the following live reorg test on the original four swaps.
+async fn busy_pool(db: &mut PgConnection, chain: i16) {
+    let mut tx = db.begin().await.unwrap();
+    let id: i64 = sqlx::query_scalar("SELECT pool_id FROM market.swaps WHERE chain_no=$1 LIMIT 1")
+        .bind(chain)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO market.swaps(chain_no,block_time,block_hash,tx_hash,event_ordinal,
+        block_number,tx_index,event_index,pool_id,amount0,amount1,fee_ppb,decoder_rev)
+        SELECT chain_no,block_time-(n%300)*interval '1 second',block_hash,tx_hash,n,
+        block_number,tx_index,n,pool_id,amount0,amount1,3000000,decoder_rev
+        FROM (SELECT * FROM market.swaps WHERE pool_id=$1 ORDER BY block_time DESC LIMIT 1) s
+        CROSS JOIN generate_series(1,49997) n",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE market.pool_due SET rebuild_all=true,window_at=now() WHERE pool_id=$1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    windows::refresh(&mut tx, chain).await.unwrap();
+    let checked: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM market.pool_windows w
+      CROSS JOIN LATERAL (SELECT count(*) AS trades,count(*) FILTER (WHERE amount0>0) AS buys,
+        sum(abs(amount0)*999e-9) AS volume,
+        sum((greatest(amount0,0)*999e-9+greatest(amount1,0)*2200e-18)*0.003) AS fees
+        FROM market.swaps WHERE pool_id=w.pool_id
+        AND block_time>=date_trunc('minute',w.as_of)+interval '1 minute'-
+          CASE timeframe WHEN '5m' THEN interval '5 minutes' WHEN '15m' THEN interval '15 minutes'
+          WHEN '30m' THEN interval '30 minutes' WHEN '1h' THEN interval '1 hour'
+          WHEN '4h' THEN interval '4 hours' ELSE interval '1 day' END AND block_time<=w.as_of) r
+      WHERE w.pool_id=$1 AND r.trades=w.swaps AND r.trades>8192 AND r.buys=w.buys
+        AND r.volume=w.volume_usd AND r.fees=w.fees_usd AND w.fee_apr IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(checked, 6);
+    let plan = sqlx::query_scalar::<_, String>(concat!(
+        "EXPLAIN (ANALYZE,BUFFERS) ",
+        include_str!("../src/store/trades.sql")
+    ))
+    .bind([id].as_slice())
+    .bind(invictus_data::windows::edges())
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    for line in plan
+        .iter()
+        .filter(|s| s.starts_with("Execution Time") || s.starts_with("  Buffers:"))
+    {
+        eprintln!("50k swap frame read {line}");
+    }
+    sqlx::query("UPDATE market.pool_due SET window_at=now() WHERE pool_id=$1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let clock = std::time::Instant::now();
+    windows::refresh(&mut tx, chain).await.unwrap();
+    eprintln!("50k swaps, one warm refresh page {:?}", clock.elapsed());
+    tx.rollback().await.unwrap();
 }
