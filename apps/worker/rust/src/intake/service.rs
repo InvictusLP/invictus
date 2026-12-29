@@ -601,6 +601,18 @@ async fn settle(queue: &Intake, job: &queue::Job, result: Result<(), Error>) -> 
     Ok(())
 }
 
+/// A job's failure is its own: its row holds the error and the retry, or its lease lapses and it is claimed again.
+/// Only losing the queue stops the other roles of this process.
+fn contain(kind: &str, result: Result<(), Error>) -> Result<(), Error> {
+    match result {
+        Err(Error::NotOwner) => return Err(Error::NotOwner),
+        // The provider or a prerequisite is not there yet, and the retry is scheduled.
+        Ok(()) | Err(Error::NotReady) => {}
+        Err(error) => eprintln!("invictus-sql-worker: {kind}: {error}"),
+    }
+    Ok(())
+}
+
 /// Outbox scheduling uses the source row locks as the work reservation. Each transaction
 /// publishes its receipt before acknowledging the source, including during shutdown.
 pub async fn dispatch_pass(queue: &Intake, stop: &DrainCancellation) -> Result<Duration, Error> {
@@ -697,10 +709,7 @@ impl Service {
                         )
                         .await
                     };
-                    match settle_read(queue, &job, result).await {
-                        Ok(()) | Err(Error::NotReady) => {}
-                        Err(e) => return Err(e),
-                    }
+                    contain(kind, settle_read(queue, &job, result).await)?;
                 }
                 continue;
             }
@@ -726,20 +735,17 @@ impl Service {
                             })
                             .await
                     };
-                    match result {
-                        Ok(()) | Err(Error::NotReady) => {}
-                        Err(e) => return Err(e),
-                    }
+                    contain(kind, result)?;
                 }
                 continue;
             }
             #[cfg(feature = "dispatch-executable")]
             if matches!(kind, "enrich" | "fx" | "sanctions") {
-                match providers::pass(&self.http, queue, kind, now_ms, stop).await {
-                    // Provider refusals already scheduled their own retry.
-                    Ok(()) | Err(Error::NotReady) => continue,
-                    Err(error) => return Err(error),
-                }
+                contain(
+                    kind,
+                    providers::pass(&self.http, queue, kind, now_ms, stop).await,
+                )?;
+                continue;
             }
             let cfg = &settings[format!("worker.{}", kind.replace('-', "_"))];
             if kind != "candle-repair" {
@@ -758,7 +764,7 @@ impl Service {
                 continue;
             };
             let result = execute(queue, &job, now_ms, cfg).await;
-            settle(queue, &job, result).await?;
+            contain(kind, settle(queue, &job, result).await)?;
         }
         Ok(Duration::from_millis(
             number(&settings["worker.outbox"], "poll_ms")? as u64,

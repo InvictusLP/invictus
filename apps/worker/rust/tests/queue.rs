@@ -151,6 +151,28 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
             .await
             .unwrap();
     assert_eq!(history, ["inspect"]);
+    // One job that cannot run is recorded as failed. The roles after it still run.
+    sqlx::query(
+        "INSERT INTO worker_job.jobs(kind,key,payload) VALUES ('candle-repair','bad','{}')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    invictus_rust_worker::intake::service::Service::new("candle-repair,alert-range")
+        .unwrap()
+        .pass(&queue, 1_800_000_060_000, &DrainCancellation::new())
+        .await
+        .unwrap();
+    let states: Vec<(String, String)> = sqlx::query_as(
+        "SELECT kind,state FROM worker_job.jobs WHERE key IN ('bad','1800000060000') ORDER BY kind",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        states,
+        [("alert-range", "done"), ("candle-repair", "dead")].map(|(k, s)| (k.into(), s.into()))
+    );
     use invictus_rust_worker::intake::service::CacheRole;
     let mut cache = FakeCache::default();
     for _ in 0..2 {
