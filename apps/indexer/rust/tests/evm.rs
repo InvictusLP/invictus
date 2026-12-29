@@ -49,6 +49,80 @@ fn cp() -> Block {
         hash: [0; 32],
     }
 }
+
+#[test]
+fn range_reads_check_cursor_tip_and_suspicious_empty_answers() {
+    let cursor = Block {
+        height: 1,
+        hash: [1; 32],
+    };
+    let mut s = scripted(vec![
+        Ok(head(3, false)),
+        Ok(head(1, false)),
+        Ok(json!([])),
+        Ok(head(2, true)),
+        Ok(json!([log(2)])),
+    ])
+    .sparse();
+    let Read::Ready { tip, logs } = s.read(cursor, 0, 1).unwrap() else {
+        panic!()
+    };
+    assert_eq!(tip.height, 3);
+    assert_eq!(logs.iter().map(|l| l.at.height).collect::<Vec<_>>(), [2]);
+    let mut s = scripted(vec![Ok(head(2, false))]).sparse();
+    assert!(matches!(s.read(tip, 0, 1), Ok(Read::Idle)));
+    let mut fake = log(2);
+    fake["blockHash"] = json!(hash(99));
+    fake["blockTimestamp"] = json!("0x2");
+    let mut s = scripted(vec![
+        Ok(head(3, true)),
+        Ok(head(1, false)),
+        Ok(json!([fake])),
+    ])
+    .sparse();
+    assert_eq!(s.read(cursor, 0, 1).unwrap_err(), Failure::Invalid);
+}
+
+#[test]
+fn sparse_refuses_a_mixed_fork_and_splits_a_capped_answer() {
+    let cursor = Block {
+        height: 1,
+        hash: [1; 32],
+    };
+    let mut wrong = head(1, false);
+    wrong["hash"] = json!(hash(42));
+    let mut s = scripted(vec![Ok(head(2, false)), Ok(wrong.clone()), Ok(wrong)]);
+    s = s.sparse();
+    assert_eq!(s.read(cursor, 0, 1).unwrap_err(), Failure::Invalid);
+    let mut s = scripted(vec![
+        Ok(head(3, true)),
+        Ok(head(1, false)),
+        Ok(Value::Array(vec![Value::Null; 10_000])),
+        Ok(json!([log(2)])),
+        Ok(json!([log(3)])),
+        Ok(head(2, true)),
+    ])
+    .sparse();
+    assert!(matches!(s.read(cursor,0,1),Ok(Read::Ready{logs,..}) if logs.len()==2));
+}
+#[test]
+fn sparse_tick_reads_no_intermediate_headers_for_timestamped_logs() {
+    let mut event = log(4);
+    event["blockTimestamp"] = json!("0x2");
+    let mut s = Source::new(
+        vec![Script(
+            [Ok(head(12, false)), Ok(head(1, false)), Ok(json!([event]))].into(),
+        )],
+        [[9; 32]].into(),
+        20,
+        20.try_into().unwrap(),
+    )
+    .unwrap()
+    .sparse();
+    assert!(
+        matches!(s.read(Block{height:1,hash:[1;32]},0,1),Ok(Read::Ready{logs,..}) if logs.len()==1 && logs[0].at.time_ms==2000)
+    );
+}
 #[test]
 fn closed_delayed_and_malformed_head_fail_over() {
     let (a, x) = server(|_| None);

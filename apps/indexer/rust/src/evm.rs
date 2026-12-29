@@ -21,6 +21,7 @@ pub enum Failure {
 type Result<T> = std::result::Result<T, Failure>;
 use Failure::*;
 mod config;
+mod range;
 mod verify;
 pub use config::{Plan, plan};
 pub use verify::Limits;
@@ -48,6 +49,7 @@ pub trait Endpoint {
     }
 }
 pub struct Source<E> {
+    sparse: bool,
     endpoints: Vec<E>,
     topics: BTreeSet<Hash>,
     bits: Vec<[usize; 3]>,
@@ -141,8 +143,8 @@ fn request<E: Endpoint, T>(
 }
 fn parse_logs(v: &Value, topics: &BTreeSet<Hash>, headers: &[Full]) -> Result<Vec<Log>> {
     let items = v.as_array().ok_or(Invalid)?;
-    if items.len() > 50000 {
-        return Err(Invalid);
+    if items.len() >= 10_000 {
+        return Err(TooLarge);
     }
     items
         .iter()
@@ -158,10 +160,13 @@ fn log(v: &Value, topics: &BTreeSet<Hash>, headers: &[Full]) -> Result<Log> {
         .get(usize::try_from(offset).map_err(|_| Invalid)?)
         .ok_or(Invalid)?
         .header;
+    decode(v, topics, h.block, h.time_ms)
+}
+fn decode(v: &Value, topics: &BTreeSet<Hash>, block: Block, time_ms: u64) -> Result<Log> {
     let entries = v["topics"].as_array().ok_or(Invalid)?;
     if !(1..=4).contains(&entries.len())
-        || bytes::<32>(&v["blockHash"])? != h.block.hash
-        || v["removed"] == true
+        || bytes::<32>(&v["blockHash"])? != block.hash
+        || v.get("removed").is_some_and(|v| v != false)
     {
         return Err(Invalid);
     }
@@ -181,9 +186,9 @@ fn log(v: &Value, topics: &BTreeSet<Hash>, headers: &[Full]) -> Result<Log> {
         topics: values,
         data: hex::decode(data).map_err(|_| Invalid)?,
         at: Position {
-            height,
-            block_hash: h.block.hash,
-            time_ms: h.time_ms,
+            height: block.height,
+            block_hash: block.hash,
+            time_ms,
             tx: bytes(&v["transactionHash"])?,
             index: quantity(&v["logIndex"])?.try_into().map_err(|_| Invalid)?,
             tx_index: quantity(&v["transactionIndex"])?
@@ -210,6 +215,7 @@ impl<E: Endpoint> Source<E> {
             })
             .collect();
         Ok(Self {
+            sparse: false,
             endpoints,
             topics,
             bits,
@@ -328,6 +334,10 @@ impl<E: Endpoint> Source<E> {
             return Err(Invalid);
         }
         self.forget_from(range.from);
+        if self.sparse {
+            let tip = self.block(Some(range.to))?;
+            return self.range_logs(range, tip, None).map(|(logs, _)| logs);
+        }
         let headers = self.headers(range.from, range.to)?;
         let mut logs = vec![];
         self.logs(&headers, &mut logs)?;
@@ -382,6 +392,9 @@ impl<E: Endpoint> Source<E> {
     pub fn read(&mut self, cp: Block, margin: u64, step: u64) -> Result<Read> {
         let head = self.block(None)?;
         let high = head.header.block.height;
+        if self.sparse && self.last_head.is_some_and(|n| high < n) {
+            return Ok(Read::Idle);
+        }
         self.last_head = Some(high);
         let Some(range @ Range { from, to }) = follow::next(
             Some(cp.height),
@@ -391,6 +404,29 @@ impl<E: Endpoint> Source<E> {
         ) else {
             return Ok(Read::Idle);
         };
+        if self.sparse {
+            let cursor = self.block(Some(cp.height))?;
+            let end = if to == high {
+                head
+            } else {
+                self.block(Some(to))?
+            };
+            if cursor.header.block != cp {
+                self.forget_from(0);
+                let ancestor = self.ancestor(end, cp.height)?;
+                if ancestor.header.block != cursor.header.block {
+                    return Err(Invalid);
+                }
+                self.remember(ancestor);
+                return Ok(Read::Fork);
+            }
+            let (logs, split) = self.range_logs(range, end, Some(cursor))?;
+            self.span.observed(split, step);
+            return Ok(Read::Ready {
+                tip: end.header.block,
+                logs,
+            });
+        }
         let headers = self.headers(from, to)?;
         let chain = headers.iter().map(|b| b.header).collect::<Vec<_>>();
         let tip = match range.link(cp, &chain) {

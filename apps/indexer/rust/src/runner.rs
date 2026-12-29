@@ -298,10 +298,15 @@ impl Runner {
                 let head = source
                     .head()
                     .map_err(|_| "head unavailable during fork search")?;
+                if head.height < cp.height {
+                    return Ok(Step::Idle);
+                }
                 let found = self.committed.find(|heights| {
                     let mut hashes = HashMap::new();
                     for &height in heights.iter().filter(|&&n| n <= head.height) {
-                        let b = source.at(height).map_err(|_| "fork header unavailable")?;
+                        let b = source
+                            .fork_at(height)
+                            .map_err(|_| "fork header unavailable")?;
                         hashes.insert(height, b.hash);
                     }
                     Ok(hashes)
