@@ -206,6 +206,30 @@ it.each([
   expect(await rust.json()).toEqual({ type: 'about:blank', status: 400, title: 'Bad request' });
 });
 
+it.each(['idle', 'expired', 'removed'])('rejects a session when %s without touching it', async (reason) => {
+  const owner = database.pool({ max: 1 });
+  const secret = token();
+  const hash = sha256(secret);
+  const started = new Date(
+    Date.now() - (reason === 'expired' ? access.sessionAbsoluteMs : access.sessionIdleMs) - 60000,
+  );
+  const active = reason === 'idle' ? started : new Date();
+  await owner.query(
+    `WITH added AS (
+       INSERT INTO console.maintainers(name, login, role, removed_at)
+       VALUES ($1, $1||'@example.test', 'viewer', CASE WHEN $2 THEN now() END) RETURNING id
+     )
+     INSERT INTO console.sessions(maintainer_id, token_hash, device_hash, started_at, last_active_at)
+     SELECT id, $3, $4, $5, $6 FROM added`,
+    [reason, reason === 'removed', hash, sha256(device), started, active],
+  );
+  await same('/me', 401, secret);
+  const result = await owner.query(
+    'SELECT last_active_at = $1 AS unchanged FROM console.sessions WHERE token_hash = $2',
+    [active, hash],
+  );
+  expect(result.rows[0]?.unchanged).toBe(true);
+});
 it('allows concurrent page reads on one active device', async () => {
   await Promise.all(['/me', '/settings', '/flags'].map((path) => same(path)));
 });
