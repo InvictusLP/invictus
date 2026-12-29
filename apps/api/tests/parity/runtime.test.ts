@@ -277,17 +277,30 @@ describe('the deployed binary', () => {
       );
       return rows[0]?.n as number;
     };
+    const ask = async () => {
+      const answers = await Promise.all(
+        Array.from({ length: 30 }, (_, i) => askRust(port, `/v1/search?limit=${1 + (i % 20)}`)),
+      );
+      return new Set(answers.map(({ status }) => status));
+    };
     const before = await open();
     expect(before).toBeGreaterThanOrEqual(10);
+    // One ended connection takes no read while it waits to be replaced.
+    await owner.query(
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+        WHERE usename = $1 AND application_name = '' AND datname = current_database() LIMIT 1`,
+      [READER],
+    );
+    await expect.poll(open, { timeout: 900, interval: 10 }).toBe(before - 1);
+    expect(await ask()).toEqual(new Set([200]));
+    await expect.poll(open, { timeout: 15_000 }).toBe(before);
     await owner.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = ANY($1)', [
       [READER, WRITER],
     ]);
     await expect.poll(async () => (await askRust(health, '/readyz')).status, { timeout: 15_000 }).toBe(204);
     await expect.poll(open, { timeout: 15_000 }).toBe(before);
-    const answers = await Promise.all(
-      Array.from({ length: 30 }, (_, i) => askRust(port, `/v1/search?limit=${1 + (i % 20)}`)),
-    );
-    expect(new Set(answers.map(({ status }) => status))).toEqual(new Set([200]));
+    // A new session is listed before it takes the ended one's place.
+    await expect.poll(ask, { timeout: 15_000 }).toEqual(new Set([200]));
     expect((await askRust(port, '/v1/me/profile')).status).toBe(401);
   });
 
