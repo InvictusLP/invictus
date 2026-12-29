@@ -24,6 +24,7 @@ fn route(answer: impl Fn(bool, Value) -> (u16, Value) + Send + 'static) -> Rpc {
         operators,
         send,
         width: 4,
+        secondary_width: 2,
         now: Arc::new(|| 1),
     }
 }

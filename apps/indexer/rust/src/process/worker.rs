@@ -25,11 +25,12 @@ pub(super) struct Worker {
     pub stop: Arc<AtomicBool>,
 }
 impl Worker {
-    fn rpc(&self, operators: &[Operator], backfill: bool, width: usize) -> Rpc {
+    fn rpc(&self, operators: &[Operator], backfill: bool, width: usize, secondary: usize) -> Rpc {
         Rpc::guarded(
             operators.to_vec(),
             backfill,
             width,
+            secondary,
             self.executor.clone(),
             self.clock.now.clone(),
         )
@@ -86,14 +87,24 @@ impl Worker {
     async fn evm(&self, evm: &env::Evm, s: &Settings, scope: &str) -> Result<()> {
         let plan = plan(&self.route.chain.id).map_err(|_| "unknown deployment")?;
         let mut live = Source::new(
-            vec![self.rpc(&self.route.live, false, s.follow.header_concurrency)],
+            vec![self.rpc(
+                &self.route.live,
+                false,
+                s.follow.header_concurrency,
+                s.follow.reread_concurrency,
+            )],
             plan.live,
             evm.max.get(),
             s.engine.ring_size,
         )
         .map_err(|_| "invalid live source")?;
         let mut audit = Source::new(
-            vec![self.rpc(&self.route.audit, true, s.audit.header_concurrency)],
+            vec![self.rpc(
+                &self.route.audit,
+                true,
+                s.audit.header_concurrency,
+                s.audit.receipt_concurrency,
+            )],
             plan.audit,
             s.policy(evm).span.get(),
             4000.try_into().map_err(|_| "invalid audit ring")?,
@@ -192,7 +203,7 @@ impl Worker {
                 .is_some_and(|age| age < u64::from(s.runtime.lease_stop_ms))
         };
         let mut follower = Follower::new(self.chain);
-        let mut rpc = self.rpc(&self.route.live, false, s.solana.swap_concurrency);
+        let mut rpc = self.rpc(&self.route.live, false, s.solana.swap_concurrency, 1);
         let limits = s.solana.limits();
         let mut next = 0;
         let outcome = loop {

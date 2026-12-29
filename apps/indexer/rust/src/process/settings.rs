@@ -83,6 +83,7 @@ struct Multicall {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Follow {
+    pub reread_concurrency: usize,
     margin: u64,
     span_step: u64,
     pub header_concurrency: usize,
@@ -90,6 +91,7 @@ pub struct Follow {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Audit {
+    pub receipt_concurrency: usize,
     pub header_concurrency: usize,
     span: NonZeroU64,
     queue_capacity: NonZeroUsize,

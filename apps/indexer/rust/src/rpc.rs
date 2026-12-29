@@ -1,6 +1,6 @@
 //! One route per chain/channel. The synchronous engine runs on its own
 //! thread. Only the guarded client on the process runtime performs HTTP.
-use crate::evm::{Endpoint, Failure, Full, header};
+use crate::evm::{Endpoint, Failure};
 use invictus_providers::http::{Client, Error, Request, Response};
 use serde_json::{Value, json};
 use std::{
@@ -87,6 +87,7 @@ fn authority(url: &str) -> std::result::Result<&str, &'static str> {
 pub struct Rpc {
     operators: Vec<Operator>,
     width: usize,
+    secondary_width: usize,
     send: SendRequest,
     now: Arc<dyn Fn() -> u64 + Send + Sync>,
 }
@@ -171,6 +172,7 @@ impl Rpc {
         operators: Vec<Operator>,
         backfill: bool,
         headers: usize,
+        secondary: usize,
         handle: Handle,
         now: Arc<dyn Fn() -> u64 + Send + Sync>,
     ) -> Self {
@@ -187,6 +189,7 @@ impl Rpc {
         Self {
             operators,
             width: headers.clamp(1, cap),
+            secondary_width: secondary.clamp(1, cap),
             send,
             now,
         }
@@ -224,7 +227,13 @@ impl Rpc {
                 if (self.now)() < node.disabled.max(circuit.until) {
                     break;
                 }
-                let width = if circuit.faults >= 4 { 1 } else { self.width };
+                let width = if circuit.faults >= 4 {
+                    1
+                } else if matches!(method, "eth_getLogs" | "eth_getTransactionReceipt") {
+                    self.secondary_width
+                } else {
+                    self.width
+                };
                 let (chunk, next) = rest.split_at(rest.len().min(width));
                 rest = next;
                 let pending = chunk
@@ -299,14 +308,13 @@ impl Endpoint for Rpc {
             .pop()
             .ok_or(Failure::Invalid)
     }
-    fn blocks(&mut self, heights: &[u64]) -> Result<Vec<Full>> {
-        let params = heights
-            .iter()
-            .map(|n| json!([format!("{n:#x}"), false]))
-            .collect::<Vec<_>>();
-        self.batch("eth_getBlockByNumber", &params, |i, v| {
-            header(v, Some(heights[i]))
-        })
+    fn checked_batch<T>(
+        &mut self,
+        method: &str,
+        inputs: &[Value],
+        parse: impl Fn(usize, &Value) -> Result<T>,
+    ) -> Result<Vec<T>> {
+        self.batch(method, inputs, parse)
     }
 }
 #[cfg(test)]

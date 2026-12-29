@@ -34,16 +34,16 @@ pub trait Endpoint {
     ) -> Result<T> {
         self.call(method, params).and_then(|v| parse(&v))
     }
-    fn blocks(&mut self, heights: &[u64]) -> Result<Vec<Full>> {
-        heights
+    fn checked_batch<T>(
+        &mut self,
+        method: &str,
+        inputs: &[Value],
+        parse: impl Fn(usize, &Value) -> Result<T>,
+    ) -> Result<Vec<T>> {
+        inputs
             .iter()
-            .map(|&n| {
-                self.checked(
-                    "eth_getBlockByNumber",
-                    &json!([format!("{n:#x}"), false]),
-                    |v| header(v, Some(n)),
-                )
-            })
+            .enumerate()
+            .map(|(i, p)| self.checked(method, p, |v| parse(i, v)))
             .collect()
     }
 }
@@ -59,7 +59,7 @@ pub struct Source<E> {
     rejected: BTreeSet<Address>,
     expiry: VecDeque<(Address, u64)>,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Log {
     pub emitter: Address,
     pub topics: Vec<Hash>,
@@ -73,7 +73,7 @@ pub enum Read {
     Ready { tip: Block, logs: Vec<Log> },
 }
 #[derive(Clone, Copy)]
-pub struct Full {
+struct Full {
     header: Header,
     bloom: [u8; 256],
 }
@@ -104,7 +104,7 @@ fn bytes<const N: usize>(v: &Value) -> Result<[u8; N]> {
     }
     hex::decode_to_array(s).map_err(|_| Invalid)
 }
-pub(crate) fn header(v: &Value, expected: Option<u64>) -> Result<Full> {
+fn header(v: &Value, expected: Option<u64>) -> Result<Full> {
     let height = quantity(&v["number"])?;
     if expected.is_some_and(|n| height != n) {
         return Err(Invalid);
@@ -138,6 +138,16 @@ fn request<E: Endpoint, T>(
         }
     }
     Err(last)
+}
+fn parse_logs(v: &Value, topics: &BTreeSet<Hash>, headers: &[Full]) -> Result<Vec<Log>> {
+    let items = v.as_array().ok_or(Invalid)?;
+    if items.len() > 50000 {
+        return Err(Invalid);
+    }
+    items
+        .iter()
+        .map(|item| log(item, topics, headers))
+        .collect()
 }
 fn log(v: &Value, topics: &BTreeSet<Hash>, headers: &[Full]) -> Result<Log> {
     let height = quantity(&v["blockNumber"])?;
@@ -232,17 +242,13 @@ impl<E: Endpoint> Source<E> {
             .filter_map(|(n, h)| h.is_none().then_some(n))
             .collect::<Vec<_>>();
         if !missing.is_empty() {
-            let mut result = Err(Unavailable);
-            for endpoint in &mut self.endpoints {
-                result = endpoint.blocks(&missing);
-                if result.is_ok() {
-                    break;
-                }
-            }
-            let values = result?;
-            if values.len() != missing.len() {
-                return Err(Invalid);
-            }
+            let params = missing
+                .iter()
+                .map(|n| json!([format!("{n:#x}"), false]))
+                .collect::<Vec<_>>();
+            let values = self.many("eth_getBlockByNumber", &params, |i, v| {
+                header(v, Some(missing[i]))
+            })?;
             for (n, full) in missing.into_iter().zip(values) {
                 if full.header.block.height != n {
                     return Err(Invalid);
@@ -280,18 +286,41 @@ impl<E: Endpoint> Source<E> {
     pub fn fresh_header(&mut self, height: u64) -> Result<Header> {
         Ok(self.block(Some(height))?.header)
     }
+    fn many<T>(
+        &mut self,
+        method: &str,
+        params: &[Value],
+        parse: impl Fn(usize, &Value) -> Result<T>,
+    ) -> Result<Vec<T>> {
+        if params.is_empty() {
+            return Ok(vec![]);
+        }
+        let mut last = Unavailable;
+        for endpoint in &mut self.endpoints {
+            match endpoint.checked_batch(method, params, &parse) {
+                Ok(results) if results.len() == params.len() => return Ok(results),
+                Ok(_) => last = Invalid,
+                Err(TooLarge) => return Err(TooLarge),
+                Err(error) => last = error,
+            }
+        }
+        Err(last)
+    }
     pub fn receipt_block(&mut self, tx: Hash) -> Result<Option<Hash>> {
-        request(
-            &mut self.endpoints,
-            "eth_getTransactionReceipt",
-            json!([hex::encode_prefixed(tx)]),
-            |v| {
-                if v.is_null() {
-                    return Ok(None);
-                }
+        self.receipt_blocks(&[tx])?.pop().ok_or(Invalid)
+    }
+    pub fn receipt_blocks(&mut self, txs: &[Hash]) -> Result<Vec<Option<Hash>>> {
+        let params = txs
+            .iter()
+            .map(|tx| json!([hex::encode_prefixed(tx)]))
+            .collect::<Vec<_>>();
+        self.many("eth_getTransactionReceipt", &params, |_, v| {
+            if v.is_null() {
+                Ok(None)
+            } else {
                 bytes(&v["blockHash"]).map(Some)
-            },
-        )
+            }
+        })
     }
     /// Always fetch independently, even on a retry following a reorg.
     pub fn audit_logs(&mut self, range: Range) -> Result<Vec<Log>> {
@@ -301,7 +330,7 @@ impl<E: Endpoint> Source<E> {
         self.forget_from(range.from);
         let headers = self.headers(range.from, range.to)?;
         let mut logs = vec![];
-        self.logs(&headers, false, &mut logs)?;
+        self.logs(&headers, &mut logs)?;
         Ok(logs)
     }
     pub fn last_head(&self) -> Option<u64> {
@@ -319,28 +348,20 @@ impl<E: Endpoint> Source<E> {
                 .all(|&i| b.bloom[255 - (i >> 3)] & (1 << (i & 7)) != 0)
         })
     }
-    fn logs(&mut self, headers: &[Full], by_hash: bool, out: &mut Vec<Log>) -> Result<bool> {
-        let start = headers.first().ok_or(Invalid)?.header.block;
-        let end = headers.last().ok_or(Invalid)?.header.block;
-        let mut filter = if by_hash {
-            json!({"blockHash":hex::encode_prefixed(start.hash)})
-        } else {
-            json!({"fromBlock":format!("{:#x}",start.height),"toBlock":format!("{:#x}",end.height)})
-        };
+    fn filter(&self, mut filter: Value) -> Value {
         filter["topics"] = json!([self
             .topics
             .iter()
             .map(hex::encode_prefixed)
             .collect::<Vec<_>>()]);
-        let result = request(&mut self.endpoints, "eth_getLogs", json!([filter]), |v| {
-            let items = v.as_array().ok_or(Invalid)?;
-            if items.len() > 50000 {
-                return Err(Invalid);
-            }
-            items
-                .iter()
-                .map(|item| log(item, &self.topics, headers))
-                .collect::<Result<Vec<_>>>()
+        json!([filter])
+    }
+    fn logs(&mut self, headers: &[Full], out: &mut Vec<Log>) -> Result<bool> {
+        let start = headers.first().ok_or(Invalid)?.header.block;
+        let end = headers.last().ok_or(Invalid)?.header.block;
+        let params=self.filter(json!({"fromBlock":format!("{:#x}",start.height),"toBlock":format!("{:#x}",end.height)}));
+        let result = request(&mut self.endpoints, "eth_getLogs", params, |v| {
+            parse_logs(v, &self.topics, headers)
         });
         match result {
             Ok(logs) => {
@@ -349,15 +370,15 @@ impl<E: Endpoint> Source<E> {
             }
             Err(TooLarge) if headers.len() > 1 => {
                 let (a, b) = headers.split_at(headers.len().div_ceil(2));
-                self.logs(a, false, out)?;
-                self.logs(b, false, out)?;
+                self.logs(a, out)?;
+                self.logs(b, out)?;
                 Ok(true)
             }
             Err(e) => Err(e),
         }
     }
-    /// One head poll per wake. O(span + logs log logs) with at most one
-    /// outstanding request. A shorter head never authorizes a rewind.
+    /// One head poll per wake. O(span + logs log logs) with bounded batches.
+    /// A shorter head never authorizes a rewind.
     pub fn read(&mut self, cp: Block, margin: u64, step: u64) -> Result<Read> {
         let head = self.block(None)?;
         let high = head.header.block.height;
@@ -386,12 +407,23 @@ impl<E: Endpoint> Source<E> {
         let hits: Vec<_> = headers.iter().filter(|b| self.hit(b)).collect();
         let mut logs = vec![];
         if !hits.is_empty() {
-            let split = self.logs(&headers, false, &mut logs)?;
+            let split = self.logs(&headers, &mut logs)?;
             let last = logs.iter().map(|l| l.at.height).max();
-            for b in hits {
-                if last.is_none_or(|n| b.header.block.height > n) {
-                    self.logs(std::slice::from_ref(b), true, &mut logs)?;
-                }
+            let tail = hits
+                .into_iter()
+                .filter(|b| last.is_none_or(|n| b.header.block.height > n))
+                .collect::<Vec<_>>();
+            let params = tail
+                .iter()
+                .map(|b| {
+                    self.filter(json!({"blockHash":hex::encode_prefixed(b.header.block.hash)}))
+                })
+                .collect::<Vec<_>>();
+            let topics = self.topics.clone();
+            for part in self.many("eth_getLogs", &params, |i, v| {
+                parse_logs(v, &topics, std::slice::from_ref(tail[i]))
+            })? {
+                logs.extend(part)
             }
             self.span.observed(split, step);
             logs.sort_by_key(|l| l.at.revision());
