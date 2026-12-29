@@ -262,6 +262,16 @@ describe('OpenAPI document', () => {
     expect(doc.paths['/v1/telegram/deliveries']?.get?.security).toEqual([{ service: [] }]);
     expect(doc.paths['/v1/me/inbox']?.get?.security).toEqual([{ session: [] }, { service: [] }]);
     expect(doc.paths['/v1/me/inbox']?.get?.parameters.map((parameter) => parameter.name)).toContain('X-Telegram-User');
+    const linked = operations.filter((operation) => 'linkedUser' in operation);
+    expect(linked).toHaveLength(12);
+    for (const { path, method } of linked) {
+      expect(document.paths[path]?.[method]).toMatchObject({
+        security: [{ service: [] }],
+        parameters: expect.arrayContaining([
+          expect.objectContaining({ name: 'X-Telegram-User', required: true, in: 'header' }),
+        ]),
+      });
+    }
     expect(doc.paths['/v1/session']?.post?.security).toEqual([]);
   });
 

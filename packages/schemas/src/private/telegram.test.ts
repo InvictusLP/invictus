@@ -14,6 +14,16 @@ const delivery = {
 describe('telegram deliveries', () => {
   it('accepts a delivery and refuses an unknown field, a bad user or an off-origin link', () => {
     expect(deliverySchema.safeParse(delivery).success).toBe(true);
+    const fired = {
+      ...delivery,
+      alertKind: 'price-move',
+      notificationId: 'notice-001',
+      ruleId: 'rule-001',
+      digest: false,
+    };
+    expect(deliverySchema.parse(fired)).toEqual(fired);
+    expect(deliverySchema.safeParse({ ...fired, ruleId: 'not/a/path' }).success).toBe(false);
+    expect(deliverySchema.safeParse({ ...fired, digest: 'true' }).success).toBe(false);
     expect(deliverySchema.safeParse({ ...delivery, extra: 1 }).success).toBe(false);
     expect(deliverySchema.safeParse({ ...delivery, telegramUser: '@name' }).success).toBe(false);
     expect(deliverySchema.safeParse({ ...delivery, href: '//evil.example' }).success).toBe(false);
