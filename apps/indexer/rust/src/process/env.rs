@@ -24,6 +24,7 @@ pub struct Chain {
     pub gas: Gas,
     pub evm: Option<Evm>,
 }
+#[derive(Clone)]
 pub struct Route {
     pub chain: Chain,
     pub live: Vec<Operator>,

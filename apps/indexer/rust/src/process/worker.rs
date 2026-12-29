@@ -10,6 +10,7 @@ use crate::{
 use settings::Settings;
 use std::sync::atomic::AtomicU64;
 type Result<T> = std::result::Result<T, Error>;
+#[derive(Clone)]
 pub(super) struct Worker {
     pub bucket: Option<budget::Shared>,
     pub client: Option<redis::Client>,
@@ -27,7 +28,13 @@ pub(super) struct Worker {
     pub stop: Arc<AtomicBool>,
 }
 impl Worker {
-    fn rpc(&self, operators: &[Operator], backfill: bool, width: usize, secondary: usize) -> Rpc {
+    pub fn rpc(
+        &self,
+        operators: &[Operator],
+        backfill: bool,
+        width: usize,
+        secondary: usize,
+    ) -> Rpc {
         Rpc::guarded(
             operators.to_vec(),
             backfill,

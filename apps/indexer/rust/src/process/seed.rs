@@ -17,6 +17,27 @@ struct Registry {
     programs: Vec<Value>,
 }
 
+#[derive(Deserialize)]
+struct Manager {
+    chain: String,
+    pair: String,
+    address: String,
+}
+
+fn managers() -> Result<String, Error> {
+    let rows: Vec<Manager> =
+        serde_json::from_str(include_str!("managers.json")).map_err(|_| "invalid managers")?;
+    rows.into_iter()
+        .map(|m| {
+            let address: alloy_primitives::Address =
+                m.address.parse().map_err(|_| "invalid manager address")?;
+            Ok(json!({"chain":m.chain,"slug":m.pair.replace('/',"-"),
+                "addressHex":alloy_primitives::hex::encode(address)}))
+        })
+        .collect::<Result<Value, Error>>()
+        .map(|rows| rows.to_string())
+}
+
 fn deployments() -> Result<Vec<Value>, Error> {
     let registry: Registry =
         serde_json::from_str(include_str!("registry.json")).map_err(|_| "invalid registry")?;
@@ -123,6 +144,17 @@ async fn install(db: &mut PgConnection) -> Result<(), Error> {
     ] {
         sqlx::query(sql).bind(&input).execute(&mut *tx).await?;
     }
+    sqlx::query(
+        "INSERT INTO dex.contracts(deployment_id,role,vm,address)
+         SELECT d.deployment_id,'position_manager',d.vm,decode(j->>'addressHex','hex')
+         FROM jsonb_array_elements($1::jsonb) j
+         JOIN network.chains c ON c.caip2=j->>'chain'
+         JOIN dex.deployments d ON d.chain_no=c.chain_no AND d.slug=j->>'slug'
+         ON CONFLICT(deployment_id,role) DO NOTHING",
+    )
+    .bind(managers()?)
+    .execute(&mut *tx)
+    .await?;
     let mut anchors: Vec<Value> =
         serde_json::from_str(include_str!("anchors.json")).map_err(|_| "invalid asset registry")?;
     for row in &mut anchors {

@@ -2,6 +2,7 @@
 //! Each configured chain has one bounded, independently supervised thread.
 mod attention;
 mod env;
+mod holdings;
 mod probes;
 mod seed;
 mod settings;
@@ -87,7 +88,7 @@ pub async fn run(
         eprintln!("Redis stream absent, live publication and reconciliation disabled")
     }
     let work = PgPoolOptions::new()
-        .max_connections(10)
+        .max_connections(12)
         .connect_lazy_with(env.db.clone());
     let renewals = PgPoolOptions::new()
         .max_connections(env.routes.len() as u32 + 1)
@@ -169,9 +170,31 @@ pub async fn run(
                 stop: stop.clone(),
             });
         }
-        let expected = workers.len();
+        let expected = workers.len()
+            + workers
+                .iter()
+                .filter(|w| w.route.chain.evm.is_some())
+                .count();
         let mut threads = vec![];
         for worker in workers {
+            if worker.route.chain.evm.is_some() {
+                let reader = worker.clone();
+                let id = format!("{}:positions", reader.route.chain.id);
+                match std::thread::Builder::new().name(id.clone()).spawn(move || {
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        reader.executor.clone().block_on(reader.holdings())
+                    }));
+                    if !matches!(result, Ok(Ok(()))) {
+                        eprintln!("{id} halted");
+                    }
+                }) {
+                    Ok(handle) => threads.push(handle),
+                    Err(_) => {
+                        stop.store(true, Ordering::Release);
+                        break;
+                    }
+                }
+            }
             let executor = worker.executor.clone();
             let ready = worker.ready.clone();
             let id = worker.route.chain.id.clone();
