@@ -18,7 +18,7 @@ test('Rust cache scripts reject stale events and lost refill markers', async () 
   try {
     const script = (name: string) =>
       readFileSync(new URL(`../../rust/src/intake/${name}.lua`, import.meta.url), 'utf8');
-    const budgetKeys = [`${prefix}:budget:goplus:2025-02-01`, `${prefix}:budget:goplus:2025-02-02`];
+    const budgetKeys = [`${prefix}:budget:goplus:2025-02-01`, `${prefix}:budget:goplus:2025-02-02`] as const;
     const reserve = () => redis.eval(script('risk/spend'), 2, ...budgetKeys, '100', '27', '2');
     await redis.set(budgetKeys[0], '19', 'EX', 60);
     expect(await Promise.all([reserve(), reserve()]).then((values) => values.sort())).toEqual([0, 1]);
