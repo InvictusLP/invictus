@@ -6,7 +6,6 @@ import pg from 'pg';
 const read = (path) => readFileSync(path, 'utf8').trim();
 const url = 'postgres://postgres@postgres:5432/invictus';
 const env = {
-  ...process.env,
   DATABASE_URL: url,
   PGPASSWORD: read('/admin/password'),
   NODE_EXTRA_CA_CERTS: '/admin/ca.pem',

@@ -10,7 +10,7 @@ COPY --from=tools /usr/bin/openssl /usr/bin/openssl
 COPY --from=tools /usr/lib/*-linux-gnu/libcrypto.so.3 /usr/lib/
 COPY --from=tools /usr/lib/*-linux-gnu/libssl.so.3 /usr/lib/
 COPY packages/db/src packages/db/src
-COPY infra/compose/certify.sh infra/compose/logins.mjs packages/db/
+COPY infra/compose/certify.sh packages/db/bootstrap/logins.mjs packages/db/
 WORKDIR /repo/packages/db
 USER 65532:65532
 CMD ["node","logins.mjs"]

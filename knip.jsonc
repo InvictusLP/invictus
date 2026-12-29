@@ -15,10 +15,6 @@
     "tooling/depcruise/fixtures/**"
   ],
   "workspaces": {
-    // The bootstrap image of infra/compose/rust.yaml runs it.
-    ".": {
-      "entry": ["infra/compose/logins.mjs"]
-    },
     // Standalone generators replay TypeScript behavior for Rust tests.
     // The Rust tests start the fakes with Node.
     "apps/telegram": {
@@ -27,8 +23,9 @@
     "packages/chains": {
       "entry": ["rust/tests/fixtures/generate.mjs"]
     },
+    // The bootstrap image of infra/compose/rust.yaml runs the logins script.
     "packages/db": {
-      "entry": ["rust/tests/fixtures/generate.mjs"]
+      "entry": ["rust/tests/fixtures/generate.mjs", "bootstrap/logins.mjs"]
     },
     "packages/protocols": {
       "entry": ["rust/tests/fixtures/{events,math,quotes,solana}.mjs"]
