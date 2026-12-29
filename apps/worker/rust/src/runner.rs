@@ -62,16 +62,61 @@ pub async fn run(stop: &DrainCancellation) -> Result<(), Error> {
     if !admitted {
         return Err(Error::NotReady);
     }
-    while !stop.stop_requested() {
-        let now: i64 =
-            sqlx::query_scalar("SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint")
-                .fetch_one(&pool)
-                .await?;
-        let wait = service.pass(&queue, now, stop).await?;
-        if !stop.stop_requested() {
-            tokio::time::sleep(wait).await;
+    let probes = crate::probes::Probes::bind().await?;
+    let mut drain = 10000i32;
+    let policy: Option<String> =
+        sqlx::query_scalar("SELECT value::text FROM system.settings WHERE key='worker.lease'")
+            .fetch_optional(&pool)
+            .await?;
+    if let Some(value) = policy.as_deref() {
+        drain = crate::intake::service::drain_ms(value)?;
+    }
+    let serving = probes.serve(&pool);
+    let work = async {
+        while !stop.stop_requested() {
+            let now: i64 = sqlx::query_scalar(
+                "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
+            )
+            .fetch_one(&pool)
+            .await?;
+            let wait = service.pass(&queue, now, stop).await?;
+            if !stop.stop_requested() {
+                probes
+                    .started
+                    .store(true, std::sync::atomic::Ordering::Release);
+                tokio::time::sleep(wait).await;
+            }
+        }
+        Ok::<_, Error>(())
+    };
+    tokio::pin!(work, serving);
+    let result = tokio::select! {
+        result=&mut work=>result,
+        result=&mut serving=>result,
+        signal=shutdown()=>{
+            signal?;
+            stop.request_stop();
+            probes.started.store(false,std::sync::atomic::Ordering::Release);
+            tokio::select!{
+                result=&mut work=>result,
+                result=&mut serving=>result,
+                _=tokio::time::sleep(Duration::from_millis(drain as u64))=>Ok(()),
+            }
+        }
+    };
+    result
+}
+
+async fn shutdown() -> Result<(), Error> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term = signal(SignalKind::terminate()).map_err(|_| Error::NotReady)?;
+        tokio::select! {
+            signal=tokio::signal::ctrl_c()=>signal.map_err(|_|Error::NotReady),
+            _=term.recv()=>Ok(()),
         }
     }
-    pool.close().await;
-    Ok(())
+    #[cfg(not(unix))]
+    tokio::signal::ctrl_c().await.map_err(|_| Error::NotReady)
 }

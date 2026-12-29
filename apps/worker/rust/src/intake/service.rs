@@ -72,6 +72,20 @@ fn valid(key: &str, default: &Value, row: &Value) -> bool {
     })
 }
 
+#[cfg(feature = "dispatch-executable")]
+pub(crate) fn drain_ms(raw: &str) -> Result<i32, Error> {
+    let value: Value = serde_json::from_str(raw).map_err(|_| Error::InvalidConfig)?;
+    let default = &defaults()["worker.lease"];
+    number(
+        if valid("worker.lease", default, &value) {
+            &value
+        } else {
+            default
+        },
+        "drain_ms",
+    )
+}
+
 impl Service {
     pub fn new(list: &str) -> Result<Self, Error> {
         let mut roles = Vec::new();
