@@ -23,7 +23,7 @@ export function NotFoundScreen() {
                 Back to Discover
               </Link>
             </Button>
-            <Button variant="quiet" size="lg" onClick={() => router.back()}>
+            <Button data-history-back variant="quiet" size="lg" onClick={() => router.back()}>
               Go back
             </Button>
           </>

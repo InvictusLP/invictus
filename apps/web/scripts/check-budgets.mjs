@@ -8,9 +8,9 @@ import { brotliCompressSync, constants } from 'node:zlib';
 const budgets = new Map(
   Object.entries({
     '/': 450000,
-    '/404/': 390000,
-    '/404.html': 390000,
-    '/_not-found/': 390000,
+    '/404/': 0,
+    '/404.html': 0,
+    '/_not-found/': 0,
     '/alerts/': 410000,
     '/demo/': 145000,
     '/design/': 395000,

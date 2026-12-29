@@ -18,18 +18,26 @@ for (const entry of await readdir(root, { recursive: true, withFileTypes: true }
   const file = join(entry.parentPath, entry.name);
   const path = `/${relative(root, file).split(sep).join('/')}`.replace(/(^|\/)index\.html$/, '$1');
   let html = await readFile(file, 'utf8');
-  // These static documents have no client controls. Keep the server HTML, CSS and metadata, without
+  // Legal documents and the standalone 404 need no React runtime. Keep the server HTML, CSS and metadata, without
   // downloading the router, hydration runtime or RSC payload. Fail if a future page needs hydration.
-  if (legalRoutes.some((route) => path === `${route}/`)) {
+  const missing = ['/404.html', '/404/', '/_not-found/'].includes(path);
+  if (missing || legalRoutes.some((route) => path === `${route}/`)) {
     html = html.replace(
       /<script\b[^>]*>[\s\S]*?<\/script>|<link\b[^>]*(?:as="script"|rel="modulepreload")[^>]*>/gi,
       '',
     );
     if (
-      !html.includes('<h1') ||
-      /<(?:form|input|textarea|button|select|script)\b|<[^>]+\shidden[^>]*>\s*<(?![!/])/i.test(html)
+      (missing ? !html.includes('data-history-back') : !html.includes('<h1') || html.includes('<button')) ||
+      /<(?:form|input|textarea|select|script)\b|<[^>]+\shidden[^>]*>\s*<(?![!/])/i.test(html)
     )
-      throw new Error(`Expected a static legal document at ${path}`);
+      throw new Error(`Expected a static document at ${path}`);
+    if (missing) {
+      // Keep browser history on a direct 404 without booting Next. The CSP hashes this exact script below.
+      html = html.replace(
+        '</body>',
+        `<script>document.querySelector('[data-history-back]').onclick=()=>history.back()</script></body>`,
+      );
+    }
     await writeFile(file, html);
   }
   pages[path] = headersOf(inlineScriptHashes(html), process.env);
