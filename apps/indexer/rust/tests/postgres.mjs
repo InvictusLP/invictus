@@ -446,9 +446,21 @@ async function discovery() {
         return rows;
       };
       const expected = await snapshot(ts.owner);
+      // TypeScript uses a one-slot reorg window. Rust retains the configured confirmed tip.
+      expected[0].find(({ row }) => row.vm === 'svm').row.reorg_window = 64;
       for (let i = 0; i < 2; i++) {
         seedRust(rust.url);
         const actual = await snapshot(rust.owner);
+        // Rust additionally follows PumpSwap. Check its whole foreign-key chain
+        // separately so every original EVM and Solana row is still compared.
+        const pump = actual[1].find(({ row }) => row.slug === 'pump')?.row;
+        const variant = actual[2].find(({ row }) => row.protocol_id === pump?.protocol_id)?.row;
+        const deployment = actual[3].find(({ row }) => row.variant_id === variant?.variant_id)?.row;
+        const contract = actual[4].find(({ row }) => row.deployment_id === deployment?.deployment_id)?.row;
+        if (!pump || variant?.slug !== 'pumpswap' || deployment?.vm !== 'svm' || contract?.role !== 'program')
+          throw Error('Missing PumpSwap deployment');
+        for (const [i, extra] of [pump, variant, deployment, contract].entries())
+          actual[i + 1] = actual[i + 1].filter(({ row }) => row !== extra);
         if (!isDeepStrictEqual(expected, actual)) {
           const i = actual.findIndex((rows, index) => !isDeepStrictEqual(rows, expected[index]));
           const j = actual[i].findIndex((row, index) => !isDeepStrictEqual(row, expected[i][index]));
