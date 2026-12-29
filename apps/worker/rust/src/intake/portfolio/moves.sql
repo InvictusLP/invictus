@@ -1,6 +1,7 @@
 INSERT INTO portfolio.ledger(principal_id,holding_id,kind,token_id,amount,value_usd,value_state,chain_no,
   block_number,tx_hash,event_index,occurred_at)
-SELECT w.principal_id,h.id,m.kind,CASE WHEN m.token=0 THEN pool.token0_id ELSE pool.token1_id END,
+SELECT w.principal_id,h.id,m.kind,CASE m.token WHEN 0 THEN pool.token0_id WHEN 1 THEN pool.token1_id
+    ELSE (SELECT token_id FROM asset.tokens n WHERE n.chain_no=p.chain_no AND n.standard='native') END,
   m.amount,m.usd,CASE WHEN m.usd IS NULL THEN 'unavailable' ELSE 'exact' END,p.chain_no,m.block,decode(m.tx,'hex'),m.idx,
   to_timestamp(m.at_s)
 FROM jsonb_to_recordset($1::text::jsonb) AS x(opened bigint,moves jsonb)

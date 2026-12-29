@@ -1,7 +1,7 @@
 //! Bounded Multicall3 state reads. Faults of one request may split a batch;
 //! provider outages and malformed replies never count as missing token fields.
 use crate::intake::*;
-use alloy_primitives::{Address, hex};
+use alloy_primitives::{Address, B256, hex};
 use invictus_providers::http::{Client, Error as FetchError};
 use refresh::{Limits, Member};
 use serde_json::{Value, json};
@@ -318,6 +318,13 @@ impl<'a> Reader<'a> {
             Err(Fault::Reverted) => Ok(None),
             Err(_) => Err(Error::NotReady),
         }
+    }
+    pub(in crate::intake) async fn receipt(&self, tx: B256) -> Result<Value, Error> {
+        let _permit = self.permit().await?;
+        let params = json!([format!("{tx:#x}")]);
+        rpc_value(self.client, self.url, "eth_getTransactionReceipt", params)
+            .await
+            .map_err(|_| Error::NotReady)
     }
     pub(in crate::intake) async fn logs(&self, params: Value) -> Result<Value, Error> {
         let _permit = self.permit().await?;
