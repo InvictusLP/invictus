@@ -69,6 +69,14 @@ fn short(address: &str) -> String {
     }
 }
 
+/// A wallet's label, or its shortened address without one.
+pub(super) fn name(label: Option<&str>, vm: &str, hex: &str) -> Result<String, ReadError> {
+    match label {
+        Some(label) => Ok(label.to_owned()),
+        None => Ok(short(&address::text(family(vm)?, hex)?)),
+    }
+}
+
 impl Stored {
     /// The wallet as the account shows it, an unnamed one by its shortened address.
     pub(super) fn wire(&self) -> Result<Value, ReadError> {
@@ -79,7 +87,7 @@ impl Stored {
             "id": format!("{family}:{address}"),
             "family": family,
             "kind": if is_linked { "linked" } else { "embedded" },
-            "name": self.label.clone().unwrap_or_else(|| short(&address)),
+            "name": name(self.label.as_deref(), &self.vm, &self.address)?,
             "privyWalletId": self.privy_wallet_id.as_ref().filter(|_| !is_linked),
             "address": address,
         }))

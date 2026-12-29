@@ -17,6 +17,7 @@ use super::{
     preferences::Preferences,
     ratio,
     store::{Statement, parse},
+    summary::Portfolio,
 };
 
 const REFRESH: Duration = Duration::from_secs(30);
@@ -246,6 +247,7 @@ impl Setting for Gate {
 pub(super) struct Values {
     pub(super) account: Account,
     pub(super) preferences: Preferences,
+    pub(super) portfolio: Portfolio,
     pub(super) gate: Gate,
     pub(super) network: Network,
     pub(super) market: Market,
@@ -265,6 +267,7 @@ impl Values {
         Self {
             account: one(rows, report),
             preferences: one(rows, report),
+            portfolio: one(rows, report),
             gate: one(rows, report),
             network: one(rows, report),
             market: one(rows, report),
@@ -358,6 +361,7 @@ mod tests {
             [
                 "api.account",
                 "api.preferences",
+                "api.portfolio",
                 "api.gate",
                 "api.market",
                 "api.quote",

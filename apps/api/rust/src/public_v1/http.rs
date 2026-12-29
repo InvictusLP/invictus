@@ -80,6 +80,14 @@ impl Problem {
         }
     }
 
+    /// A request that keeps every rule of the contract, which the settings or the rows do not take.
+    pub(super) fn refused(code: &'static str, title: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            title: title.into(),
+            ..Self::new(StatusCode::BAD_REQUEST, code, "")
+        }
+    }
+
     /// The refusal, that also sets a cookie.
     pub(super) fn with_cookie(mut self, cookie: &'static str) -> Self {
         self.cookie = Some(cookie);

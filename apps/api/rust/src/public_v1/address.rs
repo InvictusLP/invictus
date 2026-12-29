@@ -1,7 +1,8 @@
 //! A token, pool or hook reference as its chain writes it: `0x` hex on EVM, base58 on Solana. Rows carry it as hex.
 use super::ReadError;
 
-fn from_hex(text: &str) -> Option<Vec<u8>> {
+/// The bytes of hex text.
+pub(super) fn bytes(text: &str) -> Option<Vec<u8>> {
     if !text.len().is_multiple_of(2) || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
@@ -13,7 +14,7 @@ fn from_hex(text: &str) -> Option<Vec<u8>> {
 
 /// The stored reference as text. One whose length no reference of the chain has is a defect of the row.
 pub(super) fn text(chain: &str, hex: &str) -> Result<String, ReadError> {
-    let bytes = from_hex(hex).ok_or(ReadError::InvalidOutput)?;
+    let bytes = bytes(hex).ok_or(ReadError::InvalidOutput)?;
     match (chain == "solana", bytes.len()) {
         (true, 32) => Ok(bs58::encode(bytes).into_string()),
         (false, 20 | 32) => Ok(format!("0x{}", hex.to_ascii_lowercase())),
@@ -23,7 +24,7 @@ pub(super) fn text(chain: &str, hex: &str) -> Result<String, ReadError> {
 
 /// A stored transaction as its chain writes it: a 64-byte signature in base58 on Solana, a 32-byte hash on EVM.
 pub(super) fn transaction(chain: &str, hex: &str) -> Result<String, ReadError> {
-    let bytes = from_hex(hex).ok_or(ReadError::InvalidOutput)?;
+    let bytes = bytes(hex).ok_or(ReadError::InvalidOutput)?;
     match (chain == "solana", bytes.len()) {
         (true, 64) => Ok(bs58::encode(bytes).into_string()),
         (false, 32) => Ok(format!("0x{}", hex.to_ascii_lowercase())),
@@ -42,7 +43,7 @@ pub(super) fn account(text: &str) -> Option<Vec<u8>> {
 
 /// The bytes a `0x` reference names, when it has one of `lengths`.
 pub(super) fn evm(text: &str, lengths: &[usize]) -> Option<Vec<u8>> {
-    from_hex(text.strip_prefix("0x")?).filter(|bytes| lengths.contains(&bytes.len()))
+    bytes(text.strip_prefix("0x")?).filter(|bytes| lengths.contains(&bytes.len()))
 }
 
 #[cfg(test)]

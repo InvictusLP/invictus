@@ -48,6 +48,16 @@ pub(super) fn write(ratio: &Ratio, places: usize) -> Result<String, ReadError> {
     decimal(&format!("{sign}{whole}{point}{fraction}"))
 }
 
+/// `write`, without the zeros its places end in.
+pub(super) fn trimmed(ratio: &Ratio, places: usize) -> Result<String, ReadError> {
+    let text = write(ratio, places)?;
+    Ok(if places == 0 {
+        text
+    } else {
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    })
+}
+
 pub(super) fn is_zero(ratio: &Ratio) -> bool {
     ratio.numerator == Int::ZERO
 }
@@ -148,6 +158,16 @@ mod tests {
             ("12", 3, "12.000"),
         ] {
             assert_eq!(write(&read(text).unwrap(), places).unwrap(), written);
+        }
+        for (text, places, trimmed) in [
+            ("100.500", 3, "100.5"),
+            ("100", 2, "100"),
+            ("100", 0, "100"),
+        ] {
+            assert_eq!(
+                super::trimmed(&read(text).unwrap(), places).unwrap(),
+                trimmed
+            );
         }
         for bad in ["", "1.", ".5", "1e3", "+1", "1.2.3", " 1"] {
             assert!(read(bad).is_err(), "{bad}");

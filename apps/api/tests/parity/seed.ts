@@ -123,6 +123,7 @@ export async function seed(owner: pg.Pool): Promise<void> {
   await seedQuotes(owner);
   await seedAccounts(owner);
   await seedOperations(owner);
+  await seedPortfolio(owner);
 }
 
 /**
@@ -548,5 +549,76 @@ async function seedOperations(owner: pg.Pool): Promise<void> {
       ('${FULL}', 'terms', '2026-01', now() - interval '2 days', now()), ('${FULL}', 'terms', '2026-01', now(), NULL),
       ('${FULL}', 'risk', '2026-01', now(), now()), ('${FULL}', 'automation', '1', now(), NULL),
       ('${OTHER}', 'risk', '2026-01', now(), NULL);
+  `);
+}
+
+/**
+ * Positions in tick pools whose base is either token, one in a pool that cannot be named, valued, stale and unvalued,
+ * inside, at and outside their range; closed ones over the period, one of them unvalued; and the rollup of their days.
+ */
+async function seedPortfolio(owner: pg.Pool): Promise<void> {
+  const candles = Array.from({ length: 4 }, (_, i) => ({
+    ...{
+      at: Math.floor(Date.now() / 3_600_000) * 3600 - (30 - i) * 3600,
+      open: '1',
+      high: '2.5',
+      low: '0.5',
+      close: `1.${i}`,
+    },
+  }));
+  const unnamed = "(SELECT pool_id FROM market.pools WHERE pool_ref = decode(repeat('99', 20), 'hex'))";
+  const clmm = "(SELECT pool_id FROM market.pools WHERE pool_ref = decode(repeat('a6', 32), 'hex'))";
+  const id = (kind: number, i: string) =>
+    `('0190a0b0-0000-7000-8000-00000006${kind}' || lpad((${i})::text, 3, '0'))::uuid`;
+  await owner.query(`
+    INSERT INTO market.positions (chain_no, variant_id, position_model, pool_id, position_ref, owner, range_lower, range_upper,
+        liquidity, status, closed_at, block_number)
+      SELECT p.chain_no, p.variant_id, 'nft', p.pool_id,
+        CASE WHEN p.chain_no = 3 THEN sha256(convert_to(i::text, 'UTF8')) ELSE decode(lpad(to_hex(i * 77), CASE WHEN i < 4 THEN 2 ELSE 4 END, '0'), 'hex') END,
+        decode(repeat('a1', CASE WHEN p.chain_no = 3 THEN 32 ELSE 20 END), 'hex'), -400000 - i * 60, -380000 + i * 60, 1000 + i,
+        CASE WHEN i > 9 THEN 'closed' ELSE 'open' END, CASE WHEN i > 9 THEN now() END, 1
+      FROM generate_series(1, 60) i
+      JOIN market.pools p ON p.pool_id = CASE WHEN i % 10 = 7 THEN ${unnamed} WHEN i % 10 = 8 THEN ${clmm} ELSE 1 + i % 3 END
+      ORDER BY i;
+    UPDATE market.pool_cards SET base_token_id = quote_token_id, quote_token_id = base_token_id WHERE pool_id = 3;
+
+    INSERT INTO portfolio.holdings (id, principal_id, wallet_id, position_id, status, opened_at, capital_usd)
+      SELECT ${id(0, 'i')}, CASE WHEN i = 9 THEN '${OTHER}' ELSE '${FULL}' END::uuid,
+        CASE WHEN i = 9 THEN '0190a0b0-0000-7000-8000-0000000000a3' WHEN i = 8 THEN '0190a0b0-0000-7000-8000-0000000000a2'
+             WHEN i % 2 = 0 THEN '0190a0b0-0000-7000-8000-0000000000a4' ELSE '0190a0b0-0000-7000-8000-0000000000a1' END::uuid,
+        i, 'open', now() - i * interval '1 day', (ARRAY[100, 100, 250.5, 0, NULL, NULL, 90, 70, 60])[i]
+      FROM generate_series(1, 9) i;
+    INSERT INTO portfolio.valuations (holding_id, principal_id, amount0, amount1, pool_tick, in_range, value_usd, value_state, block_number, as_of)
+      SELECT ${id(0, 'i')}, CASE WHEN i = 9 THEN '${OTHER}' ELSE '${FULL}' END::uuid, i * 1000, i, tick, tick < -379000,
+        CASE WHEN i <> 3 THEN i * 33.3333333 END, CASE WHEN i = 3 THEN 'unavailable' WHEN i = 2 THEN 'stale' ELSE 'exact' END, 1,
+        now() - CASE WHEN i = 4 THEN interval '1 day' ELSE i * interval '1 second' END
+      FROM unnest(ARRAY[-390000, -399900, -390000, -381000, -300000, -390000, -390000, -390000, -390000]) WITH ORDINALITY v (tick, i);
+
+    INSERT INTO portfolio.holdings (id, principal_id, wallet_id, position_id, status, opened_at, closed_at, capital_usd, exit_usd, fees_usd,
+        realized_usd, gas_usd, net_usd, partial)
+      SELECT ${id(1, 'i')}, CASE WHEN i = 60 THEN '${OTHER}' ELSE '${FULL}' END::uuid,
+        CASE WHEN i = 60 THEN '0190a0b0-0000-7000-8000-0000000000a3' ELSE '0190a0b0-0000-7000-8000-0000000000a1' END::uuid, i, 'closed',
+        now() - (i + 5) * interval '12 hours', now() - (i - 10) * interval '11 hours', i * 10, i * 10.5, i * 0.333333333, i - 30,
+        0.01, CASE WHEN i % 10 <> 1 THEN i - 30.01 END, i % 10 = 2
+      FROM generate_series(10, 60) i;
+    INSERT INTO portfolio.replays (holding_id, principal_id, prices, lead, candles, pnl_usd, range_low, range_high, as_of) VALUES
+      (${id(1, '11')}, '${FULL}', '{1,2.5,3}', 1, '${JSON.stringify({ candles })}', '{1,NULL,-3.5,4}', 0.5, 2, now()),
+      (${id(1, '12')}, '${FULL}', '{1,2}', 0, '{"candles": [{"at": 1}]}', '{1,2}', 1, 2, now()),
+      (${id(1, '14')}, '${FULL}', '{1,2}', 0, '${JSON.stringify({ candles })}', '{1,2}', 1, 2, now()),
+      (${id(1, '18')}, '${FULL}', '{1,2}', 0, '${JSON.stringify({ candles })}', '{1,2,3,4}', 1, 2, now()),
+      (${id(1, '60')}, '${OTHER}', '{1,2}', 0, '${JSON.stringify({ candles })}', '{1,2,3,4}', 1, 2, now());
+    INSERT INTO portfolio.ledger (principal_id, holding_id, kind, token_id, amount, value_usd, value_state, chain_no, occurred_at)
+      SELECT '${FULL}', ${id(1, '11')}, (ARRAY['add', 'claim', 'remove'])[1 + i % 3], 2, i, CASE WHEN i % 5 <> 0 THEN -i * 1.5 END,
+        CASE WHEN i % 5 = 0 THEN 'unavailable' WHEN i % 7 = 0 THEN 'stale' ELSE 'exact' END, 1, to_timestamp(${candles[0]?.at}) + (i - 6) * interval '7 minutes'
+      FROM generate_series(1, 80) i;
+
+    INSERT INTO portfolio.days (principal_id, chain_no, day, realized_usd, profit_usd, loss_usd, fees_usd, volume_usd, closed, partial)
+      SELECT '${FULL}', NULLIF(c, 0), (now() AT TIME ZONE 'UTC')::date - i, CASE WHEN c = 0 AND i = 9 THEN NULL ELSE (i % 7) * 1.255 - 3 END,
+        i, -i, i * 0.1, CASE WHEN c = 1 AND i = 20 THEN NULL ELSE i * 1000 END, i % 4, c = 0 AND i = 3
+      FROM generate_series(0, 200) i, unnest(ARRAY[0, 1]) c WHERE i % 11 <> 5;
+    INSERT INTO portfolio.days (principal_id, chain_no, day, realized_usd, closed) VALUES
+      ('${FULL}', 3, (now() AT TIME ZONE 'UTC')::date, 5, 1), ('${OTHER}', NULL, (now() AT TIME ZONE 'UTC')::date, 777, 1);
+    INSERT INTO portfolio.totals (principal_id, chain_no, realized_usd, partial, as_of) VALUES
+      ('${FULL}', NULL, 1234.5, false, now() - interval '5 minutes'), ('${FULL}', 1, 99, true, now()), ('${OTHER}', NULL, 777, false, now());
   `);
 }

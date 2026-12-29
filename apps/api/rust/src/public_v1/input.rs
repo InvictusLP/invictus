@@ -352,6 +352,10 @@ impl Input {
         None
     }
 
+    pub(super) fn has(&self, name: &str) -> bool {
+        self.given.contains_key(name)
+    }
+
     /// Required text that passes `test`.
     pub(super) fn matching(
         &mut self,

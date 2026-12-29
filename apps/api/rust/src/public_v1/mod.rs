@@ -4,12 +4,14 @@ mod address;
 mod alerts;
 mod analytics;
 mod announcements;
+mod calendar;
 mod candles;
 mod card;
 mod depth;
 mod detail;
 mod document;
 mod facets;
+mod history;
 mod http;
 mod inbox;
 mod input;
@@ -18,12 +20,16 @@ mod measurement;
 mod network;
 mod operations;
 mod path;
+mod performance;
 mod pools;
+mod positions;
 mod preferences;
 mod profile;
 mod range;
 mod rates;
 mod ratio;
+mod replay;
+mod results;
 mod review;
 mod rewards;
 #[cfg(feature = "public-runtime")]
@@ -33,6 +39,7 @@ mod settings;
 pub mod solana_clmm_candles;
 mod stats;
 mod store;
+mod summary;
 mod swap;
 mod token;
 mod tokens;
@@ -215,6 +222,12 @@ fn routes() -> Router<State> {
         .route("/v1/me/alerts", get(alerts::handle))
         .route("/v1/operations", get(operations::list_operations))
         .route("/v1/operations/{id}", get(operations::get_operation))
+        .route("/v1/me/positions", get(positions::handle))
+        .route("/v1/me/positions/{id}/replay", get(replay::handle))
+        .route("/v1/me/portfolio/summary", get(summary::handle))
+        .route("/v1/me/portfolio/performance", get(performance::handle))
+        .route("/v1/me/portfolio/history", get(history::handle))
+        .route("/v1/me/portfolio/calendar", get(calendar::handle))
         .route("/v1/me/profile", get(profile::get_profile))
         .route("/v1/me/handles/check", get(profile::check_handle))
         .route("/v1/me/sessions", get(profile::list_sessions))

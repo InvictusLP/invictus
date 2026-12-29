@@ -30,4 +30,10 @@ export const PORTED = [
   'listAlertRules',
   'listOperations',
   'getOperation',
+  'listPositions',
+  'getPositionReplay',
+  'getPortfolioSummary',
+  'getPortfolioPerformance',
+  'listPortfolioHistory',
+  'getPortfolioCalendar',
 ] as const satisfies readonly OperationId[];

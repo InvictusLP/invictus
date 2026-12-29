@@ -96,7 +96,7 @@ impl<'de> Deserialize<'de> for Chain {
 /// Unix seconds, or another whole number JavaScript holds exactly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "i64")]
-pub(super) struct Whole(u64);
+pub(super) struct Whole(pub(super) u64);
 
 impl TryFrom<i64> for Whole {
     type Error = &'static str;

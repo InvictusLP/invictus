@@ -157,6 +157,10 @@ const PAGED: readonly [query: string, status: number][] = [
   ['?cursor=1&cursor=2', 400],
 ];
 const paged = (path: string) => PAGED.map(([query, status]) => [`${path}${query}`, status] as [string, number]);
+/** The seeded position `i`, which is in the pool `1 + i % 3` of Uniswap v3 on Base. */
+const replay = (i: number, pool = 1 + (i % 3)) =>
+  `/v1/me/positions/${encodeURIComponent(`base:uniswap:v3:base:0x${pool.toString(16).padStart(40, '0')}:${i * 77}`)}/replay`;
+const GROUPED = ['token', 'pair', 'pool', 'position'];
 const approvals = (byte: string) => `/v1/me/wallets/evm:0x${byte.repeat(20)}/approvals`;
 const check = (kind: string, value: string, status = 200): [string, number] => [
   `/v1/me/handles/check?kind=${kind}&value=${encodeURIComponent(value)}`,
@@ -480,6 +484,75 @@ const CASES: Record<(typeof PORTED)[number], readonly [path: string, status: num
     [`/v1/operations?subject=pool:${'x'.repeat(206)}`, 400],
     ['/v1/operations?cursor=x', 400],
   ],
+  listPositions: [
+    ['/v1/me/positions', 200],
+    ['/v1/me/positions?limit=3', 200],
+    ['/v1/me/positions?limit=0', 400],
+    ['/v1/me/positions?limit=101&cursor=', 400],
+    ['/v1/me/positions?cursor=x', 400],
+    [`/v1/me/positions?cursor=${'A'.repeat(22)}`, 400],
+    [`/v1/me/positions?cursor=${'='.repeat(22)}`, 400],
+  ],
+  getPositionReplay: [
+    [replay(11), 200],
+    [replay(12), 500],
+    ...[
+      replay(13),
+      replay(14),
+      replay(60),
+      replay(1),
+      replay(11, 9),
+      '/v1/me/positions/x/replay',
+      '/v1/me/positions/a:b:c:d:e:f/replay',
+    ].map((path): [string, number] => [path, 404]),
+  ],
+  getPortfolioSummary: [
+    ['/v1/me/portfolio/summary', 200],
+    ...['7d', '14d', '30d'].map((period): [string, number] => [`/v1/me/portfolio/summary?period=${period}`, 200]),
+    ...['base', 'solana', 'ethereum'].map((chain): [string, number] => [
+      `/v1/me/portfolio/summary?chain=${chain}`,
+      200,
+    ]),
+    ['/v1/me/portfolio/summary?chain=arc', 404],
+    ['/v1/me/portfolio/summary?chain=optimism&period=1d&group=x&month=2026', 400],
+  ],
+  getPortfolioPerformance: [
+    ['/v1/me/portfolio/performance', 200],
+    ...GROUPED.map((group): [string, number] => [`/v1/me/portfolio/performance?group=${group}`, 200]),
+    ...['7d', '14d'].map((period): [string, number] => [
+      `/v1/me/portfolio/performance?period=${period}&group=pair&chain=base`,
+      200,
+    ]),
+    ['/v1/me/portfolio/performance?chain=solana', 200],
+    ['/v1/me/portfolio/performance?chain=ethereum&group=token', 200],
+    ['/v1/me/portfolio/performance?chain=arc', 404],
+    ['/v1/me/portfolio/performance?month=2026-1', 400],
+  ],
+  listPortfolioHistory: [
+    ['/v1/me/portfolio/history?cursor=0', 200],
+    ['/v1/me/portfolio/history?cursor=25', 200],
+    ...GROUPED.map((group): [string, number] => [`/v1/me/portfolio/history?cursor=1&group=${group}&period=14d`, 200]),
+    ['/v1/me/portfolio/history?cursor=9999&chain=base', 200],
+    ['/v1/me/portfolio/history?cursor=0&chain=arc', 404],
+    ['/v1/me/portfolio/history?cursor=x', 400],
+    ['/v1/me/portfolio/history?month=2026-01', 400],
+    ['/v1/me/portfolio/history', 400],
+  ],
+  getPortfolioCalendar: [
+    ['/v1/me/portfolio/calendar', 200],
+    ...[1, 3, 9].map((back): [string, number] => {
+      const month = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - back))
+        .toISOString()
+        .slice(0, 7);
+      return [`/v1/me/portfolio/calendar?month=${month}`, 200];
+    }),
+    ['/v1/me/portfolio/calendar?chain=base', 200],
+    ['/v1/me/portfolio/calendar?chain=solana', 200],
+    ['/v1/me/portfolio/calendar?chain=arc', 404],
+    ['/v1/me/portfolio/calendar?month=2026-13', 400],
+    ['/v1/me/portfolio/calendar?month=2026-00&chain=arc', 400],
+    ['/v1/me/portfolio/calendar?month=26-01', 400],
+  ],
   getOperation: [
     ...Array.from({ length: 21 }, (_, i): [string, number] => [
       `/v1/operations/operation-${String(i + 1).padStart(4, '0')}`,
@@ -504,7 +577,7 @@ describe.each(Object.entries(CASES))('%s', (id, cases) => {
     const [path] = cases[0] as readonly [string, number];
     const named = operations.some(({ operationId, path }) => operationId === id && path.includes('{'));
     const { body } = await same(path, named ? 404 : 200, as('empty'));
-    expect(JSON.stringify(body)).not.toMatch(/someone-else|not-your|lp_maxi/i);
+    expect(JSON.stringify(body)).not.toMatch(/someone-else|not-your|lp_maxi|777/i);
     for (const ask of [
       undefined,
       as('ended'),
@@ -522,6 +595,11 @@ describe('rows that break the contract', () => {
   it.each([
     ['/v1/me/wallets', 200],
     ['/v1/me', 200],
+    ['/v1/me/positions', 200],
+    [replay(60), 200],
+    ['/v1/me/portfolio/summary', 200],
+    ['/v1/me/portfolio/performance', 200],
+    ['/v1/me/portfolio/calendar', 200],
     ['/v1/operations?status=final', 200],
     ['/v1/operations/not-your-swap', 200],
     ['/v1/operations', 500],
@@ -532,6 +610,38 @@ describe('rows that break the contract', () => {
   ])('%s of their own account answers %i the same', async (path, status) => {
     await same(path, status, as('other'));
   });
+});
+
+it('walks the open positions with either server’s cursors to the same rows', async () => {
+  const seen: string[] = [];
+  let cursor: string | null = null;
+  do {
+    const { body } = await same(`/v1/me/positions?limit=2${cursor ? `&cursor=${cursor}` : ''}`, 200, as('full'));
+    const page = body as { positions: { id: string; state: string }[]; nextCursor: string | null };
+    seen.push(...page.positions.map(({ id }) => id));
+    if (cursor) await same(`/v1/me/positions?cursor=${cursor}`, 400, as('other'));
+    cursor = page.nextCursor;
+  } while (cursor);
+  // One of the eight is in a pool that cannot be named.
+  expect(new Set(seen).size).toBe(7);
+  expect(seen).toHaveLength(7);
+});
+
+it('serves the ids TypeScript refuses for their length', async () => {
+  // Fastify takes 100 characters of a path parameter, the contract 200; every Solana and Uniswap v4 id is longer.
+  const { body } = await askTypeScript(app, '/v1/me/portfolio/history?cursor=0&chain=solana', as('full'));
+  const ids = [...new Set(JSON.stringify(body).match(/solana(:[\w-]+){5}/g))];
+  const answers = await Promise.all(
+    [...ids, 'x'.repeat(201)].map(async (id) => {
+      const path = `/v1/me/positions/${encodeURIComponent(id)}/replay`;
+      expect((await askTypeScript(app, path, as('full'))).status).toBe(414);
+      return askRust(rust.port, path, as('full'));
+    }),
+  );
+  expect(ids.length).toBeGreaterThan(1);
+  expect(answers.at(-1)).toMatchObject({ status: 400, body: { errors: [{ field: 'path.id' }] } });
+  expect(answers.filter(({ status }) => status === 200)).toHaveLength(1);
+  expect(answers.filter(({ status }) => status === 404)).toHaveLength(ids.length - 1);
 });
 
 it('compares an account that has something to show', async () => {
@@ -556,6 +666,14 @@ it('compares an account that has something to show', async () => {
     fees: { tipUsd: { value: '1.25' } },
   };
   expect(await asked('/v1/operations/operation-0009', 'full')).toMatchObject({ status: 'review', review });
+  const { positions } = (await asked('/v1/me/positions', 'full')) as { positions: { state: string }[] };
+  expect(new Set(positions.map(({ state }) => state))).toEqual(new Set(['in-range', 'near-edge', 'out-of-range']));
+  const { events, pnlUsd } = (await asked(replay(11), 'full')) as { events: unknown[]; pnlUsd: unknown[] };
+  expect(events).toHaveLength(32);
+  expect(pnlUsd).toMatchObject([null, { status: 'unavailable' }, { value: '-3.5' }, { value: '4' }]);
+  const { days, rows } = (await asked('/v1/me/portfolio/performance?chain=base', 'full')) as Record<string, unknown[]>;
+  expect(days?.length).toBeGreaterThan(20);
+  expect(rows).toHaveLength(22);
 });
 
 it('compares figures of a replayed range, not only refusals', async () => {
@@ -669,6 +787,7 @@ describe('stored settings', () => {
         defaults: { ...defaultSettings['api.preferences'].defaults, displayCurrency: 'IDR', slippagePercent: '2' },
         bounds: { slippagePercent: { options: ['2', 'auto'] }, maxGasUsd: { min: '1', max: '2' } },
       },
+      'api.portfolio': { nearEdgePercent: 50, positionsPage: { default: 2, max: 3 } },
       'api.gate': { ...defaultSettings['api.gate'], sessionIdleMs: 5_400_000, sessionAbsoluteMs: 129_600_000 },
       // Not valid, so its default stands in both.
       'api.cache': { maxBytes: 1 },
@@ -715,6 +834,10 @@ describe('stored settings', () => {
     expect((me.body as { requiredConsents: unknown[] }).requiredConsents).toMatchObject([{ kind: 'risk' }]);
     const chosen = await same('/v1/me/settings', 200, as('full'));
     expect(chosen.body).toMatchObject({ settings: { displayCurrency: 'IDR' }, bounds: { maxGasUsd: { max: '2' } } });
+    const open = await same('/v1/me/positions', 200, as('full'));
+    expect((open.body as { positions: unknown[] }).positions).toHaveLength(2);
+    await same('/v1/me/positions?limit=4', 400, as('full'));
+    await same('/v1/me/portfolio/summary', 200, as('full'));
     const devices = await same('/v1/me/sessions', 200, as('full'));
     expect((devices.body as { sessions: unknown[] }).sessions).toHaveLength(1);
   });
