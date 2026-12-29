@@ -2490,9 +2490,9 @@ dependencies = [
  "solana-pubkey",
  "sqlx",
  "tokio",
- "tower",
  "tokio-stream",
  "tonic",
+ "tower",
  "yellowstone-grpc-client",
  "yellowstone-grpc-proto",
 ]
