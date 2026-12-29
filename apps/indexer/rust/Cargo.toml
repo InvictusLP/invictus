@@ -10,7 +10,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-live-store = ["dep:sqlx", "dep:tokio", "dep:sha2", "dep:curve25519-dalek", "dep:invictus-providers", "dep:alloy-json-rpc", "dep:alloy-rpc-client", "dep:alloy-transport", "dep:tower", "dep:redis", "dep:yellowstone-grpc-client", "dep:yellowstone-grpc-proto", "dep:tokio-stream"]
+live-store = ["dep:sqlx", "dep:tokio", "dep:sha2", "dep:curve25519-dalek", "dep:invictus-providers", "dep:alloy-json-rpc", "dep:alloy-rpc-client", "dep:alloy-transport", "dep:tower", "dep:redis", "dep:yellowstone-grpc-client", "dep:yellowstone-grpc-proto", "dep:tokio-stream", "sqlx/tls-rustls-ring-native-roots"]
 solana-clmm-rpc = ["dep:bs58"]
 
 [[bin]]

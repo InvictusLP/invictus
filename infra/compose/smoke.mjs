@@ -17,6 +17,16 @@ const compose = [
 const workers = ['worker-dispatch', 'worker-queue', 'worker-history'];
 const apps = ['api', ...workers, 'console', 'telegram'];
 const services = ['postgres', 'cache', 'queue', ...apps];
+// What the seed service writes: each chain and the coin its gas is paid in.
+const coins = {
+  ethereum: 'ETH',
+  bsc: 'BNB',
+  base: 'ETH',
+  robinhood: 'ETH',
+  arc: 'USDC',
+  hyperevm: 'HYPE',
+  solana: 'SOL',
+};
 
 function docker(args, { input, expected = 0, stream = false } = {}) {
   const result = spawnSync('docker', args, {
@@ -49,16 +59,27 @@ async function readApi() {
     return JSON.parse(body);
   };
   const { chains } = await read('/v1/network', 200);
-  const base = chains.find((chain) => chain.chain === 'base');
-  assert.equal(base?.native.symbol, 'ETH');
-  for (const measurement of [base.native.priceUsd, base.gasUsd]) {
+  assert.deepEqual(Object.fromEntries(chains.map((chain) => [chain.chain, chain.native.symbol])), coins);
+  // Nothing has been measured yet, and the answer says so instead of showing a zero.
+  for (const measurement of chains.flatMap((chain) => [chain.native.priceUsd, chain.gasUsd])) {
     assert.equal(measurement.status, 'unavailable');
     assert.ok(measurement.reason);
     assert.ok(!('value' in measurement));
   }
+  for (const chain of Object.keys(coins)) {
+    const { tokens } = await read(`/v1/tokens?chain=${chain}`, 200);
+    assert.ok(
+      tokens.some((token) => token.tier === 'native' && token.symbol === coins[chain]),
+      `${chain} lists its gas coin`,
+    );
+    assert.ok(
+      tokens.some((token) => token.tier === 'stable'),
+      `${chain} lists a stablecoin`,
+    );
+  }
   const account = await read('/v1/me/profile', 401);
   assert.equal(account.code, 'unauthenticated');
-  console.log('GET /v1/network 200 (Base ETH), GET /v1/me/profile 401 unauthenticated');
+  console.log('GET /v1/network and /v1/tokens 200 on seven chains, GET /v1/me/profile 401 unauthenticated');
 }
 
 if (process.argv.includes('--build')) {
@@ -87,13 +108,6 @@ try {
     run(['exec', '-T', 'postgres', 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'invictus'], {
       input,
     });
-  // Same enabled Base row and token as apps/api/tests/parity/seed.ts, no provider data.
-  sql(`BEGIN;
-    INSERT INTO network.chains (chain_no,caip2,slug,vm,name,confirmations,reorg_window,sign_window_ms,enabled)
-      VALUES (1,'eip155:8453','base','evm','Base',1,64,20000,true);
-    INSERT INTO asset.tokens (chain_no,vm,standard,address,decimals,symbol,name,trust_tier)
-      VALUES (1,'evm','native',NULL,18,'ETH','Ether','trusted');
-    COMMIT;`);
   assert.equal(sql("SELECT EXISTS(SELECT FROM worker_job.jobs WHERE state='done')"), 't');
   assert.equal(
     sql(`SELECT count(DISTINCT usename) = 5 AND bool_and(ssl)
@@ -105,6 +119,22 @@ try {
   const refusal = run(['run', '--no-deps', '--rm', '-T', 'indexer'], { expected: 1 });
   assert.match(refusal, /indexer stopped: missing RPC endpoint/);
   console.log('indexer stopped: missing RPC endpoint (expected exit 1)');
+  // With its own login and a provider that never answers, it stays ready and waits instead of halting.
+  const waiting = run([
+    ...['run', '-d', '--no-deps', '-T', '-e', 'RPC_SOLANA_PRIMARY=https://rpc.invalid'],
+    ...['-e', 'INDEXER_CHAINS=solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp', 'indexer'],
+  ]);
+  assert.match(waiting, /^[a-f0-9]{12,64}$/);
+  try {
+    await sleep(5000);
+    docker(['exec', waiting, 'probe', '8081', '/readyz']);
+  } catch (error) {
+    console.error(docker(['logs', '--tail', '30', waiting]));
+    throw error;
+  } finally {
+    docker(['rm', '-f', waiting]);
+  }
+  console.log('indexer ready on its own login while its provider is unreachable');
   console.log(docker(['stats', '--no-stream', '--format', '{{.Name}} {{.MemUsage}}', ...Object.values(ids)]));
 
   const probeOf = (name) => (name === 'api' ? ['invictus-api', 'check'] : ['probe', '8081', '/readyz']);
@@ -136,7 +166,7 @@ try {
   console.log('Rust stack recovered');
 } catch (error) {
   // Never dump the full database log or the container environment.
-  const logs = run(['logs', '--no-color', '--tail', '30', 'certify', 'logins', ...apps]);
+  const logs = run(['logs', '--no-color', '--tail', '30', 'certify', 'logins', 'seed', ...apps]);
   for (const line of logs.split(/\r?\n/)) {
     if (/invictus-(api|worker|console):|Error:|error:|failed|denied|unavailable|invalid|cannot|not found/i.test(line))
       console.error(line.replace(/[0-9a-f]{64}/gi, '[redacted]'));

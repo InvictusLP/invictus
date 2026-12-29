@@ -113,12 +113,15 @@ const rustGroups = {
   ...groups,
   'worker-queue': groups['worker-queue'].filter((role) => role !== 'outbox-dispatch'),
   'worker-dispatch': ['outbox-dispatch'],
+  // `token-prices` is a loop of the Rust worker alone, so it is no job kind.
+  'worker-history': [...groups['worker-history'], 'token-prices'],
 };
 const rustStores = {
   ...stores,
   'worker-dispatch': stores['worker-queue'],
   console: ['db'],
   logins: ['db'],
+  seed: ['db'],
   certify: [],
 };
 
@@ -180,6 +183,11 @@ for (const [environment, config] of Object.entries(configs)) {
           (app !== 'telegram' && service.depends_on?.logins?.condition !== 'service_completed_successfully')
         )
           fail(`rust: ${name} must wait for its own login and never inherit the superuser URL`);
+        if (
+          !['telegram', 'console'].includes(app) &&
+          service.depends_on?.seed?.condition !== 'service_completed_successfully'
+        )
+          fail(`rust: ${name} must wait for the seeded chains`);
       }
     }
   }

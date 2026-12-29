@@ -31,6 +31,7 @@ x-worker: &worker
   restart: "on-failure:10"
   depends_on:
     logins: { condition: service_completed_successfully }
+    seed: { condition: service_completed_successfully }
     queue: { condition: service_healthy }
     postgres: { condition: service_healthy }
 x-worker-env: &worker-env
@@ -106,6 +107,17 @@ services:
       - dispatch-login:/dispatch:ro
       - console-login:/console:ro
       - indexer-login:/indexer:ro
+  # The chains, their gas coins, the trusted tokens and the exchanges' contracts. Every start repeats it safely.
+  seed:
+    <<: *hardened
+    image: invictus-rust-indexer:local
+    build: { context: ../.., dockerfile: infra/compose/indexer.Dockerfile }
+    networks: [db]
+    depends_on:
+      logins: { condition: service_completed_successfully }
+    volumes: [admin:/admin:ro]
+    entrypoint: ["/bin/sh", "-ec", 'export DATABASE_URL="postgres://postgres:$$(cat /admin/password)@postgres:5432/invictus?sslmode=verify-full&sslrootcert=/admin/ca.pem"; exec invictus-indexer seed']
+    healthcheck: { disable: true }
   queue:
     <<: *small
     ports: !reset []
@@ -126,6 +138,7 @@ services:
     ports: !override ["127.0.0.1::8080"]
     depends_on:
       logins: { condition: service_completed_successfully }
+      seed: { condition: service_completed_successfully }
     volumes: [api-login:/db:ro]
     entrypoint:
       - /bin/sh
@@ -173,7 +186,7 @@ services:
     environment: !override
       <<: *worker-env
       INVICTUS_WORKER_DB_USER: local_history
-      WORKER_ROLES: candle-repair
+      WORKER_ROLES: candle-repair,token-prices
   # No offline loop role. check-compose.mjs accounts for every omitted job by name and reason.
   worker-loops: !reset null
 
@@ -211,12 +224,13 @@ services:
     build: { context: ../.., dockerfile: infra/compose/indexer.Dockerfile }
     depends_on:
       logins: { condition: service_completed_successfully }
+      seed: { condition: service_completed_successfully }
     volumes: [indexer-login:/db:ro]
     environment: !override
       INVICTUS_ENV: local
       CACHE_REDIS_URL: redis://cache:6379
       OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4317
-    entrypoint: ["/bin/sh", "-ec", 'export DATABASE_URL="postgres://indexer:$$(cat /db/password)@postgres:5432/invictus"; exec invictus-indexer']
+    entrypoint: ["/bin/sh", "-ec", 'export DATABASE_URL="postgres://indexer:$$(cat /db/password)@postgres:5432/invictus?sslmode=verify-full&sslrootcert=/db/ca.pem"; exec invictus-indexer']
     healthcheck: *ready
   telegram:
     <<: *small
