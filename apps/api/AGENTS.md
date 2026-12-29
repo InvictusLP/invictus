@@ -48,8 +48,12 @@ and every row of the account's tables; a ported write's id goes to `PORTED_WRITE
 A write that must hear from the wallet vendor (`createWallet`, `syncIdentities`) goes through `write::answer_after`: no
 transaction is open while the vendor is asked, and a kept answer is given without asking. The vendor is behind the
 traits of `vendor.rs`, each optional; without one its operations answer 503. `privy.rs` is Privy, for tokens and
-logins; it is not wired yet. A step-up can be started and its proof spent; answering one
-(`finishStepUp`) waits for a library that recovers an EVM signer without an open advisory.
+logins, and `turnstile.rs` the challenge of the sign-in form; neither is wired yet. A step-up can be started and its
+proof spent; answering one (`finishStepUp`) waits for a library that recovers an EVM signer without an open advisory.
+
+A sign-in (`sign_in.rs`) asks for the challenge and then the token with no transaction open, and then makes the account
+and its session, or refuses, in one. A refusal rolls all of it back, leaves the session the request came with, and is
+recorded on its own. No `Idempotency-Key` is held for it, since a repeat could not be given the cookie.
 
 A stored JSON document (a review, an alert rule, preferences) is read into types built from `document.rs`, never passed
 through: a field the contract does not name is left out, and a document that breaks the contract is refused whole.

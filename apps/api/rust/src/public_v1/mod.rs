@@ -40,6 +40,7 @@ mod runtime;
 mod search;
 mod session;
 mod settings;
+mod sign_in;
 #[cfg(feature = "solana-clmm-read")]
 pub mod solana_clmm_candles;
 mod stats;
@@ -50,6 +51,7 @@ mod swap;
 mod telegram;
 mod token;
 mod tokens;
+mod turnstile;
 mod unserved;
 mod vendor;
 mod wallets;
@@ -72,6 +74,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 
 pub use account::Accounts;
 pub use privy::Privy;
+pub use turnstile::{Challenges, Turnstile};
 pub use vendor::{
     Family, Logins, Provider, TokenRefusal, Tokens, Told, Vendor, VendorAway, VendorLogin,
     VendorWallet, Wallets,
@@ -240,7 +243,10 @@ fn routes() -> Router<State> {
             get(preferences::handle).patch(preferences::update),
         )
         .route("/v1/me/consents", post(me::accept_consent))
-        .route("/v1/session", delete(profile::delete_session))
+        .route(
+            "/v1/session",
+            post(sign_in::create_session).delete(profile::delete_session),
+        )
         .route("/v1/me/identities", post(logins::sync_identities))
         .route("/v1/me/step-up", post(step_up::start_step_up))
         .route(

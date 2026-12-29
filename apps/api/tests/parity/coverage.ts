@@ -59,4 +59,5 @@ export const PORTED_WRITES = [
   'revokeSession',
   'endOtherSessions',
   'deleteSession',
+  'createSession',
 ] as const satisfies readonly OperationId[];

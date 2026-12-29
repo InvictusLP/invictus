@@ -40,7 +40,7 @@ UPDATE system.idempotency_keys SET response_status = $2::bigint, response = $3::
 const RELEASE: &str = "
 UPDATE system.idempotency_keys SET expires_at = now() - interval '1 second' WHERE key = $1::text";
 const AUDIT: &str = "
-SELECT audit.append('principal', $1::text::uuid, $2::text, $3::text, $4::text::jsonb, $5::text::inet)";
+SELECT audit.append('principal', nullif($1::text, '')::uuid, $2::text, $3::text, $4::text::jsonb, $5::text::inet)";
 
 /// Sixteen bytes of Postgres's own strong randomness: a version 4 uuid's fixed bits are in its bytes 7 and 9.
 const RANDOM: &str = "
@@ -50,7 +50,7 @@ const VENDOR_USER: &str = "
 SELECT privy_user_id AS id FROM users.principals
 WHERE id = nullif(current_setting('app.principal_id', true), '')::uuid";
 /// How long the vendor may take over all a write asks it, while no connection is held.
-const VENDOR_LIMIT: Duration = Duration::from_secs(6);
+pub(super) const VENDOR_LIMIT: Duration = Duration::from_secs(6);
 
 /// Where the request came from, as the process that serves the router knows it: behind a proxy the socket's peer is the
 /// proxy. A write that is audited is refused without it.
@@ -79,7 +79,11 @@ impl Route {
     }
 
     /// The key the request must carry; a delete is the same however often it is sent, and takes none.
-    fn key(&self, headers: &HeaderMap, body: Option<&Value>) -> Result<Option<Key>, Problem> {
+    pub(super) fn key(
+        &self,
+        headers: &HeaderMap,
+        body: Option<&Value>,
+    ) -> Result<Option<Key>, Problem> {
         if self.name.starts_with("delete ") {
             return Ok(None);
         }
@@ -107,17 +111,17 @@ impl Route {
     }
 }
 
-struct Key {
+pub(super) struct Key {
     text: String,
     request: Vec<u8>,
 }
 
 /// A request of a write, as it was sent.
 pub(super) struct Sent {
-    headers: HeaderMap,
+    pub(super) headers: HeaderMap,
     path: Parts,
-    body: Result<Option<Value>, Problem>,
-    client: Option<IpAddr>,
+    pub(super) body: Result<Option<Value>, Problem>,
+    pub(super) client: Option<IpAddr>,
 }
 
 async fn json_of(headers: &HeaderMap, body: Body, most: usize) -> Result<Option<Value>, Problem> {
@@ -164,7 +168,7 @@ impl FromRequest<State> for Sent {
     }
 }
 
-/// The transaction of one write, scoped by row security to the account that makes it.
+/// The transaction of one write, scoped by row security to the account that makes it; an empty principal is nobody.
 pub(super) struct Write {
     tx: Transaction<'static, Postgres>,
     pub(super) caller: Caller,
@@ -187,16 +191,28 @@ impl Write {
         for setting in [SET_STATEMENT_TIMEOUT, ALLOW_POLICIES] {
             sqlx::query(setting).execute(&mut *tx).await?;
         }
-        sqlx::query(SET_PRINCIPAL)
-            .bind(&caller.principal)
-            .execute(&mut *tx)
-            .await?;
-        Ok(Self {
+        let mut write = Self {
             tx,
             caller,
             client,
             cookie: None,
-        })
+        };
+        let principal = write.caller.principal.clone();
+        write.scope(&principal).await?;
+        Ok(write)
+    }
+
+    /// Scopes what follows in the transaction to an account's rows.
+    pub(super) async fn scope(&mut self, principal: &str) -> Result<(), ReadError> {
+        sqlx::query(SET_PRINCIPAL)
+            .bind(principal)
+            .execute(&mut *self.tx)
+            .await?;
+        Ok(())
+    }
+
+    pub(super) async fn rollback(self) -> Result<(), ReadError> {
+        Ok(self.tx.rollback().await?)
     }
 
     pub(super) async fn commit(self) -> Result<(), ReadError> {
@@ -510,7 +526,7 @@ async fn finish(
 }
 
 /// Out of time, a step is dropped with its transaction: nothing was written, or all of it was and a repeat is answered.
-async fn within<T>(
+pub(super) async fn within<T>(
     limit: Duration,
     step: impl Future<Output = Result<T, Problem>>,
 ) -> Result<T, Problem> {
@@ -566,7 +582,7 @@ pub(super) async fn answer_after<Q, B, V>(
                 Claimed::Repeat(answer) => Ok(Err(answer)),
                 Claimed::First(mut write) => {
                     let known = before(&mut write, &asked.input).await?;
-                    write.tx.rollback().await.map_err(ReadError::from)?;
+                    write.rollback().await?;
                     Ok(Ok((asked, known)))
                 }
             }

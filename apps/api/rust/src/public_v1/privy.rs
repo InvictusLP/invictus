@@ -6,12 +6,15 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use invictus_providers::http::{Client, Request};
+use invictus_providers::http::Request;
 use serde_json::Value;
 
 use super::{
     input::length,
-    vendor::{Logins, Provider, TokenRefusal, Tokens, Told, Vendor, VendorAway, VendorLogin},
+    vendor::{
+        Fetch, Logins, Provider, TokenRefusal, Tokens, Told, Vendor, VendorAway, VendorLogin,
+        guarded,
+    },
 };
 use crate::access_token::{ConfirmedKeyset, PrivyVerifier, Refusal};
 
@@ -22,9 +25,6 @@ const REREAD: Duration = Duration::from_secs(60);
 const MAX_KEYS_BYTES: usize = 65_536;
 const MAX_USER_BYTES: usize = 262_144;
 const MAX_LOGINS: usize = 200;
-
-/// The body of a 200, else that there is none. What went wrong is not told apart, so no address or secret is.
-type Fetch = Box<dyn Fn(Request) -> Told<'static, Vec<u8>> + Send + Sync>;
 
 #[derive(Default)]
 struct Keys {
@@ -46,20 +46,7 @@ pub struct Privy {
 impl Privy {
     /// Without the app's secret tokens are checked and the linked logins cannot be read.
     pub fn new(app_id: String, keys_url: String, secret: Option<String>) -> Self {
-        let client = Arc::new(Client::new(32));
-        let fetch = move |request| -> Told<'static, Vec<u8>> {
-            let client = Arc::clone(&client);
-            Box::pin(async move {
-                let answer = client
-                    .guarded_fetch(request)
-                    .await
-                    .map_err(|_| VendorAway)?;
-                (answer.status == 200)
-                    .then(|| answer.body.clone())
-                    .ok_or(VendorAway)
-            })
-        };
-        Self::over(app_id, keys_url, secret, Box::new(fetch))
+        Self::over(app_id, keys_url, secret, guarded())
     }
 
     fn over(app_id: String, keys_url: String, secret: Option<String>, fetch: Fetch) -> Self {

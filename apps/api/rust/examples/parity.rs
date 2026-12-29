@@ -1,17 +1,24 @@
 //! The public router over a throwaway test database, for the parity harness (`apps/api/tests/parity`). It takes any
 //! database URL without TLS, so it is an example and never part of a deployed binary.
-use std::{env, net::SocketAddr, sync::Arc};
+use std::{
+    env,
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+};
 
 use axum::{
     extract::{ConnectInfo, Request},
     middleware::{Next, from_fn},
 };
 use invictus_api::public_v1::{
-    Accounts, Client, Family, Logins, Provider, TokenRefusal, Tokens, Told, Vendor, VendorAway,
-    VendorLogin, VendorWallet, Wallets, router,
+    Accounts, Challenges, Client, Family, Logins, Provider, TokenRefusal, Tokens, Told, Vendor,
+    VendorAway, VendorLogin, VendorWallet, Wallets, router,
 };
 use serde_json::Value;
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{
+    PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
 use tokio::net::TcpListener;
 
 /// What the harness says the vendor holds: lists by user, under `wallets` and `logins`. A token is its user's id.
@@ -73,17 +80,29 @@ impl Tokens for Stated {
     }
 }
 
-fn vendor() -> Vendor {
-    let Ok(stated) = env::var("PARITY_VENDOR") else {
-        return Vendor::default();
-    };
-    let stated = Arc::new(Stated(
-        serde_json::from_str(&stated).expect("what the vendor holds"),
-    ));
-    Vendor {
-        wallets: Some(stated.clone()),
-        logins: Some(stated.clone()),
-        tokens: Some(stated),
+impl Challenges for Stated {
+    fn passed<'a>(&'a self, token: &'a str, _: IpAddr) -> Told<'a, bool> {
+        let passed = match token {
+            "unchecked" => Err(VendorAway),
+            token => Ok(token != "robot"),
+        };
+        Box::pin(async move { passed })
+    }
+}
+
+fn accounts(writer: PgPool) -> Accounts {
+    let stated = env::var("PARITY_VENDOR").ok().map(|stated| {
+        let stated = serde_json::from_str(&stated).expect("what the vendor holds");
+        Arc::new(Stated(stated))
+    });
+    Accounts {
+        writer,
+        vendor: Vendor {
+            wallets: stated.clone().map(|stated| stated as _),
+            logins: stated.clone().map(|stated| stated as _),
+            tokens: stated.clone().map(|stated| stated as _),
+        },
+        challenges: stated.map(|stated| stated as _),
     }
 }
 
@@ -108,10 +127,7 @@ async fn main() {
         .connect_with(options.options([("role", "api")]))
         .await
         .expect("the test database");
-    let accounts = Accounts {
-        writer: pool.clone(),
-        vendor: vendor(),
-    };
+    let accounts = accounts(pool.clone());
     let router = router(pool, &origin, Some(accounts))
         .await
         .expect("the router")

@@ -1,5 +1,7 @@
 //! What an operation of a signed-in account needs: who is calling, by the session of the cookie, and the answer kept by
 //! no cache.
+use std::sync::Arc;
+
 use axum::{
     body::Body,
     http::{HeaderMap, HeaderValue, StatusCode, header},
@@ -14,10 +16,11 @@ use super::{
     http::{JSON, Problem},
     input::Input,
     session::{self, Session},
+    turnstile::Challenges,
     vendor::Vendor,
 };
 
-const COOKIE: &str = "__Host-invictus_session";
+pub(super) const COOKIE: &str = "__Host-invictus_session";
 pub(super) const CLEARED: &str = "__Host-invictus_session=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax";
 pub(super) const PRIVATE: HeaderValue = HeaderValue::from_static("private, no-store");
 
@@ -27,6 +30,8 @@ pub struct Accounts {
     /// Connections of the role that may write an account's rows, apart from the one public reads use.
     pub writer: PgPool,
     pub vendor: Vendor,
+    /// Without it nobody signs in.
+    pub challenges: Option<Arc<dyn Challenges>>,
 }
 
 /// The signed-in caller of a request.
@@ -59,21 +64,42 @@ fn token_hash(headers: &HeaderMap) -> Option<String> {
         .map(|value| hex(&Sha256::digest(value)))
 }
 
+const fn anonymous() -> Problem {
+    let title = "Authentication required";
+    Problem::new(StatusCode::UNAUTHORIZED, "unauthenticated", title)
+}
+
+/// The caller of an operation open to anyone, when the request holds a live session. An ended one is refused here too.
+pub(super) async fn carried(
+    state: &State,
+    accounts: &Accounts,
+    headers: &HeaderMap,
+) -> Result<Option<Caller>, Problem> {
+    if headers.contains_key(header::AUTHORIZATION) {
+        return Err(anonymous());
+    }
+    let Some(token_hash) = token_hash(headers) else {
+        return Ok(None);
+    };
+    let gate = &state.settings.now().gate;
+    match session::find(&accounts.writer, gate, token_hash).await? {
+        Session::Live(caller) => Ok(Some(caller)),
+        // The page cannot drop an HttpOnly cookie, and it would block the next sign-in.
+        Session::Ended => {
+            let ended = Problem::new(StatusCode::UNAUTHORIZED, "session_ended", "Session ended");
+            Err(ended.with_cookie(CLEARED))
+        }
+        Session::Unknown => Ok(None),
+    }
+}
+
 pub(super) async fn caller(
     state: &State,
     accounts: &Accounts,
     headers: &HeaderMap,
 ) -> Result<Caller, Problem> {
-    let refused = |code, title| Problem::new(StatusCode::UNAUTHORIZED, code, title);
-    let anonymous = || refused("unauthenticated", "Authentication required");
-    let token_hash = token_hash(headers).ok_or_else(anonymous)?;
-    let gate = &state.settings.now().gate;
-    match session::find(&accounts.writer, gate, token_hash).await? {
-        Session::Live(caller) => Ok(caller),
-        // The page cannot drop an HttpOnly cookie, and it would block the next sign-in.
-        Session::Ended => Err(refused("session_ended", "Session ended").with_cookie(CLEARED)),
-        Session::Unknown => Err(anonymous()),
-    }
+    let carried = carried(state, accounts, headers).await?;
+    carried.ok_or_else(anonymous)
 }
 
 /// Answers a read of the signed-in account. The caller is checked before the input, so an anonymous one learns nothing

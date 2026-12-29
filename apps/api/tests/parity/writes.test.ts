@@ -112,7 +112,8 @@ async function arrange(owner: pg.Pool): Promise<void> {
     'api.runtime': { drainTimeoutMs: 25_000, maxBodyBytes: MAX_BODY },
     'api.alerts': { maxRules: RULES },
     'api.account': {
-      open: true,
+      // Closed, so that what lets an account in is seen; an open door is in `sessions.test.ts`.
+      open: false,
       consents: [
         { kind: 'terms', version: '2026-01', url: '/legal/terms' },
         { kind: 'risk', version: '2026-01', url: '/legal/risk' },
@@ -143,6 +144,35 @@ async function arrange(owner: pg.Pool): Promise<void> {
       SELECT '${FOURTH}', 'new-login', '{}', 1 FROM generate_series(1, ${RULES});
     INSERT INTO users.sessions (principal_id, public_id, token_hash)
       SELECT '${FULL}', 'session-more-' || i, sha256(convert_to('more' || i, 'UTF8')) FROM generate_series(1, 3) i;`);
+  await owner.query(`
+    INSERT INTO users.principals (privy_user_id, status) VALUES
+      ('did:closed', 'closed'), ('did:suspended', 'active'), ('did:lifted', 'active'), ('did:sanctioned', 'active'),
+      ('did:banned-evm', 'active'), ('did:banned-solana', 'active'), ('did:banned', 'active'), ('did:watcher', 'active');
+    INSERT INTO console.maintainers (name, login) VALUES ('parity', 'parity@example.test');
+    INSERT INTO compliance.suspensions (principal_id, reason) SELECT id, 'review' FROM users.principals WHERE privy_user_id = 'did:suspended';
+    INSERT INTO compliance.suspensions (principal_id, reason, decision, decided_by, decided_at)
+      SELECT p.id, 'review', 'lifted', m.id, now() FROM users.principals p, console.maintainers m WHERE p.privy_user_id = 'did:lifted' AND m.name = 'parity';
+    INSERT INTO wallet.wallets (principal_id, vm, address, kind)
+      SELECT p.id, w.vm, decode(w.address, 'hex'), 'watch' FROM users.principals p JOIN (VALUES
+        ('did:sanctioned', 'evm', repeat('e1', 20)), ('did:banned-evm', 'evm', repeat('e2', 20)),
+        ('did:banned-solana', 'svm', repeat('e3', 32))) w (did, vm, address) ON w.did = p.privy_user_id;
+    INSERT INTO wallet.wallets (principal_id, vm, address, kind)
+      SELECT p.id, 'evm', decode(lpad(to_hex(i), 40, '0'), 'hex'), 'watch' FROM users.principals p, generate_series(1, 2100) i
+      WHERE p.privy_user_id = 'did:watcher';
+    INSERT INTO compliance.sanctioned_addresses (vm, address, list_entry, refreshed_at)
+      VALUES ('evm', decode(repeat('e1', 20), 'hex'), 'SDN', now());
+    INSERT INTO users.access_rules (effect, subject_kind, subject, created_by)
+      SELECT r.effect, r.kind, r.subject, m.id FROM console.maintainers m, (VALUES
+        ('allow', 'identity', 'did:full'), ('allow', 'identity', 'did:closed'), ('allow', 'identity', 'did:suspended'),
+        ('allow', 'identity', 'did:lifted'), ('allow', 'identity', 'did:sanctioned'), ('allow', 'identity', 'did:banned'),
+        ('allow', 'identity', 'did:banned-evm'), ('allow', 'identity', 'did:banned-solana'), ('allow', 'identity', 'did:watcher'),
+        ('allow', 'principal', '${THIRD}'), ('ban', 'identity', 'did:banned'), ('ban', 'address', '${hexOf('e2')}'),
+        ('ban', 'address', '${base58(Buffer.alloc(32, 0xe3))}'), ('ban', 'address', '0x${(2100).toString(16).padStart(40, '0')}')
+      ) r (effect, kind, subject) WHERE m.name = 'parity';
+    INSERT INTO users.invitations (code_hash, created_by, expires_at, revoked_at)
+      SELECT sha256(convert_to(i.code, 'UTF8')), m.id, i.expires_at, i.revoked_at FROM console.maintainers m, (VALUES
+        ('GOOD', NULL::timestamptz, NULL::timestamptz), ('LATE', now() - interval '1 minute', NULL), ('GONE', NULL, now())
+      ) i (code, expires_at, revoked_at) WHERE m.name = 'parity';`);
   const body = createHash('sha256').update(canonical(RUNNING)).digest('hex');
   await owner.query(
     `INSERT INTO system.idempotency_keys (principal_id, key, route, request_hash, resource, response_status, expires_at)
@@ -161,7 +191,9 @@ async function tables(owner: pg.Pool): Promise<Rows> {
       OR (schemaname = 'system' AND tablename IN ('idempotency_keys', 'outbox')) ORDER BY 1`);
   const rows: Rows = {};
   for (const { name } of names.rows) {
-    const live = name === 'system.idempotency_keys' ? 'WHERE t.expires_at > now()' : '';
+    // Rust holds no key of a sign-in: a repeat could not be given its cookie.
+    const live =
+      name === 'system.idempotency_keys' ? "WHERE t.expires_at > now() AND t.route <> 'post /v1/session'" : '';
     const found = await owner.query<{ row: Record<string, unknown> }>(
       `SELECT to_jsonb(t) AS row FROM ${name} t ${live}`,
     );
@@ -194,8 +226,12 @@ function plain(value: unknown, name = ''): unknown {
   if (typeof value !== 'string') return value;
   if (/^\d{4}-\d\d-\d\dT[\d:.]+\+00:00$/.test(value)) return near(Date.parse(value) / 1000) ?? value;
   if (name === 'code' && /^[0-9A-Z]{8}$/.test(value)) return 'made';
+  if (value.startsWith('__Host-')) return value.replace(/=[\w-]{43};/, '=made;');
   if (name === 'challenge') return value.replace(/^nonce: [0-9a-f]{32}$/m, 'nonce: made');
-  const isId = /^(?:id|public_id|wallet_id|subject|challengeId|stepUpId|code_hash|hash|prev_hash)$/.test(name);
+  const isId =
+    /^(?:id|public_id|wallet_id|subject|challengeId|stepUpId|code_hash|hash|prev_hash|token_hash|principal_id|actor_id|used_by)$/.test(
+      name,
+    );
   return isId && MADE.test(value) && !seeded.includes(JSON.stringify(value).slice(1, -1)) ? 'made' : value;
 }
 
@@ -268,6 +304,7 @@ const [CONSENT, SETTINGS] = ['POST /v1/me/consents', 'PATCH /v1/me/settings'];
 const USERNAME = 'post /v1/me/profile/username';
 const NAME = 'POST /v1/me/profile/username';
 const CODE = 'POST /v1/me/rewards/code';
+const SESSION = 'POST /v1/session';
 const [RULE, INBOX] = ['/v1/me/alerts', 'PATCH /v1/me/inbox'];
 const LINK = 'POST /v1/me/telegram/link-code';
 const [STEP, WALLETS, LOGINS] = ['POST /v1/me/step-up', 'POST /v1/me/wallets', 'POST /v1/me/identities'];
@@ -280,6 +317,12 @@ const register = (privyWalletId: string, extra: object = {}) => ({
 const IMPORT = register('pw-import', { origin: 'imported', stepUpId: 'step-answered' });
 const begun = (json: object = { action: 'export-key' }): Step => byEmpty({ to: STEP, json, status: 200 });
 const removed = (address: string): Step => byEmpty({ to: `DELETE /v1/me/wallets/${address}`, status: 204 });
+const signedIn = (user: string, more: object = {}): Step => ({
+  ...{ as: null, to: SESSION, json: { privyToken: user, turnstileToken: 'passed', ...more }, status: 201 },
+});
+const refused = (user: string, code: string, more: object = {}): Step => ({
+  ...{ ...signedIn(user, more), status: 403, code },
+});
 const wallet = (method: string, byte: string) => `${method} /v1/me/wallets/evm:0x${byte.repeat(20)}`;
 const invalid = (to: string, bodies: readonly unknown[]): Step[] =>
   bodies.map((json) => ({ to, json, status: 400, code: 'invalid_input' }));
@@ -701,6 +744,40 @@ const STEPS: Record<(typeof PORTED_WRITES)[number], readonly Step[]> = {
     { to: 'DELETE /v1/session', status: 204 },
     { to: 'DELETE /v1/session', status: 401 },
     { as: null, to: 'DELETE /v1/session', status: 401 },
+  ],
+  createSession: [
+    signedIn('did:full'),
+    { ...signedIn('did:full'), headers: { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0' } },
+    { ...signedIn('did:full'), as: 'unknown' },
+    signedIn('did:third'),
+    signedIn('did:lifted'),
+    // A refusal leaves the session the request came with, and a success ends it, whosever it is.
+    { ...refused('did:closed', 'account_unavailable'), as: 'fourth' },
+    { ...refused('did:stranger', 'invite_required'), as: 'fourth' },
+    { ...signedIn('did:full'), as: 'fourth' },
+    { ...signedIn('did:full'), as: 'fourth', status: 401, code: 'session_ended' },
+    { ...signedIn('did:full'), as: 'ended', status: 401, code: 'session_ended' },
+    ...['suspended', 'sanctioned', 'banned', 'banned-evm', 'banned-solana', 'watcher'].map((who) =>
+      refused(`did:${who}`, 'account_unavailable'),
+    ),
+    ...['WRONG', 'good', 'LATE', 'GONE'].map((inviteCode) => refused('did:guest', 'invite_required', { inviteCode })),
+    refused('did:banned', 'account_unavailable', { inviteCode: 'GOOD' }),
+    signedIn('did:guest', { inviteCode: 'GOOD' }),
+    signedIn('did:guest'),
+    refused('did:late-guest', 'invite_required', { inviteCode: 'GOOD' }),
+    refused('did:full', 'challenge_failed', { turnstileToken: 'robot' }),
+    { ...signedIn('did:full', { turnstileToken: 'unchecked' }), status: 503, code: 'sign_in_unavailable' },
+    { ...signedIn('no-keys'), status: 503, code: 'sign_in_unavailable' },
+    { ...signedIn('bad'), status: 401, code: 'invalid_token' },
+    { ...signedIn('did:full'), status: 401, code: 'unauthenticated', headers: { authorization: 'Bearer x' } },
+    { ...signedIn('did:full'), status: 400, code: 'idempotency_key_required', key: null },
+    { ...signedIn('did:full'), status: 403, code: 'cross_site', headers: { origin: 'https://evil.test' } },
+    ...invalid(SESSION, [
+      ...[{}, null, { privyToken: 'x' }, { privyToken: '', turnstileToken: 'x' }],
+      ...[{ more: 1 }, { inviteCode: '' }, { inviteCode: 'x'.repeat(65) }, { turnstileToken: 'x'.repeat(2049) }].map(
+        (wrong) => ({ privyToken: 'did:full', turnstileToken: 'passed', ...wrong }),
+      ),
+    ]).map((step): Step => ({ ...step, as: null })),
   ],
 };
 

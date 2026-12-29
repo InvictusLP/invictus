@@ -10,6 +10,7 @@ import type { Redis } from 'ioredis';
 import type pg from 'pg';
 import type { VendorLogin } from '../../src/auth/identity-directory.ts';
 import { cacheSession, revokeCached } from '../../src/auth/sessions.ts';
+import { TurnstileUnavailable } from '../../src/auth/turnstile.ts';
 import type { VendorWallet } from '../../src/auth/wallet-directory.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
@@ -70,7 +71,10 @@ const vendorOf = ({ wallets, logins }: Vendor) => ({
       if (token === 'no-keys') throw new AccessTokenError('keys-unavailable');
       return { userId: token, expiresAt: Date.now() / 1000 + 60 };
     },
-    verifyTurnstile: async () => true,
+    verifyTurnstile: async (token: string) => {
+      if (token === 'unchecked') throw new TurnstileUnavailable();
+      return token !== 'robot';
+    },
   },
 });
 

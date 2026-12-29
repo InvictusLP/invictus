@@ -20,7 +20,7 @@ const TOUCH: &str = "
 UPDATE users.sessions SET last_active_at = now()
 WHERE token_hash = decode($1::text, 'hex') AND revoked_at IS NULL AND last_active_at <= now() - interval '1 minute'";
 /// The rules of a sign-in: not active, under a suspension no one has lifted, or tied to a sanctioned address.
-const REFUSED: &str = "
+pub(super) const REFUSED: &str = "
 SELECT (
   EXISTS (SELECT 1 FROM users.principals WHERE id = $1::text::uuid AND status <> 'active')
   OR EXISTS (SELECT 1 FROM compliance.suspensions
@@ -33,8 +33,8 @@ const END_ALL: &str = "
 UPDATE users.sessions SET revoked_at = now() WHERE principal_id = $1::text::uuid AND revoked_at IS NULL";
 
 #[derive(Deserialize)]
-struct Verdict {
-    refused: bool,
+pub(super) struct Verdict {
+    pub(super) refused: bool,
 }
 
 /// `token_hash` is the hex SHA-256 of the cookie's value.

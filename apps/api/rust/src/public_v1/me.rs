@@ -52,9 +52,8 @@ struct Required {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Account {
-    /// Read for its validity only: this router signs nobody in yet.
-    #[serde(rename = "open")]
-    _open: bool,
+    /// Whether an account needs no invitation.
+    pub(super) open: bool,
     consents: List<Required, 0, 5>,
 }
 

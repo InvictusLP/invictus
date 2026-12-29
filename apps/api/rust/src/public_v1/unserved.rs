@@ -11,7 +11,6 @@ const UNSERVED: &[(&str, &str, &str)] = &[
         "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/zap-quote",
     ),
     ("streamLiveEvents", "GET", "/v1/live"),
-    ("createSession", "POST", "/v1/session"),
     ("finishStepUp", "POST", "/v1/me/step-up/{id}"),
     ("getRewards", "GET", "/v1/me/rewards"),
     ("createClaim", "POST", "/v1/me/rewards/claims"),

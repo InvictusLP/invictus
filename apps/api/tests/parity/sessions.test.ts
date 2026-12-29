@@ -1,6 +1,7 @@
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { webOrigin } from '../fakes/services.ts';
 import { tokenHash } from './seed.ts';
 import { askRust, cookie, startRust } from './servers.ts';
 
@@ -16,7 +17,9 @@ let made = 0;
 beforeAll(async () => {
   database = await createTestDatabase(inject('databaseUrl'));
   owner = database.pool({ max: 2 });
-  rust = await startRust(database.url);
+  await owner.query(`INSERT INTO system.settings (key, value) VALUES ('api.account', '{"open": true, "consents": []}')
+    ON CONFLICT (key) DO UPDATE SET value = excluded.value`);
+  rust = await startRust(database.url, { wallets: {}, logins: {} });
 });
 
 afterAll(async () => {
@@ -106,5 +109,40 @@ describe('a session', () => {
     expect(await ask(token)).toEqual(ended);
     expect(await ask(`${token}-other`)).toEqual(ended);
     expect((await stored(token))?.revoked).toBe(true);
+  });
+});
+
+const signIn = (user: string, carried?: string) =>
+  askRust(rust.port, '/v1/session', {
+    method: 'POST',
+    headers: {
+      ...{ origin: webOrigin, 'content-type': 'application/json', 'idempotency-key': `sign-in-${user}` },
+      ...(carried !== undefined && cookie(carried)),
+    },
+    body: JSON.stringify({ privyToken: user, turnstileToken: 'passed' }),
+  });
+const given = ({ headers }: Awaited<ReturnType<typeof signIn>>) =>
+  /^__Host-invictus_session=([\w-]{43});/.exec(String((headers['set-cookie'] as string[] | undefined)?.[0]))?.[1] ?? '';
+
+describe('a sign-in', () => {
+  it('needs no invitation once access is open, and its cookie is the session', async () => {
+    const answer = await signIn('did:new');
+    expect(answer.status).toBe(201);
+    expect(await ask(given(answer))).toEqual(live);
+  });
+
+  it('gives another session each time and ends the one it came with', async () => {
+    const first = given(await signIn('did:again'));
+    const next = given(await signIn('did:again', first));
+    expect(next).not.toBe(first);
+    expect(await ask(first)).toEqual(ended);
+    expect(await ask(next)).toEqual(live);
+  });
+
+  it('makes one account of first sign-ins that arrive together', async () => {
+    const answers = await Promise.all(Array.from({ length: 4 }, () => signIn('did:together')));
+    expect(answers.map(({ status }) => status)).toEqual([201, 201, 201, 201]);
+    expect(new Set(answers.map(({ body }) => (body as { id: string }).id)).size).toBe(1);
+    expect(new Set(answers.map(given)).size).toBe(4);
   });
 });

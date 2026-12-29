@@ -2,11 +2,32 @@
 //! vendor cannot be asked is refused.
 use std::{future::Future, pin::Pin, sync::Arc};
 
+use invictus_providers::http::{Client, Request};
+
 pub type Told<'a, T, E = VendorAway> = Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
 
 /// The vendor could not be asked, or answered something unreadable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VendorAway;
+
+/// The body of a 200, else that there is none. What went wrong is not told apart, so no address or secret is.
+pub(super) type Fetch = Box<dyn Fn(Request) -> Told<'static, Vec<u8>> + Send + Sync>;
+
+pub(super) fn guarded() -> Fetch {
+    let client = Arc::new(Client::new(32));
+    Box::new(move |request| {
+        let client = Arc::clone(&client);
+        Box::pin(async move {
+            let answer = client
+                .guarded_fetch(request)
+                .await
+                .map_err(|_| VendorAway)?;
+            (answer.status == 200)
+                .then(|| answer.body.clone())
+                .ok_or(VendorAway)
+        })
+    })
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TokenRefusal {
