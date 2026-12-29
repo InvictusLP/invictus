@@ -1,8 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
-import { demoAvailable, siteOrigin } from '@/lib/env';
-import { AppProviders } from '@/providers/app';
+import { siteOrigin } from '@/lib/env';
 import './globals.css';
 import './motion.css';
 
@@ -17,6 +16,7 @@ const jetbrainsMono = localFont({
   src: './fonts/jetbrains-mono-latin.woff2',
   weight: '100 800',
   variable: '--font-jetbrains-mono',
+  preload: false,
   display: 'swap',
 });
 
@@ -45,9 +45,7 @@ export const viewport: Viewport = { colorScheme: 'dark', themeColor: '#0a0b0d' }
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
-      <body>
-        <AppProviders demoAvailable={demoAvailable}>{children}</AppProviders>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

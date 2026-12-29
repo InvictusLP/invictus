@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { isDevelopment } from '@/lib/env';
+import { AppProviders } from '@/providers/app';
 import { DesignKit } from './kit';
 
 export const metadata: Metadata = { title: 'Design kit', robots: { index: false } };
@@ -9,5 +10,9 @@ export const metadata: Metadata = { title: 'Design kit', robots: { index: false 
 // development only and is not part of the product.
 export default function DesignPage() {
   if (!isDevelopment) notFound();
-  return <DesignKit />;
+  return (
+    <AppProviders>
+      <DesignKit />
+    </AppProviders>
+  );
 }

@@ -1,12 +1,12 @@
 //! `GET /v1/me/positions`: the account's open positions from the worker's stored valuation, the largest deposit first.
-//! What the ledger and the pool state do not hold yet (unclaimed fees, APR, liquidity bars) is unavailable, never zero.
+//! What the ledger and the pool state do not hold yet (APR, liquidity bars) is unavailable, never zero.
 use axum::{
     extract::{RawQuery, State},
     http::HeaderMap,
     response::Response,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use invictus_protocols::{Ratio, tick::tick_to_price};
+use invictus_protocols::{Int, Ratio, tick::tick_to_price};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -93,7 +93,8 @@ ORDER BY h.capital_usd DESC NULLS LAST, h.id LIMIT $2::bigint")
   c.base_token_id = p.token0_id AS base_is_0, t0.decimals AS d0, t1.decimals AS d1,
   pr0.price_usd::text AS p0, pr0.state AS s0, extract(epoch FROM pr0.observed_at)::bigint AS at0,
   pr1.price_usd::text AS p1, pr1.state AS s1, extract(epoch FROM pr1.observed_at)::bigint AS at1,
-  w.vm, encode(w.address, 'hex') AS wallet, w.label
+  pos.state#>>'{{unclaimed,amounts,0}}' AS unclaimed0, pos.state#>>'{{unclaimed,amounts,1}}' AS unclaimed1,
+  (pos.state#>>'{{unclaimed,at}}')::bigint AS unclaimed_at, w.vm, encode(w.address, 'hex') AS wallet, w.label
 FROM portfolio.holdings h {POSITION_JOINS}
 JOIN portfolio.valuations va ON va.holding_id = h.id
 JOIN market.pool_cards c ON c.pool_id = p.pool_id
@@ -131,6 +132,9 @@ struct Row {
     p1: Option<String>,
     s1: Option<String>,
     at1: Option<i64>,
+    unclaimed0: Option<String>,
+    unclaimed1: Option<String>,
+    unclaimed_at: Option<i64>,
     vm: String,
     wallet: String,
     label: Option<String>,
@@ -219,9 +223,53 @@ impl Row {
             .seen(ratio::trimmed(&change, 4)?, self.valued_at, is_stale)
     }
 
+    /// The fees and withdrawn tokens not collected yet: in USD, then in base units.
+    fn unclaimed(
+        &self,
+        prices: [Option<&Price>; 2],
+        view: View,
+    ) -> Result<(Measured<String>, Measured<Value>), ReadError> {
+        let (Some(first), Some(second), Some(at)) =
+            (&self.unclaimed0, &self.unclaimed1, self.unclaimed_at)
+        else {
+            let reason = "unclaimed fees are not read yet";
+            return Ok((unavailable(reason)?, unavailable(reason)?));
+        };
+        let (base, quote) = if self.base_is_0 {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        let amounts = view
+            .fresh
+            .seen(json!({"base": base, "quote": quote}), at, false)?;
+        let mut total = ratio::read("0")?;
+        let (mut oldest, mut is_stale) = (at, false);
+        for (amount, price, decimals) in [(first, prices[0], self.d0), (second, prices[1], self.d1)]
+        {
+            let amount = ratio::units(amount)?;
+            if amount == Int::ZERO {
+                continue;
+            }
+            let (Some(price), Some(decimals)) = (price, decimals) else {
+                return Ok((
+                    unavailable("an unclaimed token has no usable price")?,
+                    amounts,
+                ));
+            };
+            let worth = ratio::multiply(&ratio::tokens(&amount, decimals)?, &price.ratio);
+            total = ratio::add(&total, &worth);
+            oldest = oldest.min(price.at);
+            is_stale |= price.is_stale;
+        }
+        let usd = ratio::trimmed(&total, USD_PLACES)?;
+        Ok((view.fresh.seen(usd, oldest, is_stale)?, amounts))
+    }
+
     fn wire(&self, pool: &Value, view: View) -> Result<Value, ReadError> {
         let first = price(self.p0.as_deref(), self.s0.as_deref(), self.at0)?;
         let second = price(self.p1.as_deref(), self.s1.as_deref(), self.at1)?;
+        let (unclaimed_usd, unclaimed) = self.unclaimed([first.as_ref(), second.as_ref()], view)?;
         let is_0 = self.base_is_0;
         let (base, quote) = if is_0 {
             (first, second)
@@ -244,7 +292,6 @@ impl Row {
             .transpose()?;
         let change = self.change(value.as_deref(), view)?;
         let is_stale = self.value_state == "stale";
-        let unread = "unclaimed fees are not read yet";
         Ok(json!({
             "id": self.position.id()?,
             "pool": pool,
@@ -267,8 +314,8 @@ impl Row {
             "changePercent": change,
             "depositUsd": stored(self.capital.as_deref(), self.opened, "the deposit is not valued yet")?,
             "amounts": {"base": base_amount, "quote": quote_amount},
-            "unclaimedUsd": unavailable::<String>(unread)?,
-            "unclaimed": unavailable::<String>(unread)?,
+            "unclaimedUsd": unclaimed_usd,
+            "unclaimed": unclaimed,
             "aprPercent": unavailable::<String>("the position has no fee history yet")?,
             "liquidity": {"grid": "ticks", "strategy": null, "bars": []},
         }))

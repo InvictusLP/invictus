@@ -2,8 +2,8 @@
 -- owns it has no open holding (or, once it is empty, no holding). Positions are stored for followed wallets only, so the scan is bounded by those.
 WITH due AS (
   SELECT p.position_id,encode(p.position_ref,'hex') AS position_ref,ch.caip2,encode(c.address,'hex') AS contract,
-    encode(pool.pool_ref,'hex') AS pool,jsonb_build_array(t0.decimals,t1.decimals) AS decimals,
-    jsonb_build_array(g0.slug,g1.slug) AS slugs,p.block_number,p.revision
+    encode(pool.pool_ref,'hex') AS pool,jsonb_build_array(t0.decimals,t1.decimals,n.decimals) AS decimals,
+    jsonb_build_array(g0.slug,g1.slug,gn.slug) AS slugs,p.block_number,p.revision
   FROM market.positions p
   JOIN market.pools pool ON pool.pool_id=p.pool_id
   JOIN network.chains ch ON ch.chain_no=p.chain_no AND ch.enabled AND ch.caip2=ANY($1::text[])
@@ -15,6 +15,8 @@ WITH due AS (
   JOIN asset.tokens t1 ON t1.token_id=pool.token1_id
   LEFT JOIN asset.tokens e0 ON e0.token_id=coalesce(t0.equivalent_id,t0.token_id) AND e0.issuance='canonical'
   LEFT JOIN asset.tokens e1 ON e1.token_id=coalesce(t1.equivalent_id,t1.token_id) AND e1.issuance='canonical'
+  JOIN asset.tokens n ON n.chain_no=p.chain_no AND n.standard='native'
+  LEFT JOIN asset.groups gn ON gn.group_id=n.group_id AND n.issuance='canonical'
   LEFT JOIN asset.groups g0 ON g0.group_id=e0.group_id
   LEFT JOIN asset.groups g1 ON g1.group_id=e1.group_id
   LEFT JOIN market.position_histories h ON h.position_id=p.position_id

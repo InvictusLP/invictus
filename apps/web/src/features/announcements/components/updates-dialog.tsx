@@ -9,19 +9,19 @@ import { Button } from '@/components/ui/button';
 import { DotField } from '@/components/ui/dot-field';
 import { useMediaQuery } from '@/hooks';
 import { cn } from '@/lib/cn';
-import { useAnnouncements } from '../hooks/use-announcements';
-import { markVersionSeen, onOpenUpdates, useSeen } from '../model/seen';
+import { markVersionSeen } from '../model/seen';
 
-/**
- * "What's new": the slides of a release, laid out as BasedBot's: the recording of the feature
- * across the top, its name and what it does centred under it, the dots of the slides, and Next at the corner. No
- * header: Escape or a press beside the panel closes it. It opens by itself once per version, when the browser is idle
- * so it never holds up the first paint, and again whenever the menu asks. Closing it marks the version as seen.
- */
-export function UpdatesDialog() {
-  const announcements = useAnnouncements();
-  const seen = useSeen();
-  const [open, setOpen] = useState(false);
+export function UpdatesDialog({
+  updates,
+  version,
+  open,
+  setOpen,
+}: {
+  updates: readonly AnnouncementUpdate[];
+  version: string | null;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
   const [at, setAt] = useState(0);
   // Which way the slides move: a slide further on comes in from the right, an earlier one from the left.
   const [forward, setForward] = useState(true);
@@ -29,34 +29,10 @@ export function UpdatesDialog() {
     setForward(index >= at);
     setAt(index);
   };
-  const updates = announcements.data?.updates ?? [];
-  const version = announcements.data?.version ?? null;
   const count = updates.length;
-
-  // Not on every answer: the list is read again each minute, and a slide being read must not jump back to the first.
   useEffect(() => {
-    if (!seen || !version || count === 0 || seen.version === version) return;
-    const show = () => {
-      setAt(0);
-      setOpen(true);
-    };
-    if ('requestIdleCallback' in window) {
-      const handle = window.requestIdleCallback(show, { timeout: 3000 });
-      return () => window.cancelIdleCallback(handle);
-    }
-    // Safari has no idle callback.
-    const handle = setTimeout(show, 1500);
-    return () => clearTimeout(handle);
-  }, [seen, version, count]);
-
-  useEffect(
-    () =>
-      onOpenUpdates(() => {
-        setAt(0);
-        setOpen(true);
-      }),
-    [],
-  );
+    if (open) setAt(0);
+  }, [open]);
 
   // The next recording is fetched while this slide is watched, so Next shows it at once: its poster, and a video's
   // start, which a video element asks for as soon as it has an address.

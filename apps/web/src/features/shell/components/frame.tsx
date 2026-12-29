@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { DotField } from '@/components/ui/dot-field';
 import { AnnouncementBar } from '@/features/announcements/components/announcement-bar';
-import { UpdatesDialog } from '@/features/announcements/components/updates-dialog';
+import { ReleaseNotes } from '@/features/announcements/components/release-notes';
 import { cn } from '@/lib/cn';
 import { FrameScope } from './frame-context.tsx';
 import { StatusBar } from './status-bar';
@@ -17,7 +17,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
       <MobileShell notice={<AnnouncementBar />} header={<TopBar />} status={<StatusBar />}>
         {children}
       </MobileShell>
-      <UpdatesDialog />
+      <ReleaseNotes />
     </FrameScope>
   );
 }
@@ -36,7 +36,7 @@ function MobileShell({
 }) {
   return (
     <div className="mobile-shell relative isolate flex h-dvh flex-col overflow-hidden bg-app">
-      {/* The bars of the team's notices sit over the top bar and push it down, dots and all. */}
+      {/* Notices float above the list, clear of the navigation and page controls. */}
       {notice}
       <div className="relative isolate shrink-0">
         {/* Decoration only: faint dots behind the top bar, fading out to the right and before the bar ends. */}

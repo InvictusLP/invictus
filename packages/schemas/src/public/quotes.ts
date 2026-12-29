@@ -1,6 +1,6 @@
 // `GET /v1/pools/{pool}/zap-quote` and `/swap-quote`: what a deposit or a swap would do now. A quote is shown, never
 // signed: the operation's confirm re-quotes. Token amounts are base units with their token's decimals.
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import { decimal, percent, SPEEDS, slippage, tokenAmountSchema, units, unixSeconds, usd } from '../common.ts';
 import { TOKEN_CATEGORIES } from './pool-detail.ts';
 

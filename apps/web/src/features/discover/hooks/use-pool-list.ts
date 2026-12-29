@@ -4,8 +4,8 @@ import { useCallback } from 'react';
 import { ApiError, get, LANES, laneOptions, newestFirst, queryKeys } from '@/api';
 import { usePreferences } from '@/providers/preferences';
 
-/** The rows of one page of the list. */
-export const PAGE_SIZE = 25;
+import { PAGE_SIZE } from '../model/first-page';
+
 /** How long a page read ahead stays fresh: the pace of the rows on screen (the `visible` lane). */
 const REFRESH_MS = LANES.visible.everyMs;
 

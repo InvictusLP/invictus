@@ -220,6 +220,7 @@ export async function directory(cluster, worker) {
         const volume = expected(step === 'flush' ? archive.slice(-2) : archive.slice(-2, -1)).volume;
         const start = performance.now();
         run(evm, 'directory', step);
+        let pass = performance.now();
         while (true) {
           const { rows } = await pool.query(
             `SELECT c.volume_1h_usd*1e18=$1::numeric AS matches FROM market.pool_cards c
@@ -228,6 +229,11 @@ export async function directory(cluster, worker) {
           );
           if (rows[0]?.matches) break;
           if (performance.now() - start > 5000) throw Error('Directory did not follow committed trades');
+          // The indexer skips a pool the worker has locked and takes it on its next pass, so repeat that pass here.
+          if (performance.now() - pass > 250) {
+            windows();
+            pass = performance.now();
+          }
           await pause(10);
         }
         samples.push(performance.now() - start);

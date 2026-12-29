@@ -16,6 +16,17 @@ pub struct Log {
     /// Beside each event that moves an amount.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rates: Option<Rates>,
+    /// Beside a transaction's first event that moves an amount. None there when its fee is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gas: Option<Gas>,
+}
+/// What a transaction cost, split evenly over the positions it moved.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Gas {
+    pub payer: String,
+    /// In the chain's gas coin, a remainder of the split dropped.
+    pub units: String,
+    pub usd: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -78,13 +89,16 @@ pub struct Holding {
     pub received: bool,
     /// It left with liquidity in it, so what it was worth then is unknown.
     pub given: bool,
+    /// A transaction's fee is unknown. Gas someone else paid is known, and costs the holder nothing.
+    pub gas_unknown: bool,
     pub moves: Vec<Move>,
 }
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Move {
     pub kind: &'static str,
+    /// The pool's token, or `GAS`.
     pub token: usize,
-    /// Positive into the position, negative out of it; `usd` has the same sign.
+    /// Positive into the position, negative out of it, and positive for gas; `usd` has the same sign.
     pub amount: String,
     pub usd: Option<String>,
     pub block: i64,
@@ -93,9 +107,12 @@ pub struct Move {
     pub at_s: i64,
 }
 
+/// The `Move::token` of the chain's gas coin.
+pub const GAS: usize = 2;
+
 /// A token's dollar price: its own feed, or the pool's price in the other token times that token's feed.
 fn price(rates: &Rates, token: usize, decimals: [u8; 2]) -> Option<Ratio> {
-    let feed = |i: usize| Ratio::scaled(rates.usd[i].as_ref()?.parse().ok()?, 1.into(), 0, 18).ok();
+    let feed = |i: usize| feed_price(rates.usd[i].as_ref()?);
     if let Some(usd) = feed(token) {
         return Some(usd);
     }
@@ -107,17 +124,21 @@ fn price(rates: &Rates, token: usize, decimals: [u8; 2]) -> Option<Ratio> {
     };
     Ratio::scaled(n * other.numerator, d * other.denominator, 0, 0).ok()
 }
-/// Dollars to 18 places, a remainder rounded up.
+fn feed_price(usd: &str) -> Option<Ratio> {
+    Ratio::scaled(usd.parse().ok()?, 1.into(), 0, 18).ok()
+}
+/// What an amount of a coin with its own feed is worth.
+pub fn fed(units: &str, usd: &str, decimals: u8) -> Option<String> {
+    worth(&units.parse().ok()?, feed_price(usd)?, decimals)
+}
 fn usd(units: &Int, log: &Log, token: usize, decimals: Option<[u8; 2]>) -> Option<String> {
     let decimals = decimals?;
     let price = price(log.rates.as_ref()?, token, decimals)?;
-    let value = Ratio::scaled(
-        units * price.numerator,
-        price.denominator,
-        0,
-        decimals[token],
-    )
-    .ok()?;
+    worth(units, price, decimals[token])
+}
+/// Dollars to 18 places, a remainder rounded up.
+fn worth(units: &Int, price: Ratio, decimals: u8) -> Option<String> {
+    let value = Ratio::scaled(units * price.numerator, price.denominator, 0, decimals).ok()?;
     Some(decimal(&value, 18))
 }
 
@@ -126,10 +147,17 @@ pub fn holdings(logs: &[Log], wallet: &str, decimals: Option<[u8; 2]>) -> Option
     let mut out: Vec<Holding> = vec![];
     let zero = Int::ZERO;
     let mut liquidity = Int::ZERO;
-    // Withdrawn and not yet collected, by anyone. A collection beyond it is fees.
+    // Withdrawn and not yet collected, by anyone. It leaves the position when it is; a collection beyond it is fees.
     let mut owed = [Int::ZERO, Int::ZERO];
     let (mut mine, mut open) = (false, false);
+    // The transaction being read, and its fee until a holding has it.
+    let mut tx = "";
+    let mut fee = None;
     for log in logs {
+        if log.moves() && tx != log.tx {
+            tx = &log.tx;
+            fee = Some(log.gas.as_ref());
+        }
         let push = |holding: &mut Holding, kind, token, units: &Int, out: bool| {
             if units > &zero {
                 let sign = if out { "-" } else { "" };
@@ -156,6 +184,7 @@ pub fn holdings(logs: &[Log], wallet: &str, decimals: Option<[u8; 2]>) -> Option
                 closed: None,
                 received,
                 given: false,
+                gas_unknown: false,
                 moves: vec![],
             }),
         };
@@ -203,9 +232,6 @@ pub fn holdings(logs: &[Log], wallet: &str, decimals: Option<[u8; 2]>) -> Option
                 liquidity -= l.parse::<Int>().ok()?;
                 for (token, units) in removed.iter().enumerate() {
                     owed[token] += units;
-                    if mine {
-                        push(out.last_mut()?, "remove", token, units, true);
-                    }
                 }
             }
             Event::Collect { a0, a1 } => {
@@ -213,9 +239,10 @@ pub fn holdings(logs: &[Log], wallet: &str, decimals: Option<[u8; 2]>) -> Option
                 for (token, units) in taken.iter().enumerate() {
                     let principal = units.min(&owed[token]).clone();
                     let fees = units - &principal;
-                    owed[token] -= principal;
+                    owed[token] -= &principal;
                     // Fees taken after the withdrawal still belong to the holding that earned them.
                     if mine && let Some(last) = out.last_mut() {
+                        push(last, "remove", token, &principal, true);
                         push(last, "claim", token, &fees, true);
                     }
                 }
@@ -223,6 +250,26 @@ pub fn holdings(logs: &[Log], wallet: &str, decimals: Option<[u8; 2]>) -> Option
         }
         if liquidity < zero {
             return None;
+        }
+        if mine
+            && log.moves()
+            && let Some(last) = out.last_mut()
+            && let Some(gas) = fee.take()
+        {
+            match gas {
+                None => last.gas_unknown = true,
+                Some(gas) if gas.payer == wallet && gas.units != "0" => last.moves.push(Move {
+                    kind: "gas",
+                    token: GAS,
+                    amount: gas.units.clone(),
+                    usd: gas.usd.clone(),
+                    block: log.block,
+                    idx: log.idx,
+                    tx: log.tx.clone(),
+                    at_s: log.at_s,
+                }),
+                Some(_) => {}
+            }
         }
         let emptied = matches!(
             log.event,
@@ -253,10 +300,11 @@ mod tests {
                 position_ref: "01".into(),
                 block: i as i64,
                 idx: 0,
-                tx: String::new(),
+                tx: i.to_string(),
                 at_s: i as i64,
                 event,
                 rates: rates.clone(),
+                gas: None,
             })
             .collect();
         holdings(&logs, ME, Some([18, 6])).unwrap()
@@ -308,6 +356,50 @@ mod tests {
     }
 
     #[test]
+    fn gas_is_the_holders_only_when_they_paid_it() {
+        let gas = |payer: &str| {
+            Some(Gas {
+                payer: payer.into(),
+                units: "21".into(),
+                usd: fed("21", "2000000000000000000", 0),
+            })
+        };
+        // One transaction mints and adds, another withdraws and collects; a third has no known fee.
+        let rows = [
+            ("a", give("0", ME), None),
+            ("a", add(5, 7, 0), gas(ME)),
+            ("b", add(1, 1, 0), gas("relayer")),
+            ("c", remove(6, 8, 0), gas(ME)),
+            ("c", collect(8, 0), None),
+            ("d", add(4, 6, 0), None),
+        ];
+        let logs: Vec<_> = rows
+            .into_iter()
+            .zip(0..)
+            .map(|((tx, event, gas), idx)| Log {
+                position_ref: "01".into(),
+                block: idx.into(),
+                idx,
+                tx: tx.into(),
+                at_s: idx.into(),
+                event,
+                rates: None,
+                gas,
+            })
+            .collect();
+        let held = holdings(&logs, ME, None).unwrap();
+        assert_eq!(
+            brief(&held),
+            [
+                "1-Some(4) 00 open0:7 gas2:21 add0:1 gas2:21 remove0:-8",
+                "5-None 00 open0:6"
+            ]
+        );
+        assert_eq!(held[0].moves[1].usd.as_deref(), Some("42"));
+        assert_eq!((held[0].gas_unknown, held[1].gas_unknown), (false, true));
+    }
+
+    #[test]
     fn a_position_refilled_within_a_second_is_one_holding() {
         let events = [add(5, 7, 0), remove(5, 7, 0), collect(7, 0), add(4, 6, 0)];
         let logs: Vec<_> = [give("0", ME)]
@@ -322,6 +414,7 @@ mod tests {
                 at_s: 9,
                 event,
                 rates: None,
+                gas: None,
             })
             .collect();
         assert_eq!(
@@ -351,9 +444,9 @@ mod tests {
         assert_eq!(
             brief(&rows),
             [
-                "1-Some(6) 00 open0:100 open1:50 add0:10 claim0:-3 remove0:-90 remove1:-60 claim0:-2 claim1:-1 claim1:-1",
+                "1-Some(6) 00 open0:100 open1:50 add0:10 claim0:-3 remove0:-40 remove0:-50 claim0:-2 remove1:-60 claim1:-1 claim1:-1",
                 // Withdrawn but not collected: the money is still in the position.
-                "8-None 00 open0:7 remove1:-6",
+                "8-None 00 open0:7",
             ]
         );
         assert!(rows.iter().flat_map(|h| &h.moves).all(|m| m.usd.is_none()));
@@ -392,6 +485,7 @@ mod tests {
                     give("0", ME),
                     add(1, 10u128.pow(18) / 2, 3_000_000),
                     remove(1, 0, 1),
+                    collect(0, 1),
                 ],
                 Some(rates),
             );

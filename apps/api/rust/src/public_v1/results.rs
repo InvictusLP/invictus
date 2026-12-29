@@ -134,7 +134,8 @@ pub(super) struct Period {
 /// When the rollup of the chain was built.
 pub(super) fn built(chain: Param) -> Statement {
     let sql = format!(
-        "SELECT extract(epoch FROM as_of)::bigint AS at, realized_usd::text AS realized, partial
+        "SELECT extract(epoch FROM as_of)::bigint AS at, realized_usd::text AS realized,
+           capital_usd::text AS capital, partial
          FROM portfolio.totals WHERE {ROLLUP}"
     );
     Statement::new(sql, vec![chain])
@@ -144,6 +145,7 @@ pub(super) fn built(chain: Param) -> Statement {
 pub(super) struct Built {
     pub(super) at: u64,
     pub(super) realized: Option<String>,
+    pub(super) capital: Option<String>,
     pub(super) partial: bool,
 }
 

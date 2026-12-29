@@ -1,7 +1,7 @@
 // The open positions (`GET /v1/me/positions`) and the portfolio pages (`GET /v1/me/portfolio/*`). Every figure is a
 // stored rollup read by key. A USD figure that can be unvalued is measured (C-3); token amounts are base units at the
 // decimals of the pool's `base` and `quote` (C-2).
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import {
   chainSlug,
   count,
@@ -87,7 +87,8 @@ export const portfolioSummarySchema = /* @__PURE__ */ z
     activeLiquidityUsd: usd,
     activeLiquidityChangePercent: percent,
     activeRanges: count,
-    totalPnlUsd: usd,
+    /** What open and closed positions made, before gas, unclaimed fees included. */
+    totalPnlUsd: usd.meta({ description: 'What open and closed positions made, before gas, unclaimed fees included.' }),
     totalReturnPercent: percent,
     realizedAllTimeUsd: usd,
     walletBalanceUsd: usd,
@@ -280,9 +281,9 @@ export const positionListSchema = /* @__PURE__ */ z
           depositUsd: usd,
           amounts: pair,
           unclaimedUsd: usd,
-          /** The fees earned and not yet claimed, in base units of each token; unavailable until read. */
+          /** What a claim would pay now, in base units of each token; unavailable until read. */
           unclaimed: measured(pair).meta({
-            description: 'The fees earned and not yet claimed, in base units of each token; unavailable until read.',
+            description: 'What a claim would pay now, in base units of each token; unavailable until read.',
           }),
           aprPercent: percent,
           liquidity: positionLiquidity,

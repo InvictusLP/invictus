@@ -1,6 +1,6 @@
 // `GET` and `PATCH /v1/me/settings`: account settings the server applies. Device preferences
 // (panel sizes, recent pools, seen announcements) stay in the browser; the theme is dark only.
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import { chainSlug, decimal, SPEEDS, slippage, units, unixSeconds } from '../common.ts';
 
 /** A record of at most `max` entries, any of its keys left out; JSON Schema states the bound as `maxProperties`. */

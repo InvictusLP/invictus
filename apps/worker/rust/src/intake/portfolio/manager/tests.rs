@@ -1,5 +1,5 @@
 use super::*;
-use alloy_primitives::{B256, keccak256};
+use alloy_primitives::{Address, B256, keccak256};
 use std::cell::Cell;
 
 const A: u8 = 4;
@@ -104,6 +104,20 @@ impl Chain {
                     usd: [3, 2].map(|usd| Some(format!("{usd}000000000000000000"))),
                 });
             }
+            // The owner paid 5 for a transaction that moved two positions, and the coin is 3 dollars.
+            let receivers = self.acts.iter().filter(|(at, _)| *at <= n);
+            let mut payer = receivers.filter_map(|(_, act)| match act {
+                Give(_, to) => Some(*to),
+                _ => None,
+            });
+            let receipt = logs::Receipt {
+                payer: Address::repeat_byte(payer.next_back().unwrap()),
+                fee: Some(U256::from(5)),
+                topics: self.events(n).into_iter().map(|log| log.topics).collect(),
+            };
+            if let Some(log) = own.iter_mut().find(|log| log.moves()) {
+                log.gas = share(&receipt, Some("3000000000000000000"), Some(0))?;
+            }
             Ok(own)
         })
         .await
@@ -116,8 +130,8 @@ fn due(through: i64, logs: &[ledger::Log]) -> Due {
         caip2: "eip155:8453".into(),
         contract: String::new(),
         pool: String::new(),
-        slugs: [None, None],
-        decimals: [Some(18), Some(6)],
+        slugs: [None, None, None],
+        decimals: [Some(18), Some(6), Some(18)],
         block_number: 1,
         revision: 1,
         through_block: through,
@@ -325,10 +339,11 @@ async fn followed_positions() {
         sqlx::query_scalar(
             "SELECT concat_ws(' ',encode(w.address,'hex')=repeat('04',20),h.status,extract(epoch FROM h.opened_at)::bigint-1700000000,
                extract(epoch FROM h.closed_at)::bigint-1700000000,
-               (SELECT string_agg(l.kind||l.amount::text,',' ORDER BY l.block_number,l.event_index,l.token_id)
+               (SELECT string_agg(l.kind||l.amount::text,',' ORDER BY l.block_number,l.event_index,l.token_id,l.kind)
                 FROM portfolio.ledger l WHERE l.holding_id=h.id),
                'in',coalesce(trim_scale(h.capital_usd)::text,'?'),'out',coalesce(trim_scale(h.exit_usd)::text,'?'),
-               'fees',trim_scale(h.fees_usd),'pnl',coalesce(trim_scale(h.realized_usd)::text,'?'),h.partial)
+               'fees',trim_scale(h.fees_usd),'pnl',coalesce(trim_scale(h.realized_usd)::text,'?'),
+               'gas',trim_scale(h.gas_usd),'net',coalesce(trim_scale(h.net_usd)::text,'?'),h.partial)
              FROM portfolio.holdings h JOIN wallet.wallets w ON w.id=h.wallet_id ORDER BY h.opened_at",
         )
         .fetch_all(&pool)
@@ -377,8 +392,11 @@ async fn followed_positions() {
     // The chain has not settled the position's block yet: not a failure. The wrapped coin is priced as its coin.
     step("due").await;
     let wait = one(&queue, cfg, &chains, async |due| {
-        assert_eq!(due.slugs, [Some("eth".to_owned()), None]);
-        assert_eq!(due.decimals, [Some(0), Some(0)]);
+        assert_eq!(
+            due.slugs,
+            [Some("eth".to_owned()), None, Some("eth".to_owned())]
+        );
+        assert_eq!(due.decimals, [Some(0), Some(0), Some(0)]);
         assert_eq!(due.pool, format!("{:0>40}", 1));
         Ok(None)
     });
@@ -400,7 +418,7 @@ async fn followed_positions() {
     assert_eq!(read!(5000, 4000), Ok(true));
     assert_eq!(cursor().await, (5000, Some(0), 0, true));
     // 50 units at 3 dollars and 100 at 2.
-    let first = "t open 100 open50,open100 in 350 out ? fees 0 pnl ? f";
+    let first = "t open 100 open50,open100,gas2 in 350 out 0 fees 0 pnl ? gas 6 net ? f";
     assert_eq!(holdings().await, [first]);
     // Nothing closed is a measured zero; the user's other position is not read yet, so it is not the whole of it.
     assert_eq!(rollup().await, ["all 0 0 0 0 0 t"]);
@@ -419,10 +437,13 @@ async fn followed_positions() {
     assert_eq!(read!(6000, 4000), Ok(true));
     assert!(chain.probes.get() < 4 * 12, "{}", chain.probes.get());
     // What it was worth when it moved to the other wallet is not known, so neither is that result.
-    let moved = "t closed 100 5300 open50,open100,remove-20,remove-40,claim-3,claim-6 in 350 out ? fees 21 pnl ? t";
+    let moved = "t closed 100 5300 open50,open100,gas2,gas2,claim-3,remove-20,claim-6,remove-40,gas2 in 350 out ? fees 21 pnl ? gas 18 net ? t";
     assert_eq!(
         holdings().await,
-        [moved, "f open 5300 add1,add2 in ? out ? fees 0 pnl ? t"]
+        [
+            moved,
+            "f open 5300 add1,add2,gas2 in ? out 0 fees 0 pnl ? gas 6 net ? t"
+        ]
     );
     assert_eq!(rollup().await, ["2023-11-14 1 ? 21 t", "all 1 ? 350 21 t"]);
     assert_eq!(cursor().await, (6000, Some(1), 0, true));
@@ -432,7 +453,7 @@ async fn followed_positions() {
     chain.acts.extend([(6100, Remove(31)), (6200, Claim(31))]);
     step("emptied").await;
     assert_eq!(read!(7000, 4000), Ok(true));
-    let emptied = "f closed 5300 6200 add1,add2,remove-31,remove-62 in ? out 217 fees 0 pnl ? t";
+    let emptied = "f closed 5300 6200 add1,add2,gas2,gas2,remove-31,remove-62,gas2 in ? out 217 fees 0 pnl ? gas 18 net ? t";
     assert_eq!(holdings().await, [moved, emptied]);
     assert_eq!(read!(8000, 4000), Ok(false));
 
@@ -445,7 +466,7 @@ async fn followed_positions() {
     ]);
     step("burned").await;
     assert_eq!(read!(9000, 4000), Ok(true));
-    let again = "f closed 8100 8300 open10,open20,remove-10,remove-20,claim-2,claim-4 in 70 out 70 fees 14 pnl 14 f";
+    let again = "f closed 8100 8300 open10,open20,gas2,gas2,claim-2,remove-10,claim-4,remove-20,gas2 in 70 out 70 fees 14 pnl 14 gas 18 net -4 f";
     assert_eq!(holdings().await, [moved, emptied, again]);
     let days = ["2023-11-14 2 ? 21 t", "2023-11-15 1 14 14 0 14 140 f"];
     assert_eq!(rollup().await, [days[0], days[1], "all 3 ? 35 t"]);

@@ -2,7 +2,7 @@
 // Every price of a pool is one base token in the quote token (the pair is oriented once on the server); a price
 // in US dollars says so in its name. Token amounts are base units at the decimals of `pool.base` and `pool.quote`.
 import { chainIdOf, createPoolIdentity } from '@invictus/core';
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import { chainSlug, count, decimal, measured, percent, units, unixSeconds, usd } from '../common.ts';
 import { figureSourcesSchema, poolSummarySchema } from './pools.ts';
 

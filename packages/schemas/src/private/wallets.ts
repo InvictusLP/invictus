@@ -1,6 +1,6 @@
 // The account's wallets: what each holds (`GET /v1/me/wallets`), registering, renaming and removing one, and what may
 // spend its tokens (`GET /v1/me/wallets/{id}/approvals`).
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import {
   chainSlug,
   decimal,
