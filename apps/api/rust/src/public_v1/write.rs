@@ -178,7 +178,7 @@ fn answering(sql: &str) -> String {
 }
 
 impl Write {
-    async fn begin(
+    pub(super) async fn begin(
         pool: &PgPool,
         caller: Caller,
         client: Option<IpAddr>,
@@ -197,6 +197,10 @@ impl Write {
             client,
             cookie: None,
         })
+    }
+
+    pub(super) async fn commit(self) -> Result<(), ReadError> {
+        Ok(self.tx.commit().await?)
     }
 
     /// The rows a statement reads or gives back, as JSON.
@@ -456,7 +460,7 @@ impl<Q> Asked<Q> {
     ) -> Result<Self, Problem> {
         let sent_body = sent.body?;
         let body = sent_body.as_ref();
-        let caller = account::caller(&*accounts.sessions, &sent.headers).await?;
+        let caller = account::caller(state, accounts, &sent.headers).await?;
         let input = parse(sent.path, body)?;
         Ok(Self {
             caller,
@@ -501,7 +505,7 @@ async fn finish(
     if let Some(key) = key {
         write.keep(key, &answer, retain).await?;
     }
-    write.tx.commit().await.map_err(ReadError::from)?;
+    write.commit().await?;
     Ok(answer)
 }
 

@@ -87,16 +87,16 @@ beforeAll(async () => {
   const owner = first.pool({ max: 1 });
   await seed(owner);
   await arrange(owner);
+  // A store of its own: these sessions end, and those of the reads must not.
+  redis = new Redis(inject('redisUrl'), { db: 1 });
+  await signIn(owner, redis, SESSIONS, EMPTY);
   seeded = JSON.stringify(await tables(owner));
   const template = new URL(first.url).pathname.slice(1);
   await owner.end();
   databases = [first, await createTestDatabase(url, template)];
   owners = databases.map((database) => database.pool({ max: 1 })) as typeof owners;
-  // A store of its own: these sessions end, and those of the reads must not.
-  redis = new Redis(inject('redisUrl'), { db: 1 });
-  await signIn(redis, SESSIONS, EMPTY);
   app = await startTypeScript(first.pool({ max: 4, options: '-c role=api' }), redis, VENDOR);
-  rust = await startRust((databases[1] as TestDatabase).url, SESSIONS, VENDOR);
+  rust = await startRust((databases[1] as TestDatabase).url, VENDOR);
 });
 
 afterAll(async () => {
@@ -165,7 +165,7 @@ async function tables(owner: pg.Pool): Promise<Rows> {
     const found = await owner.query<{ row: Record<string, unknown> }>(
       `SELECT to_jsonb(t) AS row FROM ${name} t ${live}`,
     );
-    // Rust does not record yet when a session was last seen.
+    // Each moves when a session was last seen on a request of its own choice, at most once a minute.
     rows[name] = found.rows.map(({ row: { last_active_at: _seen, ...row } }) => {
       const ofText = `\\x${createHash('sha256').update(String(row.challenge)).digest('hex')}`;
       return row.digest === ofText ? { ...row, digest: 'of its challenge' } : row;

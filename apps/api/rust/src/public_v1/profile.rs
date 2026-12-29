@@ -281,21 +281,14 @@ pub(super) async fn claim_username(State(state): State<super::State>, sent: Sent
 
 #[derive(Deserialize)]
 struct Over {
-    hash: String,
     current: bool,
 }
 
 /// Ends the sessions `which` picks among the live ones and says how many; `which` may read the caller's own as `$1`.
-/// The store refuses them before the record commits, so no answer says a session ended that still opens the account.
-async fn end(
-    state: &super::State,
-    write: &mut Write,
-    which: &str,
-    id: Option<String>,
-) -> Result<usize, ReadError> {
+async fn end(write: &mut Write, which: &str, id: Option<String>) -> Result<usize, ReadError> {
     let sql = format!(
         "UPDATE users.sessions SET revoked_at = now() WHERE revoked_at IS NULL AND {which}
-         RETURNING encode(token_hash, 'hex') AS hash, token_hash = decode($1::text, 'hex') AS current"
+         RETURNING token_hash = decode($1::text, 'hex') AS current"
     );
     let mut params = vec![write.caller.token_hash.as_str().into()];
     params.extend(id.map(|id| Param::Text(Some(id))));
@@ -306,15 +299,10 @@ async fn end(
     if ended.iter().any(|session| session.current) {
         write.clear_cookie();
     }
-    let hashes: Vec<_> = ended.into_iter().map(|session| session.hash).collect();
-    let keep = state.settings.now().gate.session_absolute_ms;
-    let accounts = state.accounts.as_ref().ok_or(ReadError::Unavailable)?;
-    let told = accounts.sessions.end(&hashes, keep).await;
-    told.map_err(|_| ReadError::Unavailable)?;
-    // Last: the log's one lock is held from here to the commit, and must not wait for the session store.
-    let count = json!({"count": hashes.len()});
+    // Last: the log's one lock is held from here to the commit.
+    let count = json!({"count": ended.len()});
     write.audit("session_revoke", None, count).await?;
-    Ok(hashes.len())
+    Ok(ended.len())
 }
 
 pub(super) async fn delete_session(State(state): State<super::State>, sent: Sent) -> Response {
@@ -323,8 +311,8 @@ pub(super) async fn delete_session(State(state): State<super::State>, sent: Sent
         "delete /v1/session",
         StatusCode::NO_CONTENT,
     );
-    let run = async |state: &super::State, write: &mut Write, (): ()| {
-        end(state, write, "token_hash = decode($1::text, 'hex')", None).await?;
+    let run = async |_: &super::State, write: &mut Write, (): ()| {
+        end(write, "token_hash = decode($1::text, 'hex')", None).await?;
         write.clear_cookie();
         Ok(Value::Null)
     };
@@ -337,8 +325,8 @@ pub(super) async fn end_other_sessions(State(state): State<super::State>, sent: 
         "delete /v1/me/sessions",
         StatusCode::NO_CONTENT,
     );
-    let run = async |state: &super::State, write: &mut Write, (): ()| {
-        end(state, write, "token_hash <> decode($1::text, 'hex')", None).await?;
+    let run = async |_: &super::State, write: &mut Write, (): ()| {
+        end(write, "token_hash <> decode($1::text, 'hex')", None).await?;
         Ok(Value::Null)
     };
     write::answer(state, sent, route, |_, _| Ok(()), run).await
@@ -351,8 +339,8 @@ pub(super) async fn revoke_session(State(state): State<super::State>, sent: Sent
         "delete /v1/me/sessions/{id}",
         StatusCode::NO_CONTENT,
     );
-    let run = async |state: &super::State, write: &mut Write, id: String| {
-        if end(state, write, "public_id = $2::text", Some(id)).await? == 0 {
+    let run = async |_: &super::State, write: &mut Write, id: String| {
+        if end(write, "public_id = $2::text", Some(id)).await? == 0 {
             return Err(Problem::not_found("Not found").into());
         }
         Ok(Value::Null)

@@ -31,9 +31,11 @@ statement built with `Statement::policed` may read a table with policies. Not th
 not ask for a stale pool's figures again (that needs a Redis client).
 
 An operation of a signed-in account goes through `account::answer`: the caller first, then the input, then a read by
-`Store::read_as`, which turns row security on and sets `app.principal_id` for its transaction. Sessions are looked up
-behind the `Sessions` trait. `runtime.rs` gives the router none until there is a Redis client, and without one every
-such operation answers 501; only the comparison in `tests/parity` gives it sessions.
+`Store::read_as`, which turns row security on and sets `app.principal_id` for its transaction. Whose session a cookie
+is comes from `users.sessions` on every request (`session.rs`), one statement by its unique index; at most once a minute
+that also moves the idle limit and asks whether the account may still hold a session. TypeScript asks a copy in Redis,
+which a session ended by Rust would not reach, so the two never serve accounts side by side. `runtime.rs` gives the
+router no `Accounts` yet, and without them every such operation answers 501.
 
 A write goes through `write::answer`: the caller is checked before the input, the input before the `Idempotency-Key`.
 Its body is held to a `Shape` (`body.rs`), which gives the codes and messages of the contract's zod schemas. The key's
@@ -46,7 +48,7 @@ and every row of the account's tables; a ported write's id goes to `PORTED_WRITE
 A write that must hear from the wallet vendor (`createWallet`, `syncIdentities`) goes through `write::answer_after`: no
 transaction is open while the vendor is asked, and a kept answer is given without asking. The vendor is behind the
 traits of `vendor.rs`, each optional; without one its operations answer 503. `privy.rs` is Privy, for tokens and
-logins; it is not wired until there is a session store. A step-up can be started and its proof spent; answering one
+logins; it is not wired yet. A step-up can be started and its proof spent; answering one
 (`finishStepUp`) waits for a library that recovers an EVM signer without an open advisory.
 
 A stored JSON document (a review, an alert rule, preferences) is read into types built from `document.rs`, never passed

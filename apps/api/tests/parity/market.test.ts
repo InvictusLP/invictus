@@ -37,7 +37,7 @@ beforeAll(async () => {
   await seed(owner);
   reader = database.pool({ max: 4, options: '-c role=api' });
   redis = new Redis(inject('redisUrl'));
-  await signIn(redis, SESSIONS, EMPTY);
+  await signIn(owner, redis, SESSIONS, EMPTY);
   await start();
   await same('/v1/me/rewards/leaderboard', 503, as('full'));
   await seedRanking(owner);
@@ -45,7 +45,7 @@ beforeAll(async () => {
 
 async function start(): Promise<void> {
   app = await startTypeScript(reader, redis);
-  rust = await startRust(database.url, SESSIONS);
+  rust = await startRust(database.url);
 }
 
 const SESSIONS = {

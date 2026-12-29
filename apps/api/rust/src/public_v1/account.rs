@@ -1,7 +1,5 @@
-//! What an operation of a signed-in account needs: who is calling, and a read that row security scopes to them. Where
-//! sessions live is behind `Sessions`. Without one the operations of an account are not served at all.
-use std::{future::Future, pin::Pin, sync::Arc};
-
+//! What an operation of a signed-in account needs: who is calling, by the session of the cookie, and the answer kept by
+//! no cache.
 use axum::{
     body::Body,
     http::{HeaderMap, HeaderValue, StatusCode, header},
@@ -15,6 +13,7 @@ use super::{
     REQUEST_LIMIT, ReadError, State,
     http::{JSON, Problem},
     input::Input,
+    session::{self, Session},
     vendor::Vendor,
 };
 
@@ -22,37 +21,9 @@ const COOKIE: &str = "__Host-invictus_session";
 pub(super) const CLEARED: &str = "__Host-invictus_session=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax";
 pub(super) const PRIVATE: HeaderValue = HeaderValue::from_static("private, no-store");
 
-/// What the session store knows of a cookie.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Session {
-    /// The principal's uuid.
-    Live(String),
-    /// Revoked, or past its idle or absolute limit.
-    Ended,
-    Unknown,
-}
-
-/// The session store could not answer. The request is refused, never treated as signed out.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SessionsAway;
-
-pub type Found<'a> = Pin<Box<dyn Future<Output = Result<Session, SessionsAway>> + Send + 'a>>;
-
-pub type Done<'a> = Pin<Box<dyn Future<Output = Result<(), SessionsAway>> + Send + 'a>>;
-
-/// Where sessions are looked up, by the hex SHA-256 of the cookie's value.
-pub trait Sessions: Send + Sync {
-    fn find<'a>(&'a self, token_hash: &'a str) -> Found<'a>;
-
-    /// Ends sessions, so that `find` calls each `Ended` for at least `keep_ms` and never `Unknown`. It is asked before
-    /// the record of them commits: should that fail, a session is refused while its row is live, the safe side.
-    fn end<'a>(&'a self, token_hashes: &'a [String], keep_ms: i64) -> Done<'a>;
-}
-
 /// What the operations of an account need.
 #[derive(Clone)]
 pub struct Accounts {
-    pub sessions: Arc<dyn Sessions>,
     /// Connections of the role that may write an account's rows, apart from the one public reads use.
     pub writer: PgPool,
     pub vendor: Vendor,
@@ -70,17 +41,12 @@ pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// `8-4-4-4-12` lowercase hex, as Postgres writes a uuid.
-fn is_uuid(text: &str) -> bool {
-    text.len() == 36
-        && text.bytes().enumerate().all(|(at, b)| match at {
-            8 | 13 | 18 | 23 => b == b'-',
-            _ => b.is_ascii_digit() || (b'a'..=b'f').contains(&b),
-        })
-}
-
-/// The first session cookie of a request, hashed as it is stored.
+/// The first session cookie of a request, hashed as it is stored. The service credential is for the internal listener:
+/// a request that carries one is nobody's here, whatever it holds.
 fn token_hash(headers: &HeaderMap) -> Option<String> {
+    if headers.contains_key(header::AUTHORIZATION) {
+        return None;
+    }
     headers
         .get_all(header::COOKIE)
         .iter()
@@ -94,27 +60,19 @@ fn token_hash(headers: &HeaderMap) -> Option<String> {
 }
 
 pub(super) async fn caller(
-    sessions: &dyn Sessions,
+    state: &State,
+    accounts: &Accounts,
     headers: &HeaderMap,
 ) -> Result<Caller, Problem> {
     let refused = |code, title| Problem::new(StatusCode::UNAUTHORIZED, code, title);
     let anonymous = || refused("unauthenticated", "Authentication required");
-    // The service credential is for the internal listener; one sent here is refused, whatever it holds.
-    if headers.contains_key(header::AUTHORIZATION) {
-        return Err(anonymous());
-    }
     let token_hash = token_hash(headers).ok_or_else(anonymous)?;
-    match sessions.find(&token_hash).await {
-        Ok(Session::Live(principal)) if is_uuid(&principal) => Ok(Caller {
-            principal,
-            token_hash,
-        }),
-        Ok(Session::Ended) => {
-            // The page cannot drop an HttpOnly cookie, and it would block the next sign-in.
-            Err(refused("session_ended", "Session ended").with_cookie(CLEARED))
-        }
-        Ok(Session::Unknown) => Err(anonymous()),
-        Ok(Session::Live(_)) | Err(SessionsAway) => Err(ReadError::Unavailable.into()),
+    let gate = &state.settings.now().gate;
+    match session::find(&accounts.writer, gate, token_hash).await? {
+        Session::Live(caller) => Ok(caller),
+        // The page cannot drop an HttpOnly cookie, and it would block the next sign-in.
+        Session::Ended => Err(refused("session_ended", "Session ended").with_cookie(CLEARED)),
+        Session::Unknown => Err(anonymous()),
     }
 }
 
@@ -127,11 +85,11 @@ pub(super) async fn answer<Q, F: Future<Output = Result<Value, ReadError>>>(
     query: impl FnOnce() -> Result<Q, Problem>,
     read: impl FnOnce(State, Caller, Q) -> F,
 ) -> Response {
-    let Some(Accounts { sessions, .. }) = state.accounts.clone() else {
+    let Some(accounts) = state.accounts.clone() else {
         return Problem::not_implemented(operation).into_response();
     };
     let answer = async {
-        let caller = caller(&*sessions, headers).await?;
+        let caller = caller(&state, &accounts, headers).await?;
         let query = query()?;
         read(state, caller, query).await.map_err(Problem::from)
     };
@@ -193,38 +151,14 @@ impl Page {
 mod tests {
     use super::*;
 
-    struct Fixed(Result<Session, SessionsAway>);
-
-    impl Sessions for Fixed {
-        fn find<'a>(&'a self, _: &'a str) -> Found<'a> {
-            Box::pin(async { self.0.clone() })
-        }
-
-        fn end<'a>(&'a self, _: &'a [String], _: i64) -> Done<'a> {
-            Box::pin(async { Ok(()) })
-        }
-    }
-
     fn with(name: header::HeaderName, value: &'static str) -> HeaderMap {
         HeaderMap::from_iter([(name, HeaderValue::from_static(value))])
     }
 
-    #[tokio::test]
-    async fn only_a_live_session_is_a_caller() {
-        let id = "0190a0b0-0000-7000-8000-000000000001";
-        let live = || Fixed(Ok(Session::Live(id.to_owned())));
+    #[test]
+    fn a_session_is_named_by_its_own_cookie_alone() {
         let cookie = || with(header::COOKIE, "a=b; __Host-invictus_session=token");
-        let found = caller(&live(), &cookie()).await.ok();
-        assert_eq!(found.map(|caller| caller.principal).as_deref(), Some(id));
-
-        let refused = |status, code, title| Some(Problem::new(status, code, title));
-        let anonymous = || {
-            refused(
-                StatusCode::UNAUTHORIZED,
-                "unauthenticated",
-                "Authentication required",
-            )
-        };
+        assert_eq!(token_hash(&cookie()), Some(hex(&Sha256::digest("token"))));
         let mut both = cookie();
         both.insert(header::AUTHORIZATION, HeaderValue::from_static("Bearer x"));
         for headers in [
@@ -233,20 +167,7 @@ mod tests {
             with(header::COOKIE, "invictus_session=token"),
             both,
         ] {
-            assert_eq!(caller(&live(), &headers).await.err(), anonymous());
-        }
-        let unknown = Fixed(Ok(Session::Unknown));
-        assert_eq!(caller(&unknown, &cookie()).await.err(), anonymous());
-        // A store that is away, or that names no uuid, is not a signed-out caller.
-        for broken in [
-            Err(SessionsAway),
-            Ok(Session::Live("' OR 1=1".to_owned())),
-            Ok(Session::Live(id.to_uppercase())),
-        ] {
-            assert_eq!(
-                caller(&Fixed(broken), &cookie()).await.err(),
-                Some(ReadError::Unavailable.into())
-            );
+            assert_eq!(token_hash(&headers), None);
         }
     }
 

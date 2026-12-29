@@ -38,6 +38,7 @@ mod rewards;
 #[cfg(feature = "public-runtime")]
 mod runtime;
 mod search;
+mod session;
 mod settings;
 #[cfg(feature = "solana-clmm-read")]
 pub mod solana_clmm_candles;
@@ -69,7 +70,7 @@ use axum::{
 };
 use sqlx::{PgPool, Postgres, Transaction};
 
-pub use account::{Accounts, Done, Found, Session, Sessions, SessionsAway};
+pub use account::Accounts;
 pub use privy::Privy;
 pub use vendor::{
     Family, Logins, Provider, TokenRefusal, Tokens, Told, Vendor, VendorAway, VendorLogin,
@@ -424,7 +425,7 @@ mod tests {
                 "not_implemented",
             ),
             (Method::GET, "/v1/me".to_owned(), 501, "not_implemented"),
-            // Ported, but this router was given no sessions.
+            // Ported, but this router was given no accounts.
             (
                 Method::GET,
                 "/v1/me/profile".to_owned(),

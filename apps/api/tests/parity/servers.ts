@@ -104,19 +104,31 @@ export async function startTypeScript(pool: pg.Pool, redis: Redis, vendor?: Vend
   });
 }
 
-/** Keeps `sessions`, principals by token hash and empty text for one that ended, where the TypeScript gate reads them. */
-export async function signIn(redis: Redis, sessions: Record<string, string>, nobody: string): Promise<void> {
+/**
+ * Opens `sessions`, principals by token hash and empty text for one that ended: in the table, which Rust reads, unless
+ * the seed did, and where the TypeScript gate reads them.
+ */
+export async function signIn(
+  pool: pg.Pool,
+  redis: Redis,
+  sessions: Record<string, string>,
+  nobody: string,
+): Promise<void> {
   const absoluteMs = 3_600_000;
   for (const [hash, principal] of Object.entries(sessions)) {
+    await pool.query(
+      `INSERT INTO users.sessions (principal_id, public_id, token_hash, revoked_at)
+       VALUES ($1, 'session-' || left($2, 8), decode($2, 'hex'), CASE WHEN $3 THEN now() END) ON CONFLICT (token_hash) DO NOTHING`,
+      [principal || nobody, hash, !principal],
+    );
     await cacheSession(redis, serverBase.env, { hash, principal: principal || nobody, nowMs: Date.now(), absoluteMs });
     if (!principal) await revokeCached(redis, serverBase.env, [hash], absoluteMs);
   }
 }
 
-/** The Rust router on the same database as the TypeScript server; `sessions` are principals by token hash. */
+/** The Rust router on the database of the TypeScript server, or a copy of it. */
 export async function startRust(
   databaseUrl: string,
-  sessions: Record<string, string>,
   vendor?: Vendor,
 ): Promise<{ port: number; stop: () => Promise<void> }> {
   const child: ChildProcess = spawn(BINARY, [], {
@@ -124,7 +136,6 @@ export async function startRust(
       ...process.env,
       PARITY_DATABASE_URL: databaseUrl,
       PARITY_WEB_ORIGIN: webOrigin,
-      PARITY_SESSIONS: JSON.stringify(sessions),
       ...(vendor && { PARITY_VENDOR: JSON.stringify(vendor) }),
     },
     stdio: ['ignore', 'pipe', 'inherit'],

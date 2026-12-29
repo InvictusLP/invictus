@@ -1,45 +1,18 @@
 //! The public router over a throwaway test database, for the parity harness (`apps/api/tests/parity`). It takes any
 //! database URL without TLS, so it is an example and never part of a deployed binary.
-use std::{
-    collections::HashMap,
-    env,
-    net::SocketAddr,
-    sync::{Arc, Mutex},
-};
+use std::{env, net::SocketAddr, sync::Arc};
 
 use axum::{
     extract::{ConnectInfo, Request},
     middleware::{Next, from_fn},
 };
 use invictus_api::public_v1::{
-    Accounts, Client, Done, Family, Found, Logins, Provider, Session, Sessions, TokenRefusal,
-    Tokens, Told, Vendor, VendorAway, VendorLogin, VendorWallet, Wallets, router,
+    Accounts, Client, Family, Logins, Provider, TokenRefusal, Tokens, Told, Vendor, VendorAway,
+    VendorLogin, VendorWallet, Wallets, router,
 };
 use serde_json::Value;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::net::TcpListener;
-
-/// The harness's sessions by token hash: the principal of a live one, empty text for one that ended.
-struct Given(Mutex<HashMap<String, String>>);
-
-impl Sessions for Given {
-    fn find<'a>(&'a self, token_hash: &'a str) -> Found<'a> {
-        let found = match self.0.lock().unwrap().get(token_hash).map(String::as_str) {
-            None => Session::Unknown,
-            Some("") => Session::Ended,
-            Some(principal) => Session::Live(principal.to_owned()),
-        };
-        Box::pin(async { Ok(found) })
-    }
-
-    fn end<'a>(&'a self, token_hashes: &'a [String], _: i64) -> Done<'a> {
-        let mut sessions = self.0.lock().unwrap();
-        for hash in token_hashes {
-            sessions.insert(hash.clone(), String::new());
-        }
-        Box::pin(async { Ok(()) })
-    }
-}
 
 /// What the harness says the vendor holds: lists by user, under `wallets` and `logins`. A token is its user's id.
 struct Stated(Value);
@@ -135,10 +108,7 @@ async fn main() {
         .connect_with(options.options([("role", "api")]))
         .await
         .expect("the test database");
-    let sessions = env::var("PARITY_SESSIONS").expect("PARITY_SESSIONS");
-    let sessions = serde_json::from_str(&sessions).expect("sessions by token hash");
     let accounts = Accounts {
-        sessions: Arc::new(Given(Mutex::new(sessions))),
         writer: pool.clone(),
         vendor: vendor(),
     };
