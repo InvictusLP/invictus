@@ -1,10 +1,9 @@
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
-import { Toaster } from '@/components/ui/toaster';
+import { ToastHost } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { ConsentGate } from '@/features/shell/components/consent-gate';
 import { demoAvailable } from '@/lib/env';
-import { AccountSettings } from './account-settings';
+import { AccountGate } from './account-gate';
 import { AuthProvider } from './auth';
 import { PreferencesProvider } from './preferences';
 import { QueryProvider } from './query';
@@ -17,9 +16,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
         <PreferencesProvider>
           <TooltipProvider>
             <AuthProvider demoAvailable={demoAvailable}>
-              <AccountSettings />
-              <ConsentGate>{children}</ConsentGate>
-              <Toaster />
+              <AccountGate>{children}</AccountGate>
+              <ToastHost />
             </AuthProvider>
           </TooltipProvider>
         </PreferencesProvider>
