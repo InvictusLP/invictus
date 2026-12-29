@@ -9,11 +9,13 @@ WITH tokens AS (
  ON CONFLICT(chain_no) WHERE standard='native' DO NOTHING
 ), fresh AS (
  INSERT INTO asset.tokens(chain_no,vm,standard,address)
- SELECT $1,'evm','erc20',address FROM tokens WHERE address IS NOT NULL ORDER BY i,side
+ SELECT $1,coalesce(pool->>'vm','evm'),coalesce(pool->>('standard'||side),'erc20'),address
+ FROM tokens WHERE address IS NOT NULL ORDER BY i,side
  ON CONFLICT(chain_no,address) DO NOTHING RETURNING address
 )
 INSERT INTO system.outbox(topic,key,payload)
-SELECT 'token.discovered',(pool->>'chain')||'/0x'||encode(f.address,'hex'),
- jsonb_build_object('type','token.discovered','v',1,'chain',pool->>'chain','token','0x'||encode(f.address,'hex'),
- 'block',jsonb_build_object('number',pool->'height','hash',pool->>'hash'))
+SELECT 'token.discovered',(pool->>'chain')||'/'||coalesce(pool->>('key'||side),'0x'||encode(f.address,'hex')),
+ jsonb_build_object('type','token.discovered','v',1,'chain',pool->>'chain','token',coalesce(pool->>('key'||side),'0x'||encode(f.address,'hex')),
+ 'block',jsonb_strip_nulls(jsonb_build_object('number',pool->'height','hash',pool->>'hash')))
 FROM fresh f JOIN tokens USING(address)
+ORDER BY i,side

@@ -16,8 +16,8 @@ pub struct Pool {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Fees {
-    protocol_fee_rate: String,
-    fund_fee_rate: String,
+    pub(crate) protocol_fee_rate: String,
+    pub(crate) fund_fee_rate: String,
 }
 
 impl Fees {
@@ -54,20 +54,20 @@ pub struct Instruction {
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Swap {
-    pool: String,
-    signature: String,
-    slot: u64,
-    ordinal: usize,
-    amount0: String,
-    amount1: String,
-    fee_ppb: Option<String>,
-    sender: Option<String>,
-    sqrt_price: Option<String>,
-    tick: Option<i32>,
-    liquidity: Option<String>,
-    active_bin_id: Option<i32>,
-    reserve0: Option<String>,
-    reserve1: Option<String>,
+    pub(crate) pool: String,
+    pub(crate) signature: String,
+    pub(crate) slot: u64,
+    pub(crate) ordinal: usize,
+    pub(crate) amount0: String,
+    pub(crate) amount1: String,
+    pub(crate) fee_ppb: Option<String>,
+    pub(crate) sender: Option<String>,
+    pub(crate) sqrt_price: Option<String>,
+    pub(crate) tick: Option<i32>,
+    pub(crate) liquidity: Option<String>,
+    pub(crate) active_bin_id: Option<i32>,
+    pub(crate) reserve0: Option<String>,
+    pub(crate) reserve1: Option<String>,
 }
 
 fn logged(lines: &[String], program: &str) -> Result<Vec<Vec<u8>>, String> {

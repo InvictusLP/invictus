@@ -1,6 +1,13 @@
 //! Bounded account tail and finalized signature scan. RPC adapters pass
 //! normalized transactions to the same extractor used by archive replay.
+#[cfg(feature = "live-store")]
+pub mod apply;
+pub mod depth;
+#[cfg(feature = "live-store")]
+pub mod register;
+mod state;
 use crate::swaps::{Pool, Swap, Transaction, extract};
+pub use state::{PoolRead, State, state};
 use std::{
     collections::{BTreeMap, BTreeSet},
     num::NonZeroUsize,
@@ -9,6 +16,7 @@ use std::{
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Account {
     pub owner: String,
+    pub lamports: u64,
     pub data: Vec<u8>,
 }
 pub struct Accounts {
@@ -96,6 +104,7 @@ pub struct Signature {
     pub slot: u64,
     pub failed: bool,
 }
+pub type BlockInfo = ([u8; 32], Option<u64>);
 pub trait Finalized {
     fn signatures(
         &mut self,
@@ -109,7 +118,7 @@ pub trait Finalized {
         pool: &Pool,
         row: &Signature,
     ) -> Result<Option<(Transaction, Option<u64>)>, String>;
-    fn block(&mut self, slot: u64) -> Result<Option<([u8; 32], Option<u64>)>, String>;
+    fn block(&mut self, slot: u64) -> Result<Option<BlockInfo>, String>;
 }
 #[derive(Default)]
 pub struct Scan {

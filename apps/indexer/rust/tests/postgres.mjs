@@ -7,9 +7,13 @@ import { isDeepStrictEqual } from 'node:util';
 import { livePort } from '@invictus/data';
 import { startCheckpoint } from '@invictus/db';
 import { startPostgres } from '@invictus/db/tests';
+import { fromBase58, raydium } from '@invictus/protocols';
+import { raydiumClmmPool } from '@invictus/protocols/tests';
 import { RedisContainer } from '@testcontainers/redis';
 import { Redis } from 'ioredis';
 import { sql } from 'kysely';
+import { loadSolanaDeployments, registerSolanaPools } from '../../src/chains/solana/register.ts';
+import { writeSolanaSwaps } from '../../src/chains/solana/store.ts';
 import { emptyDraft } from '../../src/engine/define.ts';
 import { createBatchContext } from '../../src/engine/indexing/context.ts';
 import { createDecoder } from '../../src/engine/indexing/decode.ts';
@@ -186,7 +190,115 @@ async function compare(a, b) {
   }
   if (differences) throw new Error(`${differences} field differences`);
 }
+function runRust(test, url, port) {
+  execFileSync(
+    'cargo',
+    [
+      'test',
+      '--locked',
+      '-p',
+      'invictus-indexer',
+      '--features',
+      'live-store',
+      '--test',
+      'postgres',
+      '--',
+      '--ignored',
+      '--exact',
+      test,
+    ],
+    {
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        CARGO_BUILD_JOBS: '2',
+        INDEXER_TEST_CONTAINER: url,
+        INDEXER_REDIS_CONTAINER_PORT: String(port),
+      },
+    },
+  );
+}
+const solana = 8;
+async function program(owner) {
+  const address = Buffer.from(fromBase58(raydiumClmmPool.owner));
+  await owner.transaction().execute(async (trx) => {
+    await sql`INSERT INTO network.chains(chain_no,caip2,slug,vm,name,confirmations,reorg_window,sign_window_ms)
+        VALUES (${solana},'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp','solana','svm','Solana',1,1,1000)`.execute(trx);
+    await sql`INSERT INTO dex.protocols(slug,name) VALUES ('raydium','Raydium')`.execute(trx);
+    await sql`INSERT INTO dex.variants(protocol_id,slug,vm,family,pool_model,position_model,fee_kind,fees_accrue,has_hooks)
+        VALUES (2,'clmm','svm','tick','account','nft','fixed','claimable',false)`.execute(trx);
+    await sql`INSERT INTO dex.deployments(chain_no,vm,variant_id,slug,official_source)
+        VALUES (${solana},'svm',3,'raydium-clmm','test')`.execute(trx);
+    await sql`INSERT INTO dex.contracts(deployment_id,role,vm,address) VALUES (3,'program','svm',${address})`.execute(
+      trx,
+    );
+  });
+}
+async function finalized() {
+  const open = () => createTestDatabase(container.url, []);
+  const ts = await open();
+  try {
+    const rust = await open();
+    try {
+      if (ts.url === rust.url) throw Error('Expected isolated databases');
+      const vectors = JSON.parse(readFileSync(new URL('./fixtures/swaps.json', import.meta.url), 'utf8'));
+      const { pool, normal } = vectors.find((v) => v.pool.variant === 'clmm');
+      const record = normal.swaps[0];
+      const swap = { ...record, blockHash: Buffer.alloc(32, 9), timeMs: 1700000001000 };
+      for (const key of ['sqrtPrice', 'amount0', 'amount1', 'liquidity', 'feePpb', 'reserve0', 'reserve1']) {
+        if (swap[key] !== null) swap[key] = BigInt(swap[key]);
+      }
+      const db = ts.indexer;
+      for (const { owner } of [ts, rust]) await program(owner);
+      const decoded = raydium.decodeClmmPool(raydiumClmmPool, raydiumClmmPool.owner);
+      if (!decoded.ok) throw Error('Invalid CLMM fixture');
+      const { tokenMint0, tokenMint1 } = decoded.pool;
+      const mint = { owner: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', lamports: 1n, data: new Uint8Array(82) };
+      const registration = {
+        address: pool.address,
+        pool: raydiumClmmPool,
+        mints: new Map([
+          [tokenMint0, mint],
+          [tokenMint1, mint],
+        ]),
+        slot: 1,
+        observedAt: new Date(0),
+      };
+      const deployments = await loadSolanaDeployments(db, solana);
+      for (const expected of [1, 0]) {
+        const result = await registerSolanaPools(db, solana, deployments, [registration]);
+        if (result.registered !== expected || result.refused.length) throw Error('CLMM registration failed');
+      }
+      runRust('registered', rust.url);
+      for (const { owner } of [ts, rust]) {
+        await sql`UPDATE asset.tokens SET decimals=CASE WHEN address=${Buffer.from(fromBase58(tokenMint0))} THEN 9 ELSE 6 END WHERE chain_no=${solana}`.execute(
+          owner,
+        );
+      }
+      await startCheckpoint(db, { chainNo: solana, dataset: 'swaps', scope: pool.address });
+      const directory = new Map([[pool.address, { poolId: '1', decimals0: 9, decimals1: 6 }]]);
+      for (const expect of [0n, 1n]) {
+        await writeSolanaSwaps({
+          db,
+          chainNo: solana,
+          pool: pool.address,
+          expect,
+          advance: { signature: swap.signature, slot: swap.slot },
+          directory,
+          swaps: [swap],
+        });
+      }
+      runRust('finalized', rust.url);
+      await compare(ts.owner, rust.owner);
+    } finally {
+      await rust.close();
+    }
+  } finally {
+    await ts.close();
+  }
+}
 try {
+  await finalized();
   const refs = [POOLS[0], pools[0]].map((s) => Buffer.from(s.slice(2), 'hex'));
   const ts = await createTestDatabase(container.url, refs);
   try {
@@ -197,30 +309,7 @@ try {
       await seed(rust.owner);
       const referenceCache = await withCache((redis) => reference(ts.indexer, redis));
       const rustCache = await withCache((_redis, port) => {
-        execFileSync(
-          'cargo',
-          [
-            'test',
-            '--locked',
-            '-p',
-            'invictus-indexer',
-            '--features',
-            'live-store',
-            '--test',
-            'postgres',
-            '--',
-            '--ignored',
-          ],
-          {
-            stdio: 'inherit',
-            env: {
-              ...process.env,
-              CARGO_BUILD_JOBS: '2',
-              INDEXER_TEST_CONTAINER: rust.url,
-              INDEXER_REDIS_CONTAINER_PORT: String(port),
-            },
-          },
-        );
+        runRust('transaction', rust.url, port);
       });
       await compare(ts.owner, rust.owner);
       for (const key of new Set([...Object.keys(referenceCache), ...Object.keys(rustCache)])) {

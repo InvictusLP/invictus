@@ -9,15 +9,18 @@ use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection, Row};
 use std::collections::{BTreeMap, BTreeSet};
 mod fold;
+pub use fold::{owed, refold};
 mod live;
 pub use live::{publish_batch, reconcile};
 mod load;
 mod register;
 pub use load::{Loaded, load};
+pub(crate) use register::persist;
 pub use register::register;
 mod remove;
 pub(crate) use remove::{positions, remove};
 mod rollback;
+pub mod slots;
 pub use rollback::rollback;
 async fn depth(db: &mut PgConnection, changes: &str, fork: Option<i64>) -> Result<()> {
     let valid: bool = sqlx::query_scalar(include_str!("depth.sql"))
@@ -147,7 +150,7 @@ fn fields(d: &Draft) -> Value {
  "liquidity":d.liquidity.as_ref().map(ToString::to_string),"active_bin_id":d.active_bin,
  "reserve0":d.reserves.as_ref().map(|r|r[0].to_string()),"reserve1":d.reserves.as_ref().map(|r|r[1].to_string())})
 }
-fn bytes(data: &[u8]) -> String {
+pub(crate) fn bytes(data: &[u8]) -> String {
     format!("\\x{}", alloy_primitives::hex::encode(data))
 }
 pub async fn flush(

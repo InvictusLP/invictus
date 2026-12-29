@@ -1,6 +1,7 @@
 #![cfg(feature = "live-store")]
 use invictus_carbon_events::Int;
 use invictus_indexer::{batch::*, candles::Scale, fork::Block, store::*};
+use serde_json::Value;
 use sqlx::{Connection, PgConnection, postgres::PgConnectOptions};
 use std::collections::BTreeMap;
 #[path = "sim/auditor.rs"]
@@ -37,9 +38,7 @@ fn swap(time: u64, n: u32) -> Event<Action> {
         }),
     }
 }
-#[tokio::test(flavor = "current_thread")]
-#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
-async fn transaction() {
+async fn connection() -> PgConnection {
     let url = std::env::var("INDEXER_TEST_CONTAINER").unwrap();
     let config = url
         .parse::<PgConnectOptions>()
@@ -61,6 +60,12 @@ async fn transaction() {
             .unwrap(),
         "indexer"
     );
+    db
+}
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn transaction() {
+    let mut db = connection().await;
     let a = Lease {
         scope: "robinhood",
         holder: "first",
@@ -111,16 +116,33 @@ async fn transaction() {
         assert!(load(&mut db, 7).await.unwrap().directory.contains_key(&key));
     }
     let (recorded_directory, recorded_batch, recorded_tip) = recorded();
-    let start = flush(
-        &mut db,
-        start,
-        recorded_tip,
-        &recorded_batch,
-        &recorded_directory,
-        64,
-    )
-    .await
-    .unwrap();
+    let unscaled = recorded_directory
+        .iter()
+        .map(|(k, p)| {
+            (
+                k.clone(),
+                Pool {
+                    id: p.id,
+                    scale: None,
+                },
+            )
+        })
+        .collect();
+    let start = flush(&mut db, start, recorded_tip, &recorded_batch, &unscaled, 64)
+        .await
+        .unwrap();
+    let mut folded = 0;
+    for id in owed(&mut db, &recorded_directory).await.unwrap() {
+        assert!(matches!(
+            refold(&mut db, stale, &recorded_directory, id).await,
+            Err(Error::Cas)
+        ));
+        folded += refold(&mut db, start, &recorded_directory, id)
+            .await
+            .unwrap();
+    }
+    assert_eq!(folded, recorded_batch.swaps.len());
+    assert!(owed(&mut db, &recorded_directory).await.unwrap().is_empty());
     let loaded = BTreeMap::from([(
         "pool".into(),
         Draft {
@@ -348,4 +370,135 @@ fn recorded() -> (Directory, Batch, Block) {
 fn recorded_swaps() {
     let (_, batch, _) = recorded();
     assert_eq!(batch.swaps.len(), 4);
+}
+
+fn clmm_account() -> invictus_indexer::solana::Account {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let v: Value = serde_json::from_str(
+        include_str!("fixtures/accounts.txt")
+            .lines()
+            .next()
+            .unwrap(),
+    )
+    .unwrap();
+    invictus_indexer::solana::Account {
+        owner: v["pool"]["owner"].as_str().unwrap().to_owned(),
+        lamports: 1,
+        data: STANDARD
+            .decode(v["pool"]["data"].as_str().unwrap())
+            .unwrap(),
+    }
+}
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn registered() {
+    use invictus_indexer::solana::{Account, register::*};
+    let mut db = connection().await;
+    let vectors: Vec<Value> = serde_json::from_str(include_str!("fixtures/swaps.json")).unwrap();
+    let vector = vectors
+        .iter()
+        .find(|v| v["pool"]["variant"] == "clmm")
+        .unwrap();
+    let key = vector["pool"]["address"].as_str().unwrap();
+    let account = clmm_account();
+    let keys = mints(&account).unwrap();
+    let mut accounts = BTreeMap::new();
+    for expected in [None, Some(1), Some(0)] {
+        let read = Registration {
+            key,
+            pool: &account,
+            mints: &accounts,
+            slot: 1,
+            observed_ms: 0,
+        };
+        let report = register(&mut db, 8, &[read]).await.unwrap();
+        if let Some(n) = expected {
+            assert_eq!(report.inserted, n);
+            assert!(report.refused.is_empty());
+        } else {
+            assert_eq!(report.refused, [(key.to_owned(), "unknown-mint-owner")]);
+            for k in &keys {
+                accounts.insert(
+                    k.clone(),
+                    Account {
+                        owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA".into(),
+                        lamports: 1,
+                        data: vec![0; 82],
+                    },
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "run via tests/postgres.mjs in an isolated Testcontainer"]
+async fn finalized() {
+    use invictus_indexer::{
+        solana::{Scan, Signature},
+        swaps::{Transaction, extract},
+    };
+    let mut db = connection().await;
+    let rows: Vec<Transaction> = serde_json::from_str(include_str!(
+        "../../tests/fixtures/solana-transactions.json"
+    ))
+    .unwrap();
+    let vectors: Vec<Value> = serde_json::from_str(include_str!("fixtures/swaps.json")).unwrap();
+    let v = vectors
+        .iter()
+        .find(|v| v["pool"]["variant"] == "clmm")
+        .unwrap();
+    let pool: invictus_indexer::swaps::Pool = serde_json::from_value(v["pool"].clone()).unwrap();
+    let tx = &rows[usize::try_from(v["index"].as_u64().unwrap()).unwrap()];
+    let swaps = extract(&pool, tx).unwrap();
+    let scan = Scan {
+        advance: Some(Signature {
+            id: tx.signature.clone(),
+            slot: tx.slot,
+            failed: false,
+        }),
+        swaps: swaps
+            .into_iter()
+            .map(|swap| (swap, [9; 32], 1700000001000))
+            .collect(),
+        ..Default::default()
+    };
+    let mut cp = slots::Checkpoint::open(&mut db, 8, &pool.address)
+        .await
+        .unwrap();
+    let mut stale = cp.clone();
+    let directory = Directory::from([(
+        pool.address.clone(),
+        Pool {
+            id: 1,
+            scale: Some(Scale {
+                decimals: [9, 6],
+                by_amounts: false,
+                bin_step: None,
+            }),
+        },
+    )]);
+    assert!(
+        cp.write(&mut db, &Directory::new(), &scan, None)
+            .await
+            .is_err()
+    );
+    assert_eq!(cp.write(&mut db, &directory, &scan, None).await.unwrap(), 1);
+    assert!(matches!(
+        stale.write(&mut db, &directory, &scan, None).await,
+        Err(Error::Cas)
+    ));
+    assert_eq!(cp.write(&mut db, &directory, &scan, None).await.unwrap(), 1);
+    let restarted = slots::Checkpoint::open(&mut db, 8, &pool.address)
+        .await
+        .unwrap();
+    assert_eq!(restarted.signature.as_ref(), Some(&tx.signature));
+    let mut follower = invictus_indexer::solana::apply::Follower::new(8);
+    assert_eq!(
+        follower
+            .watch(&mut db, 1.try_into().unwrap())
+            .await
+            .unwrap(),
+        0
+    );
 }

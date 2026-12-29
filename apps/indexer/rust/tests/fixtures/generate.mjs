@@ -21,6 +21,7 @@ writeFileSync(new URL('forks.jsonl', import.meta.url), `${rows.map((row) => JSON
 // Optional parity suites keep the quick fork generator usable on its own.
 if (process.argv[2] === 'live') {
   await import('./live.mjs');
+  await import('./accounts.mjs');
   await import('./adapters.mjs');
   await import('./simulator.mjs');
 }

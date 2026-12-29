@@ -53,17 +53,50 @@ pub async fn register(
         .bind(Value::Array(rows).to_string())
         .fetch_one(&mut *tx)
         .await?;
-    for query in [
-        include_str!("tokens.sql"),
-        include_str!("pairs.sql"),
-        include_str!("register.sql"),
-    ] {
-        sqlx::query(query)
-            .bind(cursor.chain)
-            .bind(&accepted)
-            .execute(&mut *tx)
-            .await?;
-    }
+    persist(&mut tx, cursor.chain, &accepted).await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// Check all mint standards after insert, including any concurrent winner.
+/// Report equal canonical members so the caller can identify refused pools.
+pub(crate) async fn persist(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    chain: i16,
+    accepted: &str,
+) -> Result<(u64, Vec<Vec<u8>>)> {
+    sqlx::query(include_str!("tokens.sql"))
+        .bind(chain)
+        .bind(accepted)
+        .execute(&mut **tx)
+        .await?;
+    let rows=sqlx::query("SELECT j.pool_ref,
+        a.standard=coalesce(j.standard0,CASE WHEN j.t0 IS NULL THEN 'native' ELSE 'erc20' END)
+        AND b.standard=coalesce(j.standard1,CASE WHEN j.t1 IS NULL THEN 'native' ELSE 'erc20' END),
+        coalesce(a.equivalent_id,a.token_id)=coalesce(b.equivalent_id,b.token_id)
+        FROM jsonb_to_recordset($2::jsonb) j(pool_ref bytea,t0 bytea,t1 bytea,standard0 text,standard1 text)
+        LEFT JOIN asset.tokens a ON a.chain_no=$1 AND a.address IS NOT DISTINCT FROM j.t0
+        LEFT JOIN asset.tokens b ON b.chain_no=$1 AND b.address IS NOT DISTINCT FROM j.t1")
+        .bind(chain).bind(accepted).fetch_all(&mut **tx).await?;
+    let mut unpairable = vec![];
+    for row in rows {
+        if row.try_get::<Option<bool>, _>(1)? != Some(true) {
+            return Err("token standard mismatch".into());
+        }
+        if row.try_get::<bool, _>(2)? {
+            unpairable.push(row.try_get(0)?);
+        }
+    }
+    sqlx::query(include_str!("pairs.sql"))
+        .bind(chain)
+        .bind(accepted)
+        .execute(&mut **tx)
+        .await?;
+    let inserted = sqlx::query(include_str!("register.sql"))
+        .bind(chain)
+        .bind(accepted)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected();
+    Ok((inserted, unpairable))
 }

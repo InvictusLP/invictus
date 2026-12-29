@@ -41,6 +41,69 @@ pub(super) async fn rebuild(
     rows: &[PgRow],
     rollback: bool,
 ) -> Result<()> {
+    fold(db, directory, rows, rollback, !rollback).await
+}
+
+/// A restarted indexer can owe a fold even if the worker populated both
+/// decimals before this process loaded its first directory.
+pub async fn owed(db: &mut PgConnection, directory: &Directory) -> Result<Vec<i64>> {
+    let ids: Vec<_> = directory
+        .values()
+        .filter(|p| p.scale.is_some())
+        .map(|p| p.id)
+        .collect();
+    Ok(sqlx::query_scalar("SELECT p FROM unnest($1::bigint[]) AS p,
+        LATERAL (SELECT date_trunc('minute',min(block_time)) AS minute FROM market.swaps WHERE pool_id=p) first
+        WHERE first.minute IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM market.candles_ltf c WHERE c.pool_id=p AND c.resolution='1m' AND c.bucket=first.minute)")
+        .bind(ids).fetch_all(db).await?)
+}
+
+/// Page by canonical event order, within one transaction per pool. Refolding
+/// changes no coverage or outbox rows and re-reads entire touched minutes.
+pub async fn refold(
+    db: &mut PgConnection,
+    cursor: Cursor,
+    directory: &Directory,
+    id: i64,
+) -> Result<usize> {
+    if !directory.values().any(|p| p.id == id && p.scale.is_some()) {
+        return Err("missing decimals".into());
+    }
+    let mut tx = db.begin().await?;
+    let fenced: Option<i64> = sqlx::query_scalar(
+        "SELECT revision FROM network.checkpoints WHERE chain_no=$1
+        AND dataset='swaps' AND scope='' FOR UPDATE",
+    )
+    .bind(cursor.chain)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if fenced != Some(cursor.revision) {
+        return Err(Error::Cas);
+    }
+    let (mut block, mut index) = (-1i64, -1i32);
+    let mut count = 0;
+    loop {
+        let page=sqlx::query("SELECT pool_id,block_number,event_index,floor(extract(epoch FROM block_time))::bigint AS seconds
+            FROM market.swaps WHERE chain_no=$1 AND pool_id=$2 AND (block_number,event_index)>($3,$4)
+            ORDER BY block_number,event_index LIMIT 5000")
+            .bind(cursor.chain).bind(id).bind(block).bind(index).fetch_all(&mut *tx).await?;
+        let Some(last) = page.last() else { break };
+        block = last.try_get("block_number")?;
+        index = last.try_get("event_index")?;
+        fold(&mut tx, directory, &page, false, false).await?;
+        count += page.len();
+    }
+    tx.commit().await?;
+    Ok(count)
+}
+async fn fold(
+    db: &mut PgConnection,
+    directory: &Directory,
+    rows: &[PgRow],
+    rollback: bool,
+    extend_coverage: bool,
+) -> Result<()> {
     if rows.is_empty() {
         return Ok(());
     }
@@ -60,7 +123,7 @@ pub(super) async fn rebuild(
             }
         }
     }
-    if !rollback {
+    if extend_coverage {
         let spans:Vec<_>=last.into_iter().flat_map(|(id,t)|INTERVALS.map(|(name,len)|json!({"pool_id":id,"resolution":name,"seconds":len,"ends_at":t/len*len}))).collect();
         sqlx::query(include_str!("coverage.sql"))
             .bind(Value::Array(spans).to_string())
