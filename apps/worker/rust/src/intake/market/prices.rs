@@ -242,7 +242,7 @@ impl Intake {
         .await
         .map_err(|_| Error::Storage)??;
         sqlx::query(
-            "UPDATE market.pool_due SET price_at=to_timestamp($2::bigint),window_at=now(),card_at=now() WHERE pool_id=ANY($1)",
+            "UPDATE market.pool_due SET price_at=to_timestamp($2::bigint),card_at=now() WHERE pool_id=ANY($1)",
         )
         .bind(&due)
         .bind(expires)

@@ -93,6 +93,16 @@ BEGIN
   RETURN NULL;
 END $$;
 REVOKE ALL ON FUNCTION market.invalidate_pool() FROM PUBLIC;
+-- The worker acknowledges a priced pool by moving price_at past now. Its windows are due then, but the
+-- worker holds no grant on window_at.
+CREATE FUNCTION market.wake_window() RETURNS trigger LANGUAGE plpgsql
+  SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+  NEW.window_at:=now();
+  RETURN NEW;
+END $$;
+CREATE TRIGGER priced BEFORE UPDATE OF price_at ON market.pool_due FOR EACH ROW
+  WHEN (NEW.price_at IS NULL OR NEW.price_at>now()) EXECUTE FUNCTION market.wake_window();
 CREATE TRIGGER market_dirty AFTER INSERT OR UPDATE OR DELETE ON market.pools
   FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
 CREATE TRIGGER market_dirty AFTER INSERT OR UPDATE OR DELETE ON market.pool_state
@@ -126,6 +136,7 @@ DROP TRIGGER market_dirty ON market.pool_state;
 DROP TRIGGER market_dirty ON market.pools;
 DROP FUNCTION market.invalidate_pool();
 DROP TABLE market.pool_due,asset.usd_observations;
+DROP FUNCTION market.wake_window();
 `,
   );
 }

@@ -118,5 +118,11 @@ async fn stored_pool_states_become_stored_prices() {
     let prices = stored(&pool).await;
     assert!(prices.contains(&(3, Some("1".into()), "exact".into(), at + 5)));
     assert!(prices.contains(&(7, Some("0.9".into()), "disputed".into(), at + 65)));
+    let due: bool =
+        sqlx::query_scalar("SELECT window_at<=now() FROM market.pool_due WHERE pool_id=5")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(due, "a moved feed makes the windows of its pools due");
     pool.close().await;
 }

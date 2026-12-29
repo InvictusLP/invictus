@@ -63,6 +63,7 @@ export async function compare(urlOfCluster, binary) {
         ELSIF step = 'depeg' THEN
           INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source,after_pool) VALUES (7,to_timestamp(1900000060),to_timestamp(1900000360),0.90,'chainlink',0);
           UPDATE market.pool_state SET reserve1 = 1100000e6, block_time = to_timestamp(1900000060) WHERE pool_id = 5;
+          UPDATE market.pool_due SET window_at = NULL;
         END IF;
       END $$;
       GRANT USAGE ON SCHEMA public TO price_fixture_worker;

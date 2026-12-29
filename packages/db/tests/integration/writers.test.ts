@@ -218,6 +218,16 @@ describe('writers', () => {
     for (const [table, writers] of Object.entries(WRITERS)) {
       // Row-level security refuses an empty row; tested by kind (the lease) and by source (coverage) in their own tests.
       if (table === 'system.indexer_lease' || table === 'market.candle_coverage') continue;
+      // Only the invalidation trigger inserts a pool here; its two writers each update their own columns.
+      if (table === 'market.pool_due') {
+        for (const role of ROLES) {
+          expect(await as(role, `INSERT INTO ${table} DEFAULT VALUES`)).toBe('42501');
+          const own = (column: string) => as(role, `UPDATE ${table} SET ${column}=now() WHERE false`);
+          expect(await own('price_at')).toBe(role === 'worker' ? null : '42501');
+          expect(await own('window_at')).toBe(role === 'indexer' ? null : '42501');
+        }
+        continue;
+      }
       for (const role of ROLES) {
         // A writer is stopped later, by a constraint of the empty row; anyone else is stopped at the privilege.
         // A role that only updates (the console on dex.hooks) cannot insert.
