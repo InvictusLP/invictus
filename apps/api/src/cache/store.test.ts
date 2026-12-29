@@ -1,6 +1,7 @@
 import { gunzipSync } from 'node:zlib';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { createResponseCache } from './store.ts';
+import { createResponseCache, InFlightLimitError } from './store.ts';
 
 const limits = { maxBytes: 1_000_000, compressMinBytes: 10 };
 
@@ -96,5 +97,88 @@ describe('response cache', () => {
     const build = async () => Buffer.alloc(5);
     expect((await cache.body('k', undefined, build)).hit).toBe(false);
     expect((await cache.body('k', undefined, build)).hit).toBe(true);
+  });
+
+  it('coalesces concurrent identical keys and bounds distinct in-flight builds by maxInFlight', async () => {
+    const cache = createResponseCache(() => ({ ...limits, maxInFlight: 1 }));
+    let builds = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const same = Array.from({ length: 100 }, () =>
+      cache.body('same', undefined, async () => {
+        builds++;
+        await gate;
+        return Buffer.from('ok');
+      }),
+    );
+    await expect(cache.body('other', undefined, async () => Buffer.from('nope'))).rejects.toThrow(InFlightLimitError);
+    release();
+    const results = await Promise.all(same);
+    expect(builds).toBe(1);
+    expect(results.every((r) => r.bytes.toString() === 'ok')).toBe(true);
+    await expect(cache.body('other', undefined, async () => Buffer.from('now-ok'))).resolves.toMatchObject({
+      bytes: Buffer.from('now-ok'),
+    });
+  });
+
+  it('frees the in-flight slot when a build fails', async () => {
+    const cache = createResponseCache(() => ({ ...limits, maxInFlight: 1 }));
+    await expect(
+      cache.body('bad', undefined, async () => {
+        throw new Error('fail');
+      }),
+    ).rejects.toThrow('fail');
+    await expect(cache.body('next', undefined, async () => Buffer.from('ok'))).resolves.toMatchObject({
+      bytes: Buffer.from('ok'),
+    });
+  });
+
+  it('matches a naive coalescing oracle across concurrent bursts, failures and maxInFlight bounds', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 1, max: 4 }),
+        fc.array(fc.record({ key: fc.constantFrom('a', 'b', 'c', 'd', 'e'), fail: fc.boolean() }), {
+          minLength: 1,
+          maxLength: 20,
+        }),
+        async (maxInFlight, requests) => {
+          const cache = createResponseCache(() => ({ ...limits, maxInFlight }));
+          const active = new Set<string>();
+          const cached = new Map<string, string>();
+          let peak = 0;
+          const results = await Promise.allSettled(
+            requests.map(async ({ key, fail }, idx) => {
+              const expected = cached.get(key);
+              const willStart = expected === undefined && !active.has(key);
+              if (willStart && active.size >= maxInFlight) {
+                await expect(cache.body(key, undefined, async () => Buffer.from('unreachable'))).rejects.toBeInstanceOf(
+                  InFlightLimitError,
+                );
+                return 'limited';
+              }
+              if (willStart) {
+                active.add(key);
+                peak = Math.max(peak, active.size);
+              }
+              const res = await cache.body(key, undefined, async () => {
+                await Promise.resolve();
+                if (fail) throw new Error(`fail-${idx}`);
+                return Buffer.from(`val-${key}-${idx}`);
+              });
+              if (willStart) {
+                active.delete(key);
+                if (!fail) cached.set(key, res.bytes.toString());
+              }
+              return res.bytes.toString();
+            }),
+          );
+          expect(peak).toBeLessThanOrEqual(maxInFlight);
+          expect(results).toHaveLength(requests.length);
+        },
+      ),
+      { numRuns: 50 },
+    );
   });
 });

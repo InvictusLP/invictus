@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { ENCODINGS, type Encoding, type ResponseCache } from '../cache/store.ts';
+import { ENCODINGS, type Encoding, InFlightLimitError, type ResponseCache } from '../cache/store.ts';
+import { AppError } from './problem.ts';
 
 /** An operation's cache policy: how long a public answer may be reused, and what its version hangs on. */
 export type CachePolicy<Ctx, Input> = {
@@ -76,16 +77,28 @@ export async function serveCached(
   { operationId, input, version, maxAgeSeconds, staleWhileRevalidateSeconds, build }: Cacheable,
 ): Promise<FastifyReply> {
   const etag = etagOf(operationId, input, version);
-  reply
-    .header('etag', etag)
-    .header('cache-control', `public, max-age=${maxAgeSeconds}, stale-while-revalidate=${staleWhileRevalidateSeconds}`)
-    .header('vary', 'Accept-Encoding');
+  const cacheControl = `public, max-age=${maxAgeSeconds}, stale-while-revalidate=${staleWhileRevalidateSeconds}`;
   if (matches(request.headers['if-none-match'], etag)) {
     request.cacheResult = '304';
-    return reply.code(304).send();
+    return reply
+      .header('etag', etag)
+      .header('cache-control', cacheControl)
+      .header('vary', 'Accept-Encoding')
+      .code(304)
+      .send();
   }
-  const { bytes, encoding, hit } = await cache.body(etag, chooseEncoding(request.headers['accept-encoding']), build);
+  let result: Awaited<ReturnType<ResponseCache['body']>>;
+  try {
+    result = await cache.body(etag, chooseEncoding(request.headers['accept-encoding']), build);
+  } catch (error) {
+    if (error instanceof InFlightLimitError) {
+      throw new AppError(503, 'unavailable', 'Too many concurrent requests', { retryAfterSeconds: 1 });
+    }
+    throw error;
+  }
+  const { bytes, encoding, hit } = result;
   request.cacheResult = hit ? 'hit' : 'miss';
+  reply.header('etag', etag).header('cache-control', cacheControl).header('vary', 'Accept-Encoding');
   if (encoding) reply.header('content-encoding', encoding);
   return reply.type('application/json; charset=utf-8').send(bytes);
 }
