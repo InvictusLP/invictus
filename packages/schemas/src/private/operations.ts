@@ -4,7 +4,7 @@
 // blockhash and EVM nonces are taken at confirm (B2). Signed bytes go to `/transactions/{index}`, a stuck step is
 // sped up or cancelled through `/attempts`, and a wallet held by an operation in flight answers 409 `wallet_busy`.
 import { compareRatios, parseRatio } from '@invictus/core';
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import {
   chainSlug,
   decimal,

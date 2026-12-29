@@ -1,7 +1,7 @@
 // The two names a user claims: a username, and a referral code that ends their referral link. Each is unique and
 // first come, first served: a later claim of a taken value is refused with 409 `taken`, a kept one with `reserved`,
 // and a change within 30 days of the last with `change_cooldown`. A check holds nothing back.
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import { unixSeconds } from '../common.ts';
 
 export const HANDLE_KINDS = ['username', 'code'] as const;

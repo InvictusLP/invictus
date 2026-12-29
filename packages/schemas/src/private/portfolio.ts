@@ -1,7 +1,7 @@
 // The open positions (`GET /v1/me/positions`) and the portfolio pages (`GET /v1/me/portfolio/*`). Every figure is a
 // stored rollup read by key. A USD figure that can be unvalued is measured (C-3); token amounts are base units at the
 // decimals of the pool's `base` and `quote` (C-2).
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import {
   chainSlug,
   count,

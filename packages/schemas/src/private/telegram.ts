@@ -1,6 +1,6 @@
 // What the Telegram app pulls and acknowledges (`/v1/telegram/deliveries`). The routes are for the app's service
 // credential on the internal listener only.
-import { z } from 'zod';
+import * as z from '../builders.ts';
 import { cursor, nextCursor, publicId, unixSeconds } from '../common.ts';
 import { inboxPageSchema } from './alerts.ts';
 
