@@ -1,11 +1,27 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { encodeAbiParameters, toEventSelector, toHex } from 'viem';
 import config from '../../../config.ts';
 import { emptyDraft } from '../../../src/engine/define.ts';
 import { createBatchContext } from '../../../src/engine/indexing/context.ts';
 import { createDecoder } from '../../../src/engine/indexing/decode.ts';
 import { dispatch } from '../../../src/engine/indexing/dispatch.ts';
+import { topicsOf } from '../../../src/engine/indexing/topics.ts';
+import { buildRegistry } from '../../../src/engine/registry.ts';
 
+const registry = buildRegistry(config);
+const enabled = registry.pairs.map((entry) => {
+  const chain = entry.chain.id;
+  const pair = `${entry.protocol}/${entry.variant.name}`;
+  const contracts = entry.variant.deployments
+    .filter((d) => d.chain === chain)
+    .map((d) => [d.address.toLowerCase(), `${pair}/${d.role[0].toLowerCase()}${d.role.slice(1)}`]);
+  return { chain, pair, contracts, live: topicsOf([entry]), audit: topicsOf([entry], 'Swap') };
+});
+const file = new URL('../../src/evm/enabled.json', import.meta.url);
+if (!existsSync(file) || !isDeepStrictEqual(JSON.parse(readFileSync(file, 'utf8')), enabled)) {
+  writeFileSync(file, `${JSON.stringify(enabled, null, 2)}\n`);
+}
 const rows = [];
 const word = (n) => toHex(n, { size: 32 });
 const address = toHex(1, { size: 20 });
@@ -27,10 +43,9 @@ const values = {
   fee: 3000,
 };
 for (const { protocol, variant, chain } of config.enabled) {
-  const pair = protocol + '/' + variant;
-  if (rows.some((r) => r.pair === pair)) continue;
+  const pair = `${protocol}/${variant}`;
   const v = config.protocols.find((p) => p.name === protocol).variants[variant];
-  const source = Object.keys(v.sources).find((name) => v.handlers[name + ':Swap']);
+  const source = Object.keys(v.sources).find((name) => v.handlers[`${name}:Swap`]);
   const spec = v.sources[source];
   const event = spec.abi.find((e) => e.type === 'event' && e.name === 'Swap');
   const topics = [toEventSelector(event)],
@@ -58,8 +73,8 @@ for (const { protocol, variant, chain } of config.enabled) {
     logIndex: '0x0',
   };
   const decoded = createDecoder(pair, new Map(Object.entries(v.sources)))(log, source, 1000);
-  if (!decoded.args) throw Error(pair + ' failed to decode');
-  const pool = spec.poolOf ? address + ':' + decoded.args.id : address;
+  if (!decoded.args) throw Error(`${pair} failed to decode`);
+  const pool = spec.poolOf ? `${address}:${decoded.args.id}` : address;
   const draft = emptyDraft();
   if (v.family === 'bin') draft.binStep = 10;
   if (v.family === 'reserve') {
@@ -76,8 +91,9 @@ for (const { protocol, variant, chain } of config.enabled) {
         ? 'pair'
         : 'pool';
   rows.push({
+    chain,
     pair,
-    contract: pair + '/' + role,
+    contract: `${pair}/${role}`,
     topics,
     data,
     pool,
@@ -88,7 +104,5 @@ for (const { protocol, variant, chain } of config.enabled) {
     bin: swap.activeBinId ?? null,
   });
 }
-writeFileSync(
-  new URL('adapters.txt', import.meta.url),
-  rows.map((row) => JSON.stringify(row, (_k, v) => (typeof v === 'bigint' ? String(v) : v))).join('\n') + '\n',
-);
+const lines = rows.map((row) => JSON.stringify(row, (_k, v) => (typeof v === 'bigint' ? String(v) : v)));
+writeFileSync(new URL('adapters.txt', import.meta.url), `${lines.join('\n')}\n`);

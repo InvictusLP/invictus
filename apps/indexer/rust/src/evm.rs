@@ -20,7 +20,9 @@ pub enum Failure {
 }
 type Result<T> = std::result::Result<T, Failure>;
 use Failure::*;
+mod config;
 mod verify;
+pub use config::{Plan, plan};
 pub use verify::Limits;
 pub trait Endpoint {
     fn call(&mut self, method: &str, params: &Value) -> Result<Value>;

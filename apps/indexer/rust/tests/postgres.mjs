@@ -153,13 +153,24 @@ async function reference(db, redis) {
 }
 async function compare(a, b) {
   let differences = 0;
+  const wallClock = new Set([
+    'network.checkpoints.updated_at',
+    'market.pools.created_at',
+    'market.pairs.decided_at',
+    'asset.tokens.created_at',
+    'system.outbox.created_at',
+  ]);
   for (const table of [
     'network.checkpoints',
+    'network.reorgs',
+    'dex.hooks',
     'market.pools',
     'market.pairs',
     'asset.tokens',
     'market.swaps',
     'market.pool_state',
+    'market.pool_reserves',
+    'market.pool_days',
     'market.candles_ltf',
     'market.candles_htf',
     'market.candle_coverage',
@@ -170,16 +181,15 @@ async function compare(a, b) {
   ]) {
     const rows = async (db) =>
       (
-        await sql`SELECT (to_jsonb(r)-'updated_at'-'created_at')::text AS row FROM ${sql.table(table)} r ORDER BY 1`.execute(
-          db,
-        )
+        await sql`SELECT to_jsonb(r)::text AS row FROM ${sql.table(table)} r
+          ORDER BY (to_jsonb(r)-'updated_at'-'created_at'-'decided_at')::text`.execute(db)
       ).rows.map((r) => JSON.parse(r.row, (_k, v, ctx) => (typeof v === 'number' ? { number: ctx.source } : v)));
     const [left, right] = await Promise.all([rows(a), rows(b)]);
     for (let i = 0; i < Math.max(left.length, right.length); i++) {
       for (const key of new Set([...Object.keys(left[i] ?? {}), ...Object.keys(right[i] ?? {})])) {
         if (!isDeepStrictEqual(left[i]?.[key], right[i]?.[key])) {
           // Column default now() is evaluated on independent database clocks.
-          if (table === 'market.pairs' && key === 'decided_at' && left[i]?.[key] && right[i]?.[key]) {
+          if (wallClock.has(`${table}.${key}`) && left[i]?.[key] && right[i]?.[key]) {
             console.log(table, i, key, 'database clock differs');
             continue;
           }

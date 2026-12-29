@@ -12,15 +12,20 @@ fn swaps_by_family() {
     for line in include_str!("fixtures/adapters.txt").lines() {
         let row: Value = serde_json::from_str(line).unwrap();
         let pair = row["pair"].as_str().unwrap();
-        assert!(pairs.insert(pair.to_string()));
+        let chain = row["chain"].as_str().unwrap();
+        assert!(pairs.insert((chain.to_string(), pair.to_string())));
         let pool = row["pool"].as_str().unwrap();
         let emitter = pool[..42].parse().unwrap();
-        let topics = row["topics"]
+        let topics: Vec<[u8; 32]> = row["topics"]
             .as_array()
             .unwrap()
             .iter()
             .map(|s| hex::decode_to_array(s.as_str().unwrap()).unwrap())
             .collect();
+        let plan = invictus_indexer::evm::plan(chain).unwrap();
+        assert!(plan.pairs.contains(pair));
+        assert!(plan.live.contains(&topics[0]));
+        assert!(plan.audit.contains(&topics[0]));
         let log = Log {
             emitter,
             topics,
@@ -57,5 +62,5 @@ fn swaps_by_family() {
         assert_eq!(row["tick"], json!(s.after.tick), "{pair}");
         assert_eq!(row["bin"], json!(s.after.active_bin), "{pair}");
     }
-    assert_eq!(pairs.len(), 12);
+    assert_eq!(pairs.len(), 29);
 }

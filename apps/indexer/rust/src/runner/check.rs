@@ -202,7 +202,7 @@ impl Runner {
                 self.bound.get(),
             )
             .await?;
-            self.loaded = store::load(db, self.cursor.chain).await?;
+            self.refresh(db).await?;
         }
         self.save_marker(db, None).await?;
         Ok(AuditResult::Compared {

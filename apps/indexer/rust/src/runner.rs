@@ -165,7 +165,16 @@ impl Runner {
                 mode: "recheck".into(),
             });
         }
-        let loaded = store::load(db, chain).await?;
+        let mut loaded = store::load(db, chain).await?;
+        // A directory row gives the database identity, never proof of emission.
+        let caip: String =
+            sqlx::query_scalar("SELECT caip2 FROM network.chains WHERE chain_no=$1 AND vm='evm'")
+                .bind(chain)
+                .fetch_one(&mut *db)
+                .await?;
+        loaded.sources = crate::evm::plan(&caip)
+            .map_err(|_| "invalid deployment configuration")?
+            .sources;
         let owing = store::owed(db, &loaded.directory).await?;
         let needs_refresh = loaded.directory.values().any(|p| p.scale.is_none());
         let max_span = settings.max_span.get();
@@ -196,6 +205,12 @@ impl Runner {
     pub fn directory(&self) -> &store::Directory {
         &self.loaded.directory
     }
+    async fn refresh(&mut self, db: &mut PgConnection) -> Result<()> {
+        let next = store::load(db, self.cursor.chain).await?;
+        self.loaded.directory = next.directory;
+        self.loaded.drafts = next.drafts;
+        Ok(())
+    }
     async fn settle(
         &mut self,
         db: &mut PgConnection,
@@ -205,7 +220,7 @@ impl Runner {
         if self.needs_refresh
             && now().saturating_sub(self.directory_at) >= settings.refresh_ms.get()
         {
-            self.loaded = store::load(db, self.cursor.chain).await?;
+            self.refresh(db).await?;
             self.directory_at = now();
             self.needs_refresh = self.loaded.directory.values().any(|p| p.scale.is_none());
             self.owing = store::owed(db, &self.loaded.directory).await?;
@@ -292,7 +307,15 @@ impl Runner {
                 self.cursor = cursor;
                 self.committed.truncate(fork.height);
                 source.forget_from(fork.height.saturating_add(1));
-                self.loaded = store::load(db, cursor.chain).await?;
+                self.refresh(db).await?;
+                self.loaded.sources.retain(|address, role| {
+                    role.ends_with("/factory")
+                        || role.ends_with("/poolManager")
+                        || self
+                            .loaded
+                            .directory
+                            .contains_key(&alloy_primitives::hex::encode_prefixed(address))
+                });
                 self.needs_refresh = self.loaded.directory.values().any(|p| p.scale.is_none());
                 Ok(Step::RolledBack(ids))
             }
@@ -388,7 +411,7 @@ impl Runner {
                 &self.loaded.sources,
             )
             .await?;
-            self.loaded = store::load(db, self.cursor.chain).await?;
+            self.refresh(db).await?;
         }
         let known = &self.loaded.directory;
         let offered = batch.swaps.len();

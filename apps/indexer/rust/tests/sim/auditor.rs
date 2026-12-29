@@ -20,6 +20,39 @@ impl Endpoint for Fake {
             return Err(Failure::Unavailable);
         }
         match method {
+            "eth_call" => {
+                use alloy_primitives::{Address, Bytes};
+                use alloy_sol_types::SolValue;
+                let deployment = invictus_indexer::evm::plan("eip155:4663").unwrap();
+                let factory = deployment
+                    .sources
+                    .iter()
+                    .find(|(_, r)| *r == "uniswap/v3/factory")
+                    .unwrap()
+                    .0;
+                let pool = self.log["address"]
+                    .as_str()
+                    .unwrap()
+                    .parse::<Address>()
+                    .unwrap();
+                let words = if params[0]["gas"] == format!("{:#x}", 500000 * 6) {
+                    vec![
+                        factory.into_word().0,
+                        Address::repeat_byte(1).into_word().0,
+                        Address::repeat_byte(2).into_word().0,
+                        [0; 32],
+                        [0; 32],
+                        [0; 32],
+                    ]
+                } else {
+                    vec![pool.into_word().0]
+                };
+                let items = words
+                    .into_iter()
+                    .map(|w| (true, Bytes::copy_from_slice(&w)))
+                    .collect::<Vec<_>>();
+                Ok(json!(hex::encode_prefixed(items.abi_encode())))
+            }
             "eth_getBlockByNumber" => {
                 let block = params[0].as_str().unwrap();
                 if block == "latest" {
