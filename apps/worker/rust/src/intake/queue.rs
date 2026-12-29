@@ -9,6 +9,7 @@ pub struct Request {
     kind: &'static str,
     key: String,
     payload: String,
+    tick: Option<(String, i64)>,
 }
 
 impl Request {
@@ -52,6 +53,7 @@ impl Request {
             kind,
             key,
             payload: payload.to_string(),
+            tick: Some((scope.into(), period)),
         })
     }
 
@@ -75,6 +77,7 @@ impl Request {
             kind,
             key,
             payload: payload.to_string(),
+            tick: None,
         })
     }
 }
@@ -159,6 +162,22 @@ impl Intake {
         let mut tx = self.pool.begin().await?;
         set_transaction_limits(&mut tx).await?;
         self.require_owner(&mut tx, true).await?;
+        if let Some((scope, period)) = &request.tick {
+            let advanced = sqlx::query(
+                "INSERT INTO worker_job.periods(kind,scope,last_period) VALUES ($1,$2,$3)
+                 ON CONFLICT(kind,scope) DO UPDATE SET last_period=excluded.last_period
+                 WHERE worker_job.periods.last_period < excluded.last_period",
+            )
+            .bind(request.kind)
+            .bind(scope)
+            .bind(period)
+            .execute(&mut *tx)
+            .await?;
+            if advanced.rows_affected() == 0 {
+                tx.rollback().await?;
+                return Ok(false);
+            }
+        }
         let inserted = sqlx::query(
             "INSERT INTO worker_job.jobs(kind,key,payload) VALUES($1,$2,$3)
              ON CONFLICT(kind,key) DO NOTHING",

@@ -102,5 +102,19 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
         .await
         .unwrap();
     assert_eq!(n, 1);
+    sqlx::query(
+        "UPDATE worker_job.jobs SET finished_at=now()-interval '48 hours' WHERE state='done'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let swept: i64 = sqlx::query_scalar("SELECT worker_job.sweep('fx',1)")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(swept, 1);
+    assert!(!queue.enqueue(&request).await.unwrap());
+    let next = Request::tick("fx", "", 7200000, 3600000).unwrap();
+    assert!(queue.enqueue(&next).await.unwrap());
     pool.close().await;
 }

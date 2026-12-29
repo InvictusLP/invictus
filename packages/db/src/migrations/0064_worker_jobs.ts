@@ -54,6 +54,18 @@ CREATE INDEX worker_jobs_expiry_idx ON worker_job.jobs(kind,lease_until,key) WHE
 -- Sweep completed and failed jobs independently under worker.queue_retention.
 CREATE INDEX worker_jobs_retention_idx ON worker_job.jobs(kind,state,finished_at,key) WHERE finished_at IS NOT NULL;
 
+-- One period per recurring role and scope survives even an immediate sweep of finished work.
+CREATE TABLE worker_job.periods (
+  kind text NOT NULL CHECK (kind IN (
+    'refresh','provider-refresh','token-metadata','pool-fee','anti-entropy','fx','sanctions','attention-trim',
+    'discover','idempotency-purge','position-valuation','warm-up','alert-range','alert-account','alert-digest','outbox-dispatch'
+  )),
+  scope text NOT NULL CHECK (octet_length(scope) <= 64),
+  last_period bigint NOT NULL CHECK (last_period BETWEEN 0 AND 9007199254740991),
+  PRIMARY KEY(kind,scope)
+);
+GRANT SELECT, INSERT, UPDATE (last_period) ON worker_job.periods TO worker;
+
 CREATE TABLE worker_job.rejected (
   outbox_id bigint PRIMARY KEY CHECK (outbox_id > 0),
   code text NOT NULL CHECK (code IN ('payload_too_large','invalid_event','topic_mismatch')),
@@ -106,7 +118,7 @@ async function down(db: Kysely<unknown>): Promise<void> {
     db,
     `
 DROP FUNCTION worker_job.sweep(text,integer);
-DROP TABLE worker_job.rejected, worker_job.jobs, worker_job.control;
+DROP TABLE worker_job.periods, worker_job.rejected, worker_job.jobs, worker_job.control;
 DROP SCHEMA worker_job;
 `,
   );
