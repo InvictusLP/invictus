@@ -143,6 +143,9 @@ impl Job {
         Ok(tick.chain)
     }
 
+    pub(super) fn owner(&self) -> &str {
+        &self.owner
+    }
     pub fn payload(&self) -> &str {
         &self.payload
     }

@@ -2,6 +2,7 @@
 use super::*;
 use attention::Pass;
 use serde::Serialize;
+#[cfg(test)]
 use serde_json::Value;
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashSet};
@@ -100,7 +101,7 @@ impl Intake {
         pass: &Pass<'_>,
         k: usize,
         tick_ms: i64,
-        mut command: impl AsyncFnMut(Vec<String>) -> Result<Value, Error>,
+        cache: &mut impl Cache,
     ) -> Result<usize, Error> {
         if !(1..=500).contains(&k) || !(1..=3600000).contains(&tick_ms) {
             return Err(Error::InvalidConfig);
@@ -112,7 +113,7 @@ impl Intake {
             let mut offset = 0;
             loop {
                 pass.validate()?;
-                let mut page = pass.ids(command(pass.page(&chain, level, offset)).await?)?;
+                let mut page = pass.ids(cache.command(pass.page(&chain, level, offset)).await?)?;
                 let size = page.len();
                 page.retain(|id| seen.insert(*id));
                 if !page.is_empty() {
@@ -144,7 +145,9 @@ impl Intake {
         self.complete(job, async |_| {
             for (rank, sort) in heaps.into_iter().zip(SORTS) {
                 pass.validate()?;
-                let status = command(publish(rank, pass, &chain, sort, tick_ms)?).await?;
+                let status = cache
+                    .command(publish(rank, pass, &chain, sort, tick_ms)?)
+                    .await?;
                 if status != "OK" {
                     return Err(Error::Storage);
                 }

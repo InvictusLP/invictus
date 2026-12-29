@@ -23,6 +23,19 @@ pub mod service;
 pub mod token_facts;
 pub mod valuation;
 pub mod wallet;
+pub mod warm;
+
+/// Cache Redis only. Commands return the decoded string, integer, null or array.
+pub trait Cache {
+    fn command(
+        &mut self,
+        args: Vec<String>,
+    ) -> impl Future<Output = Result<serde_json::Value, Error>>;
+    fn pipeline(
+        &mut self,
+        calls: Vec<Vec<String>>,
+    ) -> impl Future<Output = Result<Vec<serde_json::Value>, Error>>;
+}
 pub use fenced_enrich::{
     DisplayAnswer, DisplayAnswers, EnrichLease, MetadataObservation, StoreObservation,
 };
