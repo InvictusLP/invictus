@@ -4,10 +4,13 @@ import { type IncomingHttpHeaders, request } from 'node:http';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { loadSettings, type SettingsRow } from '@invictus/config';
+import { AccessTokenError } from '@invictus/wallets';
 import type { FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import type pg from 'pg';
+import type { VendorLogin } from '../../src/auth/identity-directory.ts';
 import { cacheSession, revokeCached } from '../../src/auth/sessions.ts';
+import type { VendorWallet } from '../../src/auth/wallet-directory.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings, settingsSchemas } from '../../src/settings.ts';
@@ -48,10 +51,33 @@ export function agreed({ status, headers: { vary: _vary, etag, ...headers }, bod
 /** The headers of a browser that holds the session `token`. */
 export const cookie = (token: string) => ({ cookie: `other=1; __Host-invictus_session=${token}` });
 
+/** What the vendor holds, by its user. A token is its user's id; one not under `logins` cannot be asked about. */
+export type Vendor = { wallets: Record<string, VendorWallet[]>; logins: Record<string, VendorLogin[]> };
+
+/** The same answers as `Stated` gives in `rust/examples/parity.rs`. */
+const vendorOf = ({ wallets, logins }: Vendor) => ({
+  walletDirectory: { listUserWallets: async (user: string) => wallets[user] ?? [] },
+  identityDirectory: {
+    listLogins: async (user: string) => {
+      const listed = logins[user];
+      if (!listed) throw new Error('vendor user unavailable');
+      return listed;
+    },
+  },
+  signIn: {
+    verifyAccessToken: async (token: string) => {
+      if (token === 'bad') throw new AccessTokenError('invalid');
+      if (token === 'no-keys') throw new AccessTokenError('keys-unavailable');
+      return { userId: token, expiresAt: Date.now() / 1000 + 60 };
+    },
+    verifyTurnstile: async () => true,
+  },
+});
+
 const UNLIMITED = { perMinute: 100_000, burst: 10_000 };
 
 /** The TypeScript server with what `system.settings` holds now, but for a rate limit and an overload no case meets. */
-export async function startTypeScript(pool: pg.Pool, redis: Redis): Promise<FastifyInstance> {
+export async function startTypeScript(pool: pg.Pool, redis: Redis, vendor?: Vendor): Promise<FastifyInstance> {
   const { current, stop } = await loadSettings({
     schemas: settingsSchemas,
     defaults: defaultSettings,
@@ -69,6 +95,7 @@ export async function startTypeScript(pool: pg.Pool, redis: Redis): Promise<Fast
   };
   return buildServer({
     ...serverBase,
+    ...(vendor && vendorOf(vendor)),
     settings: () => settings,
     kind: 'public',
     services: { pool, redis, ping: async () => true } as unknown as Services,
@@ -90,6 +117,7 @@ export async function signIn(redis: Redis, sessions: Record<string, string>, nob
 export async function startRust(
   databaseUrl: string,
   sessions: Record<string, string>,
+  vendor?: Vendor,
 ): Promise<{ port: number; stop: () => Promise<void> }> {
   const child: ChildProcess = spawn(BINARY, [], {
     env: {
@@ -97,6 +125,7 @@ export async function startRust(
       PARITY_DATABASE_URL: databaseUrl,
       PARITY_WEB_ORIGIN: webOrigin,
       PARITY_SESSIONS: JSON.stringify(sessions),
+      ...(vendor && { PARITY_VENDOR: JSON.stringify(vendor) }),
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });

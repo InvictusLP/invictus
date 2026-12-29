@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{
-    ReadError, address,
+    ReadError,
     http::Problem,
     settings::Setting,
     store::Param,
@@ -15,11 +15,6 @@ use super::{
 
 /// Crockford base32 without I, L, O and U: the 32 characters the contract's code is spelled with.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-/// Eight bytes from Postgres's own strong randomness: none of a version 4 uuid's fixed bits is in the first six or the
-/// last two of these.
-const RANDOM: &str = "
-SELECT encode(substring(uuid_send(gen_random_uuid()) FROM 1 FOR 6) || substring(uuid_send(gen_random_uuid()) FROM 1 FOR 2), 'hex')
-  AS hex";
 const LINKED: &str = "SELECT 1 AS hex FROM users.identities WHERE provider = 'telegram' AND unlinked_at IS NULL LIMIT 1";
 /// One row per account: a new code replaces the one before it.
 const SAVE: &str = "
@@ -43,11 +38,6 @@ impl Setting for Telegram {
     }
 }
 
-#[derive(Deserialize)]
-struct Random {
-    hex: String,
-}
-
 /// Five random bits to a character: 32 divides 256, so each is as likely as another.
 fn spelled(bytes: &[u8]) -> String {
     bytes
@@ -61,12 +51,7 @@ async fn link(state: &super::State, write: &mut Write, (): ()) -> Result<Value, 
     if write.first::<Value>(LINKED, Vec::new()).await?.is_some() {
         return Err(Problem::conflict("telegram_linked", "A chat is already linked").into());
     }
-    let random: Option<Random> = write.first(RANDOM, Vec::new()).await?;
-    let bytes = random
-        .and_then(|random| address::bytes(&random.hex))
-        .filter(|bytes| bytes.len() == 8)
-        .ok_or(ReadError::Unavailable)?;
-    let code = spelled(&bytes);
+    let code = spelled(&write.random().await?[..8]);
     let expires = unix_seconds()? + state.settings.now().telegram.link_seconds;
     let params = vec![
         write.caller.principal.as_str().into(),

@@ -125,6 +125,10 @@ impl Problem {
         }
     }
 
+    pub(super) const fn forbidden(code: &'static str, title: &'static str) -> Self {
+        Self::new(StatusCode::FORBIDDEN, code, title)
+    }
+
     /// A write that what is stored now does not allow.
     pub(super) fn conflict(code: &'static str, title: impl Into<Cow<'static, str>>) -> Self {
         Self {

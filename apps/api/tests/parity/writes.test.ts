@@ -1,14 +1,26 @@
-import { createHash } from 'node:crypto';
+import { createHash, sign as ed25519, generateKeyPairSync } from 'node:crypto';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
+import { base58 } from '@invictus/protocols';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { canonical } from '../../src/http/cache.ts';
 import { webOrigin } from '../fakes/services.ts';
 import type { PORTED_WRITES } from './coverage.ts';
 import { EMPTY, FULL, OTHER, seed, tokenHash } from './seed.ts';
-import { type Answer, agreed, askRust, askTypeScript, cookie, signIn, startRust, startTypeScript } from './servers.ts';
+import {
+  type Answer,
+  agreed,
+  askRust,
+  askTypeScript,
+  cookie,
+  signIn,
+  startRust,
+  startTypeScript,
+  type Vendor,
+} from './servers.ts';
 
 /** Accounts the seed gives a row and nothing else. */
 const [THIRD, FOURTH] = ['103', '104'].map((n) => `0190a0b0-0000-7000-8000-000000000${n}`) as [string, string];
@@ -26,6 +38,47 @@ const MAX_BODY = 4096;
 const RULES = 14;
 /** The body of the write that another call is running. */
 const RUNNING = { username: 'still_running' };
+
+const [EVM, IMPORTED, STRANGER] = [0, 1, 2].map(() => privateKeyToAccount(generatePrivateKey())) as [
+  Signer,
+  Signer,
+  Signer,
+];
+type Signer = ReturnType<typeof privateKeyToAccount>;
+const SOLANA = generateKeyPairSync('ed25519');
+const solanaAddress = base58(SOLANA.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32));
+const solanaSign = (text: string) => ed25519(null, Buffer.from(text), SOLANA.privateKey).toString('base64');
+const evmWallet = (id: string, address: string, origin?: 'created' | 'imported') => ({
+  ...{ id, family: 'evm' as const, address },
+  ...(origin && { origin }),
+});
+const hexOf = (byte: string) => `0x${byte.repeat(20)}`;
+
+/** What the vendor lists for each user the accounts below sign in as. */
+const VENDOR: Vendor = {
+  wallets: {
+    'did:empty': [
+      evmWallet('pw-evm', EVM.address, 'created'),
+      { id: 'pw-solana', family: 'solana', address: solanaAddress, origin: 'created' },
+      evmWallet('pw-import', IMPORTED.address),
+      evmWallet('pw-said-imported', hexOf('c1'), 'imported'),
+      evmWallet('pw-not-an-address', '0x12', 'created'),
+      evmWallet('pw-held', hexOf('a3'), 'created'),
+      evmWallet('privy-1', hexOf('c2'), 'created'),
+    ],
+    'did:third': Array.from({ length: 6 }, (_, i) => evmWallet(`pw-third-${i}`, hexOf(`d${i}`), 'created')),
+  },
+  logins: {
+    'did:full': [
+      { provider: 'google', subject: 'google-subject' },
+      { provider: 'wallet', subject: '0xnew' },
+    ],
+    'did:empty': [
+      { provider: 'google', subject: 'google-of-empty' },
+      { provider: 'wallet', subject: '0xnew' },
+    ],
+  },
+};
 
 /** Two copies of one seeded database: a write cannot be sent to one twice. */
 let databases: TestDatabase[] = [];
@@ -51,8 +104,8 @@ beforeAll(async () => {
   // A store of its own: these sessions end, and those of the reads must not.
   redis = new Redis(inject('redisUrl'), { db: 1 });
   await signIn(redis, SESSIONS, EMPTY);
-  app = await startTypeScript(first.pool({ max: 4, options: '-c role=api' }), redis);
-  rust = await startRust((databases[1] as TestDatabase).url, SESSIONS);
+  app = await startTypeScript(first.pool({ max: 4, options: '-c role=api' }), redis, VENDOR);
+  rust = await startRust((databases[1] as TestDatabase).url, SESSIONS, VENDOR);
 });
 
 afterAll(async () => {
@@ -85,6 +138,14 @@ async function arrange(owner: pg.Pool): Promise<void> {
       ('0190a0b0-0000-7000-8000-0000000000a5', 1, '${FULL}', 1, '0190a0b0-0000-7000-8000-000000000301', now() + interval '1 hour'),
       ('0190a0b0-0000-7000-8000-0000000000a4', 1, '${FULL}', 1, '0190a0b0-0000-7000-8000-000000000302', now() - interval '1 minute');
     INSERT INTO users.identities (principal_id, provider, subject) VALUES ('${THIRD}', 'telegram', 'linked');
+    UPDATE users.principals p SET privy_user_id = v.did
+      FROM (VALUES ('${FULL}', 'did:full'), ('${EMPTY}', 'did:empty'), ('${THIRD}', 'did:third')) v (id, did) WHERE p.id = v.id::uuid;
+    UPDATE execution.operations SET review_hash = decode(repeat('5e', 32), 'hex') WHERE public_id IN ('operation-0009', 'not-your-review');
+    INSERT INTO users.step_ups (public_id, principal_id, action, digest, challenge, expires_at, verified_at) VALUES
+      ('step-expired', '${EMPTY}', 'export-key', decode(repeat('00', 32), 'hex'), 'x', now() - interval '1 second', NULL),
+      ('step-too-old', '${EMPTY}', 'import-wallet', sha256(convert_to('import-wallet:pw-import', 'UTF8')), 'x', now(), now() - interval '2 minutes'),
+      ('step-of-export', '${EMPTY}', 'export-key', sha256(convert_to('import-wallet:pw-import', 'UTF8')), 'x', now(), now()),
+      ('step-of-full', '${FULL}', 'import-wallet', sha256(convert_to('import-wallet:pw-import', 'UTF8')), 'x', now(), now());
     INSERT INTO alert.rules (principal_id, kind, condition, schema_version)
       SELECT '${FOURTH}', 'new-login', '{}', 1 FROM generate_series(1, ${RULES});
     INSERT INTO users.sessions (principal_id, public_id, token_hash)
@@ -98,13 +159,15 @@ async function arrange(owner: pg.Pool): Promise<void> {
 }
 
 type Rows = Record<string, Record<string, unknown>[]>;
+/** The keys of the steps whose body is another on each side, such as a signature of its own challenge. */
+const apart = new Set<string>();
 
 /** Every row of what an account owns. A key let go after a refusal is one that expired. */
 async function tables(owner: pg.Pool): Promise<Rows> {
   const names = await owner.query<{ name: string }>(`
     SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables
     WHERE schemaname IN ('alert', 'audit', 'execution', 'portfolio', 'reward', 'settings', 'users', 'wallet')
-      OR (schemaname = 'system' AND tablename = 'idempotency_keys') ORDER BY 1`);
+      OR (schemaname = 'system' AND tablename IN ('idempotency_keys', 'outbox')) ORDER BY 1`);
   const rows: Rows = {};
   for (const { name } of names.rows) {
     const live = name === 'system.idempotency_keys' ? 'WHERE t.expires_at > now()' : '';
@@ -112,7 +175,11 @@ async function tables(owner: pg.Pool): Promise<Rows> {
       `SELECT to_jsonb(t) AS row FROM ${name} t ${live}`,
     );
     // Rust does not record yet when a session was last seen.
-    rows[name] = found.rows.map(({ row: { last_active_at: _seen, ...row } }) => row);
+    rows[name] = found.rows.map(({ row: { last_active_at: _seen, ...row } }) => {
+      if (apart.has(String(row.key))) return { ...row, request_hash: 'of its own body' };
+      const ofText = `\\x${createHash('sha256').update(String(row.challenge)).digest('hex')}`;
+      return row.digest === ofText ? { ...row, digest: 'of its challenge' } : row;
+    });
   }
   return rows;
 }
@@ -136,7 +203,8 @@ function plain(value: unknown, name = ''): unknown {
   if (typeof value !== 'string') return value;
   if (/^\d{4}-\d\d-\d\dT[\d:.]+\+00:00$/.test(value)) return near(Date.parse(value) / 1000) ?? value;
   if (name === 'code' && /^[0-9A-Z]{8}$/.test(value)) return 'made';
-  const isId = /^(?:id|public_id|code_hash|hash|prev_hash)$/.test(name);
+  if (name === 'challenge') return value.replace(/^nonce: [0-9a-f]{32}$/m, 'nonce: made');
+  const isId = /^(?:id|public_id|wallet_id|subject|challengeId|stepUpId|code_hash|hash|prev_hash)$/.test(name);
   return isId && MADE.test(value) && !seeded.includes(JSON.stringify(value).slice(1, -1)) ? 'made' : value;
 }
 
@@ -158,16 +226,20 @@ type Step = {
   /** The code of the refusal. */
   code?: string;
   json?: unknown;
+  /** The body made from what this side answered to an earlier step, in place of `json`. */
+  own?: (kept: (name: string) => Kept) => unknown;
   /** The bytes, in place of `json`. */
   raw?: string;
   /** The idempotency key; one of its own when not given, `null` for none. */
   key?: string | null;
   headers?: Record<string, string>;
-  /** Keeps the id of the answer under this name, for `{name}` in a later step. */
+  /** Keeps the answer under this name, for `own` and, by its id, for `{name}` in a later step. */
   keep?: string;
 };
 
-const made: [Record<string, string>, Record<string, string>] = [{}, {}];
+type Kept = { id?: string; challengeId?: string; challenge?: string; stepUpId?: string };
+const made: [Record<string, Kept>, Record<string, Kept>] = [{}, {}];
+const idOf = ({ id, challengeId }: Kept = {}) => id ?? challengeId;
 let sent = 0;
 
 async function send(step: Step): Promise<Answer> {
@@ -178,21 +250,24 @@ async function send(step: Step): Promise<Answer> {
     raw = step.json === undefined ? undefined : JSON.stringify(step.json),
   } = step;
   const [method, path] = step.to.split(' ') as ['POST', string];
-  const fill = (text: string, side: 0 | 1) => text.replace(/\{(\w+)\}/g, (_, name) => made[side][name] ?? `{${name}}`);
+  const fill = (text: string, side: 0 | 1) =>
+    text.replace(/\{(\w+)\}/g, (_, name) => idOf(made[side][name]) ?? `{${name}}`);
+  const { own } = step;
+  if (own) apart.add(String(key));
+  const bodyOf = async (side: 0 | 1) => (own ? JSON.stringify(await own((name) => made[side][name] ?? {})) : raw);
   const ask = {
     method,
     headers: {
       origin: webOrigin,
       ...(as !== null && cookie(as)),
-      ...(raw !== undefined && { 'content-type': 'application/json' }),
+      ...((raw !== undefined || own) && { 'content-type': 'application/json' }),
       ...(key !== null && { 'idempotency-key': key }),
       ...step.headers,
     },
-    body: raw,
   };
   const [typescript, answered] = await Promise.all([
-    askTypeScript(app, fill(path, 0), ask),
-    askRust(rust.port, fill(path, 1), ask),
+    bodyOf(0).then((body) => askTypeScript(app, fill(path, 0), { ...ask, body })),
+    bodyOf(1).then((body) => askRust(rust.port, fill(path, 1), { ...ask, body })),
   ]);
   const what = `${step.to} ${raw?.slice(0, 200) ?? ''}`;
   expect(plain(agreed(answered)), what).toEqual(plain(agreed(typescript)));
@@ -201,7 +276,7 @@ async function send(step: Step): Promise<Answer> {
   expect(answered.headers.vary, what).toContain('Origin');
   if (step.keep)
     for (const [side, { body }] of [typescript, answered].entries())
-      (made[side] as Record<string, string>)[step.keep] = (body as { id: string }).id;
+      (made[side] as Record<string, Kept>)[step.keep] = body as Kept;
   return answered;
 }
 
@@ -211,6 +286,29 @@ const NAME = 'POST /v1/me/profile/username';
 const CODE = 'POST /v1/me/rewards/code';
 const [RULE, INBOX] = ['/v1/me/alerts', 'PATCH /v1/me/inbox'];
 const LINK = 'POST /v1/me/telegram/link-code';
+const [STEP, WALLETS, LOGINS] = ['POST /v1/me/step-up', 'POST /v1/me/wallets', 'POST /v1/me/identities'];
+/** The account the wallet steps are of. */
+const byEmpty = (step: Step): Step => ({ as: 'empty', ...step });
+const register = (privyWalletId: string, extra: object = {}) => ({
+  ...{ family: 'evm', name: 'Trading', privyWalletId, origin: 'created' },
+  ...extra,
+});
+const begun = (keep: string, json: object = { action: 'export-key' }): Step =>
+  byEmpty({ to: STEP, json, status: 200, keep });
+/** Answers the challenge kept as `name`. */
+const answered = (name: string, address: string, sign: (text: string) => unknown, status = 200, code?: string): Step =>
+  byEmpty({
+    ...{ to: `${STEP}/{${name}}`, status, keep: status === 200 ? `${name}-proof` : 'refused' },
+    ...(code && { code }),
+    own: async (kept) => ({ address, signature: await sign(kept(name).challenge ?? '') }),
+  });
+const evmSign = (signer: Signer) => (message: string) => signer.signMessage({ message });
+const importing = (step: string, status: number, code?: string): Step =>
+  byEmpty({
+    ...{ to: WALLETS, status, ...(code && { code }) },
+    own: (kept) => register('pw-import', { origin: 'imported', stepUpId: kept(step).stepUpId }),
+  });
+const removed = (address: string): Step => byEmpty({ to: `DELETE /v1/me/wallets/${address}`, status: 204 });
 const wallet = (method: string, byte: string) => `${method} /v1/me/wallets/evm:0x${byte.repeat(20)}`;
 const invalid = (to: string, bodies: readonly unknown[]): Step[] =>
   bodies.map((json) => ({ to, json, status: 400, code: 'invalid_input' }));
@@ -368,6 +466,151 @@ const STEPS: Record<(typeof PORTED_WRITES)[number], readonly Step[]> = {
     { to: CODE, json: { code: 'fresh1' }, status: 200 },
     { to: CODE, json: { code: 'Fresh2' }, status: 409, code: 'change_cooldown' },
     ...invalid(CODE, [{}, { code: 'ab' }, { code: 'a'.repeat(25) }, { code: 'a_bc' }, { code: null }]),
+  ],
+  startStepUp: [
+    begun('challenge'),
+    begun('solana'),
+    begun('import', { action: 'import-wallet', privyWalletId: 'pw-import' }),
+    begun('otherImport', { action: 'import-wallet', privyWalletId: 'pw-other' }),
+    begun('signer', { action: 'change-signer', operationId: 'operation-0009' }),
+    { to: STEP, json: { action: 'send', operationId: 'operation-0009' }, status: 200, keep: 'send' },
+    ...['operation-0010', 'not-your-review', 'no-such-operation'].map(
+      (operationId): Step => ({
+        to: STEP,
+        json: { action: 'send', operationId },
+        status: 403,
+        code: 'step_up_refused',
+      }),
+    ),
+    ...invalid(STEP, [
+      ...[{}, null, { action: 'other' }, { action: 'send' }, { action: 'send', operationId: 'x' }],
+      ...[{ action: 'send', operationId: null }, { action: 'send', privyWalletId: 'pw' }, { action: 'import-wallet' }],
+      ...[
+        { action: 'export-key', privyWalletId: 'pw' },
+        { action: 'export-key', more: 1 },
+      ],
+      ...[
+        { action: 'send', more: 1 },
+        { action: 'import-wallet', operationId: 'x' },
+      ],
+      ...['has space', 'a\nb', '', 'x'.repeat(129), '\ufeff', '\u00a0', '😀'.repeat(65), 5].map((privyWalletId) => ({
+        action: 'import-wallet',
+        privyWalletId,
+      })),
+    ]),
+    byEmpty({ to: STEP, json: { action: 'import-wallet', privyWalletId: '\u0085😀' }, status: 200 }),
+  ],
+  createWallet: [
+    byEmpty({ to: WALLETS, json: register('pw-evm'), status: 201, key: 'wallet-one' }),
+    byEmpty({ to: WALLETS, json: register('pw-evm'), status: 201, key: 'wallet-one' }),
+    byEmpty({ to: WALLETS, json: register('pw-evm', { name: 'Again' }), status: 201 }),
+    byEmpty({ to: WALLETS, json: register('pw-solana', { family: 'solana', name: 'é'.repeat(40) }), status: 201 }),
+    ...['pw-nobody', 'pw-not-an-address', 'pw-third-0'].map((id) =>
+      byEmpty({ to: WALLETS, json: register(id), status: 403, code: 'wallet_not_owned' }),
+    ),
+    byEmpty({ to: WALLETS, json: register('pw-evm-2', { family: 'solana' }), status: 403, code: 'wallet_not_owned' }),
+    byEmpty({ to: WALLETS, json: register('pw-import', { family: 'solana' }), status: 403, code: 'wallet_not_owned' }),
+    byEmpty({ to: WALLETS, json: register('pw-held'), status: 409, code: 'wallet_taken' }),
+    byEmpty({ to: WALLETS, json: register('privy-1'), status: 409, code: 'wallet_taken' }),
+    // Only the vendor's word makes a wallet one that was created.
+    byEmpty({ to: WALLETS, json: register('pw-import'), status: 403, code: 'step_up_required' }),
+    byEmpty({ to: WALLETS, json: register('pw-said-imported'), status: 403, code: 'step_up_required' }),
+    ...['step-too-old', 'step-of-export', 'step-of-full', 'step-expired', 'no-such-step'].map((stepUpId) =>
+      byEmpty({
+        ...{ to: WALLETS, json: register('pw-import', { origin: 'imported', stepUpId }), status: 403 },
+        code: 'step_up_required',
+      }),
+    ),
+    { as: 'fourth', to: WALLETS, json: register('pw-evm'), status: 403, code: 'wallet_not_owned' },
+    // One that comes back is the wallet it was, under its new name, and is announced again.
+    removed(`evm:${EVM.address}`),
+    byEmpty({ to: WALLETS, json: register('pw-evm', { name: 'Back' }), status: 201 }),
+    ...[0, 1, 2, 3, 4, 5].map(
+      (i): Step => ({
+        ...{ as: 'third', to: WALLETS, json: register(`pw-third-${i}`), status: i < 5 ? 201 : 409 },
+        ...(i === 5 && { code: 'wallet_limit' }),
+      }),
+    ),
+    ...invalid(WALLETS, [
+      ...[
+        {},
+        register(''),
+        register('x'.repeat(129)),
+        register('pw', { name: '' }),
+        register('pw', { name: 'x'.repeat(41) }),
+      ],
+      ...[
+        register('pw', { family: 'svm' }),
+        register('pw', { origin: 'imported' }),
+        register('pw', { origin: 'linked' }),
+      ],
+      ...[
+        register('pw', { stepUpId: 'x' }),
+        register('pw', { origin: 'imported', more: 1 }),
+        register('pw', { more: 1 }),
+      ],
+    ]),
+  ],
+  finishStepUp: [
+    answered('challenge', IMPORTED.address, evmSign(IMPORTED), 403, 'wallet_not_allowed'),
+    answered('challenge', hexOf('a1'), evmSign(EVM), 403, 'wallet_not_allowed'),
+    ...['0x12', 'not-base58-0OIl', 'x'].map((address) =>
+      answered('challenge', address, evmSign(EVM), 403, 'wallet_not_allowed'),
+    ),
+    answered('challenge', EVM.address, evmSign(STRANGER), 403, 'signature_invalid'),
+    answered('challenge', EVM.address, (text) => evmSign(EVM)(`${text} `), 403, 'signature_invalid'),
+    ...['0x', '0x1', 'x', `0x${'00'.repeat(65)}`, `0x${'ff'.repeat(65)}`].map((signature) =>
+      answered('challenge', EVM.address, () => signature, 403, 'signature_invalid'),
+    ),
+    // A recovery byte of a transaction (EIP-155) is not one of a message.
+    answered(
+      ...(['challenge', EVM.address] as const),
+      async (text) => (await evmSign(EVM)(text)).replace(/..$/, (v) => (Number.parseInt(v, 16) + 10).toString(16)),
+      ...([403, 'signature_invalid'] as const),
+    ),
+    answered('solana', solanaAddress, evmSign(EVM), 403, 'signature_invalid'),
+    answered('solana', solanaAddress, (text) => solanaSign(`${text}.`), 403, 'signature_invalid'),
+    answered('solana', solanaAddress, (text) => solanaSign(text).slice(0, -2), 403, 'signature_invalid'),
+    answered('solana', solanaAddress, solanaSign),
+    answered('solana', solanaAddress, solanaSign, 410, 'step_up_expired'),
+    // The recovery bit alone, as some wallets write it, and an address without its checksum.
+    answered('challenge', EVM.address.toLowerCase(), async (text) =>
+      (await evmSign(EVM)(text)).replace(/1b$/, '00').replace(/1c$/, '01'),
+    ),
+    answered('import', EVM.address, evmSign(EVM)),
+    answered('otherImport', EVM.address, evmSign(EVM)),
+    byEmpty({ to: `${STEP}/step-expired`, json: { address: EVM.address, signature: '0x' }, status: 410 }),
+    ...['{send}', 'no-such-step'].map((id) =>
+      byEmpty({ to: `${STEP}/${id}`, json: { address: EVM.address, signature: '0x' }, status: 404 }),
+    ),
+    // The proof of an import registers its own wallet, once.
+    importing('otherImport-proof', 403, 'step_up_required'),
+    importing('challenge-proof', 403, 'step_up_required'),
+    importing('import-proof', 201),
+    removed(`evm:${IMPORTED.address}`),
+    importing('import-proof', 403, 'step_up_required'),
+    ...invalid(`${STEP}/step-expired`, [
+      {},
+      { address: '', signature: '' },
+      { address: 'x'.repeat(65), signature: 'x' },
+    ]),
+    ...invalid(`${STEP}/x`, [
+      { address: 'x', signature: 'x' },
+      { address: 'x', signature: 'x'.repeat(1025) },
+    ]),
+  ],
+  syncIdentities: [
+    { to: LOGINS, json: { privyToken: 'did:full' }, status: 200, key: 'logins-one' },
+    { to: LOGINS, json: { privyToken: 'did:full' }, status: 200, key: 'logins-one' },
+    { to: LOGINS, json: { privyToken: 'did:full' }, status: 200 },
+    { to: LOGINS, json: { privyToken: 'did:empty' }, status: 403, code: 'token_not_account' },
+    { to: LOGINS, json: { privyToken: 'bad' }, status: 401, code: 'invalid_token' },
+    { to: LOGINS, json: { privyToken: 'no-keys' }, status: 503, code: 'identities_unavailable' },
+    { as: 'fourth', to: LOGINS, json: { privyToken: 'did:fourth' }, status: 403, code: 'token_not_account' },
+    { as: 'third', to: LOGINS, json: { privyToken: 'did:third' }, status: 503, code: 'identities_unavailable' },
+    // Its second login is another account's, so neither is linked.
+    byEmpty({ to: LOGINS, json: { privyToken: 'did:empty' }, status: 409, code: 'identity_taken' }),
+    ...invalid(LOGINS, [{}, { privyToken: '' }, { privyToken: 5 }, { privyToken: 'x', more: 1 }]),
   ],
   renameWallet: [
     { to: wallet('PATCH', 'a1'), json: { name: 'Vault 😀' }, status: 200 },

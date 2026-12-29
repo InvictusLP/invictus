@@ -260,7 +260,11 @@ async fn claim(
     let sql = "UPDATE users.principals SET referral_code = $1::text, code_set_at = to_timestamp($2::bigint)
       WHERE id = nullif(current_setting('app.principal_id', true), '')::uuid";
     let params = vec![claim.code.as_str().into(), Param::Integer(now)];
-    write.take(sql, params, "That code is taken").await?;
+    write
+        .take(sql, params, || {
+            Problem::conflict("taken", "That code is taken")
+        })
+        .await?;
     Ok(answer(&claim.code, changeable(Some(now), now)))
 }
 

@@ -16,6 +16,7 @@ mod history;
 mod http;
 mod inbox;
 mod input;
+mod logins;
 mod me;
 mod measurement;
 mod network;
@@ -37,9 +38,11 @@ mod rewards;
 mod runtime;
 mod search;
 mod settings;
+mod signature;
 #[cfg(feature = "solana-clmm-read")]
 pub mod solana_clmm_candles;
 mod stats;
+mod step_up;
 mod store;
 mod summary;
 mod swap;
@@ -47,6 +50,7 @@ mod telegram;
 mod token;
 mod tokens;
 mod unserved;
+mod vendor;
 mod wallets;
 mod write;
 #[cfg(feature = "public-runtime")]
@@ -66,6 +70,10 @@ use axum::{
 use sqlx::{PgPool, Postgres, Transaction};
 
 pub use account::{Accounts, Done, Found, Session, Sessions, SessionsAway};
+pub use vendor::{
+    Family, Logins, Provider, TokenRefusal, Tokens, Told, Vendor, VendorAway, VendorLogin,
+    VendorWallet, Wallets,
+};
 pub use write::Client;
 
 use http::{Browser, Cache, Problem};
@@ -231,7 +239,13 @@ fn routes() -> Router<State> {
         )
         .route("/v1/me/consents", post(me::accept_consent))
         .route("/v1/session", delete(profile::delete_session))
-        .route("/v1/me/wallets", get(wallets::list_wallets))
+        .route("/v1/me/identities", post(logins::sync_identities))
+        .route("/v1/me/step-up", post(step_up::start_step_up))
+        .route("/v1/me/step-up/{id}", post(step_up::finish_step_up))
+        .route(
+            "/v1/me/wallets",
+            get(wallets::list_wallets).post(wallets::create_wallet),
+        )
         .route(
             "/v1/me/wallets/{id}/approvals",
             get(wallets::list_approvals),

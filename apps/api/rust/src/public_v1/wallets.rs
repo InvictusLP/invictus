@@ -15,7 +15,7 @@ use super::{
     ReadError,
     account::{self, Caller, Page},
     address,
-    body::{self, Shape, required},
+    body::{self, Rule, Shape, optional, required},
     card::{self, StoredToken, TokenRef},
     chain_slug,
     http::Problem,
@@ -23,8 +23,10 @@ use super::{
     measurement::{Freshness, Measured, nonnegative_integer, unavailable},
     path::{Parts, given},
     ratio,
+    step_up::{PUBLIC_ID, spend_import},
     store::{Param, Statement, parse},
     unix_seconds,
+    vendor::VendorWallet,
     write::{self, Route, Sent, Write, both},
 };
 
@@ -489,6 +491,161 @@ pub(super) async fn rename_wallet(State(state): State<super::State>, sent: Sent)
     let route = Route::new("renameWallet", "patch /v1/me/wallets/{id}", StatusCode::OK);
     let parse = |path, sent: Option<&Value>| both(parse_key(path), body::take(sent, &NAME));
     write::answer(state, sent, route, parse, rename).await
+}
+
+const CREATE: Shape = Shape::Ruled(
+    &Shape::Closed(&[
+        required("family", Shape::Choice(&["evm", "solana"])),
+        required("name", Shape::Text(1, 40)),
+        required("privyWalletId", Shape::Text(1, 128)),
+        required("origin", Shape::Choice(&["created", "imported"])),
+        optional("stepUpId", PUBLIC_ID),
+    ]),
+    &[Rule {
+        holds: |body| body["origin"] != "imported" || body.get("stepUpId").is_some(),
+        field: "stepUpId",
+        message: "an import needs a step-up",
+    }],
+);
+const HELD: &str = "
+SELECT id, vm, encode(address, 'hex') AS address, kind, label, privy_wallet_id FROM wallet.wallets
+WHERE privy_wallet_id = $1::text AND removed_at IS NULL";
+/// A wallet that was removed comes back under its key; one that is live is left as it is, and answers as made.
+const REGISTER: &str = "
+INSERT INTO wallet.wallets (principal_id, vm, address, kind, origin, privy_wallet_id, label)
+VALUES ($1::text::uuid, $2::text, $3::bytea, $4::text, $5::text, $6::text, $7::text)
+ON CONFLICT (privy_wallet_id) DO UPDATE
+  SET removed_at = NULL, label = EXCLUDED.label, kind = EXCLUDED.kind, origin = EXCLUDED.origin
+  WHERE wallet.wallets.removed_at IS NOT NULL
+RETURNING id, vm, encode(address, 'hex') AS address, kind, label, privy_wallet_id";
+/// The worker backfills the wallet's history from it.
+const ANNOUNCE: &str = "
+INSERT INTO system.outbox (topic, key, payload) VALUES ('wallet.added', $1::text, $2::text::jsonb)";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Create {
+    family: String,
+    name: String,
+    privy_wallet_id: String,
+    step_up_id: Option<String>,
+}
+
+/// Whether the account holds the wallet already, and the vendor's user whose it must be.
+async fn known(write: &mut Write, asked: &Create) -> Result<(bool, Option<String>), ReadError> {
+    let held: Option<Stored> = write
+        .first(HELD, vec![asked.privy_wallet_id.as_str().into()])
+        .await?;
+    Ok((held.is_some(), write.vendor_user().await?))
+}
+
+/// The wallet as the vendor states it, when it is one of the user's and of the family asked for.
+async fn ask(
+    state: &super::State,
+    asked: &Create,
+    (is_held, user): (bool, Option<String>),
+) -> Result<Option<VendorWallet>, ReadError> {
+    let away = || {
+        let title = "Registering a wallet is not available";
+        Problem::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "wallets_unavailable",
+            title,
+        )
+        .retry_after(30)
+    };
+    let accounts = state.accounts.as_ref();
+    let directory = accounts
+        .and_then(|accounts| accounts.vendor.wallets.as_ref())
+        .ok_or_else(away)?;
+    let Some(user) = user.filter(|_| !is_held) else {
+        return Ok(None);
+    };
+    let wallets = directory.of(&user).await.map_err(|_| away())?;
+    Ok(wallets
+        .into_iter()
+        .find(|wallet| wallet.id == asked.privy_wallet_id && wallet.family.name() == asked.family))
+}
+
+/// Registers a wallet the vendor itself says is the account's. One already registered is answered as it was made, and
+/// is not announced again.
+async fn create(
+    _: &super::State,
+    write: &mut Write,
+    asked: Create,
+    vendor: Option<VendorWallet>,
+) -> Result<Value, ReadError> {
+    let id = asked.privy_wallet_id.as_str();
+    let held: Option<Stored> = write.first(HELD, vec![id.into()]).await?;
+    if let Some(held) = held {
+        return held.wire();
+    }
+    let reference = |wallet: &VendorWallet| format!("{}:{}", wallet.family.name(), wallet.address);
+    let named = vendor.and_then(|wallet| {
+        let reference = reference(&wallet);
+        key(&reference).map(|key| (wallet.is_created, reference, key))
+    });
+    let (is_created, reference, (vm, address)) = named.ok_or_else(|| {
+        Problem::forbidden(
+            "wallet_not_owned",
+            "This wallet is not the account’s at Privy",
+        )
+    })?;
+    #[derive(Deserialize)]
+    struct Before {
+        origin: Option<String>,
+    }
+    let before = "SELECT origin FROM wallet.wallets WHERE privy_wallet_id = $1::text FOR UPDATE";
+    let before: Option<Before> = write.first(before, vec![id.into()]).await?;
+    // That it is the user's says nothing of who has seen its key: an import stays one, and so is what is unknown.
+    let was_imported = before.is_some_and(|row| row.origin.as_deref() == Some("imported"));
+    let (kind, origin) = if is_created && !was_imported {
+        ("embedded", "created")
+    } else {
+        spend_import(write, asked.step_up_id.as_deref(), id).await?;
+        ("imported", "imported")
+    };
+    let params = vec![
+        write.caller.principal.as_str().into(),
+        vm.into(),
+        Param::Bytes(Some(address)),
+        kind.into(),
+        origin.into(),
+        id.into(),
+        asked.name.as_str().into(),
+    ];
+    let taken = || Problem::conflict("wallet_taken", "This wallet is already registered");
+    let made: Option<Stored> = match write.offer(REGISTER, params).await? {
+        Ok(made) => made,
+        Err(state) => {
+            return Err(match state.as_str() {
+                // Held by another account: its row cannot be seen, only run into.
+                "23505" | "42501" => taken().into(),
+                "23514" => {
+                    Problem::conflict("wallet_limit", "At most five wallets per family").into()
+                }
+                _ => ReadError::Unavailable,
+            });
+        }
+    };
+    let Some(made) = made else {
+        // Registered since it was looked for, by a copy of this write under another key.
+        let held: Option<Stored> = write.first(HELD, vec![id.into()]).await?;
+        return held.ok_or_else(taken)?.wire();
+    };
+    let added = json!({"type": "wallet.added", "v": 1, "wallet": reference});
+    let params = vec![
+        reference.as_str().into(),
+        Param::Text(Some(added.to_string())),
+    ];
+    write.run(ANNOUNCE, params).await?;
+    made.wire()
+}
+
+pub(super) async fn create_wallet(State(state): State<super::State>, sent: Sent) -> Response {
+    let route = Route::new("createWallet", "post /v1/me/wallets", StatusCode::CREATED);
+    let parse = |_, sent: Option<&Value>| body::take(sent, &CREATE);
+    write::answer_after(state, sent, route, parse, known, ask, create).await
 }
 
 #[derive(Deserialize)]

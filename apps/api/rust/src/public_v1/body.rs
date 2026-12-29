@@ -39,6 +39,15 @@ pub(super) enum Shape {
     Patch(&'static [Field]),
     /// The first of these the value is.
     Either(&'static [Shape]),
+    /// A value whose fields also answer to each other, which is asked once each is of its own kind.
+    Ruled(&'static Shape, &'static [Rule]),
+}
+
+pub(super) struct Rule {
+    pub(super) holds: fn(&Value) -> bool,
+    /// The field that is named when it does not.
+    pub(super) field: &'static str,
+    pub(super) message: &'static str,
 }
 
 pub(super) struct Field {
@@ -292,6 +301,16 @@ impl Found {
                 }
             }
             (Shape::Either(shapes), _) => self.either(at, shapes, value),
+            (Shape::Ruled(inner, rules), _) => {
+                let was_other = std::mem::take(&mut self.is_other);
+                self.check(at, inner, value);
+                if let Some(value) = value.filter(|_| !self.is_other) {
+                    for rule in rules.iter().filter(|rule| !(rule.holds)(value)) {
+                        self.refuse(&format!("{at}.{}", rule.field), "custom", rule.message);
+                    }
+                }
+                self.is_other |= was_other;
+            }
         }
     }
 }

@@ -255,7 +255,11 @@ async fn claim(_: &super::State, write: &mut Write, claim: Claim) -> Result<Valu
     let sql = "UPDATE users.principals SET username = $1::text, username_set_at = to_timestamp($2::bigint)
       WHERE id = nullif(current_setting('app.principal_id', true), '')::uuid";
     let params = vec![claim.username.as_str().into(), Param::Integer(now)];
-    write.take(sql, params, "That username is taken").await?;
+    write
+        .take(sql, params, || {
+            Problem::conflict("taken", "That username is taken")
+        })
+        .await?;
     Ok(shown(&Some(claim.username), changeable(Some(now), now)))
 }
 

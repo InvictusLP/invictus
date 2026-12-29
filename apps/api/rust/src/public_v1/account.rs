@@ -15,6 +15,7 @@ use super::{
     REQUEST_LIMIT, ReadError, State,
     http::{JSON, Problem},
     input::Input,
+    vendor::Vendor,
 };
 
 const COOKIE: &str = "__Host-invictus_session";
@@ -54,9 +55,11 @@ pub struct Accounts {
     pub sessions: Arc<dyn Sessions>,
     /// Connections of the role that may write an account's rows, apart from the one public reads use.
     pub writer: PgPool,
+    pub vendor: Vendor,
 }
 
 /// The signed-in caller of a request.
+#[derive(Clone)]
 pub(super) struct Caller {
     /// A uuid; `Store::read_as` scopes a read to it.
     pub(super) principal: String,

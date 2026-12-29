@@ -733,6 +733,32 @@ describe('coverage', () => {
   const ported = new Set<OperationId>([...PORTED, ...PORTED_WRITES]);
   const publicOperations = operations.filter(({ callers }) => callers.some((caller) => caller !== 'service'));
 
+  it.each([
+    [
+      '/v1/me/wallets',
+      { family: 'evm', name: 'A', privyWalletId: 'privy-1', origin: 'created' },
+      'wallets_unavailable',
+    ],
+    ['/v1/me/identities', { privyToken: 'any' }, 'identities_unavailable'],
+  ])('answers 503 on %s while the vendor is not configured', async (path, body, code) => {
+    // The two share this database, and with it the keys that are taken.
+    const ask = (side: string) =>
+      ({
+        method: 'POST',
+        headers: {
+          ...{ origin: webOrigin, 'content-type': 'application/json', 'idempotency-key': `${side}-${code}` },
+          ...cookie('full'),
+        },
+        body: JSON.stringify(body),
+      }) as const;
+    const [typescript, answered] = await Promise.all([
+      askTypeScript(app, path, ask('typescript')),
+      askRust(rust.port, path, ask('rust')),
+    ]);
+    expect(agreed(answered)).toEqual(agreed(typescript));
+    expect(answered).toMatchObject({ status: 503, body: { code } });
+  });
+
   it('answers 501 for each operation that is not ported, by its name', async () => {
     const missing = publicOperations.filter(({ operationId }) => !ported.has(operationId));
     for (const { operationId, method, path } of missing) {
