@@ -58,7 +58,7 @@ fn check(calls: Vec<V>, op: Operation<'_>) -> Review<V> {
         |_, _, _| Some([INPUT.into(), OUTPUT.into()]),
         |_| {
             Ok(
-                object! {block:"1",gasUsed:"1",reverted:false,grants:[],nftOutflows:[],changes:[{asset:INPUT,delta:"-100"},{asset:OUTPUT,delta:"100"}]},
+                object! {block:"1",gasUsed:"1",reverted:false,balanceMismatch:false,grants:[],nftOutflows:[],changes:[{asset:INPUT,delta:"-100"},{asset:OUTPUT,delta:"100"}]},
             )
         },
     )
@@ -118,6 +118,52 @@ fn decrease() -> Vec<V> {
         call(MANAGER, "0c49ccbe", &[7, 10, 0, 0, 20]),
         call(MANAGER, "fc6f7865", &[7, 1, 100, 100]),
     ]
+}
+
+#[test]
+fn position_spending_cannot_exceed_the_confirmed_cap() {
+    let mut calls = mint(90, 0);
+    calls[0] = call(INPUT, "095ea7b3", &[5, 111]);
+    for manager in [
+        call(
+            MANAGER,
+            "88316456",
+            &[2, 3, 500, 0, 10, 111, 0, 90, 0, 1, 20],
+        ),
+        call(MANAGER, "219f5d17", &[7, 111, 0, 90, 0, 20]),
+    ] {
+        calls[1] = manager;
+        assert!(matches!(
+            check(calls.clone(), position()),
+            Err(ReviewError::ConfirmedBalances(_))
+        ));
+    }
+    let mut twice = mint(90, 0);
+    twice.extend(mint(90, 0));
+    assert!(matches!(
+        check(
+            twice,
+            Operation::Positions {
+                minimums: &[[U256::from(90), U256::ZERO]; 2]
+            }
+        ),
+        Err(ReviewError::ConfirmedBalances(_))
+    ));
+}
+
+#[test]
+fn collect_must_pay_the_decrease_minimum_and_v4_is_unsupported() {
+    let mut calls = decrease();
+    calls[0] = call(MANAGER, "0c49ccbe", &[7, 10, 90, 0, 20]);
+    calls[1] = call(MANAGER, "fc6f7865", &[7, 1, 89, 100]);
+    assert_eq!(
+        check(calls, position()),
+        Err(ReviewError::LooseCollect { step: 0, side: 0 })
+    );
+    assert!(matches!(
+        check(vec![call(MANAGER, "dd46508f", &[64, 20, 0])], position()),
+        Err(ReviewError::Decode(_))
+    ));
 }
 
 #[test]
@@ -220,20 +266,162 @@ fn transfer(to: u64, id: u64) -> V {
     ],data:"0x"}
 }
 
+fn balances(req: &V, user: Vec<V>, delta: i64, native: i64) -> V {
+    let calls = list(&req["params"][0]["blockStateCalls"][0]["calls"]).unwrap();
+    let count = (calls.len() - user.len()) / 2;
+    let probe = |c: &V, after: bool| {
+        let change = match text(&c["to"]).unwrap() {
+            INPUT => delta,
+            OUTPUT => 0,
+            _ => native,
+        };
+        let n = 1000 + if after { change } else { 0 };
+        object! {status:"0x1",gasUsed:"0x9",logs:[],returnData:format!("0x{n:064x}")}
+    };
+    let mut answers: Vec<_> = calls[..count].iter().map(|c| probe(c, false)).collect();
+    answers.extend(user);
+    answers.extend(calls[calls.len() - count..].iter().map(|c| probe(c, true)));
+    vec![object! {number:"0x5",calls:answers}].into()
+}
+
+fn measured(logged: Option<u64>, delta: i64, native: i64, corrupt: bool) -> Result<V> {
+    let req = object! {chain:"eip155:1",from:WALLET,calls:[call(MANAGER,"fc6f7865",&[7,1,100,100])],bounds:[{asset:INPUT,maxOut:"100",minIn:"0"}]};
+    crate::simulate::eth_simulate(&req, |sent| {
+        let logs: Vec<_> = logged
+            .map(|n| {
+                object! {address:INPUT,topics:[
+                    "0xddf252ad1be2c89b69c2b068fc378daafcb7c0b9fed2e0b5ec0eec6ee8bb53b6",
+                    format!("0x{:064x}",1),format!("0x{:064x}",2)
+                ],data:format!("0x{n:064x}")}
+            })
+            .into_iter()
+            .collect();
+        let mut raw = balances(
+            &sent,
+            vec![object! {status:"0x1",gasUsed:"0x2",logs:logs}],
+            delta,
+            native,
+        );
+        if corrupt {
+            raw[0]["calls"][0]["returnData"] = "0x01".into();
+        }
+        Ok(raw)
+    })
+}
+
+#[test]
+fn forged_omitted_taxed_and_rebased_transfers_cannot_pass() {
+    for (logged, delta, native) in [
+        (Some(10), 0, 0),
+        (None, -10, 0),
+        (Some(10), -12, 0),
+        (None, 10, 0),
+        (None, 0, -1),
+    ] {
+        let result = measured(logged, delta, native, false).unwrap();
+        assert_eq!(result["balanceMismatch"], true);
+        let movement = if native != 0 { native } else { delta };
+        if movement == 0 {
+            assert_eq!(result["changes"].len(), 0)
+        } else {
+            assert_eq!(result["changes"][0]["delta"], movement.to_string())
+        }
+    }
+    let result = measured(Some(10), -10, 0, false).unwrap();
+    assert_eq!(result["gasUsed"], "2");
+    assert_eq!(result["changes"][0]["delta"], "-10");
+    assert!(measured(None, 0, 0, true).is_err());
+}
+
+#[test]
+fn log_only_assets_are_measured_in_the_same_run_as_the_calls() {
+    let req =
+        object! {chain:"eip155:1",from:WALLET,calls:[call(MANAGER,"fc6f7865",&[7,1,100,100])]};
+    let mut runs = 0;
+    let result = crate::simulate::eth_simulate(&req, |sent| {
+        runs += 1;
+        let calls = list(&sent["params"][0]["blockStateCalls"][0]["calls"])?;
+        assert_eq!(calls.len(), 1 + 2 * runs);
+        assert_eq!(calls[0]["data"], format!("0x4d2301cc{:064x}", 1));
+        assert_eq!(calls[..runs], calls[runs + 1..]);
+        assert_eq!(calls[runs]["to"], MANAGER);
+        if runs == 2 {
+            assert_eq!(calls[1]["to"], INPUT);
+            assert_eq!(calls[1]["data"], format!("0x70a08231{:064x}", 1));
+        }
+        let log = object! {address:INPUT,topics:[
+            "0xddf252ad1be2c89b69c2b068fc378daafcb7c0b9fed2e0b5ec0eec6ee8bb53b6",
+            format!("0x{:064x}",1),format!("0x{:064x}",2)
+        ],data:format!("0x{:064x}",4)};
+        Ok(balances(
+            &sent,
+            vec![object! {status:"0x1",gasUsed:"0x2",logs:[log]}],
+            -4,
+            0,
+        ))
+    })
+    .unwrap();
+    assert_eq!(runs, 2);
+    assert_eq!(result["changes"][0]["delta"], "-4");
+}
+
+#[test]
+fn balance_disagreement_blocks_review_even_inside_wallet_caps() {
+    let req = object! {chain:"eip155:1",from:WALLET,calls:[],allowances:[],bounds:[{asset:INPUT,maxOut:"100",minIn:"0"}]};
+    let result = crate::simulate::verify(&req, |_| measured(Some(10), -12, 0, false)).unwrap();
+    assert_eq!(result["ok"], false);
+    assert_eq!(result["reason"], "balance-mismatch");
+    assert_eq!(result["result"]["changes"][0]["delta"], "-12");
+}
+
+#[test]
+fn measurements_are_mandatory_bounded_and_stable() {
+    let mut req = object! {chain:"eip155:1",from:WALLET,calls:[call(MANAGER,"fc6f7865",&[7,1,100,100])],assets:[INPUT]};
+    for invalid in [
+        object! {status:"0x0",gasUsed:"0x1",logs:[],returnData:format!("0x{:064x}",0)},
+        object! {status:"0x1",gasUsed:"0x1",logs:[],returnData:"0x"},
+        object! {status:"0x1",gasUsed:"0x1",logs:[transfer(9,7)],returnData:format!("0x{:064x}",0)},
+    ] {
+        let result = crate::simulate::eth_simulate(&req, |sent| {
+            let mut raw = balances(
+                &sent,
+                vec![object! {status:"0x1",gasUsed:"0x2",logs:[]}],
+                0,
+                0,
+            );
+            let calls = &mut raw[0]["calls"];
+            let last = calls.len() - 1;
+            calls[last] = invalid.clone();
+            Ok(raw)
+        });
+        assert!(result.is_err());
+    }
+    req["assets"] = (1..=128)
+        .map(|i| format!("0x{i:040x}"))
+        .collect::<Vec<_>>()
+        .into();
+    assert!(
+        crate::simulate::eth_simulate(&req, |_| panic!("exceeded the request budget")).is_err()
+    );
+}
+
 #[test]
 fn outgoing_nft() {
     let calls = vec![call(MANAGER, "fc6f7865", &[7, 1, 100, 100])];
     let req = object! {chain:"eip155:1",from:WALLET,calls:calls};
-    let result = crate::simulate::eth_simulate(&req, |_| {
-        Ok(jzon::array![{
-            number:"0x1",calls:[{status:"0x1",gasUsed:"0x1",logs:[transfer(9,7)]}]
-        }])
+    let result = crate::simulate::eth_simulate(&req, |sent| {
+        let user = vec![object! {status:"0x1",gasUsed:"0x1",logs:[transfer(9,7)]}];
+        Ok(balances(&sent, user, 0, 0))
     })
     .unwrap();
     assert_eq!(result["nftOutflows"].len(), 1);
 }
 
 fn close(logs: Vec<V>, burn: bool) -> Review<V> {
+    close_measured(logs, burn, 0, Some([INPUT.into(), OUTPUT.into()]))
+}
+
+fn close_measured(logs: Vec<V>, burn: bool, delta: i64, pool: Option<[String; 2]>) -> Review<V> {
     let mut registry = Registry::default();
     registry.register("eip155:1", MANAGER, Contract::Manager(Mint::Fee))?;
     let mut calls = decrease();
@@ -251,13 +439,13 @@ fn close(logs: Vec<V>, burn: bool) -> Review<V> {
         },
         &req,
         &req,
-        |_, _, _| None,
+        |_, _, _| pool.clone(),
         |input| {
-            crate::simulate::eth_simulate(&input, |_| {
+            crate::simulate::eth_simulate(&input, |sent| {
                 let mut answers =
                     vec![object! {status:"0x1",gasUsed:"0x1",logs:[]}; input["calls"].len()];
-                answers.last_mut().unwrap()["logs"] = logs.into();
-                Ok(vec![object! {number:"0x1",calls:answers}].into())
+                answers.last_mut().unwrap()["logs"] = logs.clone().into();
+                Ok(balances(&sent, answers, delta, 0))
             })
         },
     )
@@ -280,6 +468,71 @@ fn only_one_matching_burn_per_close() {
             close(logs, burn),
             Err(ReviewError::UnconfirmedNft(_))
         ));
+    }
+}
+
+#[test]
+fn a_silent_drain_of_a_pool_token_refuses_the_review() {
+    let pool = || Some([INPUT.into(), OUTPUT.into()]);
+    let Err(ReviewError::Simulation(refusal)) =
+        close_measured(vec![transfer(0, 7)], true, -1, pool())
+    else {
+        panic!("a balance that fell without a log was accepted")
+    };
+    assert_eq!(refusal["reason"], "balance-mismatch");
+    assert_eq!(
+        close_measured(vec![transfer(0, 7)], true, 0, None),
+        Err(ReviewError::Invalid("unknown-pool-tokens"))
+    );
+}
+
+#[test]
+fn a_token_that_first_logs_in_the_second_run_refuses() {
+    let req =
+        object! {chain:"eip155:1",from:WALLET,calls:[call(MANAGER,"fc6f7865",&[7,1,100,100])]};
+    let mut runs = 0;
+    let result = crate::simulate::eth_simulate(&req, |sent| {
+        runs += 1;
+        let log = object! {address:format!("0x{:040x}",100+runs),topics:[
+            "0xddf252ad1be2c89b69c2b068fc378daafcb7c0b9fed2e0b5ec0eec6ee8bb53b6",
+            format!("0x{:064x}",1),format!("0x{:064x}",2)
+        ],data:format!("0x{:064x}",0)};
+        let user = vec![object! {status:"0x1",gasUsed:"0x2",logs:[log]}];
+        Ok(balances(&sent, user, 0, 0))
+    });
+    assert_eq!(result, Err("unmeasured-asset"));
+    assert_eq!(runs, 2);
+}
+
+#[test]
+fn an_unmeasured_simulation_is_unreadable() {
+    let req = object! {chain:"eip155:1",from:WALLET,calls:[],allowances:[],bounds:[]};
+    let answer = object! {block:"1",gasUsed:"1",reverted:false,grants:[],nftOutflows:[],changes:[]};
+    assert_eq!(crate::simulate::verify(&req, |_| Ok(answer)), Err(BAD));
+}
+
+#[test]
+fn a_removal_funds_only_its_guaranteed_payout_to_a_later_mint() {
+    // The cap is 110: a mint of 150 passes only when the decrease before it must pay 40 or more.
+    for (least, collected, passes) in [(40, 40, true), (39, 100, false), (40, 39, false)] {
+        let mut calls = vec![
+            call(MANAGER, "0c49ccbe", &[7, 10, least, 0, 20]),
+            call(MANAGER, "fc6f7865", &[7, 1, collected, 100]),
+            call(INPUT, "095ea7b3", &[5, 150]),
+        ];
+        calls.push(call(
+            MANAGER,
+            "88316456",
+            &[2, 3, 500, 0, 10, 150, 0, 90, 0, 1, 20],
+        ));
+        let result = check(
+            calls,
+            Operation::Positions {
+                minimums: &[[U256::from(1), U256::ZERO], [U256::from(90), U256::ZERO]],
+            },
+        );
+        assert_eq!(result.is_ok(), passes, "{result:?}");
+        assert!(passes || matches!(result, Err(ReviewError::ConfirmedBalances(_))));
     }
 }
 

@@ -1,8 +1,11 @@
 use super::*;
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use std::collections::HashMap;
 fn asset(v: &V) -> Result<&str> {
-    let s = text(&v["asset"])?;
+    named(&v["asset"])
+}
+fn named(v: &V) -> Result<&str> {
+    let s = text(v)?;
     if s == "native" || address(s) {
         Ok(s)
     } else {
@@ -118,7 +121,7 @@ pub fn check_grants(allowed: &[V], grants: &[V]) -> Result<V> {
 }
 pub(crate) fn verify(request: &V, simulate: impl FnOnce(V) -> Result<V>) -> Result<V> {
     let result = simulate(
-        object! {chain:request["chain"].clone(),from:request["from"].clone(),calls:request["calls"].clone()},
+        object! {chain:request["chain"].clone(),from:request["from"].clone(),calls:request["calls"].clone(),bounds:request["bounds"].clone(),assets:request["assets"].clone()},
     )?;
     natural(&result["block"])?;
     natural(&result["gasUsed"])?;
@@ -128,6 +131,9 @@ pub(crate) fn verify(request: &V, simulate: impl FnOnce(V) -> Result<V>) -> Resu
     let refusal = check_bounds(list(&request["bounds"])?, changes)?;
     if result["reverted"].as_bool().ok_or(BAD)? {
         return Ok(object! {ok:false,reason:"reverted"});
+    }
+    if result["balanceMismatch"].as_bool().ok_or(BAD)? {
+        return Ok(object! {ok:false,reason:"balance-mismatch",result:result});
     }
     if !refusal.is_null() {
         return Ok(object! {ok:false,reason:"out-of-bounds",refusal:refusal,result:result});
@@ -195,11 +201,14 @@ fn log(
     let target = format!("0x{}", &text(to)?[26..]);
     match (text(event)?, topics.len()) {
         (TRANSFER, 3) => {
-            let mut n = value()?;
-            if owner != (target == wallet) && n != 0.into() {
-                if owner {
-                    n = -n
-                }
+            let n = value()?;
+            // A zero or self transfer still names a token whose balance must be measured.
+            if owner || target == wallet {
+                let n = match (owner, target == wallet) {
+                    (true, false) => -n,
+                    (false, true) => n,
+                    _ => 0.into(),
+                };
                 let asset = match token.as_str() {
                     "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
                     | "0xfffffffffffffffffffffffffffffffffffffffe" => "native",
@@ -239,59 +248,115 @@ fn log(
     }
     Ok(())
 }
-/// Only logged balance changes are visible. The caller supplies the guarded transport.
-pub fn eth_simulate(request: &V, rpc: impl FnOnce(V) -> Result<V>) -> Result<V> {
+/// Multicall3, the same address on every chain; it reads the native balance inside the simulation.
+const MULTICALL: &str = "0xcA11bde05977b3631167028862bE2a173976CA11";
+/// Calls in one simulated block, the balance reads included.
+const MAX_CALLS: usize = 256;
+fn balance(answer: &V) -> Result<BigInt> {
+    let word = digits(&answer["returnData"])?;
+    if answer["status"] != "0x1" || !list(&answer["logs"])?.is_empty() || word.len() != 64 {
+        return Err(BAD);
+    }
+    BigInt::parse_bytes(word.as_bytes(), 16).ok_or(BAD)
+}
+/// Balance changes are measured, not taken from logs: the wallet's balances are read before and after
+/// its calls in the same simulated block, for the native asset, every asset the request names (`bounds`,
+/// `assets`) and every token that logs a transfer of the wallet's. A token first seen in a log needs a
+/// second and last run that reads it too. `balanceMismatch` tells that the logs and the balances
+/// disagree. A token that neither the request nor a log names is not seen. The caller supplies the
+/// guarded transport.
+pub fn eth_simulate(request: &V, mut rpc: impl FnMut(V) -> Result<V>) -> Result<V> {
     let from = text(&request["from"])?;
     let wallet = from.to_ascii_lowercase();
     if !address(&wallet) {
         return Err(BAD);
     }
     let calls = list(&request["calls"])?;
-    if calls.len() > 256 {
-        return Err(BAD);
-    }
-    let mut sent = vec![];
-    for c in calls {
-        sent.push(object!{from:from,to:text(&c["to"])?,data:text(&c["data"])?,value:format!("0x{:x}",natural(&c["value"])?)});
-    }
-    let raw = rpc(
-        object! {chain:text(&request["chain"])?,method:"eth_simulateV1",params:[{blockStateCalls:[{calls:sent.clone()}],traceTransfers:true,validation:false},"latest"]},
-    )?;
-    let [block] = list(&raw)? else {
-        return Err(BAD);
-    };
-    let number = quantity(&block["number"])?;
-    let answers = list(&block["calls"])?;
-    if answers.len() != calls.len() {
-        return Err(BAD);
-    }
-    let mut gas = BigInt::default();
-    let mut reverted = false;
-    let mut grants = vec![];
-    let mut deltas = vec![];
-    let mut nft_outflows = vec![];
-    for answer in answers {
-        gas += quantity(&answer["gasUsed"])?;
-        match text(&answer["status"])? {
-            "0x0" => reverted = true,
-            "0x1" => {
-                let logs = list(&answer["logs"])?;
-                if logs.len() > 10000 {
-                    return Err(BAD);
-                }
-                for entry in logs {
-                    log(entry, &wallet, &mut deltas, &mut grants, &mut nft_outflows)?
-                }
-            }
-            _ => return Err(BAD),
+    let mut assets = IndexSet::from(["native".to_owned()]);
+    if !request["bounds"].is_null() {
+        for b in list(&request["bounds"])? {
+            assets.insert(asset(b)?.to_owned());
         }
     }
-    let changes: Vec<_> = net(&deltas)?
-        .into_iter()
-        .filter(|(_, d)| d != &0.into())
-        .map(|(a, d)| object! {asset:a,delta:d.to_string()})
-        .collect();
-    Ok(
-        object! {block:number.to_string(),gasUsed:gas.to_string(),reverted:reverted,grants:grants,changes:changes,nftOutflows:nft_outflows},
-    )
+    if !request["assets"].is_null() {
+        for a in list(&request["assets"])? {
+            assets.insert(named(a)?.to_owned());
+        }
+    }
+    let mut user = vec![];
+    for c in calls {
+        user.push(object!{from:from,to:text(&c["to"])?,data:text(&c["data"])?,value:format!("0x{:x}",natural(&c["value"])?)});
+    }
+    for _ in 0..2 {
+        if calls.len() + 2 * assets.len() > MAX_CALLS {
+            return Err(BAD);
+        }
+        let reads: Vec<_> = assets
+            .iter()
+            .map(|a| {
+                let (to, selector) = if a == "native" {
+                    (MULTICALL, "4d2301cc") // getEthBalance(address)
+                } else {
+                    (a.as_str(), "70a08231") // balanceOf(address)
+                };
+                object! {from:from,to:to,data:format!("0x{selector}{:0>64}",&wallet[2..]),value:"0x0"}
+            })
+            .collect();
+        let sent = [&reads[..], &user, &reads].concat();
+        let raw = rpc(
+            object! {chain:text(&request["chain"])?,method:"eth_simulateV1",params:[{blockStateCalls:[{calls:sent.clone()}],traceTransfers:true,validation:false},"latest"]},
+        )?;
+        let [block] = list(&raw)? else {
+            return Err(BAD);
+        };
+        let number = quantity(&block["number"])?;
+        let answers = list(&block["calls"])?;
+        if answers.len() != calls.len() + 2 * reads.len() {
+            return Err(BAD);
+        }
+        let (before, rest) = answers.split_at(reads.len());
+        let (answers, after) = rest.split_at(calls.len());
+        let mut gas = BigInt::default();
+        let mut reverted = false;
+        let mut grants = vec![];
+        let mut deltas = vec![];
+        let mut nft_outflows = vec![];
+        for answer in answers {
+            gas += quantity(&answer["gasUsed"])?;
+            match text(&answer["status"])? {
+                "0x0" => reverted = true,
+                "0x1" => {
+                    let logs = list(&answer["logs"])?;
+                    if logs.len() > 10000 {
+                        return Err(BAD);
+                    }
+                    for entry in logs {
+                        log(entry, &wallet, &mut deltas, &mut grants, &mut nft_outflows)?
+                    }
+                }
+                _ => return Err(BAD),
+            }
+        }
+        let mut logged = net(&deltas)?;
+        let known = assets.len();
+        assets.extend(logged.keys().map(|a| a.to_string()));
+        if assets.len() > known {
+            continue;
+        }
+        let mut measured = HashMap::new();
+        for (a, (x, y)) in assets.iter().zip(before.iter().zip(after)) {
+            measured.insert(a.as_str(), balance(y)? - balance(x)?);
+            logged.entry(a).or_default();
+        }
+        let mismatch = logged.iter().any(|(a, d)| measured[a] != *d);
+        let changes: Vec<_> = logged
+            .keys()
+            .filter(|&a| measured[a] != 0.into())
+            .map(|&a| object! {asset:a,delta:measured[a].to_string()})
+            .collect();
+        return Ok(
+            object! {block:number.to_string(),gasUsed:gas.to_string(),reverted:reverted,grants:grants,changes:changes,nftOutflows:nft_outflows,balanceMismatch:mismatch},
+        );
+    }
+    Err("unmeasured-asset")
 }

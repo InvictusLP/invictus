@@ -42,6 +42,28 @@ pub fn simulation(
     }
     Ok(object! {slot:end.to_string(),failed:failed,accounts:accounts})
 }
+/// On chain only the encoded limits protect the wallet: a swap's or a removal's minimum may not be
+/// below the confirmed one, nor an add's maximum above it. A limit the instruction cannot encode refuses.
+fn protected(act: Act, intent: &V, bound: &V) -> Result<()> {
+    if act == Act::Swap {
+        return if natural(&intent["minimumAmountOut"])? < natural(bound)? {
+            Err(LOW)
+        } else {
+            Ok(())
+        };
+    }
+    let add = intent["kind"] == "add";
+    for (own, agreed) in (0..2).map(|i| (&intent["bounds"][i], &bound[i])) {
+        if own.is_null() {
+            return Err(OUT);
+        }
+        let (own, agreed) = (natural(own)?, natural(agreed)?);
+        if (add && own > agreed) || (!add && own < agreed) {
+            return Err(OUT);
+        }
+    }
+    Ok(())
+}
 pub(crate) fn verify(
     act: Act,
     wire: &str,
@@ -69,6 +91,7 @@ pub(crate) fn verify(
         }
         [text(&sides[0]["account"])?, text(&sides[1]["account"])?]
     };
+    protected(act, intent, bound)?;
     let sim = simulate(object! {wire:wire,accounts:keys.to_vec()}).map_err(|_| BAD)?;
     if sim["failed"].as_bool().ok_or(BAD)? {
         return Err("failed");
@@ -115,9 +138,6 @@ pub(crate) fn verify(
             }
             let own = &intent["bounds"][i];
             for limit in [&bound[i], own] {
-                if limit.is_null() {
-                    continue;
-                }
                 let n = natural(limit)?;
                 if (add && d > n) || (!add && d < n) {
                     return Err(OUT);

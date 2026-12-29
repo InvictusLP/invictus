@@ -40,6 +40,42 @@ fn check(wire: &[u8], confirmed_lamports: u64, cap_lamports: u64) -> Review<V> {
     with_referral(wire, confirmed_lamports, cap_lamports, None)
 }
 
+#[test]
+fn a_favorable_fill_cannot_replace_the_encoded_swap_minimum() {
+    let mut w = wire(&[], 4);
+    let start = w.len() - 8;
+    for n in [0u64, 89] {
+        w[start..].copy_from_slice(&n.to_le_bytes());
+        assert_eq!(
+            check(&w, 5000, 5000),
+            Err(ReviewError::Simulation("below-minimum-out"))
+        );
+    }
+}
+
+#[test]
+fn liquidity_needs_both_encoded_limits_even_when_simulation_is_favorable() {
+    for (kind, encoded, confirmed) in [
+        ("add", jzon::array!["11", "10"], jzon::array!["10", "10"]),
+        ("add", jzon::array!["10", null], jzon::array!["10", "10"]),
+        ("remove", jzon::array!["5", "4"], jzon::array!["5", "5"]),
+        ("remove", jzon::array![null, "5"], jzon::array!["0", "5"]),
+        ("remove", V::Null, jzon::array!["0", "5"]),
+    ] {
+        let intent = object! {wallet:"W",kind:kind,bounds:encoded,sides:[{account:"A",mint:"X"},{account:"B",mint:"Y"}]};
+        let (a, b) = if kind == "add" {
+            ("10", "4")
+        } else {
+            ("4", "10")
+        };
+        let pair = |m: &str| object! {before:{owner:"W",mint:m,amount:a},after:{owner:"W",mint:m,amount:b}};
+        let result = verify(Act::Liquidity, "", &intent, &confirmed, |_| {
+            Ok(object! {slot:"1",failed:false,accounts:{A:pair("X"),B:pair("Y")}})
+        });
+        assert_eq!(result, Err("outside-bounds"), "{intent}");
+    }
+}
+
 fn with_referral(
     wire: &[u8],
     confirmed_lamports: u64,
