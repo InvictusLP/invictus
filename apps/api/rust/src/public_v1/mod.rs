@@ -4,6 +4,7 @@ mod address;
 mod alerts;
 mod analytics;
 mod announcements;
+mod body;
 mod calendar;
 mod candles;
 mod card;
@@ -41,10 +42,12 @@ mod stats;
 mod store;
 mod summary;
 mod swap;
+mod telegram;
 mod token;
 mod tokens;
 mod unserved;
 mod wallets;
+mod write;
 #[cfg(feature = "public-runtime")]
 pub use runtime::{StartupError, run};
 
@@ -53,10 +56,16 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use axum::{Router, http::HeaderValue, middleware::from_fn_with_state, routing::get};
+use axum::{
+    Router,
+    http::HeaderValue,
+    middleware::from_fn_with_state,
+    routing::{delete, get, patch, post},
+};
 use sqlx::{PgPool, Postgres, Transaction};
 
-pub use account::{Found, Session, Sessions, SessionsAway};
+pub use account::{Accounts, Done, Found, Session, Sessions, SessionsAway};
+pub use write::Client;
 
 use http::{Browser, Cache, Problem};
 use settings::Settings;
@@ -115,7 +124,8 @@ struct State {
     store: Store,
     settings: Arc<Settings>,
     cache: Arc<Cache>,
-    sessions: account::Known,
+    /// Without it no operation of an account is served.
+    accounts: Option<Accounts>,
     /// The web's own origin, which a link in an answer stays on.
     web: Arc<url::Url>,
 }
@@ -129,19 +139,19 @@ pub enum RouterError {
 }
 
 /// The pool must be independently provisioned and reviewed for read-only grants and TLS.
-/// This API does not accept a DSN, mutate pool configuration, or provide fallback data. Without `sessions` it answers
+/// This API does not accept a DSN, mutate pool configuration, or provide fallback data. Without `accounts` it answers
 /// 501 for every operation of an account.
 pub async fn router(
     pool: PgPool,
     origin: &str,
-    sessions: Option<Arc<dyn Sessions>>,
+    accounts: Option<Accounts>,
 ) -> Result<Router, RouterError> {
     let origin = web_origin(origin).ok_or(RouterError::WebOrigin)?;
     let store = Store::Sqlx(pool);
     let settings = Settings::kept(store.clone())
         .await
         .map_err(|_| RouterError::Settings)?;
-    serve(routes(), store, settings, origin, sessions)
+    serve(routes(), store, settings, origin, accounts)
 }
 
 fn serve(
@@ -149,7 +159,7 @@ fn serve(
     store: Store,
     settings: Arc<Settings>,
     web: url::Url,
-    sessions: account::Known,
+    accounts: Option<Accounts>,
 ) -> Result<Router, RouterError> {
     let browser = Browser {
         origin: HeaderValue::from_str(&web.origin().ascii_serialization())
@@ -163,7 +173,7 @@ fn serve(
             store,
             cache: Arc::new(Cache::new(Arc::clone(&settings))),
             settings,
-            sessions,
+            accounts,
             web: Arc::new(web),
         });
     // Around the whole router, not each route: a router adds `allow` to an answer after a route's own layers.
@@ -213,15 +223,31 @@ fn routes() -> Router<State> {
             get(swap::handle),
         )
         .route("/v1/me", get(me::handle))
-        .route("/v1/me/settings", get(preferences::handle))
+        .route(
+            "/v1/me/settings",
+            get(preferences::handle).patch(preferences::update),
+        )
+        .route("/v1/me/consents", post(me::accept_consent))
+        .route("/v1/session", delete(profile::delete_session))
         .route("/v1/me/wallets", get(wallets::list_wallets))
         .route(
             "/v1/me/wallets/{id}/approvals",
             get(wallets::list_approvals),
         )
-        .route("/v1/me/alerts", get(alerts::handle))
+        .route(
+            "/v1/me/wallets/{id}",
+            patch(wallets::rename_wallet).delete(wallets::remove_wallet),
+        )
+        .route("/v1/me/alerts", get(alerts::handle).post(alerts::create))
+        .route(
+            "/v1/me/alerts/{id}",
+            patch(alerts::update).delete(alerts::remove),
+        )
         .route("/v1/operations", get(operations::list_operations))
-        .route("/v1/operations/{id}", get(operations::get_operation))
+        .route(
+            "/v1/operations/{id}",
+            get(operations::get_operation).delete(operations::abandon_operation),
+        )
         .route("/v1/me/positions", get(positions::handle))
         .route("/v1/me/positions/{id}/replay", get(replay::handle))
         .route("/v1/me/portfolio/summary", get(summary::handle))
@@ -230,8 +256,18 @@ fn routes() -> Router<State> {
         .route("/v1/me/portfolio/calendar", get(calendar::handle))
         .route("/v1/me/profile", get(profile::get_profile))
         .route("/v1/me/handles/check", get(profile::check_handle))
-        .route("/v1/me/sessions", get(profile::list_sessions))
-        .route("/v1/me/inbox", get(inbox::handle))
+        .route(
+            "/v1/me/sessions",
+            get(profile::list_sessions).delete(profile::end_other_sessions),
+        )
+        .route("/v1/me/sessions/{id}", delete(profile::revoke_session))
+        .route("/v1/me/profile/username", post(profile::claim_username))
+        .route(
+            "/v1/me/telegram/link-code",
+            post(telegram::create_link_code),
+        )
+        .route("/v1/me/inbox", get(inbox::handle).patch(inbox::mark_read))
+        .route("/v1/me/rewards/code", post(rewards::claim_code))
         .route("/v1/me/rewards/leaderboard", get(rewards::list_leaderboard))
         .route("/v1/me/rewards/referred", get(rewards::list_referred))
         .route("/v1/me/rewards/claims", get(rewards::list_claims))
@@ -397,7 +433,7 @@ mod tests {
                 404,
                 "not_found",
             ),
-            (Method::POST, "/v1/rates".to_owned(), 404, "not_found"),
+            (Method::POST, "/v1/rates".to_owned(), 403, "cross_site"),
         ] {
             let (head, body) = send(&app, method, &path).await;
             assert_eq!(head.status.as_u16(), status, "{path}");

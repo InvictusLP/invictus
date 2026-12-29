@@ -14,7 +14,7 @@ use super::{
 
 const MAX_QUERY_BYTES: usize = 8_192;
 const MAX_LIST: usize = 32;
-const MAX_DECIMAL: usize = 80;
+pub(super) const MAX_DECIMAL: usize = 80;
 /// `Number.MAX_SAFE_INTEGER`
 pub(super) const SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
@@ -26,12 +26,12 @@ pub(super) struct Input {
     errors: Vec<Issue>,
 }
 
-fn length(text: &str) -> usize {
-    // The contract counts a string as JavaScript does.
-    text.encode_utf16().count()
+pub(super) fn length(text: &str) -> usize {
+    // The contract counts code points, not UTF-16 units.
+    text.chars().count()
 }
 
-fn cut(text: String, max: usize) -> String {
+pub(super) fn cut(text: String, max: usize) -> String {
     if text.chars().count() > max {
         text.chars().take(max).collect()
     } else {
@@ -74,12 +74,33 @@ fn is_slug(text: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-fn expected(options: &[&str]) -> String {
+pub(super) fn expected(options: &[&str]) -> String {
     if let [only] = options {
         return format!("Invalid input: expected \"{only}\"");
     }
     let quoted: Vec<String> = options.iter().map(|o| format!("\"{o}\"")).collect();
     format!("Invalid option: expected one of {}", quoted.join("|"))
+}
+
+/// The rules a number breaks that must be whole and within bounds.
+pub(super) fn whole_issues(value: f64, min: i64, max: i64) -> Vec<(&'static str, String)> {
+    if value.fract() != 0.0 {
+        let message = "Invalid input: expected int, received number";
+        return vec![("invalid_type", message.to_owned())];
+    }
+    let mut issues = Vec::new();
+    // A number no JavaScript integer holds exactly breaks that rule and its own bound.
+    let bounds = [("int", -SAFE_INTEGER, SAFE_INTEGER), ("number", min, max)];
+    for (kind, min, max) in bounds {
+        if value < min as f64 {
+            let message = format!("Too small: expected {kind} to be >={min}");
+            issues.push(("too_small", message));
+        } else if value > max as f64 && (kind == "int" || max < SAFE_INTEGER) {
+            let message = format!("Too big: expected {kind} to be <={max}");
+            issues.push(("too_big", message));
+        }
+    }
+    issues
 }
 
 impl Input {
@@ -323,27 +344,10 @@ impl Input {
             );
             return None;
         };
-        if value.fract() != 0.0 {
-            self.refuse(
-                name,
-                "invalid_type",
-                "Invalid input: expected int, received number",
-            );
-            return None;
-        }
-        // A number no JavaScript integer holds exactly breaks that rule and its own bound.
-        let bounds = [("int", -SAFE_INTEGER, SAFE_INTEGER), ("number", min, max)];
-        let mut held = true;
-        for (kind, min, max) in bounds {
-            if value < min as f64 {
-                let message = format!("Too small: expected {kind} to be >={min}");
-                self.refuse(name, "too_small", message);
-                held = false;
-            } else if value > max as f64 && (kind == "int" || max < SAFE_INTEGER) {
-                let message = format!("Too big: expected {kind} to be <={max}");
-                self.refuse(name, "too_big", message);
-                held = false;
-            }
+        let issues = whole_issues(value, min, max);
+        let held = issues.is_empty();
+        for (code, message) in issues {
+            self.refuse(name, code, message);
         }
         if held {
             self.parsed.insert(name.to_owned(), (value as i64).into());

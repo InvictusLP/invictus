@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use axum::{
     extract::{Path, RawQuery, State, rejection::PathRejection},
-    http::HeaderMap,
+    http::{HeaderMap, StatusCode},
     response::Response,
 };
 use invictus_carbon_events::{Int, Ratio};
@@ -15,15 +15,17 @@ use super::{
     ReadError,
     account::{self, Caller, Page},
     address,
+    body::{self, Shape, required},
     card::{self, StoredToken, TokenRef},
     chain_slug,
     http::Problem,
     input::Input,
     measurement::{Freshness, Measured, nonnegative_integer, unavailable},
-    path::given,
+    path::{Parts, given},
     ratio,
     store::{Param, Statement, parse},
     unix_seconds,
+    write::{self, Route, Sent, Write, both},
 };
 
 const LISTED: i64 = 20;
@@ -444,6 +446,102 @@ pub(super) async fn list_approvals(
 ) -> Response {
     let asked = || parse_asked(path, raw.as_deref());
     account::answer(state, &headers, "listApprovals", asked, approvals).await
+}
+
+const NAME: Shape = Shape::Closed(&[required("name", Shape::Text(1, 40))]);
+
+#[derive(Deserialize)]
+struct Named {
+    name: String,
+}
+
+/// The path's wallet: its family and address, none where the reference names no address.
+struct Key(Option<(&'static str, Vec<u8>)>);
+
+fn parse_key(path: Parts) -> Result<Key, Problem> {
+    let mut input = Input::path(given(path)?);
+    let wallet = input.matching("id", is_reference, "not a wallet reference");
+    input.finish()?;
+    Ok(Key(wallet.and_then(|wallet| key(&wallet))))
+}
+
+/// Another account's wallet is answered like one that does not exist.
+async fn rename(
+    _: &super::State,
+    write: &mut Write,
+    (Key(key), named): (Key, Named),
+) -> Result<Value, ReadError> {
+    let missing = || Problem::not_found("Not found");
+    let (vm, address) = key.ok_or_else(missing)?;
+    let sql = "UPDATE wallet.wallets SET label = $3::text
+      WHERE vm = $1::text AND address = $2::bytea AND removed_at IS NULL AND kind <> 'watch'
+      RETURNING id, vm, encode(address, 'hex') AS address, kind, label, privy_wallet_id";
+    let params = vec![
+        vm.into(),
+        Param::Bytes(Some(address)),
+        named.name.as_str().into(),
+    ];
+    let row: Option<Stored> = write.first(sql, params).await?;
+    row.ok_or_else(missing)?.wire()
+}
+
+pub(super) async fn rename_wallet(State(state): State<super::State>, sent: Sent) -> Response {
+    let route = Route::new("renameWallet", "patch /v1/me/wallets/{id}", StatusCode::OK);
+    let parse = |path, sent: Option<&Value>| both(parse_key(path), body::take(sent, &NAME));
+    write::answer(state, sent, route, parse, rename).await
+}
+
+#[derive(Deserialize)]
+struct Id {
+    id: String,
+}
+
+/// The operation that holds the wallet's nonce on a chain.
+#[derive(Deserialize)]
+struct Busy {
+    public_id: String,
+    caip2: String,
+    vm: String,
+    address: String,
+}
+
+/// Stops showing a wallet; its history stays. One an operation in flight holds is refused.
+async fn remove(_: &super::State, write: &mut Write, Key(key): Key) -> Result<Value, ReadError> {
+    let missing = || Problem::not_found("Not found");
+    let (vm, address) = key.ok_or_else(missing)?;
+    let lock = "SELECT id FROM wallet.wallets
+      WHERE vm = $1::text AND address = $2::bytea AND removed_at IS NULL AND kind <> 'watch' FOR UPDATE";
+    let params = vec![vm.into(), Param::Bytes(Some(address))];
+    let wallet: Option<Id> = write.first(lock, params).await?;
+    let Id { id } = wallet.ok_or_else(missing)?;
+    let busy = "SELECT o.public_id, ch.caip2, w.vm, encode(w.address, 'hex') AS address
+      FROM execution.nonces n
+      JOIN execution.operations o ON o.id = n.locked_by_operation_id AND o.principal_id = n.principal_id
+      JOIN network.chains ch ON ch.chain_no = n.chain_no
+      JOIN wallet.wallets w ON w.id = n.wallet_id
+      WHERE n.wallet_id = $1::text::uuid AND n.locked_until > now() ORDER BY n.locked_until DESC LIMIT 1";
+    let busy: Option<Busy> = write.first(busy, vec![id.as_str().into()]).await?;
+    if let Some(busy) = busy {
+        let title = "An operation in flight holds this wallet";
+        return Err(Problem::conflict("wallet_busy", title)
+            .with("operationId", busy.public_id)
+            .with("wallet", reference(&busy.vm, &busy.address)?)
+            .with("chain", chain_slug(&busy.caip2)?)
+            .into());
+    }
+    let sql = "UPDATE wallet.wallets SET removed_at = now() WHERE id = $1::text::uuid";
+    write.run(sql, vec![id.as_str().into()]).await?;
+    write.audit("wallet_remove", Some(&id), json!({})).await?;
+    Ok(Value::Null)
+}
+
+pub(super) async fn remove_wallet(State(state): State<super::State>, sent: Sent) -> Response {
+    let route = Route::new(
+        "removeWallet",
+        "delete /v1/me/wallets/{id}",
+        StatusCode::NO_CONTENT,
+    );
+    write::answer(state, sent, route, |path, _| parse_key(path), remove).await
 }
 
 #[cfg(test)]

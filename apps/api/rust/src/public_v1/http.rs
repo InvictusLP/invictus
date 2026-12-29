@@ -29,11 +29,16 @@ const NO_STORE: HeaderValue = HeaderValue::from_static("no-store");
 /// The most broken rules one refusal names.
 pub(super) const MAX_ERRORS: usize = 50;
 
+/// The field of a problem that its `Retry-After` header repeats.
+const RETRY_AFTER: &str = "retryAfterSeconds";
+
 /// One refused field of a request, as the contract's problem names it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(super) struct Issue {
     pub(super) field: String,
     pub(super) code: &'static str,
+    /// Empty when the code says it all.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub(super) message: String,
 }
 
@@ -43,7 +48,8 @@ pub(super) struct Problem {
     status: StatusCode,
     code: &'static str,
     title: Cow<'static, str>,
-    detail: Option<String>,
+    /// What this refusal says beside the fields every one has.
+    extra: Vec<(&'static str, Value)>,
     errors: Vec<Issue>,
     cookie: Option<&'static str>,
 }
@@ -54,7 +60,7 @@ impl Problem {
             status,
             code,
             title: Cow::Borrowed(title),
-            detail: None,
+            extra: Vec::new(),
             errors: Vec::new(),
             cookie: None,
         }
@@ -110,13 +116,40 @@ impl Problem {
 
     pub(super) fn not_implemented(operation: &str) -> Self {
         Self {
-            detail: Some(format!("{operation} is not served yet.")),
+            extra: vec![("detail", format!("{operation} is not served yet.").into())],
             ..Self::new(
                 StatusCode::NOT_IMPLEMENTED,
                 "not_implemented",
                 "Not implemented",
             )
         }
+    }
+
+    /// A write that what is stored now does not allow.
+    pub(super) fn conflict(code: &'static str, title: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            title: title.into(),
+            ..Self::new(StatusCode::CONFLICT, code, "")
+        }
+    }
+
+    pub(super) fn with(mut self, name: &'static str, value: impl Into<Value>) -> Self {
+        self.extra.push((name, value.into()));
+        self
+    }
+
+    pub(super) fn with_issues(mut self, errors: Vec<Issue>) -> Self {
+        self.errors = errors;
+        self
+    }
+
+    pub(super) fn retry_after(self, seconds: u32) -> Self {
+        self.with(RETRY_AFTER, seconds)
+    }
+
+    #[cfg(test)]
+    pub(super) fn issues(&self) -> &[Issue] {
+        &self.errors
     }
 
     fn render(self, trace: &str) -> Response {
@@ -127,8 +160,13 @@ impl Problem {
             "title": self.title,
             "instance": format!("urn:trace:{trace}"),
         });
-        if let Some(detail) = self.detail {
-            body["detail"] = detail.into();
+        let retry_after = self
+            .extra
+            .iter()
+            .find(|(name, _)| *name == RETRY_AFTER)
+            .and_then(|(_, seconds)| HeaderValue::from_str(&seconds.to_string()).ok());
+        for (name, value) in self.extra {
+            body[name] = value;
         }
         if !self.errors.is_empty() {
             body["errors"] = json!(self.errors);
@@ -142,6 +180,9 @@ impl Problem {
             body.to_string(),
         )
             .into_response();
+        if let Some(seconds) = retry_after {
+            response.headers_mut().insert(header::RETRY_AFTER, seconds);
+        }
         if let Some(cookie) = self.cookie {
             response
                 .headers_mut()
@@ -242,11 +283,44 @@ pub(super) struct Browser {
     pub(super) max_age: HeaderValue,
 }
 
+/// Whether a write comes from the web's own page and is JSON, so that no other site's form or script can send one with
+/// the visitor's cookie.
+fn own_site(request: &Request, web: &HeaderValue) -> Result<(), Problem> {
+    if [Method::GET, Method::HEAD, Method::OPTIONS].contains(request.method()) {
+        return Ok(());
+    }
+    let headers = request.headers();
+    let site = headers.get("sec-fetch-site").map(HeaderValue::as_bytes);
+    if headers.get(header::ORIGIN) != Some(web)
+        || !matches!(site, None | Some(b"same-origin" | b"same-site"))
+    {
+        return Err(Problem::new(
+            StatusCode::FORBIDDEN,
+            "cross_site",
+            "Cross-site request refused",
+        ));
+    }
+    let text = |name| headers.get(name).and_then(|value| value.to_str().ok());
+    let has_body = headers.contains_key(header::TRANSFER_ENCODING)
+        || text(header::CONTENT_LENGTH).is_some_and(|length| length != "0");
+    let is_json = text(header::CONTENT_TYPE)
+        .and_then(|kind| kind.split(';').next())
+        .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("application/json"));
+    if has_body && !is_json {
+        return Err(Problem::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported_media_type",
+            "Unsupported media type",
+        ));
+    }
+    Ok(())
+}
+
 /// Wraps every answer: a problem's body with its trace, the security headers, and CORS for the web origin alone.
 pub(super) async fn shell(State(web): State<Browser>, request: Request, next: Next) -> Response {
     let trace = trace_id(request.headers());
     let from_web =
-        (request.headers().get(header::ORIGIN) == Some(&web.origin)).then_some(web.origin);
+        (request.headers().get(header::ORIGIN) == Some(&web.origin)).then(|| web.origin.clone());
     let preflight = from_web.is_some()
         && request.method() == Method::OPTIONS
         && request
@@ -270,6 +344,8 @@ pub(super) async fn shell(State(web): State<Browser>, request: Request, next: Ne
             );
         }
         response
+    } else if let Err(problem) = own_site(&request, &web.origin) {
+        problem.into_response()
     } else {
         next.run(request).await
     };

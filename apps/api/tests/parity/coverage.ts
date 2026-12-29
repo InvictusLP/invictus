@@ -1,6 +1,6 @@
 import type { OperationId } from '@invictus/schemas';
 
-/** The operations the Rust router serves. Each has its cases in `market.test.ts`, compared answer for answer. */
+/** The reads the Rust router serves. Each has its cases in `market.test.ts`, compared answer for answer. */
 export const PORTED = [
   'getNetworkStatus',
   'listAnnouncements',
@@ -36,4 +36,23 @@ export const PORTED = [
   'getPortfolioPerformance',
   'listPortfolioHistory',
   'getPortfolioCalendar',
+] as const satisfies readonly OperationId[];
+
+/** The writes it serves. Each has its steps in `writes.test.ts`, compared answer for answer and row for row. */
+export const PORTED_WRITES = [
+  'acceptConsent',
+  'updateSettings',
+  'claimUsername',
+  'claimReferralCode',
+  'renameWallet',
+  'removeWallet',
+  'abandonOperation',
+  'createAlertRule',
+  'updateAlertRule',
+  'deleteAlertRule',
+  'markInboxRead',
+  'createTelegramLinkCode',
+  'revokeSession',
+  'endOtherSessions',
+  'deleteSession',
 ] as const satisfies readonly OperationId[];

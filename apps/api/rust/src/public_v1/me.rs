@@ -1,15 +1,22 @@
 //! `GET /v1/me`: the signed-in account, its logins and wallets, and the consents still to accept before the app opens.
-use axum::{extract::State, http::HeaderMap, response::Response};
+use axum::{
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    response::Response,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{
     ReadError,
     account::{self, Caller},
+    body::{self, Shape, required},
     document::{List, PublicId},
+    http::Problem,
     settings::Setting,
     store::{Param, Statement, parse},
     unix_seconds, wallets,
+    write::{self, Route, Sent, Write},
 };
 
 const PRINCIPAL: &str = "
@@ -49,6 +56,15 @@ pub(super) struct Account {
     #[serde(rename = "open")]
     _open: bool,
     consents: List<Required, 0, 5>,
+}
+
+impl Kind {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Terms => "terms",
+            Self::Risk => "risk",
+        }
+    }
 }
 
 impl Setting for Account {
@@ -97,27 +113,25 @@ struct Given {
     version: String,
 }
 
-async fn read(state: super::State, caller: Caller, (): ()) -> Result<Value, ReadError> {
-    let settings = state.settings.now();
-    let required = &settings.account.consents.0;
-    let kinds = required.iter().map(|text| match text.kind {
-        Kind::Terms => "terms".to_owned(),
-        Kind::Risk => "risk".to_owned(),
-    });
+/// What an account is read with; `wire` reads the rows in the same order.
+fn statements(required: &[Required]) -> [Statement; 5] {
+    let kinds = required.iter().map(|text| text.kind.name().to_owned());
     let versions = required.iter().map(|text| text.version.clone());
     let asked = vec![
         Param::Texts(kinds.collect()),
         Param::Texts(versions.collect()),
     ];
-    let statements = [
+    [
         Statement::new(PRINCIPAL, Vec::new()),
         Statement::new(IDENTITIES, Vec::new()),
         wallets::stored(10),
         Statement::new(CONSENTS, Vec::new()),
         Statement::new(GIVEN, asked),
-    ];
-    let [me, identities, wallets, accepted, given] =
-        state.store.read_as(&caller, statements).await?;
+    ]
+}
+
+fn wire(required: &[Required], rows: [Vec<String>; 5]) -> Result<Value, ReadError> {
+    let [me, identities, wallets, accepted, given] = rows;
     let me = parse::<Principal>(&me)?.pop().ok_or(ReadError::Unstated)?;
     let identities: Vec<_> = parse::<Identity>(&identities)?
         .iter()
@@ -161,6 +175,68 @@ async fn read(state: super::State, caller: Caller, (): ()) -> Result<Value, Read
     }))
 }
 
+async fn read(state: super::State, caller: Caller, (): ()) -> Result<Value, ReadError> {
+    let settings = state.settings.now();
+    let required = &settings.account.consents.0;
+    let rows = state.store.read_as(&caller, statements(required)).await?;
+    wire(required, rows)
+}
+
 pub(super) async fn handle(State(state): State<super::State>, headers: HeaderMap) -> Response {
     account::answer(state, &headers, "getMe", || Ok(()), read).await
+}
+
+const CONSENT: Shape = Shape::Closed(&[
+    required("kind", Shape::Choice(&["terms", "risk"])),
+    required("version", Shape::Text(1, 32)),
+]);
+/// A repeat of a live acceptance writes nothing, one after a withdrawal writes a new row.
+const ACCEPT: &str = "
+INSERT INTO users.consents (principal_id, kind, text_version)
+SELECT p.id, $1::text, $2::text FROM users.principals p
+WHERE p.id = nullif(current_setting('app.principal_id', true), '')::uuid
+ON CONFLICT (principal_id, kind, text_version) WHERE withdrawn_at IS NULL DO NOTHING";
+
+#[derive(Deserialize)]
+struct Consent {
+    kind: Kind,
+    version: String,
+}
+
+/// Records that one of the texts required now was accepted, and answers the account.
+async fn accept(
+    state: &super::State,
+    write: &mut Write,
+    given: Consent,
+) -> Result<Value, ReadError> {
+    let settings = state.settings.now();
+    let required = &settings.account.consents.0;
+    let is_current = |text: &Required| text.kind == given.kind && text.version == given.version;
+    if !required.iter().any(is_current) {
+        let title = "That is not a current version of the text";
+        return Err(Problem::refused("unknown_consent", title).into());
+    }
+    let kind = given.kind.name();
+    let params = vec![kind.into(), given.version.as_str().into()];
+    if write.run(ACCEPT, params).await? > 0 {
+        let details = json!({"version": given.version});
+        write.audit("consent_accept", Some(kind), details).await?;
+    }
+    let mut rows = [const { Vec::new() }; 5];
+    for (statement, rows) in statements(required).into_iter().zip(&mut rows) {
+        *rows = write.rows(statement).await?;
+    }
+    wire(required, rows)
+}
+
+pub(super) async fn accept_consent(State(state): State<super::State>, sent: Sent) -> Response {
+    let route = Route::new("acceptConsent", "post /v1/me/consents", StatusCode::OK);
+    write::answer(
+        state,
+        sent,
+        route,
+        |_, sent| body::take(sent, &CONSENT),
+        accept,
+    )
+    .await
 }

@@ -10,7 +10,7 @@ use super::{
     ratio,
 };
 
-/// Text of `MIN` to `MAX` characters, counted as JavaScript does.
+/// Text of `MIN` to `MAX` characters, counted in code points.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String")]
 pub(super) struct Text<const MIN: usize, const MAX: usize>(pub(super) String);
@@ -18,7 +18,7 @@ pub(super) struct Text<const MIN: usize, const MAX: usize>(pub(super) String);
 impl<const MIN: usize, const MAX: usize> TryFrom<String> for Text<MIN, MAX> {
     type Error = &'static str;
     fn try_from(text: String) -> Result<Self, Self::Error> {
-        let held = (MIN..=MAX).contains(&text.encode_utf16().count());
+        let held = (MIN..=MAX).contains(&text.chars().count());
         held.then_some(Self(text)).ok_or("text out of bounds")
     }
 }
@@ -94,7 +94,7 @@ impl<'de> Deserialize<'de> for Chain {
 }
 
 /// Unix seconds, or another whole number JavaScript holds exactly.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "i64")]
 pub(super) struct Whole(pub(super) u64);
 
@@ -233,7 +233,7 @@ mod tests {
     #[test]
     fn a_text_is_held_to_its_shape() {
         assert!(reads::<Text<1, 2>>(json!("é")) && !reads::<Text<1, 2>>(json!("")));
-        assert!(!reads::<Text<1, 1>>(json!("😀")), "two UTF-16 units");
+        assert!(reads::<Text<1, 1>>(json!("😀")), "one code point");
         for (time, good) in [
             ("00:00", true),
             ("23:59", true),

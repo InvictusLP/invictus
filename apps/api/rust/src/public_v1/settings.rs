@@ -12,12 +12,14 @@ use serde_json::{Value, json};
 
 use super::{
     REQUEST_LIMIT, ReadError, Store,
+    alerts::Alerts,
     me::Account,
     measurement::is_decimal,
     preferences::Preferences,
     ratio,
     store::{Statement, parse},
     summary::Portfolio,
+    telegram::Telegram,
 };
 
 const REFRESH: Duration = Duration::from_secs(30);
@@ -244,7 +246,50 @@ impl Setting for Gate {
     }
 }
 
+/// How long the answer of a write is kept for a repeat of it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Idempotency {
+    /// Read for its validity only: a claim here commits with its write, so none is left in flight.
+    in_flight_seconds: i64,
+    pub(super) retain_seconds: i64,
+}
+
+impl Setting for Idempotency {
+    const KEY: &str = "api.idempotency";
+    fn defaults() -> Value {
+        json!({"inFlightSeconds": 60, "retainSeconds": 86_400})
+    }
+    fn is_valid(&self) -> bool {
+        (5..=600).contains(&self.in_flight_seconds) && (60..=604_800).contains(&self.retain_seconds)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Runtime {
+    /// Read for its validity only: this router does not drain itself.
+    drain_timeout_ms: u32,
+    /// The largest request body read.
+    pub(super) max_body_bytes: usize,
+}
+
+impl Setting for Runtime {
+    const KEY: &str = "api.runtime";
+    fn defaults() -> Value {
+        json!({"drainTimeoutMs": 25_000, "maxBodyBytes": 262_144})
+    }
+    fn is_valid(&self) -> bool {
+        (1_000..=300_000).contains(&self.drain_timeout_ms)
+            && (1_024..=1_048_576).contains(&self.max_body_bytes)
+    }
+}
+
 pub(super) struct Values {
+    pub(super) runtime: Runtime,
+    pub(super) idempotency: Idempotency,
+    pub(super) alerts: Alerts,
+    pub(super) telegram: Telegram,
     pub(super) account: Account,
     pub(super) preferences: Preferences,
     pub(super) portfolio: Portfolio,
@@ -265,6 +310,10 @@ impl Values {
             })
         }
         Self {
+            runtime: one(rows, report),
+            idempotency: one(rows, report),
+            alerts: one(rows, report),
+            telegram: one(rows, report),
             account: one(rows, report),
             preferences: one(rows, report),
             portfolio: one(rows, report),
@@ -359,6 +408,10 @@ mod tests {
         assert_eq!(
             reported,
             [
+                "api.runtime",
+                "api.idempotency",
+                "api.alerts",
+                "api.telegram",
                 "api.account",
                 "api.preferences",
                 "api.portfolio",

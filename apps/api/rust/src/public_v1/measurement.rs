@@ -75,7 +75,7 @@ pub(super) fn nonnegative_integer(number: i64) -> Result<u64, ReadError> {
 }
 
 pub(super) fn bounded_text(text: &str, max: usize) -> Result<(), ReadError> {
-    if text.is_empty() || text.encode_utf16().count() > max {
+    if text.is_empty() || text.chars().count() > max {
         return Err(ReadError::InvalidOutput);
     }
     Ok(())

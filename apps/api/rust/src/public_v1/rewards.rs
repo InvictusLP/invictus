@@ -1,7 +1,7 @@
 //! `GET /v1/me/rewards/{leaderboard,referred,claims}`: the stored ranking, the users an account referred and its claims.
 use axum::{
     extract::{RawQuery, State},
-    http::HeaderMap,
+    http::{HeaderMap, StatusCode},
     response::Response,
 };
 use serde::{Deserialize, Serialize};
@@ -10,9 +10,14 @@ use serde_json::{Value, json};
 use super::{
     ReadError,
     account::{self, Caller, Page},
-    address, chain_slug,
+    address,
+    body::{self, Shape, required},
+    chain_slug,
     http::Problem,
+    profile::{changeable, claimable, is_code},
     store::{Param, Statement, parse},
+    unix_seconds,
+    write::{self, Route, Sent, Write},
 };
 
 /// Rows per page, the contract's bound.
@@ -205,4 +210,65 @@ pub(super) async fn list_claims(
 ) -> Response {
     let query = || Page::of(raw.as_deref(), PAGE);
     account::answer(state, &headers, "listClaims", query, claims).await
+}
+
+const CODE: Shape = Shape::Closed(&[required(
+    "code",
+    Shape::Like(
+        is_code,
+        "From 3 to 24 letters and digits, with no space or sign",
+    ),
+)]);
+
+#[derive(Deserialize)]
+struct CodeClaim {
+    code: String,
+}
+
+#[derive(Deserialize)]
+struct Held {
+    code: Option<String>,
+    set: Option<i64>,
+}
+
+/// First come, first served. The code the account already holds, in any letter case, is answered as it is kept, and its
+/// cooldown runs on.
+async fn claim(
+    state: &super::State,
+    write: &mut Write,
+    claim: CodeClaim,
+) -> Result<Value, ReadError> {
+    let now = unix_seconds()?;
+    let own = "SELECT referral_code AS code, extract(epoch FROM code_set_at)::bigint AS set
+      FROM users.principals WHERE id = nullif(current_setting('app.principal_id', true), '')::uuid FOR UPDATE";
+    let held: Option<Held> = write.first(own, Vec::new()).await?;
+    let held = held.ok_or(ReadError::Unstated)?;
+    let web = state.web.origin().ascii_serialization();
+    let answer = |code: &str, until: Option<i64>| json!({"code": code, "link": format!("{web}/@{code}"), "changeableAt": until});
+    let until = changeable(held.set, now);
+    if let Some(code) = held
+        .code
+        .filter(|code| code.eq_ignore_ascii_case(&claim.code))
+    {
+        return Ok(answer(&code, until));
+    }
+    let refusals = [
+        "The code can change once 30 days have passed",
+        "That code is kept",
+    ];
+    claimable(write, "code", &claim.code, until, refusals).await?;
+    let sql = "UPDATE users.principals SET referral_code = $1::text, code_set_at = to_timestamp($2::bigint)
+      WHERE id = nullif(current_setting('app.principal_id', true), '')::uuid";
+    let params = vec![claim.code.as_str().into(), Param::Integer(now)];
+    write.take(sql, params, "That code is taken").await?;
+    Ok(answer(&claim.code, changeable(Some(now), now)))
+}
+
+pub(super) async fn claim_code(State(state): State<super::State>, sent: Sent) -> Response {
+    let route = Route::new(
+        "claimReferralCode",
+        "post /v1/me/rewards/code",
+        StatusCode::OK,
+    );
+    write::answer(state, sent, route, |_, sent| body::take(sent, &CODE), claim).await
 }

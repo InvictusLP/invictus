@@ -137,8 +137,7 @@ impl Findings {
     /// The findings a checker stored, or `None` when the row does not hold any.
     fn of(value: &Value) -> Option<Self> {
         let within = |text: &Option<String>, max| {
-            text.as_ref()
-                .is_none_or(|text| text.encode_utf16().count() <= max)
+            text.as_ref().is_none_or(|text| text.chars().count() <= max)
         };
         // An optional finding is absent, never null.
         if value.as_object()?.values().any(Value::is_null) {
@@ -149,7 +148,7 @@ impl Findings {
                 && findings
                     .checks
                     .iter()
-                    .all(|check| check.check.encode_utf16().count() <= 40)
+                    .all(|check| check.check.chars().count() <= 40)
                 && within(&findings.top_holders_percent, 80)
                 && within(&findings.unavailable, 200)
         })

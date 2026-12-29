@@ -1,6 +1,5 @@
 import { setTimeout } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { loadSettings, type SettingsRow } from '@invictus/config';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import { base58 } from '@invictus/protocols';
 import { CANDLE_INTERVALS, type OperationId, operations } from '@invictus/schemas';
@@ -8,15 +7,22 @@ import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { cacheSession, revokeCached } from '../../src/auth/sessions.ts';
 import { STREAMED } from '../../src/routes.ts';
-import { buildServer } from '../../src/server.ts';
-import type { Services } from '../../src/services.ts';
-import { defaultSettings, settingsSchemas } from '../../src/settings.ts';
-import { serverBase, silentLog, webOrigin } from '../fakes/services.ts';
-import { PORTED } from './coverage.ts';
+import { defaultSettings } from '../../src/settings.ts';
+import { webOrigin } from '../fakes/services.ts';
+import { PORTED, PORTED_WRITES } from './coverage.ts';
 import { CLMM, CPMM, DAMM, DENSE, DLMM, EMPTY, FULL, OTHER, seed, seedRanking, tokenHash, USDC } from './seed.ts';
-import { type Answer, askRust, askTypeScript, startRust } from './servers.ts';
+import {
+  type Answer,
+  type Ask,
+  agreed,
+  askRust,
+  askTypeScript,
+  cookie,
+  signIn,
+  startRust,
+  startTypeScript,
+} from './servers.ts';
 
 let database: TestDatabase;
 let owner: pg.Pool;
@@ -31,42 +37,17 @@ beforeAll(async () => {
   await seed(owner);
   reader = database.pool({ max: 4, options: '-c role=api' });
   redis = new Redis(inject('redisUrl'));
-  await signIn();
+  await signIn(redis, SESSIONS, EMPTY);
   await start();
   await same('/v1/me/rewards/leaderboard', 503, as('full'));
   await seedRanking(owner);
 });
 
-const UNLIMITED = { perMinute: 100_000, burst: 10_000 };
-
-/** Both servers with what `system.settings` holds now, but for a rate limit and an overload no case meets. */
 async function start(): Promise<void> {
-  const { current, stop } = await loadSettings({
-    schemas: settingsSchemas,
-    defaults: defaultSettings,
-    read: async () => (await reader.query<SettingsRow>('SELECT key, value FROM system.settings')).rows,
-    onInvalid: () => {},
-    onError: () => {},
-    refreshMs: 3_600_000,
-  });
-  stop();
-  const settings = {
-    ...current(),
-    'api.shed': serverBase.settings()['api.shed'],
-    'api.gate': { ...current()['api.gate'], public: UNLIMITED, private: UNLIMITED },
-  };
-  app = await buildServer({
-    ...serverBase,
-    settings: () => settings,
-    kind: 'public',
-    services: { pool: reader, redis, ping: async () => true } as unknown as Services,
-    log: silentLog,
-    lifecycle: { draining: false },
-  });
+  app = await startTypeScript(reader, redis);
   rust = await startRust(database.url, SESSIONS);
 }
 
-/** The principal of each session by its hash, as Rust is given them; empty for one that ended. */
 const SESSIONS = {
   [tokenHash('full')]: FULL,
   [tokenHash('empty')]: EMPTY,
@@ -74,15 +55,7 @@ const SESSIONS = {
   [tokenHash('ended')]: '',
 };
 
-/** The same sessions where the TypeScript gate reads them. */
-async function signIn(): Promise<void> {
-  const absoluteMs = 3_600_000;
-  for (const [hash, principal] of Object.entries(SESSIONS))
-    await cacheSession(redis, serverBase.env, { hash, principal: principal || EMPTY, nowMs: Date.now(), absoluteMs });
-  await revokeCached(redis, serverBase.env, [tokenHash('ended')], absoluteMs);
-}
-
-const as = (token: string): Ask => ({ headers: { cookie: `other=1; __Host-invictus_session=${token}` } });
+const as = (token: string): Ask => ({ headers: cookie(token) });
 
 afterAll(async () => {
   await rust?.stop();
@@ -91,8 +64,6 @@ afterAll(async () => {
   await Promise.all([owner?.end(), reader?.end()]);
   await database?.drop();
 });
-
-type Ask = Parameters<typeof askTypeScript>[2];
 
 /**
  * Both answers to one request. The two processes read their own clocks, so a second or an epoch can turn between the
@@ -112,17 +83,6 @@ async function both(path: string, ask?: Ask): Promise<[typescript: Answer, rust:
 
 /** The names a `Vary` header holds. */
 const varies = ({ headers }: Answer): string[] => String(headers.vary ?? '').split(/,\s*/);
-
-/**
- * What both must agree on: all but two deliberate differences, each asserted on Rust's side by `same`.
- * - A cached TypeScript answer sets `Vary: Accept-Encoding` over the `Origin` its CORS plugin put there, so a shared
- *   cache could give the web app an answer stored without its CORS header. Rust always names both.
- * - A TypeScript refusal of a cached read keeps the `ETag` of the answer it did not give, so sending it back is a 304
- *   for something that does not exist. A Rust refusal has none.
- */
-function agreed({ status, headers: { vary: _vary, etag, ...headers }, body }: Answer): Answer {
-  return { status, headers: status < 400 ? { ...headers, etag } : headers, body };
-}
 
 async function same(path: string, status: number, ask?: Ask): Promise<Answer> {
   const [typescript, answered] = await both(path, ask);
@@ -741,7 +701,7 @@ describe('the shared layer', () => {
 });
 
 describe('coverage', () => {
-  const ported = new Set<OperationId>(PORTED);
+  const ported = new Set<OperationId>([...PORTED, ...PORTED_WRITES]);
   const publicOperations = operations.filter(({ callers }) => callers.some((caller) => caller !== 'service'));
 
   it('answers 501 for each operation that is not ported, by its name', async () => {
@@ -749,6 +709,7 @@ describe('coverage', () => {
     for (const { operationId, method, path } of missing) {
       const answered = await askRust(rust.port, path.replace(/\{\w+\}/g, 'x'), {
         method: method.toUpperCase() as 'GET',
+        headers: { origin: webOrigin },
       });
       expect(answered, operationId).toMatchObject({
         status: 501,

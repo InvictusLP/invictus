@@ -9,6 +9,7 @@ use axum::{
 };
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use sqlx::PgPool;
 
 use super::{
     REQUEST_LIMIT, ReadError, State,
@@ -17,8 +18,8 @@ use super::{
 };
 
 const COOKIE: &str = "__Host-invictus_session";
-const CLEARED: &str = "__Host-invictus_session=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax";
-const PRIVATE: HeaderValue = HeaderValue::from_static("private, no-store");
+pub(super) const CLEARED: &str = "__Host-invictus_session=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax";
+pub(super) const PRIVATE: HeaderValue = HeaderValue::from_static("private, no-store");
 
 /// What the session store knows of a cookie.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,9 +37,23 @@ pub struct SessionsAway;
 
 pub type Found<'a> = Pin<Box<dyn Future<Output = Result<Session, SessionsAway>> + Send + 'a>>;
 
+pub type Done<'a> = Pin<Box<dyn Future<Output = Result<(), SessionsAway>> + Send + 'a>>;
+
 /// Where sessions are looked up, by the hex SHA-256 of the cookie's value.
 pub trait Sessions: Send + Sync {
     fn find<'a>(&'a self, token_hash: &'a str) -> Found<'a>;
+
+    /// Ends sessions, so that `find` calls each `Ended` for at least `keep_ms` and never `Unknown`. It is asked before
+    /// the record of them commits: should that fail, a session is refused while its row is live, the safe side.
+    fn end<'a>(&'a self, token_hashes: &'a [String], keep_ms: i64) -> Done<'a>;
+}
+
+/// What the operations of an account need.
+#[derive(Clone)]
+pub struct Accounts {
+    pub sessions: Arc<dyn Sessions>,
+    /// Connections of the role that may write an account's rows, apart from the one public reads use.
+    pub writer: PgPool,
 }
 
 /// The signed-in caller of a request.
@@ -48,7 +63,7 @@ pub(super) struct Caller {
     pub(super) token_hash: String,
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -75,7 +90,10 @@ fn token_hash(headers: &HeaderMap) -> Option<String> {
         .map(|value| hex(&Sha256::digest(value)))
 }
 
-async fn caller(sessions: &dyn Sessions, headers: &HeaderMap) -> Result<Caller, Problem> {
+pub(super) async fn caller(
+    sessions: &dyn Sessions,
+    headers: &HeaderMap,
+) -> Result<Caller, Problem> {
     let refused = |code, title| Problem::new(StatusCode::UNAUTHORIZED, code, title);
     let anonymous = || refused("unauthenticated", "Authentication required");
     // The service credential is for the internal listener; one sent here is refused, whatever it holds.
@@ -106,7 +124,7 @@ pub(super) async fn answer<Q, F: Future<Output = Result<Value, ReadError>>>(
     query: impl FnOnce() -> Result<Q, Problem>,
     read: impl FnOnce(State, Caller, Q) -> F,
 ) -> Response {
-    let Some(sessions) = state.sessions.clone() else {
+    let Some(Accounts { sessions, .. }) = state.accounts.clone() else {
         return Problem::not_implemented(operation).into_response();
     };
     let answer = async {
@@ -127,8 +145,6 @@ pub(super) async fn answer<Q, F: Future<Output = Result<Value, ReadError>>>(
         Err(_) => Problem::from(ReadError::Unavailable).into_response(),
     }
 }
-
-pub(super) type Known = Option<Arc<dyn Sessions>>;
 
 /// A page of an account's list: its cursor is the offset the page starts at.
 pub(super) struct Page {
@@ -179,6 +195,10 @@ mod tests {
     impl Sessions for Fixed {
         fn find<'a>(&'a self, _: &'a str) -> Found<'a> {
             Box::pin(async { self.0.clone() })
+        }
+
+        fn end<'a>(&'a self, _: &'a [String], _: i64) -> Done<'a> {
+            Box::pin(async { Ok(()) })
         }
     }
 

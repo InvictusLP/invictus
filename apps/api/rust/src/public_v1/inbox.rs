@@ -1,7 +1,7 @@
 //! `GET /v1/me/inbox`: an account's notifications, newest first, with how many are unread.
 use axum::{
     extract::{RawQuery, State},
-    http::HeaderMap,
+    http::{HeaderMap, StatusCode},
     response::Response,
 };
 use serde::Deserialize;
@@ -11,10 +11,13 @@ use url::Url;
 use super::{
     ReadError,
     account::{self, Caller, Page},
+    body::{self, Shape, required},
+    document::is_public_id,
     http::Problem,
     input::Input,
     store::{Param, Statement, parse},
     unix_seconds,
+    write::{self, Route, Sent, Write},
 };
 
 const OWNED: &str = "principal_id = nullif(current_setting('app.principal_id', true), '')::uuid";
@@ -51,6 +54,10 @@ struct Row {
 #[derive(Deserialize)]
 struct Unread {
     n: u64,
+}
+
+fn unread() -> String {
+    format!("SELECT count(*)::int AS n FROM alert.notifications WHERE {OWNED} AND read_at IS NULL")
 }
 
 /// `/` but not `//`, which a browser reads as another host.
@@ -92,13 +99,10 @@ async fn read(state: super::State, caller: Caller, query: Query) -> Result<Value
          FROM alert.notifications WHERE {OWNED} {only}
          ORDER BY created_at DESC, id DESC LIMIT $1::bigint OFFSET $2::bigint"
     );
-    let unread = format!(
-        "SELECT count(*)::int AS n FROM alert.notifications WHERE {OWNED} AND read_at IS NULL"
-    );
     let params: Vec<Param> = query.page.params();
     let statements = [
         Statement::new(list, params),
-        Statement::new(unread, Vec::new()),
+        Statement::new(unread(), Vec::new()),
     ];
     let [rows, unread] = state.store.read_as(&caller, statements).await?;
     let mut rows: Vec<Row> = parse(&rows)?;
@@ -128,6 +132,40 @@ pub(super) async fn handle(
 ) -> Response {
     let query = || parse_query(raw.as_deref());
     account::answer(state, &headers, "listInbox", query, read).await
+}
+
+/// Some notifications by id, or all of them.
+const READ: Shape = Shape::Either(&[
+    Shape::Closed(&[required(
+        "ids",
+        Shape::List(&Shape::Like(is_public_id, "not a public id"), 1, 50),
+    )]),
+    Shape::Closed(&[required("all", Shape::True)]),
+]);
+
+#[derive(Deserialize)]
+struct Which {
+    ids: Option<Vec<String>>,
+}
+
+/// Marks what is unread as read, so reading again changes nothing.
+async fn mark(_: &super::State, write: &mut Write, which: Which) -> Result<Value, ReadError> {
+    let (only, params) = match which.ids {
+        Some(ids) => ("AND public_id = ANY($1::text[])", vec![Param::Texts(ids)]),
+        None => ("", Vec::new()),
+    };
+    let sql = format!(
+        "UPDATE alert.notifications SET read_at = now() WHERE {OWNED} AND read_at IS NULL {only}"
+    );
+    write.run(&sql, params).await?;
+    let left: Option<Unread> = write.first(&unread(), Vec::new()).await?;
+    let Unread { n } = left.ok_or(ReadError::InvalidOutput)?;
+    Ok(json!({"unread": n}))
+}
+
+pub(super) async fn mark_read(State(state): State<super::State>, sent: Sent) -> Response {
+    let route = Route::new("markInboxRead", "patch /v1/me/inbox", StatusCode::OK);
+    write::answer(state, sent, route, |_, sent| body::take(sent, &READ), mark).await
 }
 
 #[cfg(test)]

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use axum::{
     extract::{Path, RawQuery, State, rejection::PathRejection},
-    http::HeaderMap,
+    http::{HeaderMap, StatusCode},
     response::Response,
 };
 use serde::{Deserialize, Serialize};
@@ -14,14 +14,15 @@ use super::{
     ReadError,
     account::{self, Caller, Page},
     address, chain_slug,
-    document::{List, PublicId, Text, is_public_id},
+    document::{List, PublicId, Text},
     http::Problem,
     input::Input,
-    path::given,
+    path::public_id,
     review::{Review, STEP_LIMIT, Step},
     store::{Param, Statement, parse, parse_one},
     tokens::literal,
     unix_seconds, wallets,
+    write::{self, Route, Sent, Write},
 };
 
 const KINDS: [&str; 17] = [
@@ -144,7 +145,7 @@ impl Row {
         let Some(code) = fault.code.as_deref().filter(|code| !code.is_empty()) else {
             return Ok(None);
         };
-        if code.encode_utf16().count() > 64 {
+        if code.chars().count() > 64 {
             return Err(ReadError::InvalidOutput);
         }
         let message = cut(fault.message.as_deref().unwrap_or_default());
@@ -282,13 +283,6 @@ pub(super) async fn list_operations(
     account::answer(state, &headers, "listOperations", query, list).await
 }
 
-fn parse_id(path: Result<Path<HashMap<String, String>>, PathRejection>) -> Result<String, Problem> {
-    let mut input = Input::path(given(path)?);
-    let id = input.matching("id", is_public_id, "not a public id");
-    input.finish()?;
-    id.ok_or_else(|| Problem::invalid(Vec::new()))
-}
-
 /// One operation of the account; another account's is a 404.
 async fn one(state: super::State, caller: Caller, id: String) -> Result<Value, ReadError> {
     let find = statement("WHERE o.public_id = $1::text", vec![id.as_str().into()]);
@@ -302,5 +296,47 @@ pub(super) async fn get_operation(
     path: Result<Path<HashMap<String, String>>, PathRejection>,
     headers: HeaderMap,
 ) -> Response {
-    account::answer(state, &headers, "getOperation", || parse_id(path), one).await
+    account::answer(state, &headers, "getOperation", || public_id(path), one).await
+}
+
+const LOCK: &str =
+    "SELECT id, status FROM execution.operations WHERE public_id = $1::text FOR UPDATE";
+const CLOSE: &str = "
+UPDATE execution.operations SET status = 'abandoned', finished_at = now(), updated_at = now() WHERE id = $1::text::uuid";
+const RELEASE: &str = "
+UPDATE execution.reservations SET released_at = now() WHERE operation_id = $1::text::uuid AND released_at IS NULL";
+
+#[derive(Deserialize)]
+struct Reviewed {
+    id: String,
+    status: String,
+}
+
+/// Ends a review that was never signed and lets go what it held. The row is locked, so a confirmation that races it
+/// sees one or the other. One already closed is left as it is.
+async fn abandon(_: &super::State, write: &mut Write, id: String) -> Result<Value, ReadError> {
+    let found: Option<Reviewed> = write.first(LOCK, vec![id.as_str().into()]).await?;
+    let found = found.ok_or_else(|| Problem::not_found("Not found"))?;
+    match found.status.as_str() {
+        "abandoned" | "expired" => {}
+        "review" => {
+            for sql in [CLOSE, RELEASE] {
+                write.run(sql, vec![found.id.as_str().into()]).await?;
+            }
+        }
+        _ => {
+            let title = "A step of this operation was already signed";
+            return Err(Problem::conflict("operation_signed", title).into());
+        }
+    }
+    Ok(Value::Null)
+}
+
+pub(super) async fn abandon_operation(State(state): State<super::State>, sent: Sent) -> Response {
+    let route = Route::new(
+        "abandonOperation",
+        "delete /v1/operations/{id}",
+        StatusCode::NO_CONTENT,
+    );
+    write::answer(state, sent, route, |path, _| public_id(path), abandon).await
 }

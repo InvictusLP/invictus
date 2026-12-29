@@ -1,12 +1,12 @@
 //! One read path over both drivers: every statement of a read runs in one read-only snapshot and answers rows as JSON.
 use serde::de::DeserializeOwned;
-use sqlx::AssertSqlSafe;
+use sqlx::{Arguments, AssertSqlSafe, postgres::PgArguments};
 
 use super::{
     ALLOW_POLICIES, REFUSE_FILTERING, ReadError, Store, account::Caller, read_transaction,
 };
 
-const SET_PRINCIPAL: &str = "SELECT set_config('app.principal_id', $1::text, true)";
+pub(super) const SET_PRINCIPAL: &str = "SELECT set_config('app.principal_id', $1::text, true)";
 
 /// A bound value. A statement casts text it reads as another type (`$1::text::numeric`), so both drivers send text.
 #[derive(Clone, Debug)]
@@ -46,6 +46,20 @@ impl Statement {
             policed: true,
             ..Self::new(sql, params)
         }
+    }
+
+    pub(super) fn arguments(&self) -> Result<PgArguments, ReadError> {
+        let mut arguments = PgArguments::default();
+        for param in &self.params {
+            match param {
+                Param::Text(value) => arguments.add(value),
+                Param::Texts(value) => arguments.add(value),
+                Param::Integer(value) => arguments.add(value),
+                Param::Bytes(value) => arguments.add(value),
+            }
+            .map_err(|_| ReadError::RefusedValue)?;
+        }
+        Ok(arguments)
     }
 
     /// The statement with each row as one JSON text, in the statement's own order.
@@ -104,15 +118,8 @@ impl Store {
                     if statement.policed && principal.is_none() {
                         sqlx::query(ALLOW_POLICIES).execute(&mut *tx).await?;
                     }
-                    let mut query = sqlx::query_scalar(AssertSqlSafe(statement.wrapped()));
-                    for param in statement.params.iter().cloned() {
-                        query = match param {
-                            Param::Text(value) => query.bind(value),
-                            Param::Texts(value) => query.bind(value),
-                            Param::Integer(value) => query.bind(value),
-                            Param::Bytes(value) => query.bind(value),
-                        };
-                    }
+                    let sql = AssertSqlSafe(statement.wrapped());
+                    let query = sqlx::query_scalar_with(sql, statement.arguments()?);
                     *answer = query.fetch_all(&mut *tx).await?;
                     if statement.policed && principal.is_none() {
                         sqlx::query(REFUSE_FILTERING).execute(&mut *tx).await?;

@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use super::{
     ReadError, State, Store, address,
+    document::is_public_id,
     http::{Policy, Problem, cached},
     input::Input,
     store::{Param, Statement, parse},
@@ -25,6 +26,16 @@ JOIN dex.variants v ON v.variant_id = p.variant_id
 JOIN dex.protocols pr ON pr.protocol_id = v.protocol_id
 WHERE ch.caip2 = $1::text AND pr.slug = $2::text AND v.slug = $3::text AND d.slug = $4::text
   AND p.pool_ref = $5::bytea AND p.status IN ('discovered', 'verified')";
+
+pub(super) type Parts = Result<Path<HashMap<String, String>>, PathRejection>;
+
+/// The id the API made that a path names.
+pub(super) fn public_id(path: Parts) -> Result<String, Problem> {
+    let mut input = Input::path(given(path)?);
+    let id = input.matching("id", is_public_id, "not a public id");
+    input.finish()?;
+    id.ok_or_else(|| Problem::invalid(Vec::new()))
+}
 
 /// The decoded parts of a path; one that is not valid text is a request the contract does not know.
 pub(super) fn given(

@@ -2,18 +2,26 @@
 //! made on. The row holds only what the user changed.
 use std::collections::BTreeMap;
 
-use axum::{extract::State, http::HeaderMap, response::Response};
+use axum::{
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    response::Response,
+};
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use serde_json::{Value, json};
 
 use super::{
     ReadError,
     account::{self, Caller},
+    body::{self, CHAIN, Field, Shape, optional, required},
     document::{Chain, Currency, Decimal, List, Map, Slippage, Text, Units, Whole, nullable},
+    http::{Issue, Problem},
+    input::SAFE_INTEGER,
     ratio,
     settings::Setting,
-    store::{Statement, parse},
+    store::{Param, Statement, parse},
     unix_seconds,
+    write::{self, Route, Sent, Write},
 };
 
 const READ: &str = "
@@ -163,32 +171,217 @@ impl Setting for Preferences {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct Row {
     data: BTreeMap<String, Value>,
     revision: Whole,
 }
 
-async fn read(state: super::State, caller: Caller, (): ()) -> Result<Value, ReadError> {
-    let statement = Statement::new(READ, Vec::new());
-    let [rows] = state.store.read_as(&caller, [statement]).await?;
-    let (data, revision) = match parse::<Row>(&rows)?.pop() {
-        Some(row) => (row.data, json!(row.revision)),
-        None => (BTreeMap::new(), json!(0)),
-    };
-    let settings = state.settings.now();
-    let preferences = &settings.preferences;
+/// The settings in force, given what the row holds.
+fn document(preferences: &Preferences, row: &Row) -> Result<Value, ReadError> {
+    let settings = preferences.with(row.data.clone());
     Ok(json!({
-        "settings": preferences.with(data).ok_or(ReadError::Unstated)?,
+        "settings": settings.ok_or(ReadError::Unstated)?,
         "defaults": preferences.defaults,
         "bounds": preferences.bounds,
-        "revision": revision,
+        "revision": row.revision,
         "asOf": unix_seconds()?,
     }))
 }
 
+async fn read(state: super::State, caller: Caller, (): ()) -> Result<Value, ReadError> {
+    let statement = Statement::new(READ, Vec::new());
+    let [rows] = state.store.read_as(&caller, [statement]).await?;
+    let row = parse::<Row>(&rows)?.pop().unwrap_or_default();
+    document(&state.settings.now().preferences, &row)
+}
+
 pub(super) async fn handle(State(state): State<super::State>, headers: HeaderMap) -> Response {
     account::answer(state, &headers, "getSettings", || Ok(()), read).await
+}
+
+const SLIPPAGE: Shape = Shape::Null(&Shape::Or("auto"));
+const PERCENT: Shape = Shape::Null(&Shape::Decimal);
+const FLAG: Shape = Shape::Null(&Shape::Flag);
+/// In the order a refusal names them.
+const CHANGED: &[Field] = &[
+    optional("slippagePercent", SLIPPAGE),
+    optional("swapSlippagePercent", SLIPPAGE),
+    optional("maxSwapLossPercent", PERCENT),
+    optional("priceImpactPercent", PERCENT),
+    optional(
+        "deadlineSeconds",
+        Shape::Null(&Shape::Numbers(&[30, 60, 120, 300])),
+    ),
+    optional("abortOnTickDrift", FLAG),
+    optional(
+        "priority",
+        Shape::Null(&Shape::Choice(&["standard", "fast", "turbo"])),
+    ),
+    optional("maxGasUsd", Shape::Null(&Shape::Or("off"))),
+    optional(
+        "gasReserve",
+        Shape::Null(&Shape::Map(&CHAIN, &Shape::Units, 10)),
+    ),
+    optional("autoWrapNative", FLAG),
+    optional("zapAutoBalance", FLAG),
+    optional(
+        "exitAsset",
+        Shape::Null(&Shape::Choice(&["auto", "native", "stable"])),
+    ),
+    optional("confirmTransactions", FLAG),
+    optional(
+        "displayCurrency",
+        Shape::Null(&Shape::Like(
+            |text| Currency::try_from(text.to_owned()).is_ok(),
+            "Invalid string: must match pattern /^[A-Z]{3}$/",
+        )),
+    ),
+    optional(
+        "explorers",
+        Shape::Null(&Shape::Map(&CHAIN, &Shape::Text(1, 40), 10)),
+    ),
+    optional(
+        "alerts",
+        Shape::Null(&Shape::Object(&[
+            required("outOfRange", Shape::Flag),
+            required("nearEdge", Shape::Flag),
+            required("feesReady", Shape::Flag),
+            required("transactions", Shape::Flag),
+        ])),
+    ),
+    optional(
+        "pairInversions",
+        Shape::Null(&Shape::Map(&Shape::Text(1, 200), &Shape::Flag, 200)),
+    ),
+];
+const CHANGE: Shape = Shape::Closed(&[
+    required("revision", Shape::Whole(SAFE_INTEGER)),
+    required("changes", Shape::Patch(CHANGED)),
+]);
+
+#[derive(Deserialize)]
+struct Change {
+    revision: u64,
+    changes: BTreeMap<String, Value>,
+}
+
+impl Preferences {
+    /// Whether a changed value, or the default a null brings back, is one its bound allows. `auto` and no limit are not
+    /// numbers, so no range speaks of them.
+    fn allows(&self, defaults: &Value, field: &str, changed: &Value) -> bool {
+        let value = if changed.is_null() {
+            &defaults[field]
+        } else {
+            changed
+        };
+        let is_unlimited = field == "maxGasUsd" && value == "off";
+        let bound = self.bounds.iter().find(|(name, _)| name.0 == field);
+        match (bound.map(|(_, bound)| bound), value) {
+            (Some(Bound::Options { options }), _) => {
+                let shown = match value {
+                    _ if is_unlimited => "null".to_owned(),
+                    Value::String(text) => text.clone(),
+                    other => other.to_string(),
+                };
+                options.0.iter().any(|option| option.0 == shown)
+            }
+            (Some(Bound::Range { min, max }), Value::String(text))
+                if !is_unlimited && text != "auto" =>
+            {
+                let read = |text: &str| ratio::read(text).ok();
+                read(text)
+                    .zip(read(&min.0).zip(read(&max.0)))
+                    .is_some_and(|(value, (min, max))| {
+                        !ratio::less(&value, &min) && !ratio::less(&max, &value)
+                    })
+            }
+            _ => true,
+        }
+    }
+}
+
+/// Changes some settings on the revision the caller read. The row keeps only what the user changed: a null takes the
+/// field from it.
+async fn change(
+    state: &super::State,
+    write: &mut Write,
+    change: Change,
+) -> Result<Value, ReadError> {
+    let settings = state.settings.now();
+    let preferences = &settings.preferences;
+    let defaults =
+        serde_json::to_value(&preferences.defaults).map_err(|_| ReadError::InvalidOutput)?;
+    let is_refused = |field: &str| {
+        let value = change.changes.get(field);
+        value.is_some_and(|value| !preferences.allows(&defaults, field, value))
+    };
+    let refused: Vec<_> = CHANGED
+        .iter()
+        .filter(|field| is_refused(field.name))
+        .map(|field| Issue {
+            field: format!("body.changes.{}", field.name),
+            code: "out_of_bounds",
+            message: String::new(),
+        })
+        .collect();
+    if !refused.is_empty() {
+        let title = "A setting is outside its bounds";
+        return Err(Problem::refused("out_of_bounds", title)
+            .with_issues(refused)
+            .into());
+    }
+    let stale = || {
+        Problem::conflict(
+            "stale_revision",
+            "The settings changed since they were read",
+        )
+    };
+    let stored: Option<Row> = write
+        .first(&format!("{READ} FOR UPDATE"), Vec::new())
+        .await?;
+    let is_new = stored.is_none();
+    let mut row = stored.unwrap_or_default();
+    if row.revision.0 != change.revision {
+        return Err(stale().into());
+    }
+    for (field, value) in change.changes {
+        if value.is_null() {
+            row.data.remove(&field);
+        } else if field == "maxGasUsd" && value == "off" {
+            row.data.insert(field, Value::Null);
+        } else {
+            row.data.insert(field, value);
+        }
+    }
+    row.revision.0 += 1;
+    let answer = document(preferences, &row)?;
+    let sql = if is_new {
+        "INSERT INTO settings.preferences (principal_id, data, schema_version, revision)
+         VALUES (nullif(current_setting('app.principal_id', true), '')::uuid, $1::text::jsonb, 1, 1)
+         ON CONFLICT (principal_id) DO NOTHING"
+    } else {
+        "UPDATE settings.preferences SET data = $1::text::jsonb, schema_version = 1, revision = revision + 1,
+           updated_at = now() WHERE principal_id = nullif(current_setting('app.principal_id', true), '')::uuid"
+    };
+    let data = serde_json::to_string(&row.data).map_err(|_| ReadError::InvalidOutput)?;
+    // Another first change can have made the row since it was looked for.
+    if write.run(sql, vec![Param::Text(Some(data))]).await? == 0 {
+        return Err(stale().into());
+    }
+    Ok(answer)
+}
+
+pub(super) async fn update(State(state): State<super::State>, sent: Sent) -> Response {
+    let route = Route::new("updateSettings", "patch /v1/me/settings", StatusCode::OK);
+    write::answer(
+        state,
+        sent,
+        route,
+        |_, sent| body::take(sent, &CHANGE),
+        change,
+    )
+    .await
 }
 
 #[cfg(test)]

@@ -107,11 +107,14 @@ export function poolTracker() {
   };
 }
 
-/** A migrated database of its own inside the run's Postgres, so tests never share rows. */
-export async function createTestDatabase(url: string): Promise<TestDatabase> {
+/**
+ * A migrated database of its own inside the run's Postgres, so tests never share rows. It is a copy of `template`, a
+ * database nothing is connected to.
+ */
+export async function createTestDatabase(url: string, template = MIGRATED): Promise<TestDatabase> {
   const name = `t_${randomUUID().replaceAll('-', '')}`;
   const admin = new pg.Pool({ connectionString: url, max: 1 });
-  await admin.query(`CREATE DATABASE ${name} TEMPLATE ${MIGRATED}`);
+  await admin.query(`CREATE DATABASE ${name} TEMPLATE ${template}`);
   await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${name} TO migrator`);
   const target = new URL(url);
   target.pathname = `/${name}`;

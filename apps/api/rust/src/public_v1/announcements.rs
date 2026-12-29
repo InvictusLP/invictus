@@ -102,7 +102,7 @@ struct Link {
 }
 
 fn within(value: &str, min: usize, max: usize) -> bool {
-    (min..=max).contains(&value.encode_utf16().count())
+    (min..=max).contains(&value.chars().count())
 }
 
 fn web_url(value: String, local: bool) -> Result<String, ReadError> {
@@ -240,7 +240,7 @@ mod tests {
         assert!(web_url("/updates".into(), true).is_ok());
         assert!(web_url("/updates".into(), false).is_err());
         assert!(web_url("https://example.com/a?q=1".into(), false).is_ok());
-        assert!(within(&"🧪".repeat(40), 1, 80));
-        assert!(!within(&"🧪".repeat(41), 1, 80));
+        assert!(within(&"🧪".repeat(80), 1, 80));
+        assert!(!within(&"🧪".repeat(81), 1, 80));
     }
 }
