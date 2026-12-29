@@ -129,7 +129,7 @@ try {
       .split(/\r?\n/)
       .every((value) => value === 'healthy');
   for (let attempt = 0; !(healthy() && checked.every(probe)); attempt++) {
-    if (attempt === 60) throw new Error('Services did not recover');
+    if (attempt === 60) throw new Error(`Not recovered: ${checked.filter((name) => !probe(name)).join(', ')}`);
     await sleep(2000);
   }
   await readApi();

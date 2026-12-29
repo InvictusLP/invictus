@@ -61,6 +61,8 @@ services:
   postgres:
     depends_on:
       certify: { condition: service_completed_successfully }
+    networks:
+      db: { ipv4_address: 10.231.77.2 }
     mem_limit: 768m
     cpus: 1
     pids_limit: 256
@@ -186,6 +188,7 @@ services:
     volumes: [console-login:/db:ro]
     environment:
       INVICTUS_CONSOLE_DB_HOST: postgres
+      INVICTUS_CONSOLE_DB_ADDR: 10.231.77.2
       INVICTUS_CONSOLE_DB_PORT: "5432"
       INVICTUS_CONSOLE_DB_NAME: invictus
       INVICTUS_CONSOLE_DB_USER: local_console
@@ -196,7 +199,6 @@ services:
       - /bin/sh
       - -ec
       - |
-        export INVICTUS_CONSOLE_DB_ADDR=$$(getent ahostsv4 postgres | head -1 | cut -d' ' -f1)
         export INVICTUS_CONSOLE_DB_CA_SHA256=$$(sha256sum /db/ca.pem | cut -d' ' -f1)
         exec invictus-console
     healthcheck: *ready
@@ -234,6 +236,13 @@ services:
         exec invictus-telegram
     healthcheck:
       test: ["CMD", "bash", "/probe.sh", "8082", "/livez"]
+
+# The console pins its database's address, so Postgres must keep the same one after a restart: the others draw from a
+# range without it. Only one of these stacks can therefore run at a time.
+networks:
+  db:
+    ipam:
+      config: [{ subnet: 10.231.77.0/24, ip_range: 10.231.77.128/25 }]
 
 volumes:
   rust-pgdata:
