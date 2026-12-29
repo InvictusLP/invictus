@@ -2,7 +2,7 @@ use alloy_consensus::Header;
 use alloy_primitives::{Address, B256};
 use op_alloy_consensus::{OpReceiptEnvelope, OpTxEnvelope};
 
-use crate::{BlockLog, ProofError, verify_base_block};
+use crate::{BlockLog, ProofError, verify_block};
 
 /// An inclusive planned interval and the fixed emitter and event selector of the RPC query.
 #[derive(Clone, Copy, Debug)]
@@ -56,6 +56,15 @@ pub fn verify_base_interval<'a>(
     blocks: &[BlockInput<'a>],
     candidates: &[BlockLog<'_>],
 ) -> Result<VerifiedInterval<'a>, IntervalError> {
+    verify_interval(crate::BASE_CHAIN_ID, request, blocks, candidates)
+}
+
+pub(crate) fn verify_interval<'a>(
+    chain: u64,
+    request: BaseInterval,
+    blocks: &[BlockInput<'a>],
+    candidates: &[BlockLog<'_>],
+) -> Result<VerifiedInterval<'a>, IntervalError> {
     let count = request
         .to
         .checked_sub(request.from)
@@ -76,7 +85,8 @@ pub fn verify_base_interval<'a>(
         if block.header.parent_hash != parent {
             return Err(IntervalError::ParentHash { block: number });
         }
-        let proven = verify_base_block(
+        let proven = verify_block(
+            chain,
             block.anchored_hash,
             block.header,
             block.transactions,

@@ -71,6 +71,9 @@ pub struct BlockLog<'a> {
     pub log: &'a Log,
 }
 
+// Preserve the original block verifier's public name for market batch consumers.
+pub use BlockLog as VerifiedLog;
+
 /// Verifies one Base block against a trusted block hash from the caller.
 /// Input envelopes are ordered by transaction position. RPC-assigned transaction
 /// hashes and log indices cannot authenticate a receipt, so identities come
@@ -78,6 +81,16 @@ pub struct BlockLog<'a> {
 /// the input and supplies its independently established canonical anchor. A
 /// self-computed header hash is not evidence of canonicality or finality.
 pub fn verify_base_block<'a>(
+    anchored_hash: B256,
+    header: &Header,
+    transactions: &[OpTxEnvelope],
+    receipts: &'a [OpReceiptEnvelope],
+) -> Result<Vec<BlockLog<'a>>, ProofError> {
+    verify_block(BASE_CHAIN_ID, anchored_hash, header, transactions, receipts)
+}
+
+fn verify_block<'a>(
+    chain: u64,
     anchored_hash: B256,
     header: &Header,
     transactions: &[OpTxEnvelope],
@@ -103,7 +116,7 @@ pub fn verify_base_block<'a>(
     for (transaction_index, (transaction, receipt)) in transactions.iter().zip(receipts).enumerate()
     {
         // OP system envelopes and unprotected legacy transactions have no committed chain ID.
-        if transaction.chain_id().is_some_and(|id| id != BASE_CHAIN_ID) {
+        if transaction.chain_id().is_some_and(|id| id != chain) {
             return Err(ProofError::ChainId { transaction_index });
         }
         let transaction_hash = keccak256(transaction.encoded_2718());
@@ -164,4 +177,43 @@ pub fn verify_base_block<'a>(
         return Err(ProofError::BlockBloom);
     }
     Ok(logs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shadow_proofs_bind_typed_transactions_to_the_requested_chain() {
+        let recorded: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/base-64962255.jsonl")).unwrap();
+        let mut tx = recorded["block"]["transactions"][3].clone();
+        tx["chainId"] = serde_json::json!("0x1");
+        let transactions: [OpTxEnvelope; 1] = [serde_json::from_value(tx).unwrap()];
+        let receipts: [OpReceiptEnvelope; 1] =
+            [serde_json::from_value(recorded["receipts"][3].clone()).unwrap()];
+        let header = Header {
+            transactions_root: calculate_transaction_root(&transactions),
+            receipts_root: calculate_receipt_root(&receipts),
+            gas_used: receipts[0].cumulative_gas_used(),
+            gas_limit: transactions[0].gas_limit(),
+            logs_bloom: *receipts[0].logs_bloom(),
+            ..Header::default()
+        };
+        let verify =
+            |chain| verify_block(chain, header.hash_slow(), &header, &transactions, &receipts);
+        assert_eq!(
+            verify(BASE_CHAIN_ID),
+            Err(ProofError::ChainId {
+                transaction_index: 0
+            })
+        );
+        assert_eq!(
+            verify(31337),
+            Err(ProofError::ChainId {
+                transaction_index: 0
+            })
+        );
+        assert!(verify(1).is_ok());
+    }
 }

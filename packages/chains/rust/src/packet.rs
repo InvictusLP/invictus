@@ -1,4 +1,4 @@
-use crate::{BaseInterval, BlockInput, BlockLog, verify_base_interval};
+use crate::{BaseInterval, BlockInput, BlockLog, interval::verify_interval};
 use alloy_consensus::Header;
 use alloy_eips::Encodable2718;
 use alloy_primitives::keccak256;
@@ -84,6 +84,10 @@ pub fn quantity(value: &str) -> Result<u64, String> {
 }
 
 pub fn verify(packet: &Packet) -> Result<serde_json::Value, String> {
+    verify_for_chain(packet, crate::BASE_CHAIN_ID)
+}
+
+fn verify_for_chain(packet: &Packet, chain: u64) -> Result<Value, String> {
     if packet.version != 1 {
         return Err("unsupported proof packet version".into());
     }
@@ -140,7 +144,8 @@ pub fn verify(packet: &Packet) -> Result<serde_json::Value, String> {
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let interval = verify_base_interval(
+    let interval = verify_interval(
+        chain,
         BaseInterval {
             from: packet.from,
             to: packet.to,
@@ -227,7 +232,7 @@ impl TryFrom<RawBlock> for ReadBlock {
 impl Packet {
     pub(crate) fn stage(self, chain: u64) -> Result<Value, String> {
         use alloy_eips::Typed2718;
-        if chain != 8453
+        if chain != crate::BASE_CHAIN_ID
             && self
                 .blocks
                 .iter()
@@ -236,7 +241,7 @@ impl Packet {
         {
             return Err("deposit outside Base".into());
         }
-        verify(&self)?;
+        verify_for_chain(&self, chain)?;
         serde_json::to_value(self.candidates).map_err(|_| "cannot encode logs".into())
     }
 }
