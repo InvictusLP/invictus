@@ -300,6 +300,13 @@ export function FilterContent({ value, timeframe, scope, onChange, open }: Filte
   return (
     <DrawerContent
       title="Filter by"
+      onOpenAutoFocus={(event) => {
+        // Focusing Close opens its tooltip and makes the first Escape dismiss only that tooltip.
+        if (event.currentTarget instanceof HTMLElement) {
+          event.preventDefault();
+          event.currentTarget.focus();
+        }
+      }}
       description="Narrow the pool list. A change applies at once."
       aside={
         active > 0 ? (
