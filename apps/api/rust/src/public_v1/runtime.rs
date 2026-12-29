@@ -105,16 +105,26 @@ pub(super) struct Reader {
 }
 
 impl Reader {
-    /// A connection no other read holds, else the next one to be free of those taken in turn.
+    /// An open connection no other read holds, else the next one to be free of those taken in turn. A connection that has
+    /// ended is passed over: it fails at once, so it would always be free and take every read until it is replaced.
     pub(super) async fn connection(&self) -> MutexGuard<'_, Connection> {
-        let free = self.connections.iter().find_map(|one| one.try_lock().ok());
-        match free {
-            Some(connection) => connection,
-            None => {
-                let turn = self.turn.fetch_add(1, Ordering::Relaxed) % self.connections.len();
-                self.connections[turn].lock().await
+        let free = self.connections.iter().find_map(|one| {
+            let connection = one.try_lock().ok()?;
+            (!connection.is_closed()).then_some(connection)
+        });
+        if let Some(connection) = free {
+            return connection;
+        }
+        let count = self.connections.len();
+        let turn = self.turn.fetch_add(1, Ordering::Relaxed) % count;
+        for step in 0..count {
+            let connection = self.connections[(turn + step) % count].lock().await;
+            if !connection.is_closed() {
+                return connection;
             }
         }
+        // All have ended: the read fails and says so.
+        self.connections[turn].lock().await
     }
 
     pub(super) async fn transaction<'a>(
