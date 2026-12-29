@@ -11,7 +11,8 @@ export async function compare(urlOfCluster) {
   try {
     const migrator = createMigrator(database.owner);
     const sql = (text, params) => client.query(text, params);
-    const down = await migrator.migrateDown();
+    // The one before `worker_job`, by name: newer ones follow it.
+    const down = await migrator.migrateTo('0063_console_telegram_links_read');
     if (down.error) throw down.error;
     assert.equal((await sql("SELECT to_regnamespace('worker_job') AS name")).rows[0].name, null);
     const up = await migrator.migrateToLatest();
