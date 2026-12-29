@@ -31,7 +31,8 @@ use tokio_postgres::{Client, Config, Transaction, config::SslMode};
 use tokio_postgres_rustls::MakeRustlsConnect;
 
 use super::{
-    REQUEST_LIMIT, ReadError, SET_READ_ONLY, SET_STATEMENT_TIMEOUT, Settings, State, Store, routes,
+    REFUSE_FILTERING, REQUEST_LIMIT, ReadError, SET_READ_ONLY, SET_STATEMENT_TIMEOUT, Settings,
+    State, Store, routes, serve,
 };
 
 const CONNECT_LIMIT: Duration = Duration::from_secs(2);
@@ -58,8 +59,15 @@ impl StartupError {
 }
 
 impl From<tokio_postgres::Error> for ReadError {
-    fn from(_: tokio_postgres::Error) -> Self {
-        Self::Unavailable
+    fn from(error: tokio_postgres::Error) -> Self {
+        if error
+            .code()
+            .is_some_and(|state| state.code().starts_with("22"))
+        {
+            Self::RefusedValue
+        } else {
+            Self::Unavailable
+        }
     }
 }
 
@@ -78,6 +86,7 @@ impl Reader {
         let tx = client.transaction().await?;
         tx.batch_execute(SET_READ_ONLY).await?;
         tx.batch_execute(SET_STATEMENT_TIMEOUT).await?;
+        tx.batch_execute(REFUSE_FILTERING).await?;
         let permitted: bool = tx
             .query_one(PRIVILEGES, &[&&*self.user, &&*self.database])
             .await?
@@ -301,14 +310,14 @@ pub async fn run() -> Result<(), StartupError> {
     let port: u16 = value("INVICTUS_PUBLIC_PORT")?
         .parse()
         .map_err(|_| StartupError::InvalidSettings)?;
+    let settings = Settings::default()
+        .with_web_origin(&value("INVICTUS_PUBLIC_WEB_ORIGIN")?)
+        .ok_or(StartupError::InvalidSettings)?;
     let reader = connect().await?;
-    let app = routes()
+    let probed = routes()
         .route("/livez", get(|| async { health(StatusCode::NO_CONTENT) }))
-        .route("/readyz", get(readiness))
-        .with_state(State {
-            store: Store::Pinned(reader),
-            settings: Settings::default(),
-        });
+        .route("/readyz", get(readiness));
+    let app = serve(probed, Store::Pinned(reader), settings);
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .await
         .map_err(|_| StartupError::ListenFailed)?;

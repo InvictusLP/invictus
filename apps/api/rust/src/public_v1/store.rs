@@ -1,0 +1,102 @@
+//! One read path over both drivers: every statement of a read runs in one read-only snapshot and answers rows as JSON.
+use serde::de::DeserializeOwned;
+use sqlx::AssertSqlSafe;
+
+use super::{ReadError, Store, read_transaction};
+
+/// A bound value. A statement casts text it reads as another type (`$1::text::numeric`), so both drivers send text.
+#[derive(Clone, Debug)]
+pub(super) enum Param {
+    Text(Option<String>),
+    Texts(Vec<String>),
+    Integer(i64),
+    Bytes(Option<Vec<u8>>),
+}
+
+impl From<&str> for Param {
+    fn from(value: &str) -> Self {
+        Self::Text(Some(value.to_owned()))
+    }
+}
+
+/// A statement and its values. `sql` is written by this crate and never holds a value of the request.
+pub(super) struct Statement {
+    pub(super) sql: String,
+    pub(super) params: Vec<Param>,
+}
+
+impl Statement {
+    pub(super) fn new(sql: impl Into<String>, params: Vec<Param>) -> Self {
+        Self {
+            sql: sql.into(),
+            params,
+        }
+    }
+
+    /// The statement with each row as one JSON text, in the statement's own order.
+    fn wrapped(&self) -> String {
+        format!(
+            "SELECT row_to_json(answer)::text FROM ({}) AS answer",
+            self.sql
+        )
+    }
+}
+
+pub(super) fn parse<T: DeserializeOwned>(rows: &[String]) -> Result<Vec<T>, ReadError> {
+    rows.iter()
+        .map(|row| serde_json::from_str(row).map_err(|_| ReadError::InvalidOutput))
+        .collect()
+}
+
+impl Store {
+    /// Runs the statements in order in one snapshot and gives each one's rows.
+    pub(super) async fn read<const N: usize>(
+        &self,
+        statements: [Statement; N],
+    ) -> Result<[Vec<String>; N], ReadError> {
+        let mut answers = [const { Vec::new() }; N];
+        match self {
+            Self::Sqlx(pool) => {
+                let mut tx = read_transaction(pool).await?;
+                for (statement, answer) in statements.iter().zip(&mut answers) {
+                    let mut query = sqlx::query_scalar(AssertSqlSafe(statement.wrapped()));
+                    for param in statement.params.iter().cloned() {
+                        query = match param {
+                            Param::Text(value) => query.bind(value),
+                            Param::Texts(value) => query.bind(value),
+                            Param::Integer(value) => query.bind(value),
+                            Param::Bytes(value) => query.bind(value),
+                        };
+                    }
+                    *answer = query.fetch_all(&mut *tx).await?;
+                }
+                tx.commit().await?;
+            }
+            #[cfg(feature = "public-runtime")]
+            Self::Pinned(reader) => {
+                let mut client = reader.client.lock().await;
+                let tx = reader.transaction(&mut client).await?;
+                for (statement, answer) in statements.iter().zip(&mut answers) {
+                    let params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = statement
+                        .params
+                        .iter()
+                        .map(|param| match param {
+                            Param::Text(value) => value as _,
+                            Param::Texts(value) => value as _,
+                            Param::Integer(value) => value as _,
+                            Param::Bytes(value) => value as _,
+                        })
+                        .collect();
+                    *answer = tx
+                        .query(&statement.wrapped(), &params)
+                        .await?
+                        .iter()
+                        .map(|row| row.try_get(0))
+                        .collect::<Result<_, _>>()?;
+                }
+                tx.commit().await?;
+            }
+        }
+        Ok(answers)
+    }
+}

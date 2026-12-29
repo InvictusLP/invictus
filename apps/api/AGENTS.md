@@ -14,7 +14,15 @@ every later import. `src/routes.ts` holds the route table: operations with a han
 pnpm --filter @invictus/api check-types
 pnpm --filter @invictus/api start
 pnpm --filter @invictus/api test
+pnpm --filter @invictus/api test:parity    # builds the Rust router and compares both APIs; Docker and Cargo must run
 ```
+
+## The Rust router
+
+`rust/src/public_v1` serves the public reads that are ported; `unserved.rs` lists the rest, each answered 501. The
+TypeScript API is its specification: `tests/parity` runs both on one seeded database and compares status, headers and
+body. Porting an operation moves its id from `unserved.rs` to `tests/parity/coverage.ts` with cases for each branch.
+The two deliberate differences are named in `tests/parity/market.test.ts`.
 
 ## Rules here
 

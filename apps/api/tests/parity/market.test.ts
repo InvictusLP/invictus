@@ -1,0 +1,258 @@
+import { isDeepStrictEqual } from 'node:util';
+import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
+import { type OperationId, operations } from '@invictus/schemas';
+import type { FastifyInstance } from 'fastify';
+import { Redis } from 'ioredis';
+import type pg from 'pg';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { STREAMED } from '../../src/routes.ts';
+import { buildServer } from '../../src/server.ts';
+import type { Services } from '../../src/services.ts';
+import { defaultSettings } from '../../src/settings.ts';
+import { serverBase, silentLog, webOrigin } from '../fakes/services.ts';
+import { PORTED } from './coverage.ts';
+import { seed, USDC } from './seed.ts';
+import { type Answer, askRust, askTypeScript, startRust } from './servers.ts';
+
+let database: TestDatabase;
+let owner: pg.Pool;
+let reader: pg.Pool;
+let redis: Redis;
+let app: FastifyInstance;
+let rust: Awaited<ReturnType<typeof startRust>>;
+
+beforeAll(async () => {
+  database = await createTestDatabase(inject('databaseUrl'));
+  owner = database.pool({ max: 2 });
+  await seed(owner);
+  reader = database.pool({ max: 4, options: '-c role=api' });
+  redis = new Redis(inject('redisUrl'));
+  app = await buildServer({
+    ...serverBase,
+    settings: () => ({
+      ...serverBase.settings(),
+      'api.gate': { ...defaultSettings['api.gate'], public: { perMinute: 100_000, burst: 10_000 } },
+    }),
+    kind: 'public',
+    services: { pool: reader, redis, ping: async () => true } as unknown as Services,
+    log: silentLog,
+    lifecycle: { draining: false },
+  });
+  rust = await startRust(database.url);
+});
+
+afterAll(async () => {
+  await rust?.stop();
+  await app?.close();
+  redis?.disconnect();
+  await Promise.all([owner?.end(), reader?.end()]);
+  await database?.drop();
+});
+
+type Ask = Parameters<typeof askTypeScript>[2];
+
+/**
+ * Both answers to one request. The two processes read their own clocks, so a second or an epoch can turn between the
+ * two reads; a pair that differs is asked again, and a real difference stays.
+ */
+async function both(path: string, ask?: Ask): Promise<[typescript: Answer, rust: Answer]> {
+  let pair: [Answer, Answer] | undefined;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    pair = await Promise.all([askTypeScript(app, path, ask), askRust(rust.port, path, ask)]);
+    if (isDeepStrictEqual(agreed(pair[0]), agreed(pair[1]))) break;
+  }
+  return pair as [Answer, Answer];
+}
+
+/** The names a `Vary` header holds. */
+const varies = ({ headers }: Answer): string[] => String(headers.vary ?? '').split(/,\s*/);
+
+/**
+ * What both must agree on: all but two deliberate differences, each asserted on Rust's side by `same`.
+ * - A cached TypeScript answer sets `Vary: Accept-Encoding` over the `Origin` its CORS plugin put there, so a shared
+ *   cache could give the web app an answer stored without its CORS header. Rust always names both.
+ * - A TypeScript refusal of a cached read keeps the `ETag` of the answer it did not give, so sending it back is a 304
+ *   for something that does not exist. A Rust refusal has none.
+ */
+function agreed({ status, headers: { vary: _vary, etag, ...headers }, body }: Answer): Answer {
+  return { status, headers: status < 400 ? { ...headers, etag } : headers, body };
+}
+
+async function same(path: string, status: number, ask?: Ask): Promise<Answer> {
+  const [typescript, answered] = await both(path, ask);
+  expect(agreed(answered), path).toEqual(agreed(typescript));
+  expect(varies(answered), path).toContain('Origin');
+  if (status < 400) expect(varies(answered), path).toEqual(expect.arrayContaining(varies(typescript)));
+  else expect(answered.headers, path).not.toHaveProperty('etag');
+  expect(typescript.status, path).toBe(status);
+  return answered;
+}
+
+const pool = (tail: string, key = `0x${'2'.padStart(40, '0')}`) => `/v1/pools/base/uniswap/v3/base/${key}${tail}`;
+
+/** What is asked of each ported operation, and the status both must answer with. */
+const CASES: Record<(typeof PORTED)[number], readonly [path: string, status: number][]> = {
+  getNetworkStatus: [
+    ['/v1/network', 200],
+    ['/v1/network?ignored=1', 200],
+  ],
+  listAnnouncements: [['/v1/announcements', 200]],
+  getExchangeRates: [['/v1/rates', 200]],
+  listTokens: [
+    ['/v1/tokens?chain=base', 200],
+    ['/v1/tokens?chain=base&limit=2', 200],
+    ['/v1/tokens?chain=base&q=usd', 200],
+    ['/v1/tokens?chain=base&q=100%25', 200],
+    ['/v1/tokens?chain=base&q=%EF%BC%B5%EF%BC%B3%EF%BC%A4', 200],
+    ['/v1/tokens?chain=base&q=0xBB', 200],
+    ['/v1/tokens?chain=base&q=+usdc+', 200],
+    ['/v1/tokens?chain=solana', 200],
+    ['/v1/tokens?chain=solana&q=soltok', 200],
+    ['/v1/tokens?chain=bsc', 200],
+    ['/v1/tokens', 400],
+    ['/v1/tokens?chain=optimism', 400],
+    ['/v1/tokens?chain=base&chain=solana', 400],
+    ['/v1/tokens?chain=base&limit=0', 400],
+    ['/v1/tokens?chain=base&limit=101', 400],
+    ['/v1/tokens?chain=base&limit=1.5', 400],
+    ['/v1/tokens?chain=base&limit=abc', 400],
+    ['/v1/tokens?chain=base&limit=1&limit=2', 400],
+    ['/v1/tokens?chain=base&limit=1e1', 200],
+    [`/v1/tokens?chain=base&q=${'a'.repeat(81)}`, 400],
+    ['/v1/tokens?chain=base&q=a&q=b', 400],
+    ['/v1/tokens?chain=base&one=1&two=2', 400],
+  ],
+  getToken: [
+    [`/v1/tokens/base/${USDC}`, 200],
+    [`/v1/tokens/base/${USDC.toUpperCase().replace('0X', '0x')}`, 200],
+    [`/v1/tokens/base/0x${'bb'.repeat(20)}`, 200],
+    [`/v1/tokens/base/0x${'cc'.repeat(20)}`, 200],
+    [`/v1/tokens/ethereum/0x${'dd'.repeat(20)}`, 200],
+    [`/v1/tokens/base/0x${'ee'.repeat(20)}`, 404],
+    [`/v1/tokens/base/0x${'12'.repeat(20)}`, 404],
+    [`/v1/tokens/ethereum/${USDC}`, 404],
+    ['/v1/tokens/base/nope', 404],
+    ['/v1/tokens/solana/nope', 404],
+    [`/v1/tokens/optimism/${USDC}`, 400],
+    [`/v1/tokens/base/${'a'.repeat(65)}`, 400],
+  ],
+  listPools: [
+    ['/v1/pools', 200],
+    ['/v1/pools?limit=100', 200],
+    ...['tvl', 'volume', 'fees', 'apr', 'price', 'marketCap', 'fdv', 'age'].flatMap((sort) =>
+      ['asc', 'desc'].map((way) => [`/v1/pools?sort=${sort}&direction=${way}&limit=5`, 200] as [string, number]),
+    ),
+    ['/v1/pools?chain=base&limit=3', 200],
+    ['/v1/pools?chain=solana', 200],
+    ['/v1/pools?chain=bsc', 200],
+    ['/v1/pools?timeframe=1h', 200],
+    ['/v1/pools?timeframe=4h', 200],
+    ['/v1/pools?minTvlUsd=100&maxTvlUsd=100', 200],
+    ['/v1/pools?minVolumeUsd=30&maxFeesUsd=0.2&minAprPercent=1', 200],
+    ['/v1/pools?minMarketCapUsd=1&minFeePercent=0.05&maxFeePercent=0.05', 200],
+    ['/v1/pools?minPriceChangePercent=-2&maxPriceChangePercent=0', 200],
+    ['/v1/pools?minPoolAgeMinutes=30&maxPoolAgeMinutes=1000&minTokenAgeHours=1', 200],
+    ['/v1/pools?minSpacing=30&maxSpacing=60', 200],
+    ['/v1/pools?protocols=meteora,uniswap&variants=dlmm', 200],
+    ['/v1/pools?launchpads=pump&tags=new,rwa', 200],
+    ['/v1/pools?protocols=&tags=', 200],
+    ['/v1/pools?hasHook=true', 200],
+    ['/v1/pools?hasHook=false', 400],
+    ['/v1/pools?chain=base,solana', 400],
+    ['/v1/pools?sort=unknown&timeframe=2h&limit=0&minTvlUsd=abc&protocols=uniswap,nope&variants=V3', 400],
+    ['/v1/pools?minTvlUsd=1.&maxTvlUsd=1.1234567&minFeesUsd=1&minFeesUsd=2', 400],
+    ['/v1/pools?cursor=not-a-cursor', 400],
+    [`/v1/pools?cursor=${'a'.repeat(513)}`, 400],
+    [`/v1/pools?sort=age&cursor=${Buffer.from('["age","2026-13-45 00:00:00+00","1"]').toString('base64url')}`, 400],
+    [`/v1/pools?cursor=${Buffer.from('["tvl",null,"3"]').toString('base64url')}`, 200],
+  ],
+  getPoolFacets: [
+    ['/v1/pools/facets?chain=base', 200],
+    ['/v1/pools/facets', 503],
+    ['/v1/pools/facets?chain=solana', 503],
+    ['/v1/pools/facets?chain=base&sort=tvl', 400],
+    ['/v1/pools/facets?tab=top', 400],
+  ],
+  getPoolStats: [
+    [pool('/stats'), 200],
+    [pool('/stats', `0x${'1'.padStart(40, '0')}`), 200],
+    [pool('/stats', `0x${'5'.padStart(40, '0')}`), 200],
+    [pool('/stats', `0x${'a'.padStart(40, '0')}`), 200],
+    [pool('/stats', `0x${'c'.padStart(40, '0')}`), 200],
+    [pool('/stats', `0x${'99'.repeat(20)}`), 200],
+    [pool('/stats', `0x${'77'.repeat(20)}`), 404],
+    [pool('/stats', 'nope'), 404],
+    [`/v1/pools/base/${'u'.repeat(33)}/v3/base/0x${'99'.repeat(20)}/stats`, 400],
+    [`/v1/pools/optimism/uniswap/v3/base/0x${'99'.repeat(20)}/stats`, 400],
+  ],
+};
+
+describe.each(Object.entries(CASES))('%s', (_id, cases) => {
+  it.each(cases)('%s answers %i the same', async (path, status) => {
+    await same(path, status);
+  });
+});
+
+describe('the shared layer', () => {
+  it('walks the list with either server’s cursors to the same rows', async () => {
+    for (const sort of ['tvl', 'volume', 'age', 'marketCap']) {
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const next: string = cursor ? `&cursor=${cursor}` : '';
+        const { body } = await same(`/v1/pools?sort=${sort}&limit=4${next}`, 200);
+        cursor = (body as { nextCursor: string | null }).nextCursor;
+        pages += 1;
+      } while (cursor);
+      expect(pages, sort).toBeGreaterThan(2);
+    }
+  });
+
+  it('answers 304 for an entity the caller holds', async () => {
+    const { headers } = await same('/v1/announcements', 200);
+    await same('/v1/announcements', 304, { headers: { 'if-none-match': `"other", W/${headers.etag}` } });
+    await same('/v1/announcements', 200, { headers: { 'if-none-match': '"other"' } });
+  });
+
+  it('is the same to the web origin and to any other', async () => {
+    for (const origin of [webOrigin, 'https://evil.test'])
+      for (const path of ['/v1/announcements', '/v1/pools?chain=bad', '/v1/nowhere'])
+        await same(path, path.endsWith('announcements') ? 200 : path.endsWith('bad') ? 400 : 404, {
+          headers: { origin },
+        });
+  });
+
+  it('answers a preflight of the web origin the same', async () => {
+    await same('/v1/pools', 204, {
+      method: 'OPTIONS',
+      headers: { origin: webOrigin, 'access-control-request-method': 'GET' },
+    });
+  });
+
+  it('is a 404 problem for a path and a method the contract does not have', async () => {
+    await same('/v1/nowhere', 404);
+    await same('/v1/network/', 404);
+  });
+});
+
+describe('coverage', () => {
+  const ported = new Set<OperationId>(PORTED);
+  const publicOperations = operations.filter(({ callers }) => callers.some((caller) => caller !== 'service'));
+
+  it('answers 501 for each operation that is not ported, by its name', async () => {
+    const missing = publicOperations.filter(({ operationId }) => !ported.has(operationId));
+    for (const { operationId, method, path } of missing) {
+      const answered = await askRust(rust.port, path.replace(/\{\w+\}/g, 'x'), {
+        method: method.toUpperCase() as 'GET',
+      });
+      expect(answered, operationId).toMatchObject({
+        status: 501,
+        body: { code: 'not_implemented', detail: `${operationId} is not served yet.` },
+      });
+    }
+    const streamed = (STREAMED as readonly string[]).filter((id) => !ported.has(id as OperationId));
+    console.info(
+      `parity: ${ported.size} of ${publicOperations.length} public operations ported, ${missing.length} missing (${streamed.length} streamed)`,
+    );
+  });
+});

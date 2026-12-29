@@ -300,6 +300,10 @@ jobs:
         run: |
           pnpm exec turbo run format lint test --filter=invictus-rust ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
           pnpm exec turbo run build --filter=!@invictus/* ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
+      # Each operation the Rust API serves, answered by both APIs from one database and compared.
+      - name: Rust API parity
+        if: steps.rust_meta.outputs.has_crates == 'true'
+        run: pnpm --filter @invictus/api run test:parity
       - name: Rust licenses and advisories
         if: steps.rust_meta.outputs.has_crates == 'true'
         uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
