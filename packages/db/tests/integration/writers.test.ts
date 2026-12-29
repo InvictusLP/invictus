@@ -41,6 +41,8 @@ const WRITERS: Record<string, Role[]> = {
   'asset.list_entries': ['console', 'worker'],
   // Route prices the indexer, provider legs the worker, in the one row of a token; a trigger skips a write older
   // than the stored observation, so the newer value always wins.
+  'asset.usd_observations': ['worker'],
+  'market.pool_due': ['indexer', 'worker'], // independent deadlines, acknowledgements and stored facet membership
   'asset.prices': ['indexer', 'worker'],
   'asset.fiat_rates': ['worker'],
   'asset.supply_exclusions': ['console'],
@@ -146,6 +148,13 @@ describe('writers', () => {
     }
     const expected = Object.fromEntries(Object.entries(WRITERS).map(([t, roles]) => [t, [...roles].sort()]));
     expect(actual).toEqual(expected);
+  });
+
+  it('keeps feed observations and market deadlines with their owners', async () => {
+    expect(await as('indexer', 'DELETE FROM asset.usd_observations WHERE false')).toBe('42501');
+    expect(await as('worker', 'UPDATE market.pool_due SET window_at=now() WHERE false')).toBe('42501');
+    expect(await as('indexer', 'UPDATE market.pool_due SET card_at=now() WHERE false')).toBe('42501');
+    expect(await as('worker', 'UPDATE market.pool_due SET revision=0 WHERE false')).toBe('42501');
   });
 
   it('grants sanctions DELETE separately from INSERT and UPDATE to only the worker', async () => {
