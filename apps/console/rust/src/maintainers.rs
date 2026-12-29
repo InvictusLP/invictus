@@ -23,8 +23,6 @@ struct Entry {
     removed_at: Option<String>,
 }
 
-/// For a caller that already proved the Console ingress and peer rate policy. Not a mounted route.
-/// Admit and touch the opaque Console session before reading any roster, in one transaction.
 pub async fn list_maintainers(
     client: &mut Client,
     headers: &SessionHeaders,
@@ -44,6 +42,14 @@ pub async fn list_maintainers(
         return Ok(None);
     }
 
+    let result = roster(&tx).await?;
+    tx.commit().await.map_err(|_| SessionUnavailable)?;
+    Ok(Some(result))
+}
+
+pub(crate) async fn roster(
+    tx: &tokio_postgres::Transaction<'_>,
+) -> Result<Maintainerships, SessionUnavailable> {
     let rows = tx.query(LIST, &[]).await.map_err(|_| SessionUnavailable)?;
     if rows.is_empty() || rows.len() > MAX_MAINTAINERS {
         return Err(SessionUnavailable);
@@ -84,6 +90,5 @@ pub async fn list_maintainers(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    tx.commit().await.map_err(|_| SessionUnavailable)?;
-    Ok(Some(Maintainerships { items }))
+    Ok(Maintainerships { items })
 }

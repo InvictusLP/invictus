@@ -1,4 +1,4 @@
-WITH clock AS (SELECT statement_timestamp() AS at)
+WITH clock AS (SELECT date_trunc('milliseconds', statement_timestamp()) AS at)
 SELECT to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS as_of,
        (SELECT count(*) FROM compliance.suspensions WHERE decision IS NULL) AS open_suspensions,
        (SELECT count(*) FROM dex.hooks WHERE review = 'unchecked') AS unchecked_hooks,
