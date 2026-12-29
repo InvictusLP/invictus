@@ -217,6 +217,14 @@ impl<E: Endpoint> Source<E> {
         self.order.retain(|&n| n < from);
         self.ring.retain(|&n, _| n < from);
     }
+    #[cfg(feature = "live-store")]
+    pub(crate) fn reset(&mut self) {
+        self.forget_from(0);
+        self.last_head = None;
+        self.span.reset();
+        self.rejected.clear();
+        self.expiry.clear();
+    }
     pub fn fresh_header(&mut self, height: u64) -> Result<Header> {
         Ok(self.block(Some(height))?.header)
     }

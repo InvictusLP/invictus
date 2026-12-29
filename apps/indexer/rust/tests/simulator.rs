@@ -35,6 +35,23 @@ fn scenarios() {
 
 #[test]
 fn replay() {
+    if let Ok(input) = std::env::var("INDEXER_REPLAY") {
+        let (case, seed) = input
+            .split_once('/')
+            .unwrap_or_else(|| panic!("expected scenario/seed"));
+        assert!(
+            include_str!("fixtures/simulator.txt")
+                .lines()
+                .any(|line| line.split_whitespace().next() == Some(case)),
+            "unknown scenario"
+        );
+        let seed = seed
+            .parse::<u32>()
+            .unwrap_or_else(|_| panic!("invalid seed"));
+        let trace = Sim::run(case, seed).trace;
+        println!("{trace}");
+        assert_eq!(trace, Sim::run(case, seed).trace);
+    }
     let a = Sim::run("normal", 7);
     assert_eq!(a.trace, Sim::run("normal", 7).trace);
     assert_ne!(a.trace, Sim::run("normal", 8).trace);

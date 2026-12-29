@@ -9,7 +9,7 @@ mod state;
 use crate::swaps::{Pool, Swap, Transaction, extract};
 pub use state::{PoolRead, State, state};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     num::NonZeroUsize,
 };
 
@@ -177,11 +177,18 @@ pub fn scan(
         result.gap = true;
         return Ok(result);
     }
+    // Fetch the bounded page before advancing anything. An RPC error on
+    // any successful signature fails this poll, even after a pending one.
+    let mut fetched = VecDeque::new();
+    for row in found.iter().rev().filter(|s| !s.failed) {
+        result.calls += 1;
+        fetched.push_back(reads.transaction(pool, row)?);
+    }
     let mut blocks = BTreeMap::new();
     for row in found.into_iter().rev() {
         if !row.failed {
-            result.calls += 1;
-            let Some((tx, time)) = reads.transaction(pool, &row)? else {
+            let Some((tx, time)) = fetched.pop_front().ok_or("missing transaction response")?
+            else {
                 result.pending = true;
                 break;
             };

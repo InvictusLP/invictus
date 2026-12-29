@@ -13,6 +13,10 @@ use sqlx::{PgConnection, Row};
 use std::{
     collections::{BTreeMap, HashMap},
     num::{NonZeroU32, NonZeroU64, NonZeroUsize},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 type Result<T> = std::result::Result<T, Error>;
 pub struct Runner {
@@ -23,7 +27,7 @@ pub struct Runner {
     bound: NonZeroU64,
     max_span: u64,
     loaded: Loaded,
-    confirmed: u64,
+    confirmed: Arc<AtomicU64>,
     marker: i64,
     next_retry: u64,
     prefer_recheck: bool,
@@ -31,6 +35,10 @@ pub struct Runner {
     stop_ms: NonZeroU32,
     capacity: NonZeroUsize,
     verification: crate::evm::Limits,
+    directory_at: u64,
+    needs_refresh: bool,
+    owing: Vec<i64>,
+    reconciled: bool,
 }
 pub enum Step {
     Idle,
@@ -38,8 +46,19 @@ pub enum Step {
     Committed { batch: Batch, quarantined: usize },
 }
 mod check;
+mod drive;
 pub use check::{AuditPolicy, AuditResult};
+pub use drive::{Databases, Service, Status};
+/// Inputs for one leased follow cycle. Live and audit read different operators.
+pub struct Cycle<'a, E, A, P> {
+    pub live: &'a mut Source<E>,
+    pub audit: &'a mut Source<A>,
+    pub policy: &'a AuditPolicy,
+    pub publish: &'a crate::publish::Settings<'a>,
+    pub port: &'a mut P,
+}
 pub struct Settings {
+    pub refresh_ms: NonZeroU64,
     pub verification: crate::evm::Limits,
     pub chain: i16,
     pub bound: NonZeroU64,
@@ -51,6 +70,41 @@ pub struct Settings {
     pub span_step: u64,
 }
 impl Runner {
+    /// Reconcile a restarted writer first, then publish only committed rows.
+    /// A failure ends this run. Unpublished data stays in SQL for restart.
+    pub async fn cycle<E: Endpoint, A: Endpoint, P: crate::publish::Port>(
+        &mut self,
+        db: &mut PgConnection,
+        settings: &Settings,
+        io: Cycle<'_, E, A, P>,
+        now: impl Fn() -> u64,
+    ) -> Result<(Step, AuditResult)> {
+        self.check(now(), self.stop_ms)?;
+        if !self.reconciled {
+            store::reconcile(db, self.cursor, self.bound.get(), io.publish, io.port).await?;
+            self.reconciled = true;
+        }
+        let step = self.step(db, io.live, settings, &now).await?;
+        self.check(now(), self.stop_ms)?;
+        match &step {
+            Step::Committed { batch, .. } => {
+                store::publish_batch(db, self.directory(), batch, io.publish, io.port).await?
+            }
+            Step::RolledBack(_) => {
+                store::reconcile(db, self.cursor, self.bound.get(), io.publish, io.port).await?;
+                return Ok((step, AuditResult::Idle));
+            }
+            Step::Idle => (),
+        }
+        let result = self
+            .audit_step(db, io.live, io.audit, io.policy, &now)
+            .await?;
+        if matches!(result, AuditResult::Compared { removed: 1.., .. }) {
+            self.check(now(), self.stop_ms)?;
+            store::reconcile(db, self.cursor, self.bound.get(), io.publish, io.port).await?;
+        }
+        Ok((step, result))
+    }
     pub async fn start<E: Endpoint>(
         db: &mut PgConnection,
         source: &mut Source<E>,
@@ -112,6 +166,8 @@ impl Runner {
             });
         }
         let loaded = store::load(db, chain).await?;
+        let owing = store::owed(db, &loaded.directory).await?;
+        let needs_refresh = loaded.directory.values().any(|p| p.scale.is_none());
         let max_span = settings.max_span.get();
         let mut state = State::default();
         state.apply(Signal::Loaded, max_span);
@@ -123,7 +179,7 @@ impl Runner {
             bound,
             max_span,
             loaded,
-            confirmed,
+            confirmed: Arc::new(AtomicU64::new(confirmed)),
             marker: held.unwrap_or(-1),
             next_retry: 0,
             prefer_recheck: false,
@@ -131,14 +187,39 @@ impl Runner {
             stop_ms: settings.stop_ms,
             capacity: settings.capacity,
             verification: settings.verification,
+            directory_at: now(),
+            needs_refresh,
+            owing,
+            reconciled: false,
         }))
     }
     pub fn directory(&self) -> &store::Directory {
         &self.loaded.directory
     }
+    async fn settle(
+        &mut self,
+        db: &mut PgConnection,
+        settings: &Settings,
+        now: impl Fn() -> u64,
+    ) -> Result<()> {
+        if self.needs_refresh
+            && now().saturating_sub(self.directory_at) >= settings.refresh_ms.get()
+        {
+            self.loaded = store::load(db, self.cursor.chain).await?;
+            self.directory_at = now();
+            self.needs_refresh = self.loaded.directory.values().any(|p| p.scale.is_none());
+            self.owing = store::owed(db, &self.loaded.directory).await?;
+        }
+        while let Some(&id) = self.owing.last() {
+            self.check(now(), self.stop_ms)?;
+            store::refold(db, self.cursor, &self.loaded.directory, id).await?;
+            self.owing.pop();
+        }
+        Ok(())
+    }
     fn check(&mut self, now: u64, stop: NonZeroU32) -> Result<()> {
         if now
-            .checked_sub(self.confirmed)
+            .checked_sub(self.confirmed.load(Ordering::Acquire))
             .is_none_or(|ms| ms >= u64::from(stop.get()))
             || matches!(
                 self.state.phase,
@@ -164,7 +245,7 @@ impl Runner {
             return Err("lease lost".into());
         }
         self.check(now(), settings.stop_ms)?;
-        self.confirmed = asked;
+        self.confirmed.store(asked, Ordering::Release);
         Ok(())
     }
     /// The caller publishes the returned batch only after this future succeeds.
@@ -176,6 +257,7 @@ impl Runner {
         now: impl Fn() -> u64,
     ) -> Result<Step> {
         self.check(now(), settings.stop_ms)?;
+        self.settle(db, settings, &now).await?;
         let cp = self.cursor.tip.ok_or("missing checkpoint")?;
         match source
             .read(cp, settings.margin, settings.span_step)
@@ -211,6 +293,7 @@ impl Runner {
                 self.committed.truncate(fork.height);
                 source.forget_from(fork.height.saturating_add(1));
                 self.loaded = store::load(db, cursor.chain).await?;
+                self.needs_refresh = self.loaded.directory.values().any(|p| p.scale.is_none());
                 Ok(Step::RolledBack(ids))
             }
             Read::Ready { tip, logs } => {
@@ -310,6 +393,8 @@ impl Runner {
         let known = &self.loaded.directory;
         let offered = batch.swaps.len();
         batch.swaps.retain(|e| known.contains_key(&e.pool));
+        self.needs_refresh |= batch.swaps.len() != offered
+            || batch.swaps.iter().any(|e| known[&e.pool].scale.is_none());
         batch.skipped += offered - batch.swaps.len();
         batch.liquidity.retain(|e| known.contains_key(&e.pool));
         batch.reserves.retain(|e| known.contains_key(&e.pool));

@@ -3,7 +3,8 @@ use alloy_primitives::hex;
 use invictus_indexer::{
     audit::{Queue, Range},
     evm::{Endpoint, Failure, Source},
-    runner::{AuditPolicy, AuditResult, Runner, Settings},
+    publish,
+    runner::{AuditPolicy, AuditResult, Cycle, Runner, Settings, Step},
 };
 use serde_json::{Value, json};
 
@@ -21,6 +22,12 @@ impl Endpoint for Fake {
         match method {
             "eth_getBlockByNumber" => {
                 let block = params[0].as_str().unwrap();
+                if block == "latest" {
+                    return Ok(
+                        json!({"number":format!("{:#x}",self.tip.height+1),"hash":hex::encode_prefixed([8u8;32]),
+                        "parentHash":hex::encode_prefixed(self.tip.hash),"timestamp":"0x6b49d21f","logsBloom":hex::encode_prefixed([0u8;256])}),
+                    );
+                }
                 let hash = if block == format!("{:#x}", self.tip.height) {
                     json!(hex::encode_prefixed(self.tip.hash))
                 } else {
@@ -42,7 +49,12 @@ impl Endpoint for Fake {
         }
     }
 }
-pub async fn replay(db: &mut PgConnection, tip: Block) {
+pub async fn replay(
+    db: &mut PgConnection,
+    tip: Block,
+    publish: &publish::Settings<'_>,
+    port: &mut impl publish::Port,
+) {
     let mut outer = db.begin().await.unwrap();
     let raws: Value = serde_json::from_str(include_str!(
         "../../../../../packages/db/tests/fixtures/robinhood-swaps.json"
@@ -74,6 +86,7 @@ pub async fn replay(db: &mut PgConnection, tip: Block) {
         holder: "audit",
     };
     let settings = Settings {
+        refresh_ms: 5000.try_into().unwrap(),
         verification: invictus_indexer::evm::Limits {
             members: 200.try_into().unwrap(),
             gas: 500000.try_into().unwrap(),
@@ -153,5 +166,102 @@ pub async fn replay(db: &mut PgConnection, tip: Block) {
         "{repaired:?}"
     );
     assert_eq!(count().fetch_one(&mut *outer).await.unwrap(), 1);
+    runner
+        .renew(&mut outer, &lease, &settings, || 8)
+        .await
+        .unwrap();
+    let mut peer = source(false, true);
+    let (step, audit) = runner
+        .cycle(
+            &mut outer,
+            &settings,
+            Cycle {
+                live: &mut live,
+                audit: &mut peer,
+                policy: &policy,
+                publish,
+                port,
+            },
+            || 9,
+        )
+        .await
+        .unwrap();
+    assert!(matches!(step,Step::Committed{batch,..} if batch.swaps.is_empty()));
+    assert!(matches!(audit, AuditResult::Retry(_)));
+    assert_eq!(runner.cursor.tip.unwrap().height, tip.height + 1);
+    assert!(matches!(
+        runner
+            .step(&mut outer, &mut live, &settings, || 10)
+            .await
+            .unwrap(),
+        Step::Idle
+    ));
+    assert!(
+        runner
+            .step(&mut outer, &mut live, &settings, || 5008)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        runner.state.phase,
+        invictus_indexer::runtime::Phase::Draining
+    );
+    lease.release(&mut outer).await.unwrap();
+    use invictus_indexer::{
+        runner::{Databases, Service, Status},
+        runtime::{Limits, Phase},
+    };
+    let data: Value = serde_json::from_str(include_str!("../fixtures/restarts.json")).unwrap();
+    let mut limits: Limits = serde_json::from_value(data["settings"].clone()).unwrap();
+    limits.lease_stop_ms = settings.stop_ms.get();
+    limits.lease_renew_ms = 2000;
+    limits.lease_ttl_ms = settings.ttl_ms.get();
+    let service = Service {
+        lease,
+        settings: &settings,
+        runtime: &limits,
+        coalesce_ms: 1.try_into().unwrap(),
+    };
+    let mut renewals = connection().await;
+    let stopped = std::cell::Cell::new(false);
+    let stop = std::future::poll_fn(|_| {
+        if stopped.get() {
+            std::task::Poll::Ready(())
+        } else {
+            std::task::Poll::Pending
+        }
+    });
+    let phase = service
+        .run(
+            Databases {
+                work: &mut outer,
+                lease: &mut renewals,
+            },
+            Cycle {
+                live: &mut live,
+                audit: &mut peer,
+                policy: &policy,
+                publish,
+                port,
+            },
+            || 11,
+            || 0.5,
+            stop,
+            |s| match s {
+                Status::Processed(Step::Idle, _) => stopped.set(true),
+                Status::Crash(e, _) | Status::Halted(e) => panic!("unexpected crash {e:?}"),
+                _ => panic!("expected an idle chain"),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(phase, Phase::Draining);
+    assert!(
+        service
+            .lease
+            .acquire(&mut outer, settings.ttl_ms)
+            .await
+            .unwrap()
+    );
     outer.rollback().await.unwrap();
 }

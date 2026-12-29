@@ -5,14 +5,16 @@ import { readFileSync } from 'node:fs';
 
 import { isDeepStrictEqual } from 'node:util';
 import { livePort } from '@invictus/data';
-import { startCheckpoint } from '@invictus/db';
+import { startCheckpoint, upsertPoolStates } from '@invictus/db';
 import { startPostgres } from '@invictus/db/tests';
 import { fromBase58, raydium } from '@invictus/protocols';
 import { raydiumClmmPool } from '@invictus/protocols/tests';
 import { RedisContainer } from '@testcontainers/redis';
 import { Redis } from 'ioredis';
 import { sql } from 'kysely';
+import { createDepthRefresh } from '../../src/chains/solana/depth.ts';
 import { loadSolanaDeployments, registerSolanaPools } from '../../src/chains/solana/register.ts';
+import { poolState } from '../../src/chains/solana/state.ts';
 import { writeSolanaSwaps } from '../../src/chains/solana/store.ts';
 import { emptyDraft } from '../../src/engine/define.ts';
 import { createBatchContext } from '../../src/engine/indexing/context.ts';
@@ -288,6 +290,21 @@ async function finalized() {
           swaps: [swap],
         });
       }
+      const slot = 466547986;
+      const now = () => 1794096000000;
+      const state = poolState({ poolId: 1n, slot, observedAt: new Date(now()), pool: raydiumClmmPool });
+      if (!state.ok) throw Error('Cannot read CLMM state');
+      await upsertPoolStates(db, [state.row]);
+      const reasons = [];
+      const refresh = createDepthRefresh({
+        db,
+        read: async () => [null],
+        settings: () => ({ depthRefreshMs: 60000, depthMaxArrays: 1 }),
+        now,
+        report: (_pool, reason) => reasons.push(reason),
+      });
+      await refresh([{ variant: 'clmm', key: pool.address, poolId: '1', slot, account: raydiumClmmPool }]);
+      if (!isDeepStrictEqual(reasons, ['extension-missing'])) throw Error('Unexpected CLMM depth');
       runRust('finalized', rust.url);
       await compare(ts.owner, rust.owner);
     } finally {

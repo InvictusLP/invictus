@@ -1,4 +1,6 @@
 use serde::Serialize;
+mod supervise;
+pub use supervise::{Limits, Supervisor};
 #[derive(Clone, Copy, Debug, Serialize, Default, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum Feed {

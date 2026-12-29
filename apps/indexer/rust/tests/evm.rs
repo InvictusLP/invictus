@@ -134,3 +134,54 @@ fn split_and_validate() {
     let mut liar = scripted(vec![Ok(head(3, true)), Ok(head(2, true))]);
     assert_eq!(liar.read(cp(), 0, 1).unwrap_err(), Failure::Invalid);
 }
+
+#[test]
+fn loopback_omits_a_tail_then_invents_a_log() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        for i in 0..5 {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&socket).read_line(&mut line).unwrap();
+            let req: Value = serde_json::from_str(&line).unwrap();
+            let result = match i {
+                0 | 3 => {
+                    assert_eq!(req[0], "eth_getBlockByNumber");
+                    head(if i == 0 { 1 } else { 2 }, true)
+                }
+                1 => {
+                    assert_eq!(req[0], "eth_getLogs");
+                    assert_eq!(
+                        req[1][0],
+                        json!({"fromBlock":"0x1","toBlock":"0x1","topics":[[hash(9)]]})
+                    );
+                    json!([])
+                }
+                2 => {
+                    assert_eq!(req[1][0]["blockHash"], hash(1));
+                    json!([log(1)])
+                }
+                _ => {
+                    let mut invented = log(2);
+                    invented["blockHash"] = json!(hash(199));
+                    json!([invented])
+                }
+            };
+            writeln!(socket, "{result}").unwrap();
+        }
+    });
+    let mut reader = Source::new(
+        vec![Local(addr)],
+        [[9; 32]].into(),
+        1,
+        1.try_into().unwrap(),
+    )
+    .unwrap();
+    let Read::Ready { tip, logs } = reader.read(cp(), 0, 1).unwrap() else {
+        panic!()
+    };
+    assert_eq!(logs.len(), 1);
+    assert_eq!(reader.read(tip, 0, 1).unwrap_err(), Failure::Invalid);
+    server.join().unwrap();
+}

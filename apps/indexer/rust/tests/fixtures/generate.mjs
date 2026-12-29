@@ -22,6 +22,7 @@ writeFileSync(new URL('forks.jsonl', import.meta.url), `${rows.map((row) => JSON
 if (process.argv[2] === 'live') {
   await import('./live.mjs');
   await import('./accounts.mjs');
+  await import('./restarts.mjs');
   await import('./adapters.mjs');
   await import('./simulator.mjs');
 }

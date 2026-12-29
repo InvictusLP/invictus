@@ -33,6 +33,9 @@ impl Span {
     pub fn get(&self) -> u64 {
         self.current
     }
+    pub fn reset(&mut self) {
+        self.current = self.max;
+    }
     /// Only successful log reads change the span. A bloom miss leaves it alone.
     pub fn observed(&mut self, halved: bool, step: u64) {
         self.current = if halved {

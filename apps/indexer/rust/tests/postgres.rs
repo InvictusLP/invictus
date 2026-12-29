@@ -280,7 +280,25 @@ async fn transaction() {
         0
     );
     b.release(&mut db).await.unwrap();
-    auditor::replay(&mut db, fork).await;
+    // The audit test uses a rolled-back SQL transaction. Keep its side
+    // effects in a different Redis DB from the shadow comparison.
+    use std::io::{Read, Write};
+    let mut socket =
+        std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), timeout).unwrap();
+    socket.set_read_timeout(Some(timeout)).unwrap();
+    socket.set_write_timeout(Some(timeout)).unwrap();
+    socket.write_all(b"SELECT 1\r\n").unwrap();
+    let mut reply = [0; 5];
+    socket.read_exact(&mut reply).unwrap();
+    assert_eq!(&reply, b"+OK\r\n");
+    let mut redis = invictus_indexer::redis::Redis::new(socket);
+    auditor::replay(&mut db, fork, &settings, &mut redis).await;
+    assert!(
+        redis
+            .pipeline(&[vec!["HGET".into(), "local:pool:2".into(), "rev".into()]])
+            .unwrap()[0]
+            .is_some()
+    );
 }
 
 #[derive(serde::Deserialize)]
@@ -500,5 +518,94 @@ async fn finalized() {
             .await
             .unwrap(),
         0
+    );
+    changed(&mut db, &mut follower, tx.clone(), pool.address).await;
+}
+
+async fn changed(
+    db: &mut PgConnection,
+    follower: &mut invictus_indexer::solana::apply::Follower,
+    tx: invictus_indexer::swaps::Transaction,
+    address: String,
+) {
+    use invictus_indexer::{
+        solana::{
+            apply::{Reads, Settings},
+            depth::{Arrays, Seed},
+            *,
+        },
+        swaps::{Pool, Transaction},
+    };
+    struct Read(Transaction, String);
+    impl Arrays for Read {
+        fn read(&mut self, _: &str, seeds: &[Seed]) -> Result<Vec<Option<Account>>, &'static str> {
+            assert_eq!(seeds[0].prefix, b"pool_tick_array_bitmap_extension");
+            Ok(vec![None])
+        }
+    }
+    impl Finalized for Read {
+        fn signatures(
+            &mut self,
+            _: &str,
+            _: Option<&str>,
+            _: usize,
+            _: Option<u64>,
+        ) -> Result<Vec<Signature>, String> {
+            Ok(vec![Signature {
+                id: self.0.signature.clone(),
+                slot: self.0.slot,
+                failed: false,
+            }])
+        }
+        fn transaction(
+            &mut self,
+            _: &Pool,
+            _: &Signature,
+        ) -> Result<Option<(Transaction, Option<u64>)>, String> {
+            panic!("a retained signature must not be replayed")
+        }
+        fn block(&mut self, _: u64) -> Result<Option<BlockInfo>, String> {
+            panic!("cursor already proven")
+        }
+    }
+    impl Reads for Read {
+        fn confirmed(&mut self, keys: &[String], _: Option<u64>) -> Result<Accounts, String> {
+            assert_eq!(keys.len(), 1);
+            Ok(Accounts {
+                slot: 466547986,
+                accounts: vec![(keys[0] == self.1).then(clmm_account)],
+            })
+        }
+    }
+    let n = 1.try_into().unwrap();
+    let settings = Settings {
+        cap: n,
+        degraded_after: n,
+        reduced: n,
+        depth_ms: 60000.try_into().unwrap(),
+        max_arrays: n,
+        page: n,
+        pages: n,
+        attempts: n,
+        retry_ms: 1000.try_into().unwrap(),
+    };
+    let mut reader = Read(tx, address);
+    let now = || 1794096000000;
+    for expected in [1, 0] {
+        let report = follower
+            .poll(db, &mut reader, &settings, now, || true)
+            .await
+            .unwrap();
+        assert!(report.depth_failure.is_none(), "{:?}", report.depth_failure);
+        assert!(
+            report.read_failure.is_none() && report.gaps.is_empty() && report.exhausted.is_empty()
+        );
+        assert_eq!((report.swaps, report.changed), (0, expected));
+    }
+    assert!(
+        follower
+            .poll(db, &mut reader, &settings, now, || false)
+            .await
+            .is_err()
     );
 }
