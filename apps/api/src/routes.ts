@@ -109,6 +109,19 @@ export const built = {
 
 /** The operations still answered with 501; each task that builds one removes its id here. */
 export const NOT_IMPLEMENTED = [
+  // Served only by the Rust internal listener.
+  'listTelegramPositions',
+  'getTelegramPosition',
+  'listTelegramInbox',
+  'listTelegramRules',
+  'getTelegramRule',
+  'listTelegramWallets',
+  'listTelegramSessions',
+  'getTelegramResult',
+  'markTelegramInboxRead',
+  'updateTelegramRule',
+  'removeTelegramLink',
+  'markTelegramUnreachable',
   'quoteZap',
   'getRewards',
   'createClaim',

@@ -149,6 +149,13 @@ const pageQuerySchema = /* @__PURE__ */ z.object({
 const idPathSchema = /* @__PURE__ */ z.object({ id: operationPathSchema.shape.id });
 
 /** The schemas the document names under `#/components/schemas`; every other schema is written inline. */
+const telegramPosition = positionListSchema.shape.positions.element.meta({
+  description: 'An open position of the linked account.',
+});
+const telegramRuleUpdateSchema = alertRuleUpdateSchema
+  .pick({ revision: true, enabled: true, mutedUntil: true })
+  .strict()
+  .meta({ description: 'Change the state or mute time of a linked account rule.' });
 export const components = {
   Decimal: decimal,
   Units: units,
@@ -206,6 +213,8 @@ export const components = {
   WalletRename: walletRenameSchema,
   Approval: approvalSchema,
   ApprovalPage: approvalPageSchema,
+  TelegramPosition: telegramPosition,
+  TelegramRuleUpdate: telegramRuleUpdateSchema,
   PositionList: positionListSchema,
   PositionReplay: positionReplaySchema,
   PortfolioSummary: portfolioSummarySchema,
@@ -407,6 +416,10 @@ const write = <
   errors: errors as Errs & Errors,
 });
 const poolPath = { path: poolPathParamsSchema };
+const linked = <const Op extends ContractOperation>(op: Op) => {
+  const { auth: _auth, callers: _callers, ...rest } = op;
+  return { ...rest, auth: 'service', callers: ['service'], linkedUser: true } as const;
+};
 const notFound = { 404: p };
 
 export const operations = [
@@ -1220,6 +1233,143 @@ export const operations = [
     auth: 'service',
     callers: ['service'],
   },
+  linked(
+    get(
+      'listTelegramPositions',
+      '/v1/telegram/positions',
+      'Telegram',
+      ['List open positions.', 'List open positions for the account linked to the asking Telegram user.'],
+      positionListSchema,
+      { request: { query: positionListQuerySchema }, errors: { 404: p, 503: p } },
+    ),
+  ),
+  linked(
+    get(
+      'getTelegramPosition',
+      '/v1/telegram/positions/{id}',
+      'Telegram',
+      ['Show an open position.', 'Show an open position for the account linked to the asking Telegram user.'],
+      telegramPosition,
+      { request: { path: positionPathSchema }, errors: { 404: p, 503: p } },
+    ),
+  ),
+  linked(
+    get(
+      'listTelegramInbox',
+      '/v1/telegram/inbox',
+      'Telegram',
+      ['List notifications.', 'List notifications for the account linked to the asking Telegram user.'],
+      inboxPageSchema,
+      { request: { query: inboxQuerySchema }, errors: { 404: p, 503: p } },
+    ),
+  ),
+  linked(
+    get(
+      'listTelegramRules',
+      '/v1/telegram/rules',
+      'Telegram',
+      ['List alert rules.', 'List alert rules for the account linked to the asking Telegram user.'],
+      alertRulePageSchema,
+      { request: { query: alertRuleQuerySchema }, errors: { 404: p, 503: p } },
+    ),
+  ),
+  linked(
+    get(
+      'getTelegramRule',
+      '/v1/telegram/rules/{id}',
+      'Telegram',
+      [
+        'Show a rule and its revision.',
+        'Show a rule and its revision for the account linked to the asking Telegram user.',
+      ],
+      alertRuleSchema,
+      { request: { path: idPathSchema }, errors: { 404: p, 503: p } },
+    ),
+  ),
+  linked(
+    get(
+      'listTelegramWallets',
+      '/v1/telegram/wallets',
+      'Telegram',
+      ['List wallets and balances.', 'List wallets and balances for the account linked to the asking Telegram user.'],
+      walletListSchema,
+      { request: {}, errors: { 404: p, 503: p } },
+    ),
+  ),
+  linked(
+    get(
+      'listTelegramSessions',
+      '/v1/telegram/sessions',
+      'Telegram',
+      ['List sessions.', 'List sessions for the account linked to the asking Telegram user.'],
+      sessionPageSchema,
+      { request: { query: pageQuerySchema }, errors: { 404: p, 503: p } },
+    ),
+  ),
+  linked(
+    get(
+      'getTelegramResult',
+      '/v1/telegram/result',
+      'Telegram',
+      ['Show the portfolio result.', 'Show the portfolio result for the account linked to the asking Telegram user.'],
+      portfolioSummarySchema,
+      { request: { query: portfolioQuerySchema }, errors: { 404: p, 503: p } },
+    ),
+  ),
+  linked(
+    write(
+      'patch',
+      'markTelegramInboxRead',
+      '/v1/telegram/inbox',
+      'Telegram',
+      ['Mark notifications read.', 'Mark notifications read for the account linked to the asking Telegram user.'],
+      { body: inboxReadSchema },
+      { status: 200, schema: inboxUnreadSchema },
+      { 404: p, 409: p, 503: p },
+    ),
+  ),
+  linked(
+    write(
+      'patch',
+      'updateTelegramRule',
+      '/v1/telegram/rules/{id}',
+      'Telegram',
+      [
+        'Switch or mute a rule by revision.',
+        'Switch or mute a rule by revision for the account linked to the asking Telegram user.',
+      ],
+      { path: idPathSchema, body: telegramRuleUpdateSchema },
+      { status: 200, schema: alertRuleSchema },
+      { 404: p, 409: p, 503: p },
+    ),
+  ),
+  linked(
+    write(
+      'post',
+      'removeTelegramLink',
+      '/v1/telegram/unlink',
+      'Telegram',
+      ['Unlink the asking chat.', 'Unlink the asking chat for the account linked to the asking Telegram user.'],
+      {},
+      { status: 204, schema: null },
+      { 404: p, 409: p, 503: p },
+    ),
+  ),
+  linked(
+    write(
+      'post',
+      'markTelegramUnreachable',
+      '/v1/telegram/unreachable',
+      'Telegram',
+      [
+        'Stop delivery to a blocked chat.',
+        'Stop delivery to a blocked chat for the account linked to the asking Telegram user.',
+      ],
+      {},
+      { status: 204, schema: null },
+      { 404: p, 409: p, 503: p },
+    ),
+  ),
 ] as const satisfies readonly ContractOperation[];
 
 /** The id of every operation of the contract. */

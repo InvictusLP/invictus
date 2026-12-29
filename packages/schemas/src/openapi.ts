@@ -177,7 +177,11 @@ export function buildOpenApi(): Json {
         ...parameters(request.query, 'query'),
         ...idempotency,
         ...(cached.has(operation.operationId) ? [ifNoneMatch] : []),
-        ...(operation.auth === 'session' && operation.callers.includes('service') ? [telegramUser] : []),
+        ...(operation.auth === 'session' && operation.callers.includes('service')
+          ? [telegramUser]
+          : 'linkedUser' in operation
+            ? [{ ...telegramUser, required: true }]
+            : []),
       ],
       ...(request.body
         ? { requestBody: { required: true, content: { 'application/json': { schema: schemaOf(request.body) } } } }
