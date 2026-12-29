@@ -16,4 +16,11 @@ export const PORTED = [
   'getPool',
   'estimatePoolRange',
   'quoteSwap',
+  'getProfile',
+  'checkHandle',
+  'listSessions',
+  'listInbox',
+  'listLeaderboard',
+  'listReferred',
+  'listClaims',
 ] as const satisfies readonly OperationId[];

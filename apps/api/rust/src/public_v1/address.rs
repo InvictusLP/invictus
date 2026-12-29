@@ -21,6 +21,16 @@ pub(super) fn text(chain: &str, hex: &str) -> Result<String, ReadError> {
     }
 }
 
+/// A stored transaction as its chain writes it: a 64-byte signature in base58 on Solana, a 32-byte hash on EVM.
+pub(super) fn transaction(chain: &str, hex: &str) -> Result<String, ReadError> {
+    let bytes = from_hex(hex).ok_or(ReadError::InvalidOutput)?;
+    match (chain == "solana", bytes.len()) {
+        (true, 64) => Ok(bs58::encode(bytes).into_string()),
+        (false, 32) => Ok(format!("0x{}", hex.to_ascii_lowercase())),
+        _ => Err(ReadError::InvalidOutput),
+    }
+}
+
 /// The 32 bytes of a base58 Solana account, or `None` for text that is not one.
 pub(super) fn account(text: &str) -> Option<Vec<u8>> {
     // 32 bytes are at most 44 characters; longer text is not decoded at all.

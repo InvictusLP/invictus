@@ -269,6 +269,18 @@ impl Input {
             self.parsed.insert(name.to_owned(), value.clone().into());
             return Some(value);
         }
+        self.bounded(name, min, max)
+    }
+
+    /// `text` of a field the contract requires.
+    pub(super) fn required_text(&mut self, name: &str, min: usize, max: usize) -> Option<String> {
+        if self.given.contains_key(name) {
+            return self.bounded(name, min, max);
+        }
+        self.required(name)
+    }
+
+    fn bounded(&mut self, name: &str, min: usize, max: usize) -> Option<String> {
         let value = self.one(name, "string")?;
         if length(&value) > max {
             self.refuse(

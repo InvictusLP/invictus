@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { base58 } from '@invictus/protocols';
 import type pg from 'pg';
 
@@ -14,6 +15,10 @@ export const [CPMM, DAMM, CLMM] = ['a4', 'a5', 'a6'].map((byte) => base58(Buffer
   string,
   string,
 ];
+
+/** The seed's accounts: one with rows in every private list, one with none, and the hash its session is kept under. */
+export const [FULL, EMPTY] = ['1', '2'].map((n) => `0190a0b0-0000-7000-8000-00000000000${n}`) as [string, string];
+export const tokenHash = (token: string): string => createHash('sha256').update(token).digest('hex');
 
 /** The start of a half minute of pool 7 that holds more swaps than a page of seconds may read. */
 export const DENSE = Math.floor(Date.now() / 60_000) * 60 - 600;
@@ -114,6 +119,7 @@ export async function seed(owner: pg.Pool): Promise<void> {
   `);
   await seedPools(owner);
   await seedQuotes(owner);
+  await seedAccounts(owner);
 }
 
 /**
@@ -305,5 +311,77 @@ async function seedQuotes(owner: pg.Pool): Promise<void> {
       SELECT 1, now() - interval '40 days', decode(repeat('04', 32), 'hex'), decode(lpad(to_hex(pool_id), 64, '0'), 'hex'),
              0, 1, 0, 0, pool_id, 1, -1, ${root}, 8109, 5, 1
       FROM unnest(ARRAY[1, 7, 9]) pool_id;
+  `);
+}
+
+/**
+ * What an account's own pages read. Every private table also holds rows of another account, so an answer that forgot
+ * whose it is would show them.
+ */
+async function seedAccounts(owner: pg.Pool): Promise<void> {
+  const long = `/${'a'.repeat(400)}`;
+  await owner.query(`
+    INSERT INTO users.principals (id, username, username_set_at, referral_code, code_set_at, public_id, created_at) VALUES
+      ('${FULL}', 'lp_maxi', now() - interval '3 days', 'LPmaxi', now() - interval '90 days', '00000001', now() - interval '99 days'),
+      ('${EMPTY}', NULL, NULL, NULL, NULL, '00000002', now());
+    INSERT INTO users.principals (id, username, username_set_at, referral_code, code_set_at, public_id)
+      SELECT ('0190a0b0-0000-7000-8000-0000000001' || lpad(i::text, 2, '0'))::uuid, CASE WHEN i = 1 THEN 'taken_one' END,
+             CASE WHEN i = 1 THEN now() END, CASE WHEN i = 1 THEN 'TakenCode' END, CASE WHEN i = 1 THEN now() END,
+             lpad(to_hex(i + 16), 8, '0')
+      FROM generate_series(1, 60) i;
+    INSERT INTO users.reserved_handles (name, kind) VALUES ('parity_user', 'username'), ('paritycode', 'code'), ('parityboth', 'both');
+
+    INSERT INTO users.sessions (principal_id, public_id, token_hash, device, region, created_at, last_active_at, revoked_at) VALUES
+      ('${FULL}', 'session-current', decode('${tokenHash('full')}', 'hex'), 'Firefox on Linux', 'Bandung', now() - interval '1 day', now(), NULL),
+      ('${FULL}', 'session-other', sha256('b'), NULL, NULL, now() - interval '2 days', now() - interval '1 hour', NULL),
+      ('${FULL}', 'session-third', sha256('c'), 'Phone', NULL, now() - interval '2 days', now() - interval '2 hours', NULL),
+      ('${FULL}', 'session-idle', sha256('d'), 'Idle', NULL, now() - interval '9 days', now() - interval '8 days', NULL),
+      ('${FULL}', 'session-aged', sha256('e'), 'Aged', NULL, now() - interval '31 days', now(), NULL),
+      ('${FULL}', 'session-revoked', sha256('f'), 'Revoked', NULL, now(), now(), now()),
+      ('${EMPTY}', 'session-empty', decode('${tokenHash('empty')}', 'hex'), 'Mine alone', NULL, now(), now(), NULL);
+
+    INSERT INTO alert.notifications (principal_id, public_id, kind, title, subject, href, created_at, read_at)
+      SELECT '${FULL}', 'notice-' || lpad(i::text, 4, '0'), 'info', 'Notice ' || i,
+             CASE WHEN i % 3 = 0 THEN 'pool:base:uniswap' || i WHEN i % 3 = 1 THEN 'token:x' END,
+             (ARRAY[NULL, '/pools/base?tab=1#x', '//evil.test', '/\\evil.test', 'https://evil.test', '/a/../b', '/é b', '${long}',
+                    '/.//evil.test'])[1 + i % 9],
+             now() - i * interval '1 minute', CASE WHEN i % 4 = 0 THEN now() END
+      FROM generate_series(1, 23) i;
+    INSERT INTO alert.notifications (principal_id, public_id, kind, title)
+      SELECT '0190a0b0-0000-7000-8000-000000000101', 'someone-else', 'info', 'Not yours';
+
+    INSERT INTO reward.totals (principal_id, points_trading, points_referral, points_quests) VALUES ('${EMPTY}', 5, 6, 7);
+    INSERT INTO reward.referrals (referred_id, referrer_id, kind, attached_at, points, earned_usd)
+      SELECT ('0190a0b0-0000-7000-8000-0000000001' || lpad(i::text, 2, '0'))::uuid, '${FULL}',
+             CASE WHEN i % 2 = 0 THEN 'direct' ELSE 'indirect' END, now() - i * interval '1 hour', i * 1.75, i * 0.0100
+      FROM generate_series(1, 53) i;
+    INSERT INTO reward.referrals (referred_id, referrer_id, kind) VALUES ('${FULL}', '0190a0b0-0000-7000-8000-000000000160', 'direct');
+
+    INSERT INTO wallet.wallets (id, principal_id, vm, address, kind, origin, privy_wallet_id, label, created_at) VALUES
+      ('0190a0b0-0000-7000-8000-0000000000a1', '${FULL}', 'evm', decode(repeat('a1', 20), 'hex'), 'embedded', 'created', 'privy-1', 'Main', now() - interval '2 days'),
+      ('0190a0b0-0000-7000-8000-0000000000a2', '${FULL}', 'svm', decode(repeat('a2', 32), 'hex'), 'linked', 'linked', NULL, NULL, now() - interval '1 day'),
+      ('0190a0b0-0000-7000-8000-0000000000a3', '0190a0b0-0000-7000-8000-000000000101', 'evm', decode(repeat('a3', 20), 'hex'), 'linked', 'linked', NULL, NULL, now());
+    INSERT INTO reward.claims (principal_id, public_id, kind, chain_no, value_usd, token_id, amount, recipient_wallet_id, status, tx_hash, requested_at, paid_at)
+      SELECT '${FULL}', 'claim-' || lpad(i::text, 4, '0'), 'cashback', CASE WHEN i % 2 = 0 THEN 1 ELSE 3 END, i * 1.50, 2, i,
+             CASE WHEN i % 2 = 0 THEN '0190a0b0-0000-7000-8000-0000000000a1'::uuid ELSE '0190a0b0-0000-7000-8000-0000000000a2' END,
+             (ARRAY['queued', 'pending', 'paid', 'unknown'])[1 + i % 4],
+             CASE WHEN i % 4 > 1 THEN decode(repeat('5c', CASE WHEN i % 2 = 0 THEN 32 ELSE 64 END), 'hex') END,
+             now() - i * interval '1 day', CASE WHEN i % 4 = 2 THEN now() END
+      FROM generate_series(1, 52) i;
+    INSERT INTO reward.claims (principal_id, public_id, kind, chain_no, value_usd, token_id, amount, recipient_wallet_id, status)
+      VALUES ('0190a0b0-0000-7000-8000-000000000101', 'not-your-claim', 'referral', 1, 9, 2, 9, '0190a0b0-0000-7000-8000-0000000000a3', 'queued');
+  `);
+}
+
+/** The ranking, stored on its own: before it there is a refusal to compare. The older snapshot is never shown. */
+export async function seedRanking(owner: pg.Pool): Promise<void> {
+  await owner.query(`
+    INSERT INTO reward.leaderboard_snapshots (id, taken_at) VALUES
+      ('0190a0b0-0000-7000-8000-0000000000b1', now() - interval '1 day'), ('0190a0b0-0000-7000-8000-0000000000b2', now());
+    INSERT INTO reward.leaderboard_entries (snapshot_id, rank, principal_id, public_id, tier, points_trading, points_referral, points_total)
+      SELECT '0190a0b0-0000-7000-8000-0000000000b2', i, p.id, p.public_id, 1 + i % 5, 9000 - i, i * 1.5, 9000 + i * 0.5
+      FROM (SELECT id, public_id, row_number() OVER (ORDER BY id DESC) AS i FROM users.principals WHERE id <> '${EMPTY}') p;
+    INSERT INTO reward.leaderboard_entries (snapshot_id, rank, principal_id, public_id, tier, points_trading, points_referral, points_total)
+      VALUES ('0190a0b0-0000-7000-8000-0000000000b1', 1, '${EMPTY}', '00000002', 9, 1, 1, 2);
   `);
 }

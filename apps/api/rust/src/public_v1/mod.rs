@@ -1,4 +1,5 @@
 //! Opt-in public read cohort. The calling process owns database identity and TLS.
+mod account;
 mod address;
 mod analytics;
 mod announcements;
@@ -8,14 +9,17 @@ mod depth;
 mod detail;
 mod facets;
 mod http;
+mod inbox;
 mod input;
 mod measurement;
 mod network;
 mod path;
 mod pools;
+mod profile;
 mod range;
 mod rates;
 mod ratio;
+mod rewards;
 #[cfg(feature = "public-runtime")]
 mod runtime;
 mod settings;
@@ -37,6 +41,8 @@ use std::{
 
 use axum::{Router, http::HeaderValue, middleware::from_fn_with_state, routing::get};
 use sqlx::{PgPool, Postgres, Transaction};
+
+pub use account::{Found, Session, Sessions, SessionsAway};
 
 use http::{Browser, Cache, Problem};
 use settings::Settings;
@@ -74,15 +80,13 @@ const REFUSE_FILTERING: &str = "SET LOCAL row_security = off";
 const ALLOW_POLICIES: &str = "SET LOCAL row_security = on";
 
 /// The only origin a browser may read answers from. `None` for text that is not an origin.
-fn web_origin(origin: &str) -> Option<HeaderValue> {
+fn web_origin(origin: &str) -> Option<url::Url> {
     let parsed = url::Url::parse(origin).ok()?;
     let exact = parsed.origin().ascii_serialization() == origin;
     let secure = parsed.scheme() == "https"
         || (parsed.scheme() == "http"
             && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1")));
-    HeaderValue::from_str(origin)
-        .ok()
-        .filter(|_| exact && secure)
+    (exact && secure).then_some(parsed)
 }
 
 #[derive(Clone)]
@@ -97,6 +101,9 @@ struct State {
     store: Store,
     settings: Arc<Settings>,
     cache: Arc<Cache>,
+    sessions: account::Known,
+    /// The web's own origin, which a link in an answer stays on.
+    web: Arc<url::Url>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,24 +115,31 @@ pub enum RouterError {
 }
 
 /// The pool must be independently provisioned and reviewed for read-only grants and TLS.
-/// This API does not accept a DSN, mutate pool configuration, or provide fallback data.
-pub async fn router(pool: PgPool, origin: &str) -> Result<Router, RouterError> {
+/// This API does not accept a DSN, mutate pool configuration, or provide fallback data. Without `sessions` it answers
+/// 501 for every operation of an account.
+pub async fn router(
+    pool: PgPool,
+    origin: &str,
+    sessions: Option<Arc<dyn Sessions>>,
+) -> Result<Router, RouterError> {
     let origin = web_origin(origin).ok_or(RouterError::WebOrigin)?;
     let store = Store::Sqlx(pool);
     let settings = Settings::kept(store.clone())
         .await
         .map_err(|_| RouterError::Settings)?;
-    Ok(serve(routes(), store, settings, origin))
+    serve(routes(), store, settings, origin, sessions)
 }
 
 fn serve(
     routes: Router<State>,
     store: Store,
     settings: Arc<Settings>,
-    web_origin: HeaderValue,
-) -> Router {
+    web: url::Url,
+    sessions: account::Known,
+) -> Result<Router, RouterError> {
     let browser = Browser {
-        origin: web_origin,
+        origin: HeaderValue::from_str(&web.origin().ascii_serialization())
+            .map_err(|_| RouterError::WebOrigin)?,
         max_age: settings.now().cors.max_age_seconds.into(),
     };
     let routes = routes
@@ -135,11 +149,13 @@ fn serve(
             store,
             cache: Arc::new(Cache::new(Arc::clone(&settings))),
             settings,
+            sessions,
+            web: Arc::new(web),
         });
     // Around the whole router, not each route: a router adds `allow` to an answer after a route's own layers.
-    Router::new()
+    Ok(Router::new()
         .fallback_service(routes)
-        .layer(from_fn_with_state(browser, http::shell))
+        .layer(from_fn_with_state(browser, http::shell)))
 }
 
 async fn not_found() -> Problem {
@@ -182,6 +198,13 @@ fn routes() -> Router<State> {
             "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/swap-quote",
             get(swap::handle),
         )
+        .route("/v1/me/profile", get(profile::get_profile))
+        .route("/v1/me/handles/check", get(profile::check_handle))
+        .route("/v1/me/sessions", get(profile::list_sessions))
+        .route("/v1/me/inbox", get(inbox::handle))
+        .route("/v1/me/rewards/leaderboard", get(rewards::list_leaderboard))
+        .route("/v1/me/rewards/referred", get(rewards::list_referred))
+        .route("/v1/me/rewards/claims", get(rewards::list_claims))
         .route("/v1/announcements", get(announcements::handle));
     unserved::routes(served)
 }
@@ -248,16 +271,19 @@ mod tests {
 
     fn closed(pool: PgPool) -> Router {
         let origin = web_origin(WEB).unwrap();
-        serve(routes(), Store::Sqlx(pool), Arc::default(), origin)
+        serve(routes(), Store::Sqlx(pool), Arc::default(), origin, None).unwrap()
     }
 
     #[tokio::test]
     async fn no_router_without_a_first_read_of_the_settings() {
         let pool = PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new());
         pool.close().await;
-        let made = router(pool.clone(), WEB).await;
+        let made = router(pool.clone(), WEB, None).await;
         assert_eq!(made.err(), Some(RouterError::Settings));
-        assert_eq!(router(pool, "*").await.err(), Some(RouterError::WebOrigin));
+        assert_eq!(
+            router(pool, "*", None).await.err(),
+            Some(RouterError::WebOrigin)
+        );
     }
 
     async fn send(app: &Router, method: Method, path: &str) -> (Parts, Value) {
@@ -314,6 +340,13 @@ mod tests {
                 "not_implemented",
             ),
             (Method::GET, "/v1/me".to_owned(), 501, "not_implemented"),
+            // Ported, but this router was given no sessions.
+            (
+                Method::GET,
+                "/v1/me/profile".to_owned(),
+                501,
+                "not_implemented",
+            ),
             (
                 Method::GET,
                 "/v1/pools?chain=bad".to_owned(),

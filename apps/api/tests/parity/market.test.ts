@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { loadSettings, type SettingsRow } from '@invictus/config';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
@@ -6,13 +7,14 @@ import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { cacheSession, revokeCached } from '../../src/auth/sessions.ts';
 import { STREAMED } from '../../src/routes.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings, settingsSchemas } from '../../src/settings.ts';
 import { serverBase, silentLog, webOrigin } from '../fakes/services.ts';
 import { PORTED } from './coverage.ts';
-import { CLMM, CPMM, DAMM, DENSE, DLMM, seed, USDC } from './seed.ts';
+import { CLMM, CPMM, DAMM, DENSE, DLMM, EMPTY, FULL, seed, seedRanking, tokenHash, USDC } from './seed.ts';
 import { type Answer, askRust, askTypeScript, startRust } from './servers.ts';
 
 let database: TestDatabase;
@@ -28,8 +30,13 @@ beforeAll(async () => {
   await seed(owner);
   reader = database.pool({ max: 4, options: '-c role=api' });
   redis = new Redis(inject('redisUrl'));
+  await signIn();
   await start();
+  await same('/v1/me/rewards/leaderboard', 503, as('full'));
+  await seedRanking(owner);
 });
+
+const UNLIMITED = { perMinute: 100_000, burst: 10_000 };
 
 /** Both servers with what `system.settings` holds now, but for a rate limit and an overload no case meets. */
 async function start(): Promise<void> {
@@ -45,7 +52,7 @@ async function start(): Promise<void> {
   const settings = {
     ...current(),
     'api.shed': serverBase.settings()['api.shed'],
-    'api.gate': { ...defaultSettings['api.gate'], public: { perMinute: 100_000, burst: 10_000 } },
+    'api.gate': { ...current()['api.gate'], public: UNLIMITED, private: UNLIMITED },
   };
   app = await buildServer({
     ...serverBase,
@@ -55,8 +62,21 @@ async function start(): Promise<void> {
     log: silentLog,
     lifecycle: { draining: false },
   });
-  rust = await startRust(database.url);
+  rust = await startRust(database.url, SESSIONS);
 }
+
+/** The principal of each session by its hash, as Rust is given them; empty for one that ended. */
+const SESSIONS = { [tokenHash('full')]: FULL, [tokenHash('empty')]: EMPTY, [tokenHash('ended')]: '' };
+
+/** The same sessions where the TypeScript gate reads them. */
+async function signIn(): Promise<void> {
+  const absoluteMs = 3_600_000;
+  for (const [hash, principal] of Object.entries(SESSIONS))
+    await cacheSession(redis, serverBase.env, { hash, principal: principal || EMPTY, nowMs: Date.now(), absoluteMs });
+  await revokeCached(redis, serverBase.env, [tokenHash('ended')], absoluteMs);
+}
+
+const as = (token: string): Ask => ({ headers: { cookie: `other=1; __Host-invictus_session=${token}` } });
 
 afterAll(async () => {
   await rust?.stop();
@@ -70,11 +90,14 @@ type Ask = Parameters<typeof askTypeScript>[2];
 
 /**
  * Both answers to one request. The two processes read their own clocks, so a second or an epoch can turn between the
- * two reads; a pair that differs is asked again, and a real difference stays.
+ * two reads; a pair that differs is asked again, and a real difference stays. A cached answer keeps its second for as
+ * long as it is kept, so nothing is asked at the end of one.
  */
 async function both(path: string, ask?: Ask): Promise<[typescript: Answer, rust: Answer]> {
   let pair: [Answer, Answer] | undefined;
   for (let attempt = 0; attempt < 5; attempt += 1) {
+    const left = 1000 - (Date.now() % 1000);
+    if (left < 100) await setTimeout(left);
     pair = await Promise.all([askTypeScript(app, path, ask), askRust(rust.port, path, ask)]);
     if (isDeepStrictEqual(agreed(pair[0]), agreed(pair[1]))) break;
   }
@@ -117,6 +140,21 @@ const swap = (tail: string, n = 1) => tick(`/swap-quote${tail}`, n);
 const solana = (tail: string, variant: string, key: string) =>
   `/v1/pools/solana/${variant}/solana/${key}/swap-quote${tail}`;
 const BAND = 'low=400000000000&high=500000000000';
+
+const PAGED: readonly [query: string, status: number][] = [
+  ['', 200],
+  ['?cursor=50', 200],
+  ['?cursor=9999', 200],
+  ['?cursor=x', 400],
+  ['?cursor=10000', 400],
+  ['?cursor=', 400],
+  ['?cursor=1&cursor=2', 400],
+];
+const paged = (path: string) => PAGED.map(([query, status]) => [`${path}${query}`, status] as [string, number]);
+const check = (kind: string, value: string, status = 200): [string, number] => [
+  `/v1/me/handles/check?kind=${kind}&value=${encodeURIComponent(value)}`,
+  status,
+];
 
 /** What is asked of each ported operation, and the status both must answer with. */
 const CASES: Record<(typeof PORTED)[number], readonly [path: string, status: number][]> = {
@@ -356,11 +394,63 @@ const CASES: Record<(typeof PORTED)[number], readonly [path: string, status: num
     [pool('/swap-quote?amount=5', `0x${'77'.repeat(20)}`), 404],
     ['/v1/pools/optimism/uniswap/v3/base/0x1/swap-quote?amount=x', 400],
   ],
+  getProfile: [['/v1/me/profile', 200]],
+  checkHandle: [
+    check('username', 'free_name'),
+    ...['lp_maxi', 'taken_one', 'parity_user', 'parityboth', 'paritycode', 'LP_MAXI', 'ab', 'a b', 'é'.repeat(8)].map(
+      (v) => check('username', v),
+    ),
+    ...['lpMAXI', 'takencode', 'ParityCode', 'PARITYBOTH', 'parity_user', 'Free1'].map((v) => check('code', v)),
+    check('name', 'x', 400),
+    check('code', 'x'.repeat(33), 400),
+    check('code', '', 400),
+    ['/v1/me/handles/check', 400],
+    ['/v1/me/handles/check?kind=code&kind=username&value=a&value=b', 400],
+  ],
+  listSessions: [
+    ['/v1/me/sessions', 200],
+    ['/v1/me/sessions?limit=2', 200],
+    ['/v1/me/sessions?limit=2&cursor=2', 200],
+    ['/v1/me/sessions?limit=0', 400],
+    ['/v1/me/sessions?limit=51&cursor=', 400],
+    ['/v1/me/sessions?cursor=x', 400],
+  ],
+  listInbox: [
+    ['/v1/me/inbox', 200],
+    ['/v1/me/inbox?limit=50', 200],
+    ['/v1/me/inbox?unread=true&limit=5', 200],
+    ['/v1/me/inbox?unread=true&limit=5&cursor=5', 200],
+    ['/v1/me/inbox?unread=false', 400],
+    ['/v1/me/inbox?cursor=x', 400],
+    ['/v1/me/inbox?limit=x&cursor=', 400],
+  ],
+  listLeaderboard: paged('/v1/me/rewards/leaderboard'),
+  listReferred: paged('/v1/me/rewards/referred'),
+  listClaims: paged('/v1/me/rewards/claims'),
 };
 
-describe.each(Object.entries(CASES))('%s', (_id, cases) => {
+/** The operations of an account are asked by the one with rows, unless a case names another caller. */
+const PRIVATE = new Set<string>(operations.filter(({ auth }) => auth !== 'none').map(({ operationId }) => operationId));
+
+describe.each(Object.entries(CASES))('%s', (id, cases) => {
   it.each(cases)('%s answers %i the same', async (path, status) => {
-    await same(path, status);
+    await same(path, status, PRIVATE.has(id) ? as('full') : undefined);
+  });
+
+  it.runIf(PRIVATE.has(id))('is the same to an account without rows and to a caller without a session', async () => {
+    const [path] = cases[0] as readonly [string, number];
+    const { body } = await same(path, 200, as('empty'));
+    expect(JSON.stringify(body)).not.toMatch(/someone-else|not-your|lp_maxi/);
+    for (const ask of [
+      undefined,
+      as('ended'),
+      as('nobody'),
+      as(''),
+      { headers: { authorization: 'Bearer x', ...as('full')?.headers } },
+    ])
+      await same(path, 401, ask);
+    // Who is calling is asked before what: a broken input says nothing to a stranger.
+    await same(`${path.split('?')[0]}?cursor=x&limit=0`, 401);
   });
 });
 
@@ -464,6 +554,7 @@ describe('stored settings', () => {
       'api.quote': {
         autoSlippagePercent: { pegged: '0.2', high: '0.6', mid: '1.5', low: '2.5', micro: '6', fresh: '7' },
       },
+      'api.gate': { ...defaultSettings['api.gate'], sessionIdleMs: 5_400_000, sessionAbsoluteMs: 129_600_000 },
       // Not valid, so its default stands in both.
       'api.cache': { maxBytes: 1 },
     };
@@ -505,5 +596,7 @@ describe('stored settings', () => {
     const preflight = { origin: webOrigin, 'access-control-request-method': 'GET' };
     const { headers } = await same('/v1/pools', 204, { method: 'OPTIONS', headers: preflight });
     expect(headers).toMatchObject({ 'access-control-max-age': '60' });
+    const devices = await same('/v1/me/sessions', 200, as('full'));
+    expect((devices.body as { sessions: unknown[] }).sessions).toHaveLength(1);
   });
 });

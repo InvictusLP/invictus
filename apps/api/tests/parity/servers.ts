@@ -22,10 +22,18 @@ const answer = (status: number, headers: IncomingHttpHeaders | object, text: str
   body: text === '' ? null : JSON.parse(text),
 });
 
-/** The Rust router on the same database as the TypeScript server. */
-export async function startRust(databaseUrl: string): Promise<{ port: number; stop: () => Promise<void> }> {
+/** The Rust router on the same database as the TypeScript server; `sessions` are principals by token hash. */
+export async function startRust(
+  databaseUrl: string,
+  sessions: Record<string, string>,
+): Promise<{ port: number; stop: () => Promise<void> }> {
   const child: ChildProcess = spawn(BINARY, [], {
-    env: { ...process.env, PARITY_DATABASE_URL: databaseUrl, PARITY_WEB_ORIGIN: webOrigin },
+    env: {
+      ...process.env,
+      PARITY_DATABASE_URL: databaseUrl,
+      PARITY_WEB_ORIGIN: webOrigin,
+      PARITY_SESSIONS: JSON.stringify(sessions),
+    },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   if (!child.stdout) throw new Error('the Rust server has no output');
@@ -70,5 +78,8 @@ export async function askTypeScript(
   { method = 'GET', headers = {} }: Ask = {},
 ): Promise<Answer> {
   const response = await app.inject({ url, method, headers: { traceparent: TRACEPARENT, ...headers } });
-  return answer(response.statusCode, response.headers, response.body);
+  // `inject` gives a lone cookie as text, a socket gives a list.
+  const { 'set-cookie': cookie, ...rest } = response.headers;
+  const answered = cookie === undefined ? rest : { ...rest, 'set-cookie': [cookie].flat() };
+  return answer(response.statusCode, answered, response.body);
 }

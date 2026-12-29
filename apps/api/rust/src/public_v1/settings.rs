@@ -188,7 +188,61 @@ impl Setting for Cache {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Bucket {
+    per_minute: u32,
+    burst: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Gate {
+    // Read for their validity only: this router has no rate limit yet.
+    public: Bucket,
+    private: Bucket,
+    read_cost: u32,
+    write_cost: u32,
+    costs: BTreeMap<String, u32>,
+    /// A session unused for this long has ended.
+    pub(super) session_idle_ms: i64,
+    /// A session this old has ended, however much it is used.
+    pub(super) session_absolute_ms: i64,
+}
+
+impl Setting for Gate {
+    const KEY: &str = "api.gate";
+    fn defaults() -> Value {
+        json!({
+            "public": {"perMinute": 120, "burst": 30}, "private": {"perMinute": 300, "burst": 60},
+            "readCost": 1, "writeCost": 2,
+            "costs": {
+                "createSession": 10, "searchPools": 2, "quoteSwap": 5, "quoteZap": 5, "submitOperation": 10,
+                "confirmOperation": 5,
+            },
+            "sessionIdleMs": 604_800_000, "sessionAbsoluteMs": 2_592_000_000_i64,
+        })
+    }
+    fn is_valid(&self) -> bool {
+        let bucket = |bucket: &Bucket| {
+            (1..=100_000).contains(&bucket.per_minute) && (1..=10_000).contains(&bucket.burst)
+        };
+        let most = self.public.burst.min(self.private.burst).min(1_000);
+        let life = 60_000..=super::input::SAFE_INTEGER;
+        bucket(&self.public)
+            && bucket(&self.private)
+            && self
+                .costs
+                .values()
+                .chain([&self.read_cost, &self.write_cost])
+                .all(|cost| (1..=most).contains(cost))
+            && life.contains(&self.session_idle_ms)
+            && life.contains(&self.session_absolute_ms)
+    }
+}
+
 pub(super) struct Values {
+    pub(super) gate: Gate,
     pub(super) network: Network,
     pub(super) market: Market,
     pub(super) quote: Quote,
@@ -205,6 +259,7 @@ impl Values {
             })
         }
         Self {
+            gate: one(rows, report),
             network: one(rows, report),
             market: one(rows, report),
             quote: one(rows, report),
@@ -236,8 +291,10 @@ impl Settings {
     }
 
     async fn load(&self, store: &Store) -> Result<(), ReadError> {
-        let keys = [Network::KEY, Market::KEY, Quote::KEY, Cors::KEY, Cache::KEY];
-        let params = vec![super::store::Param::Texts(keys.map(str::to_owned).to_vec())];
+        // Without a row every key is reported, so what is asked for is always what is read.
+        let mut keys = Vec::new();
+        Values::read(&BTreeMap::new(), &mut |key| keys.push(key.to_owned()));
+        let params = vec![super::store::Param::Texts(keys)];
         let read = store.read([Statement::new(READ, params)]);
         let [rows] = tokio::time::timeout(REQUEST_LIMIT, read)
             .await
@@ -292,7 +349,13 @@ mod tests {
         assert_eq!(values.quote.auto_slippage_percent["micro"], "5");
         assert_eq!(
             reported,
-            ["api.market", "api.quote", "api.cors", "api.cache"]
+            [
+                "api.gate",
+                "api.market",
+                "api.quote",
+                "api.cors",
+                "api.cache"
+            ]
         );
     }
 

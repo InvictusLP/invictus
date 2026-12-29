@@ -22,7 +22,7 @@ use tokio::sync::OnceCell;
 
 use super::{REQUEST_LIMIT, ReadError, settings::Settings, unix_seconds};
 
-const JSON: HeaderValue = HeaderValue::from_static("application/json; charset=utf-8");
+pub(super) const JSON: HeaderValue = HeaderValue::from_static("application/json; charset=utf-8");
 const PROBLEM: HeaderValue = HeaderValue::from_static("application/problem+json; charset=utf-8");
 const NO_STORE: HeaderValue = HeaderValue::from_static("no-store");
 
@@ -45,6 +45,7 @@ pub(super) struct Problem {
     title: Cow<'static, str>,
     detail: Option<String>,
     errors: Vec<Issue>,
+    cookie: Option<&'static str>,
 }
 
 impl Problem {
@@ -55,6 +56,7 @@ impl Problem {
             title: Cow::Borrowed(title),
             detail: None,
             errors: Vec::new(),
+            cookie: None,
         }
     }
 
@@ -76,6 +78,12 @@ impl Problem {
             title: title.into(),
             ..Self::invalid(Vec::new())
         }
+    }
+
+    /// The refusal, that also sets a cookie.
+    pub(super) fn with_cookie(mut self, cookie: &'static str) -> Self {
+        self.cookie = Some(cookie);
+        self
     }
 
     /// One refusal of what two parts of a request break.
@@ -117,7 +125,7 @@ impl Problem {
         if !self.errors.is_empty() {
             body["errors"] = json!(self.errors);
         }
-        (
+        let mut response = (
             self.status,
             [
                 (header::CONTENT_TYPE, PROBLEM),
@@ -125,7 +133,13 @@ impl Problem {
             ],
             body.to_string(),
         )
-            .into_response()
+            .into_response();
+        if let Some(cookie) = self.cookie {
+            response
+                .headers_mut()
+                .insert(header::SET_COOKIE, HeaderValue::from_static(cookie));
+        }
+        response
     }
 }
 

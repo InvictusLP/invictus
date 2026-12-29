@@ -319,7 +319,8 @@ pub async fn run() -> Result<(), StartupError> {
     let probed = routes()
         .route("/livez", get(|| async { health(StatusCode::NO_CONTENT) }))
         .route("/readyz", get(readiness));
-    let app = serve(probed, store, settings, origin);
+    let app =
+        serve(probed, store, settings, origin, None).map_err(|_| StartupError::InvalidSettings)?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .await
         .map_err(|_| StartupError::ListenFailed)?;
