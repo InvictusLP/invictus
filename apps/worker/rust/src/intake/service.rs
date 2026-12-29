@@ -19,6 +19,7 @@ pub struct Service {
 
 fn defaults() -> Value {
     json!({
+        "worker.pool_fee":{"tick_ms":10000,"batch":100,"max_age_s":3600},
         "worker.token_metadata":{"tick_ms":5000,"batch":60,"max_attempts":3},
         "worker.warm_up":{"tick_ms":10000,"batch":500,"concurrency":8,"max_pools":50000},
         "worker.discover":{"tick_ms":15000,"batch":500,"k":100},
@@ -62,6 +63,7 @@ fn valid(key: &str, default: &Value, row: &Value) -> bool {
             "k" => (1, 500),
             "max_pools" => (1, 1000000),
             "concurrency" => (1, 64),
+            "batch" if key == "worker.pool_fee" => (1, 500),
             "max_attempts" => (1, 100),
             "batch"
                 if matches!(
@@ -107,7 +109,7 @@ async fn read_settings(queue: &Intake) -> Result<Value, Error> {
     let mut settings = defaults();
     let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
          'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
-         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
+         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.pool_fee','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
     for (k, raw) in rows {
         let value: Value = serde_json::from_str(&raw).map_err(|_| Error::InvalidConfig)?;
         if valid(&k, &settings[&k], &value) {
@@ -289,6 +291,45 @@ impl TokenMetadata {
             )
             .await
             .map(|_| ());
+        settle_read(queue, &job, result).await
+    }
+}
+
+#[derive(Default)]
+pub struct PoolFees {
+    cursors: std::collections::HashMap<String, i64>,
+}
+
+impl PoolFees {
+    pub async fn pass(
+        &mut self,
+        queue: &Intake,
+        chain: &str,
+        now_ms: i64,
+        stop: &DrainCancellation,
+        read: impl AsyncFnOnce(Vec<fees::Call>) -> Option<Vec<Option<[u8; 32]>>>,
+    ) -> Result<(), Error> {
+        let Some((job, cfg)) = chain_job(queue, "pool-fee", chain, now_ms, stop).await? else {
+            return Ok(());
+        };
+        let cursor = self.cursors.entry(chain.to_owned()).or_default();
+        let result = queue
+            .pool_fees(
+                &job,
+                *cursor,
+                number(&cfg, "batch")?,
+                now_ms,
+                number(&cfg, "max_age_s")?,
+                async move |calls| {
+                    let count = calls.len();
+                    read(calls)
+                        .await
+                        .filter(|answers| answers.len() == count)
+                        .ok_or(Error::NotReady)
+                },
+            )
+            .await
+            .map(|page| *cursor = page.cursor);
         settle_read(queue, &job, result).await
     }
 }

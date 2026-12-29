@@ -19,6 +19,14 @@ export async function compare(urlOfCluster, binary) {
     await pool.query(
       "INSERT INTO asset.tokens (chain_no,vm,standard,address) VALUES (1,'evm','erc20',decode(repeat('33',20),'hex'))",
     );
+    await pool.query(`
+      INSERT INTO dex.protocols (slug,name) VALUES ('aerodrome','Aerodrome');
+      INSERT INTO dex.variants(protocol_id,slug,vm,family,pool_model,position_model,fee_kind,fees_accrue)
+        VALUES (2,'v2','evm','reserve','contract','lp_token','fixed','in_reserves');
+      INSERT INTO dex.deployments(chain_no,vm,variant_id,slug,official_source) VALUES (1,'evm',2,'main','test');
+      INSERT INTO dex.contracts(deployment_id,role,vm,address) VALUES(2,'factory','evm',decode(repeat('aa',20),'hex'));
+      INSERT INTO market.pools(chain_no,variant_id,family,pool_model,deployment_id,pool_ref,pair_id,token0_id,
+        token1_id,fee_kind,curve) VALUES(1,2,'reserve','contract',2,decode(repeat('bb',20),'hex'),1,1,2,'dynamic','stable');`);
     const nonce = randomBytes(16).toString('hex');
     await db.pool().query(`
       CREATE ROLE queue_fixture_worker LOGIN IN ROLE worker PASSWORD '${nonce}';

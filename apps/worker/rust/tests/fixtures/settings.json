@@ -9,6 +9,11 @@
     "poll_ms": 500,
     "rebuild_window_s": 86400
   },
+  "worker.pool_fee": {
+    "tick_ms": 10000,
+    "batch": 100,
+    "max_age_s": 3600
+  },
   "worker.token_metadata": {
     "tick_ms": 5000,
     "batch": 60,

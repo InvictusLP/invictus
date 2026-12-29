@@ -166,7 +166,33 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     assert_eq!(history, 1);
     verify_sanctions(&queue, &pool).await;
     verify_metadata(&queue, &pool).await;
+    verify_fees(&queue, &pool).await;
     pool.close().await;
+}
+
+async fn verify_fees(queue: &Intake, pool: &sqlx::PgPool) {
+    let stop = DrainCancellation::new();
+    let mut fees = invictus_rust_worker::intake::service::PoolFees::default();
+    let mut reads = 0;
+    for ms in [0, 0, 10000, 20000, 3600000, 3610000] {
+        fees.pass(queue, "eip155:8453", ms, &stop, async |calls| {
+            reads += 1;
+            assert_eq!(calls.len(), 1);
+            assert_eq!(calls[0].factory, [0xaa; 20]);
+            assert_eq!(calls[0].data[67], 1);
+            let mut word = [0; 32];
+            word[31] = 30;
+            Some(vec![Some(word)])
+        })
+        .await
+        .unwrap();
+    }
+    assert_eq!(reads, 2);
+    let row:(String,i64)=sqlx::query_as("SELECT fee_ppb::text,extract(epoch FROM observed_at)::bigint FROM market.pool_fees WHERE pool_id=2").fetch_one(pool).await.unwrap();
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/fees.json")).unwrap();
+    assert_eq!(row.0, fixture["fees"][1]["feePpb"]);
+    assert_eq!(row.1, 3610);
 }
 
 async fn verify_metadata(queue: &Intake, pool: &sqlx::PgPool) {
