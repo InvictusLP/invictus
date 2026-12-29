@@ -260,6 +260,13 @@ impl Intake {
             .await?
             .rows_affected();
         if stored > 0 {
+            sqlx::query("INSERT INTO asset.supply_due AS q(token_id,chain_no,next_at)
+                SELECT t.token_id,t.chain_no,CASE WHEN p.state='exact' THEN now() END
+                FROM asset.tokens t JOIN asset.prices p USING(token_id)
+                WHERE t.chain_no=$1 AND t.address IS NOT NULL AND t.equivalent_id IS NULL AND t.token_id=ANY($2)
+                ON CONFLICT(token_id) DO UPDATE SET next_at=excluded.next_at,revision=q.revision+1
+                WHERE (q.next_at IS NULL)<>(excluded.next_at IS NULL)")
+                .bind(chain).bind(&out.ids).execute(&mut *tx).await?;
             sqlx::query("INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source)
                SELECT p.token_id,p.observed_at,p.observed_at+$2::bigint*interval '1 second',p.price_usd,'routes'
                FROM asset.prices p WHERE p.token_id=ANY($1) AND p.state='exact' AND p.routes->>'source'='routes'

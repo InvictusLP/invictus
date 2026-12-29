@@ -6,6 +6,32 @@ async function up(db: Kysely<unknown>): Promise<void> {
   await asMigrator(
     db,
     `
+-- Only tokens with a usable price enter the worker's slow supply sampling loop.
+CREATE TABLE asset.supply_due (
+  token_id bigint PRIMARY KEY REFERENCES asset.tokens,
+  chain_no smallint NOT NULL,
+  next_at timestamptz DEFAULT now(),
+  after_pool bigint CHECK (after_pool>=0),
+  revision bigint NOT NULL DEFAULT 0 CHECK (revision>=0),
+  block_number bigint CHECK (block_number>=0),
+  observed_at timestamptz,
+  valid_until timestamptz,
+  CHECK ((block_number IS NULL)=(observed_at IS NULL)),
+  CHECK ((observed_at IS NULL)=(valid_until IS NULL)),
+  CHECK (valid_until>observed_at)
+);
+-- One batch per chain, oldest sample first.
+CREATE INDEX ON asset.supply_due(chain_no,next_at,token_id);
+-- Supply changes wake cards in pages, without disturbing the price or window deadlines.
+CREATE INDEX ON asset.supply_due(chain_no,observed_at,token_id) WHERE after_pool IS NOT NULL;
+GRANT SELECT,INSERT,UPDATE ON asset.supply_due TO worker;
+DROP TRIGGER market_dirty ON asset.prices;
+CREATE TRIGGER market_dirty AFTER INSERT OR UPDATE OF price_usd,state,reason,routes,observed_at ON asset.prices
+  FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
+INSERT INTO asset.supply_due(token_id,chain_no)
+  SELECT token_id,chain_no FROM asset.prices JOIN asset.tokens USING(token_id)
+  WHERE state='exact' AND address IS NOT NULL AND equivalent_id IS NULL;
+
 -- Candles require a price and may contain provider history. Even before decimals arrive
 -- the canonical swaps have a count. A corrected minute replaces its entire contribution.
 CREATE TABLE market.swap_minutes (
@@ -111,6 +137,10 @@ DROP TRIGGER quote_page ON asset.usd_observations;
 DROP FUNCTION market.quote_page();
 ALTER TABLE market.pool_due DROP COLUMN rebuild_all,DROP COLUMN revalue;
 DROP TABLE market.swap_minutes;
+DROP TRIGGER market_dirty ON asset.prices;
+CREATE TRIGGER market_dirty AFTER INSERT OR UPDATE ON asset.prices
+  FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
+DROP TABLE asset.supply_due;
 `,
   );
 }

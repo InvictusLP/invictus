@@ -203,7 +203,7 @@ impl Endpoint {
 }
 
 #[derive(Debug, PartialEq)]
-enum Fault {
+pub(in crate::intake) enum Fault {
     Request,
     /// The contract itself refused the call, so its answer is known.
     Reverted,
@@ -327,7 +327,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-async fn rpc_value(
+pub(in crate::intake) async fn rpc_value(
     client: &Client,
     url: &str,
     method: &str,

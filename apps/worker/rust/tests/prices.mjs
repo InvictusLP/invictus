@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { createTestDatabase } from '@invictus/db/tests';
 import { seed } from './market.mjs';
 
-export async function compare(urlOfCluster, binary) {
+export async function compare(urlOfCluster, binary, worker) {
   const db = await createTestDatabase(urlOfCluster);
   try {
     const url = new URL(db.url);
@@ -77,6 +77,13 @@ export async function compare(urlOfCluster, binary) {
       timeout: 30000,
     });
     if (result.status !== 0) throw new Error('price test failed');
+    const supply = spawnSync(worker, ['--ignored', '--exact', 'intake::market::oracle::tests::directory'], {
+      env: { ...offline, DIRECTORY_STEP: 'supply' },
+      input: JSON.stringify([name, Number(url.port), nonce, 1900000065]),
+      stdio: ['pipe', 'inherit', 'inherit'],
+      timeout: 30000,
+    });
+    if (supply.status !== 0) throw new Error('supply test failed');
   } finally {
     await db.drop();
   }

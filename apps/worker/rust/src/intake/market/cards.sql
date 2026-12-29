@@ -8,14 +8,15 @@ WITH oriented AS (
  SELECT p.*,b.launchpad_id,b.created_on_chain_at AS token_time,
    CASE WHEN bp.state='exact' THEN bp.price_usd END AS usd,
    coalesce(bp.reason,bp.state,'no price observation') AS price_gap,
-   CASE WHEN bp.state='exact' AND b.decimals IS NOT NULL THEN
+   CASE WHEN bp.state='exact' AND b.decimals IS NOT NULL AND supply.valid_until>now() THEN
      bp.total_supply * ('1e-'||b.decimals)::numeric * bp.price_usd END AS fdv,
    coalesce(s.fee_ppb,p.fee_ppb) AS current_fee,
    CASE WHEN s.liquidity>0 OR (s.reserve0>0 AND s.reserve1>0) THEN 'active' ELSE 'none' END AS activity,
    h.volume_usd,d.fee_apr,h.tvl_usd,h.gaps AS hour_gaps,d.gaps AS day_gaps,
-   greatest(p.created_on_chain_at,p.created_at,s.block_time,bp.observed_at,h.as_of,d.as_of) AS stamp
+   greatest(p.created_on_chain_at,p.created_at,s.block_time,bp.observed_at,supply.observed_at,h.as_of,d.as_of) AS stamp
  FROM oriented p JOIN asset.tokens b ON b.token_id=p.base_id
  LEFT JOIN asset.prices bp ON bp.token_id=p.base_id
+ LEFT JOIN asset.supply_due supply ON supply.token_id=p.base_id
  LEFT JOIN market.pool_state s USING(pool_id)
  LEFT JOIN market.pool_windows h ON h.pool_id=p.pool_id AND h.timeframe='1h'
  LEFT JOIN market.pool_windows d ON d.pool_id=p.pool_id AND d.timeframe='1d'

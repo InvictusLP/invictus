@@ -13,7 +13,7 @@ const SLOW = 120_000;
 const TABLES: Record<string, number> = {
   network: 11,
   dex: 5,
-  asset: 14,
+  asset: 15,
   market: 30,
   console: 4,
   users: 10,
