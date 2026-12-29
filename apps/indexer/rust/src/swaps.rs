@@ -71,45 +71,20 @@ pub struct Swap {
 }
 
 fn logged(lines: &[String], program: &str) -> Result<Vec<Vec<u8>>, String> {
-    let mut stack = Vec::new();
-    let mut out = Vec::new();
-    for line in lines {
-        if line == "Log truncated" {
-            return Err("transaction logs are truncated".into());
+    use invictus_chain_proof::solana_trace::{TraceError, transaction_data};
+    transaction_data(lines, program).map_err(|error| {
+        match error {
+            TraceError::Truncated if lines.iter().any(|line| line == "Log truncated") => {
+                "transaction logs are truncated"
+            }
+            TraceError::Truncated => "incomplete logs",
+            TraceError::BadData(_) => "bad base64",
+            TraceError::UnexpectedData(_) => "unattributed event",
+            TraceError::Invocation(_) => "invalid invocation",
+            _ => "unproven invocation",
         }
-        if let Some(data) = line.strip_prefix("Program data: ") {
-            if stack.is_empty() {
-                return Err("unattributed event".into());
-            }
-            if stack.last() == Some(&program) {
-                out.push(STANDARD.decode(data).map_err(|_| "bad base64")?)
-            }
-        } else if let Some((key, action)) = line
-            .strip_prefix("Program ")
-            .and_then(|s| s.split_once(' '))
-        {
-            if key.ends_with(':') {
-                continue;
-            }
-            if action.starts_with("invoke") {
-                if stack.len() >= 16
-                    || action != format!("invoke [{}]", stack.len() + 1)
-                    || key.parse::<Pubkey>().is_err()
-                {
-                    return Err("invalid invocation".into());
-                }
-                stack.push(key);
-            } else if action == "success" || action.starts_with("failed") {
-                if stack.pop() != Some(key) || (action != "success" && key == program) {
-                    return Err("unproven invocation".into());
-                }
-            }
-        }
-    }
-    if !stack.is_empty() || lines.is_empty() {
-        return Err("incomplete logs".into());
-    }
-    Ok(out)
+        .into()
+    })
 }
 
 const CPI: [u8; 8] = [228, 69, 165, 46, 81, 203, 154, 29];

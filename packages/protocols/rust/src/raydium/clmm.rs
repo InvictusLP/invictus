@@ -17,22 +17,28 @@ pub struct Swap {
     pub trade_fee1: u64,
 }
 pub fn decode_swap(data: &[u8]) -> Result<Swap> {
-    let d = Layout::event(data, [0x40, 0xc6, 0xcd, 0xe8, 0x26, 0x08, 0x71, 0xe2], 221)?;
+    if !data.starts_with(&[0x40, 0xc6, 0xcd, 0xe8, 0x26, 0x08, 0x71, 0xe2]) {
+        return Err("unknown-event");
+    }
+    let variant = crate::Variant::Clmm;
+    let Ok(crate::SwapEvent::Clmm(event)) = crate::decode(variant, variant.program(), data) else {
+        return Err(BAD);
+    };
     Ok(Swap {
-        pool: d.key(8),
-        sender: d.key(40),
-        token_account0: d.key(72),
-        token_account1: d.key(104),
-        amount0: d.u64(136),
-        transfer_fee0: d.u64(144),
-        amount1: d.u64(152),
-        transfer_fee1: d.u64(160),
-        zero_for_one: d.flag(168)?,
-        sqrt_price_x64: d.u128(169),
-        liquidity: d.u128(185),
-        tick: d.i32(201),
-        trade_fee0: d.u64(205),
-        trade_fee1: d.u64(213),
+        pool: event.pool_state.to_string(),
+        sender: event.sender.to_string(),
+        token_account0: event.token_account0.to_string(),
+        token_account1: event.token_account1.to_string(),
+        amount0: event.amount0,
+        transfer_fee0: event.transfer_fee0,
+        amount1: event.amount1,
+        transfer_fee1: event.transfer_fee1,
+        zero_for_one: event.zero_for_one,
+        sqrt_price_x64: event.sqrt_price_x64,
+        liquidity: event.liquidity,
+        tick: event.tick,
+        trade_fee0: event.trade_fee0,
+        trade_fee1: event.trade_fee1,
     })
 }
 #[derive(Debug, Clone, PartialEq, Eq)]

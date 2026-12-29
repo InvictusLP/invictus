@@ -18,23 +18,29 @@ pub struct Swap {
     pub fees_on_token_x: bool,
 }
 pub fn decode_swap(data: &[u8]) -> Result<Swap> {
-    let d = Layout::event(data, [46, 116, 82, 215, 148, 27, 84, 77], 155)?;
+    if !data.starts_with(&[46, 116, 82, 215, 148, 27, 84, 77]) {
+        return Err("unknown-event");
+    }
+    let variant = crate::Variant::Dlmm;
+    let Ok(crate::SwapEvent::Dlmm(event)) = crate::decode(variant, variant.program(), data) else {
+        return Err(BAD);
+    };
     Ok(Swap {
-        pool: d.key(8),
-        trader: d.key(40),
-        start_bin_id: d.i32(72),
-        end_bin_id: d.i32(76),
-        swap_for_y: d.flag(80)?,
-        fee_rate: d.u128(81),
-        amount_in: d.u64(97),
-        amount_left: d.u64(105),
-        amount_out: d.u64(113),
-        mm_fee: d.u64(121),
-        protocol_fee: d.u64(129),
-        limit_order_fee: d.u64(137),
-        host_fee: d.u64(145),
-        fees_on_input: d.flag(153)?,
-        fees_on_token_x: d.flag(154)?,
+        pool: event.lb_pair.to_string(),
+        trader: event.from.to_string(),
+        start_bin_id: event.start_bin_id,
+        end_bin_id: event.end_bin_id,
+        swap_for_y: event.swap_for_y,
+        fee_rate: event.fee_bps,
+        amount_in: event.amount_in,
+        amount_left: event.amount_left,
+        amount_out: event.amount_out,
+        mm_fee: event.mm_fee,
+        protocol_fee: event.protocol_fee,
+        limit_order_fee: event.limit_order_fee,
+        host_fee: event.host_fee,
+        fees_on_input: event.fees_on_input,
+        fees_on_token_x: event.fees_on_token_x,
     })
 }
 #[derive(Debug, Clone, PartialEq, Eq)]

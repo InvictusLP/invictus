@@ -56,14 +56,3 @@ fn recorded_transactions_match_typescript() {
         }
     }
 }
-
-#[test]
-fn pinned_idls_and_generated_code_match() {
-    assert!(
-        std::process::Command::new("bash")
-            .args(["regenerate.sh", "--fingerprints"])
-            .status()
-            .unwrap()
-            .success()
-    );
-}

@@ -29,15 +29,6 @@ impl<'a> Account<'a> {
     }
 }
 impl<'a> Layout<'a> {
-    pub fn event(data: &'a [u8], tag: [u8; 8], size: usize) -> Result<Self> {
-        if !data.starts_with(&tag) {
-            return Err("unknown-event");
-        }
-        if data.len() != size {
-            return Err(BAD);
-        }
-        Ok(Self(data))
-    }
     pub fn bytes<const N: usize>(&self, i: usize) -> [u8; N] {
         std::array::from_fn(|j| self.0[i + j])
     }

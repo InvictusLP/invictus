@@ -25,33 +25,36 @@ pub struct Swap {
     pub reserve_b_amount: u64,
 }
 pub fn decode_swap(data: &[u8]) -> Result<Swap> {
-    let d = Layout::event(data, [189, 66, 51, 168, 38, 80, 117, 153], 188)?;
-    if d.0[41] > 2 || d.0[59] > 2 {
-        return Err(BAD);
+    if !data.starts_with(&[189, 66, 51, 168, 38, 80, 117, 153]) {
+        return Err("unknown-event");
     }
+    let variant = crate::Variant::Damm;
+    let Ok(crate::SwapEvent::Damm(event)) = crate::decode(variant, variant.program(), data) else {
+        return Err(BAD);
+    };
     Ok(Swap {
-        pool: d.key(8),
-        a_to_b: !d.flag(40)?,
-        collect_fee_mode: d.0[41],
-        has_referral: d.flag(42)?,
-        amount0: d.u64(43),
-        amount1: d.u64(51),
-        swap_mode: d.0[59],
-        included_fee_input_amount: d.u64(60),
-        excluded_fee_input_amount: d.u64(68),
-        amount_left: d.u64(76),
-        output_amount: d.u64(84),
-        next_sqrt_price: d.u128(92),
-        claiming_fee: d.u64(108),
-        protocol_fee: d.u64(116),
-        compounding_fee: d.u64(124),
-        referral_fee: d.u64(132),
-        included_transfer_fee_amount_in: d.u64(140),
-        included_transfer_fee_amount_out: d.u64(148),
-        excluded_transfer_fee_amount_out: d.u64(156),
-        current_timestamp: d.u64(164),
-        reserve_a_amount: d.u64(172),
-        reserve_b_amount: d.u64(180),
+        pool: event.pool.to_string(),
+        a_to_b: event.trade_direction == 0,
+        collect_fee_mode: event.collect_fee_mode,
+        has_referral: event.has_referral,
+        amount0: event.params.amount0,
+        amount1: event.params.amount1,
+        swap_mode: event.params.swap_mode,
+        included_fee_input_amount: event.swap_result.included_fee_input_amount,
+        excluded_fee_input_amount: event.swap_result.excluded_fee_input_amount,
+        amount_left: event.swap_result.amount_left,
+        output_amount: event.swap_result.output_amount,
+        next_sqrt_price: event.swap_result.next_sqrt_price,
+        claiming_fee: event.swap_result.claiming_fee,
+        protocol_fee: event.swap_result.protocol_fee,
+        compounding_fee: event.swap_result.compounding_fee,
+        referral_fee: event.swap_result.referral_fee,
+        included_transfer_fee_amount_in: event.included_transfer_fee_amount_in,
+        included_transfer_fee_amount_out: event.included_transfer_fee_amount_out,
+        excluded_transfer_fee_amount_out: event.excluded_transfer_fee_amount_out,
+        current_timestamp: event.current_timestamp,
+        reserve_a_amount: event.reserve_a_amount,
+        reserve_b_amount: event.reserve_b_amount,
     })
 }
 #[derive(Debug, Clone, PartialEq, Eq)]

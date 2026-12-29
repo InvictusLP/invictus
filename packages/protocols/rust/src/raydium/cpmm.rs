@@ -16,21 +16,27 @@ pub struct Swap {
     pub creator_fee_on_input: bool,
 }
 pub fn decode_swap(data: &[u8]) -> Result<Swap> {
-    let d = Layout::event(data, [0x40, 0xc6, 0xcd, 0xe8, 0x26, 0x08, 0x71, 0xe2], 170)?;
+    if !data.starts_with(&[0x40, 0xc6, 0xcd, 0xe8, 0x26, 0x08, 0x71, 0xe2]) {
+        return Err("unknown-event");
+    }
+    let variant = crate::Variant::Cpmm;
+    let Ok(crate::SwapEvent::Cpmm(event)) = crate::decode(variant, variant.program(), data) else {
+        return Err(BAD);
+    };
     Ok(Swap {
-        pool: d.key(8),
-        input_vault_before: d.u64(40),
-        output_vault_before: d.u64(48),
-        input_amount: d.u64(56),
-        output_amount: d.u64(64),
-        input_transfer_fee: d.u64(72),
-        output_transfer_fee: d.u64(80),
-        base_input: d.flag(88)?,
-        input_mint: d.key(89),
-        output_mint: d.key(121),
-        trade_fee: d.u64(153),
-        creator_fee: d.u64(161),
-        creator_fee_on_input: d.flag(169)?,
+        pool: event.pool_id.to_string(),
+        input_vault_before: event.input_vault_before,
+        output_vault_before: event.output_vault_before,
+        input_amount: event.input_amount,
+        output_amount: event.output_amount,
+        input_transfer_fee: event.input_transfer_fee,
+        output_transfer_fee: event.output_transfer_fee,
+        base_input: event.base_input,
+        input_mint: event.input_mint.to_string(),
+        output_mint: event.output_mint.to_string(),
+        trade_fee: event.trade_fee,
+        creator_fee: event.creator_fee,
+        creator_fee_on_input: event.creator_fee_on_input,
     })
 }
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -115,7 +115,7 @@ impl Variant {
         }
     }
 
-    const fn size(self) -> usize {
+    pub const fn size(self) -> usize {
         match self {
             Self::Dlmm => programs::DLMM_SIZE,
             Self::Damm => programs::DAMM_SIZE,
@@ -164,10 +164,8 @@ pub fn decode(
             .filter(|event| {
                 // Raydium CLMM tick_math.rs bounds; independent conservative ranges,
                 // not a proof that price and tick describe a valid swap execution.
-                const MAX_TICK: i32 = 443_636;
-                const MIN_SQRT_PRICE_X64: u128 = 4_295_048_016;
-                const MAX_SQRT_PRICE_X64: u128 = 79_226_673_521_066_979_257_578_248_091;
-                (-MAX_TICK..=MAX_TICK).contains(&event.tick)
+                use raydium::clmm::{MAX_SQRT_PRICE_X64, MAX_TICK, MIN_SQRT_PRICE_X64, MIN_TICK};
+                (MIN_TICK..=MAX_TICK).contains(&event.tick)
                     && (MIN_SQRT_PRICE_X64..=MAX_SQRT_PRICE_X64).contains(&event.sqrt_price_x64)
             })
             .map(SwapEvent::Clmm),
