@@ -23,7 +23,6 @@ struct Service {
     api: http::Client,
     bot: Option<Bot>,
     limits: Mutex<Limits>,
-    cards: Mutex<webhook::Cards>,
     groups: Mutex<std::collections::VecDeque<String>>,
     capacity: Semaphore,
 }
@@ -133,7 +132,6 @@ async fn start(
         config,
         bot,
         limits: Mutex::default(),
-        cards: Mutex::default(),
         groups: Mutex::default(),
         capacity: Semaphore::new(64),
     });

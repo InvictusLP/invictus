@@ -155,8 +155,10 @@ pub fn delivery(web: &Url, item: &Delivery, plain: bool) -> Value {
         json!({"chat_id":item.telegram_user(),"link_preview_options":{"is_disabled":true}});
     let mut suffix = String::new();
     if let Some(path) = item.href() {
-        if public(web) {
+        if public(web) && !plain {
             body["reply_markup"] = json!({"inline_keyboard":[[primary(link(web,if path.starts_with("/positions"){"View position"}else{"View in INVICTUS"},path))]]});
+        } else if public(web) {
+            suffix = format!("\n{}{path}", web.origin().ascii_serialization())
         } else {
             suffix = format!("\n{path}")
         }

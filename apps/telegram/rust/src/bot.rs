@@ -25,7 +25,8 @@ pub struct Bot {
 pub enum ResultKind {
     Sent,
     Dropped,
-    Entities,
+    /// Telegram refuses this body: the same request can never succeed.
+    Rejected,
     Retry(Duration),
     Limited(Duration),
 }
@@ -41,18 +42,11 @@ pub fn classify(answer: Answer) -> ResultKind {
     }
     let description = value["description"].as_str().unwrap_or_default();
     match status {
-        StatusCode::FORBIDDEN
-            if description.contains("bot was blocked")
-                || description.contains("user is deactivated") =>
-        {
-            ResultKind::Dropped
-        }
+        StatusCode::FORBIDDEN => ResultKind::Dropped,
         StatusCode::BAD_REQUEST if description == "Bad Request: chat not found" => {
             ResultKind::Dropped
         }
-        StatusCode::BAD_REQUEST if description.contains("can't parse entities") => {
-            ResultKind::Entities
-        }
+        StatusCode::BAD_REQUEST => ResultKind::Rejected,
         StatusCode::TOO_MANY_REQUESTS => {
             if let Some(n) = value["parameters"]["retry_after"]
                 .as_f64()
@@ -149,12 +143,13 @@ impl Service {
                 )
                 .await
             {
-                ResultKind::Entities if !plain => continue,
-                ResultKind::Entities => break,
+                ResultKind::Rejected => continue,
                 outcome => return outcome,
             }
         }
-        ResultKind::Retry(Duration::from_secs(30))
+        // Refused as plain text too. Kept pending, it would block this chat and, in numbers, fill the page for
+        // everyone; the alert stays in the user's inbox on the web.
+        ResultKind::Dropped
     }
 }
 
@@ -198,7 +193,7 @@ async fn pass(service: Arc<Service>, sent: Arc<Mutex<Sent>>) -> Option<Duration>
                 if !known {
                     match s.send(item).await {
                         ResultKind::Sent => m.lock().await.remember(id),
-                        ResultKind::Dropped => eprintln!("Delivery dropped: chat unavailable"),
+                        ResultKind::Dropped => eprintln!("Delivery dropped: refused by Telegram"),
                         ResultKind::Retry(wait) => {
                             if !wait.is_zero() {
                                 let mut limits = s.limits.lock().await;
@@ -212,7 +207,7 @@ async fn pass(service: Arc<Service>, sent: Arc<Mutex<Sent>>) -> Option<Duration>
                             s.pause(wait).await;
                             return Some(wait);
                         }
-                        ResultKind::Entities => return None,
+                        ResultKind::Rejected => return None,
                     }
                 }
                 match s
@@ -282,10 +277,10 @@ mod tests {
                 ResultKind::Retry(d) | ResultKind::Limited(d) => {
                     json!({"kind":"retry","afterMs":d.as_millis()})
                 }
-                ResultKind::Entities => panic!(),
+                ResultKind::Rejected => json!({"kind":"rejected"}),
             };
             if row[0] == 400 {
-                assert_eq!(result["kind"], "retry")
+                assert_eq!(result["kind"], "rejected")
             } else {
                 assert_eq!(result, row[2])
             }

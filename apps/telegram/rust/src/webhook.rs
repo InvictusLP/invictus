@@ -11,10 +11,8 @@ use invictus_telegram::{
     outcome::{LinkReport, MAX_STATUS_BYTES, StatusReport, link_report, status_report},
 };
 use serde_json::{Value, json};
-use std::{collections::VecDeque, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 use tokio::time::{sleep, timeout};
-
-pub type Cards = VecDeque<(String, i64)>;
 
 impl Service {
     async fn status(&self, user: StatusRequest) -> StatusReport {
@@ -69,6 +67,7 @@ impl Service {
         }
     }
 
+    /// A tap changes the message it was made on; a typed command gets a new message, where the user is looking.
     async fn card(&self, chat: &str, tapped: Option<i64>, mut body: Value) -> Response {
         body["chat_id"] = json!(chat);
         let Some(bot) = &self.bot else {
@@ -78,67 +77,43 @@ impl Service {
         if !self.slot(chat).await {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         }
-        let known = self
-            .cards
-            .lock()
-            .await
-            .iter()
-            .find(|(id, _)| id == chat)
-            .map(|(_, id)| *id);
-        if let Some(id) = known.or(tapped) {
-            body["message_id"] = json!(id);
-            let answer = bot.request("editMessageText", body.clone()).await;
-            if let Some((StatusCode::BAD_REQUEST, bytes)) = &answer {
-                let error = serde_json::from_slice::<Value>(bytes).unwrap_or_default();
-                if error["description"]
-                    .as_str()
-                    .is_some_and(|s| s.contains("message is not modified"))
-                    || tapped.is_some()
-                {
-                    return StatusCode::OK.into_response();
-                }
-                if !error["description"].as_str().is_some_and(|s| {
-                    s.contains("message to edit not found") || s.contains("message can't be edited")
-                }) {
-                    return StatusCode::SERVICE_UNAVAILABLE.into_response();
-                }
-                body.as_object_mut()
-                    .map(|fields| fields.remove("message_id"));
-                if !self.slot(chat).await {
-                    return StatusCode::SERVICE_UNAVAILABLE.into_response();
-                }
-            } else {
-                return self.card_result(chat, answer).await;
+        if let Some(id) = tapped {
+            let mut edit = body.clone();
+            edit["message_id"] = json!(id);
+            let answer = bot.request("editMessageText", edit).await;
+            let gone = matches!(&answer, Some((StatusCode::BAD_REQUEST, bytes)) if !unchanged(bytes));
+            if !gone {
+                return self.card_result(answer).await;
+            }
+            if !self.slot(chat).await {
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
             }
         }
-        self.card_result(chat, bot.request("sendMessage", body).await)
+        self.card_result(bot.request("sendMessage", body).await)
             .await
     }
 
-    async fn card_result(&self, chat: &str, answer: crate::http::Answer) -> Response {
-        if let Some((StatusCode::OK, bytes)) = &answer
-            && let Ok(value) = serde_json::from_slice::<Value>(bytes)
-            && value["ok"] == true
-            && let Some(id) = value["result"]["message_id"].as_i64().filter(|id| *id > 0)
-        {
-            let mut cards = self.cards.lock().await;
-            cards.retain(|(key, _)| key != chat);
-            cards.push_back((chat.to_owned(), id));
-            if cards.len() > 1000 {
-                cards.pop_front();
-            }
-            return StatusCode::OK.into_response();
-        }
+    async fn card_result(&self, answer: crate::http::Answer) -> Response {
         match crate::bot::classify(answer) {
-            ResultKind::Dropped | ResultKind::Sent => StatusCode::OK,
+            // Asking Telegram to resend an update it can never answer would hold up the updates behind it.
+            ResultKind::Dropped | ResultKind::Sent | ResultKind::Rejected => StatusCode::OK,
             ResultKind::Limited(wait) => {
                 self.pause(wait).await;
                 StatusCode::SERVICE_UNAVAILABLE
             }
-            _ => StatusCode::SERVICE_UNAVAILABLE,
+            ResultKind::Retry(_) => StatusCode::SERVICE_UNAVAILABLE,
         }
         .into_response()
     }
+}
+
+/// The card already shows what the tap asked for.
+fn unchanged(answer: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(answer).is_ok_and(|v| {
+        v["description"]
+            .as_str()
+            .is_some_and(|s| s.contains("message is not modified"))
+    })
 }
 
 pub async fn handle(State(s): State<Arc<Service>>, request: Request) -> Response {

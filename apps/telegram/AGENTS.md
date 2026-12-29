@@ -35,7 +35,9 @@ and the webhook. Local development origins show paths as text. Preview registrat
 
 - Reach only the configured internal API and the fixed Telegram Bot API. Never forward credentials or follow redirects.
 - Compare the webhook secret in constant time before reading the body. Without a bot token, reply in the webhook
-  response and leave deliveries pending. With a token, answer callbacks immediately and edit one private chat card.
+  response and leave deliveries pending. With a token, answer callbacks immediately. A tap edits the
+  message it was made on; a typed command always gets a new message.
+- A delivery Telegram refuses (403, or 400 in both its forms) is acknowledged: kept pending it would block the queue.
 - Keep accounts private. Callback data names a screen only. Take the user from the authenticated update.
 - Deliveries are pulled from the api and acknowledged one by one: at least once, deduplicated by id.
 - `Idempotency-Key` is derived from the Telegram update id.

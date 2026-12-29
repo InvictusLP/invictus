@@ -18,6 +18,7 @@ let pending = [],
 let send = async () => [200, { ok: true, result: { message_id: 70 } }];
 let last;
 let tooOld = false;
+let tapped;
 const api = await listen(async (req, res, body) => {
   assert(req.headers.authorization === 'Bearer ' + token);
   if (req.url === '/v1/telegram/deliveries?limit=20') {
@@ -89,13 +90,15 @@ const telegram = await listen(async (req, res, body) => {
   const { chat_id, message_id, ...screen } = body;
   messages.push(screen);
   if (chat_id === '7') {
-    if (last) {
-      assert.equal(method, 'editMessageText');
-      assert.equal(message_id, 77);
+    if (method === 'editMessageText') {
+      assert.equal(message_id, tapped);
       if (tooOld) return answer(res, 400, { description: "Bad Request: message can't be edited" });
       if (JSON.stringify(screen) === JSON.stringify(last))
         return answer(res, 400, { ok: false, description: 'Bad Request: message is not modified' });
-    } else assert.equal(method, 'sendMessage');
+    } else {
+      assert.equal(method, 'sendMessage');
+      assert.equal(message_id, undefined);
+    }
     last = screen;
     return answer(res, 200, { ok: true, result: { message_id: 77 } });
   }
@@ -126,8 +129,9 @@ try {
   await app.ready();
   const post = async (payload) => assert.equal((await app.post({ update_id: 9, ...payload })).status, 200);
   const command = (text) => post({ message: { chat: { id: 7, type: 'private' }, from: { id: 7 }, text } });
-  const tap = (data, id = 77, user = 7) =>
-    post({
+  const tap = (data, id = 77, user = 7) => {
+    tapped = id;
+    return post({
       callback_query: {
         id: 'q',
         from: { id: user, is_bot: false },
@@ -135,6 +139,7 @@ try {
         data,
       },
     });
+  };
   for (const [text, screen, code] of [
     ['/start', 'welcome'],
     ['/start abcdefgh', 'invalid', 404],
@@ -148,8 +153,10 @@ try {
   ]) {
     link = code;
     if (code === 204) status = 200;
+    calls.length = 0;
     await command(text);
     assert.deepEqual(last, screens[screen]);
+    assert.equal(calls.at(-1), 'sendMessage');
   }
   calls.length = 0;
   await tap('v1:home');
@@ -160,7 +167,8 @@ try {
   tooOld = true;
   await tap('v1:home');
   tooOld = false;
-  assert.deepEqual(last, screens.help);
+  assert.equal(calls.at(-1), 'sendMessage');
+  assert.deepEqual(last, screens.home);
   calls.length = 0;
   await tap('v1:home', 77, 8);
   await tap('v1:home:7');
@@ -200,16 +208,17 @@ try {
   pending = [delivery(4)];
   await until(() => pending.length === 0);
   assert.deepEqual(messages[0], screens.alert);
-  const plain = { ...screens.alert, text: 'ETH & USDC\n<a>\nSecond item\n\nSaved 15 Jan 2027, 08:00 UTC' };
+  const plain = {
+    ...screens.alert,
+    text: 'ETH & USDC\n<a>\nSecond item\nhttps://app.example.org/positions?id=7\n\nSaved 15 Jan 2027, 08:00 UTC',
+  };
   delete plain.parse_mode;
+  delete plain.reply_markup;
   assert.deepEqual(messages[1], plain);
   send = async () => [400, { description: 'Bad Request: invalid button' }];
   pending = [delivery(7, '10')];
-  await until(() => times.some(([, chat]) => chat === '10'));
-  const nextPoll = pulls.length;
-  await until(() => pulls.length > nextPoll);
-  assert(!acks.includes('delivery-7'));
-  assert.equal(times.filter(([, chat]) => chat === '10').length, 1);
+  await until(() => acks.includes('delivery-7'));
+  assert.equal(times.filter(([, chat]) => chat === '10').length, 2);
   let release;
   const held = new Promise((resolve) => {
     release = resolve;
