@@ -446,6 +446,12 @@ async function discovery() {
         return rows;
       };
       const expected = await snapshot(ts.owner);
+      // The Rust seed starts new configured chains visible. Subsequent runs preserve console decisions.
+      const configured = await sql`SELECT DISTINCT chain_no FROM dex.deployments WHERE status<>'retired'`.execute(
+        ts.owner,
+      );
+      const chains = new Set(configured.rows.map((row) => row.chain_no));
+      for (const { row } of expected[0]) row.enabled = chains.has(row.chain_no);
       for (let i = 0; i < 2; i++) {
         seedRust(rust.url);
         const actual = await snapshot(rust.owner);

@@ -70,10 +70,12 @@ async fn install(db: &mut PgConnection) -> Result<(), Error> {
                 ("svm", 1)
             }
         };
-        sqlx::query("INSERT INTO network.chains(chain_no,caip2,slug,vm,name,confirmations,reorg_window,sign_window_ms)
-          SELECT (SELECT coalesce(max(chain_no),0)+1 FROM network.chains),$1,$2,$3,$2,1,$4,1000
+        sqlx::query("INSERT INTO network.chains(chain_no,caip2,slug,vm,name,confirmations,reorg_window,sign_window_ms,enabled)
+          SELECT (SELECT coalesce(max(chain_no),0)+1 FROM network.chains),$1,$2,$3,$2,1,$4,1000,$5
           WHERE NOT EXISTS (SELECT FROM network.chains WHERE caip2=$1)")
-          .bind(&chain.id).bind(chain.slug.to_ascii_lowercase()).bind(vm).bind(window).execute(&mut *tx).await?;
+          .bind(&chain.id).bind(chain.slug.to_ascii_lowercase()).bind(vm).bind(window)
+          .bind(data.as_array().is_some_and(|entries|entries.iter().any(|entry|entry["chain"]==chain.id)))
+          .execute(&mut *tx).await?;
     }
     // Preserve configuration order, including conflicts, for the same generated IDs as TypeScript.
     let input = data.to_string();
@@ -121,18 +123,21 @@ async fn install(db: &mut PgConnection) -> Result<(), Error> {
         "INSERT INTO asset.groups(slug,name,class,peg)
          SELECT DISTINCT j->>'slug',upper(j->>'slug'),j->>'tier',CASE WHEN j->>'tier'='stable' THEN 'USD' END
          FROM jsonb_array_elements($1::jsonb) j ORDER BY 1 ON CONFLICT(slug) DO NOTHING",
-        "INSERT INTO asset.tokens(chain_no,vm,standard,decimals,symbol,group_id,issuance)
-         SELECT c.chain_no,c.vm,'native',(j->>'decimals')::smallint,upper(g.slug),g.group_id,'canonical'
+        "INSERT INTO asset.tokens(chain_no,vm,standard,decimals,symbol,name,group_id,issuance)
+         SELECT c.chain_no,c.vm,'native',(j->>'decimals')::smallint,upper(g.slug),CASE g.slug WHEN 'eth' THEN 'Ether' WHEN 'bnb' THEN 'BNB' END,g.group_id,'canonical'
          FROM jsonb_array_elements($1::jsonb) j JOIN network.chains c ON c.caip2=j->>'chain'
          JOIN asset.groups g ON g.slug=j->>'slug' WHERE j->>'tier'='native' AND c.vm='evm'
          ORDER BY c.chain_no ON CONFLICT DO NOTHING",
-        "INSERT INTO asset.tokens AS t(chain_no,vm,standard,address,decimals,symbol,group_id,issuance)
+        "INSERT INTO asset.tokens AS t(chain_no,vm,standard,address,decimals,symbol,name,group_id,issuance)
          SELECT c.chain_no,c.vm,CASE WHEN c.vm='svm' THEN 'spl' ELSE 'erc20' END,
-           decode(j->>'raw','hex'),(j->>'decimals')::smallint,j->>'symbol',g.group_id,j->>'issuance'
+           decode(j->>'raw','hex'),(j->>'decimals')::smallint,j->>'symbol',
+           CASE j->>'symbol' WHEN 'USDC' THEN 'USD Coin' WHEN 'USDT' THEN 'Tether USD'
+             WHEN 'USDG' THEN 'Global Dollar' WHEN 'WETH' THEN 'Wrapped Ether' WHEN 'WBNB' THEN 'Wrapped BNB'
+             WHEN 'SOL' THEN 'Wrapped SOL' END,g.group_id,j->>'issuance'
          FROM jsonb_array_elements($1::jsonb) j JOIN network.chains c ON c.caip2=j->>'chain'
          JOIN asset.groups g ON g.slug=j->>'slug' ORDER BY c.chain_no,g.slug
          ON CONFLICT(chain_no,address) DO UPDATE SET group_id=excluded.group_id,issuance=excluded.issuance,
-           decimals=coalesce(t.decimals,excluded.decimals),symbol=coalesce(t.symbol,excluded.symbol)
+           decimals=coalesce(t.decimals,excluded.decimals),symbol=coalesce(t.symbol,excluded.symbol),name=coalesce(t.name,excluded.name)
          WHERE t.group_id IS NULL AND (t.decimals IS NULL OR t.decimals=excluded.decimals)",
         "UPDATE asset.tokens t SET equivalent_id=n.token_id,equivalence='wrapper'
          FROM jsonb_array_elements($1::jsonb) j JOIN network.chains c ON c.caip2=j->>'chain'

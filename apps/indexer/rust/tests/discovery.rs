@@ -206,7 +206,13 @@ async fn discovery() {
         retry_ms: 1000.try_into().unwrap(),
     };
     let before = snapshot(&mut db).await;
-    assert!(before.is_empty());
+    // Only the seed registry is present before the first finalized program scan.
+    let seeded: i64 = sqlx::query_scalar("SELECT count(*) FROM asset.anchors")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert!(seeded > 0);
+    assert_eq!(before.len(), seeded as usize);
     let mut idle = Replay::new();
     idle.transactions.clear();
     discover(&mut db, chain, &mut idle, &limits, || true)
