@@ -190,8 +190,71 @@ async fn transaction() {
         Err(Error::Database(_))
     ));
     // A failed insert after CAS must leave its expected revision usable.
-    let (_, ids) = rollback(&mut db, replay, fork, &directory).await.unwrap();
+    let port: u16 = std::env::var("INDEXER_REDIS_CONTAINER_PORT")
+        .unwrap()
+        .parse()
+        .unwrap();
+    let timeout = std::time::Duration::from_secs(5);
+    let socket =
+        std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), timeout).unwrap();
+    socket.set_read_timeout(Some(timeout)).unwrap();
+    socket.set_write_timeout(Some(timeout)).unwrap();
+    let mut redis = invictus_indexer::redis::Redis::new(socket);
+    let settings = invictus_indexer::publish::Settings {
+        env: "local",
+        length: 100,
+        ttl: 600.try_into().unwrap(),
+        concurrency: 2.try_into().unwrap(),
+    };
+    for _ in 0..2 {
+        publish_batch(&mut db, &directory, &batch, &settings, &mut redis)
+            .await
+            .unwrap();
+    }
+    use invictus_indexer::publish::Port;
+    assert_eq!(
+        redis
+            .pipeline(&[vec!["XLEN".into(), "local:swaps:1".into()]])
+            .unwrap(),
+        vec![Some("3".to_owned())]
+    );
+    let (rolled, ids) = rollback(&mut db, replay, fork, &directory).await.unwrap();
     assert_eq!(ids, [1]);
+    struct Offline;
+    impl Port for Offline {
+        fn pipeline(&mut self, _: &[Vec<String>]) -> Result<Vec<Option<String>>, &'static str> {
+            Err("offline")
+        }
+    }
+    assert!(
+        reconcile(&mut db, rolled, 64, &settings, &mut Offline)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM market.pool_invalidations WHERE chain_no=7"
+        )
+        .fetch_one(&mut db)
+        .await
+        .unwrap(),
+        1
+    );
+    assert_eq!(
+        reconcile(&mut db, rolled, 64, &settings, &mut redis)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM market.pool_invalidations WHERE chain_no=7"
+        )
+        .fetch_one(&mut db)
+        .await
+        .unwrap(),
+        0
+    );
     b.release(&mut db).await.unwrap();
 }
 

@@ -1,9 +1,6 @@
 //! Redis command construction. The port runs bounded pipelines and checks
 //! every reply. Use the exact Lua scripts shared with the TypeScript writer.
-use crate::{
-    batch::{Draft, Event, Swap},
-    candles::{Candle, price_text},
-};
+use crate::batch::{Draft, Event, Swap};
 use alloy_primitives::hex;
 use serde_json::json;
 use std::{collections::BTreeMap, num::NonZeroUsize};
@@ -11,7 +8,7 @@ type Result<T> = std::result::Result<T, &'static str>;
 const SET: &str = include_str!("../../../../packages/data/src/live/scripts/set-if-newer.ts");
 const ADD: &str = include_str!("../../../../packages/data/src/live/scripts/swaps-add.ts");
 const ROLLBACK: &str = include_str!("../../../../packages/data/src/live/scripts/swaps-rollback.ts");
-const LIMIT: usize = 50;
+pub(crate) const LIMIT: usize = 50;
 const INTERVALS: [&str; 11] = [
     "1s", "5s", "15s", "30s", "1m", "5m", "15m", "30m", "1h", "4h", "1d",
 ];
@@ -30,8 +27,37 @@ pub struct Pool<'a> {
     pub id: i64,
     pub revision: u128,
     pub draft: &'a Draft,
-    pub swaps: &'a [Event<Swap>],
-    pub candles: &'a [(&'a str, u64, Candle)],
+    pub swaps: Vec<LiveSwap>,
+    pub candles: Vec<Bar>,
+}
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveSwap {
+    pub id: String,
+    pub time: u64,
+    pub amount0: String,
+    pub amount1: String,
+    pub tx_hash: String,
+    pub sender: Option<String>,
+}
+impl From<&Event<Swap>> for LiveSwap {
+    fn from(s: &Event<Swap>) -> Self {
+        Self {
+            id: format!("{}-{}", s.at.height, s.at.index),
+            time: s.at.time_ms / 1000,
+            amount0: s.data.amounts[0].to_string(),
+            amount1: s.data.amounts[1].to_string(),
+            tx_hash: hex::encode_prefixed(s.at.tx),
+            sender: Some(hex::encode_prefixed(s.data.sender)),
+        }
+    }
+}
+pub struct Bar {
+    pub interval: String,
+    pub time: u64,
+    pub quote: [String; 4],
+    pub volume: [String; 2],
+    pub trades: u64,
 }
 fn script(source: &str, key: String, args: Vec<String>) -> Result<Command> {
     let body = source
@@ -120,26 +146,27 @@ impl Settings<'_> {
                     u8::from(republish).to_string(),
                 ];
                 for s in &pool.swaps[pool.swaps.len().saturating_sub(LIMIT)..] {
-                    let key = format!("{}-{}", s.at.height, s.at.index);
-                    let row = json!({"id":key,"time":s.at.time_ms/1000,"amount0":s.data.amounts[0].to_string(),"amount1":s.data.amounts[1].to_string(),
- "txHash":hex::encode_prefixed(s.at.tx),"sender":hex::encode_prefixed(s.data.sender)});
-                    args.push(key);
-                    args.push(row.to_string());
+                    args.push(s.id.clone());
+                    args.push(serde_json::to_string(s).map_err(|_| "invalid live swap")?);
                 }
                 calls.push(script(ADD, format!("{env}:swaps:{id}"), args)?);
             }
             let mut newest = BTreeMap::new();
-            for (name, time, candle) in pool.candles {
-                if !INTERVALS.contains(name) {
+            for bar in &pool.candles {
+                let name = bar.interval.as_str();
+                if !INTERVALS.contains(&name) {
                     return Err("invalid candle interval");
                 }
-                if newest.get(name).is_none_or(|(held, _)| time > held) {
-                    newest.insert(*name, (*time, candle));
+                if newest
+                    .get(name)
+                    .is_none_or(|held: &&Bar| bar.time > held.time)
+                {
+                    newest.insert(name, bar);
                 }
             }
-            for (name, (time, c)) in newest {
-                let row = json!({"interval":name,"time":time,"quote":{"open":price_text(&c.open)?,"high":price_text(&c.high)?,"low":price_text(&c.low)?,"close":price_text(&c.close)?},
- "volume_token0":c.volume[0].to_string(),"volume_token1":c.volume[1].to_string(),"token0_usd":null,"token1_usd":null,"usd_coverage":"none","basis":"swap","trades":c.trades});
+            for (name, c) in newest {
+                let row = json!({"interval":name,"time":c.time,"quote":{"open":c.quote[0],"high":c.quote[1],"low":c.quote[2],"close":c.quote[3]},
+                    "volume_token0":c.volume[0],"volume_token1":c.volume[1],"token0_usd":null,"token1_usd":null,"usd_coverage":"none","basis":"swap","trades":c.trades});
                 let message =
                     json!({"writer":"candle","rev":pool.revision.to_string(),"candle":row});
                 calls.push(script(
@@ -167,7 +194,6 @@ impl Settings<'_> {
         pools: &[Pool<'_>],
         tip: u64,
         owed: &Debts,
-        clear: impl FnOnce(&Debts) -> Result<()>,
     ) -> Result<()> {
         self.validate()?;
         let env = self.env;
@@ -223,7 +249,7 @@ impl Settings<'_> {
             })
             .collect();
         self.run(port, &reset)?;
-        clear(owed)
+        Ok(())
     }
 }
 #[test]
@@ -248,18 +274,9 @@ fn reset_before_clear() {
         concurrency: 1.try_into().unwrap(),
     };
     let debts = Debts::from([(7, None)]);
-    assert!(
-        settings
-            .reconcile(&mut f, &[], 8, &debts, |_| panic!())
-            .is_err()
-    );
+    assert!(settings.reconcile(&mut f, &[], 8, &debts).is_err());
     f.0 = false;
-    settings
-        .reconcile(&mut f, &[], 8, &debts, |d| {
-            assert_eq!(d, &debts);
-            Ok(())
-        })
-        .unwrap();
+    settings.reconcile(&mut f, &[], 8, &debts).unwrap();
     assert_eq!(f.1, ["DEL", "PUBLISH", "DEL", "PUBLISH"]);
     for source in [SET, ADD, ROLLBACK] {
         assert!(script(source, "k".into(), vec![]).is_ok());

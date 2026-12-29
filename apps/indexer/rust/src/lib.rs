@@ -17,6 +17,7 @@ pub mod follow;
 pub mod fork;
 pub mod publish;
 pub mod receipts;
+pub mod redis;
 #[cfg(feature = "live-store")]
 pub mod runner;
 pub mod runtime;

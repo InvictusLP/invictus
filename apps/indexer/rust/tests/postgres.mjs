@@ -4,13 +4,19 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 import { isDeepStrictEqual } from 'node:util';
+import { livePort } from '@invictus/data';
 import { startCheckpoint } from '@invictus/db';
 import { startPostgres } from '@invictus/db/tests';
+import { RedisContainer } from '@testcontainers/redis';
+import { Redis } from 'ioredis';
 import { sql } from 'kysely';
 import { emptyDraft } from '../../src/engine/define.ts';
 import { createBatchContext } from '../../src/engine/indexing/context.ts';
 import { createDecoder } from '../../src/engine/indexing/decode.ts';
 import { dispatch } from '../../src/engine/indexing/dispatch.ts';
+import { reconcileLive } from '../../src/engine/publish/reconcile.ts';
+import { publishSwapsAndCandles } from '../../src/engine/publish/swaps.ts';
+import { publishWarm } from '../../src/engine/publish/warm.ts';
 import { takeCheckpoint } from '../../src/engine/runtime/lease.ts';
 import { flush } from '../../src/engine/store/flush.ts';
 import { loadDeployments, registerCreated } from '../../src/engine/store/register.ts';
@@ -52,7 +58,38 @@ function recorded() {
   return output;
 }
 const container = await startPostgres();
-async function reference(db) {
+async function withCache(run) {
+  const image = /^\s+image:\s*(redis:\S+)\s*$/m.exec(
+    readFileSync(new URL('../../../../infra/compose/compose-base.yaml', import.meta.url), 'utf8'),
+  )?.[1];
+  if (!image) throw Error('Missing Redis image');
+  const server = await new RedisContainer(image).start();
+  try {
+    const redis = new Redis(server.getConnectionUrl(), { maxRetriesPerRequest: 1 });
+    try {
+      await run(redis, server.getMappedPort(6379));
+      const keys = (await redis.keys('local:*')).sort();
+      const values = {};
+      for (const key of keys) {
+        if (key.startsWith('local:swaps:')) {
+          values[key] = (await redis.xrange(key, '-', '+')).map(([id, [field, row]]) => [id, field, JSON.parse(row)]);
+        } else {
+          const value = await redis.hgetall(key);
+          if (value.json) value.json = JSON.parse(value.json);
+          values[key] = value;
+        }
+      }
+      if (!values['local:pool:1'] || values['local:swaps:1']?.length !== 2 || !values['local:candle:1:1m'])
+        throw Error('Missing reconciled values');
+      return values;
+    } finally {
+      redis.disconnect();
+    }
+  } finally {
+    await server.stop();
+  }
+}
+async function reference(db, redis) {
   const key = { chainNo: CHAIN_NO, dataset: 'swaps', scope: '' };
   await startCheckpoint(db, key);
   await takeCheckpoint(db, key);
@@ -91,15 +128,22 @@ async function reference(db) {
     forkBound: 64,
     output,
   });
-  for (const expect of [start.revision + 1n, start.revision + 2n])
-    await flush({
+  const port = livePort(redis);
+  const bounds = { length: 100, ttlSeconds: 600 };
+  const batch = outputOf([older, first, second], changes);
+  for (const expect of [start.revision + 1n, start.revision + 2n]) {
+    const flushed = await flush({
       ...base,
       expect,
       tip: point(second),
       forkBound: 64,
-      output: outputOf([older, first, second], changes),
+      output: batch,
     });
+    await publishWarm(port, 'local', directory, batch.touched, 2);
+    await publishSwapsAndCandles(port, 'local', directory, batch, flushed.candles, bounds, 2);
+  }
   await rollback({ ...base, expect: start.revision + 3n, to: point(first) });
+  await reconcileLive({ ...base, port, env: 'local', tip: point(first).block, window: 64, bounds, concurrency: 2 });
 }
 async function compare(a, b) {
   let differences = 0;
@@ -151,24 +195,41 @@ try {
       if (ts.url === rust.url) throw new Error('Expected isolated databases');
       await seed(ts.owner);
       await seed(rust.owner);
-      await reference(ts.indexer);
-      execFileSync(
-        'cargo',
-        [
-          'test',
-          '--locked',
-          '-p',
-          'invictus-indexer',
-          '--features',
-          'live-store',
-          '--test',
-          'postgres',
-          '--',
-          '--ignored',
-        ],
-        { stdio: 'inherit', env: { ...process.env, CARGO_BUILD_JOBS: '2', INDEXER_TEST_CONTAINER: rust.url } },
-      );
+      const referenceCache = await withCache((redis) => reference(ts.indexer, redis));
+      const rustCache = await withCache((_redis, port) => {
+        execFileSync(
+          'cargo',
+          [
+            'test',
+            '--locked',
+            '-p',
+            'invictus-indexer',
+            '--features',
+            'live-store',
+            '--test',
+            'postgres',
+            '--',
+            '--ignored',
+          ],
+          {
+            stdio: 'inherit',
+            env: {
+              ...process.env,
+              CARGO_BUILD_JOBS: '2',
+              INDEXER_TEST_CONTAINER: rust.url,
+              INDEXER_REDIS_CONTAINER_PORT: String(port),
+            },
+          },
+        );
+      });
       await compare(ts.owner, rust.owner);
+      for (const key of new Set([...Object.keys(referenceCache), ...Object.keys(rustCache)])) {
+        if (!isDeepStrictEqual(referenceCache[key], rustCache[key])) {
+          console.error(key, referenceCache[key], rustCache[key]);
+          throw Error('Reconciled cache differs');
+        }
+      }
+      console.log('Reconciled Redis keys matched', Object.keys(rustCache).length);
     } finally {
       await rust.close();
     }

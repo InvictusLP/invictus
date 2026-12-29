@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection, Row};
 use std::collections::{BTreeMap, BTreeSet};
 mod fold;
+mod live;
+pub use live::{publish_batch, reconcile};
 mod load;
 mod register;
 pub use load::{Loaded, load};
