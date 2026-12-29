@@ -45,8 +45,9 @@ and every row of the account's tables; a ported write's id goes to `PORTED_WRITE
 
 A write that must hear from the wallet vendor (`createWallet`, `syncIdentities`) goes through `write::answer_after`: no
 transaction is open while the vendor is asked, and a kept answer is given without asking. The vendor is behind the
-traits of `vendor.rs`, each optional; without one its operations answer 503. No adapter for Privy exists yet: one comes
-with the session store. A step-up's signature is checked in `signature.rs`: EIP-191 on EVM, Ed25519 on Solana.
+traits of `vendor.rs`, each optional; without one its operations answer 503. `privy.rs` is Privy, for tokens and
+logins; it is not wired until there is a session store. A step-up's signature is checked in `signature.rs`: EIP-191 on
+EVM, Ed25519 on Solana.
 
 A stored JSON document (a review, an alert rule, preferences) is read into types built from `document.rs`, never passed
 through: a field the contract does not name is left out, and a document that breaks the contract is refused whole.

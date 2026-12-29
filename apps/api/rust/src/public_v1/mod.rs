@@ -26,6 +26,7 @@ mod performance;
 mod pools;
 mod positions;
 mod preferences;
+mod privy;
 mod profile;
 mod range;
 mod rates;
@@ -70,6 +71,7 @@ use axum::{
 use sqlx::{PgPool, Postgres, Transaction};
 
 pub use account::{Accounts, Done, Found, Session, Sessions, SessionsAway};
+pub use privy::Privy;
 pub use vendor::{
     Family, Logins, Provider, TokenRefusal, Tokens, Told, Vendor, VendorAway, VendorLogin,
     VendorWallet, Wallets,

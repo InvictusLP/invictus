@@ -566,7 +566,8 @@ describe.each(Object.entries(CASES))('%s', (id, cases) => {
     const [path] = cases[0] as readonly [string, number];
     const named = operations.some(({ operationId, path }) => operationId === id && path.includes('{'));
     const { body } = await same(path, named ? 404 : 200, as('empty'));
-    expect(JSON.stringify(body)).not.toMatch(/someone-else|not-your|lp_maxi|777/i);
+    // Another account's 777 dollars: an amount is text and a time a number, which may hold those digits too.
+    expect(JSON.stringify(body)).not.toMatch(/someone-else|not-your|lp_maxi|"777/i);
     for (const ask of [
       undefined,
       as('ended'),

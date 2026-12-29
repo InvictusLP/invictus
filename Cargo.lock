@@ -2193,6 +2193,7 @@ dependencies = [
  "bs58",
  "form_urlencoded",
  "invictus-carbon-events",
+ "invictus-providers",
  "jsonwebtoken",
  "redis",
  "rustls",

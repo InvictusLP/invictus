@@ -184,9 +184,10 @@ async function tables(owner: pg.Pool): Promise<Rows> {
   return rows;
 }
 
+/** A step-up ends after 60 seconds, so what is near reaches past that. */
 const SPANS = [0, 600, 3600, 86_400, 30 * 86_400];
 const near = (seconds: number): string | undefined => {
-  const span = SPANS.find((after) => Math.abs(seconds - Date.now() / 1000 - after) < 60);
+  const span = SPANS.find((after) => Math.abs(seconds - Date.now() / 1000 - after) < 90);
   return span === undefined ? undefined : `now + ${span}`;
 };
 const MADE = /^(?:[\w-]{8,40}|\\x[0-9a-f]{64}|[0-9a-f]{64})$/;
