@@ -14,7 +14,7 @@ import {
 import { useEffect } from 'react';
 import { Toaster as Sonner, toast } from 'sonner';
 import { cn } from '@/lib/cn';
-import type { Notice, ToastStep } from './toast';
+import type { Notice, ToastStep } from './notice';
 
 type Kind = Notice['kind'];
 
