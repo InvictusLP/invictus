@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::update::safe_integer;
 
-const MAX_STATUS_BYTES: usize = 4096;
+pub const MAX_STATUS_BYTES: usize = 4096;
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum LinkReport {

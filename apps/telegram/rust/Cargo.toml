@@ -5,17 +5,24 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+default-run = "invictus-telegram"
 
 [lints]
 workspace = true
 
+[[bin]]
+name = "invictus-telegram"
+path = "src/main.rs"
+required-features = ["webhook-admission"]
+
 [features]
+default = ["webhook-admission"]
 webhook-admission = ["dep:http-body-util", "dep:mime", "dep:serde", "dep:sha2", "dep:subtle"]
-liveness-launcher = ["axum/http1", "axum/tokio", "dep:tokio"]
+liveness-launcher = ["axum/http1", "axum/tokio", "tokio/net"]
 
 [[bin]]
 name = "invictus-telegram-liveness"
-path = "src/main.rs"
+path = "src/liveness.rs"
 required-features = ["liveness-launcher"]
 
 [dependencies]
@@ -25,9 +32,16 @@ sha2 = { version = "=0.11.3", optional = true }
 subtle = { version = "=2.6.1", optional = true }
 serde = { version = "=1.0.228", features = ["derive"], optional = true }
 serde_json = { version = "=1.0.157", features = ["float_roundtrip", "raw_value"] }
-axum = { version = "=0.8.9", default-features = false }
-tokio = { version = "=1.54.1", features = ["macros", "net", "rt"], optional = true }
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio", "json"] }
+url = "=2.5.9"
+hyper = { version = "=1.13.1", features = ["client", "http1"] }
+hyper-util = { version = "=0.1.22", features = ["tokio"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
+rustls-native-certs = "=0.8.5"
+chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
+tokio = { version = "=1.54.1", features = ["io-util", "macros", "net", "rt", "signal", "time", "sync"] }
 
 [dev-dependencies]
+proptest = "=1.12.0"
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio"] }
 tokio = { version = "=1.54.1", features = ["io-util", "macros", "net", "rt", "time"] }

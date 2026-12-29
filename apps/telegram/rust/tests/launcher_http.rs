@@ -11,6 +11,15 @@ use std::{
 const LAUNCHER: &str = env!("CARGO_BIN_EXE_invictus-telegram-liveness");
 const LIMIT: Duration = Duration::from_secs(3);
 
+fn launcher() -> Command {
+    let mut command = Command::new(LAUNCHER);
+    command.env_clear();
+    // Winsock needs SystemRoot even for a loopback-only bind.
+    #[cfg(windows)]
+    command.env("SystemRoot", std::env::var_os("SystemRoot").unwrap());
+    command
+}
+
 struct LocalProcess(Child);
 impl Drop for LocalProcess {
     fn drop(&mut self) {
@@ -33,7 +42,7 @@ fn http(address: SocketAddr, method: &str, path: &str) -> (u16, String) {
 #[test]
 fn refuses_production_shape_and_redacts_startup_errors() {
     for args in [vec![], vec!["--liveness-only", "127.0.0.1:0"], vec!["--liveness-only", "0", "extra"]] {
-        let result = Command::new(LAUNCHER).env_clear().args(args).output().unwrap();
+        let result = launcher().args(args).output().unwrap();
         assert_eq!(result.status.code(), Some(2));
         assert_eq!(result.stderr, b"usage: invictus-telegram-liveness --liveness-only <port>\n");
         assert!(result.stdout.is_empty());
@@ -41,8 +50,7 @@ fn refuses_production_shape_and_redacts_startup_errors() {
 
     let existing = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = existing.local_addr().unwrap().port();
-    let result = Command::new(LAUNCHER)
-        .env_clear()
+    let result = launcher()
         .args(["--liveness-only", &port.to_string()])
         .output()
         .unwrap();
@@ -54,8 +62,7 @@ fn refuses_production_shape_and_redacts_startup_errors() {
 #[test]
 fn runs_a_loopback_only_process_without_webhook_or_readiness() {
     let mut process = LocalProcess(
-        Command::new(LAUNCHER)
-            .env_clear()
+        launcher()
             .args(["--liveness-only", "0"])
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
