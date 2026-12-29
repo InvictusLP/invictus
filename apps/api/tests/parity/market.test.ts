@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { STREAMED } from '../../src/routes.ts';
 import { defaultSettings } from '../../src/settings.ts';
 import { webOrigin } from '../fakes/services.ts';
-import { PORTED, PORTED_WRITES } from './coverage.ts';
+import { PORTED, PORTED_STREAMS, PORTED_WRITES } from './coverage.ts';
 import { CLMM, CPMM, DAMM, DENSE, DLMM, EMPTY, FULL, OTHER, seed, seedRanking, tokenHash, USDC } from './seed.ts';
 import {
   type Answer,
@@ -731,7 +731,7 @@ describe('the shared layer', () => {
 });
 
 describe('coverage', () => {
-  const ported = new Set<OperationId>([...PORTED, ...PORTED_WRITES]);
+  const ported = new Set<OperationId>([...PORTED, ...PORTED_WRITES, ...PORTED_STREAMS]);
   const publicOperations = operations.filter(({ callers }) => callers.some((caller) => caller !== 'service'));
 
   it.each([
