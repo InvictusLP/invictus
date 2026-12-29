@@ -191,6 +191,19 @@ describe('migrations', () => {
     expect(rows.filter((r) => !r.enabled || !r.forced || r.policies === 0)).toEqual([]);
   });
 
+  it('lets only the api role take a bounded page of Telegram delivery details', async () => {
+    await inTransaction(async (c) => {
+      const query = 'SELECT * FROM alert.telegram_delivery_details(51, NULL)';
+      for (const role of [...APP_ROLES, 'signer']) {
+        expect(await failsWith(c, role, query), role).toBe(role === 'api' ? null : '42501');
+      }
+      const { rows } = await c.query(
+        "SELECT prosecdef, proconfig FROM pg_proc WHERE oid='alert.telegram_delivery_details(integer,uuid)'::regprocedure",
+      );
+      expect(rows).toEqual([{ prosecdef: true, proconfig: ['search_path=pg_catalog, pg_temp'] }]);
+    });
+  });
+
   it('has no cascading foreign key but the worker-derived children of a pool', async () => {
     const { rows } = await pool.query(
       `SELECT conrelid::regclass::text AS name FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
