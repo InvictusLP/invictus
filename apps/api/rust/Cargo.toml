@@ -47,6 +47,8 @@ url = { version = "=2.5.9", optional = true }
 unicode-normalization = { version = "=0.1.26", optional = true }
 
 [dev-dependencies]
+# The parity server alone holds synthetic Telegram keys.
+aws-lc-rs = "=1.20.0"
 # Fixture client only. The 1.x line requires xxhash-rust (BSL-1.0).
 redis = { version = "=0.32.7", default-features = false, features = ["tokio-comp"] }
 serde_json = "=1.0.157"

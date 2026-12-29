@@ -8,6 +8,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import type pg from 'pg';
 import { cacheSession, revokeCached } from '../../src/auth/sessions.ts';
+import { telegramKeysOf } from '../../src/auth/telegram-keys.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
 import { defaultSettings, settingsSchemas } from '../../src/settings.ts';
@@ -51,7 +52,11 @@ export const cookie = (token: string) => ({ cookie: `other=1; __Host-invictus_se
 const UNLIMITED = { perMinute: 100_000, burst: 10_000 };
 
 /** The TypeScript server with what `system.settings` holds now, but for a rate limit and an overload no case meets. */
-export async function startTypeScript(pool: pg.Pool, redis: Redis): Promise<FastifyInstance> {
+export async function startTypeScript(
+  pool: pg.Pool,
+  redis: Redis,
+  listener: 'public' | 'internal' | 'unconfigured' = 'public',
+): Promise<FastifyInstance> {
   const { current, stop } = await loadSettings({
     schemas: settingsSchemas,
     defaults: defaultSettings,
@@ -67,10 +72,15 @@ export async function startTypeScript(pool: pg.Pool, redis: Redis): Promise<Fast
     'api.shed': { ...current()['api.shed'], maxEventLoopDelayMs: 0 },
     'api.gate': { ...current()['api.gate'], public: UNLIMITED, private: UNLIMITED },
   };
+  const telegramKeys =
+    listener === 'internal'
+      ? telegramKeysOf({ TELEGRAM_SUBJECT_KEY: '11'.repeat(32), TELEGRAM_CHAT_KEY: '22'.repeat(32) })
+      : undefined;
   return buildServer({
     ...serverBase,
     settings: () => settings,
-    kind: 'public',
+    kind: listener === 'public' ? 'public' : 'internal',
+    ...(telegramKeys ? { telegramKeys } : {}),
     services: { pool, redis, ping: async () => true } as unknown as Services,
     log: silentLog,
     lifecycle: { draining: false },
@@ -90,10 +100,12 @@ export async function signIn(redis: Redis, sessions: Record<string, string>, nob
 export async function startRust(
   databaseUrl: string,
   sessions: Record<string, string>,
+  listener: 'public' | 'internal' | 'unconfigured' = 'public',
 ): Promise<{ port: number; stop: () => Promise<void> }> {
   const child: ChildProcess = spawn(BINARY, [], {
     env: {
       ...process.env,
+      PARITY_LISTENER: listener,
       PARITY_DATABASE_URL: databaseUrl,
       PARITY_WEB_ORIGIN: webOrigin,
       PARITY_SESSIONS: JSON.stringify(sessions),
