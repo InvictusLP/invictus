@@ -14,6 +14,8 @@ pub mod attention;
 #[cfg(feature = "dispatch-executable")]
 mod declarations;
 pub mod discover;
+#[cfg(feature = "dispatch-executable")]
+pub mod entropy;
 pub mod fees;
 mod fenced_enrich;
 pub mod fx;

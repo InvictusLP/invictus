@@ -27,6 +27,7 @@ pub struct Service {
 
 fn defaults() -> Value {
     json!({
+        "worker.anti_entropy":{"warm_ms":300000,"cooling_ms":3600000,"batch":500},
         "worker.refresh":{"tick_ms":1000,"batch":500,"lookahead_ms":1000,"retry":{"base_ms":1000,"cap_ms":60000},"max_attempts":5,"done_batch":100,"multicall":{"gasPerMember":500000,"maxReturnBytes":4096,"maxMembers":200}},
         "worker.sanctions":{"tick_s":86400},
         "worker.fx":{"tick_ms":3600000,"currencies":["EUR","IDR"]},
@@ -46,7 +47,7 @@ fn defaults() -> Value {
     })
 }
 
-fn number(value: &Value, key: &str) -> Result<i32, Error> {
+pub(super) fn number(value: &Value, key: &str) -> Result<i32, Error> {
     value[key]
         .as_i64()
         .and_then(|n| i32::try_from(n).ok())
@@ -98,7 +99,10 @@ fn valid(key: &str, default: &Value, row: &Value) -> bool {
             "batch"
                 if matches!(
                     key,
-                    "worker.token_metadata" | "worker.attention_trim" | "worker.discover"
+                    "worker.anti_entropy"
+                        | "worker.token_metadata"
+                        | "worker.attention_trim"
+                        | "worker.discover"
                 ) =>
             {
                 (1, 1000)
@@ -135,11 +139,11 @@ pub(crate) fn drain_ms(raw: Option<&str>) -> Result<i32, Error> {
     )
 }
 
-async fn read_settings(queue: &Intake) -> Result<Value, Error> {
+pub(super) async fn read_settings(queue: &Intake) -> Result<Value, Error> {
     let mut settings = defaults();
     let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
          'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
-         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.refresh','worker.sanctions','worker.fx','worker.pool_fee','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
+         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.anti_entropy','worker.refresh','worker.sanctions','worker.fx','worker.pool_fee','worker.token_metadata','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
     for (k, raw) in rows {
         let value: Value = serde_json::from_str(&raw).map_err(|_| Error::InvalidConfig)?;
         if valid(&k, &settings[&k], &value) {
@@ -498,7 +502,7 @@ async fn provider_job(
         .await
 }
 
-async fn settle_read(
+pub(super) async fn settle_read(
     queue: &Intake,
     job: &queue::Job,
     result: Result<(), Error>,

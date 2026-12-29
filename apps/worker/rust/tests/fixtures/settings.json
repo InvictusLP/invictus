@@ -9,6 +9,11 @@
     "poll_ms": 500,
     "rebuild_window_s": 86400
   },
+  "worker.anti_entropy": {
+    "warm_ms": 300000,
+    "cooling_ms": 3600000,
+    "batch": 500
+  },
   "worker.refresh": {
     "tick_ms": 1000,
     "batch": 500,

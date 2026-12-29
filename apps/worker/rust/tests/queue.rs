@@ -169,6 +169,7 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     verify_fees(&queue, &pool).await;
     verify_fx(&queue, &pool).await;
     verify_refresh(&queue).await;
+    verify_entropy(&queue, &pool).await;
     pool.close().await;
 }
 
@@ -439,4 +440,80 @@ async fn verify_refresh(queue: &Intake) {
         .unwrap();
     }
     assert_eq!(cache.index, fixture["events"].as_array().unwrap().len());
+}
+
+async fn verify_entropy(queue: &Intake, pool: &sqlx::PgPool) {
+    use invictus_rust_worker::intake::{
+        entropy::{Tick, Verifier},
+        refresh::Page,
+    };
+    use serde_json::{Value, json};
+    struct Live {
+        fixture: Value,
+        index: usize,
+    }
+    impl invictus_rust_worker::intake::Cache for Live {
+        async fn command(&mut self, mut args: Vec<String>) -> Result<Value, Error> {
+            if args[0] == "EVAL" {
+                args[1] = args[1].replace("\r\n", "\n");
+            }
+
+            assert_eq!(json!(args), self.fixture["events"][self.index]);
+            self.index += 1;
+            Ok(match self.index {
+                1 => json!("501"),
+                2 => json!(["1", "2"]),
+                3 => json!([[null, "0", "320"]]),
+                4 => self.fixture["second"].clone(),
+                _ => json!(1),
+            })
+        }
+        async fn pipeline(&mut self, calls: Vec<Vec<String>>) -> Result<Vec<Value>, Error> {
+            assert_eq!(calls.len(), 1);
+            Ok(vec![self.command(calls.into_iter().next().unwrap()).await?])
+        }
+    }
+    let cases: Vec<Value> = serde_json::from_str(include_str!("fixtures/entropy.json")).unwrap();
+    let refresh: Value = serde_json::from_str(include_str!("fixtures/refresh.json")).unwrap();
+    let mut verifier = Verifier::default();
+    for (i, case) in cases.iter().enumerate() {
+        let mut cache = Live {
+            fixture: case.clone(),
+            index: 0,
+        };
+        let stop = DrainCancellation::new();
+        let tick = Tick {
+            env: "local",
+            level: "warm",
+            now_ms: 1000 + i as i64 * 300000,
+            chains: &["eip155:8453"],
+            stop: &stop,
+        };
+        verifier
+            .pass(queue, tick, &mut cache, async |chain, calls, block| {
+                assert_eq!(block, 501);
+                assert_eq!(chain, "eip155:8453");
+                assert_eq!(calls.len(), 2);
+                Some(Page {
+                    block,
+                    answers: refresh["answers"]
+                        .as_array()?
+                        .iter()
+                        .take(2)
+                        .map(|s| alloy_primitives::hex::decode(s.as_str()?).ok())
+                        .collect(),
+                })
+            })
+            .await
+            .unwrap();
+        assert_eq!(cache.index, case["events"].as_array().unwrap().len());
+    }
+    let rows:String=sqlx::query_scalar("SELECT json_agg(json_build_object('check',json_build_object(
+            'deployment_id',deployment_id,'name',name,'at_block',at_block::text,'checked',checked),
+            'mismatches',(SELECT json_agg(json_build_object('subject',m.subject,'field',m.field,'stored',m.stored,'onchain',m.onchain) ORDER BY m.id)
+             FROM system.check_mismatches m WHERE m.check_id=c.id)))::text FROM system.checks c WHERE name='pool_state'").fetch_one(pool).await.unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&rows).unwrap(),
+        cases[0]["checks"]
+    );
 }

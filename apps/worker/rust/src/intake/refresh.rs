@@ -58,7 +58,7 @@ pub struct Page {
     pub answers: Vec<Option<Vec<u8>>>,
 }
 pub(super) struct Target {
-    _deployment: i32,
+    pub(super) deployment: i32,
     pool: String,
     token0: String,
     token1: String,
@@ -86,7 +86,7 @@ pub(super) async fn targets(
             (
                 id,
                 Target {
-                    _deployment: deployment,
+                    deployment,
                     pool,
                     token0,
                     token1,
