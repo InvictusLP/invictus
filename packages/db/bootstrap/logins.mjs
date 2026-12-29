@@ -52,14 +52,14 @@ try {
   }
   // A new, isolated cluster has no legacy queue to drain. Only dispatch owns the outbox marker.
   await db.query(`
-    -- Extension metadata (including pg_stat_statements) can be readable by PUBLIC.
+    -- Extension metadata (pg_stat_statements, TimescaleDB's catalog and its sequences) is readable by PUBLIC.
     -- The dispatcher's column allowlist admits no such inherited table privileges.
     DO $$ DECLARE relation regclass;
     BEGIN
       FOR relation IN
         SELECT c.oid::regclass FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
         WHERE left(n.nspname,3) <> 'pg_' AND n.nspname <> 'information_schema'
-          AND c.relkind IN ('r','p','v','m','f')
+          AND c.relkind IN ('r','p','v','m','f','S')
           AND EXISTS (SELECT FROM aclexplode(c.relacl) WHERE grantee=0 AND privilege_type='SELECT')
       LOOP
         EXECUTE format('REVOKE SELECT ON TABLE %s FROM PUBLIC', relation);
