@@ -352,6 +352,43 @@ impl Input {
         None
     }
 
+    /// Required text that passes `test`.
+    pub(super) fn matching(
+        &mut self,
+        name: &str,
+        test: fn(&str) -> bool,
+        message: &'static str,
+    ) -> Option<String> {
+        let value = self.required(name)?;
+        if !test(&value) {
+            self.refuse(name, "invalid_format", message);
+            return None;
+        }
+        self.parsed.insert(name.to_owned(), value.clone().into());
+        Some(value)
+    }
+
+    /// An optional `type:id`, its type one of `kinds`.
+    pub(super) fn subject(
+        &mut self,
+        name: &str,
+        kinds: &[&str],
+        min: usize,
+        max: usize,
+    ) -> Option<(String, String)> {
+        let value = self.text(name, min, max, None)?;
+        let named = value.split_once(':').filter(|(kind, id)| {
+            let ends_line = |c| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}');
+            kinds.contains(kind) && !id.is_empty() && !id.contains(ends_line)
+        });
+        if named.is_none() {
+            let kinds = kinds.join("|");
+            let message = format!("Invalid string: must match pattern /^({kinds}):.+$/");
+            self.refuse(name, "invalid_format", message);
+        }
+        named.map(|(kind, id)| (kind.to_owned(), id.to_owned()))
+    }
+
     /// One end of a range filter, as exact decimal text.
     pub(super) fn bound(&mut self, name: &str) -> Option<String> {
         let value = self.one(name, "string")?;

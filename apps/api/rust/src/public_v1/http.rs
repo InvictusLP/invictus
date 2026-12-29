@@ -165,7 +165,7 @@ impl From<ReadError> for Problem {
                 "invalid_output",
                 "Internal error",
             ),
-            ReadError::UnknownChain | ReadError::RefusedValue => Self::new(
+            ReadError::UnknownChain | ReadError::RefusedValue | ReadError::Unstated => Self::new(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal_error",
                 "Internal error",

@@ -23,4 +23,11 @@ export const PORTED = [
   'listLeaderboard',
   'listReferred',
   'listClaims',
+  'getMe',
+  'getSettings',
+  'listWallets',
+  'listApprovals',
+  'listAlertRules',
+  'listOperations',
+  'getOperation',
 ] as const satisfies readonly OperationId[];

@@ -18,6 +18,8 @@ export const [CPMM, DAMM, CLMM] = ['a4', 'a5', 'a6'].map((byte) => base58(Buffer
 
 /** The seed's accounts: one with rows in every private list, one with none, and the hash its session is kept under. */
 export const [FULL, EMPTY] = ['1', '2'].map((n) => `0190a0b0-0000-7000-8000-00000000000${n}`) as [string, string];
+/** A third account, whose rows no other may see; some of them break the contract. */
+export const OTHER = '0190a0b0-0000-7000-8000-000000000101';
 export const tokenHash = (token: string): string => createHash('sha256').update(token).digest('hex');
 
 /** The start of a half minute of pool 7 that holds more swaps than a page of seconds may read. */
@@ -120,6 +122,7 @@ export async function seed(owner: pg.Pool): Promise<void> {
   await seedPools(owner);
   await seedQuotes(owner);
   await seedAccounts(owner);
+  await seedOperations(owner);
 }
 
 /**
@@ -383,5 +386,167 @@ export async function seedRanking(owner: pg.Pool): Promise<void> {
       FROM (SELECT id, public_id, row_number() OVER (ORDER BY id DESC) AS i FROM users.principals WHERE id <> '${EMPTY}') p;
     INSERT INTO reward.leaderboard_entries (snapshot_id, rank, principal_id, public_id, tier, points_trading, points_referral, points_total)
       VALUES ('0190a0b0-0000-7000-8000-0000000000b1', 1, '${EMPTY}', '00000002', 9, 1, 1, 2);
+  `);
+}
+
+/** A review as the api stores one, with a field the contract does not name. */
+const review = () => {
+  const token = { chain: 'base', address: null, symbol: 'ETH', name: 'Ether', logo: null, decimals: 18 };
+  const at = Math.floor(Date.now() / 1000);
+  const usd = { status: 'exact', value: '1.25', observedAt: at };
+  const none = { status: 'unavailable', reason: 'no price yet' };
+  return {
+    ...{ hash: 'ab'.repeat(32), builtAt: at, expiresAt: at + 60, signer: 'embedded', private: true, internal: 'x' },
+    ...{ stepUpRequired: true, mfaRequired: false, walletBusy: { operationId: 'operation-0001', extra: 1 } },
+    transactions: [
+      {
+        ...{ index: 0, step: 'approve', chain: 'base' },
+        signingPayload: { format: 'evm-call', to: `0x${'Ab'.repeat(20)}`, data: '0x095ea7b3', value: '0' },
+        decoded: [{ label: 'Approve', token, units: '5', to: `0x${'cd'.repeat(20)}` }],
+      },
+      {
+        index: 1,
+        step: 'swap',
+        chain: 'solana',
+        signingPayload: { format: 'solana-message', message: 'AQI=' },
+        decoded: [],
+      },
+      { index: 2, step: 'mint', chain: 'base', decoded: [{ label: '', token: null, units: null, to: null }] },
+    ],
+    pays: [{ token, units: '5', valueUsd: usd }],
+    receives: [{ token, units: '6', valueUsd: { ...usd, status: 'provisional', source: 'one' } }],
+    minimum: [
+      {
+        ...{ token, units: '4' },
+        valueUsd: {
+          status: 'disputed',
+          observedAt: at,
+          values: [
+            { value: '1', source: 'a' },
+            { value: '2', source: 'b' },
+          ],
+        },
+      },
+    ],
+    approvals: [{ token, spender: `0x${'cd'.repeat(20)}`, units: '5', via: 'permit2' }],
+    bounds: { slippagePercent: '0.5', priceImpactPercent: none, maxLossPercent: '1' },
+    fees: Object.fromEntries(
+      ['networkUsd', 'platformFeeUsd', 'swapFeeUsd', 'rentUsd', 'tipUsd', 'discountUsd'].map((name) => [name, usd]),
+    ),
+    blocks: [{ code: 'paused', reason: 'The chain is paused' }],
+    acknowledgements: [{ id: 'unverified', text: 'This token is not verified' }],
+    ...{ warnings: ['Thin pool'], dustNote: null },
+  };
+};
+
+const OPERATION = '0190a0b0-0000-7000-8000-0000000003';
+const operation = (n: number): string => `${OPERATION}${String(n).padStart(2, '0')}`;
+
+/** What an account asked for, holds, may be spent of it, is told about and chose. */
+async function seedOperations(owner: pg.Pool): Promise<void> {
+  const stored = JSON.stringify(review());
+  const condition = JSON.stringify({ thresholdPercent: '5', windowSeconds: 3600 });
+  const quiet = { from: '22:00', to: '06:30', timeZone: 'Asia/Jakarta' };
+  const delivery = JSON.stringify({
+    channels: ['inbox', 'telegram'],
+    cooldownSeconds: 60,
+    quietHours: quiet,
+    digest: 'off',
+    old: 1,
+  });
+  const plain = JSON.stringify({ channels: ['inbox'], cooldownSeconds: 0, quietHours: null, digest: 'daily' });
+  const chosen = {
+    ...{ slippagePercent: '1.5', maxGasUsd: null, deadlineSeconds: 300, gone: 1, gasReserve: { base: '5' } },
+    ...{ explorers: { base: 'blockscout' }, pairInversions: { 'a/b': true } },
+  };
+  await owner.query(
+    `
+    INSERT INTO wallet.wallets (id, principal_id, vm, address, kind, origin, label, created_at, removed_at) VALUES
+      ('0190a0b0-0000-7000-8000-0000000000a4', '${FULL}', 'evm', decode(repeat('a4', 20), 'hex'), 'linked', 'linked', NULL, now(), NULL),
+      ('0190a0b0-0000-7000-8000-0000000000a5', '${FULL}', 'evm', decode(repeat('a5', 20), 'hex'), 'imported', 'imported', 'Imported', now(), NULL),
+      ('0190a0b0-0000-7000-8000-0000000000a6', '${FULL}', 'evm', decode(repeat('a6', 20), 'hex'), 'watch', NULL, 'Watched', now(), NULL),
+      ('0190a0b0-0000-7000-8000-0000000000a7', '${FULL}', 'evm', decode(repeat('a7', 20), 'hex'), 'linked', 'linked', 'Removed', now(), now()),
+      ('0190a0b0-0000-7000-8000-0000000000a8', '${OTHER}', 'svm', decode(repeat('a8', 32), 'hex'), 'linked', 'linked', 'Not-yours', now(), NULL);
+
+    INSERT INTO execution.operations (id, public_id, principal_id, wallet_id, kind, chain_no, status, summary, request, review, error, created_at, updated_at)
+      SELECT ('${OPERATION}' || lpad(i::text, 2, '0'))::uuid, 'operation-' || lpad(i::text, 4, '0'), '${FULL}',
+        CASE WHEN i % 5 = 0 THEN '0190a0b0-0000-7000-8000-0000000000a2'::uuid ELSE '0190a0b0-0000-7000-8000-0000000000a1' END,
+        (ARRAY['zap', 'swap', 'close'])[1 + i % 3], CASE WHEN i = 7 THEN NULL WHEN i % 5 = 0 THEN 3 ELSE 1 END,
+        (ARRAY['review', 'submitted', 'pending', 'confirmed', 'finalized', 'failed', 'dropped', 'expired', 'abandoned'])[1 + i % 9],
+        'Operation ' || i, '{}', CASE WHEN i < 18 THEN $1::jsonb END,
+        CASE WHEN i % 9 = 5 THEN jsonb_build_object('code', 'reverted', 'message', repeat('é', 301), 'raw', 1)
+             WHEN i % 9 = 6 THEN '{"message": "no code"}'::jsonb WHEN i % 9 = 7 THEN '{"code": "late"}'::jsonb END,
+        now() - (i / 2) * interval '1 hour', now() - i * interval '1 minute'
+      FROM generate_series(1, 23) i;
+    INSERT INTO execution.operation_subjects (operation_id, principal_id, kind, ref)
+      SELECT ('${OPERATION}' || lpad(i::text, 2, '0'))::uuid, '${FULL}', s.kind, s.ref
+      FROM generate_series(1, 23) i, (VALUES (0, 'pool', 'base/uni_swap'), (1, 'position', 'base/uni_swap:7'),
+        (2, 'position', 'base/uniXswap:7'), (2, 'wallet', 'evm:0xabc'), (0, 'token', 'base:0x1')) s (n, kind, ref)
+      WHERE i % 3 = s.n;
+    INSERT INTO execution.steps (id, principal_id, operation_id, seq, idx, chain_no, kind, status, call)
+      SELECT ('0190a0b0-0000-7000-8000-000000004' || lpad((i * 10 + n)::text, 3, '0'))::uuid, '${FULL}',
+        ('${OPERATION}' || lpad(i::text, 2, '0'))::uuid, n, n, CASE WHEN i % 5 = 0 THEN 3 ELSE 1 END,
+        (ARRAY['approve', 'swap', 'mint'])[1 + n], (ARRAY['done', 'pending', 'waiting'])[1 + n], '{}'
+      FROM generate_series(1, 20) i, generate_series(0, 2) n;
+    INSERT INTO execution.attempts (id, principal_id, step_id, chain_no, format, cause, sign_by, signed_bytes, tx_hash, private, outcome,
+        included_block, first_sent_at, replaces_id)
+      SELECT ('0190a0b0-0000-7000-8000-00000005' || k || lpad((i * 10 + n)::text, 3, '0'))::uuid, '${FULL}',
+        ('0190a0b0-0000-7000-8000-000000004' || lpad((i * 10 + n)::text, 3, '0'))::uuid, CASE WHEN i % 5 = 0 THEN 3 ELSE 1 END,
+        CASE WHEN i % 5 = 0 THEN 'solana-tx' ELSE 'evm-tx' END, CASE WHEN k = 0 THEN 'first' ELSE 'speed-up' END, now(),
+        convert_to(i || ':' || n || ':' || k, 'UTF8'),
+        CASE WHEN i % 5 = 0 THEN sha512(convert_to(i || ':' || n || ':' || k, 'UTF8')) ELSE sha256(convert_to(i || ':' || n || ':' || k, 'UTF8')) END,
+        true, CASE WHEN n = 0 THEN 'included' END, CASE WHEN n = 0 THEN 9000000000000 + i END, now() - (10 - k) * interval '1 minute',
+        CASE WHEN k = 1 THEN ('0190a0b0-0000-7000-8000-000000050' || lpad((i * 10 + n)::text, 3, '0'))::uuid END
+      FROM generate_series(1, 20) i, generate_series(0, 1) n, generate_series(0, 1) k ORDER BY k;
+    `.replace('$1::jsonb', `'${stored}'::jsonb`),
+  );
+  await owner.query(`
+    INSERT INTO execution.operations (id, public_id, principal_id, wallet_id, kind, chain_no, status, summary, request, review, created_at) VALUES
+      ('${operation(90)}', 'not-your-order', '${OTHER}', '0190a0b0-0000-7000-8000-0000000000a3', 'limit-order', 1, 'pending', 'Not yours', '{}', NULL, now()),
+      ('${operation(91)}', 'not-your-review', '${OTHER}', '0190a0b0-0000-7000-8000-0000000000a3', 'swap', 1, 'review', 'Not yours', '{}',
+        '${stored}'::jsonb - 'hash', now() - interval '1 day'),
+      ('${operation(92)}', 'not-your-swap', '${OTHER}', '0190a0b0-0000-7000-8000-0000000000a3', 'swap', 1, 'expired', 'Not yours', '{}',
+        '{}', now() - interval '2 days');
+
+    INSERT INTO portfolio.balances (wallet_id, token_id, principal_id, amount, block_number, observed_at)
+      SELECT ('0190a0b0-0000-7000-8000-0000000000' || w)::uuid, t, p::uuid, a::numeric, 1, now() - age::interval FROM (VALUES
+        ('a1', 1, '${FULL}', '1234567890123456789', '1 minute'), ('a1', 2, '${FULL}', '2500000', '0'), ('a1', 3, '${FULL}', '7', '0'),
+        ('a1', 4, '${FULL}', '99', '0'), ('a1', 5, '${FULL}', '99', '0'),
+        ('a2', 8, '${FULL}', '3333333333', '2 days'), ('a2', 7, '${FULL}', '0', '0'),
+        ('a4', 6, '${FULL}', '1000000000000000000', '0'), ('a4', 1, '${FULL}', '1', '0'), ('a7', 1, '${FULL}', '5', '0'),
+        ('a3', 1, '${OTHER}', '500000000000000000', '0'), ('a3', 3, '${OTHER}', '123456789012345678901234', '0'),
+        ('a8', 8, '${OTHER}', '1234567', '0')) b (w, t, p, a, age);
+    INSERT INTO execution.reservations (principal_id, operation_id, wallet_id, token_id, amount, released_at) VALUES
+      ('${FULL}', '${operation(1)}', '0190a0b0-0000-7000-8000-0000000000a1', 1, 34567890123456789, NULL),
+      ('${FULL}', '${operation(2)}', '0190a0b0-0000-7000-8000-0000000000a1', 1, 1, NULL),
+      ('${FULL}', '${operation(2)}', '0190a0b0-0000-7000-8000-0000000000a1', 1, 500, now()),
+      ('${FULL}', '${operation(2)}', '0190a0b0-0000-7000-8000-0000000000a1', 2, 9999999999, NULL);
+    INSERT INTO portfolio.approvals (wallet_id, token_id, spender, principal_id, via, amount, expires_at, block_number, observed_at)
+      SELECT ('0190a0b0-0000-7000-8000-0000000000' || w)::uuid, t, decode(repeat(s, CASE WHEN w = 'a2' THEN 32 ELSE 20 END), 'hex'),
+        p::uuid, via, a, now() + ends::interval, 1, now() FROM (VALUES
+        ('a1', 2, 'f1', '${FULL}', 'direct', 2::numeric ^ 255, NULL), ('a1', 2, 'f2', '${FULL}', 'direct', 57896044618658097711785492504343953926634992332820282019728792003956564819967, NULL),
+        ('a1', 3, 'f1', '${FULL}', 'permit2', 730750818665451459101842416358141509827966271488, '1 day'), ('a1', 3, 'f2', '${FULL}', 'permit2', 5, '1 day'),
+        ('a1', 3, 'f3', '${FULL}', 'permit2', 5, '-1 day'), ('a1', 3, 'f4', '${FULL}', 'direct', 0, NULL), ('a1', 5, 'f1', '${FULL}', 'direct', 9, NULL),
+        ('a1', 6, 'f1', '${FULL}', 'direct', 9, NULL), ('a1', 1, 'f5', '${FULL}', 'direct', 100000000000000000, NULL),
+        ('a2', 8, 'f1', '${FULL}', 'spl-delegate', 9223372036854775808, NULL), ('a2', 8, 'f2', '${FULL}', 'spl-delegate', 5, NULL),
+        ('a3', 1, 'f1', '${OTHER}', 'direct', 5, NULL)) v (w, t, s, p, via, a, ends);
+
+    INSERT INTO alert.rules (principal_id, public_id, kind, subject, condition, delivery, schema_version, enabled, muted_until, last_fired_at, revision, deleted_at)
+      SELECT '${FULL}', 'rule-' || lpad(i::text, 4, '0'), CASE WHEN i % 3 = 0 THEN 'new-login' ELSE 'price-move' END,
+        CASE WHEN i % 3 = 1 THEN 'pool:base/uni_swap:x' WHEN i % 3 = 2 THEN 'token:base:0x1' END,
+        CASE WHEN i % 3 = 0 THEN '{}'::jsonb ELSE '${condition}'::jsonb END, CASE WHEN i % 2 = 0 THEN '${delivery}'::jsonb ELSE '${plain}'::jsonb END,
+        1, i % 4 <> 0, CASE WHEN i % 5 = 0 THEN now() + interval '1 day' END, CASE WHEN i % 5 = 1 THEN now() END, i, CASE WHEN i = 9 THEN now() END
+      FROM generate_series(1, 12) i;
+    INSERT INTO alert.rules (principal_id, public_id, kind, condition, schema_version) VALUES ('${OTHER}', 'not-your-rule', 'new-login', '{}', 1);
+    INSERT INTO settings.preferences (principal_id, data, schema_version, revision) VALUES
+      ('${FULL}', '${JSON.stringify(chosen)}', 1, 7), ('${OTHER}', '{"deadlineSeconds": 45}', 1, 1);
+    INSERT INTO users.identities (principal_id, provider, subject, linked_at, unlinked_at) VALUES
+      ('${FULL}', 'google', 'google-subject', now() - interval '3 days', NULL),
+      ('${FULL}', 'wallet', '0x${'ab'.repeat(50)}', now() - interval '2 days', NULL),
+      ('${FULL}', 'telegram', 'hmac', now() - interval '1 day', now()), ('${OTHER}', 'google', 'not-yours', now(), NULL);
+    INSERT INTO users.consents (principal_id, kind, text_version, given_at, withdrawn_at) VALUES
+      ('${FULL}', 'terms', '2026-01', now() - interval '2 days', now()), ('${FULL}', 'terms', '2026-01', now(), NULL),
+      ('${FULL}', 'risk', '2026-01', now(), now()), ('${FULL}', 'automation', '1', now(), NULL),
+      ('${OTHER}', 'risk', '2026-01', now(), NULL);
   `);
 }

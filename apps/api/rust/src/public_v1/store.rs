@@ -58,9 +58,11 @@ impl Statement {
 }
 
 pub(super) fn parse<T: DeserializeOwned>(rows: &[String]) -> Result<Vec<T>, ReadError> {
-    rows.iter()
-        .map(|row| serde_json::from_str(row).map_err(|_| ReadError::InvalidOutput))
-        .collect()
+    rows.iter().map(|row| parse_one(row)).collect()
+}
+
+pub(super) fn parse_one<T: DeserializeOwned>(row: &str) -> Result<T, ReadError> {
+    serde_json::from_str(row).map_err(|_| ReadError::InvalidOutput)
 }
 
 impl Store {

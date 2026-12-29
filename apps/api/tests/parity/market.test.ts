@@ -2,6 +2,7 @@ import { setTimeout } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { loadSettings, type SettingsRow } from '@invictus/config';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
+import { base58 } from '@invictus/protocols';
 import { CANDLE_INTERVALS, type OperationId, operations } from '@invictus/schemas';
 import type { FastifyInstance } from 'fastify';
 import { Redis } from 'ioredis';
@@ -14,7 +15,7 @@ import type { Services } from '../../src/services.ts';
 import { defaultSettings, settingsSchemas } from '../../src/settings.ts';
 import { serverBase, silentLog, webOrigin } from '../fakes/services.ts';
 import { PORTED } from './coverage.ts';
-import { CLMM, CPMM, DAMM, DENSE, DLMM, EMPTY, FULL, seed, seedRanking, tokenHash, USDC } from './seed.ts';
+import { CLMM, CPMM, DAMM, DENSE, DLMM, EMPTY, FULL, OTHER, seed, seedRanking, tokenHash, USDC } from './seed.ts';
 import { type Answer, askRust, askTypeScript, startRust } from './servers.ts';
 
 let database: TestDatabase;
@@ -66,7 +67,12 @@ async function start(): Promise<void> {
 }
 
 /** The principal of each session by its hash, as Rust is given them; empty for one that ended. */
-const SESSIONS = { [tokenHash('full')]: FULL, [tokenHash('empty')]: EMPTY, [tokenHash('ended')]: '' };
+const SESSIONS = {
+  [tokenHash('full')]: FULL,
+  [tokenHash('empty')]: EMPTY,
+  [tokenHash('other')]: OTHER,
+  [tokenHash('ended')]: '',
+};
 
 /** The same sessions where the TypeScript gate reads them. */
 async function signIn(): Promise<void> {
@@ -151,6 +157,7 @@ const PAGED: readonly [query: string, status: number][] = [
   ['?cursor=1&cursor=2', 400],
 ];
 const paged = (path: string) => PAGED.map(([query, status]) => [`${path}${query}`, status] as [string, number]);
+const approvals = (byte: string) => `/v1/me/wallets/evm:0x${byte.repeat(20)}/approvals`;
 const check = (kind: string, value: string, status = 200): [string, number] => [
   `/v1/me/handles/check?kind=${kind}&value=${encodeURIComponent(value)}`,
   status,
@@ -427,6 +434,62 @@ const CASES: Record<(typeof PORTED)[number], readonly [path: string, status: num
   listLeaderboard: paged('/v1/me/rewards/leaderboard'),
   listReferred: paged('/v1/me/rewards/referred'),
   listClaims: paged('/v1/me/rewards/claims'),
+  getMe: [
+    ['/v1/me', 200],
+    ['/v1/me?unknown=1', 200],
+  ],
+  getSettings: [['/v1/me/settings', 200]],
+  listWallets: [['/v1/me/wallets', 200]],
+  listApprovals: [
+    [approvals('a1'), 200],
+    [`/v1/me/wallets/solana:${base58(Buffer.alloc(32, 0xa2))}/approvals`, 200],
+    [`${approvals('a1')}?chain=ethereum`, 200],
+    [`${approvals('a1')}?chain=base&limit=2&cursor=1`, 200],
+    [approvals('a5'), 200],
+    ...['a3', 'a6', 'a7', 'ff'].map((byte): [string, number] => [approvals(byte), 404]),
+    ['/v1/me/wallets/evm:abc/approvals', 404],
+    ['/v1/me/wallets/evm:abc/approvals?cursor=x', 400],
+    [`${approvals('a1')}?limit=101&chain=doge&cursor=`, 400],
+    ['/v1/me/wallets/btc:abc/approvals?limit=0', 400],
+  ],
+  listAlertRules: [
+    ['/v1/me/alerts', 200],
+    ['/v1/me/alerts?limit=5', 200],
+    ['/v1/me/alerts?limit=5&cursor=5', 200],
+    ...['pool:base/uni_swap:x', 'token:base:0x1', 'token:none', 'account:me', 'trader:x'].map(
+      (subject): [string, number] => [`/v1/me/alerts?subject=${encodeURIComponent(subject)}`, 200],
+    ),
+    ...['wallet:x', 'pool:', 'pool', 'pool:a\nb', `pool:${'x'.repeat(205)}`, `wallet:${'x'.repeat(205)}`].map(
+      (subject): [string, number] => [`/v1/me/alerts?subject=${encodeURIComponent(subject)}`, 400],
+    ),
+    ['/v1/me/alerts?cursor=x', 400],
+  ],
+  listOperations: [
+    ['/v1/operations', 200],
+    ['/v1/operations?limit=7', 200],
+    ['/v1/operations?limit=7&cursor=7', 200],
+    ['/v1/operations?limit=100&status=open', 200],
+    ['/v1/operations?limit=100&status=final&kind=swap', 200],
+    ['/v1/operations?kind=limit-order', 200],
+    ...['pool:base/uni_swap', 'position:base/uniXswap:7', 'wallet:evm:0xabc', 'operation:x', 'pool:%'].map(
+      (subject): [string, number] => [`/v1/operations?limit=100&subject=${encodeURIComponent(subject)}`, 200],
+    ),
+    ['/v1/operations?subject=pool:base/uni_swap&kind=zap&status=final&limit=2&cursor=1', 200],
+    ['/v1/operations?subject=a&kind=steal&status=done', 400],
+    ['/v1/operations?subject=trader:x', 400],
+    [`/v1/operations?subject=pool:${'x'.repeat(206)}`, 400],
+    ['/v1/operations?cursor=x', 400],
+  ],
+  getOperation: [
+    ...Array.from({ length: 21 }, (_, i): [string, number] => [
+      `/v1/operations/operation-${String(i + 1).padStart(4, '0')}`,
+      200,
+    ]),
+    ['/v1/operations/not-your-swap', 404],
+    ['/v1/operations/operation-9999', 404],
+    ['/v1/operations/short', 400],
+    ['/v1/operations/operation%200001', 400],
+  ],
 };
 
 /** The operations of an account are asked by the one with rows, unless a case names another caller. */
@@ -439,8 +502,9 @@ describe.each(Object.entries(CASES))('%s', (id, cases) => {
 
   it.runIf(PRIVATE.has(id))('is the same to an account without rows and to a caller without a session', async () => {
     const [path] = cases[0] as readonly [string, number];
-    const { body } = await same(path, 200, as('empty'));
-    expect(JSON.stringify(body)).not.toMatch(/someone-else|not-your|lp_maxi/);
+    const named = operations.some(({ operationId, path }) => operationId === id && path.includes('{'));
+    const { body } = await same(path, named ? 404 : 200, as('empty'));
+    expect(JSON.stringify(body)).not.toMatch(/someone-else|not-your|lp_maxi/i);
     for (const ask of [
       undefined,
       as('ended'),
@@ -452,6 +516,46 @@ describe.each(Object.entries(CASES))('%s', (id, cases) => {
     // Who is calling is asked before what: a broken input says nothing to a stranger.
     await same(`${path.split('?')[0]}?cursor=x&limit=0`, 401);
   });
+});
+
+describe('rows that break the contract', () => {
+  it.each([
+    ['/v1/me/wallets', 200],
+    ['/v1/me', 200],
+    ['/v1/operations?status=final', 200],
+    ['/v1/operations/not-your-swap', 200],
+    ['/v1/operations', 500],
+    ['/v1/operations/not-your-order', 500],
+    ['/v1/operations/not-your-review', 500],
+    ['/v1/me/settings', 500],
+    ['/v1/me/alerts', 500],
+  ])('%s of their own account answers %i the same', async (path, status) => {
+    await same(path, status, as('other'));
+  });
+});
+
+it('compares an account that has something to show', async () => {
+  const asked = async (path: string, token: string) => (await askRust(rust.port, path, as(token))).body;
+  expect(await asked('/v1/me/wallets', 'other')).toMatchObject({
+    totalUsd: { status: 'stale', value: '1751.958950' },
+    wallets: [{ percent: expect.any(String) }, {}],
+  });
+  expect(await asked('/v1/me/wallets', 'full')).toMatchObject({
+    totalUsd: { status: 'unavailable' },
+    wallets: [
+      { holdings: [{ available: '1199999999999999999' }, {}, {}] },
+      { valueUsd: { value: '500.833333' } },
+      {},
+      {},
+    ],
+  });
+  const { items } = (await asked(approvals('a1'), 'full')) as { items: { unlimited: boolean }[] };
+  expect(new Set(items.map(({ unlimited }) => unlimited))).toEqual(new Set([true, false]));
+  const review = {
+    transactions: [{ signingPayload: { format: 'evm-call' } }, {}, {}],
+    fees: { tipUsd: { value: '1.25' } },
+  };
+  expect(await asked('/v1/operations/operation-0009', 'full')).toMatchObject({ status: 'review', review });
 });
 
 it('compares figures of a replayed range, not only refusals', async () => {
@@ -554,6 +658,17 @@ describe('stored settings', () => {
       'api.quote': {
         autoSlippagePercent: { pegged: '0.2', high: '0.6', mid: '1.5', low: '2.5', micro: '6', fresh: '7' },
       },
+      'api.account': {
+        open: true,
+        consents: [
+          { kind: 'terms', version: '2026-01', url: '/legal/terms' },
+          { kind: 'risk', version: '2026-01', url: '/legal/risk' },
+        ],
+      },
+      'api.preferences': {
+        defaults: { ...defaultSettings['api.preferences'].defaults, displayCurrency: 'IDR', slippagePercent: '2' },
+        bounds: { slippagePercent: { options: ['2', 'auto'] }, maxGasUsd: { min: '1', max: '2' } },
+      },
       'api.gate': { ...defaultSettings['api.gate'], sessionIdleMs: 5_400_000, sessionAbsoluteMs: 129_600_000 },
       // Not valid, so its default stands in both.
       'api.cache': { maxBytes: 1 },
@@ -596,6 +711,10 @@ describe('stored settings', () => {
     const preflight = { origin: webOrigin, 'access-control-request-method': 'GET' };
     const { headers } = await same('/v1/pools', 204, { method: 'OPTIONS', headers: preflight });
     expect(headers).toMatchObject({ 'access-control-max-age': '60' });
+    const me = await same('/v1/me', 200, as('full'));
+    expect((me.body as { requiredConsents: unknown[] }).requiredConsents).toMatchObject([{ kind: 'risk' }]);
+    const chosen = await same('/v1/me/settings', 200, as('full'));
+    expect(chosen.body).toMatchObject({ settings: { displayCurrency: 'IDR' }, bounds: { maxGasUsd: { max: '2' } } });
     const devices = await same('/v1/me/sessions', 200, as('full'));
     expect((devices.body as { sessions: unknown[] }).sessions).toHaveLength(1);
   });

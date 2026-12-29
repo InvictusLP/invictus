@@ -53,6 +53,19 @@ pub(super) fn is_zero(ratio: &Ratio) -> bool {
 }
 
 pub(super) fn add(left: &Ratio, right: &Ratio) -> Ratio {
+    // The denominators of stored figures are powers of ten: a sum of many keeps the largest, not their product.
+    let (small, large) = if left.denominator < right.denominator {
+        (left, right)
+    } else {
+        (right, left)
+    };
+    if &large.denominator % &small.denominator == Int::ZERO {
+        let scale = &large.denominator / &small.denominator;
+        return Ratio {
+            numerator: &large.numerator + &small.numerator * scale,
+            denominator: large.denominator.clone(),
+        };
+    }
     Ratio {
         numerator: &left.numerator * &right.denominator + &right.numerator * &left.denominator,
         denominator: &left.denominator * &right.denominator,
@@ -148,6 +161,11 @@ mod tests {
         let third = inverse(&read("3").unwrap()).unwrap();
         let whole = add(&add(&third, &third), &third);
         assert_eq!(write(&whole, 6).unwrap(), "1.000000");
+        let sum = add(&read("0.25").unwrap(), &read("-1.125").unwrap());
+        assert_eq!(
+            (sum.numerator, sum.denominator),
+            (Int::from(-875), Int::from(1000))
+        );
         assert!(less(&third, &whole) && !less(&whole, &whole));
         assert!(inverse(&read("0").unwrap()).is_err());
     }

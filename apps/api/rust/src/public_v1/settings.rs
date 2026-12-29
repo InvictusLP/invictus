@@ -12,7 +12,9 @@ use serde_json::{Value, json};
 
 use super::{
     REQUEST_LIMIT, ReadError, Store,
+    me::Account,
     measurement::is_decimal,
+    preferences::Preferences,
     ratio,
     store::{Statement, parse},
 };
@@ -21,7 +23,7 @@ const REFRESH: Duration = Duration::from_secs(30);
 const READ: &str = "SELECT key, value FROM system.settings WHERE key = ANY($1::text[])";
 
 /// A value of `system.settings`: its default as stored, and the bounds the console's document has.
-trait Setting: DeserializeOwned {
+pub(super) trait Setting: DeserializeOwned {
     const KEY: &str;
     fn defaults() -> Value;
     /// The fields an older row may lack, with what they then are.
@@ -242,6 +244,8 @@ impl Setting for Gate {
 }
 
 pub(super) struct Values {
+    pub(super) account: Account,
+    pub(super) preferences: Preferences,
     pub(super) gate: Gate,
     pub(super) network: Network,
     pub(super) market: Market,
@@ -259,6 +263,8 @@ impl Values {
             })
         }
         Self {
+            account: one(rows, report),
+            preferences: one(rows, report),
             gate: one(rows, report),
             network: one(rows, report),
             market: one(rows, report),
@@ -350,6 +356,8 @@ mod tests {
         assert_eq!(
             reported,
             [
+                "api.account",
+                "api.preferences",
                 "api.gate",
                 "api.market",
                 "api.quote",

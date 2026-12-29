@@ -1,24 +1,30 @@
 //! Opt-in public read cohort. The calling process owns database identity and TLS.
 mod account;
 mod address;
+mod alerts;
 mod analytics;
 mod announcements;
 mod candles;
 mod card;
 mod depth;
 mod detail;
+mod document;
 mod facets;
 mod http;
 mod inbox;
 mod input;
+mod me;
 mod measurement;
 mod network;
+mod operations;
 mod path;
 mod pools;
+mod preferences;
 mod profile;
 mod range;
 mod rates;
 mod ratio;
+mod review;
 mod rewards;
 #[cfg(feature = "public-runtime")]
 mod runtime;
@@ -31,6 +37,7 @@ mod swap;
 mod token;
 mod tokens;
 mod unserved;
+mod wallets;
 #[cfg(feature = "public-runtime")]
 pub use runtime::{StartupError, run};
 
@@ -198,6 +205,16 @@ fn routes() -> Router<State> {
             "/v1/pools/{chain}/{protocol}/{variant}/{deployment}/{poolKey}/swap-quote",
             get(swap::handle),
         )
+        .route("/v1/me", get(me::handle))
+        .route("/v1/me/settings", get(preferences::handle))
+        .route("/v1/me/wallets", get(wallets::list_wallets))
+        .route(
+            "/v1/me/wallets/{id}/approvals",
+            get(wallets::list_approvals),
+        )
+        .route("/v1/me/alerts", get(alerts::handle))
+        .route("/v1/operations", get(operations::list_operations))
+        .route("/v1/operations/{id}", get(operations::get_operation))
         .route("/v1/me/profile", get(profile::get_profile))
         .route("/v1/me/handles/check", get(profile::check_handle))
         .route("/v1/me/sessions", get(profile::list_sessions))
@@ -216,6 +233,8 @@ enum ReadError {
     UnknownChain,
     /// Postgres refused a value of the request for its type (SQLSTATE class 22).
     RefusedValue,
+    /// A stored row holds what this read has no way to state. It is never guessed.
+    Unstated,
     /// A stored row breaks the contract. It is never sent.
     InvalidOutput,
     Refused(Box<Problem>),

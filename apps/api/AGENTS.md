@@ -35,6 +35,9 @@ An operation of a signed-in account goes through `account::answer`: the caller f
 behind the `Sessions` trait. `runtime.rs` gives the router none until there is a Redis client, and without one every
 such operation answers 501; only the comparison in `tests/parity` gives it sessions.
 
+A stored JSON document (a review, an alert rule, preferences) is read into types built from `document.rs`, never passed
+through: a field the contract does not name is left out, and a document that breaks the contract is refused whole.
+
 `settings.rs` reads the `system.settings` rows this router uses at the start and every 30 seconds, with the bounds and
 defaults of `src/settings.ts`: a new key or bound changes in both. A router does not start until it has read them once.
 

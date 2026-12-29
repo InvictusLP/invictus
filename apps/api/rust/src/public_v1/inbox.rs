@@ -75,7 +75,7 @@ fn internal(href: Option<&str>, origin: &Url) -> String {
 }
 
 /// `type:id` as stored; none is the account itself.
-fn subject(text: &str) -> Result<Value, ReadError> {
+pub(super) fn subject(text: &str) -> Result<Value, ReadError> {
     let (kind, id) = text.split_once(':').ok_or(ReadError::InvalidOutput)?;
     Ok(json!({"type": kind, "id": id}))
 }
