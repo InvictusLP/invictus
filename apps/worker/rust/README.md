@@ -87,7 +87,8 @@ event and go to dead letters. API and indexer cache writes also feed loops indir
 
 Migration `0064_worker_jobs` stores a unique (kind, key) per job. Only enrichment and wallet jobs have outbox IDs.
 The queue uses `worker.queue_retention` for age and count limits on completed jobs and a separate failed-job age.
-The worker can call `worker_job.sweep` for one bounded page. It cannot delete arbitrary jobs or change ownership.
+Tick schedulers call `worker_job.sweep` for one bounded page. The idempotency purge also sweeps the four
+event-driven kinds in separate transactions of up to 1,000 rows each. It cannot delete arbitrary jobs or change ownership.
 The Vitest suite exercises migration up, down and up again, grants, retry limits and retention.
 The disabled operation-status role has a one-attempt ceiling. All other attempt limits match the TypeScript queue.
 

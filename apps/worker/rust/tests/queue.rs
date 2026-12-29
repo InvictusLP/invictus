@@ -120,6 +120,16 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     assert!(!queue.enqueue(&request).await.unwrap());
     let next = Request::tick("fx", "", 7200000, 3600000).unwrap();
     assert!(queue.enqueue(&next).await.unwrap());
+    sqlx::query("INSERT INTO worker_job.jobs(kind,key,payload,state,finished_at)
+        SELECT 'pool-history',i::text,'{}','done',now()-interval '48 hours' FROM generate_series(1,1001) i")
+        .execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO worker_job.jobs(kind,key,payload,state,finished_at,terminal_code)
+        VALUES ('pool-history','inspect','{}','dead',now()-interval '48 hours','provider_failure')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut service = invictus_rust_worker::intake::service::Service::new(
         "position-valuation,alert-range,alert-account,alert-digest,idempotency-purge,candle-repair",
     )
@@ -135,6 +145,12 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
         .await
         .unwrap();
     assert_eq!(n, 5);
+    let history: Vec<String> =
+        sqlx::query_scalar("SELECT key FROM worker_job.jobs WHERE kind='pool-history'")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(history, ["inspect"]);
     use invictus_rust_worker::intake::service::CacheRole;
     let mut cache = FakeCache::default();
     for _ in 0..2 {
