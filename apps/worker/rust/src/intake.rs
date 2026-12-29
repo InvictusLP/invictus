@@ -19,6 +19,7 @@ pub mod purge;
 pub mod queue;
 pub mod repair;
 pub mod replay;
+pub mod sanctions;
 pub mod service;
 pub mod token_facts;
 pub mod valuation;

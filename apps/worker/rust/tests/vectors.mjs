@@ -2,7 +2,19 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const regenerate = process.argv[2] === '--regenerate';
-const names = ['attention', 'discover', 'enrich', 'fees', 'fx', 'history', 'settings', 'token-facts', 'wallet', 'warm'];
+const names = [
+  'attention',
+  'discover',
+  'enrich',
+  'fees',
+  'fx',
+  'history',
+  'sanctions',
+  'settings',
+  'token-facts',
+  'wallet',
+  'warm',
+];
 for (const name of names) {
   // Each TypeScript comparison runs in isolation, including the module hooks in the enrichment oracle.
   execFileSync(

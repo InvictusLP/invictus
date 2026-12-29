@@ -164,7 +164,63 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     .await
     .unwrap();
     assert_eq!(history, 1);
+    verify_sanctions(&queue, &pool).await;
     pool.close().await;
+}
+
+async fn verify_sanctions(queue: &Intake, pool: &sqlx::PgPool) {
+    use invictus_rust_worker::intake::sanctions::{COMMENTS, File, LIST};
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("fixtures/sanctions.json")).unwrap();
+    // A stale copy and a truncated response must both leave the last complete list alone.
+    for (tick, index, observed, expected, stamp) in [
+        (1, 0, 3000_i64, 0, 3000_i64),
+        (2, 1, 2000, 0, 3000),
+        (3, 10, 5000, 10, 5000),
+        (4, 2, 6000, 10, 5000),
+    ] {
+        let request = Request::tick("sanctions", "", tick, 1).unwrap();
+        assert!(queue.enqueue(&request).await.unwrap());
+        let job = queue
+            .claim("sanctions", 60000, &DrainCancellation::new())
+            .await
+            .unwrap()
+            .unwrap();
+        let case = &cases[index];
+        let applied = queue
+            .sanctions(&job, observed, async |url| {
+                let field = match url {
+                    LIST => "csv",
+                    COMMENTS => "comments",
+                    _ => return None,
+                };
+                Some(File {
+                    body: case[field].as_str()?.to_owned(),
+                    publication: case["stamp"].as_str()?.to_owned(),
+                })
+            })
+            .await;
+        if case["expected"].is_null() {
+            assert!(matches!(applied, Err(Error::NotReady)));
+        } else {
+            assert_eq!(applied.unwrap(), index == expected);
+        }
+        let (rows, fresh): (String, bool) = sqlx::query_as(
+            "SELECT json_agg(json_build_object('vm',vm,'address',encode(address,'hex'),
+                'entry',list_entry) ORDER BY vm,address)::text,
+                bool_and(extract(epoch FROM refreshed_at)*1000=$1::bigint)
+             FROM compliance.sanctioned_addresses",
+        )
+        .bind(stamp)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert!(fresh);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&rows).unwrap(),
+            cases[expected]["expected"]
+        );
+    }
 }
 
 #[derive(Default)]
