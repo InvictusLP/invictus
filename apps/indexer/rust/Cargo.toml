@@ -30,7 +30,7 @@ name = "evm-shadow"
 path = "src/main.rs"
 
 [[bin]]
-name = "invictus-indexer"
+name = "invictus-indexer-live"
 path = "src/bin/live.rs"
 required-features = ["live-store"]
 

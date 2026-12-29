@@ -133,3 +133,28 @@ fn refuse_all_requested_chains() {
         2
     );
 }
+
+#[cfg(feature = "live-store")]
+#[test]
+fn live_startup_rejects_unknown_chains_and_redacts_endpoint_errors() {
+    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_invictus-indexer-live"));
+    cmd.env_clear()
+        .env("INVICTUS_ENV", "local")
+        .env("DATABASE_URL", "postgres://localhost/indexer")
+        .env(
+            "RPC_ETHEREUM_PRIMARY",
+            "http://invalid.invalid/private-path",
+        );
+    for (chains, reason) in [
+        ("eip155:1,eip155:2", "invalid INDEXER_CHAINS"),
+        ("eip155:1", "invalid RPC configuration"),
+    ] {
+        let result = cmd.env("INDEXER_CHAINS", chains).output().unwrap();
+        assert!(!result.status.success());
+        assert!(result.stdout.is_empty());
+        assert_eq!(
+            String::from_utf8(result.stderr).unwrap().trim(),
+            format!("indexer stopped: {reason}")
+        );
+    }
+}
