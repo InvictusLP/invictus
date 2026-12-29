@@ -1,4 +1,4 @@
-//! Intake only: no provider calls, durable job execution, or queue activation.
+//! Transactional outbox intake, fenced execution and bounded queue operations.
 use std::{
     num::NonZeroU8,
     sync::atomic::{AtomicBool, Ordering},
@@ -10,6 +10,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 use crate::{Admitted, MAX_BYTES, Refusal, admit};
 
 mod fenced_enrich;
+pub mod queue;
 pub use fenced_enrich::{DisplayAnswer, DisplayAnswers, EnrichLease, MetadataObservation, StoreObservation};
 #[cfg(feature = "solana-jupiter-enrich")]
 pub use fenced_enrich::{OtherSources, PreparedDisplayStatus, SolanaEnrichLease, SolanaJupiterClaim, SolanaJupiterOutcome};
@@ -412,8 +413,8 @@ async fn record_job(
         Admitted::Wallet(key) => ("wallet-backfill", key, "queued", None, Outcome::Recorded),
     };
     let inserted: Option<bool> = sqlx::query_scalar(
-        "INSERT INTO worker_job.jobs(kind,key,outbox_id,payload,state,terminal_code)
-         VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT(kind,key) DO NOTHING
+        "INSERT INTO worker_job.jobs(kind,key,outbox_id,payload,state,terminal_code,finished_at)
+         VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $5='done' THEN clock_timestamp() END) ON CONFLICT(kind,key) DO NOTHING
          RETURNING kind=$1 AND key=$2 AND outbox_id=$3 AND payload=$4
                    AND state=$5 AND terminal_code IS NOT DISTINCT FROM $6",
     )

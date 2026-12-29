@@ -62,18 +62,22 @@ impl Intake {
             _ => return Err(Error::InvalidConfig),
         };
         let changed: Option<String> = sqlx::query_scalar(
-            "UPDATE worker_job.jobs SET lease_until=NULL,
+            "UPDATE worker_job.jobs SET lease_until=NULL,lease_owner=NULL,last_error='provider_failure',
+                finished_at=CASE WHEN attempts=5 THEN clock_timestamp() END,
                 state=CASE WHEN attempts=5 THEN 'dead' ELSE 'queued' END,
                 terminal_code=CASE WHEN attempts=5 THEN 'provider_failure' END,
                 due_at=clock_timestamp()+make_interval(secs=>1 << (attempts-1))
              WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3 AND payload=$4
                AND state='leased' AND terminal_code IS NULL AND lease_until>clock_timestamp()
+               AND lease_owner=$5::text::uuid AND fence=$6
              RETURNING due_at::text",
         )
         .bind(&lease.key)
         .bind(lease.source_id)
         .bind(lease.attempt)
         .bind(&lease.payload)
+        .bind(&lease.owner)
+        .bind(lease.fence)
         .fetch_optional(&mut *tx)
         .await?;
         let Some(due) = changed else {

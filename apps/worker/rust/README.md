@@ -1,7 +1,7 @@
 # Rust worker
 
-The only executable is `invictus-dispatch-once`. Do not switch production ownership. The queue tables and
-grants in `tests/fixtures/intake-postgres.sql` are test fixtures. No migration installs them.
+The only executable is `invictus-dispatch-once`. Do not switch production ownership. Migration `0064_worker_jobs`
+installs the Postgres queue with legacy ownership. It does not transfer dispatch rights.
 
 ## Job inventory
 
@@ -42,9 +42,14 @@ Only `apps/worker/src/queues.ts` constructs production BullMQ queues and workers
 API wallet creation and indexer token registration feed `system.outbox`. Indexer `swap` rows lack a recognized
 event and go to dead letters. API and indexer cache writes also feed loops indirectly. Keep cache Redis.
 
-The intended replacement uses the existing Postgres intake. It currently accepts only enrichment and wallet jobs.
-Its permanent natural keys differ from BullMQ's finite retention. Resolve retention and add durable ticks, retries,
-deferred repair, history requests and role grants before attempting this drain.
+Migration `0064_worker_jobs` stores a unique (kind, key) per job. Only enrichment and wallet jobs have outbox IDs.
+The queue uses `worker.queue_retention` for age and count limits on completed jobs and a separate failed-job age.
+The worker can call `worker_job.sweep` for one bounded page. It cannot delete arbitrary jobs or change ownership.
+Run `node apps/worker/rust/tests/migrations.mjs` against the disposable Testcontainers cluster for the migration
+round trip, permissions, limits and retention. The unimplemented operation-status role stays disabled and has a
+single-attempt ceiling instead of the TypeScript contract's indefinite retry policy.
+
+Complete the missing consumers and scheduler before attempting this drain.
 
 1. Keep ownership with legacy. Inventory all environment queues, schedulers, failed jobs and dead letters.
    Record job IDs and source checkpoints. Stop new manual requests and scheduler registration.
@@ -54,7 +59,9 @@ deferred repair, history requests and role grants before attempting this drain.
    repairs. Reconcile failures and dead letters against durable records. Abort if any work is unaccounted for.
 4. Verify zero active, waiting, prioritized, paused and delayed jobs and no remaining schedulers. Shut down all
    legacy workers and prevent restart. The legacy dispatcher does not check the Postgres ownership row.
-5. After migration and readiness checks, transfer ownership under the control row lock. Start Rust consumers,
+5. Revoke the legacy role’s table and column UPDATE rights on the outbox. Grant the separate Rust dispatcher only
+   the marker update and the exact reads and inserts in `src/dispatch_role.sql`. Transfer ownership under the control
+   row lock and verify readiness before starting Rust consumers,
    dispatch and schedules. Reconcile outbox IDs, receipts and pending work before resuming manual requests.
 6. For rollback, quiesce Rust first. Drain or reconcile every Rust receipt and pending tick before restoring
    legacy ownership and schedules. Already acknowledged outbox rows will not reappear automatically.

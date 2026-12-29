@@ -73,6 +73,7 @@ import principalsCreatedIndex from './0058_principals_created_index.ts';
 import telegramQueuePage from './0061_telegram_queue_page.ts';
 import telegramPrincipalOf from './0062_telegram_principal_of.ts';
 import consoleTelegramLinksRead from './0063_console_telegram_links_read.ts';
+import workerJobs from './0064_worker_jobs.ts';
 
 /** Every migration, in order. A name is never changed once it has run anywhere. */
 export const migrations: Record<string, Migration> = {
@@ -150,4 +151,5 @@ export const migrations: Record<string, Migration> = {
   '0061_telegram_queue_page': telegramQueuePage,
   '0062_telegram_principal_of': telegramPrincipalOf,
   '0063_console_telegram_links_read': consoleTelegramLinksRead,
+  '0064_worker_jobs': workerJobs,
 };

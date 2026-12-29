@@ -264,6 +264,8 @@ impl Intake {
             .bind(lease.source_id)
             .bind(lease.attempt)
             .bind(&lease.payload)
+            .bind(&lease.owner)
+            .bind(lease.fence)
             .fetch_one(&mut *tx)
             .await?;
         if !live {
@@ -305,7 +307,7 @@ impl Intake {
             ).bind(token_id).bind(extra).bind(fetched_at).execute(&mut *tx).await?;
         }
         let marked: Option<bool> = sqlx::query_scalar(
-            "UPDATE worker_job.jobs SET state='done',lease_until=NULL,terminal_code=NULL
+            "UPDATE worker_job.jobs SET state='done',lease_until=NULL,lease_owner=NULL,finished_at=clock_timestamp(),terminal_code=NULL
              WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3
                AND payload=$4 AND state='leased' AND lease_until>clock_timestamp()
              RETURNING key=$1 AND outbox_id=$2 AND attempts=$3 AND payload=$4

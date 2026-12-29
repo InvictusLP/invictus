@@ -47,6 +47,21 @@ async fn fixture(username: &str) -> PgPool {
     .await
     .unwrap();
     assert!(witnessed);
+    if username == "postgres" {
+        let migrated: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT FROM public.kysely_migration WHERE name='0064_worker_jobs')"
+        ).fetch_one(&pool).await.unwrap();
+        assert!(migrated, "run the workspace migrator on a fresh disposable database");
+        sql(&pool, "
+          REVOKE UPDATE ON system.outbox FROM worker;
+          GRANT USAGE ON SCHEMA types,system,worker_job TO marker_fixture_worker;
+          GRANT SELECT(id,topic,payload,dispatched_at),UPDATE(dispatched_at) ON system.outbox TO marker_fixture_worker;
+          GRANT SELECT(singleton,owner),UPDATE(lock_marker) ON worker_job.control TO marker_fixture_worker;
+          GRANT SELECT(kind,key,outbox_id,payload,state,terminal_code),
+                INSERT(kind,key,outbox_id,payload,state,terminal_code,finished_at) ON worker_job.jobs TO marker_fixture_worker;
+          GRANT SELECT(outbox_id,code),INSERT(outbox_id,code) ON worker_job.rejected TO marker_fixture_worker;
+        ").await;
+    }
     pool
 }
 
@@ -361,34 +376,20 @@ async fn enrich_lease_fences_the_sql_effect_and_terminal_marker() {
     let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
     sql(&admin, "
       UPDATE worker_job.control SET owner='rust' WHERE singleton;
-      CREATE SCHEMA network; CREATE SCHEMA asset;
-      CREATE TABLE network.chains(chain_no smallint PRIMARY KEY,caip2 text UNIQUE,vm text);
-      -- Column/domain definitions pinned to migration blobs 5c2ba929a3a323fc4373dbfb3db5ef47c0cd6dc3 and 0051a1161dac8c308697ae089657f53a5e261e68.
-      CREATE DOMAIN types.address AS bytea CHECK (octet_length(VALUE) IN (20, 32));   -- EVM 20, Solana 32
-      CREATE DOMAIN types.doc AS jsonb CHECK (jsonb_typeof(VALUE) = 'object' AND pg_column_size(VALUE) <= 16384);
-      CREATE TABLE asset.tokens(token_id bigint PRIMARY KEY,chain_no smallint,address types.address,UNIQUE(chain_no,address));
-      CREATE TABLE asset.metadata (                                   -- worker; one row per declarer
-        token_id    bigint REFERENCES asset.tokens,
-        source      text,                                           -- onchain, issuer, list:<name>, ...
-        symbol      text CHECK (char_length(symbol) <= 64),
-        name        text CHECK (char_length(name) <= 128),
-        logo_url    text,
-        extra       types.doc NOT NULL DEFAULT '{}',                -- links, socials, description: untrusted text
-        fetched_at  timestamptz NOT NULL DEFAULT now(),
-        PRIMARY KEY (token_id, source)
-      );
       CREATE TABLE asset.enrich_audit(token_id bigint,source text, actor text);
       CREATE FUNCTION asset.count_metadata_effect() RETURNS trigger LANGUAGE plpgsql AS $$
        BEGIN INSERT INTO asset.enrich_audit VALUES (NEW.token_id,NEW.source,current_user); RETURN NEW; END; $$;
       CREATE TRIGGER count_metadata_effect AFTER INSERT OR UPDATE ON asset.metadata
         FOR EACH ROW EXECUTE FUNCTION asset.count_metadata_effect();
-      INSERT INTO network.chains VALUES (1,'eip155:56','evm'),(2,'eip155:1','evm');
-      INSERT INTO asset.tokens VALUES (1,1,decode(repeat('ab',20),'hex')),(2,2,decode(repeat('ab',20),'hex'));
+      INSERT INTO network.chains(chain_no,caip2,vm,slug,name,confirmations,reorg_window,sign_window_ms) VALUES (1,'eip155:56','evm','chain-1','Chain 1',1,1,1000),(2,'eip155:1','evm','chain-2','Chain 2',1,1,1000);
+      INSERT INTO asset.tokens(token_id,chain_no,vm,standard,address) OVERRIDING SYSTEM VALUE VALUES
+        (1,1,'evm','erc20',decode(repeat('ab',20),'hex')),(2,2,'evm','erc20',decode(repeat('ab',20),'hex'));
       GRANT USAGE ON SCHEMA network,asset TO marker_fixture_worker;
       GRANT SELECT ON network.chains,asset.tokens TO marker_fixture_worker;
       GRANT SELECT,INSERT,UPDATE ON asset.metadata TO marker_fixture_worker;
       GRANT INSERT ON asset.enrich_audit TO marker_fixture_worker;
-      GRANT SELECT(attempts,due_at,lease_until),UPDATE(attempts,lease_until,state,terminal_code)
+      GRANT SELECT(attempts,due_at,lease_until,lease_owner,fence,last_error),
+          UPDATE(attempts,lease_until,state,terminal_code,lease_owner,fence,last_error,finished_at)
         ON worker_job.jobs TO marker_fixture_worker;
     ").await;
     let obs = |value| {
@@ -536,7 +537,7 @@ async fn enrich_lease_fences_the_sql_effect_and_terminal_marker() {
 
     use invictus_rust_worker::intake::{DisplayAnswer, DisplayAnswers};
     sql(&admin, "GRANT UPDATE(due_at) ON worker_job.jobs TO marker_fixture_worker;
-        INSERT INTO asset.tokens VALUES (3,1,decode(repeat('cd',20),'hex'))").await;
+        INSERT INTO asset.tokens(token_id,chain_no,vm,standard,address) OVERRIDING SYSTEM VALUE VALUES (3,1,'evm','erc20',decode(repeat('cd',20),'hex'))").await;
     let raw = TOKEN.replace("eip155:8453", "eip155:56").replace("0x1", &format!("0x{}", "cd".repeat(20)));
     for _ in 0..2 {
         outbox(&admin, "token.discovered", &raw).await;
@@ -580,28 +581,21 @@ async fn jupiter_exact_solana_creation_metadata_and_lease_commit_atomically() {
     let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
     sql(&admin, "
         UPDATE worker_job.control SET owner='rust' WHERE singleton;
-        CREATE SCHEMA network; CREATE SCHEMA asset;
-        CREATE DOMAIN types.address AS bytea CHECK (octet_length(VALUE) IN (20,32));
-        CREATE DOMAIN types.doc AS jsonb CHECK (jsonb_typeof(VALUE)='object' AND pg_column_size(VALUE)<=16384);
-        CREATE TABLE network.chains(chain_no smallint PRIMARY KEY,caip2 text UNIQUE,vm text,UNIQUE(chain_no,vm));
-        CREATE TABLE asset.tokens(token_id bigint PRIMARY KEY,chain_no smallint,vm text,address types.address,
-          created_on_chain_at timestamptz,UNIQUE(chain_no,address),FOREIGN KEY(chain_no,vm) REFERENCES network.chains(chain_no,vm));
-        CREATE TABLE asset.metadata(token_id bigint REFERENCES asset.tokens,source text,
-          extra types.doc NOT NULL DEFAULT '{}',fetched_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(token_id,source));
-        INSERT INTO network.chains VALUES
-          (1,'eip155:8453','evm'),(2,'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp','svm'),(3,'solana:fixture-dev','svm');
-        INSERT INTO asset.tokens VALUES
-          (1,1,'evm',decode(repeat('ab',20),'hex'),NULL),
-          (7,2,'svm',decode(repeat('07',32),'hex'),NULL),
-          (8,2,'svm',decode(repeat('08',32),'hex'),'2024-10-01 01:02:03.123456+00'),
-          (9,2,'svm',decode(repeat('09',32),'hex'),NULL),
-          (10,2,'svm',decode(repeat('0a',32),'hex'),NULL),
-          (37,3,'svm',decode(repeat('07',32),'hex'),NULL);
+        INSERT INTO network.chains(chain_no,caip2,vm,slug,name,confirmations,reorg_window,sign_window_ms) VALUES
+          (1,'eip155:8453','evm','chain-1','Chain 1',1,1,1000),(2,'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp','svm','chain-2','Chain 2',1,1,1000),(3,'solana:fixture-dev','svm','chain-3','Chain 3',1,1,1000);
+        INSERT INTO asset.tokens(token_id,chain_no,vm,standard,address,created_on_chain_at) OVERRIDING SYSTEM VALUE VALUES
+          (1,1,'evm','erc20',decode(repeat('ab',20),'hex'),NULL),
+          (7,2,'svm','spl',decode(repeat('07',32),'hex'),NULL),
+          (8,2,'svm','spl',decode(repeat('08',32),'hex'),'2024-10-01 01:02:03.123456+00'),
+          (9,2,'svm','spl',decode(repeat('09',32),'hex'),NULL),
+          (10,2,'svm','spl',decode(repeat('0a',32),'hex'),NULL),
+          (37,3,'svm','spl',decode(repeat('07',32),'hex'),NULL);
         GRANT USAGE ON SCHEMA network,asset TO marker_fixture_worker;
         GRANT SELECT ON network.chains,asset.tokens TO marker_fixture_worker;
         GRANT UPDATE(created_on_chain_at) ON asset.tokens TO marker_fixture_worker;
         GRANT SELECT,INSERT,UPDATE ON asset.metadata TO marker_fixture_worker;
-        GRANT SELECT(attempts,due_at,lease_until),UPDATE(attempts,lease_until,state,terminal_code)
+        GRANT SELECT(attempts,due_at,lease_until,lease_owner,fence,last_error),
+          UPDATE(attempts,lease_until,state,terminal_code,lease_owner,fence,last_error,finished_at)
           ON worker_job.jobs TO marker_fixture_worker;
     ").await;
     let mint = |n: u8| bs58::encode([n; 32]).into_string();
@@ -813,7 +807,8 @@ async fn solana_claim_parks_bad_historical_receipts_in_bounded_passes() {
     sql(
         &admin,
         "UPDATE worker_job.control SET owner='rust' WHERE singleton;
-        GRANT SELECT(attempts,due_at,lease_until),UPDATE(attempts,lease_until,state,terminal_code)
+        GRANT SELECT(attempts,due_at,lease_until,lease_owner,fence,last_error),
+          UPDATE(attempts,lease_until,state,terminal_code,lease_owner,fence,last_error,finished_at)
           ON worker_job.jobs TO marker_fixture_worker;",
     )
     .await;
@@ -841,13 +836,13 @@ async fn solana_claim_parks_bad_historical_receipts_in_bounded_passes() {
             .fetch_one(&admin)
             .await
             .unwrap();
-    sqlx::query("INSERT INTO worker_job.jobs(kind,key,outbox_id,payload,state,attempts,due_at,lease_until)
-      VALUES ('enrich','future',201,$1,'queued',1,clock_timestamp()+interval '1 hour',NULL),
-             ('enrich','active',202,$1,'leased',1,clock_timestamp()-interval '2 hours',clock_timestamp()+interval '1 hour'),
-             ('enrich','active-final',203,$1,'leased',5,clock_timestamp()-interval '2 hours',clock_timestamp()+interval '1 hour'),
-             ('enrich','other-solana',204,$2,'queued',0,clock_timestamp()-interval '2 hours',NULL),
-             ('enrich','other-evm',205,$3,'queued',0,clock_timestamp()-interval '2 hours',NULL),
-             ('enrich','non-mint',206,$4,'queued',0,clock_timestamp()-interval '2 hours',NULL)")
+    sqlx::query("INSERT INTO worker_job.jobs(kind,key,outbox_id,payload,state,attempts,due_at,lease_until,lease_owner,fence)
+      VALUES ('enrich','future',201,$1,'queued',1,clock_timestamp()+interval '1 hour',NULL,NULL,0),
+             ('enrich','active',202,$1,'leased',1,clock_timestamp()-interval '2 hours',clock_timestamp()+interval '1 hour',gen_random_uuid(),1),
+             ('enrich','active-final',203,$1,'leased',5,clock_timestamp()-interval '2 hours',clock_timestamp()+interval '1 hour',gen_random_uuid(),1),
+             ('enrich','other-solana',204,$2,'queued',0,clock_timestamp()-interval '2 hours',NULL,NULL,0),
+             ('enrich','other-evm',205,$3,'queued',0,clock_timestamp()-interval '2 hours',NULL,NULL,0),
+             ('enrich','non-mint',206,$4,'queued',0,clock_timestamp()-interval '2 hours',NULL,NULL,0)")
       .bind(&payload).bind(payload.replace(mainnet,"solana:fixture-dev"))
       .bind(payload.replace(mainnet,"eip155:8453"))
       .bind(payload.replace(&mint,"native"))
@@ -865,7 +860,7 @@ async fn solana_claim_parks_bad_historical_receipts_in_bounded_passes() {
     assert_eq!(controls.len(), 6);
     sql(&admin,"CREATE FUNCTION worker_job.fixture_corrupt_terminal() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN IF NEW.outbox_id=TG_ARGV[0]::bigint AND NEW.state='dead' AND NEW.terminal_code='corrupt_job' THEN
-        UPDATE worker_job.jobs SET terminal_code='fixture_terminal_changed' WHERE outbox_id=NEW.outbox_id;
+        UPDATE worker_job.jobs SET terminal_code='timeout' WHERE outbox_id=NEW.outbox_id;
       END IF; RETURN NEW; END; $$;
       CREATE CONSTRAINT TRIGGER fixture_terminal AFTER UPDATE ON worker_job.jobs
       DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION worker_job.fixture_corrupt_terminal('105');").await;
@@ -973,18 +968,13 @@ async fn expired_final_enrichment_leases_park_without_replay() {
     sql(
         &admin,
         "UPDATE worker_job.control SET owner='rust';
-         GRANT SELECT(attempts,due_at,lease_until), UPDATE(attempts,lease_until,state,terminal_code)
+         GRANT SELECT(attempts,due_at,lease_until,lease_owner,fence,last_error),
+          UPDATE(attempts,lease_until,state,terminal_code,lease_owner,fence,last_error,finished_at)
            ON worker_job.jobs TO marker_fixture_worker;
-         CREATE SCHEMA network; CREATE SCHEMA asset;
-         CREATE TABLE network.chains(chain_no smallint PRIMARY KEY,caip2 text UNIQUE,vm text);
-         CREATE TABLE asset.tokens(token_id bigint PRIMARY KEY,chain_no smallint,vm text,address bytea,
-           created_on_chain_at timestamptz,UNIQUE(chain_no,address));
-         CREATE TABLE asset.metadata(token_id bigint REFERENCES asset.tokens,source text,extra jsonb,
-           fetched_at timestamptz,PRIMARY KEY(token_id,source));
-         INSERT INTO network.chains VALUES (1,'eip155:8453','evm'),
-           (2,'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp','svm');
-         INSERT INTO asset.tokens VALUES (1,1,'evm',decode(repeat('02',20),'hex'),NULL),
-           (2,2,'svm',decode(repeat('04',32),'hex'),NULL);
+         INSERT INTO network.chains(chain_no,caip2,vm,slug,name,confirmations,reorg_window,sign_window_ms) VALUES (1,'eip155:8453','evm','chain-1','Chain 1',1,1,1000),
+           (2,'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp','svm','chain-2','Chain 2',1,1,1000);
+         INSERT INTO asset.tokens(token_id,chain_no,vm,standard,address,created_on_chain_at) OVERRIDING SYSTEM VALUE VALUES (1,1,'evm','erc20',decode(repeat('02',20),'hex'),NULL),
+           (2,2,'svm','spl',decode(repeat('04',32),'hex'),NULL);
          GRANT USAGE ON SCHEMA network,asset TO marker_fixture_worker;
          GRANT SELECT ON network.chains,asset.tokens TO marker_fixture_worker;
          GRANT UPDATE(created_on_chain_at) ON asset.tokens TO marker_fixture_worker;
@@ -1005,7 +995,7 @@ async fn expired_final_enrichment_leases_park_without_replay() {
     }
     assert_eq!(intake.drain(NonZeroU8::new(8).unwrap()).await.unwrap().committed, 6);
     sql(&admin, "UPDATE worker_job.jobs SET attempts=4;").await;
-    sqlx::query("UPDATE worker_job.jobs SET attempts=5,state='leased',
+    sqlx::query("UPDATE worker_job.jobs SET attempts=5,state='leased',lease_owner=gen_random_uuid(),fence=1,
        lease_until=clock_timestamp()-interval '1 second' WHERE outbox_id=$1")
         .bind(ids[4]).execute(&admin).await.unwrap();
     sqlx::query("UPDATE worker_job.jobs SET attempts=5 WHERE outbox_id=$1")
@@ -1032,7 +1022,7 @@ async fn expired_final_enrichment_leases_park_without_replay() {
 
     // Post-deferred mismatch must roll back the terminal transition as well.
     sql(&admin, "CREATE FUNCTION worker_job.rewrite_expiry() RETURNS trigger LANGUAGE plpgsql AS
-      $$ BEGIN UPDATE worker_job.jobs SET terminal_code='changed' WHERE outbox_id=NEW.outbox_id; RETURN NULL; END; $$;
+      $$ BEGIN UPDATE worker_job.jobs SET terminal_code='timeout' WHERE outbox_id=NEW.outbox_id; RETURN NULL; END; $$;
       CREATE CONSTRAINT TRIGGER rewrite_expiry AFTER UPDATE ON worker_job.jobs
         DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.terminal_code='final_lease_expired')
         EXECUTE FUNCTION worker_job.rewrite_expiry();").await;
@@ -1097,7 +1087,7 @@ async fn expired_final_enrichment_leases_park_without_replay() {
         10
     );
     sqlx::query(
-        "UPDATE worker_job.jobs SET attempts=5,state='leased',
+        "UPDATE worker_job.jobs SET attempts=5,state='leased',lease_owner=gen_random_uuid(),fence=1,
           lease_until=clock_timestamp()-interval '1 second' WHERE outbox_id=ANY($1)",
     )
     .bind(&tail_ids[..9])
@@ -1133,7 +1123,8 @@ async fn evm_claim_parks_corrupt_historical_receipts_without_blocking_bsc() {
     let intake = Intake::new(worker, DB, ROLE, "worker").unwrap();
     sql(&admin,
         "UPDATE worker_job.control SET owner='rust' WHERE singleton;
-         GRANT SELECT(attempts,due_at,lease_until),UPDATE(attempts,lease_until,state,terminal_code)
+         GRANT SELECT(attempts,due_at,lease_until,lease_owner,fence,last_error),
+          UPDATE(attempts,lease_until,state,terminal_code,lease_owner,fence,last_error,finished_at)
           ON worker_job.jobs TO marker_fixture_worker;",
     ).await;
     let payload = serde_json::json!({
@@ -1157,7 +1148,7 @@ async fn evm_claim_parks_corrupt_historical_receipts_without_blocking_bsc() {
 
     sql(&admin, "CREATE FUNCTION worker_job.fixture_change_parked() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN IF NEW.outbox_id=105 AND NEW.state='dead' AND NEW.terminal_code='corrupt_job' THEN
-        UPDATE worker_job.jobs SET terminal_code='fixture_changed' WHERE outbox_id=NEW.outbox_id;
+        UPDATE worker_job.jobs SET terminal_code='timeout' WHERE outbox_id=NEW.outbox_id;
       END IF; RETURN NEW; END; $$;
       CREATE CONSTRAINT TRIGGER fixture_change_parked AFTER UPDATE ON worker_job.jobs
        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION worker_job.fixture_change_parked();").await;

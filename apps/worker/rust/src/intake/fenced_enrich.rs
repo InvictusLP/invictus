@@ -35,7 +35,7 @@ const FIND_ACTIVE: &str = "
 SELECT EXISTS (SELECT 1 FROM worker_job.jobs
     WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3
       AND payload=$4 AND state='leased' AND lease_until>clock_timestamp()
-    FOR UPDATE)";
+      AND lease_owner=$5::text::uuid AND fence=$6 FOR UPDATE)";
 
 #[derive(Debug, Deserialize)]
 struct Token {
@@ -48,6 +48,8 @@ pub struct EnrichLease {
     key: String,
     source_id: i64,
     attempt: i32,
+    owner: String,
+    fence: i64,
     payload: String,
     token: Token,
 }
@@ -114,7 +116,8 @@ impl Candidate {
 
     async fn park(&self, tx: &mut Transaction<'_, Postgres>) -> Result<(), Error> {
         let changed: Option<bool> = sqlx::query_scalar(
-            "UPDATE worker_job.jobs SET state='dead', lease_until=NULL, terminal_code='corrupt_job'
+            "UPDATE worker_job.jobs SET state='dead', lease_until=NULL,lease_owner=NULL,finished_at=clock_timestamp(),
+              last_error='invalid_payload',terminal_code='corrupt_job'
              WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3 AND payload=$4
                AND state=$5 AND due_at::text=$6 AND lease_until::text IS NOT DISTINCT FROM $7
                AND ((state='queued' AND due_at<=clock_timestamp())
@@ -165,14 +168,16 @@ impl Candidate {
         token: Token,
     ) -> Result<(EnrichLease, String, String), Error> {
         let attempt = self.attempts + 1;
-        let confirmed: Option<String> = sqlx::query_scalar(
+        let confirmed: Option<(String, i64, Option<String>)> = sqlx::query_as(
             "UPDATE worker_job.jobs SET state='leased',attempts=$8,terminal_code=NULL,
+               lease_owner=gen_random_uuid(),fence=fence+1,
+               last_error=CASE WHEN state='leased' THEN 'lease_expired' ELSE last_error END,
                lease_until=clock_timestamp()+make_interval(secs=>$9::bigint::double precision)
              WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3 AND payload=$4
                AND state=$5 AND due_at::text=$6 AND lease_until::text IS NOT DISTINCT FROM $7
                AND ((state='queued' AND due_at<=clock_timestamp())
                  OR (state='leased' AND lease_until<=clock_timestamp()))
-             RETURNING CASE WHEN key=$1 AND outbox_id=$2 AND attempts=$8 AND payload=$4
+             RETURNING lease_owner::text,fence,CASE WHEN key=$1 AND outbox_id=$2 AND attempts=$8 AND payload=$4
                AND due_at::text=$6 AND state='leased' AND terminal_code IS NULL
                AND lease_until>clock_timestamp() THEN lease_until::text END",
         )
@@ -186,14 +191,16 @@ impl Candidate {
         .bind(attempt)
         .bind(LEASE_SECONDS)
         .fetch_optional(&mut **tx)
-        .await?
-        .flatten();
-        let confirmed = confirmed.ok_or(Error::ReceiptNotRecorded)?;
+        .await?;
+        let (owner, fence, expires) = confirmed.ok_or(Error::ReceiptNotRecorded)?;
+        let confirmed = expires.ok_or(Error::ReceiptNotRecorded)?;
         Ok((
             EnrichLease {
                 key: self.key,
                 source_id: self.source_id,
                 attempt,
+                owner,
+                fence,
                 payload: self.payload,
                 token,
             },
@@ -213,7 +220,8 @@ async fn witness_live_claim(
         "SELECT EXISTS (SELECT FROM worker_job.jobs
          WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3
            AND payload=$4 AND state='leased' AND terminal_code IS NULL
-           AND due_at::text=$5 AND lease_until::text=$6 AND lease_until>clock_timestamp())",
+           AND due_at::text=$5 AND lease_until::text=$6 AND lease_until>clock_timestamp()
+           AND lease_owner=$7::text::uuid AND fence=$8)",
     )
     .bind(&lease.key)
     .bind(lease.source_id)
@@ -221,6 +229,8 @@ async fn witness_live_claim(
     .bind(&lease.payload)
     .bind(due)
     .bind(expires)
+    .bind(&lease.owner)
+    .bind(lease.fence)
     .fetch_one(&mut **tx)
     .await?;
     if live {
@@ -317,6 +327,8 @@ impl Intake {
             .bind(lease.source_id)
             .bind(lease.attempt)
             .bind(&lease.payload)
+            .bind(&lease.owner)
+            .bind(lease.fence)
             .fetch_one(&mut *tx)
             .await?;
         if !live {
@@ -356,7 +368,7 @@ impl Intake {
             .await?;
         }
         let marked: Option<i64> = sqlx::query_scalar(
-            "UPDATE worker_job.jobs SET state='done',lease_until=NULL,terminal_code=NULL
+            "UPDATE worker_job.jobs SET state='done',lease_until=NULL,lease_owner=NULL,finished_at=clock_timestamp(),terminal_code=NULL
              WHERE kind='enrich' AND key=$1 AND outbox_id=$2 AND attempts=$3
                AND payload=$4 AND state='leased' AND lease_until>clock_timestamp()
              RETURNING outbox_id",

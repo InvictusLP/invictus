@@ -125,7 +125,7 @@ fn bounded(s: &str, max: usize) -> bool {
     // Zod 4.6.7 bounds Unicode code points, verified by the pinned TS oracle.
     (1..=max).contains(&s.chars().count())
 }
-fn caip2(s: &str) -> Option<(&str, &str)> {
+pub(crate) fn caip2(s: &str) -> Option<(&str, &str)> {
     let (n, r) = s.split_once(':')?;
     ((3..=8).contains(&n.len())
         && (1..=32).contains(&r.len())
@@ -149,6 +149,15 @@ fn base58(s: &str) -> bool {
 fn hex_bytes(s: &str, length: usize) -> Option<&str> {
     s.strip_prefix("0x")
         .filter(|x| x.len() == length && x.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+#[cfg(feature = "postgres-intake")]
+pub(crate) fn pool_key(input: &serde_json::Value) -> Option<String> {
+    let pool: Pool = serde_json::from_value(input.clone()).ok()?;
+    pool.valid().then(|| [
+        pool.chain, pool.protocol, pool.variant, pool.deployment,
+        pool.pool_key.kind.wire().into(), pool.pool_key.value
+    ].join(":"))
 }
 
 impl Pool {
