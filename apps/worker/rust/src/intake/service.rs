@@ -28,15 +28,33 @@ const ROLES: &[&str] = &[
 ];
 
 pub struct Service {
-    roles: Vec<&'static str>,
+    workers: Vec<Worker>,
+    resources: Resources,
+}
+
+struct Resources {
     #[cfg(feature = "dispatch-executable")]
     http: invictus_providers::http::Client,
     #[cfg(feature = "dispatch-executable")]
     endpoints: Vec<multicall::Endpoint>,
+}
+
+struct Worker {
+    kind: &'static str,
     #[cfg(feature = "dispatch-executable")]
     tokens: TokenMetadata,
     #[cfg(feature = "dispatch-executable")]
     fees: PoolFees,
+}
+
+// queues.ts uses JOBS[kind].concurrency, independent of the batch limits inside a job.
+fn concurrency(kind: &str) -> usize {
+    match kind {
+        "enrich" => 8,
+        "pool-history" => 4,
+        "wallet-backfill" | "candle-repair" => 2,
+        _ => 1,
+    }
 }
 
 fn defaults() -> Value {
@@ -189,7 +207,7 @@ pub(crate) fn drain_ms(raw: Option<&str>) -> Result<i32, Error> {
     )
 }
 
-pub(super) async fn read_settings(queue: &Intake) -> Result<Value, Error> {
+pub(crate) async fn read_settings(queue: &Intake) -> Result<Value, Error> {
     let mut settings = defaults();
     let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
          'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
@@ -666,109 +684,302 @@ impl Service {
         } else {
             Vec::new()
         };
+        // The guarded client rejects requests at capacity. Allow each active slot its full fan-out.
+        #[cfg(feature = "dispatch-executable")]
+        let capacity = roles
+            .iter()
+            .map(|kind| {
+                let calls = if *kind == "enrich" { 3 } else { 1 };
+                concurrency(kind) * calls
+            })
+            .sum();
+        let workers = roles
+            .into_iter()
+            .flat_map(|kind| {
+                (0..concurrency(kind)).map(move |_| Worker {
+                    kind,
+                    #[cfg(feature = "dispatch-executable")]
+                    tokens: TokenMetadata::default(),
+                    #[cfg(feature = "dispatch-executable")]
+                    fees: PoolFees::default(),
+                })
+            })
+            .collect();
         Ok(Self {
-            #[cfg(feature = "dispatch-executable")]
-            endpoints,
-            #[cfg(feature = "dispatch-executable")]
-            tokens: TokenMetadata::default(),
-            #[cfg(feature = "dispatch-executable")]
-            fees: PoolFees::default(),
-            roles,
-            #[cfg(feature = "dispatch-executable")]
-            http: invictus_providers::http::Client::new(3),
+            workers,
+            resources: Resources {
+                #[cfg(feature = "dispatch-executable")]
+                endpoints,
+                #[cfg(feature = "dispatch-executable")]
+                http: invictus_providers::http::Client::new(capacity),
+            },
         })
     }
 
-    /// One bounded admission per selected role. Ownership is checked again inside each commit.
+    /// A bounded round for callers supplying a fixed clock.
     pub async fn pass(
         &mut self,
         queue: &Intake,
         now_ms: i64,
         stop: &DrainCancellation,
     ) -> Result<Duration, Error> {
-        let settings = read_settings(queue).await?;
-        let ttl = number(&settings["worker.lease"], "ttl_ms")?;
-        for &kind in &self.roles {
+        self.drive(queue, Some(now_ms), stop, Duration::ZERO).await
+    }
+
+    #[cfg(feature = "dispatch-executable")]
+    pub async fn run(
+        &mut self,
+        queue: &Intake,
+        stop: &DrainCancellation,
+        drain: Duration,
+    ) -> Result<(), Error> {
+        self.drive(queue, None, stop, drain).await.map(|_| ())
+    }
+
+    async fn drive(
+        &mut self,
+        queue: &Intake,
+        once: Option<i64>,
+        stop: &DrainCancellation,
+        _drain: Duration,
+    ) -> Result<Duration, Error> {
+        let mut queues = Vec::with_capacity(self.workers.len());
+        for _ in &self.workers {
+            let mut local = Intake::new(
+                queue.pool.clone(),
+                &queue.database,
+                &queue.role,
+                &queue.legacy_role,
+            )?;
+            local.claims = Some(Default::default());
+            queues.push(local);
+        }
+        let work = async {
+            let workers = self
+                .workers
+                .iter_mut()
+                .zip(&queues)
+                .map(|(w, q)| Box::pin(w.work(&self.resources, q, once, stop)))
+                .collect::<Vec<_>>();
+            join(workers)
+                .await?
+                .into_iter()
+                .min()
+                .ok_or(Error::InvalidConfig)
+        };
+        #[cfg(not(feature = "dispatch-executable"))]
+        return work.await;
+        #[cfg(feature = "dispatch-executable")]
+        {
+            {
+                tokio::pin!(work);
+                tokio::select! {
+                    biased;
+                    _=stop.cancelled()=> {
+                        // Reserve the rest of the drain budget for rolling back and returning leases.
+                        if let Ok(result)=tokio::time::timeout(_drain / 2, &mut work).await { result?; }
+                    }
+                    result=&mut work=>return result,
+                }
+            }
+            let mut leases = Vec::new();
+            for q in queues {
+                if let Some(claims) = q.claims {
+                    leases.extend(claims.into_inner().map_err(|_| Error::Storage)?.leases);
+                }
+            }
+            if !leases.is_empty() {
+                let mut tx = queue.pool.begin().await?;
+                set_transaction_limits(&mut tx).await?;
+                queue.require_owner(&mut tx, true).await?;
+                sqlx::query("UPDATE worker_job.jobs j SET state='queued',lease_owner=NULL,
+                    lease_until=NULL,attempts=attempts-1
+                    FROM jsonb_to_recordset($1::text::jsonb) AS c(kind text,key text,owner uuid,fence bigint)
+                    WHERE (j.kind,j.key,j.lease_owner,j.fence)=(c.kind,c.key,c.owner,c.fence)
+                      AND j.state='leased' AND j.lease_until>clock_timestamp()")
+                    .bind(Value::Array(leases).to_string()).execute(&mut *tx).await?;
+                tx.commit().await?;
+            }
+            Ok(Duration::ZERO)
+        }
+    }
+}
+
+// A small, fixed set of borrowed futures. No background task can outlive the drain.
+pub(super) async fn join<T, F: Future<Output = Result<T, Error>>>(
+    mut workers: Vec<std::pin::Pin<Box<F>>>,
+) -> Result<Vec<T>, Error> {
+    use std::task::Poll;
+    let mut completed = Vec::with_capacity(workers.len());
+    std::future::poll_fn(move |cx| {
+        let mut i = 0;
+        while i < workers.len() {
+            match workers[i].as_mut().poll(cx) {
+                Poll::Pending => i += 1,
+                Poll::Ready(result) => {
+                    completed.push(result?);
+                    drop(workers.swap_remove(i));
+                }
+            }
+        }
+        if workers.is_empty() {
+            Poll::Ready(Ok(std::mem::take(&mut completed)))
+        } else {
+            Poll::Pending
+        }
+    })
+    .await
+}
+
+impl Worker {
+    async fn work(
+        &mut self,
+        resources: &Resources,
+        queue: &Intake,
+        once: Option<i64>,
+        stop: &DrainCancellation,
+    ) -> Result<Duration, Error> {
+        while !stop.stop_requested() {
+            let now_ms = match once {
+                Some(now) => now,
+                None => {
+                    sqlx::query_scalar(
+                        "SELECT floor(extract(epoch FROM clock_timestamp())*1000)::bigint",
+                    )
+                    .fetch_one(&queue.pool)
+                    .await?
+                }
+            };
+            let settings = read_settings(queue).await?;
             if stop.stop_requested() {
                 break;
             }
+            self.one(resources, queue, now_ms, stop, &settings).await?;
+            if stop.stop_requested() {
+                break;
+            }
+            let busy = {
+                let mut claims = queue
+                    .claims
+                    .as_ref()
+                    .ok_or(Error::InvalidConfig)?
+                    .lock()
+                    .map_err(|_| Error::Storage)?;
+                claims.leases.clear();
+                std::mem::take(&mut claims.advanced)
+            };
+            let wait = if busy {
+                Duration::ZERO
+            } else {
+                Duration::from_millis(number(&settings["worker.outbox"], "poll_ms")? as u64)
+            };
+            if once.is_some() {
+                return Ok(wait);
+            }
             #[cfg(feature = "dispatch-executable")]
-            if matches!(kind, "pool-history" | "wallet-backfill") {
-                if let Some(job) = queue.claim(kind, ttl, stop).await? {
-                    let result = if kind == "wallet-backfill" {
-                        manager::run(queue, &job, &self.http, &self.endpoints, &settings, stop)
-                            .await
-                    } else {
-                        logs::replay(
-                            queue,
-                            &job,
-                            &self.http,
-                            &self.endpoints,
-                            (&settings, now_ms),
-                            stop,
-                        )
-                        .await
-                    };
+            if !busy {
+                tokio::select! {_=tokio::time::sleep(wait)=>{},_=stop.cancelled()=>break}
+            }
+        }
+        Ok(Duration::ZERO)
+    }
+
+    async fn one(
+        &mut self,
+        resources: &Resources,
+        queue: &Intake,
+        now_ms: i64,
+        stop: &DrainCancellation,
+        settings: &Value,
+    ) -> Result<(), Error> {
+        #[cfg(not(feature = "dispatch-executable"))]
+        let _ = resources;
+        let kind = self.kind;
+        let ttl = number(&settings["worker.lease"], "ttl_ms")?;
+        #[cfg(feature = "dispatch-executable")]
+        if matches!(kind, "pool-history" | "wallet-backfill") {
+            if let Some(job) = queue.claim(kind, ttl, stop).await? {
+                let result = if kind == "wallet-backfill" {
+                    manager::run(
+                        queue,
+                        &job,
+                        &resources.http,
+                        &resources.endpoints,
+                        settings,
+                        stop,
+                    )
+                    .await
+                } else {
+                    logs::replay(
+                        queue,
+                        &job,
+                        &resources.http,
+                        &resources.endpoints,
+                        (settings, now_ms),
+                        stop,
+                    )
+                    .await
+                };
+                if !stop.stop_requested() {
                     contain(kind, settle_read(queue, &job, result).await)?;
                 }
-                continue;
             }
-            #[cfg(feature = "dispatch-executable")]
-            if matches!(kind, "token-metadata" | "pool-fee") {
-                let limits = refresh::Settings::parse(&settings["worker.refresh"])
-                    .ok_or(Error::InvalidConfig)?
-                    .multicall;
-                for endpoint in &self.endpoints {
-                    if stop.stop_requested() {
-                        break;
-                    }
-                    let result = if kind == "token-metadata" {
-                        self.tokens
-                            .pass(queue, endpoint.chain, now_ms, stop, async |addresses| {
-                                endpoint.tokens(&self.http, addresses, limits).await
-                            })
-                            .await
-                    } else {
-                        self.fees
-                            .pass(queue, endpoint.chain, now_ms, stop, async |calls| {
-                                endpoint.fees(&self.http, calls, limits).await
-                            })
-                            .await
-                    };
-                    contain(kind, result)?;
-                }
-                continue;
-            }
-            #[cfg(feature = "dispatch-executable")]
-            if matches!(kind, "enrich" | "fx" | "sanctions") {
-                contain(
-                    kind,
-                    providers::pass(&self.http, queue, kind, now_ms, stop).await,
-                )?;
-                continue;
-            }
-            let cfg = &settings[format!("worker.{}", kind.replace('-', "_"))];
-            if kind != "candle-repair" {
-                let cadence = i64::from(number(cfg, "tick_s")?) * 1000;
-                if queue
-                    .enqueue(&Request::tick(kind, "", now_ms, cadence)?)
-                    .await?
-                {
-                    sqlx::query("SELECT worker_job.sweep($1,1000)")
-                        .bind(kind)
-                        .execute(&queue.pool)
-                        .await?;
-                }
-            }
-            let Some(job) = queue.claim(kind, ttl, stop).await? else {
-                continue;
-            };
-            let result = execute(queue, &job, now_ms, cfg).await;
-            contain(kind, settle(queue, &job, result).await)?;
+            return Ok(());
         }
-        Ok(Duration::from_millis(
-            number(&settings["worker.outbox"], "poll_ms")? as u64,
-        ))
+        #[cfg(feature = "dispatch-executable")]
+        if matches!(kind, "token-metadata" | "pool-fee") {
+            let limits = refresh::Settings::parse(&settings["worker.refresh"])
+                .ok_or(Error::InvalidConfig)?
+                .multicall;
+            for endpoint in &resources.endpoints {
+                if stop.stop_requested() {
+                    break;
+                }
+                let result = if kind == "token-metadata" {
+                    self.tokens
+                        .pass(queue, endpoint.chain, now_ms, stop, async |addresses| {
+                            endpoint.tokens(&resources.http, addresses, limits).await
+                        })
+                        .await
+                } else {
+                    self.fees
+                        .pass(queue, endpoint.chain, now_ms, stop, async |calls| {
+                            endpoint.fees(&resources.http, calls, limits).await
+                        })
+                        .await
+                };
+                contain(kind, result)?;
+            }
+            return Ok(());
+        }
+        #[cfg(feature = "dispatch-executable")]
+        if matches!(kind, "enrich" | "fx" | "sanctions") {
+            tokio::select! {
+                biased;
+                _ = stop.cancelled() => (),
+                result = providers::pass(&resources.http,queue,kind,now_ms,stop) => contain(kind,result)?,
+            }
+            return Ok(());
+        }
+        let cfg = &settings[format!("worker.{}", kind.replace('-', "_"))];
+        if kind != "candle-repair" {
+            let cadence = i64::from(number(cfg, "tick_s")?) * 1000;
+            if queue
+                .enqueue(&Request::tick(kind, "", now_ms, cadence)?)
+                .await?
+            {
+                sqlx::query("SELECT worker_job.sweep($1,1000)")
+                    .bind(kind)
+                    .execute(&queue.pool)
+                    .await?;
+            }
+        }
+        let Some(job) = queue.claim(kind, ttl, stop).await? else {
+            return Ok(());
+        };
+        let result = execute(queue, &job, now_ms, cfg).await;
+        contain(kind, settle(queue, &job, result).await)?;
+        Ok(())
     }
 }
 
@@ -827,6 +1038,11 @@ mod tests {
         let fixture: Value =
             serde_json::from_str(include_str!("../../tests/fixtures/settings.json")).unwrap();
         assert_eq!(defaults(), fixture);
+        let limits: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/concurrency.json")).unwrap();
+        for kind in ROLES {
+            assert_eq!(limits[*kind], concurrency(kind));
+        }
         for (key, row) in fixture.as_object().unwrap() {
             assert!(valid(key, row, row));
         }

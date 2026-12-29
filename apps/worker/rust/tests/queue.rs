@@ -27,7 +27,7 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
         .password(&nonce)
         .ssl_mode(PgSslMode::Disable);
     let pool = PgPoolOptions::new()
-        .max_connections(4)
+        .max_connections(8)
         .acquire_timeout(Duration::from_secs(3))
         .connect_with(opts)
         .await
@@ -209,6 +209,9 @@ async fn redelivery_crash_lease_loss_provider_retry_and_shutdown() {
     verify_refresh(&queue).await;
     verify_entropy(&queue, &pool).await;
     verify_risks(&queue, &pool).await;
+    throughput(&queue, &pool).await;
+    independent_roles(&queue, &pool).await;
+    interrupted_history(&queue, &pool).await;
     pool.close().await;
 }
 
@@ -636,4 +639,118 @@ async fn verify_risks(queue: &Intake, pool: &sqlx::PgPool) {
     assert_eq!(tokens, vec![("blocked".into(), 2, 201); 3]);
     let pools:Vec<(String,i64,bool)>=sqlx::query_as("SELECT locked_liquidity_pct::text,(extract(epoch FROM observed_at)*1000)::bigint,findings @> '{\"transient\":true}' FROM market.pool_risks").fetch_all(pool).await.unwrap();
     assert_eq!(pools, vec![("42.12345678".into(), clock, true); 2]);
+}
+
+async fn throughput(queue: &Intake, pool: &sqlx::PgPool) {
+    let mut service = invictus_worker::intake::service::Service::new("position-valuation").unwrap();
+    let stop = DrainCancellation::new();
+    let count = 16;
+    let now = 1_900_000_020_000_i64;
+    for i in (0..count).rev() {
+        assert!(
+            queue
+                .enqueue(
+                    &Request::tick("position-valuation", "", now - i * 60_000, 60_000).unwrap()
+                )
+                .await
+                .unwrap()
+        );
+    }
+    let start = std::time::Instant::now();
+    for i in 0..count {
+        let wait = service.pass(queue, now, &stop).await.unwrap();
+        if i + 1 < count {
+            assert!(
+                wait.is_zero(),
+                "a busy role must not wait for the next poll"
+            );
+        }
+    }
+    let elapsed = start.elapsed();
+    let done: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM worker_job.jobs
+         WHERE kind='position-valuation' AND key BETWEEN $1 AND $2 AND state='done'",
+    )
+    .bind((now - (count - 1) * 60_000).to_string())
+    .bind(now.to_string())
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(done, count);
+    println!(
+        "{done} valuations in {elapsed:?}, {:.2} jobs/s",
+        done as f64 / elapsed.as_secs_f64()
+    );
+}
+
+fn history_request(byte: &str) -> Request {
+    Request::pool(
+        serde_json::json!({
+            "chain":"eip155:8453", "protocol":"aerodrome", "variant":"v2", "deployment":"test",
+            "poolKey":{"kind":"address","value":format!("0x{}",byte.repeat(20))}
+        }),
+        None,
+    )
+    .unwrap()
+}
+
+async fn independent_roles(queue: &Intake, pool: &sqlx::PgPool) {
+    let stop = DrainCancellation::new();
+    // Remove the earlier attention test's pending request without contacting a chain.
+    let pending = queue
+        .claim("pool-history", 15000, &stop)
+        .await
+        .unwrap()
+        .unwrap();
+    queue.complete(&pending, async |_| Ok(())).await.unwrap();
+    for byte in ["88", "99", "aa", "bb"] {
+        assert!(queue.enqueue(&history_request(byte)).await.unwrap());
+    }
+    let mut service =
+        invictus_worker::intake::service::Service::new("pool-history,alert-account,alert-range")
+            .unwrap();
+    service.pass(queue, 1_900_000_020_000, &stop).await.unwrap();
+    let first: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM worker_job.jobs a JOIN worker_job.jobs h
+         ON h.kind='pool-history' AND h.key LIKE '%:test:%'
+         WHERE a.kind IN ('alert-account','alert-range') AND a.key='1900000020000'
+           AND a.state='done' AND h.state='done' AND a.finished_at<h.finished_at",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        first, 8,
+        "both alert roles must finish before any of the four blocked history jobs"
+    );
+}
+
+async fn interrupted_history(queue: &Intake, pool: &sqlx::PgPool) {
+    let stop = DrainCancellation::new();
+    let mut service = invictus_worker::intake::service::Service::new("pool-history").unwrap();
+    assert!(queue.enqueue(&history_request("cc")).await.unwrap());
+    let interrupt = async {
+        loop {
+            let claimed:bool=sqlx::query_scalar(
+                "SELECT EXISTS(SELECT FROM worker_job.jobs WHERE kind='pool-history' AND state='leased')")
+                .fetch_one(pool).await.unwrap();
+            if claimed {
+                stop.request_stop();
+                break std::time::Instant::now();
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let drain = Duration::from_millis(1000);
+    let (result, started) = tokio::join!(service.run(queue, &stop, drain), interrupt);
+    result.unwrap();
+    assert!(started.elapsed() < drain);
+    let released: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM worker_job.jobs WHERE kind='pool-history' AND state='queued'
+           AND lease_owner IS NULL AND attempts=0 AND fence=1",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(released, 1);
 }

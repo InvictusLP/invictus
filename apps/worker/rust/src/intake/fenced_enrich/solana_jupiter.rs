@@ -233,6 +233,12 @@ impl Intake {
             let parked = std::num::NonZeroU8::new(count).ok_or(Error::ReceiptNotRecorded)?;
             SolanaJupiterClaim::Progress { parked }
         };
+        if let SolanaJupiterClaim::Claimed { lease, .. } = &outcome {
+            let lease = &lease.lease;
+            self.track_claim("enrich", Some((&lease.key, &lease.owner, lease.fence)))?;
+        } else {
+            self.track_claim("enrich", None)?;
+        }
         tx.commit().await?;
         Ok(outcome)
     }

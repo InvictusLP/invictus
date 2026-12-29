@@ -68,6 +68,8 @@ pub struct Intake {
     database: String,
     role: String,
     legacy_role: String,
+    // Only the service tracks claims, at most one per scope in the current pass.
+    claims: Option<std::sync::Mutex<queue::Progress>>,
     #[cfg(feature = "dispatch-executable")]
     strict_dispatch: bool,
 }
@@ -102,15 +104,32 @@ const MAX_DRAIN: u8 = 32;
 
 /// A one-way stop request to share with the caller supervising a drain.
 #[derive(Default)]
-pub struct DrainCancellation(AtomicBool);
+pub struct DrainCancellation(
+    AtomicBool,
+    #[cfg(feature = "dispatch-executable")] tokio::sync::Notify,
+);
 
 impl DrainCancellation {
     pub const fn new() -> Self {
-        Self(AtomicBool::new(false))
+        Self(
+            AtomicBool::new(false),
+            #[cfg(feature = "dispatch-executable")]
+            tokio::sync::Notify::const_new(),
+        )
     }
 
     pub fn request_stop(&self) {
         self.0.store(true, Ordering::Release);
+        #[cfg(feature = "dispatch-executable")]
+        self.1.notify_waiters();
+    }
+
+    #[cfg(feature = "dispatch-executable")]
+    pub(crate) async fn cancelled(&self) {
+        let notified = self.1.notified();
+        if !self.stop_requested() {
+            notified.await;
+        }
     }
 
     pub(crate) fn stop_requested(&self) -> bool {
@@ -184,6 +203,7 @@ impl Intake {
             database: database.into(),
             role: role.into(),
             legacy_role: legacy_role.into(),
+            claims: None,
             #[cfg(feature = "dispatch-executable")]
             strict_dispatch: false,
         })

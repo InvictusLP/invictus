@@ -185,7 +185,32 @@ pub enum Failure {
     DeferRepair(std::num::NonZeroU16),
 }
 
+#[derive(Default)]
+pub(super) struct Progress {
+    pub advanced: bool,
+    pub leases: Vec<Value>,
+}
+
 impl Intake {
+    // Track before COMMIT so cancellation while awaiting its response is covered too.
+    // Parking expired or malformed work also advances the queue, without taking a lease.
+    pub(super) fn track_claim(
+        &self,
+        kind: &str,
+        lease: Option<(&str, &str, i64)>,
+    ) -> Result<(), Error> {
+        if let Some(claims) = &self.claims {
+            let mut progress = claims.lock().map_err(|_| Error::Storage)?;
+            progress.advanced = true;
+            if let Some((key, owner, fence)) = lease {
+                progress
+                    .leases
+                    .push(json!({"kind":kind,"key":key,"owner":owner,"fence":fence}));
+            }
+        }
+        Ok(())
+    }
+
     /// Duplicate requests must describe the same work. A suppressed insert is not an acknowledgement.
     pub async fn enqueue(&self, request: &Request) -> Result<bool, Error> {
         let mut tx = self.pool.begin().await?;
@@ -289,6 +314,9 @@ impl Intake {
         if stop.stop_requested() {
             tx.rollback().await?;
             return Ok(None);
+        }
+        if let Some((key, _, owner, fence, _)) = &row {
+            self.track_claim(kind, owner.as_deref().map(|o| (key.as_str(), o, *fence)))?;
         }
         tx.commit().await?;
         match row {

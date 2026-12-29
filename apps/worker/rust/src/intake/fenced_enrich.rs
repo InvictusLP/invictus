@@ -276,6 +276,9 @@ impl Intake {
         }
         if let Some((lease, due, expires)) = &claim {
             witness_live_claim(&mut tx, lease, due, expires).await?;
+            self.track_claim("enrich", Some((&lease.key, &lease.owner, lease.fence)))?;
+        } else {
+            self.track_claim("enrich", None)?;
         }
         tx.commit().await?;
         Ok(claim.map(|(lease, _, _)| lease))
