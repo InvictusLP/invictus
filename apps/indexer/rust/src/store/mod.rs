@@ -8,7 +8,9 @@ use crate::{
 use serde_json::{Value, json};
 use sqlx::{Connection, PgConnection, Row};
 use std::collections::{BTreeMap, BTreeSet};
+pub(crate) mod balances;
 mod fold;
+pub mod windows;
 pub use fold::{owed, refold};
 mod live;
 pub use live::{publish_batch, reconcile};

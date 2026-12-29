@@ -2245,6 +2245,7 @@ dependencies = [
  "bs58",
  "curve25519-dalek",
  "invictus-chains",
+ "invictus-data",
  "invictus-protocols",
  "invictus-providers",
  "redb",

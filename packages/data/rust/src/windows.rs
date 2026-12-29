@@ -1,5 +1,5 @@
 //! Six trailing windows and their predecessors. A swap on a boundary belongs
-//! to the earlier interval. Money stays in quote base units times USD * 10^36.
+//! to the earlier interval. USD is scaled by 10^72 (36 token and 36 price places).
 use invictus_protocols::Int;
 
 pub const FRAMES: [(&str, i64); 6] = [
@@ -15,6 +15,7 @@ pub struct Swap {
     pub ms: i64,
     pub buy: bool,
     pub amount: Option<Int>,
+    pub input: Option<Int>,
     pub fee_ppb: Option<u32>,
 }
 
@@ -45,15 +46,14 @@ impl Sum {
             if let Some(total) = &mut self.volume {
                 *total += amount;
             }
-            if let Some(rate) = s.fee_ppb {
-                if let Some(total) = &mut self.fees {
-                    *total += amount * rate;
-                }
-            } else {
-                self.fees = None;
-            }
         } else {
             self.volume = None;
+        }
+        if let (Some(input), Some(rate)) = (&s.input, s.fee_ppb) {
+            if let Some(total) = &mut self.fees {
+                *total += input * rate;
+            }
+        } else {
             self.fees = None;
         }
     }
@@ -99,6 +99,7 @@ mod tests {
                     },
                     buy: next() % 2 == 1,
                     amount: (!next().is_multiple_of(23)).then(|| Int::from(next()) << 96usize),
+                    input: (!next().is_multiple_of(31)).then(|| Int::from(next()) << 128usize),
                     fee_ppb: (!next().is_multiple_of(17)).then(|| (next() % 10000000) as u32),
                 })
                 .collect();
@@ -114,7 +115,7 @@ mod tests {
                         volume: events.iter().map(|s| s.amount.clone()).sum(),
                         fees: events
                             .iter()
-                            .map(|s| Some(s.amount.as_ref()? * s.fee_ppb?))
+                            .map(|s| Some(s.input.as_ref()? * s.fee_ppb?))
                             .sum(),
                     });
                     assert_eq!(got, expected);

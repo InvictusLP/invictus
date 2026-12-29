@@ -332,6 +332,7 @@ impl Follower {
                 wait = (wait * 2).min(60000);
             }
         }
+        crate::store::windows::refresh(db, self.chain).await?;
         Ok(result)
     }
 }

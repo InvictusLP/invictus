@@ -291,6 +291,8 @@ impl Runner {
                 "range unavailable"
             })? {
             Read::Idle => {
+                store::balances::refresh(db, self.cursor, source, self.verification).await?;
+                store::windows::refresh(db, self.cursor.chain).await?;
                 self.state.apply(Signal::Lag(0), self.max_span);
                 Ok(Step::Idle)
             }
@@ -370,6 +372,8 @@ impl Runner {
                     ),
                     self.max_span,
                 );
+                store::balances::refresh(db, self.cursor, source, self.verification).await?;
+                store::windows::refresh(db, self.cursor.chain).await?;
                 Ok(Step::Committed { batch, quarantined })
             }
         }
