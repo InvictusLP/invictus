@@ -58,11 +58,10 @@ export async function compare(urlOfCluster, binary) {
             WHERE (t.token_id=3 AND g.slug='usdc') OR (t.token_id=7 AND g.slug='usdt');
           INSERT INTO asset.anchors VALUES (3, 'stable', 1, 1), (7, 'stable', 2, 1);
         ELSIF step = 'observations' THEN
-          INSERT INTO asset.usd_observations SELECT id,to_timestamp(1900000000),to_timestamp(1900000300),1,'chainlink'
+          INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source,after_pool) SELECT id,to_timestamp(1900000000),to_timestamp(1900000300),1,'chainlink',0
             FROM (VALUES (3),(7)) v(id);
-          UPDATE market.pool_due SET price_at=now();
         ELSIF step = 'depeg' THEN
-          INSERT INTO asset.usd_observations VALUES (7,to_timestamp(1900000060),to_timestamp(1900000360),0.90,'chainlink');
+          INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source,after_pool) VALUES (7,to_timestamp(1900000060),to_timestamp(1900000360),0.90,'chainlink',0);
           UPDATE market.pool_state SET reserve1 = 1100000e6, block_time = to_timestamp(1900000060) WHERE pool_id = 5;
         END IF;
       END $$;

@@ -82,14 +82,11 @@ async fn store(queue: &Intake, settings: &Value, now: i64, rows: Vec<Value>) -> 
     let mut tx = queue.pool.begin().await?;
     set_transaction_limits(&mut tx).await?;
     queue.require_owner(&mut tx, true).await?;
-    sqlx::query("WITH fresh AS (
-      INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source)
-      SELECT t.token_id,to_timestamp(j.at),to_timestamp(j.expires),(j.units||'e-'||j.decimals)::numeric,'chainlink'
+    sqlx::query("INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source,after_pool)
+      SELECT t.token_id,to_timestamp(j.at),to_timestamp(j.expires),(j.units||'e-'||j.decimals)::numeric,'chainlink',0
       FROM jsonb_to_recordset($1::jsonb) j(slug text, units text, decimals int, at bigint,expires bigint)
       JOIN asset.groups g ON g.slug=j.slug JOIN asset.tokens t USING(group_id) JOIN asset.anchors a USING(token_id)
-      WHERE t.issuance='canonical' ON CONFLICT DO NOTHING RETURNING token_id)
-      UPDATE market.pool_due q SET price_at=now() FROM market.pools p
-      WHERE p.pool_id=q.pool_id AND (p.token0_id IN (SELECT token_id FROM fresh) OR p.token1_id IN (SELECT token_id FROM fresh))")
+      WHERE t.issuance='canonical' ON CONFLICT DO NOTHING")
       .bind(Value::Array(rows).to_string()).execute(&mut *tx).await?;
     let cfg = &settings["worker.token_prices"];
     sqlx::query("DELETE FROM asset.usd_observations WHERE (token_id,observed_at) IN

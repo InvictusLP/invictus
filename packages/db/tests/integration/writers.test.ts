@@ -152,6 +152,9 @@ describe('writers', () => {
 
   it('keeps feed observations and market deadlines with their owners', async () => {
     expect(await as('indexer', 'DELETE FROM asset.usd_observations WHERE false')).toBe('42501');
+    expect(await as('indexer', 'UPDATE asset.usd_observations SET after_pool=NULL WHERE false')).toBe('42501');
+    expect(await as('worker', 'UPDATE asset.usd_observations SET price_usd=0 WHERE false')).toBe('42501');
+    expect(await as('worker', 'UPDATE market.pool_due SET token0_id=1 WHERE false')).toBe('42501');
     expect(await as('worker', 'UPDATE market.pool_due SET window_at=now() WHERE false')).toBe('42501');
     expect(await as('indexer', 'UPDATE market.pool_due SET card_at=now() WHERE false')).toBe('42501');
     expect(await as('worker', 'UPDATE market.pool_due SET revision=0 WHERE false')).toBe('42501');

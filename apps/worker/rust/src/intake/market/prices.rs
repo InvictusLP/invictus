@@ -175,9 +175,20 @@ impl Intake {
         set_transaction_limits(&mut tx).await?;
         self.require_owner(&mut tx, true).await?;
         let now = now_ms / 1000;
+        let batch = service::number(cfg, "batch")?;
+        // The input cursor and its page commit together. Each side uses (token_id,pool_id).
+        let advanced: bool = sqlx::query_scalar(include_str!("quotes.sql"))
+            .bind(chain)
+            .bind(batch)
+            .fetch_one(&mut *tx)
+            .await?;
+        if advanced {
+            self.track_claim("token-prices", None)?;
+        }
         let due:Vec<i64>=sqlx::query_scalar("SELECT pool_id FROM market.pool_due WHERE chain_no=$1 AND price_at<=greatest(now(),to_timestamp($2::bigint))
            ORDER BY price_at,pool_id LIMIT $3 FOR UPDATE SKIP LOCKED").bind(chain).bind(now).bind(service::number(cfg,"batch")?).fetch_all(&mut *tx).await?;
         if due.is_empty() {
+            tx.commit().await?;
             return Ok(Report {
                 pools: 0,
                 stored: 0,
@@ -195,7 +206,7 @@ impl Intake {
         }
         let anchor_ids: Vec<_> = observations.iter().map(|r| r.0).collect();
         let targets:Vec<i64>=sqlx::query_scalar("SELECT DISTINCT coalesce(t.equivalent_id,t.token_id) FROM market.pool_due p
-          JOIN asset.tokens t ON t.token_id=ANY(p.token_ids)
+          JOIN asset.tokens t ON t.token_id IN (p.token0_id,p.token1_id)
           WHERE p.pool_id=ANY($1) AND NOT (coalesce(t.equivalent_id,t.token_id)=ANY($2)) ORDER BY 1")
           .bind(&due).bind(&anchor_ids).fetch_all(&mut *tx).await?;
         let rows: Vec<Row> = sqlx::query_as(include_str!("pools.sql"))
@@ -231,7 +242,7 @@ impl Intake {
         .await
         .map_err(|_| Error::Storage)??;
         sqlx::query(
-            "UPDATE market.pool_due SET price_at=to_timestamp($2::bigint) WHERE pool_id=ANY($1)",
+            "UPDATE market.pool_due SET price_at=to_timestamp($2::bigint),window_at=now(),card_at=now() WHERE pool_id=ANY($1)",
         )
         .bind(&due)
         .bind(expires)
@@ -269,7 +280,7 @@ mod tests {
     #[test]
     fn registration_never_substitutes_for_a_recent_quote() {
         let rules = Rules {
-            min_weight_usd: 1000.into(),
+            min_weight_usd: 1000,
             outlier_bps: 1000,
             peg_bps: 100,
             max_routes: 64,

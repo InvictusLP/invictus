@@ -12,11 +12,15 @@ CREATE TABLE asset.usd_observations (
   valid_until timestamptz NOT NULL,
   price_usd numeric NOT NULL CHECK (price_usd > 0 AND price_usd < 'Infinity'),
   source text NOT NULL CHECK (source IN ('chainlink','routes')),
+  -- A high-degree quote may touch many thousands of pools. Advance one page at a time.
+  after_pool bigint CHECK (after_pool>=0),
   PRIMARY KEY (token_id,observed_at),
   CHECK (valid_until>observed_at)
 );
 -- The retention pass removes a page of expired observations in time order.
 CREATE INDEX ON asset.usd_observations (valid_until,token_id);
+CREATE INDEX ON asset.usd_observations (observed_at,token_id) WHERE after_pool IS NOT NULL;
+GRANT UPDATE (after_pool) ON asset.usd_observations TO worker;
 GRANT SELECT ON asset.usd_observations TO indexer,worker;
 GRANT INSERT,DELETE ON asset.usd_observations TO worker;
 
@@ -32,9 +36,13 @@ CREATE TABLE market.pool_due (
   trade_block bigint,
   balance_block bigint,
   -- Preserve the two identities until the last route through a deleted pool has been repriced.
-  token_ids bigint[] NOT NULL CHECK (cardinality(token_ids)=2),
+  token0_id bigint NOT NULL,
+  token1_id bigint NOT NULL CHECK (token1_id<>token0_id),
   membership types.doc
 );
+-- A quote fan-out seeks past its last acknowledged pool on both sides.
+CREATE INDEX ON market.pool_due (token0_id,pool_id);
+CREATE INDEX ON market.pool_due (token1_id,pool_id);
 -- Due-page scans take the earliest deadline, breaking ties by pool.
 CREATE INDEX ON market.pool_due (chain_no,window_at,pool_id) WHERE window_at IS NOT NULL;
 CREATE INDEX ON market.pool_due (chain_no,price_at,pool_id) WHERE price_at IS NOT NULL;
@@ -55,10 +63,10 @@ BEGIN
   IF TG_TABLE_NAME='pools' THEN
     IF TG_OP='DELETE' THEN id:=OLD.pool_id; chain:=OLD.chain_no;
     ELSE id:=NEW.pool_id; chain:=NEW.chain_no; END IF;
-    INSERT INTO market.pool_due AS q(pool_id,chain_no,token_ids) VALUES(id,chain,
-      CASE WHEN TG_OP='DELETE' THEN ARRAY[OLD.token0_id,OLD.token1_id] ELSE ARRAY[NEW.token0_id,NEW.token1_id] END)
+    INSERT INTO market.pool_due AS q(pool_id,chain_no,token0_id,token1_id) VALUES(id,chain,
+      coalesce(NEW.token0_id,OLD.token0_id),coalesce(NEW.token1_id,OLD.token1_id))
       ON CONFLICT(pool_id) DO UPDATE SET revision=q.revision+1,price_at=now(),card_at=now(),
-        window_at=now(),token_ids=excluded.token_ids;
+        window_at=now(),token0_id=excluded.token0_id,token1_id=excluded.token1_id;
   ELSIF TG_TABLE_NAME='pool_windows' THEN
     UPDATE market.pool_due SET revision=revision+1,card_at=now() WHERE pool_id=NEW.pool_id;
   ELSIF TG_TABLE_NAME='pairs' THEN
@@ -67,6 +75,10 @@ BEGIN
   ELSIF TG_TABLE_NAME='pool_state' THEN
     UPDATE market.pool_due SET revision=revision+1,price_at=now(),window_at=now(),card_at=now()
       WHERE pool_id=coalesce(NEW.pool_id,OLD.pool_id);
+  ELSIF TG_TABLE_NAME='prices' AND (to_jsonb(NEW)->'routes'->>'source')='chainlink' THEN
+    -- The feed cursor pages these pools. Expiration is scheduled on the same pages.
+    PERFORM pg_notify('market_prices',NEW.token_id::text);
+    RETURN NULL;
   ELSE
     -- A changed intermediate can affect a two-hop price. Unchanged observations
     -- never fire this trigger, so a second pass converges without propagation loops.
@@ -95,8 +107,8 @@ CREATE TRIGGER market_dirty AFTER INSERT OR UPDATE ON asset.prices
   FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
 CREATE TRIGGER market_dirty AFTER UPDATE OF decimals,group_id,equivalent_id,launchpad_id,created_on_chain_at ON asset.tokens
   FOR EACH ROW EXECUTE FUNCTION market.invalidate_pool();
-INSERT INTO market.pool_due(pool_id,chain_no,token_ids)
-  SELECT pool_id,chain_no,ARRAY[token0_id,token1_id] FROM market.pools ON CONFLICT DO NOTHING;
+INSERT INTO market.pool_due(pool_id,chain_no,token0_id,token1_id)
+  SELECT pool_id,chain_no,token0_id,token1_id FROM market.pools ON CONFLICT DO NOTHING;
 `,
   );
 }
