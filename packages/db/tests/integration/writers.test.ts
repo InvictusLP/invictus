@@ -3,7 +3,7 @@ import { Kysely, PostgresDialect } from 'kysely';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createMigrator } from '../../src/index.ts';
-import { poolTracker } from '../index.ts';
+import { MIGRATED, poolTracker } from '../index.ts';
 
 // Each table has one writing process, and the grants say so. This file holds the table of writers and checks it
 // against the catalog; a new table in these schemas fails here until its writer is named.
@@ -102,7 +102,7 @@ describe('writers', () => {
 
   beforeAll(async () => {
     admin = new pg.Pool({ connectionString: url });
-    await admin.query(`CREATE DATABASE ${database}`);
+    await admin.query(`CREATE DATABASE ${database} TEMPLATE ${MIGRATED}`);
     await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${database} TO migrator`);
     const testUrl = new URL(url);
     testUrl.pathname = `/${database}`;

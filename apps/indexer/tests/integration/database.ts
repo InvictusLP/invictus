@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { createMigrator, type DB } from '@invictus/db';
+import type { DB } from '@invictus/db';
+import { MIGRATED } from '@invictus/db/tests';
 import { uniswap } from '@invictus/protocols';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
@@ -34,13 +35,6 @@ async function untilNotDeadlocked<T>(step: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Migrates to the latest; each migration runs in its own transaction, so a retry resumes from the last applied one. */
-const migrate = (db: Kysely<DB>): Promise<void> =>
-  untilNotDeadlocked(async () => {
-    const { error } = await createMigrator(db as unknown as Kysely<unknown>).migrateToLatest();
-    if (error) throw error;
-  });
-
 /**
  * The tests drive every write themselves, so the database's own background jobs (retention, compression, history
  * clean-up) have nothing to do and only add lock holders. They are switched off once the migrations created them.
@@ -53,7 +47,7 @@ const stopBackgroundJobs = async (db: Kysely<DB>): Promise<void> => {
 export async function createTestDatabase(url0: string, poolRefs: readonly Buffer[]): Promise<TestDatabase> {
   const name = `indexer_${randomUUID().replaceAll('-', '')}`;
   const admin = new pg.Pool({ connectionString: url0 });
-  await admin.query(`CREATE DATABASE ${name}`);
+  await admin.query(`CREATE DATABASE ${name} TEMPLATE ${MIGRATED}`);
   await admin.query(`GRANT CONNECT, CREATE ON DATABASE ${name} TO migrator`);
   const pools: pg.Pool[] = [];
   // `pool.end()` returns before the sockets have closed, so the drop waits for every client to say it has.
@@ -68,7 +62,6 @@ export async function createTestDatabase(url0: string, poolRefs: readonly Buffer
     return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
   };
   const owner = connect();
-  await migrate(owner);
   await stopBackgroundJobs(owner);
   // One transaction, so a deadlock leaves nothing half-seeded and the retry starts clean.
   const factory = uniswap.deployments.find((entry) => entry.variant === 'v3');
