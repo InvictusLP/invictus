@@ -54,18 +54,22 @@ pub enum Price {
         usd: Ratio,
         observed_at: i64,
     },
-    /// An anchor behind the price is off its peg: the price with the anchor at 1 USD, and at its observed price.
     Disputed {
-        face: Ratio,
-        observed: Ratio,
+        usd: Ratio,
+        reason: &'static str,
         observed_at: i64,
     },
     Unavailable(&'static str),
 }
 
-pub const NO_ROUTE: &str = "no route of two hops or fewer to a stable anchor with enough liquidity";
-pub const NO_OBSERVED_ROUTE: &str =
-    "a stable anchor is off its peg and its observed price has no route";
+pub const NO_ROUTE: &str = "no liquid route of two hops or fewer to an observed USD anchor";
+pub const ONE_ROUTE: &str = "only one independent liquid route";
+pub const OFF_PEG: &str = "an observed stable anchor is off its peg";
+
+pub struct Anchor {
+    pub usd: Ratio,
+    pub stable: bool,
+}
 
 /// What a token is worth and what stands behind it.
 #[derive(Clone)]
@@ -74,6 +78,7 @@ struct Quote {
     /// Micro-dollars behind the price, rounded down.
     weight: Int,
     off_peg: bool,
+    bottleneck: Option<i64>,
     observed_at: i64,
 }
 
@@ -151,7 +156,17 @@ fn settle(mut routes: Vec<Route>, rules: &Rules) -> Option<Quote> {
     let first = weighted_median(&mut routes)?.quote.usd.clone();
     routes.retain(|r| near(&r.quote.usd, &first, rules.outlier_bps));
     let usd = weighted_median(&mut routes)?.quote.usd.clone();
+    // Distinct first pools still rely on one price when every route ends at the same lone pool.
+    let bottleneck = match routes.as_slice() {
+        [one] => Some(one.pool),
+        [first, rest @ ..] => first
+            .quote
+            .bottleneck
+            .filter(|id| rest.iter().all(|r| r.quote.bottleneck == Some(*id))),
+        [] => return None,
+    };
     Some(Quote {
+        bottleneck,
         usd,
         weight: routes.iter().map(|r| &r.quote.weight).sum(),
         off_peg: routes.iter().any(|r| r.quote.off_peg),
@@ -171,11 +186,14 @@ fn route(pool: &Pool, side: usize, other: &Quote) -> Result<Route> {
             0,
         )?
     };
-    let held: Int = micro_usd(&pool.reserves[1 - side], &other.usd) * 2;
+    let usd = times(&per, &other.usd)?;
+    let held =
+        micro_usd(&pool.reserves[1 - side], &other.usd).min(micro_usd(&pool.reserves[side], &usd));
     Ok(Route {
         pool: pool.id,
         quote: Quote {
-            usd: times(&per, &other.usd)?,
+            usd,
+            bottleneck: other.bottleneck,
             weight: held.min(other.weight.clone()),
             off_peg: other.off_peg,
             observed_at: pool.observed_at.min(other.observed_at),
@@ -238,57 +256,50 @@ fn solve(
         .collect())
 }
 
-/// The price of every token in `pools` that is not an anchor. `anchors` holds each trusted stable token's price as seen
-/// outside these pools. A token without a surviving route is unavailable with its reason, never zero.
+/// All anchor values must be fresh observations from outside this graph.
+/// Even a stable inside the peg tolerance contributes its observed value.
 pub fn prices(
     pools: &[Pool],
-    anchors: &HashMap<i64, Ratio>,
+    anchors: &HashMap<i64, Anchor>,
     rules: &Rules,
     now: i64,
 ) -> Result<BTreeMap<i64, Price>> {
-    let one = whole(1);
-    // An anchor is bounded by no liquidity of its own, so the pool beside it sets the weight.
     let bound: Int = Int::from(1) << 256usize;
-    let quotes = |observed: bool| -> HashMap<i64, Quote> {
-        anchors
-            .iter()
-            .map(|(&token, usd)| {
-                let quote = Quote {
-                    usd: if observed { usd.clone() } else { one.clone() },
+    let quotes = anchors
+        .iter()
+        .map(|(&token, a)| {
+            (
+                token,
+                Quote {
+                    usd: a.usd.clone(),
                     weight: bound.clone(),
-                    off_peg: !near(usd, &one, rules.peg_bps),
+                    bottleneck: None,
+                    off_peg: a.stable && !near(&a.usd, &whole(1), rules.peg_bps),
                     observed_at: i64::MAX,
-                };
-                (token, quote)
-            })
-            .collect()
-    };
-    let face = solve(pools, &quotes(false), rules)?;
-    let observed = if face.values().any(|q| q.off_peg) {
-        solve(pools, &quotes(true), rules)?
-    } else {
-        HashMap::new()
-    };
+                },
+            )
+        })
+        .collect();
+    let solved = solve(pools, &quotes, rules)?;
     let mut out = BTreeMap::new();
     for token in pools.iter().flat_map(|p| p.tokens) {
         if anchors.contains_key(&token) || out.contains_key(&token) {
             continue;
         }
-        let price = match (face.get(&token), observed.get(&token)) {
-            (None, _) => Price::Unavailable(NO_ROUTE),
-            (Some(f), Some(o)) if f.off_peg => Price::Disputed {
-                face: f.usd.clone(),
-                observed: o.usd.clone(),
-                observed_at: f.observed_at,
+        let price = match solved.get(&token) {
+            None => Price::Unavailable(NO_ROUTE),
+            Some(q) if now.saturating_sub(q.observed_at) > rules.max_age_s => Price::Stale {
+                usd: q.usd.clone(),
+                observed_at: q.observed_at,
             },
-            (Some(f), None) if f.off_peg => Price::Unavailable(NO_OBSERVED_ROUTE),
-            (Some(f), _) if now - f.observed_at > rules.max_age_s => Price::Stale {
-                usd: f.usd.clone(),
-                observed_at: f.observed_at,
+            Some(q) if q.off_peg || q.bottleneck.is_some() => Price::Disputed {
+                usd: q.usd.clone(),
+                reason: if q.off_peg { OFF_PEG } else { ONE_ROUTE },
+                observed_at: q.observed_at,
             },
-            (Some(f), _) => Price::Exact {
-                usd: f.usd.clone(),
-                observed_at: f.observed_at,
+            Some(q) => Price::Exact {
+                usd: q.usd.clone(),
+                observed_at: q.observed_at,
             },
         };
         out.insert(token, price);

@@ -56,31 +56,49 @@ async fn stored_pool_states_become_stored_prices() {
     let stop = DrainCancellation::new();
     let at = 1_900_000_000;
 
-    // Without a registered anchor there is no dollar to measure in.
     service.pass(&queue, at * 1000, &stop).await.unwrap();
-    assert_eq!(stored(&pool).await, vec![]);
-
+    let missing = stored(&pool).await;
+    assert!(!missing.is_empty());
+    assert!(
+        missing
+            .iter()
+            .all(|r| r.1.is_none() && r.2 == "unavailable")
+    );
     step("anchors").await;
-    // Inside one tick nothing runs again.
     service.pass(&queue, at * 1000 + 1, &stop).await.unwrap();
-    assert_eq!(stored(&pool).await, vec![]);
-
-    let row =
-        |id: i64, price: &str, state: &str, at: i64| (id, Some(price.into()), state.into(), at);
-    service.pass(&queue, (at + 5) * 1000, &stop).await.unwrap();
-    // The quiet WETH pool is as fresh as the chain. The native coin and its wrapper share a price, the memecoin is
-    // priced through them, and the token whose pool has no known holdings gets no price at all.
     assert_eq!(
         stored(&pool).await,
-        vec![
-            row(3, "1", "exact", at),
-            row(4, "2000", "exact", at),
-            row(5, "2000", "exact", at),
-            row(6, "0.0001", "exact", at),
-            row(7, "1", "exact", at),
-        ]
+        missing,
+        "registration alone cannot establish a dollar"
     );
-
+    step("observations").await;
+    service.pass(&queue, (at + 5) * 1000, &stop).await.unwrap();
+    let prices = stored(&pool).await;
+    for (id, price, state) in [
+        (3, "1", "exact"),
+        (4, "2000", "disputed"),
+        (5, "2000", "disputed"),
+        (6, "0.0001", "disputed"),
+        (7, "1", "exact"),
+    ] {
+        assert!(
+            prices.contains(&(id, Some(price.into()), state.into(), at + 5)),
+            "{prices:?}"
+        );
+    }
+    let totals: Vec<i32> =
+        sqlx::query_scalar("SELECT total FROM market.directory_counts WHERE tab='all'")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(totals, vec![5, 5]);
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM market.pool_cards WHERE price_usd IS NULL AND gaps?'price_usd'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(count > 0);
     let version = async || -> Vec<String> {
         sqlx::query_scalar("SELECT xmin::text FROM asset.prices ORDER BY token_id")
             .fetch_all(&pool)
@@ -95,18 +113,16 @@ async fn stored_pool_states_become_stored_prices() {
         "an unchanged price is not rewritten"
     );
 
-    // USDC and USDT no longer trade at par, and nothing says which of them moved.
     step("depeg").await;
     service.pass(&queue, (at + 65) * 1000, &stop).await.unwrap();
-    assert_eq!(
-        stored(&pool).await,
-        vec![
-            row(3, "1", "disputed", at + 60),
-            row(4, "2000", "disputed", at + 60),
-            row(5, "2000", "disputed", at + 60),
-            row(6, "0.0001", "disputed", at + 60),
-            row(7, "1", "disputed", at + 60),
-        ]
-    );
+    let prices = stored(&pool).await;
+    assert!(prices.contains(&(3, Some("1".into()), "exact".into(), at + 5)));
+    assert!(prices.contains(&(7, Some("0.9".into()), "disputed".into(), at + 65)));
+    let due: bool =
+        sqlx::query_scalar("SELECT window_at<=now() FROM market.pool_due WHERE pool_id=5")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(due, "a moved feed makes the windows of its pools due");
     pool.close().await;
 }

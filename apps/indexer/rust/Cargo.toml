@@ -23,6 +23,7 @@ path = "src/main.rs"
 required-features = ["live-store"]
 
 [dependencies]
+invictus-data = { version = "=0.1.0", path = "../../../packages/data/rust" }
 alloy-json-rpc = { version = "=2.0.4", default-features = false, optional = true }
 alloy-rpc-client = { version = "=2.0.4", default-features = false, optional = true }
 alloy-transport = { version = "=2.0.4", default-features = false, optional = true }

@@ -43,6 +43,8 @@ export async function compare(urlOfCluster, binary) {
         (3, 90, to_timestamp(1900000000), 1e27, 50e18, NULL),
         (4, 90, to_timestamp(1900000000), 1e18, 900000e6, NULL),
         (5, 90, to_timestamp(1900000000), 1000000e6, 1000000e6, NULL);
+      UPDATE market.pools SET status='verified';
+      UPDATE market.pool_state SET block_time=to_timestamp(1900000000) WHERE pool_id=2;
       CREATE ROLE price_fixture_worker LOGIN IN ROLE worker PASSWORD '${nonce}';
       ALTER ROLE price_fixture_worker SET invictus.test_instance = '${name}';
       REVOKE UPDATE ON system.outbox FROM worker;
@@ -51,14 +53,25 @@ export async function compare(urlOfCluster, binary) {
       CREATE FUNCTION public.fixture_step(step text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER AS $$
       BEGIN
         IF step = 'anchors' THEN
+          INSERT INTO asset.groups(slug,name,class,peg) VALUES ('usdc','USDC','stable','USD'),('usdt','USDT','stable','USD');
+          UPDATE asset.tokens t SET issuance='canonical',group_id=g.group_id FROM asset.groups g
+            WHERE (t.token_id=3 AND g.slug='usdc') OR (t.token_id=7 AND g.slug='usdt');
           INSERT INTO asset.anchors VALUES (3, 'stable', 1, 1), (7, 'stable', 2, 1);
+        ELSIF step = 'observations' THEN
+          INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source,after_pool) SELECT id,to_timestamp(1900000000),to_timestamp(1900000300),1,'chainlink',0
+            FROM (VALUES (3),(7)) v(id);
         ELSIF step = 'depeg' THEN
+          INSERT INTO asset.usd_observations(token_id,observed_at,valid_until,price_usd,source,after_pool) VALUES (7,to_timestamp(1900000060),to_timestamp(1900000360),0.90,'chainlink',0);
           UPDATE market.pool_state SET reserve1 = 1100000e6, block_time = to_timestamp(1900000060) WHERE pool_id = 5;
+          UPDATE market.pool_due SET window_at = NULL;
         END IF;
       END $$;
       GRANT USAGE ON SCHEMA public TO price_fixture_worker;
       GRANT EXECUTE ON FUNCTION public.fixture_step(text) TO price_fixture_worker;`);
+    const offline = { ...process.env };
+    for (const key of Object.keys(offline)) if (key.startsWith('RPC_')) delete offline[key];
     const result = spawnSync(binary, ['--ignored', '--nocapture'], {
+      env: offline,
       input: JSON.stringify([name, Number(url.port), nonce]),
       stdio: ['pipe', 'inherit', 'inherit'],
       timeout: 30000,

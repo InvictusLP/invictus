@@ -84,10 +84,12 @@ async fn install(db: &mut PgConnection) -> Result<(), Error> {
                 ("svm", window_slots)
             }
         };
-        sqlx::query("INSERT INTO network.chains(chain_no,caip2,slug,vm,name,confirmations,reorg_window,sign_window_ms)
-          SELECT (SELECT coalesce(max(chain_no),0)+1 FROM network.chains),$1,$2,$3,$2,1,$4,1000
+        sqlx::query("INSERT INTO network.chains(chain_no,caip2,slug,vm,name,confirmations,reorg_window,sign_window_ms,enabled)
+          SELECT (SELECT coalesce(max(chain_no),0)+1 FROM network.chains),$1,$2,$3,$2,1,$4,1000,$5
           WHERE NOT EXISTS (SELECT FROM network.chains WHERE caip2=$1)")
-          .bind(&chain.id).bind(chain.slug.to_ascii_lowercase()).bind(vm).bind(window).execute(&mut *tx).await?;
+          .bind(&chain.id).bind(chain.slug.to_ascii_lowercase()).bind(vm).bind(window)
+          .bind(data.as_array().is_some_and(|entries|entries.iter().any(|entry|entry["chain"]==chain.id)))
+          .execute(&mut *tx).await?;
     }
     sqlx::query("UPDATE network.chains SET reorg_window=$1 WHERE caip2=ANY($2) AND vm='svm' AND reorg_window<>$1")
         .bind(window_slots).bind(&svm).execute(&mut *tx).await?;
@@ -120,6 +122,54 @@ async fn install(db: &mut PgConnection) -> Result<(), Error> {
          ON CONFLICT(deployment_id,role) DO NOTHING",
     ] {
         sqlx::query(sql).bind(&input).execute(&mut *tx).await?;
+    }
+    let mut anchors: Vec<Value> =
+        serde_json::from_str(include_str!("anchors.json")).map_err(|_| "invalid asset registry")?;
+    for row in &mut anchors {
+        let address = row["address"].as_str().ok_or("missing registry address")?;
+        let raw = if let Some(hex) = address.strip_prefix("0x") {
+            alloy_primitives::hex::decode(hex).map_err(|_| "invalid ERC20 address")?
+        } else {
+            invictus_protocols::solana::from_base58(address).ok_or("invalid mint")?
+        };
+        row["raw"] = json!(alloy_primitives::hex::encode(raw));
+    }
+    let tokens = Value::Array(anchors).to_string();
+    for sql in [
+        "INSERT INTO asset.groups(slug,name,class,peg)
+         SELECT DISTINCT j->>'slug',upper(j->>'slug'),j->>'tier',CASE WHEN j->>'tier'='stable' THEN 'USD' END
+         FROM jsonb_array_elements($1::jsonb) j ORDER BY 1 ON CONFLICT(slug) DO NOTHING",
+        "INSERT INTO asset.tokens(chain_no,vm,standard,decimals,symbol,name,group_id,issuance)
+         SELECT c.chain_no,c.vm,'native',(j->>'decimals')::smallint,upper(g.slug),CASE g.slug WHEN 'eth' THEN 'Ether' WHEN 'bnb' THEN 'BNB' END,g.group_id,'canonical'
+         FROM jsonb_array_elements($1::jsonb) j JOIN network.chains c ON c.caip2=j->>'chain'
+         JOIN asset.groups g ON g.slug=j->>'slug' WHERE j->>'tier'='native' AND c.vm='evm'
+         ORDER BY c.chain_no ON CONFLICT DO NOTHING",
+        "INSERT INTO asset.tokens AS t(chain_no,vm,standard,address,decimals,symbol,name,group_id,issuance)
+         SELECT c.chain_no,c.vm,CASE WHEN c.vm='svm' THEN 'spl' ELSE 'erc20' END,
+           decode(j->>'raw','hex'),(j->>'decimals')::smallint,j->>'symbol',
+           CASE j->>'symbol' WHEN 'USDC' THEN 'USD Coin' WHEN 'USDT' THEN 'Tether USD'
+             WHEN 'USDG' THEN 'Global Dollar' WHEN 'WETH' THEN 'Wrapped Ether' WHEN 'WBNB' THEN 'Wrapped BNB'
+             WHEN 'SOL' THEN 'Wrapped SOL' END,g.group_id,j->>'issuance'
+         FROM jsonb_array_elements($1::jsonb) j JOIN network.chains c ON c.caip2=j->>'chain'
+         JOIN asset.groups g ON g.slug=j->>'slug' ORDER BY c.chain_no,g.slug
+         ON CONFLICT(chain_no,address) DO UPDATE SET group_id=excluded.group_id,issuance=excluded.issuance,
+           decimals=coalesce(t.decimals,excluded.decimals),symbol=coalesce(t.symbol,excluded.symbol),name=coalesce(t.name,excluded.name)
+         WHERE t.group_id IS NULL AND (t.decimals IS NULL OR t.decimals=excluded.decimals)",
+        "UPDATE asset.tokens t SET equivalent_id=n.token_id,equivalence='wrapper'
+         FROM jsonb_array_elements($1::jsonb) j JOIN network.chains c ON c.caip2=j->>'chain'
+         JOIN asset.tokens n ON n.chain_no=c.chain_no AND n.standard='native'
+         WHERE j->>'tier'='native' AND c.vm='evm' AND t.chain_no=n.chain_no AND t.group_id=n.group_id
+           AND t.address=decode(j->>'raw','hex') AND t.equivalent_id IS NULL
+           AND NOT EXISTS(SELECT FROM market.pairs p WHERE t.token_id IN(p.token_a_id,p.token_b_id))",
+        "INSERT INTO asset.anchors(token_id,tier,rank,registry_version)
+         SELECT t.token_id,j->>'tier',i::smallint,1
+         FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY a(j,i)
+         JOIN network.chains c ON c.caip2=j->>'chain' JOIN asset.groups g ON g.slug=j->>'slug'
+         JOIN asset.tokens t ON t.chain_no=c.chain_no AND (t.address=decode(j->>'raw','hex') OR (t.standard='native' AND j->>'tier'='native'))
+           AND t.group_id=g.group_id AND t.decimals=(j->>'decimals')::smallint
+         ON CONFLICT(token_id) DO NOTHING"
+    ] {
+        sqlx::query(sql).bind(&tokens).execute(&mut *tx).await?;
     }
     let retired = sqlx::query(
         "UPDATE dex.deployments d SET status='retired' FROM network.chains c

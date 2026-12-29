@@ -74,7 +74,7 @@ fn defaults() -> Value {
         "worker.pool_history":{"replay_days":7,"provider_days":30,"provider_chunk_days":80,"blocks_per_read":2000,"header_concurrency":8},
         "worker.pool_fee":{"tick_ms":10000,"batch":100,"max_age_s":3600},
         "worker.token_metadata":{"tick_ms":5000,"batch":60,"max_attempts":3},
-        "worker.token_prices":{"tick_ms":5000,"min_weight_usd":1000,"outlier_bps":1000,"peg_bps":100,"max_routes":64,"max_age_s":300,"max_pools":50000},
+        "worker.token_prices":{"tick_ms":500,"oracle_ms":60000,"retention_s":259200,"batch":128,"min_weight_usd":1000,"outlier_bps":1000,"peg_bps":100,"max_routes":64,"max_age_s":300,"max_pools":50000},
         "worker.warm_up":{"tick_ms":10000,"batch":500,"concurrency":8,"max_pools":50000},
         "worker.discover":{"tick_ms":15000,"batch":500,"k":100},
         "worker.attention_trim":{"tick_ms":60000,"batch":500},
@@ -161,6 +161,7 @@ fn valid(key: &str, default: &Value, row: &Value) -> bool {
             "concurrency" if key == "worker.provider_refresh" => (1, 16),
             "batch" if key == "worker.idempotency_purge" => (1, 100000),
             "k" => (1, 500),
+            "retention_s" => (172800, 31536000),
             "max_pools" => (1, 1000000),
             "outlier_bps" | "peg_bps" => (1, 10000),
             "max_routes" => (1, 512),
@@ -689,6 +690,8 @@ impl Service {
                 return Err(Error::InvalidConfig);
             }
             endpoints
+        } else if roles.contains(&"token-prices") {
+            multicall::Endpoint::configured()?
         } else {
             Vec::new()
         };
@@ -853,6 +856,14 @@ impl Worker {
         once: Option<i64>,
         stop: &DrainCancellation,
     ) -> Result<Duration, Error> {
+        #[cfg(feature = "dispatch-executable")]
+        let mut listener = if self.kind == "token-prices" && once.is_none() {
+            let mut listener = sqlx::postgres::PgListener::connect_with(&queue.pool).await?;
+            listener.listen("market_due").await?;
+            Some(listener)
+        } else {
+            None
+        };
         while !stop.stop_requested() {
             let now_ms = match once {
                 Some(now) => now,
@@ -884,6 +895,8 @@ impl Worker {
             };
             let wait = if busy {
                 Duration::ZERO
+            } else if self.kind == "token-prices" {
+                Duration::from_millis(number(&settings["worker.token_prices"], "tick_ms")? as u64)
             } else {
                 Duration::from_millis(number(&settings["worker.outbox"], "poll_ms")? as u64)
             };
@@ -892,6 +905,14 @@ impl Worker {
             }
             #[cfg(feature = "dispatch-executable")]
             if !busy {
+                if let Some(listener) = listener.as_mut() {
+                    tokio::select! {
+                        _=tokio::time::sleep(wait)=>{},
+                        _=stop.cancelled()=>break,
+                        result=listener.try_recv()=>{result?;}
+                    }
+                    continue;
+                }
                 tokio::select! {_=tokio::time::sleep(wait)=>{},_=stop.cancelled()=>break}
             }
         }
@@ -969,10 +990,22 @@ impl Worker {
         #[cfg(feature = "dispatch-executable")]
         if kind == "token-prices" {
             let cfg = &settings["worker.token_prices"];
-            if now_ms.saturating_sub(self.priced) < i64::from(number(cfg, "tick_ms")?) {
-                return Ok(());
+            if self.priced == 0
+                || now_ms.saturating_sub(self.priced) >= i64::from(number(cfg, "oracle_ms")?)
+            {
+                self.priced = now_ms;
+                contain(
+                    kind,
+                    market::oracle::read(
+                        queue,
+                        &resources.http,
+                        &resources.endpoints,
+                        settings,
+                        now_ms / 1000,
+                    )
+                    .await,
+                )?;
             }
-            self.priced = now_ms;
             let chains: Vec<i16> = sqlx::query_scalar(
                 "SELECT chain_no FROM network.chains WHERE enabled ORDER BY chain_no",
             )
@@ -986,6 +1019,7 @@ impl Worker {
                     kind,
                     queue.price_tokens(chain, now_ms, cfg).await.map(|_| ()),
                 )?;
+                contain(kind, queue.cards(chain, number(cfg, "batch")?).await)?;
             }
             return Ok(());
         }
@@ -1082,6 +1116,13 @@ mod tests {
             .remove("worker.token_prices")
             .unwrap();
         assert!(valid("worker.token_prices", &own, &own));
+        assert_eq!(own["oracle_ms"], 60000);
+        assert_eq!(own["batch"], 128);
+        assert_eq!(own["tick_ms"], 500);
+        assert_eq!(own["retention_s"], 259200);
+        let mut brief = own.clone();
+        brief["retention_s"] = json!(172799);
+        assert!(!valid("worker.token_prices", &own, &brief));
         assert_eq!(shared, fixture);
         let limits: Value =
             serde_json::from_str(include_str!("../../../tests/fixtures/concurrency.json")).unwrap();
