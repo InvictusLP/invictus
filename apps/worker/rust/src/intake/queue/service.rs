@@ -50,6 +50,9 @@ struct Worker {
     /// When prices were last worked out, in milliseconds.
     #[cfg(feature = "dispatch-executable")]
     priced: i64,
+    /// When no position's history was due, in milliseconds.
+    #[cfg(feature = "dispatch-executable")]
+    settled: i64,
 }
 
 // queues.ts uses JOBS[kind].concurrency, independent of the batch limits inside a job.
@@ -71,6 +74,7 @@ fn defaults() -> Value {
         "worker.sanctions":{"tick_s":86400},
         "worker.fx":{"tick_ms":3600000,"currencies":["EUR","IDR"]},
         "worker.wallet_backfill":{"blocks_per_read":2000,"tokens_per_query":32,"header_concurrency":8},
+        "worker.position_history":{"tick_ms":5000,"depth":12,"probes":4000,"lease_s":600,"retry_s":30},
         "worker.pool_history":{"replay_days":7,"provider_days":30,"provider_chunk_days":80,"blocks_per_read":2000,"header_concurrency":8},
         "worker.pool_fee":{"tick_ms":10000,"batch":100,"max_age_s":3600},
         "worker.token_metadata":{"tick_ms":5000,"batch":60,"max_attempts":3},
@@ -186,6 +190,9 @@ fn valid(key: &str, default: &Value, row: &Value) -> bool {
             "provider_chunk_days" => (1, 83),
             "blocks_per_read" => (1, 100000),
             "header_concurrency" | "tokens_per_query" => (1, 32),
+            // One change takes up to 30 probes, and four changes are searched at a time.
+            "probes" => (200, 100000),
+            "depth" => (0, 10000),
             "swap_days" => (2, 30),
             "lower_days" => (1, 7),
             "indexer_lag_blocks" => (0, 1000000),
@@ -220,7 +227,7 @@ pub(crate) async fn read_settings(queue: &Intake) -> Result<Value, Error> {
     let mut settings = defaults();
     let rows:Vec<(String,String)>=sqlx::query_as("SELECT key,value::text FROM system.settings WHERE key IN (
          'worker.outbox','worker.lease','worker.position_valuation','worker.alert_range','worker.alert_account',
-         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.anti_entropy','worker.refresh','worker.provider_refresh','worker.provider_budget','worker.sanctions','worker.fx','worker.pool_fee','worker.pool_history','worker.wallet_backfill','worker.token_metadata','worker.token_prices','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
+         'worker.alert_digest','worker.idempotency_purge','worker.candle_repair','worker.anti_entropy','worker.refresh','worker.provider_refresh','worker.provider_budget','worker.sanctions','worker.fx','worker.pool_fee','worker.pool_history','worker.wallet_backfill','worker.position_history','worker.token_metadata','worker.token_prices','worker.warm_up','worker.attention_trim','worker.discover')").fetch_all(&queue.pool).await?;
     for (k, raw) in rows {
         let mut value: Value = serde_json::from_str(&raw).map_err(|_| Error::InvalidConfig)?;
         if k == "worker.provider_budget"
@@ -719,6 +726,8 @@ impl Service {
                     fees: PoolFees::default(),
                     #[cfg(feature = "dispatch-executable")]
                     priced: 0,
+                    #[cfg(feature = "dispatch-executable")]
+                    settled: 0,
                 })
             })
             .collect();
@@ -935,15 +944,8 @@ impl Worker {
         if matches!(kind, "pool-history" | "wallet-backfill") {
             if let Some(job) = queue.claim(kind, ttl, stop).await? {
                 let result = if kind == "wallet-backfill" {
-                    manager::run(
-                        queue,
-                        &job,
-                        &resources.http,
-                        &resources.endpoints,
-                        settings,
-                        stop,
-                    )
-                    .await
+                    // The indexer finds the wallet's positions; each then becomes due below.
+                    queue.backfill(&job, &[]).await
                 } else {
                     logs::replay(
                         queue,
@@ -958,6 +960,19 @@ impl Worker {
                 if !stop.stop_requested() {
                     contain(kind, settle_read(queue, &job, result).await)?;
                 }
+            }
+            let tick = i64::from(number(&settings["worker.position_history"], "tick_ms")?);
+            if kind == "wallet-backfill"
+                && !stop.stop_requested()
+                && now_ms.saturating_sub(self.settled) >= tick
+            {
+                let result =
+                    manager::pass(queue, &resources.http, &resources.endpoints, settings, stop)
+                        .await;
+                if matches!(result, Ok(false)) {
+                    self.settled = now_ms;
+                }
+                contain(kind, result.map(|_| ()))?;
             }
             return Ok(());
         }
@@ -1120,6 +1135,17 @@ mod tests {
         assert_eq!(own["batch"], 128);
         assert_eq!(own["tick_ms"], 500);
         assert_eq!(own["retention_s"], 259200);
+        let history = shared
+            .as_object_mut()
+            .unwrap()
+            .remove("worker.position_history")
+            .unwrap();
+        assert!(valid("worker.position_history", &history, &history));
+        for (field, bad) in [("probes", 199), ("depth", -1), ("lease_s", 0)] {
+            let mut damaged = history.clone();
+            damaged[field] = json!(bad);
+            assert!(!valid("worker.position_history", &history, &damaged));
+        }
         let mut brief = own.clone();
         brief["retention_s"] = json!(172799);
         assert!(!valid("worker.token_prices", &own, &brief));

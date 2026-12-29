@@ -17,7 +17,7 @@ A tick is a recurring BullMQ scheduler. Partial entries describe library code, w
 | pool-fee | Chain tick reads expiring Aerodrome factory fees | Schedules per reader chain, builds factory calls and writes fees with freshness checks. Guarded Multicall runner. |
 | pool-history | Attention trim requests whole days before indexer coverage | Guarded header-verified swaps, gap planning and daily checkpoints. Optional older Codex bars are missing. They require a credentialed pair-orientation reader and shared cache reservations. |
 | candle-repair | Explicit range request replaces candles from retained swaps | SQL runner checks settlement and retention, locks and refolds. No production request producer found. |
-| wallet-backfill | Wallet added event rebuilds holdings and moves | Guarded manager scans, header checks, ledger, ownership intervals and fee splits. Compose omits the role. |
+| wallet-backfill | Wallet added event rebuilds holdings and moves | Completes the event at once: the indexer finds the wallet's positions, and the role reads each one's history as below. Compose omits the role, which needs an archive RPC. |
 | position-valuation | Tick values open tick positions and removes closed valuations | SQL runner pages open holdings, values tick positions and removes closed valuations. |
 | alert-range | Tick evaluates range edges and stale pool sources | SQL runner checks edges, baselines, silence and cooldown. Adds safe pair and chain titles. |
 | alert-account | Tick checks sessions and key exports | SQL runner checks login and export events and deduplicates deliveries. |
@@ -48,7 +48,7 @@ The EVM roles require a configured HTTPS RPC endpoint on at least one EVM chain.
 existing `RPC_<SLUG>_<TIER>` settings in primary, secondary, free and official order and verify the chain ID.
 Unlike the TypeScript transport, they refuse HTTP and redirects and have no persistent circuit breaker.
 History and wallet readers check headers serially, limit each scan to 64 MiB of accumulated log data, and
-reject removed and out-of-scope logs. The wallet writer commits all configured chains together.
+reject removed and out-of-scope logs.
 No Redis client is linked. A missing cache or provider adapter must never acknowledge a job.
 
 Use the `INVICTUS_WORKER_DB_` prefix with `HOST`, `PORT`, `DATABASE`, `USER`, `CA_FILE` and `PASSWORD_FILE`.
@@ -58,6 +58,24 @@ Both connections use TLS with host verification. The health listener uses `HEALT
 `HEALTH_TIMEOUT_MS`. During SIGINT or SIGTERM drain, readiness fails and liveness stays up until exit.
 A page renews its lease only while the same owner and fence are current. A crash rolls back an unfinished
 transaction. An expired final attempt remains dead for inspection. A committed history day survives a retry.
+
+## Position histories
+
+`wallet-backfill` turns the positions the indexer stores for followed wallets into holdings and ledger moves. A
+Uniswap v3 position's stored state changes only in a block that holds one of its events, so the role bisects the
+archive for those blocks and fetches only their logs: about 25 reads for each event, where a scan of the logs costs
+one read for every 2,000 blocks since the contract's deployment. `market.position_histories` keeps the events and the
+block they are complete up to. A position is due when its content changed since (the indexer raises `revision` only
+then) or when a follower who owns it has no open holding; a later pass reads only the new blocks.
+
+- Reads stop `depth` blocks behind the head, because the ledger is append-only and a reorged event could not be removed.
+- A provider error is never taken for a missing position. A changed block without an event, or a last transfer that did
+  not go to the present owner, fails the read, which is retried with a growing delay (`attempts`).
+- `probes` bounds one pass; a longer history goes on from where it stopped.
+- Not covered: a position burned before its first read, a transfer away and back between two reads that changed nothing
+  else, other protocols, and the USD value of a move, which stays `unavailable`.
+
+`worker.position_history` in `system.settings` holds these limits.
 
 ## Verification
 

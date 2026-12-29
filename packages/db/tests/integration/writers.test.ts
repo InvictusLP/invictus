@@ -63,6 +63,7 @@ const WRITERS: Record<string, Role[]> = {
   'market.pool_windows': ['indexer'],
   'market.directory_counts': ['worker'],
   'market.positions': ['indexer'],
+  'market.position_histories': ['worker'],
   'market.position_values': ['worker'],
   'market.position_ranges': ['indexer'],
   'market.position_bins': ['indexer'],

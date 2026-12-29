@@ -14,7 +14,7 @@ const TABLES: Record<string, number> = {
   network: 11,
   dex: 5,
   asset: 14,
-  market: 28,
+  market: 29,
   console: 4,
   users: 10,
   wallet: 2,

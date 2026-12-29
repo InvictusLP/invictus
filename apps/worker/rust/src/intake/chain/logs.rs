@@ -270,6 +270,11 @@ impl<'a> Stream<'a> {
     pub async fn head(&mut self) -> Result<i64, Error> {
         Ok(self.header(None).await?.number)
     }
+    /// The contract's answer at one block; see `multicall::Reader::call`.
+    pub async fn call(&self, data: &str, block: i64) -> Result<Option<Vec<u8>>, Error> {
+        self.check()?;
+        self.rpc.call(self.address, data, block).await
+    }
     pub async fn pages(
         &mut self,
         mut from: i64,

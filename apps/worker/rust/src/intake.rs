@@ -164,7 +164,7 @@ pub enum DrainStop {
     Cancelled,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum Error {
     InvalidConfig,
     InvalidDrainBudget,
