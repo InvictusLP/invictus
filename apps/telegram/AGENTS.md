@@ -23,15 +23,23 @@ pnpm --filter @invictus/telegram check-types
 pnpm --filter @invictus/telegram test
 ```
 
+## Rust service
+
+Run `cargo test -p invictus-telegram --all-features` with Node 24 for the loopback fakes.
+Build from the repository root with `docker build -f apps/telegram/rust/Dockerfile .`.
+In addition to the TypeScript variables, set `WEB_PUBLIC_ORIGIN` to the HTTPS origin serving the web app
+and the webhook. Local development origins show paths as text. Preview registration with
+`invictus-telegram setup --dry-run`. Only an explicit `setup` registers anything.
+
 ## Rules here
 
-- It reaches only the api's internal listener, with its service credential plus the user's linked Telegram identity;
-  it imports `contracts`, `core`, `config` and `observability` only. No database, no queue.
-- The webhook secret header is compared in constant time before the body is parsed. Replies go back in the webhook
-  response as a `sendMessage` call, so the app opens no connection to Telegram.
+- Reach only the configured internal API and the fixed Telegram Bot API. Never forward credentials or follow redirects.
+- Compare the webhook secret in constant time before reading the body. Without a bot token, reply in the webhook
+  response and leave deliveries pending. With a token, answer callbacks immediately and edit one private chat card.
+- Keep accounts private. Callback data names a screen only. Take the user from the authenticated update.
 - Deliveries are pulled from the api and acknowledged one by one: at least once, deduplicated by id.
 - `Idempotency-Key` is derived from the Telegram update id.
-- A send or withdrawal is answered with a link to its review on the web; the bot never moves funds.
+- Never hold or ask for a private key. Use native chat buttons only.
 - One instance runs at a time.
 
 ## Lessons learned
