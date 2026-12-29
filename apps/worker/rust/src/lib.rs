@@ -15,3 +15,6 @@ pub mod intake;
 
 #[cfg(feature = "dispatch-executable")]
 pub mod dispatch;
+
+#[cfg(any(feature = "retained-outbox", test))]
+pub mod history;
