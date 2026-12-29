@@ -216,6 +216,8 @@ async fn transaction() {
         flush(&mut db, replay, bad_tip, &bad, &directory, 64).await,
         Err(Error::Database(_))
     ));
+    let head: (i64,i64) = sqlx::query_as("SELECT latest_block,extract(epoch FROM latest_time)::bigint FROM network.heads WHERE chain_no=7").fetch_one(&mut db).await.unwrap();
+    assert_eq!(head, (tip.height as i64, 1800000050));
     // A failed insert after CAS must leave its expected revision usable.
     let port: u16 = std::env::var("INDEXER_REDIS_CONTAINER_PORT")
         .unwrap()
@@ -247,6 +249,8 @@ async fn transaction() {
     );
     let (rolled, ids) = rollback(&mut db, replay, fork, &directory).await.unwrap();
     assert_eq!(ids, [1]);
+    let head: (i64,i64) = sqlx::query_as("SELECT latest_block,extract(epoch FROM latest_time)::bigint FROM network.heads WHERE chain_no=7").fetch_one(&mut db).await.unwrap();
+    assert_eq!(head, (fork.height as i64, 1800000030));
     struct Offline;
     impl Port for Offline {
         fn pipeline(&mut self, _: &[Vec<String>]) -> Result<Vec<Option<String>>, &'static str> {
@@ -510,6 +514,8 @@ async fn finalized() {
         Err(Error::Cas)
     ));
     assert_eq!(cp.write(&mut db, &directory, &scan, None).await.unwrap(), 1);
+    let head: (i64,i64,i64) = sqlx::query_as("SELECT latest_block,finalized_block,extract(epoch FROM latest_time)::bigint FROM network.heads WHERE chain_no=8").fetch_one(&mut db).await.unwrap();
+    assert_eq!(head, (tx.slot as i64, tx.slot as i64, 1700000001));
     let restarted = slots::Checkpoint::open(&mut db, 8, &pool.address)
         .await
         .unwrap();

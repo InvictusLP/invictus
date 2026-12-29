@@ -130,9 +130,23 @@ impl Cursor {
         Ok(cursor)
     }
     pub(crate) async fn cas(self, db: &mut PgConnection, tip: Block) -> Result<Self> {
-        let revision=sqlx::query_scalar("UPDATE network.checkpoints SET cursor_block=$3,cursor_hash=$4,revision=revision+1,updated_at=clock_timestamp()
- WHERE chain_no=$1 AND dataset='swaps' AND scope='' AND revision=$2 RETURNING revision::bigint")
- .bind(self.chain).bind(self.revision).bind(bigint(tip.height)?).bind(tip.hash.as_slice()).fetch_optional(db).await?.ok_or(Error::Cas)?;
+        self.cas_at(db, tip, None).await
+    }
+    pub(crate) async fn cas_at(
+        self,
+        db: &mut PgConnection,
+        tip: Block,
+        ms: Option<u64>,
+    ) -> Result<Self> {
+        let revision = sqlx::query_scalar(include_str!("head.sql"))
+            .bind(self.chain)
+            .bind(self.revision)
+            .bind(bigint(tip.height)?)
+            .bind(tip.hash.as_slice())
+            .bind(ms.map(bigint).transpose()?)
+            .fetch_optional(db)
+            .await?
+            .ok_or(Error::Cas)?;
         Ok(Self {
             revision,
             tip: Some(tip),
@@ -157,6 +171,22 @@ pub async fn flush(
     db: &mut PgConnection,
     cursor: Cursor,
     tip: Block,
+    batch: &Batch,
+    directory: &Directory,
+    bound: u64,
+) -> Result<Cursor> {
+    let ms = batch
+        .touched
+        .values()
+        .find(|(p, _)| p.height == tip.height && p.block_hash == tip.hash)
+        .map(|(p, _)| p.time_ms);
+    flush_at(db, cursor, tip, ms, batch, directory, bound).await
+}
+pub(crate) async fn flush_at(
+    db: &mut PgConnection,
+    cursor: Cursor,
+    tip: Block,
+    ms: Option<u64>,
     batch: &Batch,
     directory: &Directory,
     bound: u64,
@@ -214,7 +244,7 @@ pub async fn flush(
         })
         .collect();
     let mut tx = db.begin().await?;
-    let next = cursor.cas(&mut tx, tip).await?;
+    let next = cursor.cas_at(&mut tx, tip, ms).await?;
     let rows = sqlx::query(include_str!("insert.sql"))
         .bind(Value::Array(swaps).to_string())
         .fetch_all(&mut *tx)

@@ -333,6 +333,13 @@ impl<E: Endpoint> Source<E> {
         self.logs(&headers, &mut logs)?;
         Ok(logs)
     }
+    #[cfg(feature = "live-store")]
+    pub(crate) fn time_ms(&self, tip: Block) -> Option<u64> {
+        self.ring
+            .get(&tip.height)
+            .filter(|b| b.header.block == tip)
+            .map(|b| b.header.time_ms)
+    }
     pub fn last_head(&self) -> Option<u64> {
         self.last_head
     }

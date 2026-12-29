@@ -135,7 +135,7 @@ impl Runner {
             {
                 return Err("lease expired during initial read".into());
             }
-            cursor = cursor.cas(db, head).await?;
+            cursor = cursor.cas_at(db, head, source.time_ms(head)).await?;
             head
         };
         let bound = settings.bound;
@@ -336,10 +336,11 @@ impl Runner {
                 let first = cp.height.checked_add(1).ok_or("range overflow")?;
                 self.save_marker(db, Some(first)).await?;
                 self.check(now(), settings.stop_ms)?;
-                self.cursor = store::flush(
+                self.cursor = store::flush_at(
                     db,
                     self.cursor,
                     tip,
+                    source.time_ms(tip),
                     &batch,
                     &self.loaded.directory,
                     self.bound.get(),

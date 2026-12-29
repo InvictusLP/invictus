@@ -133,6 +133,20 @@ pub(crate) async fn insert(
     step: impl Fn(&str) -> Result<Option<u16>>,
 ) -> Result<()> {
     let advance = scan.advance.as_ref().ok_or("no completed signature")?;
+    // Independent finalized scans may complete out of order. Never pair an earlier swap time with a later slot.
+    let ms = scan
+        .swaps
+        .iter()
+        .find(|(s, _, _)| s.slot == advance.slot)
+        .map(|(_, _, ms)| bigint(*ms))
+        .transpose()?;
+    sqlx::query("INSERT INTO network.heads AS h(chain_no,latest_block,safe_block,finalized_block,latest_time)
+        VALUES($1,$2,$2,$2,timestamptz 'epoch'+$3::bigint*interval '1 millisecond')
+        ON CONFLICT(chain_no) DO UPDATE SET latest_block=excluded.latest_block,safe_block=excluded.safe_block,
+        finalized_block=excluded.finalized_block,latest_time=excluded.latest_time,updated_at=clock_timestamp()
+        WHERE h.latest_block IS NULL OR h.latest_block<excluded.latest_block OR
+          (h.latest_block=excluded.latest_block AND h.latest_time IS NULL AND excluded.latest_time IS NOT NULL)")
+        .bind(chain).bind(bigint(advance.slot)?).bind(ms).execute(&mut *db).await?;
     let mut swaps = vec![];
     for (s, hash, ms) in &scan.swaps {
         if s.slot > advance.slot {
