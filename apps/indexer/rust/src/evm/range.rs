@@ -47,9 +47,6 @@ impl<E: Endpoint> Source<E> {
             if page.len() >= 10_000 {
                 return Err(TooLarge);
             }
-            if items.len() + page.len() > 50_000 {
-                return Err(Invalid);
-            }
             for item in page {
                 if !(r.from..=r.to).contains(&quantity(&item["blockNumber"])?) {
                     return Err(Invalid);
@@ -59,6 +56,11 @@ impl<E: Endpoint> Source<E> {
         });
         match result {
             Ok(page) => {
+                // A split may produce many valid pages. Bound the combined
+                // batch too, so the runner can retry a shorter prefix.
+                if items.len() + page.len() > 50_000 {
+                    return Err(TooLarge);
+                }
                 items.extend(page);
                 Ok(false)
             }

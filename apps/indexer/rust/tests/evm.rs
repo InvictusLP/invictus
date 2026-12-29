@@ -125,6 +125,32 @@ fn sparse_refuses_a_mixed_fork_and_splits_a_capped_answer() {
     assert!(matches!(s.read(cursor,0,1),Ok(Read::Ready{logs,..}) if logs.len()==2));
 }
 #[test]
+fn a_capped_suffix_allows_only_the_verified_prefix_to_commit() {
+    let mut s = scripted(vec![
+        Ok(head(3, true)),
+        Ok(head(1, false)),
+        Err(Failure::TooLarge),
+        Ok(json!([log(2)])),
+        Err(Failure::TooLarge),
+        Ok(head(2, true)),
+        Ok(json!([log(2)])),
+        Ok(head(3, true)),
+        Ok(head(2, true)),
+        Err(Failure::TooLarge),
+    ])
+    .sparse();
+    let cursor = Block {
+        height: 1,
+        hash: [1; 32],
+    };
+    let Read::Ready { tip, logs } = s.read(cursor, 0, 1).unwrap() else {
+        panic!()
+    };
+    assert_eq!(tip.height, 2);
+    assert_eq!(logs.len(), 1);
+    assert_eq!(s.read(tip, 0, 1).unwrap_err(), Failure::TooLarge);
+}
+#[test]
 fn sparse_tick_reads_no_intermediate_headers_for_timestamped_logs() {
     let mut event = log(4);
     event["blockTimestamp"] = json!("0x2");

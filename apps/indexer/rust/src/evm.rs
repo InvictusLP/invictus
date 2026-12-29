@@ -338,7 +338,11 @@ impl<E: Endpoint> Source<E> {
         self.forget_from(range.from);
         if self.sparse {
             let tip = self.block(Some(range.to))?;
-            return self.range_logs(range, tip, None).map(|(logs, _)| logs);
+            let result = self.range_logs(range, tip, None);
+            if matches!(result, Err(TooLarge)) {
+                self.span.observed(true, 0);
+            }
+            return result.map(|(logs, _)| logs);
         }
         let headers = self.headers(range.from, range.to)?;
         let mut logs = vec![];
@@ -347,6 +351,10 @@ impl<E: Endpoint> Source<E> {
     }
     pub fn last_head(&self) -> Option<u64> {
         self.last_head
+    }
+    #[cfg(feature = "live-store")]
+    pub(crate) fn audit_span(&self, limit: NonZeroU64) -> NonZeroU64 {
+        NonZeroU64::new(self.span.get()).map_or(limit, |span| span.min(limit))
     }
     pub fn head(&mut self) -> Result<Block> {
         Ok(self.block(None)?.header.block)
@@ -424,12 +432,24 @@ impl<E: Endpoint> Source<E> {
                 self.remember(ancestor);
                 return Ok(Read::Fork);
             }
-            let (logs, split) = self.range_logs(range, end, Some(cursor))?;
-            self.span.observed(split, step);
-            return Ok(Read::Ready {
-                tip: end.header.block,
-                logs,
-            });
+            let mut prefix = range;
+            let mut tip = end;
+            loop {
+                match self.range_logs(prefix, tip, Some(cursor)) {
+                    Err(TooLarge) if prefix.from < prefix.to => {
+                        prefix.to = prefix.from.midpoint(prefix.to);
+                        tip = self.block(Some(prefix.to))?;
+                    }
+                    result => {
+                        let (logs, split) = result?;
+                        self.span.observed(split || prefix != range, step);
+                        return Ok(Read::Ready {
+                            tip: tip.header.block,
+                            logs,
+                        });
+                    }
+                }
+            }
         }
         let headers = self.headers(from, to)?;
         let chain = headers.iter().map(|b| b.header).collect::<Vec<_>>();
