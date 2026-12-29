@@ -200,8 +200,8 @@ jobs:
         run: pnpm exec turbo run check-types build ${{ env.TURBO_SCM_BASE && '--affected' || '' }}
 
   # The three suites that drive real databases each get a machine; `rest` is every other package. Each suite starts
-  # Postgres and Redis through Testcontainers from the images of infra/compose/compose-base.yaml. `--only` leaves the
-  # type checks to `build`.
+  # Postgres and Redis through Testcontainers from the images of infra/compose/compose-base.yaml. Never `--only`: without
+  # the task graph `--affected` misses the packages that depend on the changed one, and their suite passes empty.
   test:
     needs: plan
     if: ${{ needs.plan.outputs.skip != 'true' && needs.plan.outputs.suites != '[]' }}
@@ -238,7 +238,7 @@ jobs:
           else
             set -- "--filter=@invictus/$SUITE"
           fi
-          pnpm exec turbo run test --only --concurrency=2 ${{ env.TURBO_SCM_BASE && '--affected' || '' }} "$@"
+          pnpm exec turbo run test --concurrency=2 ${{ env.TURBO_SCM_BASE && '--affected' || '' }} "$@"
 
   # The Cargo workspace. Only this job installs the toolchain and builds the cargo-deny image.
   rust:
