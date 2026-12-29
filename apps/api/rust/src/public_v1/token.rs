@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-    MARKET_STALE_SECONDS, ReadError, address,
+    ReadError, address,
     card::figure,
     http::{Policy, Problem, cached},
     input::Input,
@@ -25,7 +25,6 @@ const POLICY: Policy = Policy {
     max_age: 30,
     stale: 300,
 };
-pub(super) const SECURITY_STALE_SECONDS: u64 = 1_209_600; // The default of `api.market.securityStaleAfterSeconds`.
 const READ: &str = "
 SELECT encode(t.address, 'hex') AS address, t.symbol, t.name, t.logo_url AS logo, t.decimals, t.standard,
        t.trust_tier, g.class AS group_class, p.price_usd::text AS price, p.state, p.reason,
@@ -258,8 +257,9 @@ async fn page(
     let row = rows.first().ok_or_else(missing)?;
     let token = row.token.token(slug)?.ok_or_else(missing)?;
     let now = unix_seconds()?;
-    let fresh = Freshness::new(now, MARKET_STALE_SECONDS)?;
-    let checked = Freshness::new(now, SECURITY_STALE_SECONDS)?;
+    let market = &state.settings.now().market;
+    let fresh = Freshness::new(now, market.stale_after_seconds)?;
+    let checked = Freshness::new(now, market.security_stale_after_seconds)?;
     Ok(json!({
         "token": token,
         "tier": row.token.tier(),

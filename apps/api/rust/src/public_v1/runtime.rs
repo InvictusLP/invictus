@@ -31,8 +31,8 @@ use tokio_postgres::{Client, Config, Transaction, config::SslMode};
 use tokio_postgres_rustls::MakeRustlsConnect;
 
 use super::{
-    REFUSE_FILTERING, REQUEST_LIMIT, ReadError, SET_READ_ONLY, SET_STATEMENT_TIMEOUT, Settings,
-    State, Store, routes, serve,
+    REFUSE_FILTERING, REQUEST_LIMIT, ReadError, SET_READ_ONLY, SET_STATEMENT_TIMEOUT, State, Store,
+    routes, serve, settings::Settings, web_origin,
 };
 
 const CONNECT_LIMIT: Duration = Duration::from_secs(2);
@@ -310,14 +310,16 @@ pub async fn run() -> Result<(), StartupError> {
     let port: u16 = value("INVICTUS_PUBLIC_PORT")?
         .parse()
         .map_err(|_| StartupError::InvalidSettings)?;
-    let settings = Settings::default()
-        .with_web_origin(&value("INVICTUS_PUBLIC_WEB_ORIGIN")?)
-        .ok_or(StartupError::InvalidSettings)?;
-    let reader = connect().await?;
+    let origin =
+        web_origin(&value("INVICTUS_PUBLIC_WEB_ORIGIN")?).ok_or(StartupError::InvalidSettings)?;
+    let store = Store::Pinned(connect().await?);
+    let settings = Settings::kept(store.clone())
+        .await
+        .map_err(|_| StartupError::ReaderUnavailable)?;
     let probed = routes()
         .route("/livez", get(|| async { health(StatusCode::NO_CONTENT) }))
         .route("/readyz", get(readiness));
-    let app = serve(probed, Store::Pinned(reader), settings);
+    let app = serve(probed, store, settings, origin);
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .await
         .map_err(|_| StartupError::ListenFailed)?;

@@ -1,7 +1,7 @@
 -- Only a non-owner, read-only login over the already verified TLS connection is admitted.
 WITH required(relation) AS (
     VALUES ('network.chains'), ('network.heads'), ('network.rpc_health'),
-           ('asset.tokens'), ('asset.prices'), ('asset.fiat_rates')
+           ('asset.tokens'), ('asset.prices'), ('asset.fiat_rates'), ('system.settings')
 )
 SELECT EXISTS (
     SELECT 1
@@ -27,6 +27,7 @@ SELECT EXISTS (
         )
         AND pg_catalog.has_schema_privilege(r.oid, 'network', 'USAGE')
         AND pg_catalog.has_schema_privilege(r.oid, 'asset', 'USAGE')
+        AND pg_catalog.has_schema_privilege(r.oid, 'system', 'USAGE')
         AND NOT EXISTS (
             SELECT 1 FROM pg_catalog.pg_namespace n
             WHERE left(n.nspname, 3) <> 'pg_' AND n.nspname <> 'information_schema'

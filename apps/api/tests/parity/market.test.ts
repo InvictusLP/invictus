@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { loadSettings, type SettingsRow } from '@invictus/config';
 import { createTestDatabase, type TestDatabase } from '@invictus/db/tests';
 import { CANDLE_INTERVALS, type OperationId, operations } from '@invictus/schemas';
 import type { FastifyInstance } from 'fastify';
@@ -8,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { STREAMED } from '../../src/routes.ts';
 import { buildServer } from '../../src/server.ts';
 import type { Services } from '../../src/services.ts';
-import { defaultSettings } from '../../src/settings.ts';
+import { defaultSettings, settingsSchemas } from '../../src/settings.ts';
 import { serverBase, silentLog, webOrigin } from '../fakes/services.ts';
 import { PORTED } from './coverage.ts';
 import { CLMM, CPMM, DAMM, DENSE, DLMM, seed, USDC } from './seed.ts';
@@ -27,19 +28,35 @@ beforeAll(async () => {
   await seed(owner);
   reader = database.pool({ max: 4, options: '-c role=api' });
   redis = new Redis(inject('redisUrl'));
+  await start();
+});
+
+/** Both servers with what `system.settings` holds now, but for a rate limit and an overload no case meets. */
+async function start(): Promise<void> {
+  const { current, stop } = await loadSettings({
+    schemas: settingsSchemas,
+    defaults: defaultSettings,
+    read: async () => (await reader.query<SettingsRow>('SELECT key, value FROM system.settings')).rows,
+    onInvalid: () => {},
+    onError: () => {},
+    refreshMs: 3_600_000,
+  });
+  stop();
+  const settings = {
+    ...current(),
+    'api.shed': serverBase.settings()['api.shed'],
+    'api.gate': { ...defaultSettings['api.gate'], public: { perMinute: 100_000, burst: 10_000 } },
+  };
   app = await buildServer({
     ...serverBase,
-    settings: () => ({
-      ...serverBase.settings(),
-      'api.gate': { ...defaultSettings['api.gate'], public: { perMinute: 100_000, burst: 10_000 } },
-    }),
+    settings: () => settings,
     kind: 'public',
     services: { pool: reader, redis, ping: async () => true } as unknown as Services,
     log: silentLog,
     lifecycle: { draining: false },
   });
   rust = await startRust(database.url);
-});
+}
 
 afterAll(async () => {
   await rust?.stop();
@@ -430,5 +447,63 @@ describe('coverage', () => {
     console.info(
       `parity: ${ported.size} of ${publicOperations.length} public operations ported, ${missing.length} missing (${streamed.length} streamed)`,
     );
+  });
+});
+
+describe('stored settings', () => {
+  beforeAll(async () => {
+    const market = {
+      ...{ staleAfterSeconds: 1, securityStaleAfterSeconds: 60, ratesStaleAfterSeconds: 1, analyticsDays: 7 },
+      ...{ candlePlaces: 4, secondsMaxSwaps: 1000, swapDays: 2 },
+      ...{ depthBinTicks: 250, depthBinsEachSide: 5, depthPlaces: 6 },
+    };
+    const rows = {
+      'api.market': market,
+      'api.network': { staleAfterSeconds: 1 },
+      'api.cors': { maxAgeSeconds: 60 },
+      'api.quote': {
+        autoSlippagePercent: { pegged: '0.2', high: '0.6', mid: '1.5', low: '2.5', micro: '6', fresh: '7' },
+      },
+      // Not valid, so its default stands in both.
+      'api.cache': { maxBytes: 1 },
+    };
+    for (const [key, value] of Object.entries(rows))
+      await owner.query(
+        'INSERT INTO system.settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2',
+        [key, JSON.stringify(value)],
+      );
+    await Promise.all([rust.stop(), app.close()]);
+    await start();
+  });
+
+  it.each([
+    '/v1/network',
+    '/v1/rates',
+    '/v1/pools?limit=100',
+    `/v1/tokens/base/0x${'bb'.repeat(20)}`,
+    tick('', 1),
+    tick('/stats', 1),
+    tick('/analytics', 1),
+    tick('/depth', 1),
+    dlmm('/depth'),
+    reserve('/depth', 'd1'),
+    tick('/candles?interval=1h&limit=100', 1),
+    tick(`/candles?interval=1s&before=${DENSE + 30}&limit=100`, 7),
+    range(`?${BAND}&lookbackDays=2`, 8),
+    range(`?${BAND}&lookbackDays=3`, 8),
+    swap('?amount=123456789012345678'),
+    solana('?sell=base&amount=123456789', 'raydium/clmm', CLMM),
+  ])('%s moves with them the same', async (path) => {
+    await same(path, 200);
+  });
+
+  it('shows their values, not the defaults', async () => {
+    const { body } = await same(swap('?amount=123456789012345678'), 200);
+    expect(body).toMatchObject({ slippagePercent: '1.5' });
+    const depth = await same(tick('/depth', 1), 200);
+    expect((depth.body as { bins: unknown[] }).bins).toHaveLength(11);
+    const preflight = { origin: webOrigin, 'access-control-request-method': 'GET' };
+    const { headers } = await same('/v1/pools', 204, { method: 'OPTIONS', headers: preflight });
+    expect(headers).toMatchObject({ 'access-control-max-age': '60' });
   });
 });

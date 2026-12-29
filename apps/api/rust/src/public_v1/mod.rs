@@ -18,6 +18,7 @@ mod rates;
 mod ratio;
 #[cfg(feature = "public-runtime")]
 mod runtime;
+mod settings;
 #[cfg(feature = "solana-clmm-read")]
 pub mod solana_clmm_candles;
 mod stats;
@@ -37,7 +38,8 @@ use std::{
 use axum::{Router, http::HeaderValue, middleware::from_fn_with_state, routing::get};
 use sqlx::{PgPool, Postgres, Transaction};
 
-use http::{Cache, Problem, WebOrigin};
+use http::{Browser, Cache, Problem};
+use settings::Settings;
 
 // Migration mirror of packages/core/src/chain/slug.ts. Never guess a chain id.
 const CHAINS: [(&str, &str); 7] = [
@@ -63,7 +65,6 @@ fn chain_slug(caip2: &str) -> Result<&'static str, ReadError> {
         .ok_or(ReadError::UnknownChain)
 }
 
-const MARKET_STALE_SECONDS: u64 = 900; // The default of `api.market.staleAfterSeconds`.
 const REQUEST_LIMIT: Duration = Duration::from_secs(2);
 const SET_READ_ONLY: &str = "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY";
 const SET_STATEMENT_TIMEOUT: &str = "SET LOCAL statement_timeout = '1000ms'";
@@ -72,50 +73,16 @@ const SET_STATEMENT_TIMEOUT: &str = "SET LOCAL statement_timeout = '1000ms'";
 const REFUSE_FILTERING: &str = "SET LOCAL row_security = off";
 const ALLOW_POLICIES: &str = "SET LOCAL row_security = on";
 
-/// Freshness windows in seconds; matches the pinned API settings admission/defaults.
-#[derive(Clone)]
-pub struct Settings {
-    network: u64,
-    fx: u64,
-    web_origin: WebOrigin,
-}
-
-impl Settings {
-    pub fn new(network_seconds: u64, fx_seconds: u64) -> Option<Self> {
-        ((1..=86_400).contains(&network_seconds) && (1..=604_800).contains(&fx_seconds)).then_some(
-            Self {
-                network: network_seconds,
-                fx: fx_seconds,
-                web_origin: None,
-            },
-        )
-    }
-}
-
-impl Settings {
-    /// The only origin a browser may read answers from. `None` for text that is not an origin.
-    pub fn with_web_origin(self, origin: &str) -> Option<Self> {
-        let parsed = url::Url::parse(origin).ok()?;
-        let exact = parsed.origin().ascii_serialization() == origin;
-        let secure = parsed.scheme() == "https"
-            || (parsed.scheme() == "http"
-                && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1")));
-        Some(Self {
-            web_origin: Some(HeaderValue::from_str(origin).ok()?),
-            ..self
-        })
+/// The only origin a browser may read answers from. `None` for text that is not an origin.
+fn web_origin(origin: &str) -> Option<HeaderValue> {
+    let parsed = url::Url::parse(origin).ok()?;
+    let exact = parsed.origin().ascii_serialization() == origin;
+    let secure = parsed.scheme() == "https"
+        || (parsed.scheme() == "http"
+            && matches!(parsed.host_str(), Some("localhost" | "127.0.0.1")));
+    HeaderValue::from_str(origin)
+        .ok()
         .filter(|_| exact && secure)
-    }
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            network: 120,
-            fx: 7_200,
-            web_origin: None,
-        }
-    }
 }
 
 #[derive(Clone)]
@@ -128,30 +95,51 @@ enum Store {
 #[derive(Clone)]
 struct State {
     store: Store,
-    settings: Settings,
+    settings: Arc<Settings>,
     cache: Arc<Cache>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RouterError {
+    /// The web origin is not an origin a browser sends.
+    WebOrigin,
+    /// `system.settings` could not be read.
+    Settings,
 }
 
 /// The pool must be independently provisioned and reviewed for read-only grants and TLS.
 /// This API does not accept a DSN, mutate pool configuration, or provide fallback data.
-pub fn router(pool: PgPool, settings: Settings) -> Router {
-    serve(routes(), Store::Sqlx(pool), settings)
+pub async fn router(pool: PgPool, origin: &str) -> Result<Router, RouterError> {
+    let origin = web_origin(origin).ok_or(RouterError::WebOrigin)?;
+    let store = Store::Sqlx(pool);
+    let settings = Settings::kept(store.clone())
+        .await
+        .map_err(|_| RouterError::Settings)?;
+    Ok(serve(routes(), store, settings, origin))
 }
 
-fn serve(routes: Router<State>, store: Store, settings: Settings) -> Router {
-    let web_origin = settings.web_origin.clone();
+fn serve(
+    routes: Router<State>,
+    store: Store,
+    settings: Arc<Settings>,
+    web_origin: HeaderValue,
+) -> Router {
+    let browser = Browser {
+        origin: web_origin,
+        max_age: settings.now().cors.max_age_seconds.into(),
+    };
     let routes = routes
         .fallback(not_found)
         .method_not_allowed_fallback(not_found)
         .with_state(State {
             store,
+            cache: Arc::new(Cache::new(Arc::clone(&settings))),
             settings,
-            cache: Arc::default(),
         });
     // Around the whole router, not each route: a router adds `allow` to an answer after a route's own layers.
     Router::new()
         .fallback_service(routes)
-        .layer(from_fn_with_state(web_origin, http::shell))
+        .layer(from_fn_with_state(browser, http::shell))
 }
 
 async fn not_found() -> Problem {
@@ -256,6 +244,22 @@ mod tests {
 
     const TRACEPARENT: &str = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 
+    const WEB: &str = "https://app.invictus.test";
+
+    fn closed(pool: PgPool) -> Router {
+        let origin = web_origin(WEB).unwrap();
+        serve(routes(), Store::Sqlx(pool), Arc::default(), origin)
+    }
+
+    #[tokio::test]
+    async fn no_router_without_a_first_read_of_the_settings() {
+        let pool = PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new());
+        pool.close().await;
+        let made = router(pool.clone(), WEB).await;
+        assert_eq!(made.err(), Some(RouterError::Settings));
+        assert_eq!(router(pool, "*").await.err(), Some(RouterError::WebOrigin));
+    }
+
     async fn send(app: &Router, method: Method, path: &str) -> (Parts, Value) {
         let request = Request::builder()
             .method(method)
@@ -272,7 +276,7 @@ mod tests {
     async fn every_refusal_is_a_problem_that_names_its_trace() {
         let pool = PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new());
         pool.close().await;
-        let app = router(pool, Settings::default());
+        let app = closed(pool);
         let pool_path = format!("/v1/pools/base/uniswap/v3/base/0x{}", "11".repeat(20));
         for (method, path, status, code) in [
             // The store is closed: a read is unavailable, never an empty answer.
@@ -351,8 +355,8 @@ mod tests {
     async fn only_the_web_origin_is_answered_across_origins() {
         let pool = PgPoolOptions::new().connect_lazy_with(PgConnectOptions::new());
         pool.close().await;
-        let web = "https://app.invictus.test";
-        let app = router(pool, Settings::default().with_web_origin(web).unwrap());
+        let web = WEB;
+        let app = closed(pool);
         for (origin, allowed) in [(web, true), ("https://evil.test", false)] {
             let request = Request::get("/v1/network")
                 .header(header::ORIGIN, origin)
@@ -377,19 +381,7 @@ mod tests {
             "http://app.test",
             "app.test",
         ] {
-            assert!(Settings::default().with_web_origin(bad).is_none(), "{bad}");
+            assert!(web_origin(bad).is_none(), "{bad}");
         }
-    }
-
-    #[test]
-    fn public_settings_use_incumbent_limits_and_defaults() {
-        let default = Settings::default();
-        assert_eq!((default.network, default.fx), (120, 7_200));
-        assert!(Settings::new(1, 1).is_some());
-        assert!(Settings::new(86_400, 604_800).is_some());
-        assert!(Settings::new(0, 1).is_none());
-        assert!(Settings::new(1, 0).is_none());
-        assert!(Settings::new(86_401, 1).is_none());
-        assert!(Settings::new(1, 604_801).is_none());
     }
 }

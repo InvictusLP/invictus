@@ -1,0 +1,348 @@
+//! The `system.settings` values this router reads. As the TypeScript loader does, a row that is missing or not valid
+//! gives that key's default and is reported, and a refresh that cannot read the rows keeps the last good values.
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, PoisonError, RwLock, Weak},
+    time::Duration,
+};
+
+use invictus_carbon_events::Int;
+use serde::{Deserialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+
+use super::{
+    REQUEST_LIMIT, ReadError, Store,
+    measurement::is_decimal,
+    ratio,
+    store::{Statement, parse},
+};
+
+const REFRESH: Duration = Duration::from_secs(30);
+const READ: &str = "SELECT key, value FROM system.settings WHERE key = ANY($1::text[])";
+
+/// A value of `system.settings`: its default as stored, and the bounds the console's document has.
+trait Setting: DeserializeOwned {
+    const KEY: &str;
+    fn defaults() -> Value;
+    /// The fields an older row may lack, with what they then are.
+    fn optional() -> Value {
+        json!({})
+    }
+    fn is_valid(&self) -> bool;
+
+    fn read(stored: &Value) -> Option<Self> {
+        let (Value::Object(mut fields), Value::Object(stored)) = (Self::optional(), stored) else {
+            return None;
+        };
+        fields.extend(stored.clone());
+        serde_json::from_value(Value::Object(fields))
+            .ok()
+            .filter(Self::is_valid)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Network {
+    pub(super) stale_after_seconds: u64,
+}
+
+impl Setting for Network {
+    const KEY: &str = "api.network";
+    fn defaults() -> Value {
+        json!({"staleAfterSeconds": 120})
+    }
+    fn is_valid(&self) -> bool {
+        (1..=86_400).contains(&self.stale_after_seconds)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Market {
+    pub(super) stale_after_seconds: u64,
+    pub(super) security_stale_after_seconds: u64,
+    pub(super) rates_stale_after_seconds: u64,
+    pub(super) analytics_days: i64,
+    pub(super) candle_places: usize,
+    /// The most swaps one page of second candles or one range estimate reads.
+    pub(super) seconds_max_swaps: usize,
+    /// How many days of swaps are kept.
+    pub(super) swap_days: i64,
+    pub(super) depth_bin_ticks: i32,
+    pub(super) depth_bins_each_side: i32,
+    pub(super) depth_places: usize,
+}
+
+impl Setting for Market {
+    const KEY: &str = "api.market";
+    fn defaults() -> Value {
+        json!({
+            "staleAfterSeconds": 900, "analyticsDays": 30, "secondsMaxSwaps": 50_000, "swapDays": 30,
+        })
+    }
+    fn optional() -> Value {
+        json!({
+            "securityStaleAfterSeconds": 1_209_600, "ratesStaleAfterSeconds": 7_200, "candlePlaces": 18,
+            "depthBinTicks": 100, "depthBinsEachSide": 70, "depthPlaces": 18,
+        })
+    }
+    fn is_valid(&self) -> bool {
+        (1..=86_400).contains(&self.stale_after_seconds)
+            && (1..=31_536_000).contains(&self.security_stale_after_seconds)
+            && (1..=604_800).contains(&self.rates_stale_after_seconds)
+            && (1..=90).contains(&self.analytics_days)
+            && self.candle_places <= 30
+            && (1_000..=1_000_000).contains(&self.seconds_max_swaps)
+            && (1..=30).contains(&self.swap_days)
+            && (1..=10_000).contains(&self.depth_bin_ticks)
+            && (0..=99).contains(&self.depth_bins_each_side)
+            && self.depth_places <= 30
+    }
+}
+
+const CATEGORIES: [&str; 6] = ["pegged", "high", "mid", "low", "micro", "fresh"];
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Quote {
+    /// The slippage `auto` stands for, in percent, by the token's category.
+    pub(super) auto_slippage_percent: BTreeMap<String, String>,
+    /// Read for its validity only: no quote has a network cost figure yet.
+    swap_gas_units: BTreeMap<String, u32>,
+}
+
+impl Setting for Quote {
+    const KEY: &str = "api.quote";
+    fn defaults() -> Value {
+        json!({"autoSlippagePercent": {
+            "pegged": "0.1", "high": "0.5", "mid": "1", "low": "2", "micro": "5", "fresh": "5",
+        }})
+    }
+    fn optional() -> Value {
+        json!({"swapGasUnits": {}})
+    }
+    fn is_valid(&self) -> bool {
+        // Between 0.01 and 50 percent, as a user's own setting.
+        let bounded = |text: &String| {
+            text.len() <= 80
+                && is_decimal(text)
+                && ratio::read(text).is_ok_and(|percent| {
+                    &percent.numerator * 100_u32 >= percent.denominator
+                        && percent.numerator <= &percent.denominator * Int::from(50)
+                })
+        };
+        let slug = |part: &str| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        };
+        self.auto_slippage_percent.len() == CATEGORIES.len()
+            && CATEGORIES
+                .iter()
+                .all(|name| self.auto_slippage_percent.get(*name).is_some_and(bounded))
+            && self.swap_gas_units.len() <= 256
+            && self.swap_gas_units.iter().all(|(pair, units)| {
+                pair.len() <= 128
+                    && pair.split('/').count() == 3
+                    && pair.split('/').all(slug)
+                    && (21_000..=30_000_000).contains(units)
+            })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Cors {
+    /// How long a browser may keep a preflight's answer. Read once, when the router is built.
+    pub(super) max_age_seconds: u32,
+}
+
+impl Setting for Cors {
+    const KEY: &str = "api.cors";
+    fn defaults() -> Value {
+        json!({"maxAgeSeconds": 600})
+    }
+    fn is_valid(&self) -> bool {
+        self.max_age_seconds <= 86_400
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Cache {
+    pub(super) max_bytes: usize,
+    /// Read for its validity only: this router does not compress.
+    compress_min_bytes: u64,
+}
+
+impl Setting for Cache {
+    const KEY: &str = "api.cache";
+    fn defaults() -> Value {
+        json!({"maxBytes": 64_000_000, "compressMinBytes": 1_024})
+    }
+    fn is_valid(&self) -> bool {
+        const SAFE: u64 = super::input::SAFE_INTEGER.unsigned_abs();
+        self.max_bytes >= 1_000_000 && self.compress_min_bytes <= SAFE
+    }
+}
+
+pub(super) struct Values {
+    pub(super) network: Network,
+    pub(super) market: Market,
+    pub(super) quote: Quote,
+    pub(super) cors: Cors,
+    pub(super) cache: Cache,
+}
+
+impl Values {
+    fn read(rows: &BTreeMap<String, Value>, report: &mut dyn FnMut(&str)) -> Self {
+        fn one<T: Setting>(rows: &BTreeMap<String, Value>, report: &mut dyn FnMut(&str)) -> T {
+            rows.get(T::KEY).and_then(T::read).unwrap_or_else(|| {
+                report(T::KEY);
+                T::read(&T::defaults()).expect("a default keeps its own bounds")
+            })
+        }
+        Self {
+            network: one(rows, report),
+            market: one(rows, report),
+            quote: one(rows, report),
+            cors: one(rows, report),
+            cache: one(rows, report),
+        }
+    }
+}
+
+/// The values now. A request takes them once, so one answer never mixes two revisions.
+pub(super) struct Settings(RwLock<Arc<Values>>);
+
+impl Default for Settings {
+    fn default() -> Self {
+        let values = Values::read(&BTreeMap::new(), &mut |_| {});
+        Self(RwLock::new(Arc::new(values)))
+    }
+}
+
+#[derive(Deserialize)]
+struct Row {
+    key: String,
+    value: Value,
+}
+
+impl Settings {
+    pub(super) fn now(&self) -> Arc<Values> {
+        Arc::clone(&self.0.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    async fn load(&self, store: &Store) -> Result<(), ReadError> {
+        let keys = [Network::KEY, Market::KEY, Quote::KEY, Cors::KEY, Cache::KEY];
+        let params = vec![super::store::Param::Texts(keys.map(str::to_owned).to_vec())];
+        let read = store.read([Statement::new(READ, params)]);
+        let [rows] = tokio::time::timeout(REQUEST_LIMIT, read)
+            .await
+            .map_err(|_| ReadError::Unavailable)??;
+        let rows = parse::<Row>(&rows)?;
+        let rows = rows.into_iter().map(|row| (row.key, row.value)).collect();
+        let values = Values::read(&rows, &mut |key| {
+            eprintln!("invictus-api setting {key} is missing or not valid, its default is used");
+        });
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(values);
+        Ok(())
+    }
+
+    /// The stored values, read again every `REFRESH` for as long as something holds them. Without a first read there
+    /// is no answer: a router never starts on defaults because the store was away.
+    pub(super) async fn kept(store: Store) -> Result<Arc<Self>, ReadError> {
+        let settings = Arc::new(Self::default());
+        settings.load(&store).await?;
+        tokio::spawn(refresh(Arc::downgrade(&settings), store));
+        Ok(settings)
+    }
+}
+
+async fn refresh(settings: Weak<Settings>, store: Store) {
+    loop {
+        tokio::time::sleep(REFRESH).await;
+        let Some(settings) = settings.upgrade() else {
+            return;
+        };
+        if settings.load(&store).await.is_err() {
+            eprintln!("invictus-api settings could not be read again, the last values stay");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(rows: Value) -> (Values, Vec<String>) {
+        let mut reported = Vec::new();
+        let rows = serde_json::from_value(rows).unwrap();
+        let values = Values::read(&rows, &mut |key| reported.push(key.to_owned()));
+        (values, reported)
+    }
+
+    #[test]
+    fn a_missing_row_gives_its_default_and_is_reported() {
+        let (values, reported) = read(json!({"api.network": {"staleAfterSeconds": 5}}));
+        assert_eq!(values.network.stale_after_seconds, 5);
+        assert_eq!(values.market.stale_after_seconds, 900);
+        assert_eq!(values.quote.auto_slippage_percent["micro"], "5");
+        assert_eq!(
+            reported,
+            ["api.market", "api.quote", "api.cors", "api.cache"]
+        );
+    }
+
+    #[test]
+    fn a_row_without_the_newer_fields_is_whole() {
+        let row = json!({"staleAfterSeconds": 60, "analyticsDays": 7, "secondsMaxSwaps": 1_000, "swapDays": 3});
+        let (values, reported) = read(json!({"api.market": row}));
+        assert_eq!(
+            (values.market.analytics_days, values.market.depth_places),
+            (7, 18)
+        );
+        assert!(!reported.contains(&"api.market".to_owned()));
+    }
+
+    #[test]
+    fn a_row_past_a_bound_or_with_an_unknown_field_is_refused_whole() {
+        let market = |field: &str, value: Value| {
+            let mut row = Market::defaults();
+            row[field] = value;
+            Market::read(&row).is_some()
+        };
+        for (field, good, bad) in [
+            ("staleAfterSeconds", 86_400, 86_401),
+            ("securityStaleAfterSeconds", 31_536_000, 0),
+            ("ratesStaleAfterSeconds", 604_800, 604_801),
+            ("analyticsDays", 90, 91),
+            ("candlePlaces", 0, 31),
+            ("secondsMaxSwaps", 1_000, 999),
+            ("swapDays", 30, 31),
+            ("depthBinTicks", 1, 0),
+            ("depthBinsEachSide", 0, 100),
+            ("depthPlaces", 30, -1),
+        ] {
+            assert!(market(field, good.into()), "{field} {good}");
+            assert!(!market(field, bad.into()), "{field} {bad}");
+        }
+        assert!(!market("other", 1.into()));
+        let quote = |percent: &str| {
+            let mut row = Quote::defaults();
+            row["autoSlippagePercent"]["mid"] = percent.into();
+            Quote::read(&row).is_some()
+        };
+        assert!(quote("0.01") && quote("50"));
+        assert!(!quote("0.009") && !quote("50.1") && !quote("-1") && !quote("x"));
+        let gas = |pair: &str, units: u32| {
+            let mut row = Quote::defaults();
+            row["swapGasUnits"] = json!({ pair: units });
+            Quote::read(&row).is_some()
+        };
+        assert!(gas("base/uniswap/v3", 21_000));
+        assert!(!gas("base/uniswap", 21_000) && !gas("base/uniswap/v3", 20_999));
+    }
+}

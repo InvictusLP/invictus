@@ -122,7 +122,8 @@ pub(super) async fn handle(
         Ok(Err(error)) => return Problem::from(error).into_response(),
         Err(_) => return Problem::from(ReadError::Unavailable).into_response(),
     };
-    let read = read(&state.store, state.settings.fx);
+    let stale_after = state.settings.now().market.rates_stale_after_seconds;
+    let read = read(&state.store, stale_after);
     cached_as(&state.cache, &headers, POLICY, &json!({}), &version, read).await
 }
 

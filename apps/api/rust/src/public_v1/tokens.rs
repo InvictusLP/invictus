@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use unicode_normalization::UnicodeNormalization;
 
 use super::{
-    MARKET_STALE_SECONDS, ReadError, address,
+    ReadError, address,
     card::{self, StoredToken, TokenRef},
     http::{Policy, Problem, cached},
     input::Input,
@@ -168,7 +168,8 @@ impl Query {
 
 async fn list(state: &super::State, query: Query) -> Result<Value, ReadError> {
     let [rows] = state.store.read([query.statement()]).await?;
-    let fresh = Freshness::new(unix_seconds()?, MARKET_STALE_SECONDS)?;
+    let stale_after = state.settings.now().market.stale_after_seconds;
+    let fresh = Freshness::new(unix_seconds()?, stale_after)?;
     let mut tokens = Vec::with_capacity(rows.len());
     for row in parse::<Row>(&rows)? {
         if let (Some(token), Some(tier)) = (row.token(query.slug)?, row.tier()) {

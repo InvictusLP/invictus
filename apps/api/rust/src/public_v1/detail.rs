@@ -15,15 +15,15 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::{
-    MARKET_STALE_SECONDS, ReadError, candles,
+    ReadError, candles,
     card::{COLUMNS, Card, JOINS, StoredPrice, figure},
-    depth::PLACES,
     http::{Policy, Problem},
     measurement::{Freshness, Measured, bounded_text, nonnegative_integer, unavailable},
     path::{self, StoredPool},
     ratio,
+    settings::Market,
     store::{Param, Statement, parse},
-    token::{Locked, Risk, SECURITY_STALE_SECONDS, security},
+    token::{Locked, Risk, security},
     unix_seconds,
 };
 
@@ -121,7 +121,7 @@ struct Covered {
 
 /// One base token in the quote token from the stored state: a tick pool from its square-root price, a reserve pool from
 /// its reserves. Any other family, a pool without its state, or one with an empty side has no price here.
-fn pool_price(row: &Row, fresh: Freshness) -> Result<Measured<String>, ReadError> {
+fn pool_price(row: &Row, fresh: Freshness, places: usize) -> Result<Measured<String>, ReadError> {
     let (Some(base), Some(quote), Some(at)) = (
         row.card.base_decimals,
         row.card.quote_decimals,
@@ -161,7 +161,7 @@ fn pool_price(row: &Row, fresh: Freshness) -> Result<Measured<String>, ReadError
     } else {
         ratio::inverse(&price)?
     };
-    fresh.seen(ratio::write(&price, PLACES)?, at, false)
+    fresh.seen(ratio::write(&price, places)?, at, false)
 }
 
 /// The intervals the pool's coverage offers; seconds come from the minute coverage and only on a tick pool. A pool
@@ -219,10 +219,11 @@ fn page(
     siblings: &[Card],
     flags: &BTreeMap<String, bool>,
     covered: &BTreeSet<String>,
+    market: &Market,
     now: i64,
 ) -> Result<Option<Value>, ReadError> {
-    let fresh = Freshness::new(now, MARKET_STALE_SECONDS)?;
-    let checked = Freshness::new(now, SECURITY_STALE_SECONDS)?;
+    let fresh = Freshness::new(now, market.stale_after_seconds)?;
+    let checked = Freshness::new(now, market.security_stale_after_seconds)?;
     let Some(pool) = row.card.wire(fresh)? else {
         return Ok(None);
     };
@@ -265,7 +266,7 @@ fn page(
         .filter_map(|card| card.wire(fresh).transpose())
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Some(json!({
-        "poolPrice": pool_price(row, fresh)?,
+        "poolPrice": pool_price(row, fresh, market.depth_places)?,
         "quotePriceUsd": row.quote.figure(fresh)?,
         "reserves": {"base": reserve(base)?, "quote": reserve(quote)?},
         "supply": {
@@ -313,7 +314,15 @@ async fn read(state: super::State, pool: StoredPool) -> Result<Value, ReadError>
         .into_iter()
         .map(|row| row.resolution)
         .collect();
-    let page = page(&row, &parse(&siblings)?, &flags, &covered, unix_seconds()?)?;
+    let settings = state.settings.now();
+    let page = page(
+        &row,
+        &parse(&siblings)?,
+        &flags,
+        &covered,
+        &settings.market,
+        unix_seconds()?,
+    )?;
     Ok(page.ok_or_else(missing)?)
 }
 

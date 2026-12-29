@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::OnceCell;
 
-use super::{REQUEST_LIMIT, ReadError, unix_seconds};
+use super::{REQUEST_LIMIT, ReadError, settings::Settings, unix_seconds};
 
 const JSON: HeaderValue = HeaderValue::from_static("application/json; charset=utf-8");
 const PROBLEM: HeaderValue = HeaderValue::from_static("application/problem+json; charset=utf-8");
@@ -213,16 +213,18 @@ const SECURITY: [(&str, &str); 12] = [
     ("vary", "Origin"),
 ];
 
-/// The only origin a browser may read from. Absent: no answer carries a CORS header.
-pub(super) type WebOrigin = Option<HeaderValue>;
+/// The only origin a browser may read from, and how long it may keep a preflight's answer.
+#[derive(Clone)]
+pub(super) struct Browser {
+    pub(super) origin: HeaderValue,
+    pub(super) max_age: HeaderValue,
+}
 
 /// Wraps every answer: a problem's body with its trace, the security headers, and CORS for the web origin alone.
-pub(super) async fn shell(State(web): State<WebOrigin>, request: Request, next: Next) -> Response {
+pub(super) async fn shell(State(web): State<Browser>, request: Request, next: Next) -> Response {
     let trace = trace_id(request.headers());
-    let from_web = web
-        .as_ref()
-        .filter(|&origin| request.headers().get(header::ORIGIN) == Some(origin))
-        .cloned();
+    let from_web =
+        (request.headers().get(header::ORIGIN) == Some(&web.origin)).then_some(web.origin);
     let preflight = from_web.is_some()
         && request.method() == Method::OPTIONS
         && request
@@ -230,13 +232,15 @@ pub(super) async fn shell(State(web): State<WebOrigin>, request: Request, next: 
             .contains_key(header::ACCESS_CONTROL_REQUEST_METHOD);
     let mut response = if preflight {
         let mut response = StatusCode::NO_CONTENT.into_response();
+        response
+            .headers_mut()
+            .insert(header::ACCESS_CONTROL_MAX_AGE, web.max_age);
         for (name, value) in [
             ("access-control-allow-methods", "GET, POST, PATCH, DELETE"),
             (
                 "access-control-allow-headers",
                 "content-type, idempotency-key",
             ),
-            ("access-control-max-age", "600"),
         ] {
             response.headers_mut().insert(
                 HeaderName::from_static(name),
@@ -298,10 +302,12 @@ fn holds(headers: &HeaderMap, etag: &str) -> bool {
         })
 }
 
-/// The serialized answers of one process, oldest dropped first once they pass `MAX_BYTES`. A key holds its version, so
+/// The serialized answers of one process, oldest dropped first once they pass `api.cache.maxBytes`. A key holds its version, so
 /// an entry is never stale; it is only no longer asked for.
-#[derive(Default)]
-pub(super) struct Cache(Mutex<Kept>);
+pub(super) struct Cache {
+    kept: Mutex<Kept>,
+    settings: Arc<Settings>,
+}
 
 #[derive(Default)]
 struct Kept {
@@ -310,14 +316,20 @@ struct Kept {
     bytes: usize,
 }
 
-const MAX_BYTES: usize = 64_000_000; // The default of `api.cache.maxBytes`.
 /// Entries that failed or whose caller left: swept once this many more than the kept ones exist.
 const MAX_UNBUILT: usize = 1_024;
 
 impl Cache {
+    pub(super) fn new(settings: Arc<Settings>) -> Self {
+        Self {
+            kept: Mutex::default(),
+            settings,
+        }
+    }
+
     fn kept(&self) -> std::sync::MutexGuard<'_, Kept> {
         // The map stays consistent between statements, so a panic elsewhere does not spoil it.
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The answer for `key`: the kept bytes, else built once however many callers ask at the same time.
@@ -348,7 +360,8 @@ impl Cache {
             kept.entries.insert(key.to_owned(), cell);
             kept.order.push_back((key.to_owned(), bytes.len()));
             kept.bytes += bytes.len();
-            while kept.bytes > MAX_BYTES {
+            let max_bytes = self.settings.now().cache.max_bytes;
+            while kept.bytes > max_bytes {
                 let Some((oldest, size)) = kept.order.pop_front() else {
                     break;
                 };
@@ -464,7 +477,7 @@ mod tests {
 
     #[tokio::test]
     async fn one_build_answers_every_caller_and_a_failure_is_not_kept() {
-        let cache = Cache::default();
+        let cache = Cache::new(Arc::default());
         let builds = AtomicUsize::new(0);
         let build = |fails: bool| {
             let builds = &builds;
@@ -491,15 +504,15 @@ mod tests {
 
     #[tokio::test]
     async fn the_oldest_answers_leave_first_once_the_bound_is_passed() {
-        let cache = Cache::default();
+        let cache = Cache::new(Arc::default());
         for key in ["a", "b", "c"] {
             cache
-                .body(key, async { Ok(Bytes::from(vec![0; MAX_BYTES / 2])) })
+                .body(key, async { Ok(Bytes::from(vec![0; 32_000_000])) })
                 .await
                 .unwrap();
         }
         let kept = cache.kept();
-        assert_eq!(kept.bytes, MAX_BYTES / 2 * 2);
+        assert_eq!(kept.bytes, 64_000_000);
         assert!(!kept.entries.contains_key("a"));
         assert!(kept.entries.contains_key("c"));
     }

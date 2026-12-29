@@ -2,7 +2,7 @@
 //! database URL without TLS, so it is an example and never part of a deployed binary.
 use std::env;
 
-use invictus_api::public_v1::{Settings, router};
+use invictus_api::public_v1::router;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::net::TcpListener;
 
@@ -17,12 +17,10 @@ async fn main() {
         .connect_with(options.options([("role", "api")]))
         .await
         .expect("the test database");
-    let settings = Settings::default()
-        .with_web_origin(&origin)
-        .expect("a web origin");
+    let router = router(pool, &origin).await.expect("the router");
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.expect("a port");
     println!("{}", listener.local_addr().expect("an address"));
-    axum::serve(listener, router(pool, settings))
+    axum::serve(listener, router)
         .await
         .expect("the parity server");
 }

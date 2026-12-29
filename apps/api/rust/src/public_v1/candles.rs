@@ -43,9 +43,6 @@ pub(super) const INTERVALS: [(&str, i64); 11] = [
 ];
 pub(super) const DAY: i64 = 86_400;
 const HOUR: i64 = 3_600;
-const PLACES: usize = 18; // The default of `api.market.candlePlaces`.
-pub(super) const MAX_SWAPS: usize = 50_000; // The default of `api.market.secondsMaxSwaps`.
-pub(super) const SWAP_DAYS: i64 = 30; // The default of `api.market.swapDays`.
 
 const COLUMNS: &str = "
 extract(epoch FROM bucket)::bigint AS bucket, basis, coverage, open::text, high::text, low::text, close::text,
@@ -190,12 +187,12 @@ impl Prices {
         })
     }
 
-    fn wire(&self) -> Result<[String; 4], ReadError> {
+    fn wire(&self, places: usize) -> Result<[String; 4], ReadError> {
         Ok([
-            ratio::write(&self.open, PLACES)?,
-            ratio::write(&self.high, PLACES)?,
-            ratio::write(&self.low, PLACES)?,
-            ratio::write(&self.close, PLACES)?,
+            ratio::write(&self.open, places)?,
+            ratio::write(&self.high, places)?,
+            ratio::write(&self.low, places)?,
+            ratio::write(&self.close, places)?,
         ])
     }
 }
@@ -397,7 +394,7 @@ fn traded(
     time: i64,
     query: &Query,
     base_is_token0: bool,
-    now: i64,
+    &Window { now, places, .. }: &Window,
 ) -> Result<Value, ReadError> {
     let gap =
         |reason| json!({"time": time, "kind": "missing", "coverage": "missing", "reason": reason});
@@ -420,12 +417,12 @@ fn traded(
         bucket.complete && ends <= now && (!query.usd || bucket.usd_coverage == Usd::Complete);
     let volume = match &bucket.volume_usd {
         Some(volume) => Measured::Exact {
-            value: ratio::write(volume, PLACES)?,
+            value: ratio::write(volume, places)?,
             observed_at: nonnegative_integer(ends.min(now))?,
         },
         None => unavailable("no USD value stored for this bucket")?,
     };
-    let [open, high, low, close] = prices.wire()?;
+    let [open, high, low, close] = prices.wire(places)?;
     Ok(json!({
         "time": time,
         "kind": "traded",
@@ -445,6 +442,8 @@ struct Window {
     /// The start of the pool's earliest covered time, or `None` when nothing is covered.
     earliest: Option<i64>,
     now: i64,
+    /// Decimal places a price is written with.
+    places: usize,
 }
 
 /// One page, oldest first: every bucket of the window is an item. One with a candle is `traded`, one inside covered
@@ -462,13 +461,14 @@ fn page(
         to,
         earliest,
         now,
+        ..
     } = *window;
     let start = earliest.map_or(to, |at| from.max(at - at % length));
     let mut items = Vec::new();
     let mut time = start;
     while time < to {
         items.push(match buckets.get(&time) {
-            Some(bucket) => traded(bucket, time, query, side.base_is_token0, now)?,
+            Some(bucket) => traded(bucket, time, query, side.base_is_token0, window)?,
             None if covered(ranges, time, time + length) => {
                 json!({"time": time, "kind": "no_trades", "coverage": "complete"})
             }
@@ -510,6 +510,8 @@ fn page(
 }
 
 async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Value, ReadError> {
+    let settings = state.settings.now();
+    let market = &settings.market;
     let Query { length, .. } = query;
     let seconds = length < 60;
     let source = source(query.interval, length);
@@ -528,7 +530,8 @@ async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Val
         Param::Integer(to),
     ];
     let rows = if seconds {
-        let limit = i64::try_from(MAX_SWAPS + 1).map_err(|_| ReadError::InvalidOutput)?;
+        let limit =
+            i64::try_from(market.seconds_max_swaps + 1).map_err(|_| ReadError::InvalidOutput)?;
         let params = [from, to, limit].map(Param::Integer);
         Statement::new(SWAPS, [vec![id.clone()], params.to_vec()].concat())
     } else {
@@ -575,7 +578,7 @@ async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Val
             Vec::new()
         };
         let mut dense = false;
-        if swaps.len() > MAX_SWAPS {
+        if swaps.len() > market.seconds_max_swaps {
             let oldest = swaps.last().map_or(to, |swap| swap.time);
             from = align_up(oldest + 1, length);
             swaps.retain(|swap| swap.time >= from);
@@ -586,7 +589,7 @@ async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Val
                 dense = true;
             }
         }
-        let kept = align_up(now - SWAP_DAYS * DAY, length);
+        let kept = align_up(now - market.swap_days * DAY, length);
         earliest = decimals.and(earliest).map(|earliest| earliest.max(kept));
         let buckets = folded(&swaps, length, decimals.unwrap_or_default(), &ranges)?;
         if dense {
@@ -601,6 +604,7 @@ async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Val
         to,
         earliest,
         now,
+        places: market.candle_places,
     };
     page(&query, &side, &window, &buckets, &ranges)
 }
@@ -659,7 +663,7 @@ mod tests {
         assert_eq!(
             bucket
                 .quote
-                .wire()
+                .wire(18)
                 .unwrap()
                 .map(|text| text.split('.').next().unwrap().to_owned()),
             ["9", "16", "1", "4"]

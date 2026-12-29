@@ -11,7 +11,7 @@ workspace = true
 
 [features]
 postgres-adapter = ["dep:sqlx", "dep:bs58"]
-public-v1 = ["dep:invictus-carbon-events", "dep:base64", "dep:bs58", "dep:axum", "dep:serde", "dep:serde_json", "dep:sqlx", "dep:tokio", "dep:url", "dep:unicode-normalization", "dep:sha2", "tokio/sync"]
+public-v1 = ["dep:invictus-carbon-events", "dep:base64", "dep:bs58", "dep:axum", "dep:serde", "dep:serde_json", "dep:sqlx", "dep:tokio", "dep:url", "dep:unicode-normalization", "dep:sha2", "tokio/rt", "tokio/sync"]
 solana-clmm-read = ["public-v1"]
 public-runtime = ["public-v1", "axum/http1", "axum/tokio", "tokio/net", "tokio/rt", "tokio/macros", "tokio/sync", "dep:rustls", "dep:sha2", "dep:tokio-postgres", "dep:tokio-postgres-rustls"]
 sign-in-staging = ["postgres-adapter", "dep:base64", "dep:jsonwebtoken", "dep:serde", "dep:serde_json", "dep:time", "dep:form_urlencoded", "dep:sha2", "dep:zeroize", "dep:tokio"]

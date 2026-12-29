@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-    MARKET_STALE_SECONDS, ReadError,
+    ReadError,
     card::amount,
     http::Policy,
     measurement::{Freshness, Measured, decimal, nonnegative_integer, unavailable},
@@ -26,7 +26,6 @@ const POLICY: Policy = Policy {
     stale: 60,
 };
 const DAY: i64 = 86_400;
-const DAYS: i64 = 30; // The default of `api.market.analyticsDays`.
 const READ_DAYS: &str = "
 SELECT extract(epoch FROM day)::bigint AS day, fees_usd::text AS fees_usd, volume_usd::text AS volume_usd
 FROM market.pool_days
@@ -68,15 +67,16 @@ fn turnover(window: Option<&Window>, fresh: Freshness) -> Result<Measured<String
     fresh.seen(ratio::write(&turned, 6)?, window.as_of, false)
 }
 
-/// The last `DAYS` UTC days, oldest first, one entry per day. A day the worker stored no value for is `unavailable`:
+/// The last `shown` UTC days, oldest first, one entry per day. A day the worker stored no value for is `unavailable`:
 /// a gap on the chart, never zero.
 fn series(
+    shown: i64,
     days: &BTreeMap<i64, &Day>,
     pick: fn(&Day) -> Option<&str>,
     now: i64,
 ) -> Result<Vec<Value>, ReadError> {
     let today = now - now % DAY;
-    (0..DAYS)
+    (0..shown)
         .rev()
         .map(|back| {
             let day = today - back * DAY;
@@ -94,8 +94,9 @@ fn series(
 }
 
 async fn read(state: super::State, pool: StoredPool) -> Result<Value, ReadError> {
-    let now = unix_seconds()?;
-    let first = now - now % DAY - (DAYS - 1) * DAY;
+    let settings = state.settings.now();
+    let (now, shown) = (unix_seconds()?, settings.market.analytics_days);
+    let first = now - now % DAY - (shown - 1) * DAY;
     let id = Param::Integer(pool.pool_id);
     let [days, window] = state
         .store
@@ -107,9 +108,9 @@ async fn read(state: super::State, pool: StoredPool) -> Result<Value, ReadError>
     let days: Vec<Day> = parse(&days)?;
     let days: BTreeMap<i64, &Day> = days.iter().map(|row| (row.day, row)).collect();
     let window = parse::<Window>(&window)?.pop();
-    let fresh = Freshness::new(now, MARKET_STALE_SECONDS)?;
+    let fresh = Freshness::new(now, settings.market.stale_after_seconds)?;
     Ok(json!({
-        "windowDays": DAYS,
+        "windowDays": shown,
         "feeAprPercent": amount(
             window.as_ref().and_then(|row| row.fee_apr.as_deref()),
             window.as_ref().map(|row| row.as_of),
@@ -117,8 +118,8 @@ async fn read(state: super::State, pool: StoredPool) -> Result<Value, ReadError>
             fresh,
         )?,
         "volumeToTvl": turnover(window.as_ref(), fresh)?,
-        "feesUsd": series(&days, |day| day.fees_usd.as_deref(), now)?,
-        "volumeUsd": series(&days, |day| day.volume_usd.as_deref(), now)?,
+        "feesUsd": series(shown, &days, |day| day.fees_usd.as_deref(), now)?,
+        "volumeUsd": series(shown, &days, |day| day.volume_usd.as_deref(), now)?,
         "asOf": now,
     }))
 }

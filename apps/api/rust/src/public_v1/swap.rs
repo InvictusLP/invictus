@@ -19,14 +19,15 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 use super::{
-    MARKET_STALE_SECONDS, ReadError,
+    ReadError,
     card::{StoredPrice, StoredToken, price},
-    depth::{Distribution, PLACES},
+    depth::Distribution,
     http::{Policy, Problem},
     input::Input,
     measurement::{Freshness, Measured, nonnegative_integer, unavailable},
     path::{self, StoredPool},
     ratio,
+    settings::Values,
     store::{Param, Statement, parse},
     unix_seconds,
 };
@@ -38,15 +39,6 @@ const POLICY: Policy = Policy {
 };
 const PPB: u32 = 1_000_000_000;
 const PPB_PER_PIP: u32 = 1_000;
-/// The defaults of `api.quote.autoSlippagePercent`, by the token's fee category.
-const AUTO_SLIPPAGE: [(&str, &str); 6] = [
-    ("pegged", "0.1"),
-    ("high", "0.5"),
-    ("mid", "1"),
-    ("low", "2"),
-    ("micro", "5"),
-    ("fresh", "5"),
-];
 const VERIFIED: [&str; 2] = ["trusted", "community_verified"];
 const READ: &str = "
 SELECT p.family, p.curve, ch.caip2, pr.slug AS protocol, v.slug AS variant,
@@ -523,7 +515,7 @@ fn short(symbol: &str) -> String {
     String::from_utf16_lossy(&units)
 }
 
-fn answer(row: &Row, query: &Query, now: i64) -> Result<Value, ReadError> {
+fn answer(row: &Row, query: &Query, settings: &Values, now: i64) -> Result<Value, ReadError> {
     if !query.own_tokens {
         return Err(no_quote(
             "Only a swap of the pool's own two tokens is quoted here",
@@ -560,7 +552,7 @@ fn answer(row: &Row, query: &Query, now: i64) -> Result<Value, ReadError> {
     if query.amount == Int::ZERO {
         return Err(no_quote("The amount must be above zero"));
     }
-    let fresh = Freshness::new(now, MARKET_STALE_SECONDS)?;
+    let fresh = Freshness::new(now, settings.market.stale_after_seconds)?;
     let observed_at = nonnegative_integer(state_at)?;
     let swapped = swapped(row, query, fresh.now)?;
     let (amount, out) = (&query.amount, &swapped.out);
@@ -571,10 +563,11 @@ fn answer(row: &Row, query: &Query, now: i64) -> Result<Value, ReadError> {
     let (default, slippage) = (query.slippage.is_none(), query.slippage.as_deref());
     let slippage = slippage
         .or_else(|| {
-            let mut defaults = AUTO_SLIPPAGE.into_iter();
-            defaults.find_map(|(name, percent)| (name == category).then_some(percent))
+            let defaults = &settings.quote.auto_slippage_percent;
+            defaults.get(category).map(String::as_str)
         })
         .ok_or(ReadError::InvalidOutput)?;
+    let places = settings.market.depth_places;
     let slip = ratio::read(slippage)?;
     if slip.numerator < Int::ZERO || slip.numerator > &slip.denominator * 100_u32 {
         return Err(no_quote("The slippage must be between 0 and 100 percent"));
@@ -624,7 +617,7 @@ fn answer(row: &Row, query: &Query, now: i64) -> Result<Value, ReadError> {
             &ratio::tokens(units, *decimals)?,
             observed_at,
             price,
-            PLACES,
+            places,
         )
     };
     let unverified: Vec<&str> = [("pays", sold.1), ("receives", bought.1)]
@@ -638,7 +631,7 @@ fn answer(row: &Row, query: &Query, now: i64) -> Result<Value, ReadError> {
         "pays": {"token": sold.0, "units": amount.to_string(), "valueUsd": worth(amount, &sold)?},
         "receives": {"token": bought.0, "units": out.to_string(), "valueUsd": worth(out, &bought)?},
         "minimum": minimum,
-        "price": ratio::write(&executed, PLACES)?,
+        "price": ratio::write(&executed, places)?,
         "priceImpactPercent": fresh.seen(ratio::write(&swapped.impact, 4)?, state_at, false)?,
         "routes": 1,
         "savedUsd": unavailable::<String>("only the pool was asked")?,
@@ -675,7 +668,7 @@ async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Val
     let row = parse::<Row>(&rows)?
         .pop()
         .ok_or_else(|| Problem::not_found("No such pool"))?;
-    answer(&row, &query, unix_seconds()?)
+    answer(&row, &query, &state.settings.now(), unix_seconds()?)
 }
 
 pub(super) async fn handle(

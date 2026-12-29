@@ -102,7 +102,10 @@ pub(super) async fn handle(
     extract::State(state): extract::State<State>,
     headers: HeaderMap,
 ) -> Response {
-    let read = read(&state.store, state.settings.network);
+    let read = read(
+        &state.store,
+        state.settings.now().network.stale_after_seconds,
+    );
     cached(&state.cache, &headers, POLICY, &json!({}), read).await
 }
 

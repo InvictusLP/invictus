@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-    MARKET_STALE_SECONDS, ReadError,
+    ReadError,
     card::{amount, figure},
     http::Policy,
     measurement::{Freshness, nonnegative_integer},
@@ -111,7 +111,8 @@ async fn read(state: super::State, pool: StoredPool) -> Result<Value, ReadError>
     let frames = WINDOWS.map(|(_, frame, _)| frame.to_owned()).to_vec();
     let params = vec![Param::Integer(pool.pool_id), Param::Texts(frames)];
     let [rows] = state.store.read([Statement::new(READ, params)]).await?;
-    let fresh = Freshness::new(unix_seconds()?, MARKET_STALE_SECONDS)?;
+    let stale_after = state.settings.now().market.stale_after_seconds;
+    let fresh = Freshness::new(unix_seconds()?, stale_after)?;
     stats(&parse::<Row>(&rows)?, pool.created_at, fresh)
 }
 

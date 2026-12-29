@@ -20,12 +20,13 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-    MARKET_STALE_SECONDS, ReadError,
+    ReadError,
     card::StoredPrice,
     http::{Policy, Problem},
     measurement::{Freshness, nonnegative_integer},
     path::{self, StoredPool},
     ratio,
+    settings::Market,
     store::{Param, Statement, parse},
     unix_seconds,
 };
@@ -35,9 +36,6 @@ const POLICY: Policy = Policy {
     max_age: 5,
     stale: 30,
 };
-const BIN_TICKS: i32 = 100; // The default of `api.market.depthBinTicks`.
-const EACH_SIDE: i32 = 70; // The default of `api.market.depthBinsEachSide`.
-pub(super) const PLACES: usize = 18; // The default of `api.market.depthPlaces`.
 const MAX_BIN: i32 = 2_000_000;
 /// The bounds the writer keeps a distribution within: its JSON text, and its size as `jsonb`.
 const MAX_TEXT_BYTES: usize = 196_608;
@@ -285,21 +283,26 @@ fn held(
     Ok((amount0, amount1))
 }
 
-/// The book in bins of `BIN_TICKS` ticks on a grid fixed at tick 0, so the edges do not move with the price, cut at the
+/// The book in bins of `width` ticks on a grid fixed at tick 0, so the edges do not move with the price, cut at the
 /// ends of the tick range. One sweep: O(points + bins).
-fn tick_grid(book: &Book, decimals: (u8, u8)) -> Result<Grid, ReadError> {
+fn tick_grid(
+    book: &Book,
+    decimals: (u8, u8),
+    width: i32,
+    each_side: i32,
+) -> Result<Grid, ReadError> {
     let price = |tick| tick_to_price(tick, decimals.0, decimals.1).map_err(broken);
-    let at = book.tick.div_euclid(BIN_TICKS);
-    let first = (at - EACH_SIDE).max(MIN_TICK.div_euclid(BIN_TICKS));
-    let last = (at + EACH_SIDE).min((MAX_TICK - 1).div_euclid(BIN_TICKS));
-    let from = (first * BIN_TICKS).max(MIN_TICK);
+    let at = book.tick.div_euclid(width);
+    let first = (at - each_side).max(MIN_TICK.div_euclid(width));
+    let last = (at + each_side).min((MAX_TICK - 1).div_euclid(width));
+    let from = (first * width).max(MIN_TICK);
     // Every point at or below the first edge has been crossed upward.
     let mut next = book.nets.partition_point(|(tick, _)| *tick <= from);
     let mut liquidity: Int = book.nets[..next].iter().map(|(_, net)| net).sum();
     let mut bins = Vec::new();
     for bin in first..=last {
-        let lower = (bin * BIN_TICKS).max(MIN_TICK);
-        let upper = ((bin + 1) * BIN_TICKS).min(MAX_TICK);
+        let lower = (bin * width).max(MIN_TICK);
+        let upper = ((bin + 1) * width).min(MAX_TICK);
         let (amount0, amount1) = held(book, (lower, upper), &mut next, &mut liquidity)?;
         bins.push(Bin {
             low: price(lower)?,
@@ -322,7 +325,7 @@ fn tick_grid(book: &Book, decimals: (u8, u8)) -> Result<Grid, ReadError> {
 
 /// A Meteora DLMM pool's bins: each stored bin is one of the grid, priced by the program's own power, token X being the
 /// pool's token0. A bin that is not listed holds nothing. Only that variant stores a bin distribution.
-fn bin_grid(row: &Row, decimals: (u8, u8)) -> Result<Grid, ReadError> {
+fn bin_grid(row: &Row, decimals: (u8, u8), each_side: i32) -> Result<Grid, ReadError> {
     if row.protocol != "meteora" || row.variant != "dlmm" {
         return Err(unserved());
     }
@@ -352,7 +355,7 @@ fn bin_grid(row: &Row, decimals: (u8, u8)) -> Result<Grid, ReadError> {
             .map_err(outside)?;
         bin_price_to_price(raw, decimals.0, decimals.1).map_err(broken)
     };
-    let bins = (active.saturating_sub(EACH_SIDE)..=active.saturating_add(EACH_SIDE))
+    let bins = (active.saturating_sub(each_side)..=active.saturating_add(each_side))
         .map(|id| {
             let (amount0, amount1) = amounts.get(&id).cloned().unwrap_or_default();
             Ok(Bin {
@@ -367,7 +370,7 @@ fn bin_grid(row: &Row, decimals: (u8, u8)) -> Result<Grid, ReadError> {
         kind: "bins",
         spot: price(active)?,
         bins,
-        active: usize::try_from(EACH_SIDE).map_err(broken)?,
+        active: usize::try_from(each_side).map_err(broken)?,
     })
 }
 
@@ -377,7 +380,7 @@ fn unserved() -> ReadError {
 
 /// Every price is one base token in the quote token. A bin's value is both sides at the quote token's US dollar price
 /// and the pool's price now, `unavailable` without that price.
-fn answer(row: &Row, now: i64) -> Result<Value, ReadError> {
+fn answer(row: &Row, market: &Market, now: i64) -> Result<Value, ReadError> {
     if !matches!(row.family.as_str(), "tick" | "reserve" | "bin") {
         return Err(unserved());
     }
@@ -389,10 +392,12 @@ fn answer(row: &Row, now: i64) -> Result<Value, ReadError> {
         ));
     };
     let decimals = (decimals0, decimals1);
+    let (width, each_side) = (market.depth_bin_ticks, market.depth_bins_each_side);
+    let places = market.depth_places;
     let grid = match row.family.as_str() {
-        "bin" => bin_grid(row, decimals)?,
-        "reserve" => tick_grid(&reserve_book(row, decimals)?, decimals)?,
-        _ => tick_grid(&tick_book(row)?, decimals)?,
+        "bin" => bin_grid(row, decimals, each_side)?,
+        "reserve" => tick_grid(&reserve_book(row, decimals)?, decimals, width, each_side)?,
+        _ => tick_grid(&tick_book(row)?, decimals, width, each_side)?,
     };
     let oriented = |price: &Ratio| {
         if base_is_token0 {
@@ -405,7 +410,7 @@ fn answer(row: &Row, now: i64) -> Result<Value, ReadError> {
     let observed_at = nonnegative_integer(row.state_at.unwrap_or(now))?;
     let quote = row
         .quote
-        .figure(Freshness::new(now, MARKET_STALE_SECONDS)?)?
+        .figure(Freshness::new(now, market.stale_after_seconds)?)?
         .map(|price| ratio::read(&price))?;
     let (base_decimals, quote_decimals) = if base_is_token0 {
         (decimals0, decimals1)
@@ -429,11 +434,11 @@ fn answer(row: &Row, now: i64) -> Result<Value, ReadError> {
             let base_worth = ratio::multiply(&ratio::tokens(base, base_decimals)?, &spot);
             let both = ratio::add(&base_worth, &ratio::tokens(held, quote_decimals)?);
             Ok(json!({
-                "low": ratio::write(&low, PLACES)?,
-                "high": ratio::write(&high, PLACES)?,
+                "low": ratio::write(&low, places)?,
+                "high": ratio::write(&high, places)?,
                 "base": base.to_string(),
                 "quote": held.to_string(),
-                "valueUsd": ratio::worth(&both, observed_at, &quote, PLACES)?,
+                "valueUsd": ratio::worth(&both, observed_at, &quote, places)?,
             }))
         })
         .collect::<Result<Vec<_>, ReadError>>()?;
@@ -445,7 +450,7 @@ fn answer(row: &Row, now: i64) -> Result<Value, ReadError> {
     }
     Ok(json!({
         "grid": grid.kind,
-        "price": ratio::write(&spot, PLACES)?,
+        "price": ratio::write(&spot, places)?,
         "bins": bins,
         "active": active,
         "asOf": observed_at,
@@ -458,7 +463,7 @@ async fn read(state: super::State, pool: StoredPool) -> Result<Value, ReadError>
     let row = parse::<Row>(&rows)?
         .pop()
         .ok_or_else(|| Problem::not_found("No such pool"))?;
-    answer(&row, unix_seconds()?)
+    answer(&row, &state.settings.now().market, unix_seconds()?)
 }
 
 pub(super) async fn handle(
@@ -511,9 +516,9 @@ mod tests {
                 nets: nets.map(|(at, net)| (at, &unit * net)).to_vec(),
                 spot: None,
             };
-            let grid = tick_grid(&book, (18, 18)).unwrap();
+            let grid = tick_grid(&book, (18, 18), 100, 70).unwrap();
             assert_eq!(grid.bins.len(), 141);
-            let first = tick.div_euclid(BIN_TICKS) - EACH_SIDE;
+            let first = tick.div_euclid(100) - 70;
             for bin in -4..4 {
                 let shown = &grid.bins[usize::try_from(bin - first).unwrap()];
                 let (amount0, amount1) = tick_by_tick(&book, bin * 100, (bin + 1) * 100);

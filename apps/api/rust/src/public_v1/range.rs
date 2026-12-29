@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use super::{
     ReadError,
-    candles::{DAY, MAX_SWAPS, SWAP_DAYS},
+    candles::DAY,
     http::{Policy, Problem},
     input::Input,
     measurement::{Measured, nonnegative_integer, unavailable},
@@ -183,6 +183,7 @@ fn replay(
     start: Option<&Start>,
     swaps: &[Swap],
     (from, to): (i64, i64),
+    max_swaps: usize,
 ) -> Result<Result<Outcome, &'static str>, ReadError> {
     let Some((mut tick, start)) = start.and_then(|start| start.tick.zip(start.sqrt_price.as_ref()))
     else {
@@ -190,7 +191,7 @@ fn replay(
             "the pool has no stored swap before the window to start from",
         ));
     };
-    if swaps.len() > MAX_SWAPS {
+    if swaps.len() > max_swaps {
         return Ok(Err("the window holds more swaps than one estimate replays"));
     }
     let start = ratio::integer(start)?;
@@ -273,10 +274,12 @@ fn replay(
 }
 
 async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Value, ReadError> {
+    let settings = state.settings.now();
+    let (max_swaps, kept) = (settings.market.seconds_max_swaps, settings.market.swap_days);
     let to = unix_seconds()?;
     let from = to - query.days * DAY;
     let id = || Param::Integer(pool.pool_id);
-    let limit = i64::try_from(MAX_SWAPS + 1).map_err(broken)?;
+    let limit = i64::try_from(max_swaps + 1).map_err(broken)?;
     let window = [from, to, limit].map(Param::Integer).to_vec();
     let [pool, start, swaps] = state
         .store
@@ -296,11 +299,19 @@ async fn read(state: super::State, pool: StoredPool, query: Query) -> Result<Val
         .into());
     }
     let range = ticks(&pool, &query)?;
-    let replayed = if query.days > SWAP_DAYS {
-        Err(format!("swaps are kept for {SWAP_DAYS} days"))
+    let replayed = if query.days > kept {
+        Err(format!("swaps are kept for {kept} days"))
     } else {
         let start = parse::<Start>(&start)?.pop();
-        replay(&pool, &range, start.as_ref(), &parse(&swaps)?, (from, to))?.map_err(str::to_owned)
+        replay(
+            &pool,
+            &range,
+            start.as_ref(),
+            &parse(&swaps)?,
+            (from, to),
+            max_swaps,
+        )?
+        .map_err(str::to_owned)
     };
     let observed_at = nonnegative_integer(to)?;
     let figure = |pick: fn(&Outcome) -> &Ratio| match &replayed {

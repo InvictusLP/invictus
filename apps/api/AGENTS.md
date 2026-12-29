@@ -28,7 +28,10 @@ fall below zero), and `estimatePoolRange` answers `unavailable` for a range too 
 
 Every read runs with `row_security = off`, so a policy that would hide rows is an error, never a shorter answer; only a
 statement built with `Statement::policed` may read a table with policies. Not there yet: `getPool` does not ask for a
-stale pool's figures again (that needs a Redis client), and settings are the defaults, not `system.settings`.
+stale pool's figures again (that needs a Redis client).
+
+`settings.rs` reads the `system.settings` rows this router uses at the start and every 30 seconds, with the bounds and
+defaults of `src/settings.ts`: a new key or bound changes in both. A router does not start until it has read them once.
 
 ## Rules here
 

@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{
-    MARKET_STALE_SECONDS, ReadError,
+    ReadError,
     card::{COLUMNS, Card, JOINS},
     facets::{self, PROTOCOLS, TAGS},
     http::{Policy, Problem, cached},
@@ -305,7 +305,8 @@ async fn list(state: &super::State, query: Query) -> Result<Value, ReadError> {
     let limit = usize::try_from(query.limit).map_err(|_| ReadError::InvalidOutput)?;
     let more = rows.len() > limit;
     rows.truncate(limit);
-    let fresh = Freshness::new(unix_seconds()?, MARKET_STALE_SECONDS)?;
+    let stale_after = state.settings.now().market.stale_after_seconds;
+    let fresh = Freshness::new(unix_seconds()?, stale_after)?;
     let mut items = Vec::with_capacity(rows.len());
     for row in &rows {
         items.extend(row.card.wire(fresh)?);
