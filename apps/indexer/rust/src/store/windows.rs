@@ -27,7 +27,21 @@ fn change(last: &(Int, Int), prior: &(Int, Int)) -> Option<String> {
     Some(format!("{units}e-18"))
 }
 
-fn derive(rows: &[PgRow], cap: usize, output: &mut Vec<Value>) -> Result<()> {
+// At (end-width, end] a trade leaves exactly at trade+width. A quiet
+// interval changes only then, or when it first gains complete coverage.
+fn next_boundary(end: i64, start: i64, times: impl Iterator<Item = i64>) -> Option<i64> {
+    times
+        .chain([start])
+        .flat_map(|at| {
+            FRAMES.into_iter().flat_map(move |(_, seconds)| {
+                [1000, 2000].map(move |factor| at.saturating_add(seconds * factor))
+            })
+        })
+        .filter(|at| *at > end)
+        .min()
+}
+
+fn derive(rows: &[PgRow], cap: usize, output: &mut Vec<Value>) -> Result<Option<i64>> {
     let first = &rows[0];
     let id: i64 = first.try_get("pool_id")?;
     let end: Option<i64> = first.try_get("end_ms")?;
@@ -91,13 +105,25 @@ fn derive(rows: &[PgRow], cap: usize, output: &mut Vec<Value>) -> Result<()> {
             json!({"pool_id":id,"frame":frame,"seconds":seconds,"ms":end,"gap":gap,
             "swaps":now.as_ref().map(|v|v.swaps),"buys":now.as_ref().map(|v|v.buys),
             "change":pct,"previous":before.is_some(),
+            "prior_swaps":before.as_ref().map(|v|v.swaps),"prior_buys":before.as_ref().map(|v|v.buys),
             "volume":dollars(now.as_ref().and_then(|v|v.volume.as_ref()),72),
             "fees":dollars(now.as_ref().and_then(|v|v.fees.as_ref()),81),
             "prior_volume":dollars(before.as_ref().and_then(|v|v.volume.as_ref()),72),
             "prior_fees":dollars(before.as_ref().and_then(|v|v.fees.as_ref()),81)}),
         );
     }
-    Ok(())
+    // Solana follows its own finalized signature cursor, never another pool's time.
+    if !first.try_get::<bool, _>("follows_head")? {
+        return Ok(None);
+    }
+    if overflow {
+        return Ok(rows[cap]
+            .try_get::<Option<i64>, _>("ms")?
+            .map(|ms| ms.saturating_add(172800000)));
+    }
+    Ok(end
+        .zip(from)
+        .and_then(|(end, start)| next_boundary(end, start, swaps.iter().map(|s| s.ms))))
 }
 
 pub async fn refresh(db: &mut PgConnection, chain: i16) -> Result<()> {
@@ -117,6 +143,7 @@ pub async fn refresh(db: &mut PgConnection, chain: i16) -> Result<()> {
         .bind(cap + 1)
         .fetch_all(&mut *tx)
         .await?;
+    let mut deadlines = BTreeMap::new();
     let mut output = vec![];
     let mut start = 0;
     while start < rows.len() {
@@ -125,17 +152,21 @@ pub async fn refresh(db: &mut PgConnection, chain: i16) -> Result<()> {
         while next < rows.len() && rows[next].try_get::<i64, _>("pool_id")? == id {
             next += 1;
         }
-        derive(&rows[start..next], cap as usize, &mut output)?;
+        deadlines.insert(id, derive(&rows[start..next], cap as usize, &mut output)?);
         start = next;
     }
     sqlx::query(include_str!("windows.sql"))
         .bind(Value::Array(output).to_string())
         .execute(&mut *tx)
         .await?;
-    sqlx::query("UPDATE market.pool_due q SET window_at=CASE WHEN EXISTS(
-        SELECT FROM market.swaps s WHERE s.pool_id=q.pool_id AND s.block_time>now()-interval '48 hours')
-        THEN now()+$2::bigint*interval '1 millisecond' END WHERE q.pool_id=ANY($1)")
-        .bind(&ids).bind(interval).execute(&mut *tx).await?;
+    let next: Vec<Option<i64>> = ids
+        .iter()
+        .map(|id| deadlines.get(id).copied().flatten())
+        .collect();
+    sqlx::query("UPDATE market.pool_due q SET window_at=CASE WHEN d.ms IS NOT NULL THEN
+        greatest(timestamptz 'epoch'+d.ms*interval '1 millisecond',now()+$3::bigint*interval '1 millisecond') END
+        FROM unnest($1::bigint[],$2::bigint[]) d(id,ms) WHERE q.pool_id=d.id")
+        .bind(&ids).bind(next).bind(interval).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -143,6 +174,12 @@ pub async fn refresh(db: &mut PgConnection, chain: i16) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn idle_pool_only_wakes_at_a_boundary() {
+        assert_eq!(next_boundary(300000, 0, [125000].into_iter()), Some(425000));
+        assert_eq!(next_boundary(600000, 0, [125000].into_iter()), Some(725000));
+        assert_eq!(next_boundary(200000000, 0, [125000].into_iter()), None);
+    }
     #[test]
     fn percent_change_uses_both_trade_sizes() {
         assert_eq!(

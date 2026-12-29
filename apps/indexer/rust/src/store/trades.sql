@@ -1,7 +1,7 @@
 -- One bounded index range per pool. The newest observation at the swap, never
 -- a later feed answer or today's price applied to historical turnover.
 WITH pools AS (
- SELECT p.pool_id,p.chain_no,p.fee_kind,p.fee_ppb,
+ SELECT p.pool_id,p.chain_no,p.fee_kind,p.fee_ppb,a.vm='evm' AS follows_head,
    coalesce(a.equivalent_id,a.token_id)=x.quote_token_id AS quote0,
    p.token0_id,p.token1_id,a.decimals AS d0,b.decimals AS d1,
    CASE WHEN a.vm='evm' THEN coalesce(h.latest_time,last_trade.at) ELSE last_trade.at END AS stamp,
@@ -19,7 +19,7 @@ WITH pools AS (
  ) coverage ON true
  WHERE p.pool_id=ANY($1)
 )
-SELECT p.pool_id,floor(extract(epoch FROM p.stamp)*1000)::bigint AS end_ms,
+SELECT p.pool_id,p.follows_head,floor(extract(epoch FROM p.stamp)*1000)::bigint AS end_ms,
  floor(extract(epoch FROM p.start_at)*1000)::bigint AS start_ms,
  floor(extract(epoch FROM s.block_time)*1000)::bigint AS ms,
  CASE WHEN p.quote0 THEN s.amount0>0 ELSE s.amount1>0 END AS buy,

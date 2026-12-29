@@ -11,7 +11,7 @@ WITH page AS (
      round(r.reserve0*('1e-'||a.decimals)::numeric*ua.price_usd+
            r.reserve1*('1e-'||b.decimals)::numeric*ub.price_usd,36) END AS prior_tvl
  FROM jsonb_to_recordset($1::jsonb) j(pool_id bigint,frame text,seconds int,ms bigint,volume numeric,
-    fees numeric,prior_volume numeric,prior_fees numeric,swaps int,buys int,change numeric,previous boolean,gap text)
+    fees numeric,prior_volume numeric,prior_fees numeric,swaps int,buys int,prior_swaps int,prior_buys int,change numeric,previous boolean,gap text)
  JOIN market.pools p USING(pool_id) JOIN asset.tokens a ON a.token_id=p.token0_id
  JOIN asset.tokens b ON b.token_id=p.token1_id
  LEFT JOIN market.pool_state s USING(pool_id)
@@ -38,7 +38,7 @@ INSERT INTO market.pool_windows AS w(pool_id,timeframe,chain_no,price_change_pct
 SELECT pool_id,frame,chain_no,change,round(volume,36),round(prior_volume,36),round(fees,36),
  round(prior_fees,36),tvl,prior_tvl,apr,prior_apr,swaps,buys,
  jsonb_strip_nulls(jsonb_build_object(
- 'swaps',gap,'buys',gap,
+ 'swaps',gap,'buys',gap,'swaps_prev',CASE WHEN NOT previous THEN 'missing prior coverage' END,
  'volume_usd',CASE WHEN volume IS NULL THEN coalesce(gap,'missing quote observation or decimals') END,
  'fees_usd',CASE WHEN fees IS NULL THEN coalesce(gap,'missing volume or swap fee') END,
  'tvl_usd',CASE WHEN tvl IS NULL THEN CASE WHEN pool_model='singleton' THEN 'shared singleton holdings'
@@ -49,7 +49,8 @@ SELECT pool_id,frame,chain_no,change,round(volume,36),round(prior_volume,36),rou
  'fees_prev_usd',CASE WHEN prior_fees IS NULL THEN 'missing prior volume or fee' END,
  'tvl_prev_usd',CASE WHEN prior_tvl IS NULL THEN 'missing historical holdings or prices' END,
  'fee_apr_prev',CASE WHEN prior_apr IS NULL THEN 'missing prior fees or positive TVL' END)),
- '{"volume":"quote at trade","price_change":"trade close to close"}',height,stamp
+ jsonb_strip_nulls(jsonb_build_object('volume','quote at trade','fees','input at trade',
+  'price_change','trade close to close','swaps_prev',prior_swaps,'buys_prev',prior_buys)),height,stamp
 FROM figures
 ON CONFLICT(pool_id,timeframe) DO UPDATE SET
  (price_change_pct,volume_usd,volume_prev_usd,fees_usd,fees_prev_usd,tvl_usd,tvl_prev_usd,
