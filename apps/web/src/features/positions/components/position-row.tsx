@@ -14,6 +14,7 @@ import { Tag } from '@/components/ui/tag';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useBusy } from '@/features/actions/hooks/use-operations';
 import { SubjectAlerts } from '@/features/alerts';
+import { loadAdd } from '@/features/pool/components/trade-forms';
 import { Subject } from '@/features/portfolio/components/card';
 import { Money, useHidden } from '@/features/portfolio/components/values';
 import { cn } from '@/lib/cn';
@@ -425,6 +426,8 @@ export function PositionActions({ position, onAction }: PositionRowProps) {
                 disabled={
                   busy !== null || (kind === 'claim' && !fees) || (kind === 'rebalance' && isFullRange(position))
                 }
+                onFocus={kind === 'add' ? loadAdd : undefined}
+                onPointerEnter={kind === 'add' ? loadAdd : undefined}
                 onClick={() => onAction(kind)}
               >
                 {/* A button without words shows its work as a turning ring in place of its icon. */}

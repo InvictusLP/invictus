@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { routes } from '@/lib/routes';
-import { useAuth } from '@/providers/auth';
+import { preloadSignIn, useAuth } from '@/providers/auth';
 
 const copyFor = (context: string) => {
   const name = context.toLowerCase();
@@ -56,6 +56,8 @@ export function SignInState({ context, compact = false }: { context: string; com
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <Button
             variant="commit"
+            onFocus={preloadSignIn}
+            onPointerEnter={preloadSignIn}
             size="touch"
             onClick={() => {
               if (auth.status === 'signed-out') auth.signIn();

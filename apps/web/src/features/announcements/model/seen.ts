@@ -3,17 +3,17 @@
 // What this browser already saw of the announcements: the last version of "What's new" it was shown, and the bars a
 // user closed. Kept in localStorage; like every text read back from storage, it is checked before it is used.
 import { useSyncExternalStore } from 'react';
-import { z } from 'zod';
+import { array, type infer as Infer, object, string } from 'zod';
 
 const KEY = 'invictus:announcements';
 /** The bars remembered as closed: the API sends three at most, so the last twenty is plenty. */
 const MOST_CLOSED = 20;
 
-const seenSchema = z.object({
-  version: z.string().max(64).nullable(),
-  closed: z.array(z.string().max(64)).max(MOST_CLOSED),
+const seenSchema = object({
+  version: string().max(64).nullable(),
+  closed: array(string().max(64)).max(MOST_CLOSED),
 });
-type Seen = z.infer<typeof seenSchema>;
+type Seen = Infer<typeof seenSchema>;
 const NONE: Seen = { version: null, closed: [] };
 
 const listeners = new Set<() => void>();

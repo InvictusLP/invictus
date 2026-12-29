@@ -16,11 +16,10 @@ import { ApiError, get, LANES, laneOptions, post, queryKeys, remove } from '@/ap
 import { notices } from '@/components/ui/toast';
 import { useAccountId, useAuth } from '@/providers/auth';
 import { operations, type Tracked } from '../model/operations';
-import { planProblem } from '../model/signing';
 import { stepUp } from '../model/step-up';
 import { subjectKey } from '../model/subjects';
 
-/** How often an operation in flight is read: the `critical` lane (P0), on even while the tab is hidden. */
+/** How often an operation in flight is read: the foreground `critical` lane. */
 const WATCH_MS = LANES.critical.everyMs;
 const NONE: readonly Tracked[] = [];
 
@@ -46,6 +45,7 @@ const operationOptions = (account: string | null, id: string | null) =>
     enabled: id !== null && account !== null,
     refetchInterval: (query) => (query.state.data && isFinal(query.state.data.status) ? false : WATCH_MS),
     refetchIntervalInBackground: LANES.critical.background,
+    refetchOnWindowFocus: (query) => !query.state.data || !isFinal(query.state.data.status),
     staleTime: 0,
     // A missing operation will not appear by asking again; a network or server failure is tried by the next read.
     retry: (failures, error) => failures < 2 && error instanceof ApiError && error.kind !== 'rejected',
@@ -111,6 +111,7 @@ export function useConfirmOperation() {
       notices.actionPending(words.progress, key);
       let signed = 0;
       try {
+        const { planProblem } = await import('../model/signing');
         // An outside send asks a step-up first, signed by the wallet the operation sends from.
         const from = operation.wallet?.slice(operation.wallet.indexOf(':') + 1);
         if (review.stepUpRequired && !from) throw new Error('The operation names no wallet to step up with');

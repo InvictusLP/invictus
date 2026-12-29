@@ -14,7 +14,8 @@ import {
 import { describe, expect, it } from 'vitest';
 import { BUILD_EPOCH } from '../../../../mocks/config.ts';
 import { createMockRuntime } from '../../../../mocks/runtime.ts';
-import { limitProblem, planProblem, reviewProblem } from './signing.ts';
+import { limitProblem, reviewProblem } from './review.ts';
+import { planProblem } from './signing.ts';
 
 const runtime = createMockRuntime({ scenario: 'healthy', epoch: BUILD_EPOCH, frozen: true });
 const first = runtime.market.find((pool) => pool.identity.chain !== 'solana');
