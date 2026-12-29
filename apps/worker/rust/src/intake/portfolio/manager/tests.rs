@@ -335,6 +335,21 @@ async fn followed_positions() {
         .await
         .unwrap()
     };
+    // Every chain's row; the one chain here has the same.
+    let rollup = async || -> Vec<String> {
+        sqlx::query_scalar(
+            "WITH r AS (
+               SELECT chain_no,day::text AS day,concat_ws(' ',closed,coalesce(trim_scale(realized_usd)::text,'?'),
+                 trim_scale(profit_usd),trim_scale(loss_usd),trim_scale(fees_usd),trim_scale(volume_usd),partial) AS v
+               FROM portfolio.days
+               UNION ALL SELECT chain_no,'all',concat_ws(' ',closed,coalesce(trim_scale(realized_usd)::text,'?'),
+                 trim_scale(capital_usd),trim_scale(fees_usd),trim_scale(volume_usd),partial) FROM portfolio.totals)
+             SELECT a.day||' '||a.v FROM r a JOIN r b USING(day,v) WHERE a.chain_no IS NULL AND b.chain_no=1 ORDER BY 1",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
     let cursor = async || -> (i64, Option<i64>, i32, bool) {
         sqlx::query_as(
             "SELECT through_block,revision,attempts,due_at>now() FROM market.position_histories",
@@ -387,6 +402,9 @@ async fn followed_positions() {
     // 50 units at 3 dollars and 100 at 2.
     let first = "t open 100 open50,open100 in 350 out ? fees 0 pnl ? f";
     assert_eq!(holdings().await, [first]);
+    // Nothing closed is a measured zero; the user's other position is not read yet, so it is not the whole of it.
+    assert_eq!(rollup().await, ["all 0 0 0 0 0 t"]);
+    step("only").await;
     assert_eq!(read!(6000, 4000), Ok(false));
 
     // The indexer saw the position change: only the new blocks are read, and a claim is what exceeds the principal.
@@ -406,6 +424,7 @@ async fn followed_positions() {
         holdings().await,
         [moved, "f open 5300 add1,add2 in ? out ? fees 0 pnl ? t"]
     );
+    assert_eq!(rollup().await, ["2023-11-14 1 ? 21 t", "all 1 ? 350 21 t"]);
     assert_eq!(cursor().await, (6000, Some(1), 0, true));
     assert_eq!(read!(7000, 4000), Ok(false));
 
@@ -428,5 +447,7 @@ async fn followed_positions() {
     assert_eq!(read!(9000, 4000), Ok(true));
     let again = "f closed 8100 8300 open10,open20,remove-10,remove-20,claim-2,claim-4 in 70 out 70 fees 14 pnl 14 f";
     assert_eq!(holdings().await, [moved, emptied, again]);
+    let days = ["2023-11-14 2 ? 21 t", "2023-11-15 1 14 14 0 14 140 f"];
+    assert_eq!(rollup().await, [days[0], days[1], "all 3 ? 35 t"]);
     assert_eq!(read!(9900, 4000), Ok(false));
 }

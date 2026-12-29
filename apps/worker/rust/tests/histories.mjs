@@ -28,6 +28,10 @@ export async function compare(urlOfCluster, binary) {
       INSERT INTO market.positions (chain_no, variant_id, position_model, pool_id, position_ref, owner, status, range_lower,
           range_upper, liquidity, block_number)
         VALUES (1, 1, 'nft', 1, decode('0123', 'hex'), decode(repeat('04', 20), 'hex'), 'open', -60, 60, 50, 200);
+      -- Burned before anyone read it.
+      INSERT INTO market.positions (chain_no, variant_id, position_model, pool_id, position_ref, owner, status, range_lower,
+          range_upper, liquidity, block_number, closed_at)
+        VALUES (1, 1, 'nft', 1, decode('0124', 'hex'), decode(repeat('04', 20), 'hex'), 'closed', -60, 60, 0, 200, now());
       INSERT INTO users.principals (id) VALUES ('${user}');
       -- One principal with two wallets, so a move between them is one holding ended and one begun.
       INSERT INTO wallet.wallets (id, principal_id, vm, address, kind, origin) VALUES
@@ -41,6 +45,8 @@ export async function compare(urlOfCluster, binary) {
       BEGIN
         IF step = 'due' THEN
           UPDATE market.position_histories SET due_at = now();
+        ELSIF step = 'only' THEN
+          DELETE FROM market.positions WHERE position_ref = decode('0124', 'hex');
         ELSIF step = 'changed' THEN
           UPDATE market.positions SET owner = decode(repeat('05', 20), 'hex'), liquidity = 31, revision = revision + 1;
         ELSIF step = 'emptied' THEN

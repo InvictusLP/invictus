@@ -287,8 +287,8 @@ impl Intake {
             .fetch_all(&mut *tx)
             .await?;
             let decimals = due.decimals[0].zip(due.decimals[1]).map(|(a, b)| [a, b]);
-            for address in followed {
-                let held = ledger::holdings(&history.logs, &address, decimals)
+            for address in &followed {
+                let held = ledger::holdings(&history.logs, address, decimals)
                     .ok_or(Error::InvalidConfig)?;
                 let held = serde_json::to_string(&held).map_err(|_| Error::InvalidConfig)?;
                 for statement in [
@@ -298,11 +298,24 @@ impl Intake {
                 ] {
                     sqlx::query(statement)
                         .bind(&held)
-                        .bind(&address)
+                        .bind(address)
                         .bind(due.position_id)
                         .execute(&mut *tx)
                         .await?;
                 }
+            }
+            // Another position of the same principal may be stored at the same time: the second one waits here, and its
+            // sums then see the first.
+            for statement in [
+                "SELECT pg_advisory_xact_lock(hashtextextended('portfolio.totals:'||principal_id,0)) FROM (
+                   SELECT DISTINCT principal_id FROM wallet.wallets WHERE vm='evm' AND removed_at IS NULL
+                     AND address IN (SELECT decode(a,'hex') FROM unnest($1::text[]) a) ORDER BY principal_id) o",
+                include_str!("rollup.sql"),
+            ] {
+                sqlx::query(statement)
+                    .bind(&followed)
+                    .execute(&mut *tx)
+                    .await?;
             }
         }
         tx.commit().await?;
